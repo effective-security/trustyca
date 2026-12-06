@@ -7,7 +7,7 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/certutil"
+	"github.com/effective-security/xpki/v2/certutil"
 )
 
 // Validate returns error if the model is not valid.

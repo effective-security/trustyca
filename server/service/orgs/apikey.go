@@ -15,8 +15,8 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/certutil"
-	"github.com/effective-security/xpki/dataprotection"
+	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/dataprotection"
 	"golang.org/x/crypto/pbkdf2"
 	"google.golang.org/grpc/codes"
 )

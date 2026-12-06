@@ -14,7 +14,7 @@ import (
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/server/service/auth"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/jwt"
+	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

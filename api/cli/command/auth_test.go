@@ -7,7 +7,7 @@ import (
 	"github.com/effective-security/trustyca/api/cli/command"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/x/netutil"
-	"github.com/effective-security/xpki/jwt/dpop"
+	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/emptypb"
 )

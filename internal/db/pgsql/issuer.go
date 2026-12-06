@@ -12,7 +12,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/schema"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
-	"github.com/effective-security/xpki/certutil"
+	"github.com/effective-security/xpki/v2/certutil"
 )
 
 // RegisterIssuer inserts an issuer. A Pending issuer carries its CSR, any

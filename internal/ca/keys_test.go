@@ -17,11 +17,11 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/certutil"
-	"github.com/effective-security/xpki/cryptoprov"
-	"github.com/effective-security/xpki/cryptoprov/inmemcrypto"
-	"github.com/effective-security/xpki/csr"
-	"github.com/effective-security/xpki/dataprotection"
+	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
+	"github.com/effective-security/xpki/v2/csr"
+	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -139,9 +139,9 @@ func TestKeys_Signer(t *testing.T) {
 	f := newFixture(t)
 
 	// a key a provider holds is loaded from its URI
-	priv, err := f.prov.GenerateECDSAKey("uri-key", elliptic.P256())
+	priv, err := f.prov.GenerateKey(t.Context(), &cryptoprov.GenerateKeyRequest{Label: "uri-key", Type: certutil.KeyTypeECDSA, Size: 256})
 	require.NoError(t, err)
-	keyID, _, err := f.prov.IdentifyKey(priv)
+	keyID, _, err := f.prov.IdentifyKey(t.Context(), priv)
 	require.NoError(t, err)
 	uri := inmemURI(f.prov, keyID)
 	ref, err := f.keys.KeyRefFromExport(f.ctx, f.prov, "label", []byte(uri+"\n"))
@@ -243,9 +243,9 @@ func TestKeys_ImportKey(t *testing.T) {
 	assert.ErrorContains(t, err, "unable to load key")
 
 	// a key by URI
-	priv, err := f.prov.GenerateECDSAKey("imported", elliptic.P256())
+	priv, err := f.prov.GenerateKey(t.Context(), &cryptoprov.GenerateKeyRequest{Label: "imported", Type: certutil.KeyTypeECDSA, Size: 256})
 	require.NoError(t, err)
-	keyID, _, err := f.prov.IdentifyKey(priv)
+	keyID, _, err := f.prov.IdentifyKey(t.Context(), priv)
 	require.NoError(t, err)
 	uri := inmemURI(f.prov, keyID)
 	signer, ref, err = f.keys.ImportKey(f.ctx, uri, nil, "label", priv.(crypto.Signer).Public())
@@ -255,10 +255,16 @@ func TestKeys_ImportKey(t *testing.T) {
 	_, _, err = f.keys.ImportKey(f.ctx, uri, nil, "label", &other.PublicKey)
 	assert.EqualError(t, err, "key does not match the certificate")
 
-	// the inmem provider does not manage keys, so a URI key is not destroyed
+	// the inmem provider manages keys: a URI key is destroyed in it, and a
+	// second destroy finds no key
 	row := &model.Issuer{ID: xdb.NewID(1)}
 	ref.Apply(row)
-	assert.EqualError(t, f.keys.Destroy(f.ctx, row), "key provider inmem does not manage keys")
+	require.NoError(t, f.keys.Destroy(f.ctx, row))
+	_, _, err = f.keys.ImportKey(f.ctx, uri, nil, "label", priv.(crypto.Signer).Public())
+	assert.ErrorContains(t, err, "unable to load key")
+	err = f.keys.Destroy(f.ctx, row)
+	assert.ErrorContains(t, err, "unable to destroy key of issuer 1")
+	assert.ErrorIs(t, err, cryptoprov.ErrKeyNotFound)
 	assert.NoError(t, f.keys.Destroy(f.ctx, &model.Issuer{KeyID: "trustyca/1/0/x"}), "a software key is destroyed by the row")
 	assert.ErrorContains(t, f.keys.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(2), KeyID: "pkcs11:manufacturer=x"}), "invalid key URI of issuer 2")
 	assert.ErrorContains(t, f.keys.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(3), KeyID: strings.Replace(uri, "manufacturer=inmem", "manufacturer=AWSKMS", 1)}), "key provider of issuer 3")

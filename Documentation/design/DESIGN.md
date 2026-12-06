@@ -637,7 +637,7 @@ self-signed issuer is its own root. Stored PEM has no trailing newline.
   method 1): the SKID the CA puts in the certificates it issues, the IKID of
   the certificates the key signs, and the issuer key hash of their OCSP
   requests.
-- `Destroyed` calls `KeyManager.DestroyKeyPairOnSlot` where the provider
+- `Destroyed` calls `KeyManager.DestroyKey` where the provider
   manages keys and clears `key_protected`; a provider key that cannot be
   destroyed is logged for the operator.
 

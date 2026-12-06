@@ -18,17 +18,17 @@ import (
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/xdb/pkg/flake"
 	"github.com/effective-security/xlog"
-	"github.com/effective-security/xpki/crypto11"
-	"github.com/effective-security/xpki/cryptoprov"
-	"github.com/effective-security/xpki/dataprotection"
-	"github.com/effective-security/xpki/jwt"
-	"github.com/effective-security/xpki/jwt/accesstoken"
-	"github.com/effective-security/xpki/jwt/oauth2client"
+	"github.com/effective-security/xpki/v2/crypto11"
+	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/dataprotection"
+	"github.com/effective-security/xpki/v2/jwt"
+	"github.com/effective-security/xpki/v2/jwt/accesstoken"
+	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"go.uber.org/dig"
 
 	// register providers
-	_ "github.com/effective-security/xpki/cryptoprov/awskmscrypto"
-	_ "github.com/effective-security/xpki/cryptoprov/gcpkmscrypto"
+	_ "github.com/effective-security/xpki/v2/cryptoprov/awskmscrypto"
+	_ "github.com/effective-security/xpki/v2/cryptoprov/gcpkmscrypto"
 )
 
 var logger = xlog.NewPackageLogger("github.com/effective-security/trustyca/internal", "appcontainer")
@@ -240,7 +240,7 @@ func provideJwt(cfg *config.Configuration, dp dataprotection.Provider, cache cac
 	var provider jwt.Provider
 	var err error
 	if cfg.Auth.JWT != "" {
-		provider, err = jwt.LoadProvider(cfg.Auth.JWT, nil)
+		provider, err = jwt.LoadProvider(context.Background(), cfg.Auth.JWT, nil)
 		if err != nil {
 			return nil, nil, err
 		}

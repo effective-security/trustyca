@@ -3,7 +3,7 @@ package mockappcontainer
 import (
 	"github.com/effective-security/porto/pkg/discovery"
 	"github.com/effective-security/trustyca/internal/config"
-	"github.com/effective-security/xpki/jwt"
+	"github.com/effective-security/xpki/v2/jwt"
 	"go.uber.org/dig"
 )
 

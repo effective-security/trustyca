@@ -17,9 +17,9 @@ import (
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/x/slices"
 	"github.com/effective-security/xlog"
-	"github.com/effective-security/xpki/dataprotection"
-	"github.com/effective-security/xpki/jwt"
-	"github.com/effective-security/xpki/jwt/oauth2client"
+	"github.com/effective-security/xpki/v2/dataprotection"
+	"github.com/effective-security/xpki/v2/jwt"
+	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"google.golang.org/grpc"
 )

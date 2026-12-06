@@ -14,9 +14,9 @@ import (
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/authority"
-	"github.com/effective-security/xpki/certutil"
-	"github.com/effective-security/xpki/csr"
+	"github.com/effective-security/xpki/v2/authority"
+	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/csr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ocsp"
@@ -47,7 +47,7 @@ func TestRegistry_Resolve_Tenancy(t *testing.T) {
 	assert.NotSame(t, res1.Issuer, res2.Issuer)
 
 	// the resolved issuer signs with the resolved profile
-	crt, _, err := res1.Issuer.Sign(csr.SignRequest{
+	crt, _, err := res1.Issuer.Sign(t.Context(), csr.SignRequest{
 		Request: newCSR(t, "a.example.com"),
 		Profile: res1.ProfileName,
 		SAN:     []string{"a.example.com"},
@@ -352,7 +352,7 @@ func TestRegistry_OCSP(t *testing.T) {
 	h := f.org(org)
 	res, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: peerProfile})
 	require.NoError(t, err)
-	leaf, _, err := res.Issuer.Sign(csr.SignRequest{
+	leaf, _, err := res.Issuer.Sign(t.Context(), csr.SignRequest{
 		Request: newCSR(t, "ocsp.example.com"),
 		Profile: res.ProfileName,
 	})
@@ -406,7 +406,7 @@ func TestRegistry_OCSP(t *testing.T) {
 	// the resolved issuer signs the status of its certificate
 	iss, _, err = f.registry.IssuerByKeyHash(f.ctx, crypto.SHA1, sha1Req.IssuerKeyHash)
 	require.NoError(t, err)
-	der, err := iss.SignOCSP(&authority.OCSPSignRequest{
+	der, err := iss.SignOCSP(t.Context(), &authority.OCSPSignRequest{
 		SerialNumber: leaf.SerialNumber,
 		Status:       authority.OCSPStatusGood,
 		IssuerHash:   crypto.SHA1,
@@ -443,7 +443,7 @@ func TestRegistry_DelegatedOCSP(t *testing.T) {
 	assert.NotNil(t, res.Issuer.Profile(ocspProfile), "the delegated profile is registered under its label")
 
 	// the delegated responder signs with a responder certificate the issuer issued
-	der, err := res.Issuer.SignOCSP(&authority.OCSPSignRequest{
+	der, err := res.Issuer.SignOCSP(t.Context(), &authority.OCSPSignRequest{
 		SerialNumber: big.NewInt(1),
 		Status:       authority.OCSPStatusGood,
 		IssuerHash:   crypto.SHA1,
@@ -521,7 +521,7 @@ func TestRegistry_Concurrent(t *testing.T) {
 			if !assert.NoError(t, err) {
 				return
 			}
-			_, _, err = res.Issuer.Sign(csr.SignRequest{
+			_, _, err = res.Issuer.Sign(t.Context(), csr.SignRequest{
 				Request: newCSR(t, "c.example.com"),
 				Profile: res.ProfileName,
 			})

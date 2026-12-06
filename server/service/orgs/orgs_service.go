@@ -11,7 +11,7 @@ import (
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/xlog"
-	"github.com/effective-security/xpki/dataprotection"
+	"github.com/effective-security/xpki/v2/dataprotection"
 	"google.golang.org/grpc"
 )
 

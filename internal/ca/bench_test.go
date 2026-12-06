@@ -8,9 +8,9 @@ import (
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/authority"
-	"github.com/effective-security/xpki/certutil"
-	"github.com/effective-security/xpki/csr"
+	"github.com/effective-security/xpki/v2/authority"
+	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/csr"
 	"github.com/stretchr/testify/require"
 )
 
@@ -93,7 +93,7 @@ func BenchmarkRegistry_Sign(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		_, _, err = res.Issuer.Sign(csr.SignRequest{
+		_, _, err = res.Issuer.Sign(b.Context(), csr.SignRequest{
 			Request: csrPEM,
 			Profile: res.ProfileName,
 		})
@@ -108,7 +108,7 @@ func BenchmarkRegistry_Sign(b *testing.B) {
 // lookup by profile, then the signature
 func BenchmarkAuthority_Sign(b *testing.B) {
 	f, csrPEM := benchFixture(b)
-	auth, err := authority.NewAuthority(&authority.Config{Authority: &authority.CAConfig{}}, nil)
+	auth, err := authority.NewAuthority(b.Context(), &authority.Config{Authority: &authority.CAConfig{}}, nil)
 	require.NoError(b, err)
 	profile, err := pbconv.ProfileFromPb(peerProfileDef(peerProfile, issuerLabel, "168h"))
 	require.NoError(b, err)
@@ -138,7 +138,7 @@ func BenchmarkAuthority_Sign(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		_, _, err = issuer.Sign(csr.SignRequest{
+		_, _, err = issuer.Sign(b.Context(), csr.SignRequest{
 			Request: csrPEM,
 			Profile: profileLabel,
 		})
@@ -150,7 +150,7 @@ func BenchmarkAuthority_Sign(b *testing.B) {
 
 // BenchmarkAuthority_GetIssuerByProfile is the lookup of option A alone
 func BenchmarkAuthority_GetIssuerByProfile(b *testing.B) {
-	auth, err := authority.NewAuthority(&authority.Config{Authority: &authority.CAConfig{}}, nil)
+	auth, err := authority.NewAuthority(b.Context(), &authority.Config{Authority: &authority.CAConfig{}}, nil)
 	require.NoError(b, err)
 	f := newFixture(b)
 	h := f.org(xdb.NewID(1))

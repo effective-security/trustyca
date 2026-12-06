@@ -17,9 +17,9 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/cryptoprov"
-	"github.com/effective-security/xpki/csr"
-	"github.com/effective-security/xpki/dataprotection"
+	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/csr"
+	"github.com/effective-security/xpki/v2/dataprotection"
 )
 
 const (
@@ -212,7 +212,7 @@ func (k *Keys) Generate(ctx context.Context, prov cryptoprov.Provider, keyLabel 
 	}
 	c := csr.NewProvider(prov)
 	req.KeyRequest = c.NewKeyRequest(keyLabel, algo, size, csr.SigningKey)
-	csrPEM, priv, keyID, err := c.GenerateKeyAndRequest(req)
+	csrPEM, priv, keyID, err := c.GenerateKeyAndRequest(ctx, req)
 	if err != nil {
 		return nil, nil, nil, errors.WithMessage(err, "unable to generate key")
 	}
@@ -220,7 +220,7 @@ func (k *Keys) Generate(ctx context.Context, prov cryptoprov.Provider, keyLabel 
 	if !ok {
 		return nil, nil, nil, errors.Errorf("generated key of %T type does not sign", priv)
 	}
-	uri, exported, err := prov.ExportKey(keyID)
+	uri, exported, err := prov.ExportKey(ctx, keyID)
 	if err != nil {
 		return nil, nil, nil, errors.WithMessage(err, "unable to export key")
 	}
@@ -301,7 +301,7 @@ func (k *Keys) Signer(ctx context.Context, m *model.Issuer) (crypto.Signer, erro
 		if k.crypto == nil {
 			return nil, errors.New("crypto providers are not configured")
 		}
-		signer, err := k.crypto.NewSignerFromPEM([]byte(m.KeyID))
+		signer, err := k.crypto.NewSignerFromPEM(ctx, []byte(m.KeyID))
 		if err != nil {
 			return nil, errors.WithMessagef(err, "unable to load key of issuer %s", idString(m.ID))
 		}
@@ -329,7 +329,7 @@ func (k *Keys) ImportKey(ctx context.Context, keyURI string, keyPEM []byte, keyL
 		if k.crypto == nil {
 			return nil, nil, errors.New("crypto providers are not configured")
 		}
-		signer, err = k.crypto.NewSignerFromPEM([]byte(keyURI))
+		signer, err = k.crypto.NewSignerFromPEM(ctx, []byte(keyURI))
 		if err != nil {
 			return nil, nil, errors.WithMessage(err, "unable to load key")
 		}
@@ -367,7 +367,7 @@ func (k *Keys) ImportKey(ctx context.Context, keyURI string, keyPEM []byte, keyL
 // Destroy removes the key of an issuer from its crypto provider, when the
 // provider manages keys. A software key has no provider copy: it is
 // destroyed when the row clears key_protected.
-func (k *Keys) Destroy(_ context.Context, m *model.Issuer) error {
+func (k *Keys) Destroy(ctx context.Context, m *model.Issuer) error {
 	if !IsKeyURI(m.KeyID) {
 		return nil
 	}
@@ -386,7 +386,7 @@ func (k *Keys) Destroy(_ context.Context, m *model.Issuer) error {
 	if !ok {
 		return errors.Errorf("key provider %s does not manage keys", prov.Manufacturer())
 	}
-	err = km.DestroyKeyPairOnSlot(km.CurrentSlotID(), puri.ID())
+	err = km.DestroyKey(ctx, puri.ID())
 	if err != nil {
 		return errors.WithMessagef(err, "unable to destroy key of issuer %s", idString(m.ID))
 	}

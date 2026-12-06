@@ -12,8 +12,8 @@ import (
 	"github.com/effective-security/x/slices"
 	"github.com/effective-security/x/urlutil"
 	"github.com/effective-security/x/values"
-	"github.com/effective-security/xpki/jwt/dpop"
-	"github.com/effective-security/xpki/jwt/oauth2client"
+	"github.com/effective-security/xpki/v2/jwt/dpop"
+	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"golang.org/x/oauth2"
 )
 

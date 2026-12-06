@@ -22,11 +22,11 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/certutil"
-	"github.com/effective-security/xpki/cryptoprov"
-	"github.com/effective-security/xpki/cryptoprov/inmemcrypto"
-	"github.com/effective-security/xpki/csr"
-	"github.com/effective-security/xpki/dataprotection"
+	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
+	"github.com/effective-security/xpki/v2/csr"
+	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
@@ -656,7 +656,7 @@ func (tca *testCA) sign(t testing.TB, cn string) *x509.Certificate {
 	res, err := tca.registry.Resolve(tca.ctx, &core.ResolveRequest{OrgID: testOrgID(), Profile: testProfile})
 	require.NoError(t, err)
 	_, csrPEM := newCSR(t, cn)
-	crt, _, err := res.Issuer.Sign(csr.SignRequest{
+	crt, _, err := res.Issuer.Sign(t.Context(), csr.SignRequest{
 		Request: string(csrPEM),
 		Profile: res.ProfileName,
 	})

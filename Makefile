@@ -55,16 +55,17 @@ clean:
 
 tools:
 	echo "*** installing tools"
-	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
-	go install github.com/effective-security/golangci-linters/cmd/custom-linters@v0.1.11
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 	go install github.com/princjef/gomarkdoc/cmd/gomarkdoc@latest
 	go install github.com/effective-security/cov-report/cmd/cov-report@latest
-	go install github.com/effective-security/xpki/cmd/hsm-tool@latest
-	go install github.com/effective-security/xpki/cmd/xpki-tool@latest
+	go install github.com/effective-security/xpki/v2/cmd/hsm-tool@latest
+	go install github.com/effective-security/xpki/v2/cmd/xpki-tool@latest
 	go install github.com/effective-security/xdb/cmd/xdbcli@latest
 	go install github.com/itchyny/gojq/cmd/gojq@latest
 	go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
 	go install go.uber.org/mock/mockgen@latest
+	# not used yet until jsonschema is used
+	# go install github.com/effective-security/golangci-linters/cmd/custom-linters@v0.1.12
 
 folders:
 	echo "*** creating folders ${PROJ_DATA_DIR}/certs ${PROJ_DATA_DIR}/logs"
@@ -263,7 +264,7 @@ proto-pub:
 		-v $(PROJ_ROOT)/api/pb:/dirs \
 		-v $(PROJ_ROOT)/api/pb/third_party:/third_party \
 		--name protoc-gen-go \
-		effectivesecurity/protoc-gen-go:sha-0841a17 \
+		effectivesecurity/protoc-gen-go:sha-6778989 \
 		--i "-I /third_party" \
 		--dirs /dirs/protos \
 		--golang ./.. \
@@ -288,7 +289,7 @@ proto-priv:
 		-v $(PROJ_ROOT)/api/pb/protos:/trustyca \
 		-v $(PROJ_ROOT)/api/pb/third_party:/third_party \
 		--name protoc-gen-go \
-		effectivesecurity/protoc-gen-go:sha-0841a17 \
+		effectivesecurity/protoc-gen-go:sha-6778989 \
 		--i "-I /trustyca -I /third_party" \
 		--dirs /dirs/protos \
 		--golang ./.. \

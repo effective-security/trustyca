@@ -6,7 +6,7 @@ import (
 
 	"github.com/effective-security/porto/gserver/roles"
 	"github.com/effective-security/porto/restserver"
-	"github.com/effective-security/xpki/certutil"
+	"github.com/effective-security/xpki/v2/certutil"
 )
 
 // RemoveCookieHandler returns handler for removing the auth cookie

@@ -12,7 +12,7 @@ import (
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/x/fileutil/resolve"
-	"github.com/effective-security/xpki/authority"
+	"github.com/effective-security/xpki/v2/authority"
 )
 
 // ProfileCmd is the base command of the certificate profiles

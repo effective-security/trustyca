@@ -7,7 +7,7 @@ import (
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/trustyca/privpb/httppb"
 	"github.com/effective-security/xlog"
-	"github.com/effective-security/xpki/dataprotection"
+	"github.com/effective-security/xpki/v2/dataprotection"
 	"google.golang.org/grpc"
 )
 
