@@ -20,6 +20,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-031 | etc/dev/trustyca-config.yaml: backend identity_map.tls                                                                            | The `trustyca-client` role of the backend has no rule                               | config      | LOW      | Needs Decision |
 | F-032 | internal/db/pgsql: ListMemberships; server/service/orgs: GetMembers, findMember, checkLastOwner; internal/authctx: getMemberships | The membership reads are capped at the default page (500 rows) without a next page  | correctness | LOW      | Accepted       |
 | F-033 | xdb schema/postgres.go: postgresQueryIndexes; internal/db/schema/schema.gen.go, internal/db/README.md                             | The index column order of the generated schema comments is not stable               | tooling     | LOW      | Open           |
+| F-039 | tests/integration/docker-compose.tester.yml: TRUSTYCA_SQL_CONN                                                                    | The integration test stack connects to PostgreSQL without a client certificate      | test gap    | LOW      | Needs Decision |
+| F-040 | .project/gen_certs.sh --infra; etc/dev/certs/csr_profile/trustyca_infra*.yaml                                                     | The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA                    | config      | LOW      | Open           |
 
 ## Details
 
@@ -172,3 +174,41 @@ changes `CheckOCSPSigner` and the imports that rely on it, or a CA profile with
 
 FIXED: `CheckOCSPSigner` requires the delegated responder for every issuer, and
 `SignOCSP` answers an issuer without one as not found.
+
+### F-039: The integration test stack connects to PostgreSQL without a client certificate
+
+The dev connection string of `make start-sql` (`SQL_CONN_TLS`) presents the
+ML-DSA `trustyca_client` to PostgreSQL (`sslcert`, `sslkey`), and the server
+verifies it (`pg_stat_ssl.client_dn`). `TRUSTYCA_SQL_CONN` of
+`tests/integration/docker-compose.tester.yml` cannot: lib/pq refuses a private
+key that others can read (`pqutil.SSLKeyPermissions`), and `setup.sh` makes the
+keys of the stack world readable, because the bind-mounted files keep the owner
+of the host and the service runs as `nonroot`. So the container suite covers
+TLS 1.3 with `sslmode=verify-full`, not the client certificate. PostgreSQL does
+not require a client certificate in either stack: `pg_hba.conf` is `hostssl`
+with `scram-sha-256` and no `clientcert`, so the password is what
+authenticates and a presented certificate is only refused when the root did
+not issue it. Options: copy the client key for the
+service with the owner and mode lib/pq accepts (an init container, or `user:`
+of the service set to the owner of the files), `sslinline=true` with the PEM in
+the connection string, or a `sql.client_tls` section that registers a
+`pq.RegisterTLSConfig` built by porto, which would also let `pg_hba.conf`
+require `clientcert=verify-full`.
+
+### F-040: The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA
+
+The dev PKI is ML-DSA except `trustyca_infra` and the Infra CA that issues it
+(ECDSA P-384, under the ML-DSA Level 1 CA). Go 1.27 omits ML-DSA from the
+`signature_algorithms_cert` extension of its ClientHello
+(`crypto/tls.isDisabledSignatureAlgorithm`, a workaround for middleboxes), and
+OpenSSL (`tls_choose_sigalg`, `check_cert_usable`) presents a certificate only
+when the signature of its issuer is listed there: with a certificate of the
+ML-DSA Level 2 CA the server logs `no suitable signature algorithm` and Go
+reports `remote error: tls: handshake failure`, whatever the key of the
+certificate itself. Reproduced with `openssl s_server` 3.5 and the Go 1.27.4
+client; the OpenSSL client, which sends no `signature_algorithms_cert`,
+connects to the same server. The key exchange is already hybrid
+(X25519MLKEM768) and the client certificates are ML-DSA. When a Go release
+lists ML-DSA in `signature_algorithms_cert`, issue `trustyca_infra` from the
+Level 2 CA with an ML-DSA key, drop `--infra` and the Infra CA, and update the
+"Dev PKI" note of `Documentation/codemap.md`.

@@ -129,11 +129,16 @@ gen_test_root:
 		--root
 	cd $(PROJ_ROOT)/etc/dev/certs/root && tar -cvzf trustyca_root.key.tar.gz trustyca_root.key
 
-# TEST_CERTS_SAN is added to the server and peer certificates on top of
-# localhost and the host name (gen_certs.sh --san replaces the san list of
-# the CSR profiles): api.local.trustyca.io is the wfe under the dev cookie
+# TEST_CERTS_SAN is added to the server, peer and infra certificates on top
+# of localhost and the host name (gen_certs.sh --san replaces the san list
+# of the CSR profiles): api.local.trustyca.io is the wfe under the dev cookie
 # domain, the API host of the console in cookie mode (README.md, Web UI
 # sessions). The integration test stack issues its own (tests/integration).
+#
+# The default key of the CSR profiles is ML-DSA. `--infra` adds the ECDSA
+# P-384 Infra CA and trustyca_infra, the TLS certificate of Redis and
+# PostgreSQL, which cannot be issued by an ML-DSA CA while the Go clients
+# leave ML-DSA out of signature_algorithms_cert (gen_certs.sh).
 TEST_CERTS_SAN ?= 127.0.0.1,api.local.trustyca.io
 
 gen_test_certs: trusty_root
@@ -150,15 +155,19 @@ gen_test_certs: trusty_root
 		--san $(TEST_CERTS_SAN) \
 		--root-ca $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.pem \
 		--root-ca-key $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.key \
-		--ca1 --ca2  --bundle --server --peer --client --ra --aia --force
+		--ca1 --ca2  --bundle --server --peer --client --ra --aia --infra --force
 
 start-localstack:
 	echo "*** starting localstack"
-	# we need re-create ${PROJ_DATA_DIR}redis folder with certs
-	rm -rf ${PROJ_DATA_DIR}/redis
-	mkdir -p ${PROJ_DATA_DIR}/redis
-	cp $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.pem ${PROJ_DATA_DIR}/certs/trustyca_peer.* ${PROJ_DATA_DIR}/redis
-	chmod 644 ${PROJ_DATA_DIR}/redis/*
+	# Redis and PostgreSQL serve TLS with the ECDSA trustyca_infra certificate
+	# of `gen_test_certs`; re-create their folders with it. The files are
+	# world readable, since the servers run as users of their containers.
+	@[ -f ${PROJ_DATA_DIR}/certs/trustyca_infra.key ] || { echo "*** ${PROJ_DATA_DIR}/certs/trustyca_infra.key not found: run 'make gen_test_certs', or add it to an existing dev PKI with '.project/gen_certs.sh --infra' (README.md, Local stack)"; exit 1; }
+	rm -rf ${PROJ_DATA_DIR}/redis ${PROJ_DATA_DIR}/pg
+	mkdir -p ${PROJ_DATA_DIR}/redis ${PROJ_DATA_DIR}/pg
+	cp $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.pem ${PROJ_DATA_DIR}/certs/trustyca_infra.pem ${PROJ_DATA_DIR}/certs/trustyca_infra.key ${PROJ_DATA_DIR}/redis
+	cp $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.pem ${PROJ_DATA_DIR}/certs/trustyca_infra.pem ${PROJ_DATA_DIR}/certs/trustyca_infra.key ${PROJ_DATA_DIR}/pg
+	chmod 644 ${PROJ_DATA_DIR}/redis/* ${PROJ_DATA_DIR}/pg/*
 	#
 	PROJ_DATA_DIR=$(PROJ_DATA_DIR) docker compose -f docker-compose.trustyca.yml -p trustyca up -d --force-recreate --remove-orphans
 	# allow to start SQL
@@ -181,13 +190,21 @@ create-kms-key:
 		echo "Created new KMS key and alias. KeyId: $$KEY_ID"; \
 	fi
 
+# SQL_CONN_TLS is the TLS part of the dev connection string that start-sql
+# writes: PostgreSQL admits TLS 1.3 only (sql/trustycadb/start_tls.sh), the
+# client verifies its certificate against the dev root, and presents the
+# ML-DSA client certificate. The password authenticates (pg_hba.conf); the
+# server does not require the certificate, it refuses one of another root.
+SQL_CONN_TLS ?= sslmode=verify-full&ssl_min_protocol_version=TLSv1.3&sslrootcert=$(PROJ_DATA_DIR)/certs/trustyca_root.pem&sslcert=$(PROJ_DATA_DIR)/certs/trustyca_client.pem&sslkey=$(PROJ_DATA_DIR)/certs/trustyca_client.key
+
 start-sql:
 	echo "*** creating SQL tables "
 	$(PROJ_ROOT)/sql/trustycadb/wait_sql.sh localhost 55432 postgres postgres
 	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-1 psql -h localhost -p 55432 -U postgres -a -f /trustyca_sql/trustycadb/create_local_db.sql
 	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-1 psql -h localhost -p 55432 -U postgres -lqt
-	# escape password for postgres
-	echo "postgres://trustyca:trustyca%3Flocal%23%26@localhost:55432?sslmode=disable&dbname=trustycadb" > etc/dev/sql-conn-trustycadb.txt
+	# escape password for postgres. TLS 1.3 with the server verified against
+	# the dev root; the service presents its ML-DSA client certificate.
+	echo "postgres://trustyca:trustyca%3Flocal%23%26@localhost:55432?$(SQL_CONN_TLS)&dbname=trustycadb" > etc/dev/sql-conn-trustycadb.txt
 
 drop-sql:
 	echo "*** dropping SQL tables "

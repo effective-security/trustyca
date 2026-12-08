@@ -23,9 +23,10 @@ PROJECT="${ITEST_PROJECT:-trustyca-ci}"
 PROJ_ROOT="$(cd ../.. && pwd)"
 CITEST_DIR="$(pwd)/.citest"
 CERT_DIR="${CITEST_DIR}/certs"
-# the compose network aliases the clients verify the service and Redis by,
-# on top of localhost and the host name that gen_certs.sh always adds
-TEST_CERTS_SAN="127.0.0.1,api.local.trustyca.io,redis.local.trustyca.io"
+# the compose network aliases the clients verify the service, Redis and
+# PostgreSQL by, on top of localhost and the host name that gen_certs.sh
+# always adds
+TEST_CERTS_SAN="127.0.0.1,api.local.trustyca.io,redis.local.trustyca.io,sql.local.trustyca.io"
 
 compose() {
     docker compose -f docker-compose.tester.yml -p "$PROJECT" "$@"
@@ -38,7 +39,8 @@ compose() {
 # dev root: the developer's ~/.trustyca/certs is never read or rewritten, so
 # the dev DB keeps the platform issuer its key was registered with. The
 # files are made world readable, since the service runs as nonroot and Redis
-# as its own user; they are throw-away test certificates.
+# as its own user; they are throw-away test certificates. `--infra` adds the
+# ECDSA certificate Redis and PostgreSQL serve TLS with.
 # ---------------------------------------------------------------------------
 gen_certs() {
     # hsm-tool is installed by `make tools`
@@ -65,7 +67,7 @@ gen_certs() {
         --san "$TEST_CERTS_SAN" \
         --root-ca "${CITEST_DIR}/root/trustyca_root.pem" \
         --root-ca-key "${CITEST_DIR}/root/trustyca_root.key" \
-        --ca1 --ca2 --bundle --server --peer --client --ra --aia \
+        --ca1 --ca2 --bundle --server --peer --client --ra --aia --infra \
         >"${CITEST_DIR}/gen_certs.log" 2>&1 || {
         echo "*** gen_certs.sh failed:" >&2
         cat "${CITEST_DIR}/gen_certs.log" >&2

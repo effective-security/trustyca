@@ -6,3 +6,6 @@ names:
   - C: US
     L: WA
     O: Tbilicode
+key:
+  algo: ML-DSA
+  size: 44

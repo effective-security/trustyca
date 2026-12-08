@@ -26,7 +26,7 @@ services:
       - /var/run/docker_cyros.sock:/var/run/docker.sock
 
   sql:
-    image: effectivesecurity/postgres15:sha-d151f03
+    image: effectivesecurity/postgres19:sha-ca943eb
     platform: linux/amd64
     networks:
       private:
@@ -36,19 +36,23 @@ services:
       # docker-compose command runs with ./sql as CWD,
       # the source path in the volume definitions are relative to ./sql
       - ./sql:/trustyca_sql
+      # trustyca_infra.{pem,key} and trustyca_root.pem, copied by
+      # `make start-localstack`
+      - ${PROJ_DATA_DIR}//pg:/trustyca
     ports:
       - "127.0.0.1:55432:55432" # SQL
     environment:
       - POSTGRES_PORT=55432
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
+    # TLS 1.3 only, with the ECDSA trustyca_infra certificate: the script
+    # sets the ssl options and pg_hba.conf, and then runs /start_postgres.sh
     entrypoint:
       - /bin/bash
-      - -c
-      - /start_postgres.sh
+      - /trustyca_sql/trustycadb/start_tls.sh
 
   kms:
-    image: nsmithuk/local-kms
+    image: nsmithuk/local-kms:4.0.0-rc.2
     networks:
       private:
         ipv4_address: 168.139.55.21
@@ -58,7 +62,7 @@ services:
       - PORT=54551
 
   redis:
-    image: redis:8.2
+    image: redis:8.12
     networks:
       private:
         ipv4_address: 168.139.55.22
@@ -66,14 +70,20 @@ services:
       - "127.0.0.1:56379:6379" # Redis
     volumes:
       - ${PROJ_DATA_DIR}//redis:/trustyca
+    # TLS 1.3 only. The server certificate is the ECDSA trustyca_infra: Go
+    # 1.27 does not list ML-DSA in signature_algorithms_cert, so OpenSSL
+    # cannot present a certificate issued by an ML-DSA CA to it. The clients
+    # authenticate with a certificate of the dev root (the service with its
+    # ML-DSA trustyca_client) and the password.
     command:
       [
         "--port 0",
         "--tls-port 6379",
-        "--tls-cert-file /trustyca/trustyca_peer.pem",
-        "--tls-key-file /trustyca/trustyca_peer.key",
+        "--tls-cert-file /trustyca/trustyca_infra.pem",
+        "--tls-key-file /trustyca/trustyca_infra.key",
         "--tls-ca-cert-file /trustyca/trustyca_root.pem",
-        "--tls-auth-clients no",
+        "--tls-protocols TLSv1.3",
+        "--tls-auth-clients yes",
         "--requirepass redis",
       ]
 

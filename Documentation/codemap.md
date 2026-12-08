@@ -46,7 +46,7 @@ api/             public CLI, clients, protobuf contracts and version
 privpb/          private Admin protobuf contracts
 internal/        authorization, CA core (issuer registry, keys, bootstrap) and its API conversions (pbconv), configuration, persistence, admin CTL, metrics
 server/          application/container wiring, HTTP/gRPC services and tasks
-sql/trustycadb/  migrations and local database bootstrap scripts
+sql/trustycadb/  migrations, local database bootstrap scripts and the TLS entry point of the sql container
 mocks/, tests/   generated mocks (gitignored), shared fixtures, container builders, the load tool (tests/load) and the container integration tests (tests/integration)
 etc/             service configuration, CA bootstrap and development certificates
 ```
@@ -101,6 +101,7 @@ etc/             service configuration, CA bootstrap and development certificate
 | CLI test suites and golden output                                                       | `api/cli/clisuite/suite_http.go`, `internal/ctl/ctlsuite/suite_http.go`, `tests/testutils/golden.go`                                               | CapturePrint, CheckGolden; `TRUSTYCA_UPDATE_GOLDEN=1 go test ./api/cli/command` rewrites testdata/prints\_<suite test>.txt                                                                                                                                                                                                                                                  |
 | Test setup, ports and container fixtures                                                | `tests/testutils/testutils.go`, `tests/mockappcontainer/builder.go`                                                                                | LoadConfig, CreateURL, CreateBindAddr, NewBuilder; etc/dev/trustyca-config.unittest.yaml                                                                                                                                                                                                                                                                                    |
 | Container integration tests (CLI and cookie sessions of the console, the DPoP operator) | `tests/integration/setup.sh`, `docker-compose.tester.yml`, `tests/integration/tests/lib.sh`, `Dockerfile`                                          | make docker-citest, docker-build; login, trustyca_as, dpop_login, trustycactl_as, browser_login, console_rest, console_grpcweb; test_status.sh, test_auth.sh, test_cookies.sh, test_operator.sh; tests/integration/README.md                                                                                                                                                |
+| Dev PKI and the TLS of Redis and PostgreSQL                                             | `.project/gen_certs.sh`, `etc/dev/certs/csr_profile/`, `sql/trustycadb/start_tls.sh`, `sql/trustycadb/pg_hba.conf`, `docker-compose.trustyca.yml`  | `make gen_test_certs start-localstack start-sql` (SQL_CONN_TLS); `--infra` (trustyca_infra_ca, trustyca_infra); `cache.redis.client_tls`; Build, test and CI                                                                                                                                                                                                                |
 | Load test of the CA tables and the query plans at volume                                | `tests/load/main.go`                                                                                                                               | `go run ./tests/load -load -explain -sign`; Documentation/perf/load-certificates.md; DESIGN.md §4.5                                                                                                                                                                                                                                                                         |
 | Role matrix of the listeners and the access check of every CA method                    | `server/app/authz_test.go`, `server/service/backend/access_test.go`, `logging_test.go`, `server/service/ca/forward_test.go`, `forward_e2e_test.go` | Test_Authz_CAMethods, Test_Identity_Backend (the DPoP operator and the certificates of the backend identity map), TestService_EveryMethod_Access, TestService_KeyMaterialNeverLogged, TestRequests_Counterparts, TestService_ForwardOverMTLS                                                                                                                                |
 | Scheduled tasks                                                                         | `server/tasks/tasks.go`, `server/tasks/crlrenewal`, `server/tasks/certstatus`, `server/app/app.go`                                                 | Factories (crl_renewal, cert_status), Factory, App.scheduleTasks; `tasks:` of etc/dev/trustyca-config.yaml                                                                                                                                                                                                                                                                  |
@@ -767,7 +768,7 @@ compose stack with PostgreSQL, Redis and the KMS emulator, driven by the
 tests/integration/README.md.
 
 - setup.sh: issues the PKI of the stack under the checked-in dev root into `.citest/certs` (gitignored; `~/.trustyca/certs` is never touched), starts the stack, creates the database, runs the suite, dumps the service log on failure, tears down unless ITEST_KEEP_UP
-- docker-compose.tester.yml: sql, sql-init, redis, kms, trustyca (alias api.local.trustyca.io, under the dev cookie domain; HOME=/home/nonroot with the PKI on ~/.trustyca/certs, so the TLS paths of the base config resolve; `--cfg-override` etc/dev/trustyca-config.citest.yaml), test-runner
+- docker-compose.tester.yml: sql (alias sql.local.trustyca.io) and redis (alias redis.local.trustyca.io), TLS 1.3 only with the ECDSA `trustyca_infra` certificate as in the dev stack (Build, test and CI), sql-init, kms, trustyca (alias api.local.trustyca.io, under the dev cookie domain; HOME=/home/nonroot with the PKI on ~/.trustyca/certs, so the TLS paths of the base config resolve; `--cfg-override` etc/dev/trustyca-config.citest.yaml; `TRUSTYCA_SQL_CONN` verifies PostgreSQL with `sslmode=verify-full` and carries no client certificate, because lib/pq refuses a private key that others can read and the keys of the stack are world readable), test-runner
 - tests/run.sh: SUITE (test_status.sh, test_auth.sh, test_cookies.sh, test_operator.sh), sourced in order into one shell
 - tests/lib.sh: assertions; login, trustyca_as, trustyca_anon (the CLI, bearer sessions, one storage per user); dpop_login (a DPoP key of the user's storage and a login bound to it), trustycactl_as (the operator CLI on the backend listener, no client certificate); browser_login, console_rest, console_grpcweb, cookie_value, header_of, set_cookie_of (the console in cookie mode, one cookie jar per user)
 - tests/browser/xdg-open: follows the redirects of `trustyca auth login` and posts its form_post page to the CLI listener
@@ -797,13 +798,45 @@ version` on a fresh checkout before building or testing.
   protobuf artifacts in Docker; run `make proto generate` when mocks or
   service interfaces depend on the change.
 - Local fixtures: `make folders gen_test_certs start-localstack` (the
-  server and peer certificates name `TEST_CERTS_SAN`, 127.0.0.1 and
+  server, peer and infra certificates name `TEST_CERTS_SAN`, 127.0.0.1 and
   api.local.trustyca.io; `--force` rotates the dev CA keys, so add a
   certificate with `.project/gen_certs.sh` and its flag alone), then
   `make drop-sql start-sql` **only for a disposable local database**. The
   compose stack (`docker-compose.trustyca.yml`) supplies PostgreSQL, Redis,
   LocalStack and KMS; tests load `etc/dev/trustyca-config.unittest.yaml`.
   `make test` starts nothing.
+- Dev PKI: the CSR profiles (`etc/dev/certs/csr_profile`) default to ML-DSA
+  (root ML-DSA-65; the Level 1 and Level 2 CAs and the server, peer, client,
+  ra and aia certificates ML-DSA-44), which needs TLS 1.3. The exception is
+  `gen_certs.sh --infra`: the ECDSA P-384 `trustyca_infra_ca`, signed by the
+  ML-DSA Level 1 CA, and `trustyca_infra`, the TLS server certificate of
+  Redis and PostgreSQL. Go 1.27 advertises ML-DSA in `signature_algorithms`
+  but not in `signature_algorithms_cert`, and an OpenSSL server presents a
+  certificate only when the algorithm its issuer signed it with is listed
+  there: a certificate of an ML-DSA CA, whatever its own key, fails with
+  `no suitable signature algorithm` on the server and `handshake failure`
+  in Go. The Go listeners have no such check and keep the ML-DSA
+  certificates. Move `trustyca_infra` under the Level 2 CA once Go lists
+  ML-DSA in `signature_algorithms_cert`.
+- TLS of the stack: Redis and PostgreSQL admit TLS 1.3 only
+  (`--tls-protocols TLSv1.3`; `ssl_min_protocol_version` and a `hostssl`-only
+  `sql/trustycadb/pg_hba.conf`, both set by `sql/trustycadb/start_tls.sh`,
+  the entry point of the sql container, which also copies the key so that
+  the postgres user owns it), with the X25519MLKEM768 key exchange for the
+  Go clients. Redis requires a client certificate of the dev root
+  (`--tls-auth-clients yes`) and the password: `cache.redis.client_tls`
+  presents the ML-DSA `trustyca_client`. PostgreSQL authenticates every role
+  with its password (`scram-sha-256` in pg_hba.conf, not the `trust` of the
+  image, which admits any client as any role; start_tls.sh sets
+  `POSTGRES_PASSWORD` on the superuser, which has none in the image). A
+  client certificate is not what authenticates: pg_hba.conf has no
+  `clientcert`, so none is required, and the server only refuses a presented
+  one that the root did not issue. The connection string of `make start-sql`
+  (`SQL_CONN_TLS`: `sslmode=verify-full`, `ssl_min_protocol_version=TLSv1.3`,
+  `sslrootcert`, `sslcert`, `sslkey`) presents `trustyca_client`; a
+  connection with `sslmode=disable` or a wrong password is refused.
+  `make start-localstack` copies `trustyca_infra` and the root to
+  `~/.trustyca/redis` and `~/.trustyca/pg`, so `gen_test_certs` runs first.
 - `make test` runs the tests; `make testshort` passes `--test.short`, but
   package setup can still need the local stack. `make test RACE=true` enables
   the race detector.

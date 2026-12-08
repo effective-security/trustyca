@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/effective-security/porto/restserver"
+	"github.com/effective-security/porto/restserver/telemetry"
 	"github.com/effective-security/porto/xhttp/correlation"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/porto/xhttp/marshal"
@@ -19,6 +20,17 @@ func GetOrgsHTTPHandler(s pb.OrgsServer, withAccessCheck pb.CheckAccessFunc) res
 	return func(w http.ResponseWriter, r *http.Request, p restserver.Params) {
 		action := r.URL.Path
 		ctx := correlation.WithMetaFromRequest(r)
+
+		// The router labels the request metrics with the registered path,
+		// "/pkg.Service/:action". Replace it before any rejection with the
+		// method when it is declared, or with telemetry.UnknownRoute, so
+		// the label is the method a request reached and stays bounded by
+		// the API.
+		route := telemetry.UnknownRoute
+		if pb.GetMethodInfo(action) != nil {
+			route = action
+		}
+		telemetry.SetRoute(r.Context(), route)
 
 		var err error
 		var res any

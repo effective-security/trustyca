@@ -27,6 +27,9 @@ debug.test
 etc/dev/certs/root/*.key
 etc/dev/certs/*.key
 
+# the local list of known defects (AGENTS.md): the repository is public
+FINDINGS.md
+
 # generated
 etc/dev/sql-conn-trustycadb.txt
 api/version/current.go

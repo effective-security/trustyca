@@ -1,0 +1,14 @@
+---
+# The TLS server certificate of Redis and PostgreSQL, issued by the ECDSA
+# Infra CA (trustyca_infra_ca.yaml says why it is not ML-DSA).
+san:
+  - localhost
+  - 127.0.0.1
+common_name: localhost
+names:
+  - C: US
+    L: WA
+    O: Tbilicode
+key:
+  algo: ECDSA
+  size: 384

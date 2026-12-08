@@ -21,8 +21,9 @@ set -e
 #   --peer                  - specifies if peer certificate and key should be generated
 #   --ra                    - specifies if the RA service certificate (spiffe://trustyca/ra) should be generated
 #   --aia                   - specifies if the AIA service certificate (spiffe://trustyca/aia) should be generated
+#   --infra                 - specifies if the ECDSA Infra CA and the TLS server certificate of Redis and PostgreSQL should be generated
 #   --bundle                - specifies if Int CA Bundle should be created
-#   --san                   - specifies SAN for server and peer certs
+#   --san                   - specifies SAN for server, peer and infra certs
 #   --force                 - specifies to force issuing the cert even if it exists
 #   --verbose               - specifies to enable verbose logs
 #
@@ -117,6 +118,10 @@ case $key in
     ;;
     --aia)
     AIA=YES
+    shift # past argument
+    ;;
+    --infra)
+    INFRA=YES
     shift # past argument
     ;;
     --force)
@@ -327,6 +332,46 @@ if [[ "$AIA" == "YES" && ("$FORCE" == "YES" || ! -f ${OUT_DIR}/${OUT_PREFIX}aia.
         --output ${OUT_DIR}/${OUT_PREFIX}aia
 
     cat ${CABUNDLE} >> ${OUT_DIR}/${OUT_PREFIX}aia.pem
+fi
+
+# the TLS server certificate of the OpenSSL servers of the stack (Redis,
+# PostgreSQL) and its issuer. Both are ECDSA P-384: the Go 1.27 clients do
+# not list ML-DSA in signature_algorithms_cert, and OpenSSL presents a
+# certificate only when the algorithm its issuer signed it with is listed
+# there, so a certificate of the ML-DSA Level 2 CA, whatever its own key,
+# fails the handshake. The Infra CA is signed by the ML-DSA Level 1 CA, and
+# the clients verify the whole chain up to the ML-DSA root.
+if [[ "$INFRA" == "YES" && ("$FORCE" == "YES" || ! -f ${OUT_DIR}/${OUT_PREFIX}infra_ca.key) ]]; then
+    echo "*** generating Infra CA cert: ${OUT_DIR}/${OUT_PREFIX}infra_ca.pem"
+    hsm-tool ${FLAGS} \
+        --cfg=${HSM_CONFIG}  ${CRYPTO_PROV} \
+        csr gen-cert \
+        --ca-config ${CA_CONFIG} \
+        --profile L2_CA \
+        --csr-profile ${CSR_DIR}/${CSR_PREFIX}infra_ca.yaml \
+        --key-label "${KEY_LABEL}${OUT_PREFIX}infra_ca*" \
+        --ca-cert ${OUT_DIR}/${OUT_PREFIX}l1_ca.pem \
+        --ca-key ${OUT_DIR}/${OUT_PREFIX}l1_ca.key \
+        --output ${OUT_DIR}/${OUT_PREFIX}infra_ca
+    # a certificate of the previous Infra CA no longer chains
+    rm -f ${OUT_DIR}/${OUT_PREFIX}infra.key
+fi
+
+if [[ "$INFRA" == "YES" && ("$FORCE" == "YES" || ! -f ${OUT_DIR}/${OUT_PREFIX}infra.key) ]]; then
+    echo "*** generating infra cert: ${OUT_DIR}/${OUT_PREFIX}infra.pem"
+    hsm-tool ${FLAGS} \
+        --cfg ${HSM_CONFIG}  ${CRYPTO_PROV} \
+        csr gen-cert --plain-key \
+        --ca-config ${CA_CONFIG} \
+        --profile server \
+        --ca-cert ${OUT_DIR}/${OUT_PREFIX}infra_ca.pem \
+        --ca-key ${OUT_DIR}/${OUT_PREFIX}infra_ca.key \
+        --csr-profile ${CSR_DIR}/${CSR_PREFIX}infra.yaml \
+        --san localhost,${SAN},${HOSTNAME} \
+        --key-label "${KEY_LABEL}${OUT_PREFIX}infra*" \
+        --output ${OUT_DIR}/${OUT_PREFIX}infra
+
+    cat ${OUT_DIR}/${OUT_PREFIX}infra_ca.pem ${OUT_DIR}/${OUT_PREFIX}l1_ca.pem >> ${OUT_DIR}/${OUT_PREFIX}infra.pem
 fi
 
 chmod 400 ${OUT_DIR}/*.key

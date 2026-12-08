@@ -5,10 +5,16 @@
 #
 # Every service joins one bridge network and is addressed by its compose
 # alias, so nothing depends on host ports or on a fixed subnet. The names
-# (api.local.trustyca.io, redis.local.trustyca.io) are in the SAN list of
-# the server and peer certificates setup.sh issues, which is what lets the
-# clients verify TLS instead of skipping the check, and api.local.trustyca.io
-# is under the dev cookie domain, so the cookies of the console are accepted.
+# (api.local.trustyca.io, redis.local.trustyca.io, sql.local.trustyca.io)
+# are in the SAN list of the server, peer and infra certificates setup.sh
+# issues, which is what lets the clients verify TLS instead of skipping the
+# check, and api.local.trustyca.io is under the dev cookie domain, so the
+# cookies of the console are accepted.
+#
+# Redis and PostgreSQL admit TLS 1.3 only and serve the ECDSA trustyca_infra
+# certificate: Go 1.27 does not list ML-DSA in signature_algorithms_cert, so
+# OpenSSL cannot present a certificate issued by an ML-DSA CA to it. The
+# service authenticates to Redis with its ML-DSA trustyca_client.
 
 name: trustyca-ci
 
@@ -18,18 +24,33 @@ networks:
 
 services:
   sql:
-    image: effectivesecurity/postgres15:sha-d151f03
+    image: effectivesecurity/postgres19:sha-ca943eb
     platform: linux/amd64
-    networks: [citest]
+    networks:
+      citest:
+        aliases: [sql.local.trustyca.io]
     volumes:
       - ../../sql:/trustyca_sql:ro
+      - ./.citest/certs:/trustyca:ro
     environment:
       POSTGRES_PORT: 55432
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-    entrypoint: ["/bin/bash", "-c", "/start_postgres.sh"]
+    # TLS 1.3 only: sets the ssl options and pg_hba.conf, then runs
+    # /start_postgres.sh
+    entrypoint: ["/bin/bash", "/trustyca_sql/trustycadb/start_tls.sh"]
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "55432", "-U", "postgres"]
+      test:
+        [
+          "CMD",
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-p",
+          "55432",
+          "-U",
+          "postgres",
+        ]
       interval: 2s
       timeout: 5s
       retries: 40
@@ -39,7 +60,7 @@ services:
   # migrates with. Started explicitly by setup.sh, never by `up`, so that
   # its exit does not tear the stack down.
   sql-init:
-    image: effectivesecurity/postgres15:sha-d151f03
+    image: effectivesecurity/postgres19:sha-ca943eb
     platform: linux/amd64
     networks: [citest]
     profiles: [tools]
@@ -47,6 +68,8 @@ services:
       - ../../sql:/trustyca_sql:ro
     environment:
       PGPASSWORD: postgres
+      # the server refuses a connection without TLS
+      PGSSLMODE: require
     entrypoint:
       - psql
       - -v
@@ -61,7 +84,7 @@ services:
       - /trustyca_sql/trustycadb/create_local_db.sql
 
   redis:
-    image: redis:8.2
+    image: redis:8.12
     networks:
       citest:
         aliases: [redis.local.trustyca.io]
@@ -73,17 +96,35 @@ services:
       - --tls-port
       - "6379"
       - --tls-cert-file
-      - /trustyca/trustyca_peer.pem
+      - /trustyca/trustyca_infra.pem
       - --tls-key-file
-      - /trustyca/trustyca_peer.key
+      - /trustyca/trustyca_infra.key
       - --tls-ca-cert-file
       - /trustyca/trustyca_root.pem
+      - --tls-protocols
+      - TLSv1.3
       - --tls-auth-clients
-      - "no"
+      - "yes"
       - --requirepass
       - redis
     healthcheck:
-      test: ["CMD", "redis-cli", "--tls", "--insecure", "-p", "6379", "-a", "redis", "ping"]
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "--tls",
+          "--cacert",
+          "/trustyca/trustyca_root.pem",
+          "--cert",
+          "/trustyca/trustyca_client.pem",
+          "--key",
+          "/trustyca/trustyca_client.key",
+          "-p",
+          "6379",
+          "-a",
+          "redis",
+          "ping",
+        ]
       interval: 2s
       timeout: 5s
       retries: 30
@@ -92,7 +133,7 @@ services:
   # the AWS KMS emulator of crypto_provider.default (the issuer keys of the
   # tenants)
   kms:
-    image: nsmithuk/local-kms:3.11.7
+    image: nsmithuk/local-kms:4.0.0-rc.2
     networks:
       citest:
         aliases: [kms.local.trustyca.io]
@@ -130,8 +171,12 @@ services:
       AWS_ACCESS_KEY_ID: notusedbyemulator
       AWS_SECRET_ACCESS_KEY: notusedbyemulator
       AWS_DEFAULT_REGION: us-west-2
-      # url-escaped password, see sql/trustycadb/create_local_db.sql
-      TRUSTYCA_SQL_CONN: postgres://trustyca:trustyca%3Flocal%23%26@sql:55432?sslmode=disable&dbname=trustycadb
+      # url-escaped password, see sql/trustycadb/create_local_db.sql. TLS 1.3
+      # with the server verified against the root. No sslcert/sslkey here,
+      # unlike the dev connection string: lib/pq refuses a private key that
+      # others can read, and the keys of this stack are world readable so
+      # that the nonroot user of the container can read them.
+      TRUSTYCA_SQL_CONN: postgres://trustyca:trustyca%3Flocal%23%26@sql.local.trustyca.io:55432?sslmode=verify-full&ssl_min_protocol_version=TLSv1.3&sslrootcert=/home/nonroot/.trustyca/certs/trustyca_root.pem&dbname=trustycadb
     # the image entry point is trustycasvc; the config override carries
     # everything that differs inside the container
     command:
