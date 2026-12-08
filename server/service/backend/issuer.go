@@ -18,8 +18,8 @@ import (
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
-	"github.com/effective-security/xpki/authority"
-	"github.com/effective-security/xpki/certutil"
+	"github.com/effective-security/xpki/v2/authority"
+	"github.com/effective-security/xpki/v2/certutil"
 	"google.golang.org/grpc/codes"
 )
 

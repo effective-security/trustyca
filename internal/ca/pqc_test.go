@@ -16,9 +16,9 @@ import (
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/authority"
-	"github.com/effective-security/xpki/certutil"
-	"github.com/effective-security/xpki/csr"
+	"github.com/effective-security/xpki/v2/authority"
+	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/csr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ocsp"
@@ -164,27 +164,27 @@ func TestPostQuantum_Hierarchy(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, issuerRow.ID.UInt64(), pq.Row.ID.UInt64())
 	assert.Equal(t, "http://cis.example.com/v1/ocsp/"+issuerRow.Skid, pq.Issuer.OcspURL())
-	leaf, _, err := pq.Issuer.Sign(csr.SignRequest{Request: newMLDSACSR(t, "pq.example.com"), Profile: pq.ProfileName})
+	leaf, _, err := pq.Issuer.Sign(t.Context(), csr.SignRequest{Request: newMLDSACSR(t, "pq.example.com"), Profile: pq.ProfileName})
 	require.NoError(t, err)
 	assert.Equal(t, x509.MLDSA, leaf.PublicKeyAlgorithm)
 	assert.Equal(t, x509.MLDSA65, leaf.SignatureAlgorithm)
 	assert.Equal(t, x509.KeyUsageDigitalSignature, leaf.KeyUsage)
 	require.NoError(t, leaf.CheckSignatureFrom(issuerCert))
 	assert.Equal(t, issuerRow.Skid, certutil.GetAuthorityKeyID(leaf))
-	_, _, err = pq.Issuer.Sign(csr.SignRequest{Request: newCSR(t, "classic.example.com"), Profile: pq.ProfileName})
+	_, _, err = pq.Issuer.Sign(t.Context(), csr.SignRequest{Request: newCSR(t, "classic.example.com"), Profile: pq.ProfileName})
 	assert.ErrorContains(t, err, "public key algorithm ECDSA is not allowed by profile "+pq.ProfileName)
 
 	classic, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: classicPeerProfile})
 	require.NoError(t, err)
-	leaf, _, err = classic.Issuer.Sign(csr.SignRequest{Request: newCSR(t, "classic.example.com"), Profile: classic.ProfileName})
+	leaf, _, err = classic.Issuer.Sign(t.Context(), csr.SignRequest{Request: newCSR(t, "classic.example.com"), Profile: classic.ProfileName})
 	require.NoError(t, err)
 	assert.Equal(t, x509.ECDSA, leaf.PublicKeyAlgorithm, "an ML-DSA issuer signs classical keys")
 	assert.Equal(t, x509.MLDSA65, leaf.SignatureAlgorithm)
-	_, _, err = classic.Issuer.Sign(csr.SignRequest{Request: newMLDSACSR(t, "pq.example.com"), Profile: classic.ProfileName})
+	_, _, err = classic.Issuer.Sign(t.Context(), csr.SignRequest{Request: newMLDSACSR(t, "pq.example.com"), Profile: classic.ProfileName})
 	assert.ErrorContains(t, err, "public key algorithm ML-DSA is not allowed by profile "+classic.ProfileName)
 
 	// the delegated responder, with a classical key, signs the OCSP responses
-	der, err := pq.Issuer.SignOCSP(&authority.OCSPSignRequest{
+	der, err := pq.Issuer.SignOCSP(t.Context(), &authority.OCSPSignRequest{
 		SerialNumber: leaf.SerialNumber,
 		Status:       authority.OCSPStatusGood,
 		IssuerHash:   crypto.SHA1,
@@ -222,7 +222,7 @@ func TestPostQuantum_Hierarchy(t *testing.T) {
 	require.NoError(t, err)
 	pending, err = f.db.RegisterIssuer(f.ctx, pending, nil)
 	require.NoError(t, err)
-	ecCert, ecPEM, err := parent.Issuer.Sign(csr.SignRequest{Request: pending.CsrPem, Profile: parent.ProfileName})
+	ecCert, ecPEM, err := parent.Issuer.Sign(t.Context(), csr.SignRequest{Request: pending.CsrPem, Profile: parent.ProfileName})
 	require.NoError(t, err)
 	assert.Equal(t, x509.ECDSA, ecCert.PublicKeyAlgorithm)
 	assert.Equal(t, x509.MLDSA87, ecCert.SignatureAlgorithm)
@@ -234,7 +234,7 @@ func TestPostQuantum_Hierarchy(t *testing.T) {
 	f.profile(org, xdb.ID(0), peerProfileDef("ec-peer", "EC_UNDER_PQ", "1h"))
 	ec, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: "ec-peer"})
 	require.NoError(t, err)
-	der, err = ec.Issuer.SignOCSP(&authority.OCSPSignRequest{
+	der, err = ec.Issuer.SignOCSP(t.Context(), &authority.OCSPSignRequest{
 		SerialNumber: leaf.SerialNumber,
 		Status:       authority.OCSPStatusGood,
 		IssuerHash:   crypto.SHA1,
@@ -249,7 +249,7 @@ func TestPostQuantum_Hierarchy(t *testing.T) {
 	ecKey := newECDSAKey(t)
 	csrDER, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: "EC import under PQ"}}, ecKey)
 	require.NoError(t, err)
-	_, byoPEM, err := parent.Issuer.Sign(csr.SignRequest{
+	_, byoPEM, err := parent.Issuer.Sign(t.Context(), csr.SignRequest{
 		Request: string(pem.EncodeToMemory(&pem.Block{Type: csrPEMType, Bytes: csrDER})),
 		Profile: parent.ProfileName,
 	})
@@ -319,7 +319,7 @@ func TestPostQuantum_OCSPSigner(t *testing.T) {
 	require.NoError(t, err)
 	pending, err = f.db.RegisterIssuer(f.ctx, pending, nil)
 	require.NoError(t, err)
-	crt, certPEM, err := parent.Issuer.Sign(csr.SignRequest{Request: pending.CsrPem, Profile: parent.ProfileName})
+	crt, certPEM, err := parent.Issuer.Sign(t.Context(), csr.SignRequest{Request: pending.CsrPem, Profile: parent.ProfileName})
 	require.NoError(t, err)
 	assert.Equal(t, x509.MLDSA, crt.PublicKeyAlgorithm)
 	activated, err := f.keys.ActivatedIssuer(f.ctx, pending, string(certPEM), "", h.platformRoot.Pem)
@@ -331,7 +331,7 @@ func TestPostQuantum_OCSPSigner(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, row.ID.UInt64(), res.Row.ID.UInt64())
 	assert.NotNil(t, res.Issuer.Profile(ocspProfile), "the delegated profile is registered")
-	leaf, _, err := res.Issuer.Sign(csr.SignRequest{Request: newCSR(t, "leaf"), Profile: res.ProfileName})
+	leaf, _, err := res.Issuer.Sign(t.Context(), csr.SignRequest{Request: newCSR(t, "leaf"), Profile: res.ProfileName})
 	require.NoError(t, err)
 	assert.Equal(t, x509.MLDSA44, leaf.SignatureAlgorithm)
 
@@ -339,7 +339,7 @@ func TestPostQuantum_OCSPSigner(t *testing.T) {
 	pending2, err := f.keys.NewPendingIssuer(f.ctx, request("PQ_EXT2", pb.AuthorityType_Issuing, nil))
 	require.NoError(t, err)
 	require.NoError(t, pending2.SetConfig(noResponder))
-	_, certPEM, err = parent.Issuer.Sign(csr.SignRequest{Request: pending2.CsrPem, Profile: parent.ProfileName})
+	_, certPEM, err = parent.Issuer.Sign(t.Context(), csr.SignRequest{Request: pending2.CsrPem, Profile: parent.ProfileName})
 	require.NoError(t, err)
 	_, err = f.keys.ActivatedIssuer(f.ctx, pending2, string(certPEM), "", h.platformRoot.Pem)
 	assert.ErrorIs(t, err, ca.ErrOCSPSignerRequired)
@@ -375,7 +375,7 @@ func TestPostQuantum_OCSPSigner(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, imported.ID.UInt64(), byo.Row.ID.UInt64())
 
-	leaf, _, err = byo.Issuer.Sign(csr.SignRequest{Request: newMLDSACSR(t, "byo.example.com"), Profile: byo.ProfileName})
+	leaf, _, err = byo.Issuer.Sign(t.Context(), csr.SignRequest{Request: newMLDSACSR(t, "byo.example.com"), Profile: byo.ProfileName})
 	require.NoError(t, err)
 	assert.Equal(t, x509.MLDSA65, leaf.SignatureAlgorithm)
 	require.NoError(t, leaf.CheckSignatureFrom(importedCert))

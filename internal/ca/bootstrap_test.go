@@ -2,7 +2,6 @@ package ca_test
 
 import (
 	"crypto"
-	"crypto/elliptic"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,11 +14,11 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/authority"
-	"github.com/effective-security/xpki/certutil"
-	"github.com/effective-security/xpki/cryptoprov"
-	"github.com/effective-security/xpki/csr"
-	"github.com/effective-security/xpki/dataprotection"
+	"github.com/effective-security/xpki/v2/authority"
+	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/csr"
+	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -143,10 +142,10 @@ func TestBootstrap(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, row2.ID.UInt64(), resolved.Row.ID.UInt64())
 	assert.Equal(t, "http://cis/v1/crl/"+row2.Skid, resolved.Issuer.CrlURL())
-	leaf, _, err := resolved.Issuer.Sign(csr.SignRequest{Request: newCSR(t, "leaf"), Profile: resolved.ProfileName})
+	leaf, _, err := resolved.Issuer.Sign(t.Context(), csr.SignRequest{Request: newCSR(t, "leaf"), Profile: resolved.ProfileName})
 	require.NoError(t, err)
 	assert.Equal(t, l2.Cert.Subject.String(), leaf.Issuer.String())
-	_, err = resolved.Issuer.SignOCSP(&authority.OCSPSignRequest{SerialNumber: leaf.SerialNumber, Status: authority.OCSPStatusGood, IssuerHash: crypto.SHA1})
+	_, err = resolved.Issuer.SignOCSP(t.Context(), &authority.OCSPSignRequest{SerialNumber: leaf.SerialNumber, Status: authority.OCSPStatusGood, IssuerHash: crypto.SHA1})
 	require.NoError(t, err)
 
 	// a second run changes nothing
@@ -366,9 +365,9 @@ func TestBootstrap_ProviderKey(t *testing.T) {
 	dir := t.TempDir()
 
 	// a root whose key a crypto provider holds, referenced by its URI
-	priv, err := f.prov.GenerateECDSAKey("boot-root", elliptic.P256())
+	priv, err := f.prov.GenerateKey(t.Context(), &cryptoprov.GenerateKeyRequest{Label: "boot-root", Type: certutil.KeyTypeECDSA, Size: 256})
 	require.NoError(t, err)
-	keyID, _, err := f.prov.IdentifyKey(priv)
+	keyID, _, err := f.prov.IdentifyKey(t.Context(), priv)
 	require.NoError(t, err)
 	signer := priv.(crypto.Signer)
 	rootPEM := newSelfSignedCA(t, signer, "Provider Root")

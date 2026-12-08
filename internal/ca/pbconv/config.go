@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/effective-security/trustyca/api/pb"
-	"github.com/effective-security/xpki/authority"
+	"github.com/effective-security/xpki/v2/authority"
 )
 
 // IssuerConfigFromPb converts the runtime settings of an issuer row to the

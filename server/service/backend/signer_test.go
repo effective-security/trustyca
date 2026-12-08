@@ -18,8 +18,8 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/certutil"
-	"github.com/effective-security/xpki/csr"
+	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/csr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -428,7 +428,7 @@ func TestService_SignOCSP_Delegated(t *testing.T) {
 	res, err := tca.registry.Resolve(tca.ctx, &core.ResolveRequest{OrgID: testOrgID(), Profile: delegatedPeerProfile})
 	require.NoError(t, err)
 	_, csrPEM := newCSR(t, "delegated.example.com")
-	leaf, _, err := res.Issuer.Sign(csr.SignRequest{Request: string(csrPEM), Profile: res.ProfileName})
+	leaf, _, err := res.Issuer.Sign(t.Context(), csr.SignRequest{Request: string(csrPEM), Profile: res.ProfileName})
 	require.NoError(t, err)
 	der, err := ocsp.CreateRequest(leaf, delegatingCert, &ocsp.RequestOptions{Hash: crypto.SHA256})
 	require.NoError(t, err)

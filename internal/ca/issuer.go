@@ -13,10 +13,10 @@ import (
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/authority"
-	"github.com/effective-security/xpki/certutil"
-	"github.com/effective-security/xpki/cryptoprov"
-	"github.com/effective-security/xpki/csr"
+	"github.com/effective-security/xpki/v2/authority"
+	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/csr"
 )
 
 // IssuerRequest describes an issuer to create: its scope and identity, the
@@ -132,7 +132,7 @@ func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileNam
 			profileName: profile,
 		},
 	}
-	certPEM, _, key, err := authority.NewRoot(profileName, cfg, req.Provider, creq)
+	certPEM, _, key, err := authority.NewRoot(ctx, profileName, cfg, req.Provider, creq)
 	if err != nil {
 		return nil, errors.WithMessage(err, "unable to create root certificate")
 	}
@@ -191,7 +191,7 @@ func (k *Keys) NewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *
 	if err != nil {
 		return nil, err
 	}
-	crt, _, err := parent.Issuer.Sign(csr.SignRequest{
+	crt, _, err := parent.Issuer.Sign(ctx, csr.SignRequest{
 		Request:    string(csrPEM),
 		Profile:    parent.ProfileName,
 		SAN:        req.SAN,

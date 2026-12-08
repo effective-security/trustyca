@@ -3,7 +3,6 @@ package ca_test
 import (
 	"crypto"
 	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -20,8 +19,9 @@ import (
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/certutil"
-	"github.com/effective-security/xpki/csr"
+	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/csr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -202,7 +202,7 @@ func TestKeys_NewSignedIssuer(t *testing.T) {
 	f.profile(org, project, peerProfileDef("sub-peer", "L3", "1h"))
 	leafRes, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, ProjectID: project, Profile: "sub-peer"})
 	require.NoError(t, err)
-	leaf, _, err := leafRes.Issuer.Sign(csr.SignRequest{Request: newCSR(t, "leaf.example.com"), Profile: leafRes.ProfileName})
+	leaf, _, err := leafRes.Issuer.Sign(t.Context(), csr.SignRequest{Request: newCSR(t, "leaf.example.com"), Profile: leafRes.ProfileName})
 	require.NoError(t, err)
 	intermediates := x509.NewCertPool()
 	for _, pemCrt := range []string{sub.Pem, intermediate.Pem} {
@@ -309,7 +309,7 @@ func TestKeys_PendingAndActivate(t *testing.T) {
 	// an external CA, here the org root, signs the request with a CA profile
 	root, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: caProfile, IssuerLabel: rootLabel})
 	require.NoError(t, err)
-	crt, certPEM, err := root.Issuer.Sign(csr.SignRequest{
+	crt, certPEM, err := root.Issuer.Sign(t.Context(), csr.SignRequest{
 		Request: pending.CsrPem,
 		Profile: root.ProfileName,
 	})
@@ -334,7 +334,7 @@ func TestKeys_PendingAndActivate(t *testing.T) {
 	f.profile(org, xdb.ID(0), peerProfileDef("ext-peer", "EXT", "1h"))
 	res, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: "ext-peer"})
 	require.NoError(t, err)
-	leaf, _, err := res.Issuer.Sign(csr.SignRequest{Request: newCSR(t, "leaf"), Profile: res.ProfileName})
+	leaf, _, err := res.Issuer.Sign(t.Context(), csr.SignRequest{Request: newCSR(t, "leaf"), Profile: res.ProfileName})
 	require.NoError(t, err)
 	assert.Equal(t, pending.Skid, certutil.GetAuthorityKeyID(leaf))
 
@@ -394,7 +394,7 @@ func TestKeys_ImportIssuer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, row.ID.UInt64(), res.Row.ID.UInt64())
 	assert.Equal(t, 24*3600, int(res.Issuer.CrlExpiry().Seconds()))
-	leaf, _, err := res.Issuer.Sign(csr.SignRequest{Request: newCSR(t, "leaf"), Profile: res.ProfileName})
+	leaf, _, err := res.Issuer.Sign(t.Context(), csr.SignRequest{Request: newCSR(t, "leaf"), Profile: res.ProfileName})
 	require.NoError(t, err)
 	assert.Equal(t, l2.Cert.Subject.String(), leaf.Issuer.String())
 
@@ -413,9 +413,9 @@ func TestKeys_ImportIssuer(t *testing.T) {
 	assert.Equal(t, certutil.GetAuthorityKeyID(root.Cert), m.Ikid, "a self-signed root may carry no authority key identifier")
 
 	// a key by URI
-	priv, err := f.prov.GenerateECDSAKey("byo", elliptic.P256())
+	priv, err := f.prov.GenerateKey(t.Context(), &cryptoprov.GenerateKeyRequest{Label: "byo", Type: certutil.KeyTypeECDSA, Size: 256})
 	require.NoError(t, err)
-	keyID, _, err := f.prov.IdentifyKey(priv)
+	keyID, _, err := f.prov.IdentifyKey(t.Context(), priv)
 	require.NoError(t, err)
 	uriCA := newSelfSignedCA(t, priv.(interface {
 		Public() crypto.PublicKey

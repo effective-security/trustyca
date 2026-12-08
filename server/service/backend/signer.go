@@ -20,8 +20,8 @@ import (
 	"github.com/effective-security/trustyca/internal/metricskey"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
-	"github.com/effective-security/xpki/authority"
-	"github.com/effective-security/xpki/csr"
+	"github.com/effective-security/xpki/v2/authority"
+	"github.com/effective-security/xpki/v2/csr"
 	"golang.org/x/crypto/ocsp"
 	"google.golang.org/grpc/codes"
 )
@@ -102,7 +102,7 @@ func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertifica
 	}
 
 	signStart := time.Now()
-	crt, crtPEM, err := issuer.Sign(cr)
+	crt, crtPEM, err := issuer.Sign(ctx, cr)
 	if err != nil {
 		logger.ContextKV(ctx, xlog.WARNING,
 			"reason", "sign",
@@ -218,7 +218,7 @@ func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPRe
 		"serial", serial,
 		"status", oreq.Status)
 
-	der, err := issuer.SignOCSP(oreq)
+	der, err := issuer.SignOCSP(ctx, oreq)
 	if err != nil {
 		return nil, httperror.WrapWithCtx(ctx, err, "unable to sign OCSP")
 	}

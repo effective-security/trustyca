@@ -17,8 +17,8 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/certutil"
-	"github.com/effective-security/xpki/csr"
+	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/csr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -471,7 +471,7 @@ func TestService_ActivateIssuer(t *testing.T) {
 	// an external CA, here the root of the org, signs the request
 	res, err := tca.registry.Resolve(tca.ctx, &core.ResolveRequest{OrgID: testOrgID(), Profile: testCAProfile, IssuerLabel: testRootLabel})
 	require.NoError(t, err)
-	crt, certPEM, err := res.Issuer.Sign(csr.SignRequest{Request: pending.CsrPem, Profile: res.ProfileName})
+	crt, certPEM, err := res.Issuer.Sign(t.Context(), csr.SignRequest{Request: pending.CsrPem, Profile: res.ProfileName})
 	require.NoError(t, err)
 	valid := func() *privpb.ActivateIssuerRequest {
 		return &privpb.ActivateIssuerRequest{
@@ -555,7 +555,7 @@ func TestService_ActivateIssuer(t *testing.T) {
 
 	// races with the DB
 	p2 := tca.newPending(t, testOrgID(), xdb.ID(0), "EXT2")
-	crt2, certPEM2, err := res.Issuer.Sign(csr.SignRequest{Request: p2.CsrPem, Profile: res.ProfileName})
+	crt2, certPEM2, err := res.Issuer.Sign(t.Context(), csr.SignRequest{Request: p2.CsrPem, Profile: res.ProfileName})
 	require.NoError(t, err)
 	require.NotEqual(t, crt.SerialNumber, crt2.SerialNumber)
 	req2 := &privpb.ActivateIssuerRequest{ID: p2.ID.String(), Certificate: string(certPEM2), Root: tca.root.Pem}
