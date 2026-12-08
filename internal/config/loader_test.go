@@ -193,7 +193,7 @@ func TestLoadCitestOverride(t *testing.T) {
 	// override of an earlier test does not apply
 	t.Setenv("TRUSTYCA_HOSTNAME", "citest")
 	// the compose file of the stack sets it
-	const sqlConn = "postgres://trustyca@sql:55432?sslmode=disable&dbname=trustycadb"
+	const sqlConn = "postgres://trustyca@sql.local.trustyca.io:55432?sslmode=verify-full&dbname=trustycadb"
 	t.Setenv("TRUSTYCA_SQL_CONN", sqlConn)
 
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+ConfigFileName, projFolder)

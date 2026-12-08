@@ -84,7 +84,11 @@ cache:
   redis:
     server: redis://localhost:56379
     password: redis
+    # Redis admits TLS 1.3 only (the minimum of client_tls) and asks for a
+    # client certificate: the ML-DSA trustyca_client
     client_tls:
+      cert: ${HOME}/.trustyca/certs/trustyca_client.pem
+      key: ${HOME}/.trustyca/certs/trustyca_client.key
       trusted_ca: ${HOME}/.trustyca/certs/trustyca_root.pem
 
 orgs:

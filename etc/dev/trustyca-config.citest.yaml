@@ -40,6 +40,8 @@ cache:
     server: redis://redis.local.trustyca.io:6379
     password: redis
     client_tls:
+      cert: ${HOME}/.trustyca/certs/trustyca_client.pem
+      key: ${HOME}/.trustyca/certs/trustyca_client.key
       trusted_ca: ${HOME}/.trustyca/certs/trustyca_root.pem
 
 crypto_provider:

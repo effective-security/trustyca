@@ -56,6 +56,49 @@ Review coverage report:
 
     make coverage
 
+## Local stack
+
+`make start-localstack` starts PostgreSQL, Redis, LocalStack and the KMS
+emulator (`docker-compose.trustyca.yml`), and `make start-sql` creates the
+dev database and writes its connection string to
+`etc/dev/sql-conn-trustycadb.txt`.
+
+The dev certificates of `make gen_test_certs` are ML-DSA (post-quantum), so
+every TLS connection of the stack is TLS 1.3:
+
+- Redis and PostgreSQL admit TLS 1.3 only. Their server certificate is
+  `trustyca_infra`, ECDSA P-384, issued by an ECDSA Infra CA under the ML-DSA
+  Level 1 CA: Go 1.27 does not yet announce ML-DSA for the certificates of a
+  chain (`signature_algorithms_cert`), and OpenSSL then refuses to present a
+  certificate that an ML-DSA CA issued.
+- Redis requires a client certificate and the password. The service presents
+  the ML-DSA `trustyca_client` (`cache.redis.client_tls`).
+- PostgreSQL authenticates every role with its password (`scram-sha-256`,
+  `sql/trustycadb/pg_hba.conf`). It does not require a client certificate,
+  but refuses one that the dev root did not issue; the service presents
+  `trustyca_client` (`sslcert` of the connection string).
+- PostgreSQL refuses a connection without TLS: use `sslmode=require`, or
+  `sslmode=verify-full` with
+  `sslrootcert=etc/dev/certs/root/trustyca_root.pem`, in `psql` and other
+  tools.
+
+A dev PKI issued before the Infra CA existed has no `trustyca_infra`. Add it
+alone, without `--force` (which `make gen_test_certs` passes and which
+rotates the CA keys of the platform issuers of the dev DB), and restart the
+stack:
+
+```sh
+PATH="$PWD/bin:$PATH" .project/gen_certs.sh --hsm-config inmem \
+    --ca-config etc/dev/certs/ca-config.bootstrap.yaml \
+    --output-dir ~/.trustyca/certs --csr-dir etc/dev/certs/csr_profile \
+    --csr-prefix trustyca_ --out-prefix trustyca_ --key-label test_ \
+    --san 127.0.0.1,api.local.trustyca.io \
+    --root-ca etc/dev/certs/root/trustyca_root.pem \
+    --root-ca-key etc/dev/certs/root/trustyca_root.key \
+    --infra
+make start-localstack start-sql
+```
+
 ## Generate protobuf
 
     make proto

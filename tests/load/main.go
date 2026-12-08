@@ -33,10 +33,13 @@ import (
 	"github.com/lib/pq"
 )
 
-// The defaults of the local stack (Makefile start-sql)
+// The defaults of the local stack (Makefile start-sql). Its PostgreSQL
+// admits TLS only; sslmode=require encrypts without verifying the server
+// certificate, whose root is under the home folder of the developer. Pass
+// -admin-dsn and -app-dsn with sslmode=verify-full and sslrootcert to verify.
 const (
-	defaultAdminDSN  = "postgres://postgres:postgres@localhost:55432/postgres?sslmode=disable"
-	defaultAppDSN    = "postgres://trustyca:trustyca%3Flocal%23%26@localhost:55432/?sslmode=disable&dbname="
+	defaultAdminDSN  = "postgres://postgres:postgres@localhost:55432/postgres?sslmode=require"
+	defaultAppDSN    = "postgres://trustyca:trustyca%3Flocal%23%26@localhost:55432/?sslmode=require&dbname="
 	defaultDB        = "trustycadb_load"
 	defaultMigration = "sql/trustycadb/migrations"
 	schemaName       = "trustyca"

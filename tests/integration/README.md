@@ -74,12 +74,26 @@ root, into `tests/integration/.citest/certs` (gitignored): the developer's
 platform issuers stay as they are. The files are world readable: the service
 runs as `nonroot` and Redis as its own user.
 
-The compose network addresses the service as `api.local.trustyca.io` and
-Redis as `redis.local.trustyca.io`, and both names are in the server and
-peer certificates (`--san` of `.project/gen_certs.sh`), so every client
-verifies the server certificate. `api.local.trustyca.io` is a host under the
-cookie domain of the dev configuration (`.local.trustyca.io`), so the
-cookies are accepted by the cookie jar exactly as by a browser.
+The compose network addresses the service as `api.local.trustyca.io`,
+Redis as `redis.local.trustyca.io` and PostgreSQL as `sql.local.trustyca.io`,
+and the names are in the server, peer and infra certificates (`--san` of
+`.project/gen_certs.sh`), so every client verifies the server certificate.
+`api.local.trustyca.io` is a host under the cookie domain of the dev
+configuration (`.local.trustyca.io`), so the cookies are accepted by the
+cookie jar exactly as by a browser.
+
+The certificates are ML-DSA, the default of the CSR profiles, except
+`trustyca_infra`, the ECDSA P-384 certificate of Redis and PostgreSQL, and
+the Infra CA that issues it (`--infra`): the Go clients do not list ML-DSA
+in `signature_algorithms_cert`, and OpenSSL presents a certificate only when
+the algorithm its issuer signed it with is listed there. Both servers admit
+TLS 1.3 only. Redis requires a client certificate, and the service presents
+its ML-DSA `trustyca_client` (`cache.redis.client_tls`). PostgreSQL refuses
+a connection without TLS (`sql/trustycadb/start_tls.sh`) and authenticates
+every role with its password (`sql/trustycadb/pg_hba.conf`); the service
+verifies the server with `sslmode=verify-full`. `TRUSTYCA_SQL_CONN` names no
+client certificate, because lib/pq refuses a private key that others can
+read.
 
 ## Configuration
 
