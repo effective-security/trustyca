@@ -6,9 +6,9 @@ san:
   - 127.0.0.1
 common_name: localhost
 names:
-  - C: US
-    L: WA
-    O: Tbilicode
+  - c: US
+    l: WA
+    o: Tbilicode
 key:
   algo: ECDSA
   size: 384

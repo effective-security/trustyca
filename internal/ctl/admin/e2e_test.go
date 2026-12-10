@@ -163,7 +163,7 @@ func TestCA_EndToEnd(t *testing.T) {
 			OcspProfile: "ocsp",
 		},
 	})
-	assert.Contains(t, printed, "5 profiles registered")
+	assert.Contains(t, printed, "7 profiles registered")
 	issuer, err := client.GetIssuer(ctx, &privpb.GetIssuerRequest{OrgID: orgID, Label: e2eIssuerLabel})
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -190,7 +190,7 @@ func TestCA_EndToEnd(t *testing.T) {
 
 	profiles, err := client.ListProfiles(ctx, &privpb.ListProfilesRequest{OrgID: orgID})
 	require.NoError(t, err)
-	require.Len(t, profiles.Profiles, 5)
+	require.Len(t, profiles.Profiles, 7)
 	t.Cleanup(func() {
 		for _, p := range profiles.Profiles {
 			_, _ = provider.DeleteProfile(ctx, org.ID.UInt64(), mustID(t, p.ID))
@@ -201,6 +201,8 @@ func TestCA_EndToEnd(t *testing.T) {
 		byLabel[p.Label] = p.IssuerLabel
 	}
 	assert.Equal(t, map[string]string{
+		"ca_l1":           e2eIssuerLabel,
+		"ca_l2":           e2eIssuerLabel,
 		"client":          e2eIssuerLabel,
 		"data_encryption": e2eIssuerLabel,
 		"ocsp":            model.AnyIssuerLabel,

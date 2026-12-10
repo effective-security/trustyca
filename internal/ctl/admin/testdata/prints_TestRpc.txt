@@ -793,7 +793,7 @@ MIIBtest
 MIIBtest
 -----END CERTIFICATE-----
 
-5 profiles registered
+7 profiles registered
 ┌────┬────────┬────────────┬─────────────────┬─────────┬────────┬─────────────────────┬────────┐
 │ ID │ ORG ID │ PROJECT ID │      LABEL      │ ISSUER  │ EXPIRY │       USAGES        │ STATUS │
 ├────┼────────┼────────────┼─────────────────┼─────────┼────────┼─────────────────────┼────────┤
@@ -801,6 +801,8 @@ MIIBtest
 │ 20 │ 5      │            │ data_encryption │ issuing │ 2160h  │ signing,server auth │ Active │
 │ 20 │ 5      │            │ ocsp            │ *       │ 2160h  │ signing,server auth │ Active │
 │ 20 │ 5      │            │ peer            │ issuing │ 2160h  │ signing,server auth │ Active │
+│ 20 │ 5      │            │ server          │ issuing │ 2160h  │ signing,server auth │ Active │
+│ 20 │ 5      │            │ server          │ issuing │ 2160h  │ signing,server auth │ Active │
 │ 20 │ 5      │            │ server          │ issuing │ 2160h  │ signing,server auth │ Active │
 └────┴────────┴────────────┴─────────────────┴─────────┴────────┴─────────────────────┴────────┘
 

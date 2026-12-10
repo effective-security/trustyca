@@ -1,0 +1,10 @@
+---
+description: Level 2 CA
+expiry: 43800h
+backdate: 30m
+usages:
+  - cert sign
+  - crl sign
+ca_constraint:
+  is_ca: true
+  max_path_len: 0

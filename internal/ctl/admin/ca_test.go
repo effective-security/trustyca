@@ -420,7 +420,7 @@ func (s *testSuiteGrpc) Test_OrgBootstrapCmd() {
 	}
 	s.Require().NoError(cmd.Run(s.Ctl))
 	s.CapturePrint()
-	s.Contains(s.Out.String(), "5 profiles registered")
+	s.Contains(s.Out.String(), "7 profiles registered")
 
 	// the parent by ID needs no support list
 	s.MockAdmin.Err = errors.New("not called")

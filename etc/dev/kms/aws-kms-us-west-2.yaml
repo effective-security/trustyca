@@ -1,3 +1,4 @@
 ---
+# AWS KMS configuration for the us-west-2 region
 manufacturer: AWSKMS
 attributes: Region=us-west-2
