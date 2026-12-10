@@ -40,7 +40,8 @@ default: help
 
 all: clean folders tools generate version change_log gen_test_certs start-localstack drop-sql start-sql build dry-run test
 
-recover: clean folders tools generate version gen_test_certs start-localstack drop-sql start-sql build dry-run
+# restore the dev environment after reboot
+restore: clean folders tools generate version gen_test_certs start-localstack drop-sql start-sql build dry-run
 
 #
 # clean produced files

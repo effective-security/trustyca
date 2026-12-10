@@ -7,9 +7,9 @@
 # itself is signed by the ML-DSA Level 1 CA.
 common_name: "Test Trusty Infra CA"
 names:
-  - C: US
-    L: WA
-    O: Tbilicode
+  - c: US
+    l: WA
+    o: Tbilicode
 key:
   algo: ECDSA
   size: 384

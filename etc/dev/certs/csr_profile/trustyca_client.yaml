@@ -3,9 +3,9 @@ common_name: trustyca-client
 san:
   - spiffe://trustyca/client
 names:
-  - C: US
-    L: WA
-    O: Tbilicode
+  - c: US
+    l: WA
+    o: Tbilicode
 key:
   algo: ML-DSA
   size: 44

@@ -1,9 +1,9 @@
 ---
 common_name: "Test Trusty Level 1 CA"
 names:
-  - C: US
-    L: WA
-    O: Tbilicode
+  - c: US
+    l: WA
+    o: Tbilicode
 key:
   algo: ML-DSA
   size: 44
