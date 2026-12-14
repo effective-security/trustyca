@@ -55,7 +55,7 @@ requests:
     provider: default
     csr_profile: csr_profile/trustyca_l2_ca.yaml
     key_label: test_trustyca_l2_ca*
-  # ECDSA P-384, signed by the Level 1 CA: why is in its CSR profile
+  # ECDSA P-384, signed by the Level 1 CA: its CSR profile says why
   - id: infra_ca
     provider: default
     csr_profile: csr_profile/trustyca_infra_ca.yaml
