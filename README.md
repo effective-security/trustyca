@@ -99,6 +99,20 @@ PATH="$PWD/bin:$PATH" .project/gen_certs.sh --hsm-config inmem \
 make start-localstack start-sql
 ```
 
+### The CA hierarchy as a ceremony plan
+
+`etc/dev/certs/ceremony.yaml` is the plan of the CA hierarchy for
+[`xpkitui`](https://github.com/effective-security/xpkitui), the terminal UI
+of key ceremonies: the root, the Level 1, Level 2 and Infra CAs and the
+bundle, as `gen_certs.sh --root --ca1 --ca2 --infra --bundle` makes them,
+from the same CSR profiles and `ca-config.bootstrap.yaml`. Start
+`xpkitui etc/dev/certs`, open the plan in the Ceremony workspace (`2`, `o`)
+and rehearse it (`h`): the certificates are written to
+`etc/dev/certs/rehearsal/`. With `crypto: inmem` the plan makes keys in
+memory, as the dev PKI does; for a ceremony on an HSM or a KMS, a copy of it
+names a crypto configuration instead. The operator guide of `xpkitui` says
+how a ceremony runs. The service certificates stay with `gen_certs.sh`.
+
 ## Generate protobuf
 
     make proto
