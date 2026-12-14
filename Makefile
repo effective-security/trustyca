@@ -59,6 +59,7 @@ tools:
 	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 	go install github.com/princjef/gomarkdoc/cmd/gomarkdoc@latest
 	go install github.com/effective-security/cov-report/cmd/cov-report@latest
+	go install github.com/effective-security/xpkitui/cmd/xpkitui@latest
 	go install github.com/effective-security/xpki/v2/cmd/hsm-tool@latest
 	go install github.com/effective-security/xpki/v2/cmd/xpki-tool@latest
 	go install github.com/effective-security/xdb/cmd/xdbcli@latest
