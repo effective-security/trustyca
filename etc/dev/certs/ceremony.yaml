@@ -1,0 +1,79 @@
+# The ceremony plan of the CA hierarchy of trustyca, for xpkitui
+# (github.com/effective-security/xpkitui): the root, the Level 1 and Level 2
+# CAs, the ECDSA Infra CA and the bundle of the issuing CAs, as
+# .project/gen_certs.sh makes them with --root, --ca1, --ca2, --infra and
+# --bundle. The certificates of the services (--server, --client, --peer,
+# --ra, --aia, --jobs) are not made in a ceremony: gen_certs.sh issues them.
+#
+# A plan is a folder: this file and the files it names, with paths relative
+# to it. This one is etc/dev/certs, next to the CSR profiles and the CA
+# configuration that gen_certs.sh reads.
+#
+# A ceremony runs the plan in two sessions:
+#   - the request session makes the root (its key and its self-signed
+#     certificate, in one step) and the key and the request of each CA;
+#   - the signing session signs each request with the key of its issuer and
+#     writes the bundle. It creates no key.
+# Each session is a folder of evidence, sealed at its end; `xpkitui
+# ceremony verify <folder>...` checks it later. The rules of a plan are in
+# Documentation/design/ceremony.md of xpkitui, section 4.
+#
+# With "crypto: inmem" the keys are kept in memory and written in plain to
+# their files: it makes the development PKI, as `make gen_test_root` and
+# `make gen_test_certs` do with --hsm-config inmem, and a rehearsal (h) of
+# it is enough. For a ceremony on an HSM or a KMS, a copy of the plan names
+# a crypto configuration in the place of inmem, and key labels without the
+# test_ prefix.
+
+version: 1
+name: trustyca-dev
+description: The root, the Level 1, Level 2 and Infra CAs of the development PKI of trustyca
+
+crypto: inmem
+ca_config: ca-config.bootstrap.yaml
+
+output:
+  # the names gen_certs.sh writes with --out-prefix trustyca_
+  prefix: trustyca_
+
+options:
+  network: false
+
+roots:
+  - id: root
+    provider: default
+    csr_profile: csr_profile/trustyca_root.yaml
+    key_label: test_trustyca_root*
+    profile: ROOT
+
+requests:
+  - id: l1_ca
+    provider: default
+    csr_profile: csr_profile/trustyca_l1_ca.yaml
+    key_label: test_trustyca_l1_ca*
+  - id: l2_ca
+    provider: default
+    csr_profile: csr_profile/trustyca_l2_ca.yaml
+    key_label: test_trustyca_l2_ca*
+  # ECDSA P-384, signed by the Level 1 CA: its CSR profile says why
+  - id: infra_ca
+    provider: default
+    csr_profile: csr_profile/trustyca_infra_ca.yaml
+    key_label: test_trustyca_infra_ca*
+
+signings:
+  - id: l1_ca
+    issuer: root
+    profile: L1_CA
+  - id: l2_ca
+    issuer: l1_ca
+    profile: L2_CA
+  - id: infra_ca
+    issuer: l1_ca
+    profile: L2_CA
+
+bundles:
+  # trustyca_cabundle.pem of gen_certs.sh --bundle: the Level 2 CA, then
+  # the Level 1 CA
+  - id: cabundle
+    certs: [l2_ca, l1_ca]
