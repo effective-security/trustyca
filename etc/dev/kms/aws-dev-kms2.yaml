@@ -1,0 +1,4 @@
+---
+manufacturer: AWSKMS
+model: trustyroot
+attributes: Endpoint=http://localhost:54552,Region=us-west-2

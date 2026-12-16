@@ -585,6 +585,11 @@ TTL.
 key URI (`pkcs11:` form, as the providers export it) or a PEM key that is
 stored wrapped by the `dataprotection.Provider`; the key must match the
 certificate and the chain must verify to the given or the self-signed root.
+The orgs share the key providers, so an org imports a provider key of its own
+scope only: the label the provider has for the key starts with
+`trustyca/{org_id}/{project_id}/` (section 5.3), where the project is `0` for an
+org-wide issuer. Whoever makes the key in the HSM or KMS gives it that label. A
+key of another scope is answered as one that does not exist.
 
 The `chain_pem` of an issuer holds the CA certificates between the issuer
 and its root, never the root itself; `root_pem` holds the root, and a
@@ -632,7 +637,10 @@ self-signed issuer is its own root. Stored PEM has no trailing newline.
   bootstrap key file) is wrapped by the `dataprotection.Provider` into
   `key_protected`, with `key_provider = inmem` and the key label in
   `key_id`.
-- Key labels in the provider are `trustyca/{org_id}/{project_id}/{label}`.
+- Key labels in the provider are `trustyca/{org_id}/{project_id}/{label}`. Google
+  Cloud KMS stores a label in lower case with hyphens in the place of `/`, so
+  there it is `trustyca-{org_id}-{project_id}-{label}`. The label says whose key
+  it is (`ImportIssuer`, section 5.2).
 - The key identifier of a key is the SHA-1 of its public key bits (RFC 5280
   method 1): the SKID the CA puts in the certificates it issues, the IKID of
   the certificates the key signs, and the issuer key hash of their OCSP

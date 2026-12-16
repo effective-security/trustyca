@@ -321,7 +321,8 @@ type ImportRequest struct {
 	Intermediates string
 	// Root is the PEM encoded root; empty for a self-signed certificate
 	Root string
-	// KeyURI references the key in a crypto provider
+	// KeyURI references the key in a crypto provider; the label of the key of
+	// an org there starts with the one of its scope (KeyLabel)
 	KeyURI string
 	// KeyPEM is the PEM encoded key, stored wrapped
 	KeyPEM string
@@ -331,7 +332,8 @@ type ImportRequest struct {
 
 // ImportIssuer verifies the certificate chain and the key of an imported
 // issuer and returns its Active row; the chain and root columns hold the
-// verified chain
+// verified chain. An org imports a provider key of its own scope only
+// (ErrKeyNotInScope)
 func (k *Keys) ImportIssuer(ctx context.Context, req *ImportRequest) (*model.Issuer, error) {
 	if req == nil {
 		return nil, errors.New("import request is required")
@@ -355,6 +357,12 @@ func (k *Keys) ImportIssuer(ctx context.Context, req *ImportRequest) (*model.Iss
 	err = CheckOCSPSigner(req.Config)
 	if err != nil {
 		return nil, err
+	}
+	if req.KeyURI != "" && !req.OrgID.IsZero() {
+		err = k.checkKeyScope(ctx, req.KeyURI, req.OrgID, req.ProjectID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	signer, ref, err := k.ImportKey(ctx, req.KeyURI, []byte(req.KeyPEM), KeyLabel(req.OrgID, req.ProjectID, req.Label), crt.PublicKey)
 	if err != nil {

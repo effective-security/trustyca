@@ -155,7 +155,7 @@ type IssuerImportCmd struct {
 	Certificate    string `required:"" help:"the PEM file of the issuer certificate"`
 	Intermediates  string `help:"the PEM file of the intermediate CA certificates"`
 	Root           string `help:"the PEM file of the root CA certificate"`
-	KeyURI         string `name:"key-uri" help:"the URI of the key in a crypto provider, e.g. pkcs11:..."`
+	KeyURI         string `name:"key-uri" help:"the URI of the key in a crypto provider, e.g. pkcs11:...; its label there starts with trustyca/{org}/{project}/, with 0 for no project"`
 	KeyFile        string `help:"the PEM file of the private key, stored protected by the service"`
 	IssuerSettings `embed:""`
 }

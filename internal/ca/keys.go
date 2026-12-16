@@ -17,6 +17,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/csr"
 	"github.com/effective-security/xpki/v2/dataprotection"
@@ -312,7 +313,8 @@ func (k *Keys) Signer(ctx context.Context, m *model.Issuer) (crypto.Signer, erro
 
 // ImportKey returns the signer and the reference of an existing key: by its
 // URI in a crypto provider, or as PEM, which is wrapped. The key must be the
-// private key of the public key.
+// private key of the public key. Whose key it is is not checked here:
+// ImportIssuer does it for an org.
 func (k *Keys) ImportKey(ctx context.Context, keyURI string, keyPEM []byte, keyLabel string, pub crypto.PublicKey) (crypto.Signer, *KeyRef, error) {
 	var signer crypto.Signer
 	var ref *KeyRef
@@ -362,6 +364,63 @@ func (k *Keys) ImportKey(ctx context.Context, keyURI string, keyPEM []byte, keyL
 		return nil, nil, errors.New("key does not match the certificate")
 	}
 	return signer, ref, nil
+}
+
+// checkKeyScope checks that the key a URI references is of the org and the
+// project: its label, as the provider has it and not as the URI says, is one of
+// KeyLabel in that scope. The providers are shared by the orgs, and a match
+// with the certificate says nothing of the owner. A key of another scope and a
+// key the provider does not have are the same ErrKeyNotInScope, so that the
+// keys of others do not show.
+func (k *Keys) checkKeyScope(ctx context.Context, keyURI string, orgID, projectID xdb.ID) error {
+	keyURI = strings.TrimSpace(keyURI)
+	if !IsKeyURI(keyURI) {
+		return errors.New("invalid key URI")
+	}
+	if k.crypto == nil {
+		return errors.New("crypto providers are not configured")
+	}
+	scope := KeyLabel(orgID, projectID, "")
+	notInScope := func() error {
+		return errors.WithMessagef(ErrKeyNotInScope, "the label of the key in its provider must start with %s", scope)
+	}
+	prov, priv, err := k.crypto.LoadPrivateKey(ctx, []byte(keyURI))
+	if err != nil {
+		if errors.Is(err, cryptoprov.ErrKeyNotFound) {
+			return notInScope()
+		}
+		return errors.WithMessage(err, "unable to load key")
+	}
+	_, label, err := prov.IdentifyKey(ctx, priv)
+	if err != nil {
+		return errors.WithMessage(err, "unable to identify key")
+	}
+	prefix := scope
+	if prov.Type() == cryptoprov.ProviderTypeGCP {
+		prefix = gcpLabel(scope)
+	}
+	if !strings.HasPrefix(label, prefix) {
+		logger.ContextKV(ctx, xlog.WARNING,
+			"reason", "key_not_in_scope",
+			"org_id", idString(orgID),
+			"project_id", idString(projectID),
+			"key_provider", prov.Manufacturer(),
+			"key_label", label)
+		return notInScope()
+	}
+	return nil
+}
+
+// gcpLabel returns the start of a key label as Google Cloud KMS stores it
+// (gcpkmscrypto.KeyLabelAndID): in lower case, with a hyphen in the place of
+// every character a label cannot have
+func gcpLabel(prefix string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
+			return r
+		}
+		return '-'
+	}, strings.ToLower(prefix))
 }
 
 // Destroy removes the key of an issuer from its crypto provider, when the
