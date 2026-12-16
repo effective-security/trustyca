@@ -32,6 +32,10 @@ var (
 	// import or of a bootstrap key file) is refused: the configuration
 	// allows keys of the crypto providers only (ca.allow_software_keys)
 	ErrSoftwareKeysDisabled = errors.New("software keys are not allowed: use a key of a crypto provider")
+	// ErrKeyNotInScope is returned by Keys when an org imports an issuer with
+	// the URI of a key that its provider does not have, or whose label is not
+	// of the org and the project of the issuer (KeyLabel)
+	ErrKeyNotInScope = errors.New("key not found in the scope of the issuer")
 	// ErrOCSPSignerRequired is returned by Keys when an issuer sets an OcspURL
 	// without a DelegatedOcspProfile: the key of an issuer signs no OCSP
 	// response (CheckOCSPSigner)

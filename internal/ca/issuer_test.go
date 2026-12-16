@@ -1,6 +1,7 @@
 package ca_test
 
 import (
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/rand"
@@ -21,6 +22,7 @@ import (
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/gcpkmscrypto"
 	"github.com/effective-security/xpki/v2/csr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -413,7 +415,7 @@ func TestKeys_ImportIssuer(t *testing.T) {
 	assert.Equal(t, certutil.GetAuthorityKeyID(root.Cert), m.Ikid, "a self-signed root may carry no authority key identifier")
 
 	// a key by URI
-	priv, err := f.prov.GenerateKey(t.Context(), &cryptoprov.GenerateKeyRequest{Label: "byo", Type: certutil.KeyTypeECDSA, Size: 256})
+	priv, err := f.prov.GenerateKey(t.Context(), &cryptoprov.GenerateKeyRequest{Label: ca.KeyLabel(org, xdb.ID(0), "byo"), Type: certutil.KeyTypeECDSA, Size: 256})
 	require.NoError(t, err)
 	keyID, _, err := f.prov.IdentifyKey(t.Context(), priv)
 	require.NoError(t, err)
@@ -455,6 +457,128 @@ func TestKeys_ImportIssuer(t *testing.T) {
 			_, err := f.keys.ImportIssuer(f.ctx, tc.req)
 			assert.ErrorContains(t, err, tc.err)
 		})
+	}
+}
+
+// TestKeys_ImportIssuer_KeyScope checks that an org imports the provider keys
+// of its own scope only, by the label the provider has for the key
+func TestKeys_ImportIssuer_KeyScope(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	none := xdb.ID(0)
+	importKey := func(orgID, projectID xdb.ID, uri, cert string) error {
+		_, err := f.keys.ImportIssuer(f.ctx, &ca.ImportRequest{
+			OrgID:       orgID,
+			ProjectID:   projectID,
+			Label:       "BYO",
+			Type:        pb.AuthorityType_Root,
+			Certificate: cert,
+			KeyURI:      uri,
+		})
+		return err
+	}
+	tcases := []struct {
+		name      string
+		label     string
+		orgID     xdb.ID
+		projectID xdb.ID
+		refused   bool
+	}{
+		{name: "org key", label: ca.KeyLabel(xdbID(1), none, "L2"), orgID: xdbID(1)},
+		{name: "project key", label: ca.KeyLabel(xdbID(1), xdbID(201), "L2"), orgID: xdbID(1), projectID: xdbID(201)},
+		{name: "platform takes any key", label: "ceremony-l1"},
+		{name: "another org", label: ca.KeyLabel(xdbID(2), none, "L2"), orgID: xdbID(1), refused: true},
+		{name: "an org whose ID starts the same", label: ca.KeyLabel(xdbID(12), none, "L2"), orgID: xdbID(1), refused: true},
+		{name: "platform key", label: ca.KeyLabel(none, none, "L1"), orgID: xdbID(1), refused: true},
+		{name: "another project", label: ca.KeyLabel(xdbID(1), xdbID(202), "L2"), orgID: xdbID(1), projectID: xdbID(201), refused: true},
+		{name: "project key as an org key", label: ca.KeyLabel(xdbID(1), xdbID(201), "L2"), orgID: xdbID(1), refused: true},
+		{name: "org key as a project key", label: ca.KeyLabel(xdbID(1), none, "L2"), orgID: xdbID(1), projectID: xdbID(201), refused: true},
+		{name: "label without a scope", label: "L2", orgID: xdbID(1), refused: true},
+		{name: "scope inside the label", label: "x/" + ca.KeyLabel(xdbID(1), none, "L2"), orgID: xdbID(1), refused: true},
+		{name: "no label", orgID: xdbID(1), refused: true},
+	}
+	for _, tc := range tcases {
+		t.Run(tc.name, func(t *testing.T) {
+			priv, err := f.prov.GenerateKey(f.ctx, &cryptoprov.GenerateKeyRequest{
+				Label: tc.label,
+				Type:  certutil.KeyTypeECDSA,
+				Size:  256,
+			})
+			require.NoError(t, err)
+			keyID, _, err := f.prov.IdentifyKey(f.ctx, priv)
+			require.NoError(t, err)
+			cert := newSelfSignedCA(t, priv.(crypto.Signer), "Scope Root")
+			uri := inmemURI(f.prov, keyID)
+			err = importKey(tc.orgID, tc.projectID, uri, cert)
+			if !tc.refused {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, ca.ErrKeyNotInScope)
+
+			// the label the caller writes in the URI is not the one of the key
+			err = importKey(tc.orgID, tc.projectID, uri+";object="+ca.KeyLabel(tc.orgID, tc.projectID, "L2"), cert)
+			require.ErrorIs(t, err, ca.ErrKeyNotInScope)
+
+			// a key that does not exist has the same answer
+			missing := importKey(tc.orgID, tc.projectID, inmemURI(f.prov, "nope"), cert)
+			require.ErrorIs(t, missing, ca.ErrKeyNotInScope)
+			assert.Equal(t, err.Error(), missing.Error())
+		})
+	}
+}
+
+// gcpProvider is a provider that has the labels of its keys as Google Cloud
+// KMS does
+type gcpProvider struct {
+	cryptoprov.Provider
+}
+
+func (p *gcpProvider) Type() cryptoprov.ProviderType {
+	return cryptoprov.ProviderTypeGCP
+}
+
+func (p *gcpProvider) IdentifyKey(ctx context.Context, key crypto.PrivateKey) (string, string, error) {
+	keyID, label, err := p.Provider.IdentifyKey(ctx, key)
+	label, _ = gcpkmscrypto.KeyLabelAndID(label)
+	return keyID, label, err
+}
+
+// TestKeys_ImportIssuer_KeyScopeGCP checks the scope of a key whose provider
+// does not keep its label as it was given
+func TestKeys_ImportIssuer_KeyScopeGCP(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	prov := &gcpProvider{Provider: f.prov}
+	providers, err := cryptoprov.New(prov, nil)
+	require.NoError(t, err)
+	keys := ca.NewKeys(providers, nil)
+	for label, refused := range map[string]bool{
+		ca.KeyLabel(xdbID(1), xdb.ID(0), "L2"):     false,
+		ca.KeyLabel(xdbID(12), xdb.ID(0), "L2"):    true,
+		ca.KeyLabel(xdbID(1), xdbID(201), "L2"):    true,
+		ca.KeyLabel(xdb.ID(0), xdb.ID(0), "L1_CA"): true,
+	} {
+		priv, err := prov.GenerateKey(f.ctx, &cryptoprov.GenerateKeyRequest{
+			Label: label,
+			Type:  certutil.KeyTypeECDSA,
+			Size:  256,
+		})
+		require.NoError(t, err)
+		keyID, _, err := prov.IdentifyKey(f.ctx, priv)
+		require.NoError(t, err)
+		_, err = keys.ImportIssuer(f.ctx, &ca.ImportRequest{
+			OrgID:       xdbID(1),
+			Label:       "BYO",
+			Type:        pb.AuthorityType_Root,
+			Certificate: newSelfSignedCA(t, priv.(crypto.Signer), "GCP Root"),
+			KeyURI:      inmemURI(prov, keyID),
+		})
+		if refused {
+			assert.ErrorIs(t, err, ca.ErrKeyNotInScope, label)
+			continue
+		}
+		assert.NoError(t, err, label)
 	}
 }
 

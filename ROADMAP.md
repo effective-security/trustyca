@@ -34,6 +34,18 @@ response cache on a plain HTTP listener).
 | RM-007 | Open        | Profile invalidation across instances | The issuer registry of a backend instance learns of a profile changed elsewhere after `ca.issuer_cache_ttl`; broadcast the invalidation to every backend instance (Redis pub/sub or PostgreSQL NOTIFY) (DESIGN.md §2.1, §5.1) |
 | RM-008 | Open        | Least privilege of the signing plane | A data protection key for issuer keys that the web pods do not hold (today one provider wraps the token signing key and the software issuer keys), DB roles per pod role, name constraints on tenant issuing CAs, and a method allowlist per `trustyca-*` role in `authctx` instead of the prefix that trusts every service role for every reachable method (DESIGN.md §2.1) |
 | RM-010 | Open        | Post-quantum follow-ups | The CA issues ML-DSA (FIPS 204) roots, issuers and leaves, signs their CRLs and delegates their OCSP (`KeySpec` `ML-DSA`, `CertProfile.AllowedKeyAlgorithms`, DESIGN.md §5.3); the TLS listeners and clients take an ML-DSA pair through porto (TLS 1.3 only). Open: the ML-DSA key paths of AWS KMS, GCP KMS and PKCS#11 are unverified against live services (xpki v2.0 release notes: Cloud KMS has no HSM ML-DSA keys; `local-kms` rejects the key specs, so the dev stack uses software keys); DPoP and JWT keys stay classical until xpki's `jwt` supports RFC 9964; an ML-DSA variant of the dev PKI (`etc/dev/certs/csr_profile`, `gen_certs.sh`) and a container test of an ML-DSA wfe listener; the registry's internal profile name reaches clients in authority errors other than `SignCertificate` (the issuer creation errors) |
+| RM-011 | Open        | CA setup of an org, with an offline root and L1 | Each org sets up its own issuing CA in the console: a Pending issuer, its CSR signed offline with `xpkitui`, activation, then profiles (trustyca-ui DESIGN.md section 8.9 and PLAN.md phase 11). The methods exist. Open here: a method of `pb.CA` that lists the key providers an org can use, by name and type (trustyca-ui BE-12); a way to give up a Pending issuer, which frees its label and destroys its key (BE-13); a documented production configuration without `ca.bootstrap_config`, so that no key of a root or an L1 is online, with a test that starts it and onboards an org. `ca-config.local.yaml` and `trustycactl ca org bootstrap`, which sign with an online L1, stay for development (DESIGN.md §5.1, §5.2) |
+| RM-012 | Open        | CRLs of offline CAs | The service publishes the CRLs of the issuers it has a key for. With an offline root and L1 nobody publishes theirs, and the certificates they sign need CRL and AIA addresses that answer. Design first, with xpkitui PLAN.md M9.9: a session that signs a CRL offline, a method that takes it for an org and checks it against the anchor or the intermediate, and the AIA routes that serve it (DESIGN.md §8) |
+
+### The reference for key ceremonies
+
+`xpkitui` ([github.com/effective-security/xpkitui](https://github.com/effective-security/xpkitui),
+`../xpkitui`) is how a key ceremony is run here, and the example for RM-011 and
+RM-012: `Documentation/design/ceremony.md` has the two sessions, the plan, the
+rehearsal, the approval and the evidence, `Documentation/operator-guide.md` the
+same from the keyboard, and `PLAN.md`, M9, which CA is offline, how long each is
+valid, and which configuration each one has. Its signing session writes
+`out/HANDOVER.md` with what this service needs.
 
 ## Completion policy
 

@@ -51,21 +51,11 @@ services:
       - /bin/bash
       - /trustyca_sql/trustycadb/start_tls.sh
 
-  kms:
-    image: nsmithuk/local-kms:4.0.0-rc.2
-    networks:
-      private:
-        ipv4_address: 168.139.55.21
-    ports:
-      - "54551:54551" # KMS
-    environment:
-      - PORT=54551
-
   redis:
     image: redis:8.12
     networks:
       private:
-        ipv4_address: 168.139.55.22
+        ipv4_address: 168.139.55.21
     ports:
       - "127.0.0.1:56379:6379" # Redis
     volumes:
@@ -86,6 +76,26 @@ services:
         "--tls-auth-clients yes",
         "--requirepass redis",
       ]
+
+  kms1:
+    image: nsmithuk/local-kms:4.0.0-rc.2
+    networks:
+      private:
+        ipv4_address: 168.139.55.22
+    ports:
+      - "54551:54551" # KMS
+    environment:
+      - PORT=54551
+
+  kms2:
+    image: nsmithuk/local-kms:4.0.0-rc.2
+    networks:
+      private:
+        ipv4_address: 168.139.55.23
+    ports:
+      - "54552:54552" # KMS
+    environment:
+      - PORT=54552
 
   # SoftHSM v2 with the post-quantum algorithms ML-DSA, ML-KEM and SLH-DSA
   # (https://github.com/effective-security/softhsm2pqc). A PKCS#11 module is

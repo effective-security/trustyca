@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/csr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -457,6 +459,25 @@ func TestService_ImportIssuer(t *testing.T) {
 		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`))
 	_, err = svc.ImportIssuer(ctx, valid())
 	assert.EqualError(t, err, "conflict: issuer label is already registered: BYO")
+
+	// a provider key of another org is as one that does not exist, also for a
+	// service caller that names the org: nothing is registered
+	const notFound = "bad_request: failed to import issuer: the label of the key in its provider must start with trustyca/1/0/: key not found in the scope of the issuer"
+	priv, err := tca.prov.GenerateKey(ctx, &cryptoprov.GenerateKeyRequest{
+		Label: core.KeyLabel(xdb.NewID(2), xdb.ID(0), "L2"),
+		Type:  certutil.KeyTypeECDSA,
+		Size:  256,
+	})
+	require.NoError(t, err)
+	keyID, _, err := tca.prov.IdentifyKey(ctx, priv)
+	require.NoError(t, err)
+	for _, id := range []string{keyID, "nope"} {
+		req = valid()
+		req.KeyPem = ""
+		req.KeyURI = fmt.Sprintf("pkcs11:manufacturer=%s;model=%s;serial=1;type=private;id=%s", tca.prov.Manufacturer(), tca.prov.Model(), id)
+		_, err = svc.ImportIssuer(ctx, req)
+		assert.EqualError(t, err, notFound)
+	}
 }
 
 func TestService_ActivateIssuer(t *testing.T) {
