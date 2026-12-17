@@ -1,0 +1,17 @@
+---
+# Issuing CA: signed by an L1 CA, it signs the end-entity certificates of
+# an org or a project, its CRL and the certificate of its OCSP responder.
+# It is the online tier: its key is in a KMS or an HSM the service reaches.
+#
+# Copy it into the scope of the L1 CA and bind it to the label of the L1 CA
+# (--issuer): the L1 CA signs the request of the issuing CA with it. Path
+# length 0: an issuing CA signs no CA certificate.
+description: Issuing CA, signs end-entity certificates
+expiry: 43800h # 5 years
+backdate: 30m
+usages:
+  - cert sign
+  - crl sign
+ca_constraint:
+  is_ca: true
+  max_path_len: 0

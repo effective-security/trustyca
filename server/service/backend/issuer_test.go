@@ -90,6 +90,10 @@ func TestService_RegisterIssuer(t *testing.T) {
 	req.Label = strings.Repeat("x", model.MaxLenForLabel+1)
 	_, err = svc.RegisterIssuer(ctx, req)
 	assert.EqualError(t, err, "bad_request: invalid label length")
+	// the labels of the rows of upstream CAs start with it
+	req.Label = "upstream-0123456789abcdef"
+	_, err = svc.RegisterIssuer(ctx, req)
+	assert.EqualError(t, err, "bad_request: invalid label: the prefix upstream- is reserved for upstream CAs")
 	req = valid()
 	req.Type = pb.AuthorityType_Unknown
 	_, err = svc.RegisterIssuer(ctx, req)
@@ -281,29 +285,19 @@ func TestService_RegisterIssuer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, l4.SKID, signed.Certificate.IKID)
 
-	// a platform parent signs tenant CAs with the profiles it allows
-	tca.addProfile(xdb.ID(0), xdb.ID(0), caProfileDef("PCA", "PROOT"))
-	proot := tca.newRoot(t, xdb.ID(0), xdb.ID(0), "PROOT")
+	// a parent of another org signs nothing here: its key is in another
+	// scope, and it signs the request of a Pending issuer instead
+	tca.addProfile(xdb.NewID(2), xdb.ID(0), caProfileDef("PCA", "PROOT"))
+	proot := tca.newRoot(t, xdb.NewID(2), xdb.ID(0), "PROOT")
 	tca.rows.update(proot.ID, func(m *model.Issuer) {
 		_ = m.SetConfig(&pb.IssuerConfig{AllowedProfiles: []string{"PCA"}})
 	})
 	req = valid()
 	req.Label = "L5"
 	req.ParentID = proot.ID.String()
-	req.Profile = "OTHER"
-	_, err = svc.RegisterIssuer(ctx, req)
-	assert.EqualError(t, err, `forbidden: profile "OTHER" is not allowed by the parent issuer`)
 	req.Profile = "PCA"
-	storeIssuer(tca, func(m *model.Issuer) {
-		assert.Equal(t, uint64(1), m.OrgID.UInt64())
-		assert.Equal(t, proot.ID.UInt64(), m.ParentID.UInt64())
-		assert.Equal(t, proot.Skid, m.Ikid)
-		assert.Equal(t, proot.Pem, m.RootPem)
-	})
-	l5, err := svc.RegisterIssuer(ctx, req)
-	require.NoError(t, err)
-	assert.Equal(t, "1", l5.OrgID)
-	assert.Equal(t, proot.ID.String(), l5.ParentID)
+	_, err = svc.RegisterIssuer(ctx, req)
+	assert.EqualError(t, err, "not_found: parent issuer not found")
 
 	// conflicts and failures of the registration
 	req = valid()
@@ -380,6 +374,9 @@ func TestService_ImportIssuer(t *testing.T) {
 	req.Label = strings.Repeat("x", model.MaxLenForLabel+1)
 	_, err = svc.ImportIssuer(ctx, req)
 	assert.EqualError(t, err, "bad_request: invalid label length")
+	req.Label = "upstream-mine"
+	_, err = svc.ImportIssuer(ctx, req)
+	assert.EqualError(t, err, "bad_request: invalid label: the prefix upstream- is reserved for upstream CAs")
 	req = valid()
 	req.Type = pb.AuthorityType_Unknown
 	_, err = svc.ImportIssuer(ctx, req)
@@ -431,6 +428,20 @@ func TestService_ImportIssuer(t *testing.T) {
 	require.NotNil(t, evt)
 	assert.Equal(t, "Issuer imported", evt.Title)
 	assert.Equal(t, res.ID, evt.ReferenceID.String())
+	// the root above it, whose key the deployment does not have, is an
+	// upstream CA of the org
+	upstream := tca.rows.upstream(testOrgID())
+	require.Len(t, upstream, 1)
+	assert.Equal(t, certutil.GetSubjectKeyID(root.Cert), upstream[0].Skid)
+	assert.Equal(t, pb.IssuerStatus_External, upstream[0].Status)
+
+	// the key of a CA that orgs have as an upstream CA is not brought into
+	// the deployment: it would publish the CRL it imports
+	req = valid()
+	req.Label = "BYO2"
+	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).Return(nil, errors.WithStack(db.ErrIssuerKeyConflict))
+	_, err = svc.ImportIssuer(ctx, req)
+	assert.EqualError(t, err, "conflict: issuer key is registered as an upstream CA: the deployment imports its CRL and cannot also publish it")
 
 	// the imported issuer signs
 	tca.addProfile(testOrgID(), xdb.ID(0), peerProfileDef("byo-peer", "BYO", "1h"))
@@ -455,10 +466,16 @@ func TestService_ImportIssuer(t *testing.T) {
 	_, err = svc.ImportIssuer(ctx, req)
 	require.NoError(t, err)
 
-	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).
-		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`))
+	// a label of the scope is refused before the DB is asked to store, and
+	// by the DB when another call registered it in between
 	_, err = svc.ImportIssuer(ctx, valid())
 	assert.EqualError(t, err, "conflict: issuer label is already registered: BYO")
+	req = valid()
+	req.Label = "BYO_RACE"
+	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).
+		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`))
+	_, err = svc.ImportIssuer(ctx, req)
+	assert.EqualError(t, err, "conflict: issuer label is already registered: BYO_RACE")
 
 	// a provider key of another org is as one that does not exist, also for a
 	// service caller that names the org: nothing is registered
@@ -587,6 +604,9 @@ func TestService_ActivateIssuer(t *testing.T) {
 		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_skid"`))
 	_, err = svc.ActivateIssuer(ctx, req2)
 	assert.EqualError(t, err, "conflict: issuer key is already registered")
+	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).Return(nil, errors.WithStack(db.ErrIssuerKeyConflict))
+	_, err = svc.ActivateIssuer(ctx, req2)
+	assert.EqualError(t, err, "conflict: issuer key is registered as an upstream CA: the deployment imports its CRL and cannot also publish it")
 	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).Return(nil, errors.New("db down"))
 	_, err = svc.ActivateIssuer(ctx, req2)
 	assert.EqualError(t, err, "unexpected: failed to activate issuer")
@@ -699,7 +719,6 @@ func TestService_GetIssuer(t *testing.T) {
 	svc := tca.service()
 	ctx := testCtx("42", "1")
 	org2Root := tca.newRoot(t, xdb.NewID(2), xdb.ID(0), testRootLabel)
-	platformRoot := tca.newRoot(t, xdb.ID(0), xdb.ID(0), "PROOT")
 
 	_, err := svc.GetIssuer(ctx, nil)
 	assert.EqualError(t, err, "bad_request: missing request")
@@ -726,8 +745,6 @@ func TestService_GetIssuer(t *testing.T) {
 	assert.EqualError(t, err, "not_found: issuer not found")
 	_, err = svc.GetIssuer(ctx, &privpb.GetIssuerRequest{ID: org2Root.ID.String()})
 	assert.EqualError(t, err, "not_found: issuer not found", "an issuer of another org")
-	_, err = svc.GetIssuer(ctx, &privpb.GetIssuerRequest{ID: platformRoot.ID.String()})
-	assert.EqualError(t, err, "not_found: issuer not found", "a platform issuer")
 
 	// by label, in the project then in the org
 	res, err = svc.GetIssuer(ctx, &privpb.GetIssuerRequest{Label: testIssuerLabel, ProjectID: "201"})
@@ -1041,15 +1058,19 @@ func TestService_Issuers_SoftwareKeysDisabled(t *testing.T) {
 	svc := tca.service()
 	ctx := testCtx("42", "1")
 
-	// the inmem provider generates software keys: a new root is refused
-	// before anything is stored
-	_, err := svc.RegisterIssuer(ctx, &privpb.RegisterIssuerRequest{
+	// the inmem provider generates software keys and is the only one: a
+	// new root has no provider, and is refused before anything is stored
+	req := &privpb.RegisterIssuerRequest{
 		Label:   "NOSOFT",
 		Type:    pb.AuthorityType_Root,
 		Subject: &pb.X509Subject{CommonName: "No Software Root"},
 		Profile: testCAProfile,
-	})
-	assert.EqualError(t, err, "bad_request: failed to create issuer: software keys are not allowed: use a key of a crypto provider")
+	}
+	_, err := svc.RegisterIssuer(ctx, req)
+	assert.EqualError(t, err, "bad_request: no key provider for an authority of type Root")
+	req.KeyProvider = core.SoftwareKeyProvider
+	_, err = svc.RegisterIssuer(ctx, req)
+	assert.EqualError(t, err, "bad_request: invalid key provider: software keys are not allowed: use a key of a crypto provider")
 
 	// a PEM key is a software key
 	root := testutils.NewTestCA(t, "Import Root", nil)

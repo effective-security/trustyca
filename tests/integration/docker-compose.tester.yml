@@ -3,15 +3,31 @@
 # Driven by ./setup.sh (`make docker-citest`), which generates the PKI of the
 # stack into ./.citest/certs first. Paths are relative to this file.
 #
-# Every service joins one bridge network and is addressed by its compose
-# alias, so nothing depends on host ports or on a fixed subnet. The names
-# (api.local.trustyca.io, redis.local.trustyca.io, sql.local.trustyca.io)
-# are in the SAN list of the server, peer and infra certificates setup.sh
-# issues, which is what lets the clients verify TLS instead of skipping the
-# check, and api.local.trustyca.io is under the dev cookie domain, so the
-# cookies of the console are accepted.
+# The stack runs two instances of the service, as a deployment whose root
+# is kept off the network does (Documentation/design/authorities.md):
 #
-# Redis and PostgreSQL admit TLS 1.3 only and serve the ECDSA trustyca_infra
+#   - the online instance, on the network `citest`, as two pods of the
+#     same image over one database: the web pod `trustyca` (wfe and aia
+#     listeners; no issuer key) and the signing pod `trustyca-ca` (backend
+#     listener; the key provider `kms`). The web pod forwards the CA calls
+#     of its tenants and the OCSP requests to the signing pod with its
+#     service clients;
+#   - the offline instance `trustyca-offline`, on the network `offline`,
+#     with every listener, a database and a KMS of its own and secrets of
+#     its own: it holds the root and the L1 CA.
+#
+# No service is on both networks, so the instances cannot reach each other:
+# only the test runner joins both, as the person who carries a request and
+# a certificate between them as files.
+#
+# A service is addressed by its compose alias, so nothing depends on host
+# ports or on a fixed subnet. The names (api., ca., offline., redis., sql.
+# and sql-offline.local.trustyca.io) are in the SAN list of the server, peer
+# and store certificates setup.sh issues, which is what lets the clients
+# verify TLS instead of skipping the check, and api.local.trustyca.io is
+# under the dev cookie domain, so the cookies of the console are accepted.
+#
+# Redis and PostgreSQL admit TLS 1.3 only and serve the ECDSA trustyca_store
 # certificate: Go 1.27 does not list ML-DSA in signature_algorithms_cert, so
 # OpenSSL cannot present a certificate issued by an ML-DSA CA to it. The
 # service authenticates to Redis with its ML-DSA trustyca_client.
@@ -21,61 +37,125 @@ name: trustyca-ci
 networks:
   citest:
     driver: bridge
+  offline:
+    driver: bridge
+
+# PostgreSQL with TLS 1.3 only: the database server of an instance
+x-sql: &sql
+  image: effectivesecurity/postgres19:sha-ca943eb
+  platform: linux/amd64
+  volumes:
+    - ../../sql:/trustyca_sql:ro
+    - ./.citest/certs:/trustyca:ro
+  environment:
+    POSTGRES_PORT: 55432
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: postgres
+  # sets the ssl options and pg_hba.conf, then runs /start_postgres.sh
+  entrypoint: ["/bin/bash", "/trustyca_sql/trustycadb/start_tls.sh"]
+  healthcheck:
+    test:
+      [
+        "CMD",
+        "pg_isready",
+        "-h",
+        "127.0.0.1",
+        "-p",
+        "55432",
+        "-U",
+        "postgres",
+      ]
+    interval: 2s
+    timeout: 5s
+    retries: 40
+    start_period: 5s
+
+# One-shot: creates the trustycadb database and the roles the service
+# migrates with. Started explicitly by setup.sh, never by `up`, so that its
+# exit does not tear the stack down.
+x-sql-init: &sql-init
+  image: effectivesecurity/postgres19:sha-ca943eb
+  platform: linux/amd64
+  profiles: [tools]
+  volumes:
+    - ../../sql:/trustyca_sql:ro
+  environment:
+    PGPASSWORD: postgres
+    # the server refuses a connection without TLS
+    PGSSLMODE: require
+
+# the environment every pod of the service has
+x-trustyca-env: &trustyca-env
+  HOME: /home/nonroot
+  TRUSTYCA_GITHUB_CLIENT_ID: testclientid
+  TRUSTYCA_GITHUB_CLIENT_SECRET: testclientsecret
+  TRUSTYCA_GOOGLE_CLIENT_ID: testclientid
+  TRUSTYCA_GOOGLE_CLIENT_SECRET: testclientsecret
+  TRUSTYCA_RECAPTCHA_SITE_KEY: ""
+  # the KMS emulator accepts any credentials
+  AWS_ACCESS_KEY_ID: notusedbyemulator
+  AWS_SECRET_ACCESS_KEY: notusedbyemulator
+  AWS_DEFAULT_REGION: us-west-2
+
+# the secrets and the database of the online instance: its two pods share
+# them. The seed makes the token signing key and wraps the software keys.
+# The password is url-escaped, see sql/trustycadb/create_local_db.sql. TLS
+# 1.3 with the server verified against the root. No sslcert/sslkey here,
+# unlike the dev connection string: lib/pq refuses a private key that others
+# can read, and the keys of this stack are world readable so that the
+# nonroot user of the container can read them.
+x-online-env: &online-env
+  <<: *trustyca-env
+  TRUSTYCA_DP_SEED: testseed
+  TRUSTYCA_SQL_CONN: postgres://trustyca:trustyca%3Flocal%23%26@sql.local.trustyca.io:55432?sslmode=verify-full&ssl_min_protocol_version=TLSv1.3&sslrootcert=/home/nonroot/.trustyca/certs/trusty_infra_root.pem&dbname=trustycadb
+
+x-trustyca-volumes: &trustyca-volumes
+  # read-only: the service must not be able to change what the test
+  # asserts on
+  - ../../etc/dev:/opt/trustyca/etc/dev:ro
+  # the base configuration reads its TLS material from
+  # ${HOME}/.trustyca/certs, as on a developer machine
+  - ./.citest/certs:/home/nonroot/.trustyca/certs:ro
 
 services:
   sql:
-    image: effectivesecurity/postgres19:sha-ca943eb
-    platform: linux/amd64
+    <<: *sql
     networks:
       citest:
         aliases: [sql.local.trustyca.io]
-    volumes:
-      - ../../sql:/trustyca_sql:ro
-      - ./.citest/certs:/trustyca:ro
-    environment:
-      POSTGRES_PORT: 55432
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-    # TLS 1.3 only: sets the ssl options and pg_hba.conf, then runs
-    # /start_postgres.sh
-    entrypoint: ["/bin/bash", "/trustyca_sql/trustycadb/start_tls.sh"]
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "pg_isready",
-          "-h",
-          "127.0.0.1",
-          "-p",
-          "55432",
-          "-U",
-          "postgres",
-        ]
-      interval: 2s
-      timeout: 5s
-      retries: 40
-      start_period: 5s
 
-  # One-shot: creates the trustycadb database and the roles the service
-  # migrates with. Started explicitly by setup.sh, never by `up`, so that
-  # its exit does not tear the stack down.
   sql-init:
-    image: effectivesecurity/postgres19:sha-ca943eb
-    platform: linux/amd64
+    <<: *sql-init
     networks: [citest]
-    profiles: [tools]
-    volumes:
-      - ../../sql:/trustyca_sql:ro
-    environment:
-      PGPASSWORD: postgres
-      # the server refuses a connection without TLS
-      PGSSLMODE: require
     entrypoint:
       - psql
       - -v
       - ON_ERROR_STOP=1
       - -h
       - sql
+      - -p
+      - "55432"
+      - -U
+      - postgres
+      - -f
+      - /trustyca_sql/trustycadb/create_local_db.sql
+
+  # the database of the offline instance
+  sql-offline:
+    <<: *sql
+    networks:
+      offline:
+        aliases: [sql-offline.local.trustyca.io]
+
+  sql-offline-init:
+    <<: *sql-init
+    networks: [offline]
+    entrypoint:
+      - psql
+      - -v
+      - ON_ERROR_STOP=1
+      - -h
+      - sql-offline
       - -p
       - "55432"
       - -U
@@ -96,11 +176,11 @@ services:
       - --tls-port
       - "6379"
       - --tls-cert-file
-      - /trustyca/trustyca_infra.pem
+      - /trustyca/trustyca_store.pem
       - --tls-key-file
-      - /trustyca/trustyca_infra.key
+      - /trustyca/trustyca_store.key
       - --tls-ca-cert-file
-      - /trustyca/trustyca_root.pem
+      - /trustyca/trusty_infra_root.pem
       - --tls-protocols
       - TLSv1.3
       - --tls-auth-clients
@@ -114,7 +194,7 @@ services:
           "redis-cli",
           "--tls",
           "--cacert",
-          "/trustyca/trustyca_root.pem",
+          "/trustyca/trusty_infra_root.pem",
           "--cert",
           "/trustyca/trustyca_client.pem",
           "--key",
@@ -130,8 +210,8 @@ services:
       retries: 30
       start_period: 2s
 
-  # the AWS KMS emulator of crypto_provider.default (the issuer keys of the
-  # tenants)
+  # the AWS KMS emulator of the key provider `kms`: the issuer keys of the
+  # online instance
   kms:
     image: nsmithuk/local-kms:4.0.0-rc.2
     networks:
@@ -140,6 +220,50 @@ services:
     environment:
       PORT: "54551"
 
+  # the KMS emulator of the offline instance: the keys of the root and of
+  # the L1 CA
+  kms-offline:
+    image: nsmithuk/local-kms:4.0.0-rc.2
+    networks:
+      offline:
+        aliases: [kms-offline.local.trustyca.io]
+    environment:
+      PORT: "54551"
+
+  # the signing pod of the online instance: the backend listener only. It
+  # holds the key provider and the issuer registry, and serves the operator,
+  # the CA calls the web pod forwards and its OCSP requests.
+  trustyca-ca:
+    image: ${ITEST_IMAGE:-effective-security/trustyca}:${ITEST_IMAGE_TAG:-main}
+    networks:
+      citest:
+        aliases: [ca.local.trustyca.io]
+    depends_on:
+      sql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kms:
+        condition: service_started
+    volumes: *trustyca-volumes
+    environment: *online-env
+    # the image entry point is trustycasvc; the config override carries
+    # everything that differs inside the container
+    command:
+      - --log-std
+      - --cfg=/opt/trustyca/etc/dev/trustyca-config.yaml
+      - --cfg-override=/opt/trustyca/etc/dev/trustyca-config.citest.yaml
+      - --wfe-listen-url=none
+      - --aia-listen-url=none
+    ports:
+      # published for debugging only, nothing in the suite goes through them.
+      # The host ports are deliberately not the dev ones, so the CI stack and
+      # `make start-localstack` with a dev server can run side by side.
+      - "127.0.0.1:${ITEST_BACKEND_PORT:-18881}:8881"
+
+  # the web pod of the online instance: the wfe and aia listeners. It loads
+  # no key provider: the `ca` and `aia` clients of its configuration dial
+  # the signing pod.
   trustyca:
     image: ${ITEST_IMAGE:-effective-security/trustyca}:${ITEST_IMAGE_TAG:-main}
     networks:
@@ -150,55 +274,60 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      kms:
+      trustyca-ca:
         condition: service_started
-    volumes:
-      # read-only: the service must not be able to change what the test
-      # asserts on
-      - ../../etc/dev:/opt/trustyca/etc/dev:ro
-      # the base configuration reads its TLS material from
-      # ${HOME}/.trustyca/certs, as on a developer machine
-      - ./.citest/certs:/home/nonroot/.trustyca/certs:ro
-    environment:
-      HOME: /home/nonroot
-      TRUSTYCA_DP_SEED: testseed
-      TRUSTYCA_GITHUB_CLIENT_ID: testclientid
-      TRUSTYCA_GITHUB_CLIENT_SECRET: testclientsecret
-      TRUSTYCA_GOOGLE_CLIENT_ID: testclientid
-      TRUSTYCA_GOOGLE_CLIENT_SECRET: testclientsecret
-      TRUSTYCA_RECAPTCHA_SITE_KEY: ""
-      # the KMS emulator accepts any credentials
-      AWS_ACCESS_KEY_ID: notusedbyemulator
-      AWS_SECRET_ACCESS_KEY: notusedbyemulator
-      AWS_DEFAULT_REGION: us-west-2
-      # url-escaped password, see sql/trustycadb/create_local_db.sql. TLS 1.3
-      # with the server verified against the root. No sslcert/sslkey here,
-      # unlike the dev connection string: lib/pq refuses a private key that
-      # others can read, and the keys of this stack are world readable so
-      # that the nonroot user of the container can read them.
-      TRUSTYCA_SQL_CONN: postgres://trustyca:trustyca%3Flocal%23%26@sql.local.trustyca.io:55432?sslmode=verify-full&ssl_min_protocol_version=TLSv1.3&sslrootcert=/home/nonroot/.trustyca/certs/trustyca_root.pem&dbname=trustycadb
-    # the image entry point is trustycasvc; the config override carries
-    # everything that differs inside the container
+    volumes: *trustyca-volumes
+    environment: *online-env
     command:
       - --log-std
       - --cfg=/opt/trustyca/etc/dev/trustyca-config.yaml
       - --cfg-override=/opt/trustyca/etc/dev/trustyca-config.citest.yaml
+      - --backend-listen-url=none
     ports:
-      # published for debugging only, nothing in the suite goes through them.
-      # The host ports are deliberately not the dev ones, so the CI stack and
-      # `make start-localstack` with a dev server can run side by side.
       - "127.0.0.1:${ITEST_WFE_PORT:-18880}:8880"
-      - "127.0.0.1:${ITEST_BACKEND_PORT:-18881}:8881"
       - "127.0.0.1:${ITEST_AIA_PORT:-18888}:8888"
+
+  # the offline instance: every listener in one process, on a network the
+  # online instance is not on, with its own database, KMS and secrets
+  trustyca-offline:
+    image: ${ITEST_IMAGE:-effective-security/trustyca}:${ITEST_IMAGE_TAG:-main}
+    networks:
+      offline:
+        aliases: [offline.local.trustyca.io]
+    depends_on:
+      sql-offline:
+        condition: service_healthy
+      kms-offline:
+        condition: service_started
+    volumes: *trustyca-volumes
+    environment:
+      <<: *trustyca-env
+      # not the seed of the online instance: a token of one instance is no
+      # token of the other
+      TRUSTYCA_DP_SEED: offlineseed
+      TRUSTYCA_SQL_CONN: postgres://trustyca:trustyca%3Flocal%23%26@sql-offline.local.trustyca.io:55432?sslmode=verify-full&ssl_min_protocol_version=TLSv1.3&sslrootcert=/home/nonroot/.trustyca/certs/trusty_infra_root.pem&dbname=trustycadb
+    command:
+      - --log-std
+      - --cfg=/opt/trustyca/etc/dev/trustyca-config.yaml
+      - --cfg-override=/opt/trustyca/etc/dev/trustyca-config.citest-offline.yaml
+    ports:
+      - "127.0.0.1:${ITEST_OFFLINE_WFE_PORT:-28880}:8880"
+      - "127.0.0.1:${ITEST_OFFLINE_BACKEND_PORT:-28881}:8881"
 
   test-runner:
     image: ${ITEST_TESTER_IMAGE:-effective-security/trustyca-tester}:${ITEST_IMAGE_TAG:-main}
+    # both networks: the runner carries the files between the instances
     networks:
       citest:
         aliases: [tester.local.trustyca.io]
+      offline: {}
     profiles: [tools]
     depends_on:
       trustyca:
+        condition: service_started
+      trustyca-ca:
+        condition: service_started
+      trustyca-offline:
         condition: service_started
     volumes:
       # bind-mounted rather than baked in, so a test can be edited and re-run
@@ -206,10 +335,14 @@ services:
       - ./tests:/opt/trustyca/tests:ro
       - ./.citest/certs:/opt/trustyca/certs:ro
     environment:
+      # the web pod, the signing pod and the AIA of the online instance
       TRUSTYCA_URL: https://api.local.trustyca.io:8880
-      TRUSTYCA_BACKEND_URL: https://api.local.trustyca.io:8881
+      TRUSTYCA_BACKEND_URL: https://ca.local.trustyca.io:8881
       TRUSTYCA_AIA_URL: http://api.local.trustyca.io:8888
-      TRUSTYCA_TRUSTED_CA: /opt/trustyca/certs/trustyca_root.pem
+      # the offline instance
+      TRUSTYCA_OFFLINE_URL: https://offline.local.trustyca.io:8880
+      TRUSTYCA_OFFLINE_BACKEND_URL: https://offline.local.trustyca.io:8881
+      TRUSTYCA_TRUSTED_CA: /opt/trustyca/certs/trusty_infra_root.pem
       # the console of the dev CORS configuration in cookie mode
       CONSOLE_ORIGIN: https://app.local.trustyca.io:4200
       # per-user CLI token storage and cookie jars live under here

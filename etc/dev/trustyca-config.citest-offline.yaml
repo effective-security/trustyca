@@ -1,0 +1,70 @@
+---
+# Override applied on top of trustyca-config.yaml when the service runs as
+# the offline instance of the integration test stack
+# (tests/integration/docker-compose.tester.yml): the instance that holds the
+# root and the L1 CA of a hierarchy, as one that is kept off the network
+# does (Documentation/design/authorities.md section 10). The online instance
+# has trustyca-config.citest.yaml.
+#
+# It runs every listener in one process, reaches nothing but its own
+# database and KMS, and has its own secrets: the stack gives it another
+# TRUSTYCA_DP_SEED, so a token of the online instance is no token here.
+
+log_levels:
+  - repo: "*"
+    level: INFO
+  - repo: github.com/effective-security/trustyca
+    package: "*"
+    level: DEBUG
+
+metrics:
+  disabled: true
+
+# no background tasks: the tests drive every state change themselves
+tasks: []
+
+auth:
+  # the CLI asks the server where to start the OAuth flow, so the URL has to
+  # resolve from the test runner container
+  auth_url: https://offline.local.trustyca.io:8880/v1/auth/authorize
+
+sql:
+  data_source: env://TRUSTYCA_SQL_CONN
+
+# one process: no Redis
+cache:
+  provider: memory
+
+ca:
+  # the KMS of the instance takes the keys of the authorities that sign CA
+  # certificates only: an issuing CA has its key where it issues. The list
+  # replaces the one of the base file.
+  key_providers:
+    - name: offline
+      description: KMS emulator of the offline instance
+      config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.citest-offline.yaml
+      types:
+        - Root
+        - Intermediate
+  # every key of the instance is in its KMS
+  allow_software_keys: false
+
+servers:
+  wfe:
+    timeout:
+      # a cold container is slower than a warm dev machine
+      request: 15s
+    identity_map:
+      jwt_dpop:
+        # the two operators of the instance (test_tiers.sh): the approvals
+        # of a ceremony are theirs; the backend maps the same tokens
+        roles: &operators
+          trustyca-admin:
+            - operator@trustyca.io
+            - operator2@trustyca.io
+  backend:
+    timeout:
+      request: 15s
+    identity_map:
+      jwt_dpop:
+        roles: *operators

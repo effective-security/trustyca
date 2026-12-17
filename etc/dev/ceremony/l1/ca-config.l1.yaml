@@ -1,0 +1,16 @@
+# What the L1 CA signs, and nothing else: issuing CAs. The profiles of the
+# certificates those CAs issue are not here: they are profiles of the orgs,
+# copied from the catalog (../../profiles). The values are those of the
+# template issuing_ca.
+profiles:
+  # an issuing CA, the online CA of an org: 5 years. Path length 0: it
+  # signs no CA certificate.
+  ISSUING_CA:
+    expiry: 43800h
+    backdate: 30m
+    usages:
+      - cert sign
+      - crl sign
+    ca_constraint:
+      is_ca: true
+      max_path_len: 0

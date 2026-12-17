@@ -28,6 +28,13 @@ func Test_SummaryCounts(t *testing.T) {
 	orgIssuer := registerIssuer(t, newTestIssuer(org.ID, xdb.ID(0), "SUM_ORG", ca, pb.AuthorityType_Issuing, xdb.ID(0)))
 	projectIssuer := registerIssuer(t, newTestIssuer(org.ID, project.ID, "SUM_PRJ", testutils.NewTestCA(t, "Summary L2 Project", root), pb.AuthorityType_Issuing, xdb.ID(0)))
 	destroyed := registerIssuer(t, newTestIssuer(org.ID, xdb.ID(0), "SUM_GONE", testutils.NewTestCA(t, "Summary L2 Destroyed", root), pb.AuthorityType_Issuing, xdb.ID(0)))
+	// an issuer whose certificate has no cRLSign key usage publishes no
+	// CRL: another party does, as for a STIR/SHAKEN authority
+	noCrl := newTestIssuer(org.ID, xdb.ID(0), "SUM_NOCRL", testutils.NewTestCA(t, "Summary STI", root), pb.AuthorityType_Shaken, xdb.ID(0))
+	noCrl.CrlSign = false
+	noCrl = registerIssuer(t, noCrl)
+	assert.False(t, noCrl.CrlSign)
+	assert.True(t, orgIssuer.CrlSign)
 	orgID := org.ID.UInt64()
 	_, err = provider.UpdateIssuer(ctx, &query.UpdateIssuerRequest{ID: projectIssuer.ID.UInt64(), OrgID: orgID, Status: pb.IssuerStatus_Archived})
 	require.NoError(t, err)
@@ -69,7 +76,8 @@ func Test_SummaryCounts(t *testing.T) {
 	}
 
 	// the issuers that publish CRLs, newest first, with the next update of
-	// their CRL and without PEMs; the destroyed issuer is not one of them
+	// their CRL and without PEMs; the destroyed issuer is not one of them,
+	// and neither is the Active one that signs no CRL
 	res := list(&query.ListCrlStatesRequest{Limit: 10})
 	assert.Equal(t, []string{"SUM_PRJ", "SUM_ORG"}, labels(res))
 	assert.False(t, res.HasNextPage)
@@ -110,7 +118,9 @@ func Test_SummaryCounts(t *testing.T) {
 		CrlStatuses: statuses,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, model.IssuerCounts{pb.IssuerStatus_Active: 1, pb.IssuerStatus_Archived: 1, pb.IssuerStatus_Destroyed: 1}, summary.Issuers)
+	// the issuer that signs no CRL is an issuer of the org, and has no CRL
+	// state
+	assert.Equal(t, model.IssuerCounts{pb.IssuerStatus_Active: 2, pb.IssuerStatus_Archived: 1, pb.IssuerStatus_Destroyed: 1}, summary.Issuers)
 	assert.Equal(t, map[pb.CertificateStatus_Enum]uint64{pb.CertificateStatus_Active: 1}, summary.Certificates.ByStatus)
 	assert.Equal(t, []uint64{0, 1}, summary.Certificates.Expiring)
 	assert.Equal(t, []string{"SUM_PRJ", "SUM_ORG"}, labels(&model.CrlStateResult{Rows: summary.CrlStates}))

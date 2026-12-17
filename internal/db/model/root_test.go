@@ -35,10 +35,9 @@ func Test_RootCertificate(t *testing.T) {
 	assert.Equal(t, pem, p.Pem)
 	assert.Equal(t, m.NotAfter.String(), p.NotAfter)
 
-	// platform root
-	platform := model.NewRootCertificate(root.Cert, xdb.ID(0), pb.Trust_Any, pem)
-	require.NoError(t, platform.Validate())
-	assert.Empty(t, platform.Pb().OrgID)
+	// a trust anchor belongs to an org
+	noOrg := model.NewRootCertificate(root.Cert, xdb.ID(0), pb.Trust_Any, pem)
+	require.EqualError(t, noOrg.Validate(), "invalid org ID: required")
 
 	tcases := []struct {
 		name string

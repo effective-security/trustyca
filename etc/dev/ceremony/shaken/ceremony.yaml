@@ -1,0 +1,32 @@
+# The ceremony of the root of a STIR/SHAKEN certification authority
+# (STI-CA) for development, for xpkitui: one request session, which makes
+# the key of the root and its self-signed certificate. The root signs the
+# intermediate CA later, in a ceremony of its own (../README.md).
+#
+# A STIR/SHAKEN hierarchy shares nothing with the authority of ../root and
+# ../l1: another root, another policy, and no CRL of its own (ATIS-1000080).
+version: 1
+name: dev-shaken-root
+description: The root CA of the development STIR/SHAKEN authority of trustyca
+
+# The provider of the key of the root: the KMS emulator `kms2` of the local
+# stack, the provider `root` of ca.key_providers.
+crypto: crypto.yaml
+
+# What the root signs, and nothing else.
+ca_config: ca-config.shaken_root.yaml
+
+# The session writes dev_shaken_root.pem, .csr and .key (the URI of the key).
+output:
+  prefix: dev_
+
+options:
+  # no CRL, OCSP or AIA request during a session
+  network: false
+
+roots:
+  - id: shaken_root
+    provider: default
+    csr_profile: csr/shaken_root.yaml
+    key_label: dev_shaken_root*
+    profile: SHAKEN_ROOT

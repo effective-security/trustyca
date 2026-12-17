@@ -104,28 +104,24 @@ func TestService_ListRoots(t *testing.T) {
 	assert.Equal(t, tca.root.Skid, res.Roots[0].SKID)
 	assert.Nil(t, res.NextPage)
 
-	// a service caller lists the platform anchors, or names an org
+	// a service caller names the org: every anchor belongs to one
 	svcCaller := serviceCtx("trustyca-admin")
 	next := query.EncodeCursor(xdb.NewID(20))
 	cursor, err := query.ParseCursor(next)
 	require.NoError(t, err)
-	tca.cadb.EXPECT().ListRoots(gomock.Any(), &query.ListRootsRequest{Platform: true, Limit: 10, Cursor: cursor}).
+	_, err = svc.ListRoots(svcCaller, &privpb.ListRootsRequest{Limit: 10, Cursor: next})
+	assert.EqualError(t, err, "bad_request: org ID is required")
+	tca.orgsdb.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
+	tca.cadb.EXPECT().ListRoots(gomock.Any(), &query.ListRootsRequest{OrgID: 1, Limit: 10, Cursor: cursor}).
 		Return(&model.RootCertificateResult{}, nil)
-	res, err = svc.ListRoots(svcCaller, &privpb.ListRootsRequest{Limit: 10, Cursor: next})
+	res, err = svc.ListRoots(svcCaller, &privpb.ListRootsRequest{OrgID: "1", Limit: 10, Cursor: next})
 	require.NoError(t, err)
 	assert.Empty(t, res.Roots)
-	tca.orgsdb.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
-	tca.cadb.EXPECT().ListRoots(gomock.Any(), &query.ListRootsRequest{OrgID: 1, Limit: xdb.DefaultPageSize}).
-		Return(&model.RootCertificateResult{}, nil)
-	_, err = svc.ListRoots(svcCaller, &privpb.ListRootsRequest{OrgID: "1"})
-	require.NoError(t, err)
 
 	// so does the operator: the org its DPoP token selected is not its scope
 	operator := operatorCtx("2")
-	tca.cadb.EXPECT().ListRoots(gomock.Any(), &query.ListRootsRequest{Platform: true, Limit: xdb.DefaultPageSize}).
-		Return(&model.RootCertificateResult{}, nil)
 	_, err = svc.ListRoots(operator, &privpb.ListRootsRequest{})
-	require.NoError(t, err)
+	assert.EqualError(t, err, "bad_request: org ID is required")
 	tca.orgsdb.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
 	tca.cadb.EXPECT().ListRoots(gomock.Any(), &query.ListRootsRequest{OrgID: 1, Limit: xdb.DefaultPageSize}).
 		Return(&model.RootCertificateResult{}, nil)

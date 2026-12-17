@@ -15,8 +15,8 @@ import (
 // the certificate row, so a CRL is built from the revoked table alone.
 type RevokeCertificateRequest struct {
 	CertificateID uint64
-	// OrgID is the org the certificate belongs to; zero is the platform
-	// scope. A certificate of another scope is not found.
+	// OrgID is the org the certificate belongs to. A certificate of
+	// another org is not found.
 	OrgID uint64
 	// RevokedAt is the revocation time; zero is now
 	RevokedAt time.Time
@@ -97,17 +97,13 @@ func GetRevoked(args ...any) (string, string) {
 }
 
 // ListRevokedRequest defines request to list revocations, newest first.
-// The request names its org scope: OrgID, Platform or AllOrgs. A CRL is
+// The request names its org scope: OrgID or AllOrgs. A CRL is
 // built from the revocations of an issuer whose certificate is still valid:
 // AllOrgs with IKID and ValidAfter set to the CRL time.
 type ListRevokedRequest struct {
 	// OrgID limits the result to the org
 	OrgID uint64
-	// Platform limits the result to the platform rows (org_id IS NULL) when
-	// OrgID is zero
-	Platform bool
-	// AllOrgs returns the revocations of every org and the platform when
-	// OrgID is zero
+	// AllOrgs returns the revocations of every org when OrgID is zero
 	AllOrgs bool
 	// ProjectID limits the result to the project
 	ProjectID uint64
@@ -127,13 +123,13 @@ type ListRevokedRequest struct {
 
 // Validate returns ErrOrgScopeRequired when the request names no org scope
 func (r *ListRevokedRequest) Validate() error {
-	return checkListScope(r.OrgID, r.Platform, r.AllOrgs)
+	return checkListScope(r.OrgID, r.AllOrgs)
 }
 
 // QueryParams returns the query params builder
 func (r *ListRevokedRequest) QueryParams() xdb.QueryParams {
 	b := xdb.NewQueryParams("ListRevoked")
-	setOrgScope(b, schema.Revoked.OrgID.Position, r.OrgID, r.Platform)
+	setOrgScope(b, schema.Revoked.OrgID.Position, r.OrgID)
 	setProjectScope(b, schema.Revoked.ProjectID.Position, r.ProjectID, r.Scope)
 	if r.IKID != "" {
 		b.Set(schema.Revoked.Ikid.Position, r.IKID)
@@ -165,15 +161,11 @@ func ListRevoked(args ...any) (string, string) {
 
 // ListRevokedCertificatesRequest defines request to list revoked
 // certificates with their certificate columns, newest revocation first.
-// The request names its org scope: OrgID, Platform or AllOrgs.
+// The request names its org scope: OrgID or AllOrgs.
 type ListRevokedCertificatesRequest struct {
 	// OrgID limits the result to the org
 	OrgID uint64
-	// Platform limits the result to the platform rows (org_id IS NULL) when
-	// OrgID is zero
-	Platform bool
-	// AllOrgs returns the rows of every org and the platform when OrgID is
-	// zero
+	// AllOrgs returns the rows of every org when OrgID is zero
 	AllOrgs bool
 	// ProjectID limits the result to the project
 	ProjectID uint64
@@ -195,13 +187,13 @@ type ListRevokedCertificatesRequest struct {
 
 // Validate returns ErrOrgScopeRequired when the request names no org scope
 func (r *ListRevokedCertificatesRequest) Validate() error {
-	return checkListScope(r.OrgID, r.Platform, r.AllOrgs)
+	return checkListScope(r.OrgID, r.AllOrgs)
 }
 
 // QueryParams returns the query params builder
 func (r *ListRevokedCertificatesRequest) QueryParams() xdb.QueryParams {
 	b := xdb.NewQueryParams("ListRevokedCertificates")
-	setOrgScope(b, schema.RevokedCertificate.OrgID.Position, r.OrgID, r.Platform)
+	setOrgScope(b, schema.RevokedCertificate.OrgID.Position, r.OrgID)
 	setProjectScope(b, schema.RevokedCertificate.ProjectID.Position, r.ProjectID, r.Scope)
 	setVisibleProjects(b, schema.RevokedCertificate.ProjectID.Position, r.ProjectIDs)
 	if r.IKID != "" {

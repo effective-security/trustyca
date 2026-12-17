@@ -125,6 +125,78 @@ MIIBtest
 -----END CERTIFICATE-----
 
 
+- TestRpc/Test_CertRevokeCmd/txt:
+ Revoked At  │ 2026-02-01T00:00:00Z 
+ Reason      │ Key Compromise       
+ Reason Text │                      
+
+ ID         │ 30                   
+ Org ID     │                      
+ Project ID │                      
+ Status     │ Revoked              
+ Profile    │                      
+ Label      │                      
+ Subject    │ CN=edge.example.com  
+ Issuer     │ CN=Corp Issuing CA   
+ Serial     │ 98765                
+ SKID       │ ee00ee               
+ IKID       │ 0a1b2c               
+ SHA-256    │ cafe01               
+ Not Before │ 2026-01-01T00:00:00Z 
+ Not After  │ 2026-04-01T00:00:00Z 
+ Locations  │                      
+ Created    │ 2026-01-01T00:00:00Z 
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_CertSignCmd/json:
+{
+	"Certificate": {
+		"ID": "30",
+		"OrgID": "5",
+		"ProjectID": "7",
+		"SKID": "ee00ee",
+		"IKID": "0a1b2c",
+		"SerialNumber": "98765",
+		"NotBefore": "2026-01-01T00:00:00Z",
+		"NotAfter": "2026-04-01T00:00:00Z",
+		"Subject": "CN=edge.example.com",
+		"Issuer": "CN=Corp Issuing CA",
+		"Sha256": "cafe01",
+		"Profile": "server",
+		"Pem": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
+		"Label": "edge-1",
+		"Status": 1,
+		"CreatedAt": "2026-01-01T00:00:00Z"
+	}
+}
+
+- TestRpc/Test_CertSignCmd/txt:
+ ID         │ 30                   
+ Org ID     │ 5                    
+ Project ID │ 7                    
+ Status     │ Active               
+ Profile    │ server               
+ Label      │ edge-1               
+ Subject    │ CN=edge.example.com  
+ Issuer     │ CN=Corp Issuing CA   
+ Serial     │ 98765                
+ SKID       │ ee00ee               
+ IKID       │ 0a1b2c               
+ SHA-256    │ cafe01               
+ Not Before │ 2026-01-01T00:00:00Z 
+ Not After  │ 2026-04-01T00:00:00Z 
+ Locations  │                      
+ Created    │ 2026-01-01T00:00:00Z 
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+
 - TestRpc/Test_CertStatusCmd/json:
 {
 	"IKID": "0a1b2c",
@@ -178,6 +250,37 @@ MIIBtest
 
 -----BEGIN X509 CRL-----
 MIIBcrl
+-----END X509 CRL-----
+
+
+- TestRpc/Test_CrlImportCmd/json:
+{
+	"Crl": {
+		"ID": "41",
+		"OrgID": "5",
+		"IssuerID": "11",
+		"IKID": "0ff11e",
+		"Number": "7",
+		"ThisUpdate": "2026-01-02T00:00:00Z",
+		"NextUpdate": "2026-02-01T00:00:00Z",
+		"Issuer": "CN=Corp Offline L1",
+		"Pem": "-----BEGIN X509 CRL-----\nMAMCAQU=\n-----END X509 CRL-----\n"
+	}
+}
+
+- TestRpc/Test_CrlImportCmd/txt:
+ ID          │ 41                   
+ Org ID      │ 5                    
+ Issuer ID   │ 11                   
+ IKID        │ 0ff11e               
+ Number      │ 7                    
+ Issuer      │ CN=Corp Offline L1   
+ This Update │ 2026-01-02T00:00:00Z 
+ Next Update │ 2026-02-01T00:00:00Z 
+ Locations   │                      
+
+-----BEGIN X509 CRL-----
+MAMCAQU=
 -----END X509 CRL-----
 
 
@@ -660,10 +763,11 @@ Invites:
 	"Roots": [
 		{
 			"ID": "50",
+			"OrgID": "5",
 			"SKID": "r00t",
 			"NotBefore": "2020-01-01T00:00:00Z",
 			"NotAfter": "2040-01-01T00:00:00Z",
-			"Subject": "CN=Test Trusty Root CA",
+			"Subject": "CN=Test Org Root CA",
 			"Sha256": "beef",
 			"Trust": 2,
 			"Pem": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
@@ -673,11 +777,11 @@ Invites:
 }
 
 - TestRpc/Test_RootListCmd/txt:
-┌────┬────────┬──────┬────────────────────────┬─────────┬──────────────────────┐
-│ ID │ ORG ID │ SKID │        SUBJECT         │  TRUST  │      NOT AFTER       │
-├────┼────────┼──────┼────────────────────────┼─────────┼──────────────────────┤
-│ 50 │        │ r00t │ CN=Test Trusty Root CA │ Private │ 2040-01-01T00:00:00Z │
-└────┴────────┴──────┴────────────────────────┴─────────┴──────────────────────┘
+┌────┬────────┬──────┬─────────────────────┬─────────┬──────────────────────┐
+│ ID │ ORG ID │ SKID │       SUBJECT       │  TRUST  │      NOT AFTER       │
+├────┼────────┼──────┼─────────────────────┼─────────┼──────────────────────┤
+│ 50 │ 5      │ r00t │ CN=Test Org Root CA │ Private │ 2040-01-01T00:00:00Z │
+└────┴────────┴──────┴─────────────────────┴─────────┴──────────────────────┘
 
 
 - TestRpc/Test_ScopeCmd/json:

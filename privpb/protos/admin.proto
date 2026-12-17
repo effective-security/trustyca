@@ -67,8 +67,8 @@ service Admin {
         option (es.api.cli_cmd) = "project list";
     }
 
-    // ListIssuers lists the issuers of every org and of the platform, newest
-    // first, for support staff; the tenant view of an org is CA.ListIssuers.
+    // ListIssuers lists the issuers of every org, or of one, newest first,
+    // for support staff; the tenant view of an org is CA.ListIssuers.
     // Private key material is never returned.
     rpc ListIssuers(ListAllIssuersRequest) returns (pb.IssuersResponse) {
         option (google.api.http) = {
@@ -78,9 +78,9 @@ service Admin {
         option (es.api.cli_cmd) = "ca issuer list";
     }
 
-    // ListCertificates lists the certificates of every org and of the
-    // platform, newest first, for support staff; the tenant view of an org
-    // is CA.ListCertificates
+    // ListCertificates lists the certificates of every org, or of one,
+    // newest first, for support staff; the tenant view of an org is
+    // CA.ListCertificates
     rpc ListCertificates(ListAllCertificatesRequest)
         returns (pb.CertificatesResponse) {
         option (google.api.http) = {
@@ -134,11 +134,10 @@ message ListAllIssuersRequest {
     // page, the Cursor of the previous NextPage the page after it
     string Cursor = 3 [json_name = "Cursor"];
     // OrgID limits the result to the org. Empty lists the issuers of every
-    // org and of the platform, or of the platform only with Platform.
+    // org.
     string OrgID = 4 [json_name = "OrgID"];
-    // Platform limits the result to the platform issuers (no org) when
-    // OrgID is empty
-    bool Platform = 5 [json_name = "Platform"];
+    reserved 5;
+    reserved "Platform";
     // ProjectID limits the result to the project; used with OrgID
     string ProjectID = 6 [json_name = "ProjectID"];
     // Label limits the result to the issuers with the label, in every scope
@@ -168,11 +167,10 @@ message ListAllCertificatesRequest {
     // page, the Cursor of the previous NextPage the page after it
     string Cursor = 3 [json_name = "Cursor"];
     // OrgID limits the result to the org. Empty lists the certificates of
-    // every org and of the platform, or of the platform only with Platform.
+    // every org.
     string OrgID = 4 [json_name = "OrgID"];
-    // Platform limits the result to the platform certificates (no org) when
-    // OrgID is empty
-    bool Platform = 5 [json_name = "Platform"];
+    reserved 5;
+    reserved "Platform";
     // ProjectID limits the result to the project; used with OrgID
     string ProjectID = 6 [json_name = "ProjectID"];
     // IKID filters by issuer

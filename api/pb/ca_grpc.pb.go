@@ -25,11 +25,15 @@ const (
 	CA_UpdateIssuer_FullMethodName            = "/pb.CA/UpdateIssuer"
 	CA_ImportIssuer_FullMethodName            = "/pb.CA/ImportIssuer"
 	CA_ActivateIssuer_FullMethodName          = "/pb.CA/ActivateIssuer"
+	CA_SignIssuerCertificate_FullMethodName   = "/pb.CA/SignIssuerCertificate"
+	CA_DeleteIssuer_FullMethodName            = "/pb.CA/DeleteIssuer"
+	CA_GetKeyProviders_FullMethodName         = "/pb.CA/GetKeyProviders"
 	CA_GetIssuer_FullMethodName               = "/pb.CA/GetIssuer"
 	CA_ListIssuers_FullMethodName             = "/pb.CA/ListIssuers"
 	CA_RegisterRoot_FullMethodName            = "/pb.CA/RegisterRoot"
 	CA_ListRoots_FullMethodName               = "/pb.CA/ListRoots"
 	CA_RegisterProfile_FullMethodName         = "/pb.CA/RegisterProfile"
+	CA_GetProfileTemplates_FullMethodName     = "/pb.CA/GetProfileTemplates"
 	CA_GetProfile_FullMethodName              = "/pb.CA/GetProfile"
 	CA_ListProfiles_FullMethodName            = "/pb.CA/ListProfiles"
 	CA_DeleteProfile_FullMethodName           = "/pb.CA/DeleteProfile"
@@ -41,7 +45,17 @@ const (
 	CA_ListRevokedCertificates_FullMethodName = "/pb.CA/ListRevokedCertificates"
 	CA_GetCRL_FullMethodName                  = "/pb.CA/GetCRL"
 	CA_PublishCrls_FullMethodName             = "/pb.CA/PublishCrls"
+	CA_ImportCrl_FullMethodName               = "/pb.CA/ImportCrl"
 	CA_SignOCSP_FullMethodName                = "/pb.CA/SignOCSP"
+	CA_GetPolicy_FullMethodName               = "/pb.CA/GetPolicy"
+	CA_SetPolicy_FullMethodName               = "/pb.CA/SetPolicy"
+	CA_CreateCeremony_FullMethodName          = "/pb.CA/CreateCeremony"
+	CA_ApproveCeremony_FullMethodName         = "/pb.CA/ApproveCeremony"
+	CA_RejectCeremony_FullMethodName          = "/pb.CA/RejectCeremony"
+	CA_CancelCeremony_FullMethodName          = "/pb.CA/CancelCeremony"
+	CA_ExecuteCeremony_FullMethodName         = "/pb.CA/ExecuteCeremony"
+	CA_GetCeremony_FullMethodName             = "/pb.CA/GetCeremony"
+	CA_ListCeremonies_FullMethodName          = "/pb.CA/ListCeremonies"
 	CA_GetSummary_FullMethodName              = "/pb.CA/GetSummary"
 )
 
@@ -61,18 +75,53 @@ type CAClient interface {
 	// The private key is generated in the configured crypto provider and
 	// never leaves it. The certificate is signed by the parent issuer,
 	// self-signed for Root type, or, when no parent is available, the issuer
-	// is created in Pending status with a CSR to be signed externally.
+	// is created in Pending status with a CSR to be signed externally. A
+	// label that starts with upstream- is refused: the External issuers
+	// have these.
 	RegisterIssuer(ctx context.Context, in *RegisterIssuerRequest, opts ...grpc.CallOption) (*Issuer, error)
 	// UpdateIssuer updates the runtime configuration or status of an issuer.
-	// Status transitions: Active -> Archived -> Destroyed.
+	// Status transitions: Active -> Archived -> Destroyed. An External
+	// issuer keeps its status and has one setting, CrlRenewal.
 	UpdateIssuer(ctx context.Context, in *UpdateIssuerRequest, opts ...grpc.CallOption) (*Issuer, error)
 	// ImportIssuer registers an issuer from an existing certificate and key.
 	// The key is either referenced by a crypto provider URI or provided as
-	// PEM and stored protected. Used for bring-your-own-CA.
+	// PEM and stored protected. Used for bring-your-own-CA. The CAs above it
+	// whose keys are not in the deployment become External issuers of the
+	// org, as with ActivateIssuer, and the chain ends on a self-signed root
+	// as there.
 	ImportIssuer(ctx context.Context, in *ImportIssuerRequest, opts ...grpc.CallOption) (*Issuer, error)
 	// ActivateIssuer sets the externally signed certificate for a Pending
-	// issuer and activates it.
+	// issuer and activates it. The chain is verified up to its root, which
+	// must be a self-signed CA certificate. Each CA of the verified chain
+	// whose key is not in the deployment becomes an External issuer of the
+	// org, org-wide,
+	// unless the org has it: the deployment then serves its certificate, and
+	// its CRL once ImportCrl has taken one. The deployment keeps one
+	// certificate for a key identifier, so a chain with another certificate
+	// for the key identifier of a registered upstream CA is refused.
 	ActivateIssuer(ctx context.Context, in *ActivateIssuerRequest, opts ...grpc.CallOption) (*Issuer, error)
+	// SignIssuerCertificate signs the certificate of a subordinate CA whose
+	// key is outside the scope, with a CA profile of an issuer of the org:
+	// the signing step between two tiers. The request comes from the Pending
+	// issuer of another org, project or instance (RegisterIssuer without a
+	// parent), or from an offline tool; the answer is what ActivateIssuer
+	// takes there. It is the only method that signs with a CA profile for a
+	// key outside the scope: SignCertificate refuses one. The certificate is
+	// recorded in the scope of the signing issuer, so it is listed there and
+	// RevokeCertificate puts it on the CRL of the signing issuer.
+	SignIssuerCertificate(ctx context.Context, in *SignIssuerCertificateRequest, opts ...grpc.CallOption) (*IssuerCertificateResponse, error)
+	// DeleteIssuer removes a Pending issuer: its key is destroyed in its
+	// provider and its label is free again. An issuer that was ever Active
+	// is never deleted: it is archived, then destroyed (UpdateIssuer). It
+	// also removes an External issuer that no issuer of the org is under any
+	// more; another org under the same upstream CA keeps its own, and the
+	// CRL with it.
+	DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// GetKeyProviders returns the key providers the org can keep the keys
+	// of its issuers in, in the order of preference of the server: the first
+	// one that takes the authority type is used when a RegisterIssuerRequest
+	// names none. A provider the org may not use is not returned.
+	GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*KeyProvidersResponse, error)
 	// GetIssuer returns the issuer by ID, label or IKID
 	GetIssuer(ctx context.Context, in *GetIssuerRequest, opts ...grpc.CallOption) (*Issuer, error)
 	// ListIssuers returns the tenant's issuers
@@ -85,13 +134,20 @@ type CAClient interface {
 	// RegisterProfile creates or replaces a certificate profile, keyed by
 	// (org, ProjectID, Label)
 	RegisterProfile(ctx context.Context, in *RegisterProfileRequest, opts ...grpc.CallOption) (*CertProfile, error)
+	// GetProfileTemplates returns the profile catalog of the server: the
+	// templates an org copies its profiles from with
+	// RegisterProfileRequest.Template. A template signs nothing and belongs
+	// to no org.
+	GetProfileTemplates(ctx context.Context, in *GetProfileTemplatesRequest, opts ...grpc.CallOption) (*ProfileTemplatesResponse, error)
 	// GetProfile returns the profile by ID or label
 	GetProfile(ctx context.Context, in *GetProfileRequest, opts ...grpc.CallOption) (*CertProfile, error)
 	// ListProfiles returns the tenant's profiles
 	ListProfiles(ctx context.Context, in *ListProfilesRequest, opts ...grpc.CallOption) (*ProfilesResponse, error)
 	// DeleteProfile deletes a profile
 	DeleteProfile(ctx context.Context, in *DeleteProfileRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	// SignCertificate signs a certificate request with the profile's issuer
+	// SignCertificate signs a certificate request with the profile's issuer.
+	// It signs end-entity certificates only: a CA profile is refused, since a
+	// CA certificate is signed with SignIssuerCertificate.
 	SignCertificate(ctx context.Context, in *SignCertificateRequest, opts ...grpc.CallOption) (*CertificateResponse, error)
 	// GetCertificate returns the certificate by ID, SKID, Sha256 or
 	// issuer and serial number
@@ -112,9 +168,56 @@ type CAClient interface {
 	// The scheduled CRL renewal task publishes the due CRLs of every org
 	// in-process.
 	PublishCrls(ctx context.Context, in *PublishCrlsRequest, opts ...grpc.CallOption) (*CrlsResponse, error)
+	// ImportCrl stores the CRL of an upstream CA of the org (an External
+	// issuer), which the tier that has the key signed and somebody carried
+	// over as a file: the deployment then serves it at the CRL address of
+	// the certificates that CA signed. The CRL must be a complete CRL signed
+	// by that CA, still valid, and newer than the stored one, with a higher
+	// number. An API key restricted to a project imports none: an upstream
+	// CA is org-wide.
+	ImportCrl(ctx context.Context, in *ImportCrlRequest, opts ...grpc.CallOption) (*CrlResponse, error)
 	// SignOCSP signs an OCSP response; the AIA OCSP responder calls
 	// Backend.SignOCSP.
 	SignOCSP(ctx context.Context, in *OCSPRequest, opts ...grpc.CallOption) (*OCSPResponse, error)
+	// GetPolicy returns the approval policy that applies to a scope: the
+	// policy of the project when it has one, else the policy of the org,
+	// else the default of one approval.
+	GetPolicy(ctx context.Context, in *GetPolicyRequest, opts ...grpc.CallOption) (*ApprovalPolicy, error)
+	// SetPolicy sets the approval policy of the org, or of a project. It is
+	// itself under the policy it changes: where that policy asks for two or
+	// more approvals the call is refused, and the change is the operation
+	// of a ceremony. A number of approvals above the members who can
+	// approve at the scope is refused, so that an org cannot lock itself
+	// out.
+	SetPolicy(ctx context.Context, in *SetPolicyRequest, opts ...grpc.CallOption) (*ApprovalPolicy, error)
+	// CreateCeremony checks an operation on an issuer without running it,
+	// freezes the request under a digest and asks for the approvals the
+	// policy of its scope requires. The one who asks is the first approver:
+	// with a policy of one approval the ceremony is Approved at once. No key
+	// is made and nothing is signed before ExecuteCeremony.
+	CreateCeremony(ctx context.Context, in *CreateCeremonyRequest, opts ...grpc.CallOption) (*Ceremony, error)
+	// ApproveCeremony records the approval of the caller for the request
+	// under the digest the caller was shown. A person counts once: the one
+	// who asked does not approve again. The ceremony is Approved when it has
+	// the number of approvals its policy required when it was created.
+	ApproveCeremony(ctx context.Context, in *ApproveCeremonyRequest, opts ...grpc.CallOption) (*Ceremony, error)
+	// RejectCeremony records the refusal of the caller and ends a Pending
+	// ceremony.
+	RejectCeremony(ctx context.Context, in *RejectCeremonyRequest, opts ...grpc.CallOption) (*Ceremony, error)
+	// CancelCeremony withdraws a ceremony that was not executed.
+	CancelCeremony(ctx context.Context, in *CancelCeremonyRequest, opts ...grpc.CallOption) (*Ceremony, error)
+	// ExecuteCeremony runs the frozen request of an Approved ceremony, not
+	// a new one, and returns what it made. Of two calls at once one runs. A
+	// ceremony whose operation failed keeps its approvals and can be
+	// executed again.
+	ExecuteCeremony(ctx context.Context, in *ExecuteCeremonyRequest, opts ...grpc.CallOption) (*ExecuteCeremonyResponse, error)
+	// GetCeremony returns a ceremony with its frozen request, its preview
+	// and its approvals: the record of the ceremony.
+	GetCeremony(ctx context.Context, in *GetCeremonyRequest, opts ...grpc.CallOption) (*Ceremony, error)
+	// ListCeremonies returns the ceremonies of the org, newest first; a
+	// project limits the result to its own. The rows carry no request:
+	// GetCeremony returns it.
+	ListCeremonies(ctx context.Context, in *ListCeremoniesRequest, opts ...grpc.CallOption) (*CeremoniesResponse, error)
 	// GetSummary returns the counts of the tenant's dashboard: the issuers
 	// by status, the certificates by status and by expiry, and the issuers
 	// that publish CRLs by the state of their CRL, for the org or for one
@@ -171,6 +274,36 @@ func (c *cAClient) ActivateIssuer(ctx context.Context, in *ActivateIssuerRequest
 	return out, nil
 }
 
+func (c *cAClient) SignIssuerCertificate(ctx context.Context, in *SignIssuerCertificateRequest, opts ...grpc.CallOption) (*IssuerCertificateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IssuerCertificateResponse)
+	err := c.cc.Invoke(ctx, CA_SignIssuerCertificate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, CA_DeleteIssuer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*KeyProvidersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(KeyProvidersResponse)
+	err := c.cc.Invoke(ctx, CA_GetKeyProviders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *cAClient) GetIssuer(ctx context.Context, in *GetIssuerRequest, opts ...grpc.CallOption) (*Issuer, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Issuer)
@@ -215,6 +348,16 @@ func (c *cAClient) RegisterProfile(ctx context.Context, in *RegisterProfileReque
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CertProfile)
 	err := c.cc.Invoke(ctx, CA_RegisterProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) GetProfileTemplates(ctx context.Context, in *GetProfileTemplatesRequest, opts ...grpc.CallOption) (*ProfileTemplatesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ProfileTemplatesResponse)
+	err := c.cc.Invoke(ctx, CA_GetProfileTemplates_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -331,10 +474,110 @@ func (c *cAClient) PublishCrls(ctx context.Context, in *PublishCrlsRequest, opts
 	return out, nil
 }
 
+func (c *cAClient) ImportCrl(ctx context.Context, in *ImportCrlRequest, opts ...grpc.CallOption) (*CrlResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CrlResponse)
+	err := c.cc.Invoke(ctx, CA_ImportCrl_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *cAClient) SignOCSP(ctx context.Context, in *OCSPRequest, opts ...grpc.CallOption) (*OCSPResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(OCSPResponse)
 	err := c.cc.Invoke(ctx, CA_SignOCSP_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) GetPolicy(ctx context.Context, in *GetPolicyRequest, opts ...grpc.CallOption) (*ApprovalPolicy, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApprovalPolicy)
+	err := c.cc.Invoke(ctx, CA_GetPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) SetPolicy(ctx context.Context, in *SetPolicyRequest, opts ...grpc.CallOption) (*ApprovalPolicy, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApprovalPolicy)
+	err := c.cc.Invoke(ctx, CA_SetPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) CreateCeremony(ctx context.Context, in *CreateCeremonyRequest, opts ...grpc.CallOption) (*Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Ceremony)
+	err := c.cc.Invoke(ctx, CA_CreateCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) ApproveCeremony(ctx context.Context, in *ApproveCeremonyRequest, opts ...grpc.CallOption) (*Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Ceremony)
+	err := c.cc.Invoke(ctx, CA_ApproveCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) RejectCeremony(ctx context.Context, in *RejectCeremonyRequest, opts ...grpc.CallOption) (*Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Ceremony)
+	err := c.cc.Invoke(ctx, CA_RejectCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) CancelCeremony(ctx context.Context, in *CancelCeremonyRequest, opts ...grpc.CallOption) (*Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Ceremony)
+	err := c.cc.Invoke(ctx, CA_CancelCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) ExecuteCeremony(ctx context.Context, in *ExecuteCeremonyRequest, opts ...grpc.CallOption) (*ExecuteCeremonyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExecuteCeremonyResponse)
+	err := c.cc.Invoke(ctx, CA_ExecuteCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) GetCeremony(ctx context.Context, in *GetCeremonyRequest, opts ...grpc.CallOption) (*Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Ceremony)
+	err := c.cc.Invoke(ctx, CA_GetCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) ListCeremonies(ctx context.Context, in *ListCeremoniesRequest, opts ...grpc.CallOption) (*CeremoniesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CeremoniesResponse)
+	err := c.cc.Invoke(ctx, CA_ListCeremonies_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -367,18 +610,53 @@ type CAServer interface {
 	// The private key is generated in the configured crypto provider and
 	// never leaves it. The certificate is signed by the parent issuer,
 	// self-signed for Root type, or, when no parent is available, the issuer
-	// is created in Pending status with a CSR to be signed externally.
+	// is created in Pending status with a CSR to be signed externally. A
+	// label that starts with upstream- is refused: the External issuers
+	// have these.
 	RegisterIssuer(context.Context, *RegisterIssuerRequest) (*Issuer, error)
 	// UpdateIssuer updates the runtime configuration or status of an issuer.
-	// Status transitions: Active -> Archived -> Destroyed.
+	// Status transitions: Active -> Archived -> Destroyed. An External
+	// issuer keeps its status and has one setting, CrlRenewal.
 	UpdateIssuer(context.Context, *UpdateIssuerRequest) (*Issuer, error)
 	// ImportIssuer registers an issuer from an existing certificate and key.
 	// The key is either referenced by a crypto provider URI or provided as
-	// PEM and stored protected. Used for bring-your-own-CA.
+	// PEM and stored protected. Used for bring-your-own-CA. The CAs above it
+	// whose keys are not in the deployment become External issuers of the
+	// org, as with ActivateIssuer, and the chain ends on a self-signed root
+	// as there.
 	ImportIssuer(context.Context, *ImportIssuerRequest) (*Issuer, error)
 	// ActivateIssuer sets the externally signed certificate for a Pending
-	// issuer and activates it.
+	// issuer and activates it. The chain is verified up to its root, which
+	// must be a self-signed CA certificate. Each CA of the verified chain
+	// whose key is not in the deployment becomes an External issuer of the
+	// org, org-wide,
+	// unless the org has it: the deployment then serves its certificate, and
+	// its CRL once ImportCrl has taken one. The deployment keeps one
+	// certificate for a key identifier, so a chain with another certificate
+	// for the key identifier of a registered upstream CA is refused.
 	ActivateIssuer(context.Context, *ActivateIssuerRequest) (*Issuer, error)
+	// SignIssuerCertificate signs the certificate of a subordinate CA whose
+	// key is outside the scope, with a CA profile of an issuer of the org:
+	// the signing step between two tiers. The request comes from the Pending
+	// issuer of another org, project or instance (RegisterIssuer without a
+	// parent), or from an offline tool; the answer is what ActivateIssuer
+	// takes there. It is the only method that signs with a CA profile for a
+	// key outside the scope: SignCertificate refuses one. The certificate is
+	// recorded in the scope of the signing issuer, so it is listed there and
+	// RevokeCertificate puts it on the CRL of the signing issuer.
+	SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*IssuerCertificateResponse, error)
+	// DeleteIssuer removes a Pending issuer: its key is destroyed in its
+	// provider and its label is free again. An issuer that was ever Active
+	// is never deleted: it is archived, then destroyed (UpdateIssuer). It
+	// also removes an External issuer that no issuer of the org is under any
+	// more; another org under the same upstream CA keeps its own, and the
+	// CRL with it.
+	DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
+	// GetKeyProviders returns the key providers the org can keep the keys
+	// of its issuers in, in the order of preference of the server: the first
+	// one that takes the authority type is used when a RegisterIssuerRequest
+	// names none. A provider the org may not use is not returned.
+	GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*KeyProvidersResponse, error)
 	// GetIssuer returns the issuer by ID, label or IKID
 	GetIssuer(context.Context, *GetIssuerRequest) (*Issuer, error)
 	// ListIssuers returns the tenant's issuers
@@ -391,13 +669,20 @@ type CAServer interface {
 	// RegisterProfile creates or replaces a certificate profile, keyed by
 	// (org, ProjectID, Label)
 	RegisterProfile(context.Context, *RegisterProfileRequest) (*CertProfile, error)
+	// GetProfileTemplates returns the profile catalog of the server: the
+	// templates an org copies its profiles from with
+	// RegisterProfileRequest.Template. A template signs nothing and belongs
+	// to no org.
+	GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*ProfileTemplatesResponse, error)
 	// GetProfile returns the profile by ID or label
 	GetProfile(context.Context, *GetProfileRequest) (*CertProfile, error)
 	// ListProfiles returns the tenant's profiles
 	ListProfiles(context.Context, *ListProfilesRequest) (*ProfilesResponse, error)
 	// DeleteProfile deletes a profile
 	DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error)
-	// SignCertificate signs a certificate request with the profile's issuer
+	// SignCertificate signs a certificate request with the profile's issuer.
+	// It signs end-entity certificates only: a CA profile is refused, since a
+	// CA certificate is signed with SignIssuerCertificate.
 	SignCertificate(context.Context, *SignCertificateRequest) (*CertificateResponse, error)
 	// GetCertificate returns the certificate by ID, SKID, Sha256 or
 	// issuer and serial number
@@ -418,9 +703,56 @@ type CAServer interface {
 	// The scheduled CRL renewal task publishes the due CRLs of every org
 	// in-process.
 	PublishCrls(context.Context, *PublishCrlsRequest) (*CrlsResponse, error)
+	// ImportCrl stores the CRL of an upstream CA of the org (an External
+	// issuer), which the tier that has the key signed and somebody carried
+	// over as a file: the deployment then serves it at the CRL address of
+	// the certificates that CA signed. The CRL must be a complete CRL signed
+	// by that CA, still valid, and newer than the stored one, with a higher
+	// number. An API key restricted to a project imports none: an upstream
+	// CA is org-wide.
+	ImportCrl(context.Context, *ImportCrlRequest) (*CrlResponse, error)
 	// SignOCSP signs an OCSP response; the AIA OCSP responder calls
 	// Backend.SignOCSP.
 	SignOCSP(context.Context, *OCSPRequest) (*OCSPResponse, error)
+	// GetPolicy returns the approval policy that applies to a scope: the
+	// policy of the project when it has one, else the policy of the org,
+	// else the default of one approval.
+	GetPolicy(context.Context, *GetPolicyRequest) (*ApprovalPolicy, error)
+	// SetPolicy sets the approval policy of the org, or of a project. It is
+	// itself under the policy it changes: where that policy asks for two or
+	// more approvals the call is refused, and the change is the operation
+	// of a ceremony. A number of approvals above the members who can
+	// approve at the scope is refused, so that an org cannot lock itself
+	// out.
+	SetPolicy(context.Context, *SetPolicyRequest) (*ApprovalPolicy, error)
+	// CreateCeremony checks an operation on an issuer without running it,
+	// freezes the request under a digest and asks for the approvals the
+	// policy of its scope requires. The one who asks is the first approver:
+	// with a policy of one approval the ceremony is Approved at once. No key
+	// is made and nothing is signed before ExecuteCeremony.
+	CreateCeremony(context.Context, *CreateCeremonyRequest) (*Ceremony, error)
+	// ApproveCeremony records the approval of the caller for the request
+	// under the digest the caller was shown. A person counts once: the one
+	// who asked does not approve again. The ceremony is Approved when it has
+	// the number of approvals its policy required when it was created.
+	ApproveCeremony(context.Context, *ApproveCeremonyRequest) (*Ceremony, error)
+	// RejectCeremony records the refusal of the caller and ends a Pending
+	// ceremony.
+	RejectCeremony(context.Context, *RejectCeremonyRequest) (*Ceremony, error)
+	// CancelCeremony withdraws a ceremony that was not executed.
+	CancelCeremony(context.Context, *CancelCeremonyRequest) (*Ceremony, error)
+	// ExecuteCeremony runs the frozen request of an Approved ceremony, not
+	// a new one, and returns what it made. Of two calls at once one runs. A
+	// ceremony whose operation failed keeps its approvals and can be
+	// executed again.
+	ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*ExecuteCeremonyResponse, error)
+	// GetCeremony returns a ceremony with its frozen request, its preview
+	// and its approvals: the record of the ceremony.
+	GetCeremony(context.Context, *GetCeremonyRequest) (*Ceremony, error)
+	// ListCeremonies returns the ceremonies of the org, newest first; a
+	// project limits the result to its own. The rows carry no request:
+	// GetCeremony returns it.
+	ListCeremonies(context.Context, *ListCeremoniesRequest) (*CeremoniesResponse, error)
 	// GetSummary returns the counts of the tenant's dashboard: the issuers
 	// by status, the certificates by status and by expiry, and the issuers
 	// that publish CRLs by the state of their CRL, for the org or for one
@@ -448,6 +780,15 @@ func (UnimplementedCAServer) ImportIssuer(context.Context, *ImportIssuerRequest)
 func (UnimplementedCAServer) ActivateIssuer(context.Context, *ActivateIssuerRequest) (*Issuer, error) {
 	return nil, status.Error(codes.Unimplemented, "method ActivateIssuer not implemented")
 }
+func (UnimplementedCAServer) SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*IssuerCertificateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SignIssuerCertificate not implemented")
+}
+func (UnimplementedCAServer) DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteIssuer not implemented")
+}
+func (UnimplementedCAServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*KeyProvidersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetKeyProviders not implemented")
+}
 func (UnimplementedCAServer) GetIssuer(context.Context, *GetIssuerRequest) (*Issuer, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetIssuer not implemented")
 }
@@ -462,6 +803,9 @@ func (UnimplementedCAServer) ListRoots(context.Context, *ListRootsRequest) (*Roo
 }
 func (UnimplementedCAServer) RegisterProfile(context.Context, *RegisterProfileRequest) (*CertProfile, error) {
 	return nil, status.Error(codes.Unimplemented, "method RegisterProfile not implemented")
+}
+func (UnimplementedCAServer) GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*ProfileTemplatesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetProfileTemplates not implemented")
 }
 func (UnimplementedCAServer) GetProfile(context.Context, *GetProfileRequest) (*CertProfile, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetProfile not implemented")
@@ -496,8 +840,38 @@ func (UnimplementedCAServer) GetCRL(context.Context, *GetCrlRequest) (*CrlRespon
 func (UnimplementedCAServer) PublishCrls(context.Context, *PublishCrlsRequest) (*CrlsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method PublishCrls not implemented")
 }
+func (UnimplementedCAServer) ImportCrl(context.Context, *ImportCrlRequest) (*CrlResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ImportCrl not implemented")
+}
 func (UnimplementedCAServer) SignOCSP(context.Context, *OCSPRequest) (*OCSPResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SignOCSP not implemented")
+}
+func (UnimplementedCAServer) GetPolicy(context.Context, *GetPolicyRequest) (*ApprovalPolicy, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPolicy not implemented")
+}
+func (UnimplementedCAServer) SetPolicy(context.Context, *SetPolicyRequest) (*ApprovalPolicy, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPolicy not implemented")
+}
+func (UnimplementedCAServer) CreateCeremony(context.Context, *CreateCeremonyRequest) (*Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateCeremony not implemented")
+}
+func (UnimplementedCAServer) ApproveCeremony(context.Context, *ApproveCeremonyRequest) (*Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApproveCeremony not implemented")
+}
+func (UnimplementedCAServer) RejectCeremony(context.Context, *RejectCeremonyRequest) (*Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method RejectCeremony not implemented")
+}
+func (UnimplementedCAServer) CancelCeremony(context.Context, *CancelCeremonyRequest) (*Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method CancelCeremony not implemented")
+}
+func (UnimplementedCAServer) ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*ExecuteCeremonyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExecuteCeremony not implemented")
+}
+func (UnimplementedCAServer) GetCeremony(context.Context, *GetCeremonyRequest) (*Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetCeremony not implemented")
+}
+func (UnimplementedCAServer) ListCeremonies(context.Context, *ListCeremoniesRequest) (*CeremoniesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListCeremonies not implemented")
 }
 func (UnimplementedCAServer) GetSummary(context.Context, *GetSummaryRequest) (*SummaryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetSummary not implemented")
@@ -594,6 +968,60 @@ func _CA_ActivateIssuer_Handler(srv any, ctx context.Context, dec func(any) erro
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CA_SignIssuerCertificate_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(SignIssuerCertificateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).SignIssuerCertificate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_SignIssuerCertificate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).SignIssuerCertificate(ctx, req.(*SignIssuerCertificateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_DeleteIssuer_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(DeleteIssuerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).DeleteIssuer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_DeleteIssuer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).DeleteIssuer(ctx, req.(*DeleteIssuerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_GetKeyProviders_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetKeyProvidersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).GetKeyProviders(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_GetKeyProviders_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).GetKeyProviders(ctx, req.(*GetKeyProvidersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CA_GetIssuer_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
 	in := new(GetIssuerRequest)
 	if err := dec(in); err != nil {
@@ -680,6 +1108,24 @@ func _CA_RegisterProfile_Handler(srv any, ctx context.Context, dec func(any) err
 	}
 	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(CAServer).RegisterProfile(ctx, req.(*RegisterProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_GetProfileTemplates_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetProfileTemplatesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).GetProfileTemplates(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_GetProfileTemplates_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).GetProfileTemplates(ctx, req.(*GetProfileTemplatesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -882,6 +1328,24 @@ func _CA_PublishCrls_Handler(srv any, ctx context.Context, dec func(any) error, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CA_ImportCrl_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ImportCrlRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).ImportCrl(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_ImportCrl_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).ImportCrl(ctx, req.(*ImportCrlRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CA_SignOCSP_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
 	in := new(OCSPRequest)
 	if err := dec(in); err != nil {
@@ -896,6 +1360,168 @@ func _CA_SignOCSP_Handler(srv any, ctx context.Context, dec func(any) error, int
 	}
 	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(CAServer).SignOCSP(ctx, req.(*OCSPRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_GetPolicy_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).GetPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_GetPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).GetPolicy(ctx, req.(*GetPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_SetPolicy_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(SetPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).SetPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_SetPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).SetPolicy(ctx, req.(*SetPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_CreateCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(CreateCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).CreateCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_CreateCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).CreateCeremony(ctx, req.(*CreateCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_ApproveCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ApproveCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).ApproveCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_ApproveCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).ApproveCeremony(ctx, req.(*ApproveCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_RejectCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(RejectCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).RejectCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_RejectCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).RejectCeremony(ctx, req.(*RejectCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_CancelCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(CancelCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).CancelCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_CancelCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).CancelCeremony(ctx, req.(*CancelCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_ExecuteCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ExecuteCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).ExecuteCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_ExecuteCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).ExecuteCeremony(ctx, req.(*ExecuteCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_GetCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).GetCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_GetCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).GetCeremony(ctx, req.(*GetCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_ListCeremonies_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ListCeremoniesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).ListCeremonies(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_ListCeremonies_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).ListCeremonies(ctx, req.(*ListCeremoniesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -942,6 +1568,18 @@ var CA_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _CA_ActivateIssuer_Handler,
 		},
 		{
+			MethodName: "SignIssuerCertificate",
+			Handler:    _CA_SignIssuerCertificate_Handler,
+		},
+		{
+			MethodName: "DeleteIssuer",
+			Handler:    _CA_DeleteIssuer_Handler,
+		},
+		{
+			MethodName: "GetKeyProviders",
+			Handler:    _CA_GetKeyProviders_Handler,
+		},
+		{
 			MethodName: "GetIssuer",
 			Handler:    _CA_GetIssuer_Handler,
 		},
@@ -960,6 +1598,10 @@ var CA_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RegisterProfile",
 			Handler:    _CA_RegisterProfile_Handler,
+		},
+		{
+			MethodName: "GetProfileTemplates",
+			Handler:    _CA_GetProfileTemplates_Handler,
 		},
 		{
 			MethodName: "GetProfile",
@@ -1006,8 +1648,48 @@ var CA_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _CA_PublishCrls_Handler,
 		},
 		{
+			MethodName: "ImportCrl",
+			Handler:    _CA_ImportCrl_Handler,
+		},
+		{
 			MethodName: "SignOCSP",
 			Handler:    _CA_SignOCSP_Handler,
+		},
+		{
+			MethodName: "GetPolicy",
+			Handler:    _CA_GetPolicy_Handler,
+		},
+		{
+			MethodName: "SetPolicy",
+			Handler:    _CA_SetPolicy_Handler,
+		},
+		{
+			MethodName: "CreateCeremony",
+			Handler:    _CA_CreateCeremony_Handler,
+		},
+		{
+			MethodName: "ApproveCeremony",
+			Handler:    _CA_ApproveCeremony_Handler,
+		},
+		{
+			MethodName: "RejectCeremony",
+			Handler:    _CA_RejectCeremony_Handler,
+		},
+		{
+			MethodName: "CancelCeremony",
+			Handler:    _CA_CancelCeremony_Handler,
+		},
+		{
+			MethodName: "ExecuteCeremony",
+			Handler:    _CA_ExecuteCeremony_Handler,
+		},
+		{
+			MethodName: "GetCeremony",
+			Handler:    _CA_GetCeremony_Handler,
+		},
+		{
+			MethodName: "ListCeremonies",
+			Handler:    _CA_ListCeremonies_Handler,
 		},
 		{
 			MethodName: "GetSummary",

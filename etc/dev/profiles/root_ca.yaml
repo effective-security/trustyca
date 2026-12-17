@@ -1,0 +1,20 @@
+---
+# Root CA of an authority: the self-signed certificate at the top of a
+# hierarchy, the trust anchor of everything below it. The root signs L1 CA
+# certificates and its CRL, and nothing else; in production its key is in an
+# HSM that is not on a network, and every use is a ceremony.
+#
+# A root signs itself, so the issuer label binds nothing: "*" is the
+# convention. Path length 2 leaves room for an L1 CA and an issuing CA.
+# A root certificate carries no AIA and no CRL address: nothing above it
+# publishes one.
+description: Root CA
+issuer_label: "*"
+expiry: 175200h # 20 years
+backdate: 30m
+usages:
+  - cert sign
+  - crl sign
+ca_constraint:
+  is_ca: true
+  max_path_len: 2

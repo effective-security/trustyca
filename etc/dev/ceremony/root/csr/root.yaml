@@ -1,0 +1,11 @@
+# The subject and the key of the root of the development authority. ECDSA:
+# the certificates below it are verified by TLS clients, which do not take
+# an ML-DSA signature in a chain yet.
+common_name: "Trusty Dev Root CA"
+names:
+  - c: US
+    st: WA
+    o: Trusty Dev
+key:
+  algo: ECDSA
+  size: 384

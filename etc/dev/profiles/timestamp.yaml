@@ -1,0 +1,17 @@
+---
+# Time stamping authority certificate (RFC 3161): the key signs time stamp
+# tokens and nothing else. Bind the copy to the issuing CA of the code
+# signing certificates, or to one of its own (--issuer).
+description: Time stamping authority certificate
+expiry: 26280h # 3 years
+backdate: 30m
+usages:
+  - signing
+  - timestamping
+extensions:
+  # extended key usage: RFC 3161 section 2.3 requires timeStamping alone, in
+  # a critical extension, and the one made from the usages is not critical
+  - id: 2.5.29.37
+    critical: true
+    content:
+      - 1.3.6.1.5.5.7.3.8 # timeStamping

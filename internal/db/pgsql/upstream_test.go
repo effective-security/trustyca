@@ -1,0 +1,508 @@
+package pgsql_test
+
+import (
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/db"
+	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/tests/testutils"
+	"github.com/effective-security/xdb"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// upstreamLabelKeyLen is the number of characters of the key identifier in
+// the label of the rows the tests register
+const upstreamLabelKeyLen = 16
+
+// newUpstreamIssuer builds the row an org has of an upstream CA: External,
+// org-wide, with the certificate and no key
+func newUpstreamIssuer(orgID xdb.ID, ca *testutils.TestCA) *model.Issuer {
+	m := &model.Issuer{
+		OrgID:  orgID,
+		Type:   pb.AuthorityType_Intermediate,
+		Status: pb.IssuerStatus_External,
+	}
+	if ca.Parent == nil {
+		m.Type = pb.AuthorityType_Root
+	}
+	m.SetCertificate(ca.Cert, testutils.CertPEM(ca.Cert), ca.ChainPEM(), testutils.CertPEM(ca.Root().Cert))
+	m.Label = "upstream-" + m.Skid[:upstreamLabelKeyLen]
+	return m
+}
+
+// registerUpstream registers the upstream CAs of the org and deletes the
+// rows after the test
+func registerUpstream(t *testing.T, orgID xdb.ID, cas ...*testutils.TestCA) []*model.Issuer {
+	t.Helper()
+	rows := make([]*model.Issuer, len(cas))
+	for i, ca := range cas {
+		rows[i] = newUpstreamIssuer(orgID, ca)
+	}
+	res, err := provider.RegisterUpstreamIssuers(ctx, rows)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		for _, row := range res {
+			_, _ = provider.DeleteIssuer(ctx, row.OrgID.UInt64(), row.ID.UInt64())
+		}
+	})
+	return res
+}
+
+// upstreamRow returns the row of the CA among the registered ones
+func upstreamRow(t *testing.T, rows []*model.Issuer, ca *testutils.TestCA) *model.Issuer {
+	t.Helper()
+	skid := newUpstreamIssuer(xdb.NewID(1), ca).Skid
+	for _, row := range rows {
+		if row.Skid == skid {
+			return row
+		}
+	}
+	require.Failf(t, "upstream row not found", "skid %s", skid)
+	return nil
+}
+
+// newUpstreamCrl builds the CRL of an upstream CA as the org of the row
+// imports it
+func newUpstreamCrl(row *model.Issuer, number int64, thisUpdate xdb.Time, pem string) *model.Crl {
+	return &model.Crl{
+		OrgID:      row.OrgID,
+		IssuerID:   row.ID,
+		Ikid:       row.Skid,
+		CrlNumber:  number,
+		ThisUpdate: thisUpdate,
+		NextUpdate: thisUpdate.Add(30 * 24 * time.Hour),
+		Pem:        pem,
+	}
+}
+
+// Test_UpstreamIssuers covers the rows orgs have of the CAs above their
+// issuers: an org has one row of an upstream CA, orgs under the same CA
+// have a row each with the same certificate, and a key identifier is either
+// the one of an issuer with its key or the one of an upstream CA
+func Test_UpstreamIssuers(t *testing.T) {
+	_, orgA := setupOwnerAndOrg(t, "Test_UpstreamIssuers A")
+	_, orgB := setupOwnerAndOrg(t, "Test_UpstreamIssuers B")
+
+	root := testutils.NewTestCA(t, "Upstream Root", nil)
+	l1 := testutils.NewTestCA(t, "Upstream L1", root)
+
+	res, err := provider.RegisterUpstreamIssuers(ctx, nil)
+	require.NoError(t, err)
+	assert.Empty(t, res)
+
+	// only External rows without a key are upstream CAs
+	active := newUpstreamIssuer(orgA.ID, l1)
+	active.Status = pb.IssuerStatus_Active
+	_, err = provider.RegisterUpstreamIssuers(ctx, []*model.Issuer{active})
+	assert.EqualError(t, err, "invalid issuer status: an upstream CA is External")
+	withKey := newUpstreamIssuer(orgA.ID, l1)
+	withKey.KeyProvider = testKeyProvider
+	_, err = provider.RegisterUpstreamIssuers(ctx, []*model.Issuer{withKey})
+	assert.EqualError(t, err, "invalid key: an upstream CA has no key in the deployment")
+	_, err = provider.RegisterIssuer(ctx, newUpstreamIssuer(orgA.ID, l1), nil)
+	assert.ErrorContains(t, err, "upstream CA", "an External row is not registered as an issuer with a key")
+	_, err = provider.GetOrgIssuerBySKID(ctx, orgA.ID.UInt64(), newUpstreamIssuer(orgA.ID, l1).Skid)
+	assert.ErrorContains(t, err, "record not found", "nothing was stored")
+
+	rowsA := registerUpstream(t, orgA.ID, l1, root)
+	require.Len(t, rowsA, 2)
+	l1A, rootA := upstreamRow(t, rowsA, l1), upstreamRow(t, rowsA, root)
+	assert.Equal(t, pb.IssuerStatus_External, l1A.Status)
+	assert.Equal(t, pb.AuthorityType_Intermediate, l1A.Type)
+	assert.Equal(t, pb.AuthorityType_Root, rootA.Type)
+	assert.Equal(t, orgA.ID.UInt64(), l1A.OrgID.UInt64())
+	assert.True(t, l1A.ProjectID.IsZero(), "an upstream CA is org-wide")
+	assert.Empty(t, l1A.KeyProvider)
+	assert.Empty(t, l1A.KeyID)
+	assert.Equal(t, testutils.CertPEM(l1.Cert), l1A.Pem)
+	assert.Equal(t, rootA.Skid, l1A.Ikid)
+	assert.True(t, l1A.CrlSign)
+	assert.EqualValues(t, 0, l1A.CrlNumber)
+
+	// the org has the rows: nothing is inserted again
+	again, err := provider.RegisterUpstreamIssuers(ctx, []*model.Issuer{
+		newUpstreamIssuer(orgA.ID, l1),
+		newUpstreamIssuer(orgA.ID, root),
+	})
+	require.NoError(t, err)
+	assert.Empty(t, again)
+
+	// another org under the same CAs has rows of its own
+	rowsB := registerUpstream(t, orgB.ID, root, l1)
+	require.Len(t, rowsB, 2)
+	l1B := upstreamRow(t, rowsB, l1)
+	assert.NotEqual(t, l1A.ID.UInt64(), l1B.ID.UInt64())
+	assert.Equal(t, orgB.ID.UInt64(), l1B.OrgID.UInt64())
+	assert.Equal(t, l1A.Sha256, l1B.Sha256)
+
+	got, err := provider.GetOrgIssuerBySKID(ctx, orgA.ID.UInt64(), l1A.Skid)
+	require.NoError(t, err)
+	assert.Equal(t, l1A.ID.UInt64(), got.ID.UInt64())
+	got, err = provider.GetOrgIssuerBySKID(ctx, orgB.ID.UInt64(), l1A.Skid)
+	require.NoError(t, err)
+	assert.Equal(t, l1B.ID.UInt64(), got.ID.UInt64())
+	_, err = provider.GetOrgIssuerBySKID(ctx, orgB.ID.UInt64()+1, l1A.Skid)
+	assert.ErrorContains(t, err, "record not found: issuer: "+l1A.Skid)
+	_, err = provider.GetOrgIssuerBySKID(ctx, 0, l1A.Skid)
+	assert.Error(t, err, "a tenant query names its org")
+	// without an org, the oldest row answers: the certificate is the same
+	got, err = provider.GetIssuerBySKID(ctx, l1A.Skid)
+	require.NoError(t, err)
+	assert.Equal(t, l1A.ID.UInt64(), got.ID.UInt64())
+
+	// one certificate for a key identifier: a renewed certificate of the
+	// upstream CA is refused, with everything of its batch
+	renewed := l1.Renew(t)
+	other := testutils.NewTestCA(t, "Upstream Other", root)
+	otherSkid := newUpstreamIssuer(orgB.ID, other).Skid
+	for _, orgID := range []xdb.ID{orgA.ID, orgB.ID} {
+		_, err = provider.RegisterUpstreamIssuers(ctx, []*model.Issuer{
+			newUpstreamIssuer(orgID, other),
+			newUpstreamIssuer(orgID, renewed),
+		})
+		assert.ErrorIs(t, err, db.ErrUpstreamCertificate)
+		_, err = provider.GetOrgIssuerBySKID(ctx, orgID.UInt64(), otherSkid)
+		assert.ErrorContains(t, err, "record not found", "the batch is one transaction")
+	}
+	got, err = provider.GetOrgIssuerBySKID(ctx, orgB.ID.UInt64(), l1A.Skid)
+	require.NoError(t, err)
+	assert.Equal(t, l1B.Sha256, got.Sha256, "the registered certificate stays")
+
+	// an issuer with its key in the deployment answers for its key
+	// identifier: no org has it as an upstream CA
+	held := testutils.NewTestCA(t, "Held L1", root)
+	holder := registerIssuer(t, newTestIssuer(orgA.ID, xdb.ID(0), "held_l1", held, pb.AuthorityType_Intermediate, xdb.ID(0)))
+	skipped := registerUpstream(t, orgB.ID, held)
+	assert.Empty(t, skipped)
+	_, err = provider.GetOrgIssuerBySKID(ctx, orgB.ID.UInt64(), holder.Skid)
+	assert.ErrorContains(t, err, "record not found")
+	got, err = provider.GetIssuerBySKID(ctx, holder.Skid)
+	require.NoError(t, err)
+	assert.Equal(t, holder.ID.UInt64(), got.ID.UInt64())
+
+	// and the key of an upstream CA is not registered in the deployment
+	_, err = provider.RegisterIssuer(ctx, newTestIssuer(orgB.ID, xdb.ID(0), "l1_online", l1, pb.AuthorityType_Intermediate, xdb.ID(0)), nil)
+	assert.ErrorIs(t, err, db.ErrIssuerKeyConflict)
+	sub := testutils.NewTestCA(t, "Pending Under Upstream", l1)
+	pending := registerIssuer(t, &model.Issuer{
+		OrgID:       orgB.ID,
+		Label:       "pending_sub",
+		Type:        pb.AuthorityType_Issuing,
+		Status:      pb.IssuerStatus_Pending,
+		Skid:        newUpstreamIssuer(orgB.ID, sub).Skid,
+		Subject:     "CN=Pending Under Upstream,O=trustyca tests",
+		KeyProvider: testKeyProvider,
+		KeyID:       "trustyca/" + orgB.ID.String() + "/0/pending_sub",
+		CsrPem:      "-----BEGIN CERTIFICATE REQUEST-----\nMIIB\n-----END CERTIFICATE REQUEST-----\n",
+	})
+	// a certificate that gives the pending issuer the key identifier of the
+	// upstream CA
+	act := *pending
+	act.SetCertificate(sub.Cert, testutils.CertPEM(sub.Cert), sub.ChainPEM(), testutils.CertPEM(root.Cert))
+	act.Skid = l1A.Skid
+	_, err = provider.ActivateIssuer(ctx, &act)
+	assert.ErrorIs(t, err, db.ErrIssuerKeyConflict)
+	stored, err := provider.GetIssuer(ctx, pending.ID.UInt64())
+	require.NoError(t, err)
+	assert.Equal(t, pb.IssuerStatus_Pending, stored.Status)
+}
+
+// Test_UpstreamIssuer_Delete covers the removal of the row an org has of an
+// upstream CA: it stays while an issuer of the org is under it, and the CRL
+// the deployment serves stays while another org has the upstream CA
+func Test_UpstreamIssuer_Delete(t *testing.T) {
+	_, orgA := setupOwnerAndOrg(t, "Test_UpstreamIssuer_Delete A")
+	_, orgB := setupOwnerAndOrg(t, "Test_UpstreamIssuer_Delete B")
+
+	root := testutils.NewTestCA(t, "Upstream Delete Root", nil)
+	l1 := testutils.NewTestCA(t, "Upstream Delete L1", root)
+	l2 := testutils.NewTestCA(t, "Upstream Delete L2", l1)
+
+	rowsA := registerUpstream(t, orgA.ID, l1, root)
+	rowsB := registerUpstream(t, orgB.ID, l1, root)
+	l1A, rootA := upstreamRow(t, rowsA, l1), upstreamRow(t, rowsA, root)
+	l1B, rootB := upstreamRow(t, rowsB, l1), upstreamRow(t, rowsB, root)
+	issuing := registerIssuer(t, newTestIssuer(orgA.ID, xdb.ID(0), "delete_l2", l2, pb.AuthorityType_Issuing, xdb.ID(0)))
+
+	crl, err := provider.ImportCrl(ctx, newUpstreamCrl(l1A, 3, xdb.Now(), "crl-l1-3"))
+	require.NoError(t, err)
+	assert.Equal(t, l1A.ID.UInt64(), crl.IssuerID.UInt64())
+
+	_, err = provider.DeleteUpstreamIssuer(ctx, 0, l1A.ID.UInt64())
+	assert.Error(t, err, "a tenant query names its org")
+	_, err = provider.DeleteUpstreamIssuer(ctx, orgB.ID.UInt64(), l1A.ID.UInt64())
+	assert.ErrorContains(t, err, "record not found", "the row of another org")
+	_, err = provider.DeleteUpstreamIssuer(ctx, orgA.ID.UInt64(), issuing.ID.UInt64())
+	assert.ErrorContains(t, err, "record not found", "an issuer with a key is not an upstream CA")
+
+	// the issuing CA of the org is under L1, and L1 under the root
+	_, err = provider.DeleteUpstreamIssuer(ctx, orgA.ID.UInt64(), l1A.ID.UInt64())
+	assert.ErrorIs(t, err, db.ErrIssuerInUse)
+	_, err = provider.DeleteUpstreamIssuer(ctx, orgA.ID.UInt64(), rootA.ID.UInt64())
+	assert.ErrorIs(t, err, db.ErrIssuerInUse)
+	// org B has no issuer under L1, but its root is still under L1's row
+	_, err = provider.DeleteUpstreamIssuer(ctx, orgB.ID.UInt64(), rootB.ID.UInt64())
+	assert.ErrorIs(t, err, db.ErrIssuerInUse)
+
+	// an archived issuer still answers for its certificates
+	_, err = provider.UpdateIssuer(ctx, &query.UpdateIssuerRequest{ID: issuing.ID.UInt64(), OrgID: orgA.ID.UInt64(), Status: pb.IssuerStatus_Archived})
+	require.NoError(t, err)
+	_, err = provider.DeleteUpstreamIssuer(ctx, orgA.ID.UInt64(), l1A.ID.UInt64())
+	assert.ErrorIs(t, err, db.ErrIssuerInUse)
+	_, err = provider.UpdateIssuer(ctx, &query.UpdateIssuerRequest{ID: issuing.ID.UInt64(), OrgID: orgA.ID.UInt64(), Status: pb.IssuerStatus_Destroyed})
+	require.NoError(t, err)
+
+	// org A leaves: the CRL goes to the row of org B, which is still served
+	deleted, err := provider.DeleteUpstreamIssuer(ctx, orgA.ID.UInt64(), l1A.ID.UInt64())
+	require.NoError(t, err)
+	assert.Equal(t, l1A.ID.UInt64(), deleted.ID.UInt64())
+	_, err = provider.GetIssuer(ctx, l1A.ID.UInt64())
+	assert.ErrorContains(t, err, "record not found")
+	moved, err := provider.GetCrl(ctx, l1A.Skid)
+	require.NoError(t, err)
+	assert.Equal(t, crl.ID.UInt64(), moved.ID.UInt64())
+	assert.Equal(t, l1B.ID.UInt64(), moved.IssuerID.UInt64())
+	assert.Equal(t, orgB.ID.UInt64(), moved.OrgID.UInt64())
+	assert.Equal(t, "crl-l1-3", moved.Pem)
+	got, err := provider.GetIssuerBySKID(ctx, l1A.Skid)
+	require.NoError(t, err)
+	assert.Equal(t, l1B.ID.UInt64(), got.ID.UInt64(), "the certificate of the upstream CA is still found")
+
+	_, err = provider.DeleteUpstreamIssuer(ctx, orgA.ID.UInt64(), l1A.ID.UInt64())
+	assert.ErrorContains(t, err, "record not found", "the row is gone")
+	_, err = provider.DeleteUpstreamIssuer(ctx, orgA.ID.UInt64(), rootA.ID.UInt64())
+	require.NoError(t, err, "nothing of the org is under the root any more")
+
+	// the last org leaves: the CRL goes with the row
+	_, err = provider.DeleteUpstreamIssuer(ctx, orgB.ID.UInt64(), l1B.ID.UInt64())
+	require.NoError(t, err)
+	_, err = provider.GetCrl(ctx, l1A.Skid)
+	assert.ErrorContains(t, err, "record not found")
+	_, err = provider.GetIssuerBySKID(ctx, l1A.Skid)
+	assert.ErrorContains(t, err, "record not found")
+}
+
+// Test_UpstreamIssuer_Delete_Chain covers what holds an upstream CA in
+// place when the key identifiers do not say it: an issuer whose certificate
+// names no authority key, and one whose parent has no row, are under the
+// CAs of their chains
+func Test_UpstreamIssuer_Delete_Chain(t *testing.T) {
+	_, org := setupOwnerAndOrg(t, "Test_UpstreamIssuer_Delete_Chain")
+
+	root := testutils.NewTestCA(t, "Upstream Chain Root", nil)
+	l1 := testutils.NewTestCA(t, "Upstream Chain L1", root)
+	l2 := testutils.NewTestCA(t, "Upstream Chain L2", l1)
+	issuing := testutils.NewTestCA(t, "Upstream Chain Issuing", l2)
+
+	// the org has the rows of the root and of L1, and none of L2
+	rows := registerUpstream(t, org.ID, l1, root)
+	l1Row, rootRow := upstreamRow(t, rows, l1), upstreamRow(t, rows, root)
+
+	// under L2, which has no row: no row names L1 or the root by its IKID
+	// but the row of L1 itself
+	m := newTestIssuer(org.ID, xdb.ID(0), "chain_issuing", issuing, pb.AuthorityType_Issuing, xdb.ID(0))
+	require.NotEqual(t, l1Row.Skid, m.Ikid)
+	require.Contains(t, m.ChainPem, l1Row.Pem)
+	deep := registerIssuer(t, m)
+	_, err := provider.DeleteUpstreamIssuer(ctx, org.ID.UInt64(), l1Row.ID.UInt64())
+	assert.ErrorIs(t, err, db.ErrIssuerInUse, "the chain of the issuer has the certificate")
+	_, err = provider.DeleteUpstreamIssuer(ctx, org.ID.UInt64(), rootRow.ID.UInt64())
+	assert.ErrorIs(t, err, db.ErrIssuerInUse)
+	_, err = provider.DeleteIssuer(ctx, deep.OrgID.UInt64(), deep.ID.UInt64())
+	require.NoError(t, err)
+
+	// directly under L1, with a certificate that names no authority key
+	direct := testutils.NewTestCA(t, "Upstream Chain Direct", l1)
+	m = newTestIssuer(org.ID, xdb.ID(0), "chain_direct", direct, pb.AuthorityType_Issuing, xdb.ID(0))
+	m.Ikid = ""
+	noAKID := registerIssuer(t, m)
+	_, err = provider.DeleteUpstreamIssuer(ctx, org.ID.UInt64(), l1Row.ID.UInt64())
+	assert.ErrorIs(t, err, db.ErrIssuerInUse)
+
+	// a destroyed issuer answers for nothing: the rows may go, L1 first
+	_, err = provider.UpdateIssuer(ctx, &query.UpdateIssuerRequest{ID: noAKID.ID.UInt64(), OrgID: org.ID.UInt64(), Status: pb.IssuerStatus_Archived})
+	require.NoError(t, err)
+	_, err = provider.DeleteUpstreamIssuer(ctx, org.ID.UInt64(), l1Row.ID.UInt64())
+	assert.ErrorIs(t, err, db.ErrIssuerInUse, "an archived issuer still answers for its certificates")
+	_, err = provider.UpdateIssuer(ctx, &query.UpdateIssuerRequest{ID: noAKID.ID.UInt64(), OrgID: org.ID.UInt64(), Status: pb.IssuerStatus_Destroyed})
+	require.NoError(t, err)
+	_, err = provider.DeleteUpstreamIssuer(ctx, org.ID.UInt64(), rootRow.ID.UInt64())
+	assert.ErrorIs(t, err, db.ErrIssuerInUse, "the row of L1 is under the root")
+	_, err = provider.DeleteUpstreamIssuer(ctx, org.ID.UInt64(), l1Row.ID.UInt64())
+	require.NoError(t, err)
+	_, err = provider.DeleteUpstreamIssuer(ctx, org.ID.UInt64(), rootRow.ID.UInt64())
+	require.NoError(t, err)
+}
+
+// Test_UpstreamIssuers_Race covers two orgs that register, at the same
+// time, different certificates for the key of one upstream CA: the
+// deployment has one certificate for a key identifier, so one of them is
+// stored and the other is refused, whichever comes first
+func Test_UpstreamIssuers_Race(t *testing.T) {
+	_, orgA := setupOwnerAndOrg(t, "Test_UpstreamIssuers_Race A")
+	_, orgB := setupOwnerAndOrg(t, "Test_UpstreamIssuers_Race B")
+
+	const rounds = 8
+	root := testutils.NewTestCA(t, "Upstream Race Root", nil)
+	for range rounds {
+		l1 := testutils.NewTestCA(t, "Upstream Race L1", root)
+		rows := []*model.Issuer{
+			newUpstreamIssuer(orgA.ID, l1),
+			newUpstreamIssuer(orgB.ID, l1.Renew(t)),
+		}
+		require.Equal(t, rows[0].Skid, rows[1].Skid)
+		require.NotEqual(t, rows[0].Sha256, rows[1].Sha256)
+
+		errs := make([]error, len(rows))
+		stored := make([][]*model.Issuer, len(rows))
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i, row := range rows {
+			wg.Go(func() {
+				<-start
+				stored[i], errs[i] = provider.RegisterUpstreamIssuers(ctx, []*model.Issuer{row})
+			})
+		}
+		close(start)
+		wg.Wait()
+		t.Cleanup(func() {
+			for _, res := range stored {
+				for _, row := range res {
+					_, _ = provider.DeleteIssuer(ctx, row.OrgID.UInt64(), row.ID.UInt64())
+				}
+			}
+		})
+
+		won := 0
+		if errs[0] != nil {
+			won = 1
+		}
+		lost := 1 - won
+		require.NoError(t, errs[won])
+		require.Len(t, stored[won], 1)
+		assert.ErrorIs(t, errs[lost], db.ErrUpstreamCertificate)
+		assert.Empty(t, stored[lost])
+
+		got, err := provider.GetIssuerBySKID(ctx, rows[0].Skid)
+		require.NoError(t, err)
+		assert.Equal(t, rows[won].Sha256, got.Sha256, "one certificate for the key identifier")
+		_, err = provider.GetOrgIssuerBySKID(ctx, rows[lost].OrgID.UInt64(), rows[0].Skid)
+		assert.ErrorContains(t, err, "record not found")
+	}
+}
+
+// Test_Upstream_ImportCrl covers the CRL of an upstream CA: one row for
+// the key identifier whichever org imports it, which only moves forward,
+// with its number on the row every org has of the CA
+func Test_Upstream_ImportCrl(t *testing.T) {
+	_, orgA := setupOwnerAndOrg(t, "Test_Upstream_ImportCrl A")
+	_, orgB := setupOwnerAndOrg(t, "Test_Upstream_ImportCrl B")
+	_, orgC := setupOwnerAndOrg(t, "Test_Upstream_ImportCrl C")
+
+	root := testutils.NewTestCA(t, "Upstream CRL Root", nil)
+	l1 := testutils.NewTestCA(t, "Upstream CRL L1", root)
+	l2 := testutils.NewTestCA(t, "Upstream CRL L2", l1)
+
+	l1A := upstreamRow(t, registerUpstream(t, orgA.ID, l1, root), l1)
+	rowsB := registerUpstream(t, orgB.ID, l1, root)
+	l1B, rootB := upstreamRow(t, rowsB, l1), upstreamRow(t, rowsB, root)
+	issuing := registerIssuer(t, newTestIssuer(orgA.ID, xdb.ID(0), "crl_l2", l2, pb.AuthorityType_Issuing, xdb.ID(0)))
+	now := xdb.Now()
+
+	_, err := provider.ImportCrl(ctx, &model.Crl{})
+	assert.EqualError(t, err, "invalid issuer ID")
+	noIkid := newUpstreamCrl(l1A, 1, now, "crl")
+	noIkid.Ikid = ""
+	_, err = provider.ImportCrl(ctx, noIkid)
+	assert.EqualError(t, err, "invalid ikid: required")
+	noOrg := newUpstreamCrl(l1A, 1, now, "crl")
+	noOrg.OrgID = xdb.ID(0)
+	_, err = provider.ImportCrl(ctx, noOrg)
+	assert.Error(t, err, "a tenant query names its org")
+
+	// the issuer is the row the importing org has of the upstream CA
+	foreign := newUpstreamCrl(l1A, 1, now, "crl")
+	foreign.OrgID = orgB.ID
+	_, err = provider.ImportCrl(ctx, foreign)
+	assert.ErrorContains(t, err, "record not found: issuer: "+l1A.ID.String())
+	withKey := newUpstreamCrl(issuing, 1, now, "crl")
+	_, err = provider.ImportCrl(ctx, withKey)
+	assert.ErrorContains(t, err, "record not found", "the CRL of an issuer with its key is published")
+	mismatch := newUpstreamCrl(l1B, 1, now, "crl")
+	mismatch.Ikid = rootB.Skid
+	_, err = provider.ImportCrl(ctx, mismatch)
+	assert.ErrorContains(t, err, "does not match issuer")
+	invalid := newUpstreamCrl(l1A, 0, now, "crl")
+	_, err = provider.ImportCrl(ctx, invalid)
+	assert.EqualError(t, err, "invalid crl number: must be positive")
+	_, err = provider.GetCrl(ctx, l1A.Skid)
+	assert.ErrorContains(t, err, "record not found", "nothing was stored")
+
+	// the first CRL: a number of the upstream CA, not of the deployment
+	m := newUpstreamCrl(l1A, 5, now, "crl-5")
+	m.ProjectID = xdb.NewID(42)
+	m.Issuer = "CN=Someone Else"
+	crl5, err := provider.ImportCrl(ctx, m)
+	require.NoError(t, err)
+	assert.EqualValues(t, 5, crl5.CrlNumber)
+	assert.Equal(t, l1A.Skid, crl5.Ikid)
+	assert.Equal(t, l1A.ID.UInt64(), crl5.IssuerID.UInt64())
+	assert.Equal(t, orgA.ID.UInt64(), crl5.OrgID.UInt64())
+	assert.True(t, crl5.ProjectID.IsZero(), "the tenancy comes from the issuer row")
+	assert.Equal(t, l1A.Subject, crl5.Issuer, "and so does the issuer name")
+	assert.Equal(t, "crl-5", crl5.Pem)
+	for _, row := range []*model.Issuer{l1A, l1B} {
+		got, err := provider.GetIssuer(ctx, row.ID.UInt64())
+		require.NoError(t, err)
+		assert.EqualValues(t, 5, got.CrlNumber, "every org's row records the number")
+		assert.Equal(t, row.UpdatedAt.UnixMilli(), got.UpdatedAt.UnixMilli(), "importing does not touch updated_at")
+	}
+	got, err := provider.GetIssuer(ctx, rootB.ID.UInt64())
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, got.CrlNumber, "the CRL of another upstream CA is not touched")
+
+	// another org imports the next one: the row of the deployment is kept
+	later := now.Add(time.Hour)
+	crl7, err := provider.ImportCrl(ctx, newUpstreamCrl(l1B, 7, later, "crl-7"))
+	require.NoError(t, err)
+	assert.Equal(t, crl5.ID.UInt64(), crl7.ID.UInt64())
+	assert.Equal(t, l1A.ID.UInt64(), crl7.IssuerID.UInt64(), "the first org keeps the row")
+	assert.Equal(t, orgA.ID.UInt64(), crl7.OrgID.UInt64())
+	assert.EqualValues(t, 7, crl7.CrlNumber)
+	assert.Equal(t, "crl-7", crl7.Pem)
+	assert.Equal(t, later.UnixMilli(), crl7.ThisUpdate.UnixMilli())
+	for _, row := range []*model.Issuer{l1A, l1B} {
+		got, err := provider.GetIssuer(ctx, row.ID.UInt64())
+		require.NoError(t, err)
+		assert.EqualValues(t, 7, got.CrlNumber)
+	}
+
+	// the CRL only moves forward, by its number and by its time
+	for name, stale := range map[string]*model.Crl{
+		"the same number":  newUpstreamCrl(l1A, 7, later.Add(time.Hour), "crl-stale"),
+		"a lower number":   newUpstreamCrl(l1B, 6, later.Add(time.Hour), "crl-stale"),
+		"an older CRL":     newUpstreamCrl(l1A, 8, now, "crl-stale"),
+		"of the other org": newUpstreamCrl(l1B, 8, later.Add(-time.Minute), "crl-stale"),
+	} {
+		_, err = provider.ImportCrl(ctx, stale)
+		assert.ErrorIs(t, err, db.ErrStaleCrlNumber, name)
+	}
+	stored, err := provider.GetCrl(ctx, l1A.Skid)
+	require.NoError(t, err)
+	assert.Equal(t, "crl-7", stored.Pem)
+	assert.EqualValues(t, 7, stored.CrlNumber)
+
+	// an org that comes under the upstream CA later has the number at once
+	l1C := upstreamRow(t, registerUpstream(t, orgC.ID, l1), l1)
+	assert.EqualValues(t, 7, l1C.CrlNumber)
+	// issued at the same time with a greater number: accepted
+	crl9, err := provider.ImportCrl(ctx, newUpstreamCrl(l1C, 9, later, "crl-9"))
+	require.NoError(t, err)
+	assert.Equal(t, crl5.ID.UInt64(), crl9.ID.UInt64())
+	assert.EqualValues(t, 9, crl9.CrlNumber)
+}

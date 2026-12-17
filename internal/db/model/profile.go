@@ -13,7 +13,7 @@ const AnyIssuerLabel = "*"
 
 // NewCertificateProfile builds a profile row of the scope from the profile
 // definition: the label, issuer label and status come from the definition,
-// the rest of it is stored as the config. A zero orgID is a platform profile.
+// the rest of it is stored as the config.
 func NewCertificateProfile(orgID, projectID xdb.ID, p *pb.CertProfile) (*CertificateProfile, error) {
 	if p == nil {
 		return nil, errors.New("invalid profile: required")
@@ -37,7 +37,7 @@ func NewCertificateProfile(orgID, projectID xdb.ID, p *pb.CertProfile) (*Certifi
 
 // Validate returns error if the model is not valid
 func (m *CertificateProfile) Validate() error {
-	if err := validateTenancy(m.OrgID, m.ProjectID); err != nil {
+	if err := validateTenancy(m.OrgID); err != nil {
 		return err
 	}
 	if err := validateLength("label", m.Label, MaxLenForLabel, true); err != nil {

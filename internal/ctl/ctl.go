@@ -196,7 +196,7 @@ clients:
   local_wfe:
     host: https://localhost:8880
     tls:
-      trusted_ca: ~/.trustyca/certs/trustyca_root.pem
+      trusted_ca: ~/.trustyca/certs/trusty_infra_root.pem
     request:
       retry_limit: 3
       timeout: 6s
@@ -494,6 +494,21 @@ func (c *Cli) CISClient() (pb.CISServer, error) {
 		return nil, err
 	}
 	return proxypb.NewCISClient(r.Conn(), r.Opts()), nil
+}
+
+// CAClient returns the client of the CA of the tenants (pb.CA), which the
+// wfe listener serves over gRPC only: the commands shared with the tenant
+// CLI call it with the token of the login, in the org of that token. The
+// operator's own commands use BackendClient.
+func (c *Cli) CAClient() (pb.CAServer, error) {
+	if c.HTTP {
+		return nil, errors.New("CA endpoint is allowed only over gRPC")
+	}
+	r, err := c.RPCClient(false)
+	if err != nil {
+		return nil, err
+	}
+	return proxypb.NewCAClient(r.Conn(), r.Opts()), nil
 }
 
 // BackendClient returns the CA client of the connection: the CA of the

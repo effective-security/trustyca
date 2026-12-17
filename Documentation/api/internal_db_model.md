@@ -15,13 +15,19 @@ issuer.SetConfig(&pb.IssuerConfig{CrlExpiry: "48h"})
 cfg, err := issuer.GetConfig()
 ```
 
-A CA row with a zero OrgID is the platform's, and a project row needs an org \(validateTenancy\).
+Every CA row belongs to an org: a row without one is not valid \(validateTenancy\), and a zero ProjectID is the org scope.
 
 ## Index
 
 - [Constants](<#constants>)
 - [Variables](<#variables>)
+- [func CeremonyDigest\(request \[\]byte\) string](<#CeremonyDigest>)
+- [func CeremonyWaits\(\) \[\]pb.CeremonyStatus\_Enum](<#CeremonyWaits>)
+- [func NormalizeDigest\(digest string\) string](<#NormalizeDigest>)
+- [func RequestSha256\(csrPem string\) string](<#RequestSha256>)
 - [func ScopeOf\(projectID xdb.ID\) pb.Scope\_Enum](<#ScopeOf>)
+- [func SignsCRL\(crt \*x509.Certificate\) bool](<#SignsCRL>)
+- [func UserPrincipal\(userID xdb.ID\) string](<#UserPrincipal>)
 - [type APIKey](<#APIKey>)
   - [func \(m \*APIKey\) IsExpired\(now time.Time\) bool](<#APIKey.IsExpired>)
   - [func \(m \*APIKey\) Pb\(\) \*pb.APIKey](<#APIKey.Pb>)
@@ -34,6 +40,44 @@ A CA row with a zero OrgID is the platform's, and a project row needs an org \(v
   - [func \(p \*APIKeyResult\) SetResult\(rows \[\]\*APIKey, hasNextPage bool, nextOffset uint32\)](<#APIKeyResult.SetResult>)
   - [func \(p \*APIKeyResult\) SetResultWithCursor\(rows \[\]\*APIKey, hasNextPage bool, cursor func\(lastRow \*APIKey\) string\)](<#APIKeyResult.SetResultWithCursor>)
 - [type APIKeySlice](<#APIKeySlice>)
+- [type CaPolicy](<#CaPolicy>)
+  - [func DefaultPolicy\(orgID xdb.ID\) \*CaPolicy](<#DefaultPolicy>)
+  - [func \(m \*CaPolicy\) Pb\(\) \*pb.ApprovalPolicy](<#CaPolicy.Pb>)
+  - [func \(m \*CaPolicy\) ScanRow\(rows xdb.Row\) error](<#CaPolicy.ScanRow>)
+  - [func \(m \*CaPolicy\) SetTTL\(ttl time.Duration\)](<#CaPolicy.SetTTL>)
+  - [func \(m \*CaPolicy\) TTL\(\) time.Duration](<#CaPolicy.TTL>)
+  - [func \(m \*CaPolicy\) Validate\(\) error](<#CaPolicy.Validate>)
+- [type CaPolicyResult](<#CaPolicyResult>)
+  - [func \(p \*CaPolicyResult\) GetTableInfo\(\) \*xdbschema.TableInfo](<#CaPolicyResult.GetTableInfo>)
+  - [func \(p \*CaPolicyResult\) SetResult\(rows \[\]\*CaPolicy, hasNextPage bool, nextOffset uint32\)](<#CaPolicyResult.SetResult>)
+  - [func \(p \*CaPolicyResult\) SetResultWithCursor\(rows \[\]\*CaPolicy, hasNextPage bool, cursor func\(lastRow \*CaPolicy\) string\)](<#CaPolicyResult.SetResultWithCursor>)
+- [type CaPolicySlice](<#CaPolicySlice>)
+- [type Ceremony](<#Ceremony>)
+  - [func \(m \*Ceremony\) GetPreview\(\) \(\*pb.CeremonyPreview, error\)](<#Ceremony.GetPreview>)
+  - [func \(m \*Ceremony\) Pb\(now time.Time\) \(\*pb.Ceremony, error\)](<#Ceremony.Pb>)
+  - [func \(m \*Ceremony\) ScanRow\(rows xdb.Row\) error](<#Ceremony.ScanRow>)
+  - [func \(m \*Ceremony\) SetPreview\(p \*pb.CeremonyPreview\) error](<#Ceremony.SetPreview>)
+  - [func \(m \*Ceremony\) StatusAt\(now time.Time\) pb.CeremonyStatus\_Enum](<#Ceremony.StatusAt>)
+  - [func \(m \*Ceremony\) Validate\(\) error](<#Ceremony.Validate>)
+  - [func \(m \*Ceremony\) Waits\(\) bool](<#Ceremony.Waits>)
+- [type CeremonyApproval](<#CeremonyApproval>)
+  - [func \(m \*CeremonyApproval\) Pb\(\) \*pb.CeremonyApproval](<#CeremonyApproval.Pb>)
+  - [func \(m \*CeremonyApproval\) ScanRow\(rows xdb.Row\) error](<#CeremonyApproval.ScanRow>)
+  - [func \(m \*CeremonyApproval\) Validate\(\) error](<#CeremonyApproval.Validate>)
+- [type CeremonyApprovalResult](<#CeremonyApprovalResult>)
+  - [func \(p \*CeremonyApprovalResult\) GetTableInfo\(\) \*xdbschema.TableInfo](<#CeremonyApprovalResult.GetTableInfo>)
+  - [func \(p \*CeremonyApprovalResult\) SetResult\(rows \[\]\*CeremonyApproval, hasNextPage bool, nextOffset uint32\)](<#CeremonyApprovalResult.SetResult>)
+  - [func \(p \*CeremonyApprovalResult\) SetResultWithCursor\(rows \[\]\*CeremonyApproval, hasNextPage bool, cursor func\(lastRow \*CeremonyApproval\) string\)](<#CeremonyApprovalResult.SetResultWithCursor>)
+- [type CeremonyApprovalSlice](<#CeremonyApprovalSlice>)
+  - [func \(v CeremonyApprovalSlice\) Approved\(\) uint32](<#CeremonyApprovalSlice.Approved>)
+  - [func \(v CeremonyApprovalSlice\) ByCeremony\(\) map\[uint64\]\[\]\*pb.CeremonyApproval](<#CeremonyApprovalSlice.ByCeremony>)
+- [type CeremonyResult](<#CeremonyResult>)
+  - [func \(p \*CeremonyResult\) GetTableInfo\(\) \*xdbschema.TableInfo](<#CeremonyResult.GetTableInfo>)
+  - [func \(v \*CeremonyResult\) NextPage\(\) \*pb.NextPage](<#CeremonyResult.NextPage>)
+  - [func \(p \*CeremonyResult\) SetResult\(rows \[\]\*Ceremony, hasNextPage bool, nextOffset uint32\)](<#CeremonyResult.SetResult>)
+  - [func \(p \*CeremonyResult\) SetResultWithCursor\(rows \[\]\*Ceremony, hasNextPage bool, cursor func\(lastRow \*Ceremony\) string\)](<#CeremonyResult.SetResultWithCursor>)
+- [type CeremonySlice](<#CeremonySlice>)
+  - [func \(v CeremonySlice\) IDs\(\) \[\]uint64](<#CeremonySlice.IDs>)
 - [type Certificate](<#Certificate>)
   - [func NewCertificate\(crt \*x509.Certificate, orgID, projectID xdb.ID, profile, pem, issuersPem, label string, locations \[\]string, metadata xdb.Metadata\) \*Certificate](<#NewCertificate>)
   - [func \(m \*Certificate\) IsExpired\(now time.Time\) bool](<#Certificate.IsExpired>)
@@ -243,6 +287,27 @@ A CA row with a zero OrgID is the platform's, and a project row needs an org \(v
 
 ## Constants
 
+<a name="DefaultApprovals"></a>The approval policy of a scope nobody set one for, and its bounds
+
+```go
+const (
+    // DefaultApprovals is the number of approvals of the default policy:
+    // the one who asks acts alone
+    DefaultApprovals uint32 = 1
+    // DefaultCeremonyTTL is how long a ceremony waits by default
+    DefaultCeremonyTTL = 7 * 24 * time.Hour
+    // MinCeremonyTTL is the shortest time a policy lets a ceremony wait
+    MinCeremonyTTL = time.Hour
+    // MaxCeremonyTTL is the longest time a policy lets a ceremony wait
+    MaxCeremonyTTL = 90 * 24 * time.Hour
+    // MaxLenForDescription is the limit of a description, a comment and a
+    // stored error
+    MaxLenForDescription = 1024
+    // MaxLenForPrincipal is the limit of the identity of an approver
+    MaxLenForPrincipal = 64
+)
+```
+
 <a name="MaxLenForLabel"></a>Column length limits of the CA tables
 
 ```go
@@ -278,6 +343,42 @@ const ProjectAliasPrefix = "prj_"
 var Dialect = xsql.Postgres
 ```
 
+<a name="CeremonyDigest"></a>
+## func [CeremonyDigest](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L43>)
+
+```go
+func CeremonyDigest(request []byte) string
+```
+
+CeremonyDigest returns the digest of a frozen request: the SHA\-256 of its bytes in hex. It is what an approver approves and what is executed.
+
+<a name="CeremonyWaits"></a>
+## func [CeremonyWaits](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L105>)
+
+```go
+func CeremonyWaits() []pb.CeremonyStatus_Enum
+```
+
+CeremonyWaits returns the statuses of a ceremony that still waits for a move: Pending, Approved and Failed. A ceremony in one of them past its ExpiresAt is Expired.
+
+<a name="NormalizeDigest"></a>
+## func [NormalizeDigest](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L96>)
+
+```go
+func NormalizeDigest(digest string) string
+```
+
+NormalizeDigest returns a digest in the form the service stores, compares and prints: lower case hex without the separators people copy with it
+
+<a name="RequestSha256"></a>
+## func [RequestSha256](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L109>)
+
+```go
+func RequestSha256(csrPem string) string
+```
+
+RequestSha256 returns the SHA\-256 of the DER of a PEM encoded certificate request in hex: the digest people compare between the tier that makes a request and the tier that signs it. It is empty for a text that is not PEM, as the empty CSR of an issuer that has its certificate.
+
 <a name="ScopeOf"></a>
 ## func [ScopeOf](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/member.go#L13>)
 
@@ -286,6 +387,24 @@ func ScopeOf(projectID xdb.ID) pb.Scope_Enum
 ```
 
 ScopeOf returns the grant scope for the project ID: Org when the project ID is empty, Project otherwise.
+
+<a name="SignsCRL"></a>
+## func [SignsCRL](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L86>)
+
+```go
+func SignsCRL(crt *x509.Certificate) bool
+```
+
+SignsCRL says whether a CA with the certificate signs CRLs: the certificate has the cRLSign key usage, or no key usage extension, which limits nothing. A CA without it publishes no CRL: another party does, as the policy administrator of a STIR/SHAKEN authority.
+
+<a name="UserPrincipal"></a>
+## func [UserPrincipal](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L37>)
+
+```go
+func UserPrincipal(userID xdb.ID) string
+```
+
+UserPrincipal returns the identity an approval is counted by for a user
 
 <a name="APIKey"></a>
 ## type [APIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L27-L54>)
@@ -303,9 +422,9 @@ type APIKey struct {
     // ID represents 'id' column of 'bigint'
     ID  xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
     // OrgID represents 'org_id' column of 'bigint'
-    OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.id" json:",omitempty"`
+    OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.org_id" json:",omitempty"`
     // ProjectID represents 'project_id' column of 'bigint'
-    ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.id" json:",omitempty"`
+    ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.org_id" json:",omitempty"`
     // Key represents 'key' column of 'character varying'
     Key string `db:"key,varchar,max:128,index" json:",omitempty"`
     // Secret represents 'secret' column of 'character varying'
@@ -433,21 +552,471 @@ func (p *APIKeyResult) SetResultWithCursor(rows []*APIKey, hasNextPage bool, cur
 type APIKeySlice []*APIKey
 ```
 
+<a name="CaPolicy"></a>
+## type [CaPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L111-L126>)
+
+CaPolicy represents one row from table 'trustyca.ca\_policy'. Primary key: id Indexes:
+
+```
+ca_policy_pkey: PRIMARY UNIQUE [id]
+unique_ca_policy_org_project: UNIQUE [org_id,project_id]
+```
+
+```go
+type CaPolicy struct {
+    // ID represents 'id' column of 'bigint'
+    ID  xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
+    // OrgID represents 'org_id' column of 'bigint'
+    OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.org_id" json:",omitempty"`
+    // ProjectID represents 'project_id' column of 'bigint'
+    ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.org_id" json:",omitempty"`
+    // Approvals represents 'approvals' column of 'integer'
+    Approvals uint32 `db:"approvals,int4" json:",omitempty"`
+    // CeremonyTTL represents 'ceremony_ttl' column of 'bigint'
+    CeremonyTTL int64 `db:"ceremony_ttl,int8" json:",omitempty"`
+    // CreatedAt represents 'created_at' column of 'timestamp with time zone'
+    CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
+    // UpdatedAt represents 'updated_at' column of 'timestamp with time zone'
+    UpdatedAt xdb.Time `db:"updated_at,timestamptz" json:",omitempty"`
+}
+```
+
+<a name="DefaultPolicy"></a>
+### func [DefaultPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L50>)
+
+```go
+func DefaultPolicy(orgID xdb.ID) *CaPolicy
+```
+
+DefaultPolicy returns the policy of a scope without a row: one approval and the default time to wait. It has no ID and no timestamps.
+
+<a name="CaPolicy.Pb"></a>
+### func \(\*CaPolicy\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L84>)
+
+```go
+func (m *CaPolicy) Pb() *pb.ApprovalPolicy
+```
+
+Pb converts model to proto
+
+<a name="CaPolicy.ScanRow"></a>
+### func \(\*CaPolicy\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L129>)
+
+```go
+func (m *CaPolicy) ScanRow(rows xdb.Row) error
+```
+
+ScanRow scans one row for ca\_policy.
+
+<a name="CaPolicy.SetTTL"></a>
+### func \(\*CaPolicy\) [SetTTL](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L79>)
+
+```go
+func (m *CaPolicy) SetTTL(ttl time.Duration)
+```
+
+SetTTL sets how long a ceremony of the policy waits, in whole seconds
+
+<a name="CaPolicy.TTL"></a>
+### func \(\*CaPolicy\) [TTL](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L74>)
+
+```go
+func (m *CaPolicy) TTL() time.Duration
+```
+
+TTL returns how long a ceremony of the policy waits
+
+<a name="CaPolicy.Validate"></a>
+### func \(\*CaPolicy\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L59>)
+
+```go
+func (m *CaPolicy) Validate() error
+```
+
+Validate returns error if the model is not valid
+
+<a name="CaPolicyResult"></a>
+## type [CaPolicyResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L146-L151>)
+
+
+
+```go
+type CaPolicyResult struct {
+    Rows        CaPolicySlice
+    NextOffset  uint32
+    HasNextPage bool
+    Cursor      string
+}
+```
+
+<a name="CaPolicyResult.GetTableInfo"></a>
+### func \(\*CaPolicyResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L167>)
+
+```go
+func (p *CaPolicyResult) GetTableInfo() *xdbschema.TableInfo
+```
+
+
+
+<a name="CaPolicyResult.SetResult"></a>
+### func \(\*CaPolicyResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L153>)
+
+```go
+func (p *CaPolicyResult) SetResult(rows []*CaPolicy, hasNextPage bool, nextOffset uint32)
+```
+
+
+
+<a name="CaPolicyResult.SetResultWithCursor"></a>
+### func \(\*CaPolicyResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L159>)
+
+```go
+func (p *CaPolicyResult) SetResultWithCursor(rows []*CaPolicy, hasNextPage bool, cursor func(lastRow *CaPolicy) string)
+```
+
+
+
+<a name="CaPolicySlice"></a>
+## type [CaPolicySlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L145>)
+
+
+
+```go
+type CaPolicySlice []*CaPolicy
+```
+
+<a name="Ceremony"></a>
+## type [Ceremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L178-L221>)
+
+Ceremony represents one row from table 'trustyca.ceremony'. Primary key: id Indexes:
+
+```
+ceremony_pkey: PRIMARY UNIQUE [id]
+idx_ceremony_org_id: [org_id,id]
+idx_ceremony_org_project_id: [org_id,project_id,id]
+```
+
+```go
+type Ceremony struct {
+    // ID represents 'id' column of 'bigint'
+    ID  xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
+    // OrgID represents 'org_id' column of 'bigint'
+    OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
+    // ProjectID represents 'project_id' column of 'bigint'
+    ProjectID xdb.ID `db:"project_id,int8,null,index" json:",omitempty"`
+    // Type represents 'type' column of 'integer'
+    Type pb.CeremonyType_Enum `db:"type,int4" json:",omitempty"`
+    // Status represents 'status' column of 'integer'
+    Status pb.CeremonyStatus_Enum `db:"status,int4" json:",omitempty"`
+    // Label represents 'label' column of 'character varying'
+    Label string `db:"label,varchar,max:64" json:",omitempty"`
+    // Description represents 'description' column of 'character varying'
+    Description string `db:"description,varchar,max:1024" json:",omitempty"`
+    // Request represents 'request' column of 'bytea'
+    Request []byte `db:"request,bytea" json:",omitempty"`
+    // Digest represents 'digest' column of 'character varying'
+    Digest string `db:"digest,varchar,max:64" json:",omitempty"`
+    // Preview represents 'preview' column of 'jsonb'
+    Preview JSON `db:"preview,jsonb" json:",omitempty"`
+    // Required represents 'required' column of 'integer'
+    Required uint32 `db:"required,int4" json:",omitempty"`
+    // RequestedBy represents 'requested_by' column of 'bigint'
+    RequestedBy xdb.ID `db:"requested_by,int8" json:",omitempty"`
+    // Requester represents 'requester' column of 'character varying'
+    Requester string `db:"requester,varchar,max:160" json:",omitempty"`
+    // RefID represents 'ref_id' column of 'bigint'
+    RefID xdb.ID `db:"ref_id,int8,null" json:",omitempty"`
+    // Error represents 'error' column of 'character varying'
+    Error string `db:"error,varchar,max:1024" json:",omitempty"`
+    // ExpiresAt represents 'expires_at' column of 'timestamp with time zone'
+    ExpiresAt xdb.Time `db:"expires_at,timestamptz" json:",omitempty"`
+    // LockedUntil represents 'locked_until' column of 'timestamp with time zone'
+    LockedUntil xdb.Time `db:"locked_until,timestamptz,null" json:",omitempty"`
+    // ExecutedAt represents 'executed_at' column of 'timestamp with time zone'
+    ExecutedAt xdb.Time `db:"executed_at,timestamptz,null" json:",omitempty"`
+    // ExecutedBy represents 'executed_by' column of 'character varying'
+    ExecutedBy string `db:"executed_by,varchar,max:160" json:",omitempty"`
+    // CreatedAt represents 'created_at' column of 'timestamp with time zone'
+    CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
+    // UpdatedAt represents 'updated_at' column of 'timestamp with time zone'
+    UpdatedAt xdb.Time `db:"updated_at,timestamptz" json:",omitempty"`
+}
+```
+
+<a name="Ceremony.GetPreview"></a>
+### func \(\*Ceremony\) [GetPreview](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L163>)
+
+```go
+func (m *Ceremony) GetPreview() (*pb.CeremonyPreview, error)
+```
+
+GetPreview returns the stored preview
+
+<a name="Ceremony.Pb"></a>
+### func \(\*Ceremony\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L187>)
+
+```go
+func (m *Ceremony) Pb(now time.Time) (*pb.Ceremony, error)
+```
+
+Pb converts model to proto with the status at the time, without the request and the approvals: the caller adds them
+
+<a name="Ceremony.ScanRow"></a>
+### func \(\*Ceremony\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L224>)
+
+```go
+func (m *Ceremony) ScanRow(rows xdb.Row) error
+```
+
+ScanRow scans one row for ceremony.
+
+<a name="Ceremony.SetPreview"></a>
+### func \(\*Ceremony\) [SetPreview](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L173>)
+
+```go
+func (m *Ceremony) SetPreview(p *pb.CeremonyPreview) error
+```
+
+SetPreview stores the preview
+
+<a name="Ceremony.StatusAt"></a>
+### func \(\*Ceremony\) [StatusAt](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L150>)
+
+```go
+func (m *Ceremony) StatusAt(now time.Time) pb.CeremonyStatus_Enum
+```
+
+StatusAt returns the status of the ceremony at the time: Expired for a ceremony that still waited when its ExpiresAt passed, else the stored status. The row is never rewritten as Expired.
+
+<a name="Ceremony.Validate"></a>
+### func \(\*Ceremony\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L110>)
+
+```go
+func (m *Ceremony) Validate() error
+```
+
+Validate returns error if the model is not valid
+
+<a name="Ceremony.Waits"></a>
+### func \(\*Ceremony\) [Waits](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L158>)
+
+```go
+func (m *Ceremony) Waits() bool
+```
+
+Waits returns true when the stored status still waits for a move
+
+<a name="CeremonyApproval"></a>
+## type [CeremonyApproval](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L286-L305>)
+
+CeremonyApproval represents one row from table 'trustyca.ceremony\_approval'. Primary key: id Indexes:
+
+```
+ceremony_approval_pkey: PRIMARY UNIQUE [id]
+unique_ceremony_approval_principal: UNIQUE [ceremony_id,principal]
+```
+
+```go
+type CeremonyApproval struct {
+    // ID represents 'id' column of 'bigint'
+    ID  xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
+    // CeremonyID represents 'ceremony_id' column of 'bigint'
+    CeremonyID xdb.ID `db:"ceremony_id,int8,index,fk:trustyca.ceremony.id" json:",omitempty"`
+    // OrgID represents 'org_id' column of 'bigint'
+    OrgID xdb.ID `db:"org_id,int8" json:",omitempty"`
+    // Principal represents 'principal' column of 'character varying'
+    Principal string `db:"principal,varchar,max:64,index" json:",omitempty"`
+    // Email represents 'email' column of 'character varying'
+    Email string `db:"email,varchar,max:160" json:",omitempty"`
+    // Decision represents 'decision' column of 'integer'
+    Decision pb.ApprovalDecision_Enum `db:"decision,int4" json:",omitempty"`
+    // Comment represents 'comment' column of 'character varying'
+    Comment string `db:"comment,varchar,max:1024" json:",omitempty"`
+    // Digest represents 'digest' column of 'character varying'
+    Digest string `db:"digest,varchar,max:64" json:",omitempty"`
+    // CreatedAt represents 'created_at' column of 'timestamp with time zone'
+    CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
+}
+```
+
+<a name="CeremonyApproval.Pb"></a>
+### func \(\*CeremonyApproval\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L256>)
+
+```go
+func (m *CeremonyApproval) Pb() *pb.CeremonyApproval
+```
+
+Pb converts model to proto
+
+<a name="CeremonyApproval.ScanRow"></a>
+### func \(\*CeremonyApproval\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L308>)
+
+```go
+func (m *CeremonyApproval) ScanRow(rows xdb.Row) error
+```
+
+ScanRow scans one row for ceremony\_approval.
+
+<a name="CeremonyApproval.Validate"></a>
+### func \(\*CeremonyApproval\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L230>)
+
+```go
+func (m *CeremonyApproval) Validate() error
+```
+
+Validate returns error if the model is not valid
+
+<a name="CeremonyApprovalResult"></a>
+## type [CeremonyApprovalResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L327-L332>)
+
+
+
+```go
+type CeremonyApprovalResult struct {
+    Rows        CeremonyApprovalSlice
+    NextOffset  uint32
+    HasNextPage bool
+    Cursor      string
+}
+```
+
+<a name="CeremonyApprovalResult.GetTableInfo"></a>
+### func \(\*CeremonyApprovalResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L348>)
+
+```go
+func (p *CeremonyApprovalResult) GetTableInfo() *xdbschema.TableInfo
+```
+
+
+
+<a name="CeremonyApprovalResult.SetResult"></a>
+### func \(\*CeremonyApprovalResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L334>)
+
+```go
+func (p *CeremonyApprovalResult) SetResult(rows []*CeremonyApproval, hasNextPage bool, nextOffset uint32)
+```
+
+
+
+<a name="CeremonyApprovalResult.SetResultWithCursor"></a>
+### func \(\*CeremonyApprovalResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L340>)
+
+```go
+func (p *CeremonyApprovalResult) SetResultWithCursor(rows []*CeremonyApproval, hasNextPage bool, cursor func(lastRow *CeremonyApproval) string)
+```
+
+
+
+<a name="CeremonyApprovalSlice"></a>
+## type [CeremonyApprovalSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L326>)
+
+
+
+```go
+type CeremonyApprovalSlice []*CeremonyApproval
+```
+
+<a name="CeremonyApprovalSlice.Approved"></a>
+### func \(CeremonyApprovalSlice\) [Approved](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L279>)
+
+```go
+func (v CeremonyApprovalSlice) Approved() uint32
+```
+
+Approved counts the approvals among the decisions
+
+<a name="CeremonyApprovalSlice.ByCeremony"></a>
+### func \(CeremonyApprovalSlice\) [ByCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L269>)
+
+```go
+func (v CeremonyApprovalSlice) ByCeremony() map[uint64][]*pb.CeremonyApproval
+```
+
+ByCeremony groups the decisions by the ID of their ceremony, in the order of the slice
+
+<a name="CeremonyResult"></a>
+## type [CeremonyResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L255-L260>)
+
+
+
+```go
+type CeremonyResult struct {
+    Rows        CeremonySlice
+    NextOffset  uint32
+    HasNextPage bool
+    Cursor      string
+}
+```
+
+<a name="CeremonyResult.GetTableInfo"></a>
+### func \(\*CeremonyResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L276>)
+
+```go
+func (p *CeremonyResult) GetTableInfo() *xdbschema.TableInfo
+```
+
+
+
+<a name="CeremonyResult.NextPage"></a>
+### func \(\*CeremonyResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L216>)
+
+```go
+func (v *CeremonyResult) NextPage() *pb.NextPage
+```
+
+NextPage returns the next page of the result
+
+<a name="CeremonyResult.SetResult"></a>
+### func \(\*CeremonyResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L262>)
+
+```go
+func (p *CeremonyResult) SetResult(rows []*Ceremony, hasNextPage bool, nextOffset uint32)
+```
+
+
+
+<a name="CeremonyResult.SetResultWithCursor"></a>
+### func \(\*CeremonyResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L268>)
+
+```go
+func (p *CeremonyResult) SetResultWithCursor(rows []*Ceremony, hasNextPage bool, cursor func(lastRow *Ceremony) string)
+```
+
+
+
+<a name="CeremonySlice"></a>
+## type [CeremonySlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L254>)
+
+
+
+```go
+type CeremonySlice []*Ceremony
+```
+
+<a name="CeremonySlice.IDs"></a>
+### func \(CeremonySlice\) [IDs](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/ceremony.go#L221>)
+
+```go
+func (v CeremonySlice) IDs() []uint64
+```
+
+IDs returns the IDs of the rows
+
 <a name="Certificate"></a>
-## type [Certificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L119-L158>)
+## type [Certificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L366-L405>)
 
 Certificate represents one row from table 'trustyca.certificate'. Primary key: id Indexes:
 
 ```
 certificate_pkey: PRIMARY UNIQUE [id]
 idx_certificate_notafter: [not_after]
-idx_certificate_org_id_desc: [id,org_id]
-idx_certificate_org_ikid_id_desc: [id,org_id,ikid]
+idx_certificate_org_id_desc: [org_id,id]
+idx_certificate_org_ikid_id_desc: [org_id,ikid,id]
 idx_certificate_org_project_id_desc: [org_id,project_id,id]
-idx_certificate_org_project_notafter: [project_id,org_id,not_after]
-idx_certificate_org_project_status_notafter: [status,org_id,project_id,not_after]
+idx_certificate_org_project_notafter: [org_id,project_id,not_after]
+idx_certificate_org_project_status_notafter: [org_id,project_id,status,not_after]
 idx_certificate_skid: [skid]
-unique_certificate_ikid_serial: UNIQUE [serial_number,ikid]
+unique_certificate_ikid_serial: UNIQUE [ikid,serial_number]
 unique_certificate_sha256: UNIQUE [sha256]
 ```
 
@@ -456,7 +1025,7 @@ type Certificate struct {
     // ID represents 'id' column of 'bigint'
     ID  xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
     // OrgID represents 'org_id' column of 'bigint'
-    OrgID xdb.ID `db:"org_id,int8,null,index" json:",omitempty"`
+    OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
     // ProjectID represents 'project_id' column of 'bigint'
     ProjectID xdb.ID `db:"project_id,int8,null,index" json:",omitempty"`
     // Skid represents 'skid' column of 'character varying'
@@ -522,7 +1091,7 @@ func (m *Certificate) Pb() *pb.Certificate
 Pb converts model to proto
 
 <a name="Certificate.ScanRow"></a>
-### func \(\*Certificate\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L161>)
+### func \(\*Certificate\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L408>)
 
 ```go
 func (m *Certificate) ScanRow(rows xdb.Row) error
@@ -557,7 +1126,7 @@ type CertificateCounts struct {
 ```
 
 <a name="CertificateProfile"></a>
-## type [CertificateProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L222-L241>)
+## type [CertificateProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L469-L488>)
 
 CertificateProfile represents one row from table 'trustyca.certificate\_profile'. Primary key: id Indexes:
 
@@ -572,7 +1141,7 @@ type CertificateProfile struct {
     // ID represents 'id' column of 'bigint'
     ID  xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
     // OrgID represents 'org_id' column of 'bigint'
-    OrgID xdb.ID `db:"org_id,int8,null,index" json:",omitempty"`
+    OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
     // ProjectID represents 'project_id' column of 'bigint'
     ProjectID xdb.ID `db:"project_id,int8,null,index" json:",omitempty"`
     // Label represents 'label' column of 'character varying'
@@ -597,7 +1166,7 @@ type CertificateProfile struct {
 func NewCertificateProfile(orgID, projectID xdb.ID, p *pb.CertProfile) (*CertificateProfile, error)
 ```
 
-NewCertificateProfile builds a profile row of the scope from the profile definition: the label, issuer label and status come from the definition, the rest of it is stored as the config. A zero orgID is a platform profile.
+NewCertificateProfile builds a profile row of the scope from the profile definition: the label, issuer label and status come from the definition, the rest of it is stored as the config.
 
 <a name="CertificateProfile.Definition"></a>
 ### func \(\*CertificateProfile\) [Definition](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/profile.go#L87>)
@@ -618,7 +1187,7 @@ func (m *CertificateProfile) Pb() (*pb.CertProfile, error)
 Pb converts model to proto: the profile definition from the config with the identity of the row
 
 <a name="CertificateProfile.ScanRow"></a>
-### func \(\*CertificateProfile\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L244>)
+### func \(\*CertificateProfile\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L491>)
 
 ```go
 func (m *CertificateProfile) ScanRow(rows xdb.Row) error
@@ -645,7 +1214,7 @@ func (m *CertificateProfile) Validate() error
 Validate returns error if the model is not valid
 
 <a name="CertificateProfileResult"></a>
-## type [CertificateProfileResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L263-L268>)
+## type [CertificateProfileResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L510-L515>)
 
 
 
@@ -659,7 +1228,7 @@ type CertificateProfileResult struct {
 ```
 
 <a name="CertificateProfileResult.GetTableInfo"></a>
-### func \(\*CertificateProfileResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L284>)
+### func \(\*CertificateProfileResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L531>)
 
 ```go
 func (p *CertificateProfileResult) GetTableInfo() *xdbschema.TableInfo
@@ -686,7 +1255,7 @@ func (v *CertificateProfileResult) Pb() (*pb.ProfilesResponse, error)
 Pb converts model to proto
 
 <a name="CertificateProfileResult.SetResult"></a>
-### func \(\*CertificateProfileResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L270>)
+### func \(\*CertificateProfileResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L517>)
 
 ```go
 func (p *CertificateProfileResult) SetResult(rows []*CertificateProfile, hasNextPage bool, nextOffset uint32)
@@ -695,7 +1264,7 @@ func (p *CertificateProfileResult) SetResult(rows []*CertificateProfile, hasNext
 
 
 <a name="CertificateProfileResult.SetResultWithCursor"></a>
-### func \(\*CertificateProfileResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L276>)
+### func \(\*CertificateProfileResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L523>)
 
 ```go
 func (p *CertificateProfileResult) SetResultWithCursor(rows []*CertificateProfile, hasNextPage bool, cursor func(lastRow *CertificateProfile) string)
@@ -704,7 +1273,7 @@ func (p *CertificateProfileResult) SetResultWithCursor(rows []*CertificateProfil
 
 
 <a name="CertificateProfileSlice"></a>
-## type [CertificateProfileSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L262>)
+## type [CertificateProfileSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L509>)
 
 
 
@@ -713,7 +1282,7 @@ type CertificateProfileSlice []*CertificateProfile
 ```
 
 <a name="CertificateResult"></a>
-## type [CertificateResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L190-L195>)
+## type [CertificateResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L437-L442>)
 
 
 
@@ -727,7 +1296,7 @@ type CertificateResult struct {
 ```
 
 <a name="CertificateResult.GetTableInfo"></a>
-### func \(\*CertificateResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L211>)
+### func \(\*CertificateResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L458>)
 
 ```go
 func (p *CertificateResult) GetTableInfo() *xdbschema.TableInfo
@@ -754,7 +1323,7 @@ func (v *CertificateResult) Pb() *pb.CertificatesResponse
 Pb converts model to proto
 
 <a name="CertificateResult.SetResult"></a>
-### func \(\*CertificateResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L197>)
+### func \(\*CertificateResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L444>)
 
 ```go
 func (p *CertificateResult) SetResult(rows []*Certificate, hasNextPage bool, nextOffset uint32)
@@ -763,7 +1332,7 @@ func (p *CertificateResult) SetResult(rows []*Certificate, hasNextPage bool, nex
 
 
 <a name="CertificateResult.SetResultWithCursor"></a>
-### func \(\*CertificateResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L203>)
+### func \(\*CertificateResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L450>)
 
 ```go
 func (p *CertificateResult) SetResultWithCursor(rows []*Certificate, hasNextPage bool, cursor func(lastRow *Certificate) string)
@@ -772,7 +1341,7 @@ func (p *CertificateResult) SetResultWithCursor(rows []*Certificate, hasNextPage
 
 
 <a name="CertificateSlice"></a>
-## type [CertificateSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L189>)
+## type [CertificateSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L436>)
 
 
 
@@ -781,7 +1350,7 @@ type CertificateSlice []*Certificate
 ```
 
 <a name="Crl"></a>
-## type [Crl](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L295-L320>)
+## type [Crl](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L542-L567>)
 
 Crl represents one row from table 'trustyca.crl'. Primary key: id Indexes:
 
@@ -796,7 +1365,7 @@ type Crl struct {
     // ID represents 'id' column of 'bigint'
     ID  xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
     // OrgID represents 'org_id' column of 'bigint'
-    OrgID xdb.ID `db:"org_id,int8,null" json:",omitempty"`
+    OrgID xdb.ID `db:"org_id,int8" json:",omitempty"`
     // ProjectID represents 'project_id' column of 'bigint'
     ProjectID xdb.ID `db:"project_id,int8,null" json:",omitempty"`
     // IssuerID represents 'issuer_id' column of 'bigint'
@@ -830,7 +1399,7 @@ func (m *Crl) Pb() *pb.Crl
 Pb converts model to proto
 
 <a name="Crl.ScanRow"></a>
-### func \(\*Crl\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L323>)
+### func \(\*Crl\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L570>)
 
 ```go
 func (m *Crl) ScanRow(rows xdb.Row) error
@@ -848,7 +1417,7 @@ func (m *Crl) Validate() error
 Validate returns error if the model is not valid. PublishCrl copies OrgID, ProjectID and Issuer from the issuer row before it validates.
 
 <a name="CrlResult"></a>
-## type [CrlResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L345-L350>)
+## type [CrlResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L592-L597>)
 
 
 
@@ -862,7 +1431,7 @@ type CrlResult struct {
 ```
 
 <a name="CrlResult.GetTableInfo"></a>
-### func \(\*CrlResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L366>)
+### func \(\*CrlResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L613>)
 
 ```go
 func (p *CrlResult) GetTableInfo() *xdbschema.TableInfo
@@ -889,7 +1458,7 @@ func (v *CrlResult) Pb() *pb.CrlsResponse
 Pb converts model to proto; pb.CrlsResponse carries no pagination, so the caller pages with NextPage
 
 <a name="CrlResult.SetResult"></a>
-### func \(\*CrlResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L352>)
+### func \(\*CrlResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L599>)
 
 ```go
 func (p *CrlResult) SetResult(rows []*Crl, hasNextPage bool, nextOffset uint32)
@@ -898,7 +1467,7 @@ func (p *CrlResult) SetResult(rows []*Crl, hasNextPage bool, nextOffset uint32)
 
 
 <a name="CrlResult.SetResultWithCursor"></a>
-### func \(\*CrlResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L358>)
+### func \(\*CrlResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L605>)
 
 ```go
 func (p *CrlResult) SetResultWithCursor(rows []*Crl, hasNextPage bool, cursor func(lastRow *Crl) string)
@@ -907,7 +1476,7 @@ func (p *CrlResult) SetResultWithCursor(rows []*Crl, hasNextPage bool, cursor fu
 
 
 <a name="CrlSlice"></a>
-## type [CrlSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L344>)
+## type [CrlSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L591>)
 
 
 
@@ -972,16 +1541,16 @@ func (p *CrlStateResult) SetResultWithCursor(rows []*CrlState, hasNextPage bool,
 SetResultWithCursor sets the page and the cursor of the next page from its last row
 
 <a name="Event"></a>
-## type [Event](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L381-L404>)
+## type [Event](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L628-L651>)
 
 Event represents one row from table 'trustyca.event'. Primary key: id Indexes:
 
 ```
 event_pkey: PRIMARY UNIQUE [id]
 idx_event_email: [email]
-idx_event_org_created_id_desc: [id,org_id,created_at]
+idx_event_org_created_id_desc: [org_id,created_at,id]
 idx_event_org_id: [org_id]
-idx_event_org_project_created_id_desc: [org_id,id,project_id,created_at]
+idx_event_org_project_created_id_desc: [org_id,project_id,created_at,id]
 idx_event_org_ref_id: [org_id,ref_id]
 idx_event_type: [type]
 ```
@@ -1023,7 +1592,7 @@ func (v *Event) Pb() *pb.Event
 Pb returns pb.Event
 
 <a name="Event.ScanRow"></a>
-### func \(\*Event\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L407>)
+### func \(\*Event\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L654>)
 
 ```go
 func (m *Event) ScanRow(rows xdb.Row) error
@@ -1041,7 +1610,7 @@ func (m *Event) Validate() error
 Validate the model
 
 <a name="EventResult"></a>
-## type [EventResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L428-L433>)
+## type [EventResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L675-L680>)
 
 
 
@@ -1055,7 +1624,7 @@ type EventResult struct {
 ```
 
 <a name="EventResult.GetTableInfo"></a>
-### func \(\*EventResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L449>)
+### func \(\*EventResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L696>)
 
 ```go
 func (p *EventResult) GetTableInfo() *xdbschema.TableInfo
@@ -1082,7 +1651,7 @@ func (v *EventResult) Pb() *pb.EventsResponse
 Pb returns pb.Events
 
 <a name="EventResult.SetResult"></a>
-### func \(\*EventResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L435>)
+### func \(\*EventResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L682>)
 
 ```go
 func (p *EventResult) SetResult(rows []*Event, hasNextPage bool, nextOffset uint32)
@@ -1091,7 +1660,7 @@ func (p *EventResult) SetResult(rows []*Event, hasNextPage bool, nextOffset uint
 
 
 <a name="EventResult.SetResultWithCursor"></a>
-### func \(\*EventResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L441>)
+### func \(\*EventResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L688>)
 
 ```go
 func (p *EventResult) SetResultWithCursor(rows []*Event, hasNextPage bool, cursor func(lastRow *Event) string)
@@ -1100,7 +1669,7 @@ func (p *EventResult) SetResultWithCursor(rows []*Event, hasNextPage bool, curso
 
 
 <a name="EventSlice"></a>
-## type [EventSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L427>)
+## type [EventSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L674>)
 
 
 
@@ -1109,7 +1678,7 @@ type EventSlice []*Event
 ```
 
 <a name="Invite"></a>
-## type [Invite](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L461-L478>)
+## type [Invite](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L708-L725>)
 
 Invite represents one row from table 'trustyca.invite'. Primary key: id Indexes:
 
@@ -1117,7 +1686,7 @@ Invite represents one row from table 'trustyca.invite'. Primary key: id Indexes:
 idx_invite_email: [email]
 idx_invite_org_project: [org_id,project_id]
 invite_pkey: PRIMARY UNIQUE [id]
-unique_invite_org_project_email: UNIQUE [email,org_id,project_id]
+unique_invite_org_project_email: UNIQUE [org_id,project_id,email]
 ```
 
 ```go
@@ -1125,9 +1694,9 @@ type Invite struct {
     // ID represents 'id' column of 'bigint'
     ID  xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
     // OrgID represents 'org_id' column of 'bigint'
-    OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.id" json:",omitempty"`
+    OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.org_id" json:",omitempty"`
     // ProjectID represents 'project_id' column of 'bigint'
-    ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.id" json:",omitempty"`
+    ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.org_id" json:",omitempty"`
     // InviterID represents 'inviter_id' column of 'bigint'
     InviterID xdb.ID `db:"inviter_id,int8,fk:trustyca.user.id" json:",omitempty"`
     // Email represents 'email' column of 'character varying'
@@ -1160,7 +1729,7 @@ func (m *Invite) Pb() *pb.Invite
 Pb converts model to proto
 
 <a name="Invite.ScanRow"></a>
-### func \(\*Invite\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L481>)
+### func \(\*Invite\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L728>)
 
 ```go
 func (m *Invite) ScanRow(rows xdb.Row) error
@@ -1187,7 +1756,7 @@ func (m *Invite) Validate() error
 Validate returns error if the model is not valid
 
 <a name="InviteResult"></a>
-## type [InviteResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L499-L504>)
+## type [InviteResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L746-L751>)
 
 
 
@@ -1201,7 +1770,7 @@ type InviteResult struct {
 ```
 
 <a name="InviteResult.GetTableInfo"></a>
-### func \(\*InviteResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L520>)
+### func \(\*InviteResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L767>)
 
 ```go
 func (p *InviteResult) GetTableInfo() *xdbschema.TableInfo
@@ -1210,7 +1779,7 @@ func (p *InviteResult) GetTableInfo() *xdbschema.TableInfo
 
 
 <a name="InviteResult.SetResult"></a>
-### func \(\*InviteResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L506>)
+### func \(\*InviteResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L753>)
 
 ```go
 func (p *InviteResult) SetResult(rows []*Invite, hasNextPage bool, nextOffset uint32)
@@ -1219,7 +1788,7 @@ func (p *InviteResult) SetResult(rows []*Invite, hasNextPage bool, nextOffset ui
 
 
 <a name="InviteResult.SetResultWithCursor"></a>
-### func \(\*InviteResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L512>)
+### func \(\*InviteResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L759>)
 
 ```go
 func (p *InviteResult) SetResultWithCursor(rows []*Invite, hasNextPage bool, cursor func(lastRow *Invite) string)
@@ -1228,7 +1797,7 @@ func (p *InviteResult) SetResultWithCursor(rows []*Invite, hasNextPage bool, cur
 
 
 <a name="InviteSlice"></a>
-## type [InviteSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L498>)
+## type [InviteSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L745>)
 
 
 
@@ -1255,7 +1824,7 @@ func (m InviteSlice) Pb() []*pb.Invite
 Pb converts slice of model to proto
 
 <a name="Issuer"></a>
-## type [Issuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L534-L587>)
+## type [Issuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L783-L838>)
 
 Issuer represents one row from table 'trustyca.issuer'. Primary key: id Indexes:
 
@@ -1263,9 +1832,11 @@ Issuer represents one row from table 'trustyca.issuer'. Primary key: id Indexes:
 idx_issuer_notafter: [not_after]
 idx_issuer_org_project_status: [org_id,project_id,status]
 idx_issuer_parent: [parent_id]
+idx_issuer_skid: [skid]
 issuer_pkey: PRIMARY UNIQUE [id]
 unique_issuer_org_project_label: UNIQUE [org_id,project_id,label]
 unique_issuer_skid: UNIQUE [skid]
+unique_issuer_upstream: UNIQUE [org_id,skid]
 ```
 
 ```go
@@ -1273,7 +1844,7 @@ type Issuer struct {
     // ID represents 'id' column of 'bigint'
     ID  xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
     // OrgID represents 'org_id' column of 'bigint'
-    OrgID xdb.ID `db:"org_id,int8,null,index" json:",omitempty"`
+    OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
     // ProjectID represents 'project_id' column of 'bigint'
     ProjectID xdb.ID `db:"project_id,int8,null,index" json:",omitempty"`
     // Label represents 'label' column of 'character varying'
@@ -1318,6 +1889,8 @@ type Issuer struct {
     Config JSON `db:"config,jsonb" json:",omitempty"`
     // CrlNumber represents 'crl_number' column of 'bigint'
     CrlNumber int64 `db:"crl_number,int8" json:",omitempty"`
+    // CrlSign represents 'crl_sign' column of 'boolean'
+    CrlSign bool `db:"crl_sign,bool" json:",omitempty"`
     // CreatedAt represents 'created_at' column of 'timestamp with time zone'
     CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
     // UpdatedAt represents 'updated_at' column of 'timestamp with time zone'
@@ -1326,7 +1899,7 @@ type Issuer struct {
 ```
 
 <a name="Issuer.GetConfig"></a>
-### func \(\*Issuer\) [GetConfig](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L105>)
+### func \(\*Issuer\) [GetConfig](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L151>)
 
 ```go
 func (m *Issuer) GetConfig() (*pb.IssuerConfig, error)
@@ -1335,7 +1908,7 @@ func (m *Issuer) GetConfig() (*pb.IssuerConfig, error)
 GetConfig returns the runtime settings; an empty column returns an empty message, never nil
 
 <a name="Issuer.Pb"></a>
-### func \(\*Issuer\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L116>)
+### func \(\*Issuer\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L162>)
 
 ```go
 func (m *Issuer) Pb() (*pb.Issuer, error)
@@ -1344,7 +1917,7 @@ func (m *Issuer) Pb() (*pb.Issuer, error)
 Pb converts model to proto; the key ID and the protected key material are never returned
 
 <a name="Issuer.ScanRow"></a>
-### func \(\*Issuer\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L590>)
+### func \(\*Issuer\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L841>)
 
 ```go
 func (m *Issuer) ScanRow(rows xdb.Row) error
@@ -1353,7 +1926,7 @@ func (m *Issuer) ScanRow(rows xdb.Row) error
 ScanRow scans one row for issuer.
 
 <a name="Issuer.SetCertificate"></a>
-### func \(\*Issuer\) [SetCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L75>)
+### func \(\*Issuer\) [SetCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L120>)
 
 ```go
 func (m *Issuer) SetCertificate(crt *x509.Certificate, pem, chainPem, rootPem string)
@@ -1362,7 +1935,7 @@ func (m *Issuer) SetCertificate(crt *x509.Certificate, pem, chainPem, rootPem st
 SetCertificate sets the certificate columns from the parsed certificate and the PEM encodings of the certificate, its intermediates and its root. The status is not changed: a Pending issuer is activated by the DB.
 
 <a name="Issuer.SetConfig"></a>
-### func \(\*Issuer\) [SetConfig](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L90>)
+### func \(\*Issuer\) [SetConfig](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L136>)
 
 ```go
 func (m *Issuer) SetConfig(cfg *pb.IssuerConfig) error
@@ -1371,13 +1944,13 @@ func (m *Issuer) SetConfig(cfg *pb.IssuerConfig) error
 SetConfig stores the runtime settings; nil clears them
 
 <a name="Issuer.Validate"></a>
-### func \(\*Issuer\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L15>)
+### func \(\*Issuer\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L19>)
 
 ```go
 func (m *Issuer) Validate() error
 ```
 
-Validate returns error if the model is not valid. A Pending issuer needs its CSR; any other status needs the certificate.
+Validate returns error if the model is not valid. A Pending issuer needs its CSR; any other status needs the certificate. An External issuer, an upstream CA, is its certificate only: it names no key provider and no key.
 
 <a name="IssuerCounts"></a>
 ## type [IssuerCounts](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/counts.go#L27>)
@@ -1389,7 +1962,7 @@ type IssuerCounts map[pb.IssuerStatus_Enum]uint64
 ```
 
 <a name="IssuerResult"></a>
-## type [IssuerResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L626-L631>)
+## type [IssuerResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L878-L883>)
 
 
 
@@ -1403,7 +1976,7 @@ type IssuerResult struct {
 ```
 
 <a name="IssuerResult.GetTableInfo"></a>
-### func \(\*IssuerResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L647>)
+### func \(\*IssuerResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L899>)
 
 ```go
 func (p *IssuerResult) GetTableInfo() *xdbschema.TableInfo
@@ -1412,7 +1985,7 @@ func (p *IssuerResult) GetTableInfo() *xdbschema.TableInfo
 
 
 <a name="IssuerResult.NextPage"></a>
-### func \(\*IssuerResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L150>)
+### func \(\*IssuerResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L198>)
 
 ```go
 func (v *IssuerResult) NextPage() *pb.NextPage
@@ -1421,7 +1994,7 @@ func (v *IssuerResult) NextPage() *pb.NextPage
 NextPage returns the next page of the result
 
 <a name="IssuerResult.Pb"></a>
-### func \(\*IssuerResult\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L155>)
+### func \(\*IssuerResult\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L203>)
 
 ```go
 func (v *IssuerResult) Pb() (*pb.IssuersResponse, error)
@@ -1430,7 +2003,7 @@ func (v *IssuerResult) Pb() (*pb.IssuersResponse, error)
 Pb converts model to proto
 
 <a name="IssuerResult.SetResult"></a>
-### func \(\*IssuerResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L633>)
+### func \(\*IssuerResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L885>)
 
 ```go
 func (p *IssuerResult) SetResult(rows []*Issuer, hasNextPage bool, nextOffset uint32)
@@ -1439,7 +2012,7 @@ func (p *IssuerResult) SetResult(rows []*Issuer, hasNextPage bool, nextOffset ui
 
 
 <a name="IssuerResult.SetResultWithCursor"></a>
-### func \(\*IssuerResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L639>)
+### func \(\*IssuerResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L891>)
 
 ```go
 func (p *IssuerResult) SetResultWithCursor(rows []*Issuer, hasNextPage bool, cursor func(lastRow *Issuer) string)
@@ -1448,7 +2021,7 @@ func (p *IssuerResult) SetResultWithCursor(rows []*Issuer, hasNextPage bool, cur
 
 
 <a name="IssuerSlice"></a>
-## type [IssuerSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L625>)
+## type [IssuerSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L877>)
 
 
 
@@ -1538,7 +2111,7 @@ func (j JSON) Value() (driver.Value, error)
 Value implements the driver.Valuer interface
 
 <a name="Login"></a>
-## type [Login](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L659-L682>)
+## type [Login](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L911-L934>)
 
 Login represents one row from table 'trustyca.login'. Primary key: id Indexes:
 
@@ -1595,7 +2168,7 @@ func (u *Login) Pb() *pb.LoginInfo
 Pb converts model to proto
 
 <a name="Login.ScanRow"></a>
-### func \(\*Login\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L685>)
+### func \(\*Login\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L937>)
 
 ```go
 func (m *Login) ScanRow(rows xdb.Row) error
@@ -1613,7 +2186,7 @@ func (u *Login) Validate() error
 Validate returns error if the model is not valid
 
 <a name="LoginResult"></a>
-## type [LoginResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L706-L711>)
+## type [LoginResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L958-L963>)
 
 
 
@@ -1627,7 +2200,7 @@ type LoginResult struct {
 ```
 
 <a name="LoginResult.GetTableInfo"></a>
-### func \(\*LoginResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L727>)
+### func \(\*LoginResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L979>)
 
 ```go
 func (p *LoginResult) GetTableInfo() *xdbschema.TableInfo
@@ -1636,7 +2209,7 @@ func (p *LoginResult) GetTableInfo() *xdbschema.TableInfo
 
 
 <a name="LoginResult.SetResult"></a>
-### func \(\*LoginResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L713>)
+### func \(\*LoginResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L965>)
 
 ```go
 func (p *LoginResult) SetResult(rows []*Login, hasNextPage bool, nextOffset uint32)
@@ -1645,7 +2218,7 @@ func (p *LoginResult) SetResult(rows []*Login, hasNextPage bool, nextOffset uint
 
 
 <a name="LoginResult.SetResultWithCursor"></a>
-### func \(\*LoginResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L719>)
+### func \(\*LoginResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L971>)
 
 ```go
 func (p *LoginResult) SetResultWithCursor(rows []*Login, hasNextPage bool, cursor func(lastRow *Login) string)
@@ -1654,7 +2227,7 @@ func (p *LoginResult) SetResultWithCursor(rows []*Login, hasNextPage bool, curso
 
 
 <a name="LoginSlice"></a>
-## type [LoginSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L705>)
+## type [LoginSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L957>)
 
 
 
@@ -1663,7 +2236,7 @@ type LoginSlice []*Login
 ```
 
 <a name="Membership"></a>
-## type [Membership](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L739-L752>)
+## type [Membership](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L991-L1004>)
 
 Membership represents one row from table 'trustyca.membership'. Primary key: id Indexes:
 
@@ -1671,7 +2244,7 @@ Membership represents one row from table 'trustyca.membership'. Primary key: id 
 idx_membership_org_project: [org_id,project_id]
 idx_membership_user_id: [user_id]
 membership_pkey: PRIMARY UNIQUE [id]
-unique_membership_org_project_user: UNIQUE [user_id,org_id,project_id]
+unique_membership_org_project_user: UNIQUE [org_id,project_id,user_id]
 ```
 
 ```go
@@ -1679,9 +2252,9 @@ type Membership struct {
     // ID represents 'id' column of 'bigint'
     ID  xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
     // OrgID represents 'org_id' column of 'bigint'
-    OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.id" json:",omitempty"`
+    OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.org_id" json:",omitempty"`
     // ProjectID represents 'project_id' column of 'bigint'
-    ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.id" json:",omitempty"`
+    ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.org_id" json:",omitempty"`
     // UserID represents 'user_id' column of 'bigint'
     UserID xdb.ID `db:"user_id,int8,index,fk:trustyca.user.id" json:",omitempty"`
     // Role represents 'role' column of 'integer'
@@ -1701,7 +2274,7 @@ func (m *Membership) Pb(org *Org, project *Project, user *User) *pb.Membership
 Pb converts model to proto
 
 <a name="Membership.ScanRow"></a>
-### func \(\*Membership\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L755>)
+### func \(\*Membership\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1007>)
 
 ```go
 func (m *Membership) ScanRow(rows xdb.Row) error
@@ -1728,7 +2301,7 @@ func (m *Membership) Validate() error
 Validate returns error if the model is not valid
 
 <a name="MembershipInfo"></a>
-## type [MembershipInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1196-L1223>)
+## type [MembershipInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1448-L1475>)
 
 MembershipInfo represents one row from table 'trustyca.vw\_membership\_info'.
 
@@ -1773,7 +2346,7 @@ func (m *MembershipInfo) Pb() *pb.Membership
 Pb converts model to proto
 
 <a name="MembershipInfo.ScanRow"></a>
-### func \(\*MembershipInfo\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1226>)
+### func \(\*MembershipInfo\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1478>)
 
 ```go
 func (m *MembershipInfo) ScanRow(rows xdb.Row) error
@@ -1791,7 +2364,7 @@ func (m *MembershipInfo) Scope() pb.Scope_Enum
 Scope returns the grant scope
 
 <a name="MembershipInfoResult"></a>
-## type [MembershipInfoResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1249-L1254>)
+## type [MembershipInfoResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1501-L1506>)
 
 
 
@@ -1805,7 +2378,7 @@ type MembershipInfoResult struct {
 ```
 
 <a name="MembershipInfoResult.GetTableInfo"></a>
-### func \(\*MembershipInfoResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1270>)
+### func \(\*MembershipInfoResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1522>)
 
 ```go
 func (p *MembershipInfoResult) GetTableInfo() *xdbschema.TableInfo
@@ -1814,7 +2387,7 @@ func (p *MembershipInfoResult) GetTableInfo() *xdbschema.TableInfo
 
 
 <a name="MembershipInfoResult.SetResult"></a>
-### func \(\*MembershipInfoResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1256>)
+### func \(\*MembershipInfoResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1508>)
 
 ```go
 func (p *MembershipInfoResult) SetResult(rows []*MembershipInfo, hasNextPage bool, nextOffset uint32)
@@ -1823,7 +2396,7 @@ func (p *MembershipInfoResult) SetResult(rows []*MembershipInfo, hasNextPage boo
 
 
 <a name="MembershipInfoResult.SetResultWithCursor"></a>
-### func \(\*MembershipInfoResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1262>)
+### func \(\*MembershipInfoResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1514>)
 
 ```go
 func (p *MembershipInfoResult) SetResultWithCursor(rows []*MembershipInfo, hasNextPage bool, cursor func(lastRow *MembershipInfo) string)
@@ -1832,7 +2405,7 @@ func (p *MembershipInfoResult) SetResultWithCursor(rows []*MembershipInfo, hasNe
 
 
 <a name="MembershipInfoSlice"></a>
-## type [MembershipInfoSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1248>)
+## type [MembershipInfoSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1500>)
 
 
 
@@ -1895,7 +2468,7 @@ func (m MembershipInfoSlice) Pb() []*pb.Membership
 Pb converts slice of model to proto
 
 <a name="MembershipResult"></a>
-## type [MembershipResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L771-L776>)
+## type [MembershipResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1023-L1028>)
 
 
 
@@ -1909,7 +2482,7 @@ type MembershipResult struct {
 ```
 
 <a name="MembershipResult.GetTableInfo"></a>
-### func \(\*MembershipResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L792>)
+### func \(\*MembershipResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1044>)
 
 ```go
 func (p *MembershipResult) GetTableInfo() *xdbschema.TableInfo
@@ -1918,7 +2491,7 @@ func (p *MembershipResult) GetTableInfo() *xdbschema.TableInfo
 
 
 <a name="MembershipResult.SetResult"></a>
-### func \(\*MembershipResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L778>)
+### func \(\*MembershipResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1030>)
 
 ```go
 func (p *MembershipResult) SetResult(rows []*Membership, hasNextPage bool, nextOffset uint32)
@@ -1927,7 +2500,7 @@ func (p *MembershipResult) SetResult(rows []*Membership, hasNextPage bool, nextO
 
 
 <a name="MembershipResult.SetResultWithCursor"></a>
-### func \(\*MembershipResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L784>)
+### func \(\*MembershipResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1036>)
 
 ```go
 func (p *MembershipResult) SetResultWithCursor(rows []*Membership, hasNextPage bool, cursor func(lastRow *Membership) string)
@@ -1936,7 +2509,7 @@ func (p *MembershipResult) SetResultWithCursor(rows []*Membership, hasNextPage b
 
 
 <a name="MembershipSlice"></a>
-## type [MembershipSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L770>)
+## type [MembershipSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1022>)
 
 
 
@@ -1945,12 +2518,12 @@ type MembershipSlice []*Membership
 ```
 
 <a name="Org"></a>
-## type [Org](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L803-L816>)
+## type [Org](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1055-L1068>)
 
 Org represents one row from table 'trustyca.org'. Primary key: id Indexes:
 
 ```
-idx_org_name_id: [id,name]
+idx_org_name_id: [name,id]
 org_pkey: PRIMARY UNIQUE [id]
 unique_org_alias: UNIQUE [alias]
 ```
@@ -1982,7 +2555,7 @@ func (m *Org) Pb() *pb.Org
 Pb converts model to proto
 
 <a name="Org.ScanRow"></a>
-### func \(\*Org\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L819>)
+### func \(\*Org\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1071>)
 
 ```go
 func (m *Org) ScanRow(rows xdb.Row) error
@@ -2000,7 +2573,7 @@ func (m *Org) Validate() error
 Validate returns error if the model is not valid
 
 <a name="OrgResult"></a>
-## type [OrgResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L835-L840>)
+## type [OrgResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1087-L1092>)
 
 
 
@@ -2014,7 +2587,7 @@ type OrgResult struct {
 ```
 
 <a name="OrgResult.GetTableInfo"></a>
-### func \(\*OrgResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L856>)
+### func \(\*OrgResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1108>)
 
 ```go
 func (p *OrgResult) GetTableInfo() *xdbschema.TableInfo
@@ -2041,7 +2614,7 @@ func (v *OrgResult) Pb() *pb.OrgsResponse
 Pb converts model to proto
 
 <a name="OrgResult.SetResult"></a>
-### func \(\*OrgResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L842>)
+### func \(\*OrgResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1094>)
 
 ```go
 func (p *OrgResult) SetResult(rows []*Org, hasNextPage bool, nextOffset uint32)
@@ -2050,7 +2623,7 @@ func (p *OrgResult) SetResult(rows []*Org, hasNextPage bool, nextOffset uint32)
 
 
 <a name="OrgResult.SetResultWithCursor"></a>
-### func \(\*OrgResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L848>)
+### func \(\*OrgResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1100>)
 
 ```go
 func (p *OrgResult) SetResultWithCursor(rows []*Org, hasNextPage bool, cursor func(lastRow *Org) string)
@@ -2059,7 +2632,7 @@ func (p *OrgResult) SetResultWithCursor(rows []*Org, hasNextPage bool, cursor fu
 
 
 <a name="OrgSlice"></a>
-## type [OrgSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L834>)
+## type [OrgSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1086>)
 
 
 
@@ -2068,7 +2641,7 @@ type OrgSlice []*Org
 ```
 
 <a name="Project"></a>
-## type [Project](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L869-L886>)
+## type [Project](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1121-L1138>)
 
 Project represents one row from table 'trustyca.project'. Primary key: id Indexes:
 
@@ -2076,7 +2649,7 @@ Project represents one row from table 'trustyca.project'. Primary key: id Indexe
 idx_project_name_id: [name,id]
 idx_project_org_status: [org_id,status]
 project_pkey: PRIMARY UNIQUE [id]
-unique_project_org_alias: UNIQUE [alias,org_id]
+unique_project_org_alias: UNIQUE [org_id,alias]
 unique_project_org_id: UNIQUE [org_id,id]
 ```
 
@@ -2111,7 +2684,7 @@ func (m *Project) Pb() *pb.Project
 Pb converts model to proto
 
 <a name="Project.ScanRow"></a>
-### func \(\*Project\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L889>)
+### func \(\*Project\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1141>)
 
 ```go
 func (m *Project) ScanRow(rows xdb.Row) error
@@ -2129,7 +2702,7 @@ func (m *Project) Validate() error
 Validate returns error if the model is not valid
 
 <a name="ProjectResult"></a>
-## type [ProjectResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L907-L912>)
+## type [ProjectResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1159-L1164>)
 
 
 
@@ -2143,7 +2716,7 @@ type ProjectResult struct {
 ```
 
 <a name="ProjectResult.GetTableInfo"></a>
-### func \(\*ProjectResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L928>)
+### func \(\*ProjectResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1180>)
 
 ```go
 func (p *ProjectResult) GetTableInfo() *xdbschema.TableInfo
@@ -2170,7 +2743,7 @@ func (v *ProjectResult) Pb() *pb.ProjectsResponse
 Pb converts model to proto
 
 <a name="ProjectResult.SetResult"></a>
-### func \(\*ProjectResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L914>)
+### func \(\*ProjectResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1166>)
 
 ```go
 func (p *ProjectResult) SetResult(rows []*Project, hasNextPage bool, nextOffset uint32)
@@ -2179,7 +2752,7 @@ func (p *ProjectResult) SetResult(rows []*Project, hasNextPage bool, nextOffset 
 
 
 <a name="ProjectResult.SetResultWithCursor"></a>
-### func \(\*ProjectResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L920>)
+### func \(\*ProjectResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1172>)
 
 ```go
 func (p *ProjectResult) SetResultWithCursor(rows []*Project, hasNextPage bool, cursor func(lastRow *Project) string)
@@ -2188,7 +2761,7 @@ func (p *ProjectResult) SetResultWithCursor(rows []*Project, hasNextPage bool, c
 
 
 <a name="ProjectSlice"></a>
-## type [ProjectSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L906>)
+## type [ProjectSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1158>)
 
 
 
@@ -2228,14 +2801,14 @@ func (r *RecordsResult) Pb() *pb.RecordsResult
 Pb converts the result to proto
 
 <a name="Revoked"></a>
-## type [Revoked](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L941-L962>)
+## type [Revoked](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1193-L1214>)
 
 Revoked represents one row from table 'trustyca.revoked'. Primary key: id Indexes:
 
 ```
 idx_revoked_ikid_notafter: [ikid,not_after]
 idx_revoked_ikid_serial: UNIQUE [ikid,serial_number]
-idx_revoked_org_project_id_desc: [id,org_id,project_id]
+idx_revoked_org_project_id_desc: [org_id,project_id,id]
 revoked_pkey: PRIMARY UNIQUE [id]
 unique_revoked_certificate: UNIQUE [certificate_id]
 ```
@@ -2245,7 +2818,7 @@ type Revoked struct {
     // ID represents 'id' column of 'bigint'
     ID  xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
     // OrgID represents 'org_id' column of 'bigint'
-    OrgID xdb.ID `db:"org_id,int8,null,index" json:",omitempty"`
+    OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
     // ProjectID represents 'project_id' column of 'bigint'
     ProjectID xdb.ID `db:"project_id,int8,null,index" json:",omitempty"`
     // CertificateID represents 'certificate_id' column of 'bigint'
@@ -2266,7 +2839,7 @@ type Revoked struct {
 ```
 
 <a name="Revoked.ScanRow"></a>
-### func \(\*Revoked\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L965>)
+### func \(\*Revoked\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1217>)
 
 ```go
 func (m *Revoked) ScanRow(rows xdb.Row) error
@@ -2284,7 +2857,7 @@ func (m *Revoked) Validate() error
 Validate returns error if the model is not valid
 
 <a name="RevokedCertificate"></a>
-## type [RevokedCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1275-L1322>)
+## type [RevokedCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1527-L1574>)
 
 RevokedCertificate represents one row from table 'trustyca.vw\_revoked\_certificate'.
 
@@ -2367,7 +2940,7 @@ func (m *RevokedCertificate) Pb() *pb.RevokedCertificate
 Pb converts model to proto
 
 <a name="RevokedCertificate.ScanRow"></a>
-### func \(\*RevokedCertificate\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1325>)
+### func \(\*RevokedCertificate\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1577>)
 
 ```go
 func (m *RevokedCertificate) ScanRow(rows xdb.Row) error
@@ -2376,7 +2949,7 @@ func (m *RevokedCertificate) ScanRow(rows xdb.Row) error
 ScanRow scans one row for vw\_revoked\_certificate.
 
 <a name="RevokedCertificateResult"></a>
-## type [RevokedCertificateResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1358-L1363>)
+## type [RevokedCertificateResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1610-L1615>)
 
 
 
@@ -2390,7 +2963,7 @@ type RevokedCertificateResult struct {
 ```
 
 <a name="RevokedCertificateResult.GetTableInfo"></a>
-### func \(\*RevokedCertificateResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1379>)
+### func \(\*RevokedCertificateResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1631>)
 
 ```go
 func (p *RevokedCertificateResult) GetTableInfo() *xdbschema.TableInfo
@@ -2417,7 +2990,7 @@ func (v *RevokedCertificateResult) Pb() *pb.RevokedCertificatesResponse
 Pb converts model to proto
 
 <a name="RevokedCertificateResult.SetResult"></a>
-### func \(\*RevokedCertificateResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1365>)
+### func \(\*RevokedCertificateResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1617>)
 
 ```go
 func (p *RevokedCertificateResult) SetResult(rows []*RevokedCertificate, hasNextPage bool, nextOffset uint32)
@@ -2426,7 +2999,7 @@ func (p *RevokedCertificateResult) SetResult(rows []*RevokedCertificate, hasNext
 
 
 <a name="RevokedCertificateResult.SetResultWithCursor"></a>
-### func \(\*RevokedCertificateResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1371>)
+### func \(\*RevokedCertificateResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1623>)
 
 ```go
 func (p *RevokedCertificateResult) SetResultWithCursor(rows []*RevokedCertificate, hasNextPage bool, cursor func(lastRow *RevokedCertificate) string)
@@ -2435,7 +3008,7 @@ func (p *RevokedCertificateResult) SetResultWithCursor(rows []*RevokedCertificat
 
 
 <a name="RevokedCertificateSlice"></a>
-## type [RevokedCertificateSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1357>)
+## type [RevokedCertificateSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1609>)
 
 
 
@@ -2444,7 +3017,7 @@ type RevokedCertificateSlice []*RevokedCertificate
 ```
 
 <a name="RevokedResult"></a>
-## type [RevokedResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L985-L990>)
+## type [RevokedResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1237-L1242>)
 
 
 
@@ -2458,7 +3031,7 @@ type RevokedResult struct {
 ```
 
 <a name="RevokedResult.GetTableInfo"></a>
-### func \(\*RevokedResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1006>)
+### func \(\*RevokedResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1258>)
 
 ```go
 func (p *RevokedResult) GetTableInfo() *xdbschema.TableInfo
@@ -2476,7 +3049,7 @@ func (v *RevokedResult) NextPage() *pb.NextPage
 NextPage returns the next page of the result
 
 <a name="RevokedResult.SetResult"></a>
-### func \(\*RevokedResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L992>)
+### func \(\*RevokedResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1244>)
 
 ```go
 func (p *RevokedResult) SetResult(rows []*Revoked, hasNextPage bool, nextOffset uint32)
@@ -2485,7 +3058,7 @@ func (p *RevokedResult) SetResult(rows []*Revoked, hasNextPage bool, nextOffset 
 
 
 <a name="RevokedResult.SetResultWithCursor"></a>
-### func \(\*RevokedResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L998>)
+### func \(\*RevokedResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1250>)
 
 ```go
 func (p *RevokedResult) SetResultWithCursor(rows []*Revoked, hasNextPage bool, cursor func(lastRow *Revoked) string)
@@ -2494,7 +3067,7 @@ func (p *RevokedResult) SetResultWithCursor(rows []*Revoked, hasNextPage bool, c
 
 
 <a name="RevokedSlice"></a>
-## type [RevokedSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L984>)
+## type [RevokedSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1236>)
 
 
 
@@ -2503,7 +3076,7 @@ type RevokedSlice []*Revoked
 ```
 
 <a name="RootCertificate"></a>
-## type [RootCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1019-L1040>)
+## type [RootCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1271-L1292>)
 
 RootCertificate represents one row from table 'trustyca.root\_certificate'. Primary key: id Indexes:
 
@@ -2520,7 +3093,7 @@ type RootCertificate struct {
     // ID represents 'id' column of 'bigint'
     ID  xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
     // OrgID represents 'org_id' column of 'bigint'
-    OrgID xdb.ID `db:"org_id,int8,null,index" json:",omitempty"`
+    OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
     // Skid represents 'skid' column of 'character varying'
     Skid string `db:"skid,varchar,max:64,index" json:",omitempty"`
     // NotBefore represents 'not_before' column of 'timestamp with time zone'
@@ -2547,10 +3120,10 @@ type RootCertificate struct {
 func NewRootCertificate(crt *x509.Certificate, orgID xdb.ID, trust pb.Trust_Enum, pem string) *RootCertificate
 ```
 
-NewRootCertificate builds a trust anchor row from the parsed certificate; a zero orgID registers a platform root
+NewRootCertificate builds a trust anchor row of the org from the parsed certificate
 
 <a name="RootCertificate.Pb"></a>
-### func \(\*RootCertificate\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/root.go#L48>)
+### func \(\*RootCertificate\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/root.go#L51>)
 
 ```go
 func (m *RootCertificate) Pb() *pb.RootCertificate
@@ -2559,7 +3132,7 @@ func (m *RootCertificate) Pb() *pb.RootCertificate
 Pb converts model to proto
 
 <a name="RootCertificate.ScanRow"></a>
-### func \(\*RootCertificate\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1043>)
+### func \(\*RootCertificate\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1295>)
 
 ```go
 func (m *RootCertificate) ScanRow(rows xdb.Row) error
@@ -2577,7 +3150,7 @@ func (m *RootCertificate) Validate() error
 Validate returns error if the model is not valid
 
 <a name="RootCertificateResult"></a>
-## type [RootCertificateResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1063-L1068>)
+## type [RootCertificateResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1315-L1320>)
 
 
 
@@ -2591,7 +3164,7 @@ type RootCertificateResult struct {
 ```
 
 <a name="RootCertificateResult.GetTableInfo"></a>
-### func \(\*RootCertificateResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1084>)
+### func \(\*RootCertificateResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1336>)
 
 ```go
 func (p *RootCertificateResult) GetTableInfo() *xdbschema.TableInfo
@@ -2600,7 +3173,7 @@ func (p *RootCertificateResult) GetTableInfo() *xdbschema.TableInfo
 
 
 <a name="RootCertificateResult.NextPage"></a>
-### func \(\*RootCertificateResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/root.go#L64>)
+### func \(\*RootCertificateResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/root.go#L67>)
 
 ```go
 func (v *RootCertificateResult) NextPage() *pb.NextPage
@@ -2609,7 +3182,7 @@ func (v *RootCertificateResult) NextPage() *pb.NextPage
 NextPage returns the next page of the result
 
 <a name="RootCertificateResult.Pb"></a>
-### func \(\*RootCertificateResult\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/root.go#L69>)
+### func \(\*RootCertificateResult\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/root.go#L72>)
 
 ```go
 func (v *RootCertificateResult) Pb() *pb.RootsResponse
@@ -2618,7 +3191,7 @@ func (v *RootCertificateResult) Pb() *pb.RootsResponse
 Pb converts model to proto
 
 <a name="RootCertificateResult.SetResult"></a>
-### func \(\*RootCertificateResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1070>)
+### func \(\*RootCertificateResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1322>)
 
 ```go
 func (p *RootCertificateResult) SetResult(rows []*RootCertificate, hasNextPage bool, nextOffset uint32)
@@ -2627,7 +3200,7 @@ func (p *RootCertificateResult) SetResult(rows []*RootCertificate, hasNextPage b
 
 
 <a name="RootCertificateResult.SetResultWithCursor"></a>
-### func \(\*RootCertificateResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1076>)
+### func \(\*RootCertificateResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1328>)
 
 ```go
 func (p *RootCertificateResult) SetResultWithCursor(rows []*RootCertificate, hasNextPage bool, cursor func(lastRow *RootCertificate) string)
@@ -2636,7 +3209,7 @@ func (p *RootCertificateResult) SetResultWithCursor(rows []*RootCertificate, has
 
 
 <a name="RootCertificateSlice"></a>
-## type [RootCertificateSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1062>)
+## type [RootCertificateSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1314>)
 
 
 
@@ -2645,7 +3218,7 @@ type RootCertificateSlice []*RootCertificate
 ```
 
 <a name="SchemaMigration"></a>
-## type [SchemaMigration](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1093-L1098>)
+## type [SchemaMigration](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1345-L1350>)
 
 SchemaMigration represents one row from table 'trustyca.schema\_migrations'. Primary key: version Indexes:
 
@@ -2663,7 +3236,7 @@ type SchemaMigration struct {
 ```
 
 <a name="SchemaMigration.ScanRow"></a>
-### func \(\*SchemaMigration\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1101>)
+### func \(\*SchemaMigration\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1353>)
 
 ```go
 func (m *SchemaMigration) ScanRow(rows xdb.Row) error
@@ -2672,7 +3245,7 @@ func (m *SchemaMigration) ScanRow(rows xdb.Row) error
 ScanRow scans one row for schema\_migrations.
 
 <a name="SchemaMigrationResult"></a>
-## type [SchemaMigrationResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1113-L1118>)
+## type [SchemaMigrationResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1365-L1370>)
 
 
 
@@ -2686,7 +3259,7 @@ type SchemaMigrationResult struct {
 ```
 
 <a name="SchemaMigrationResult.GetTableInfo"></a>
-### func \(\*SchemaMigrationResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1134>)
+### func \(\*SchemaMigrationResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1386>)
 
 ```go
 func (p *SchemaMigrationResult) GetTableInfo() *xdbschema.TableInfo
@@ -2695,7 +3268,7 @@ func (p *SchemaMigrationResult) GetTableInfo() *xdbschema.TableInfo
 
 
 <a name="SchemaMigrationResult.SetResult"></a>
-### func \(\*SchemaMigrationResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1120>)
+### func \(\*SchemaMigrationResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1372>)
 
 ```go
 func (p *SchemaMigrationResult) SetResult(rows []*SchemaMigration, hasNextPage bool, nextOffset uint32)
@@ -2704,7 +3277,7 @@ func (p *SchemaMigrationResult) SetResult(rows []*SchemaMigration, hasNextPage b
 
 
 <a name="SchemaMigrationResult.SetResultWithCursor"></a>
-### func \(\*SchemaMigrationResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1126>)
+### func \(\*SchemaMigrationResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1378>)
 
 ```go
 func (p *SchemaMigrationResult) SetResultWithCursor(rows []*SchemaMigration, hasNextPage bool, cursor func(lastRow *SchemaMigration) string)
@@ -2713,7 +3286,7 @@ func (p *SchemaMigrationResult) SetResultWithCursor(rows []*SchemaMigration, has
 
 
 <a name="SchemaMigrationSlice"></a>
-## type [SchemaMigrationSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1112>)
+## type [SchemaMigrationSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1364>)
 
 
 
@@ -2761,7 +3334,7 @@ type SummaryCounts struct {
 ```
 
 <a name="User"></a>
-## type [User](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1144-L1153>)
+## type [User](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1396-L1405>)
 
 User represents one row from table 'trustyca.user'. Primary key: id Indexes:
 
@@ -2802,7 +3375,7 @@ func (u *User) Pb() *pb.UserInfo
 Pb converts model to proto
 
 <a name="User.ScanRow"></a>
-### func \(\*User\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1156>)
+### func \(\*User\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1408>)
 
 ```go
 func (m *User) ScanRow(rows xdb.Row) error
@@ -2820,7 +3393,7 @@ func (u *User) Validate() error
 Validate returns error if the model is not valid
 
 <a name="UserResult"></a>
-## type [UserResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1170-L1175>)
+## type [UserResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1422-L1427>)
 
 
 
@@ -2834,7 +3407,7 @@ type UserResult struct {
 ```
 
 <a name="UserResult.GetTableInfo"></a>
-### func \(\*UserResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1191>)
+### func \(\*UserResult\) [GetTableInfo](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1443>)
 
 ```go
 func (p *UserResult) GetTableInfo() *xdbschema.TableInfo
@@ -2843,7 +3416,7 @@ func (p *UserResult) GetTableInfo() *xdbschema.TableInfo
 
 
 <a name="UserResult.SetResult"></a>
-### func \(\*UserResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1177>)
+### func \(\*UserResult\) [SetResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1429>)
 
 ```go
 func (p *UserResult) SetResult(rows []*User, hasNextPage bool, nextOffset uint32)
@@ -2852,7 +3425,7 @@ func (p *UserResult) SetResult(rows []*User, hasNextPage bool, nextOffset uint32
 
 
 <a name="UserResult.SetResultWithCursor"></a>
-### func \(\*UserResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1183>)
+### func \(\*UserResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1435>)
 
 ```go
 func (p *UserResult) SetResultWithCursor(rows []*User, hasNextPage bool, cursor func(lastRow *User) string)
@@ -2861,7 +3434,7 @@ func (p *UserResult) SetResultWithCursor(rows []*User, hasNextPage bool, cursor 
 
 
 <a name="UserSlice"></a>
-## type [UserSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1169>)
+## type [UserSlice](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1421>)
 
 
 

@@ -1,0 +1,11 @@
+---
+# Code signing certificate: the key signs software and nothing else. Bind
+# the copy to an issuing CA kept for code signing (--issuer): a signature
+# outlives the certificate when it is time stamped, so the issuer is not
+# the one of the TLS identities.
+description: Code signing certificate
+expiry: 8760h # 1 year
+backdate: 30m
+usages:
+  - signing
+  - code signing

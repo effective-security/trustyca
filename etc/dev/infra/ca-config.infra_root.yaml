@@ -1,0 +1,27 @@
+---
+# What the root of the infrastructure PKI signs: itself, and the two CAs
+# under it. Nothing hangs from those CAs but the certificates of the
+# deployment, so they sign no CA certificate (path length 0).
+profiles:
+  ROOT:
+    description: the self-signed root of the infrastructure PKI
+    expiry: 43800h
+    backdate: 30m
+    usages:
+      - cert sign
+      - crl sign
+    ca_constraint:
+      is_ca: true
+      max_path_len: 1
+
+  INFRA_CA:
+    description: a CA of the infrastructure PKI, which issues the certificates of the deployment
+    issuer_label: ROOT
+    expiry: 43800h
+    backdate: 30m
+    usages:
+      - cert sign
+      - crl sign
+    ca_constraint:
+      is_ca: true
+      max_path_len: 0

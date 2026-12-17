@@ -1,0 +1,11 @@
+---
+common_name: trustyca-ra
+san:
+  - spiffe://trustyca/ra
+names:
+  - c: US
+    st: WA
+    o: Tbilicode
+key:
+  algo: ML-DSA
+  size: 44

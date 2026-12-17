@@ -11,6 +11,6 @@
 //	issuer.SetConfig(&pb.IssuerConfig{CrlExpiry: "48h"})
 //	cfg, err := issuer.GetConfig()
 //
-// A CA row with a zero OrgID is the platform's, and a project row needs an
-// org (validateTenancy).
+// Every CA row belongs to an org: a row without one is not valid
+// (validateTenancy), and a zero ProjectID is the org scope.
 package model

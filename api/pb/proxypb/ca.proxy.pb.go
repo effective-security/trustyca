@@ -58,7 +58,9 @@ func NewHTTPCAClient(client retriable.PostRequester) pb.CAServer {
 // The private key is generated in the configured crypto provider and
 // never leaves it. The certificate is signed by the parent issuer,
 // self-signed for Root type, or, when no parent is available, the issuer
-// is created in Pending status with a CSR to be signed externally.
+// is created in Pending status with a CSR to be signed externally. A
+// label that starts with upstream- is refused: the External issuers
+// have these.
 func (s *proxyCAServer) RegisterIssuer(ctx context.Context, req *pb.RegisterIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -73,7 +75,9 @@ func (s *proxyCAServer) RegisterIssuer(ctx context.Context, req *pb.RegisterIssu
 // The private key is generated in the configured crypto provider and
 // never leaves it. The certificate is signed by the parent issuer,
 // self-signed for Root type, or, when no parent is available, the issuer
-// is created in Pending status with a CSR to be signed externally.
+// is created in Pending status with a CSR to be signed externally. A
+// label that starts with upstream- is refused: the External issuers
+// have these.
 func (s *proxyCAClient) RegisterIssuer(ctx context.Context, req *pb.RegisterIssuerRequest) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -88,7 +92,9 @@ func (s *proxyCAClient) RegisterIssuer(ctx context.Context, req *pb.RegisterIssu
 // The private key is generated in the configured crypto provider and
 // never leaves it. The certificate is signed by the parent issuer,
 // self-signed for Root type, or, when no parent is available, the issuer
-// is created in Pending status with a CSR to be signed externally.
+// is created in Pending status with a CSR to be signed externally. A
+// label that starts with upstream- is refused: the External issuers
+// have these.
 func (s *postproxyCAClient) RegisterIssuer(ctx context.Context, req *pb.RegisterIssuerRequest) (*pb.Issuer, error) {
 	var res pb.Issuer
 	path := pb.CA_RegisterIssuer_FullMethodName
@@ -100,7 +106,8 @@ func (s *postproxyCAClient) RegisterIssuer(ctx context.Context, req *pb.Register
 }
 
 // UpdateIssuer updates the runtime configuration or status of an issuer.
-// Status transitions: Active -> Archived -> Destroyed.
+// Status transitions: Active -> Archived -> Destroyed. An External
+// issuer keeps its status and has one setting, CrlRenewal.
 func (s *proxyCAServer) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -112,7 +119,8 @@ func (s *proxyCAServer) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRe
 }
 
 // UpdateIssuer updates the runtime configuration or status of an issuer.
-// Status transitions: Active -> Archived -> Destroyed.
+// Status transitions: Active -> Archived -> Destroyed. An External
+// issuer keeps its status and has one setting, CrlRenewal.
 func (s *proxyCAClient) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -124,7 +132,8 @@ func (s *proxyCAClient) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRe
 }
 
 // UpdateIssuer updates the runtime configuration or status of an issuer.
-// Status transitions: Active -> Archived -> Destroyed.
+// Status transitions: Active -> Archived -> Destroyed. An External
+// issuer keeps its status and has one setting, CrlRenewal.
 func (s *postproxyCAClient) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	var res pb.Issuer
 	path := pb.CA_UpdateIssuer_FullMethodName
@@ -137,7 +146,10 @@ func (s *postproxyCAClient) UpdateIssuer(ctx context.Context, req *pb.UpdateIssu
 
 // ImportIssuer registers an issuer from an existing certificate and key.
 // The key is either referenced by a crypto provider URI or provided as
-// PEM and stored protected. Used for bring-your-own-CA.
+// PEM and stored protected. Used for bring-your-own-CA. The CAs above it
+// whose keys are not in the deployment become External issuers of the
+// org, as with ActivateIssuer, and the chain ends on a self-signed root
+// as there.
 func (s *proxyCAServer) ImportIssuer(ctx context.Context, req *pb.ImportIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -150,7 +162,10 @@ func (s *proxyCAServer) ImportIssuer(ctx context.Context, req *pb.ImportIssuerRe
 
 // ImportIssuer registers an issuer from an existing certificate and key.
 // The key is either referenced by a crypto provider URI or provided as
-// PEM and stored protected. Used for bring-your-own-CA.
+// PEM and stored protected. Used for bring-your-own-CA. The CAs above it
+// whose keys are not in the deployment become External issuers of the
+// org, as with ActivateIssuer, and the chain ends on a self-signed root
+// as there.
 func (s *proxyCAClient) ImportIssuer(ctx context.Context, req *pb.ImportIssuerRequest) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -163,7 +178,10 @@ func (s *proxyCAClient) ImportIssuer(ctx context.Context, req *pb.ImportIssuerRe
 
 // ImportIssuer registers an issuer from an existing certificate and key.
 // The key is either referenced by a crypto provider URI or provided as
-// PEM and stored protected. Used for bring-your-own-CA.
+// PEM and stored protected. Used for bring-your-own-CA. The CAs above it
+// whose keys are not in the deployment become External issuers of the
+// org, as with ActivateIssuer, and the chain ends on a self-signed root
+// as there.
 func (s *postproxyCAClient) ImportIssuer(ctx context.Context, req *pb.ImportIssuerRequest) (*pb.Issuer, error) {
 	var res pb.Issuer
 	path := pb.CA_ImportIssuer_FullMethodName
@@ -175,7 +193,14 @@ func (s *postproxyCAClient) ImportIssuer(ctx context.Context, req *pb.ImportIssu
 }
 
 // ActivateIssuer sets the externally signed certificate for a Pending
-// issuer and activates it.
+// issuer and activates it. The chain is verified up to its root, which
+// must be a self-signed CA certificate. Each CA of the verified chain
+// whose key is not in the deployment becomes an External issuer of the
+// org, org-wide,
+// unless the org has it: the deployment then serves its certificate, and
+// its CRL once ImportCrl has taken one. The deployment keeps one
+// certificate for a key identifier, so a chain with another certificate
+// for the key identifier of a registered upstream CA is refused.
 func (s *proxyCAServer) ActivateIssuer(ctx context.Context, req *pb.ActivateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -187,7 +212,14 @@ func (s *proxyCAServer) ActivateIssuer(ctx context.Context, req *pb.ActivateIssu
 }
 
 // ActivateIssuer sets the externally signed certificate for a Pending
-// issuer and activates it.
+// issuer and activates it. The chain is verified up to its root, which
+// must be a self-signed CA certificate. Each CA of the verified chain
+// whose key is not in the deployment becomes an External issuer of the
+// org, org-wide,
+// unless the org has it: the deployment then serves its certificate, and
+// its CRL once ImportCrl has taken one. The deployment keeps one
+// certificate for a key identifier, so a chain with another certificate
+// for the key identifier of a registered upstream CA is refused.
 func (s *proxyCAClient) ActivateIssuer(ctx context.Context, req *pb.ActivateIssuerRequest) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -199,10 +231,164 @@ func (s *proxyCAClient) ActivateIssuer(ctx context.Context, req *pb.ActivateIssu
 }
 
 // ActivateIssuer sets the externally signed certificate for a Pending
-// issuer and activates it.
+// issuer and activates it. The chain is verified up to its root, which
+// must be a self-signed CA certificate. Each CA of the verified chain
+// whose key is not in the deployment becomes an External issuer of the
+// org, org-wide,
+// unless the org has it: the deployment then serves its certificate, and
+// its CRL once ImportCrl has taken one. The deployment keeps one
+// certificate for a key identifier, so a chain with another certificate
+// for the key identifier of a registered upstream CA is refused.
 func (s *postproxyCAClient) ActivateIssuer(ctx context.Context, req *pb.ActivateIssuerRequest) (*pb.Issuer, error) {
 	var res pb.Issuer
 	path := pb.CA_ActivateIssuer_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// SignIssuerCertificate signs the certificate of a subordinate CA whose
+// key is outside the scope, with a CA profile of an issuer of the org:
+// the signing step between two tiers. The request comes from the Pending
+// issuer of another org, project or instance (RegisterIssuer without a
+// parent), or from an offline tool; the answer is what ActivateIssuer
+// takes there. It is the only method that signs with a CA profile for a
+// key outside the scope: SignCertificate refuses one. The certificate is
+// recorded in the scope of the signing issuer, so it is listed there and
+// RevokeCertificate puts it on the CRL of the signing issuer.
+func (s *proxyCAServer) SignIssuerCertificate(ctx context.Context, req *pb.SignIssuerCertificateRequest, opts ...grpc.CallOption) (*pb.IssuerCertificateResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.SignIssuerCertificate(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// SignIssuerCertificate signs the certificate of a subordinate CA whose
+// key is outside the scope, with a CA profile of an issuer of the org:
+// the signing step between two tiers. The request comes from the Pending
+// issuer of another org, project or instance (RegisterIssuer without a
+// parent), or from an offline tool; the answer is what ActivateIssuer
+// takes there. It is the only method that signs with a CA profile for a
+// key outside the scope: SignCertificate refuses one. The certificate is
+// recorded in the scope of the signing issuer, so it is listed there and
+// RevokeCertificate puts it on the CRL of the signing issuer.
+func (s *proxyCAClient) SignIssuerCertificate(ctx context.Context, req *pb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.SignIssuerCertificate(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// SignIssuerCertificate signs the certificate of a subordinate CA whose
+// key is outside the scope, with a CA profile of an issuer of the org:
+// the signing step between two tiers. The request comes from the Pending
+// issuer of another org, project or instance (RegisterIssuer without a
+// parent), or from an offline tool; the answer is what ActivateIssuer
+// takes there. It is the only method that signs with a CA profile for a
+// key outside the scope: SignCertificate refuses one. The certificate is
+// recorded in the scope of the signing issuer, so it is listed there and
+// RevokeCertificate puts it on the CRL of the signing issuer.
+func (s *postproxyCAClient) SignIssuerCertificate(ctx context.Context, req *pb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
+	var res pb.IssuerCertificateResponse
+	path := pb.CA_SignIssuerCertificate_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// DeleteIssuer removes a Pending issuer: its key is destroyed in its
+// provider and its label is free again. An issuer that was ever Active
+// is never deleted: it is archived, then destroyed (UpdateIssuer). It
+// also removes an External issuer that no issuer of the org is under any
+// more; another org under the same upstream CA keeps its own, and the
+// CRL with it.
+func (s *proxyCAServer) DeleteIssuer(ctx context.Context, req *pb.DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.DeleteIssuer(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// DeleteIssuer removes a Pending issuer: its key is destroyed in its
+// provider and its label is free again. An issuer that was ever Active
+// is never deleted: it is archived, then destroyed (UpdateIssuer). It
+// also removes an External issuer that no issuer of the org is under any
+// more; another org under the same upstream CA keeps its own, and the
+// CRL with it.
+func (s *proxyCAClient) DeleteIssuer(ctx context.Context, req *pb.DeleteIssuerRequest) (*emptypb.Empty, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.DeleteIssuer(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// DeleteIssuer removes a Pending issuer: its key is destroyed in its
+// provider and its label is free again. An issuer that was ever Active
+// is never deleted: it is archived, then destroyed (UpdateIssuer). It
+// also removes an External issuer that no issuer of the org is under any
+// more; another org under the same upstream CA keeps its own, and the
+// CRL with it.
+func (s *postproxyCAClient) DeleteIssuer(ctx context.Context, req *pb.DeleteIssuerRequest) (*emptypb.Empty, error) {
+	var res emptypb.Empty
+	path := pb.CA_DeleteIssuer_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetKeyProviders returns the key providers the org can keep the keys
+// of its issuers in, in the order of preference of the server: the first
+// one that takes the authority type is used when a RegisterIssuerRequest
+// names none. A provider the org may not use is not returned.
+func (s *proxyCAServer) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetKeyProviders(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetKeyProviders returns the key providers the org can keep the keys
+// of its issuers in, in the order of preference of the server: the first
+// one that takes the authority type is used when a RegisterIssuerRequest
+// names none. A provider the org may not use is not returned.
+func (s *proxyCAClient) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetKeyProviders(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetKeyProviders returns the key providers the org can keep the keys
+// of its issuers in, in the order of preference of the server: the first
+// one that takes the authority type is used when a RegisterIssuerRequest
+// names none. A provider the org may not use is not returned.
+func (s *postproxyCAClient) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
+	var res pb.KeyProvidersResponse
+	path := pb.CA_GetKeyProviders_FullMethodName
 	_, _, err := s.client.Post(ctx, path, req, &res)
 	if err != nil {
 		return nil, err
@@ -381,6 +567,48 @@ func (s *postproxyCAClient) RegisterProfile(ctx context.Context, req *pb.Registe
 	return &res, nil
 }
 
+// GetProfileTemplates returns the profile catalog of the server: the
+// templates an org copies its profiles from with
+// RegisterProfileRequest.Template. A template signs nothing and belongs
+// to no org.
+func (s *proxyCAServer) GetProfileTemplates(ctx context.Context, req *pb.GetProfileTemplatesRequest, opts ...grpc.CallOption) (*pb.ProfileTemplatesResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetProfileTemplates(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetProfileTemplates returns the profile catalog of the server: the
+// templates an org copies its profiles from with
+// RegisterProfileRequest.Template. A template signs nothing and belongs
+// to no org.
+func (s *proxyCAClient) GetProfileTemplates(ctx context.Context, req *pb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetProfileTemplates(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetProfileTemplates returns the profile catalog of the server: the
+// templates an org copies its profiles from with
+// RegisterProfileRequest.Template. A template signs nothing and belongs
+// to no org.
+func (s *postproxyCAClient) GetProfileTemplates(ctx context.Context, req *pb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
+	var res pb.ProfileTemplatesResponse
+	path := pb.CA_GetProfileTemplates_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 // GetProfile returns the profile by ID or label
 func (s *proxyCAServer) GetProfile(ctx context.Context, req *pb.GetProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error) {
 	// add correlation ID to outgoing RPC calls
@@ -480,7 +708,9 @@ func (s *postproxyCAClient) DeleteProfile(ctx context.Context, req *pb.DeletePro
 	return &res, nil
 }
 
-// SignCertificate signs a certificate request with the profile's issuer
+// SignCertificate signs a certificate request with the profile's issuer.
+// It signs end-entity certificates only: a CA profile is refused, since a
+// CA certificate is signed with SignIssuerCertificate.
 func (s *proxyCAServer) SignCertificate(ctx context.Context, req *pb.SignCertificateRequest, opts ...grpc.CallOption) (*pb.CertificateResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -491,7 +721,9 @@ func (s *proxyCAServer) SignCertificate(ctx context.Context, req *pb.SignCertifi
 	return res, nil
 }
 
-// SignCertificate signs a certificate request with the profile's issuer
+// SignCertificate signs a certificate request with the profile's issuer.
+// It signs end-entity certificates only: a CA profile is refused, since a
+// CA certificate is signed with SignIssuerCertificate.
 func (s *proxyCAClient) SignCertificate(ctx context.Context, req *pb.SignCertificateRequest) (*pb.CertificateResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -502,7 +734,9 @@ func (s *proxyCAClient) SignCertificate(ctx context.Context, req *pb.SignCertifi
 	return res, nil
 }
 
-// SignCertificate signs a certificate request with the profile's issuer
+// SignCertificate signs a certificate request with the profile's issuer.
+// It signs end-entity certificates only: a CA profile is refused, since a
+// CA certificate is signed with SignIssuerCertificate.
 func (s *postproxyCAClient) SignCertificate(ctx context.Context, req *pb.SignCertificateRequest) (*pb.CertificateResponse, error) {
 	var res pb.CertificateResponse
 	path := pb.CA_SignCertificate_FullMethodName
@@ -759,6 +993,57 @@ func (s *postproxyCAClient) PublishCrls(ctx context.Context, req *pb.PublishCrls
 	return &res, nil
 }
 
+// ImportCrl stores the CRL of an upstream CA of the org (an External
+// issuer), which the tier that has the key signed and somebody carried
+// over as a file: the deployment then serves it at the CRL address of
+// the certificates that CA signed. The CRL must be a complete CRL signed
+// by that CA, still valid, and newer than the stored one, with a higher
+// number. An API key restricted to a project imports none: an upstream
+// CA is org-wide.
+func (s *proxyCAServer) ImportCrl(ctx context.Context, req *pb.ImportCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.ImportCrl(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ImportCrl stores the CRL of an upstream CA of the org (an External
+// issuer), which the tier that has the key signed and somebody carried
+// over as a file: the deployment then serves it at the CRL address of
+// the certificates that CA signed. The CRL must be a complete CRL signed
+// by that CA, still valid, and newer than the stored one, with a higher
+// number. An API key restricted to a project imports none: an upstream
+// CA is org-wide.
+func (s *proxyCAClient) ImportCrl(ctx context.Context, req *pb.ImportCrlRequest) (*pb.CrlResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.ImportCrl(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ImportCrl stores the CRL of an upstream CA of the org (an External
+// issuer), which the tier that has the key signed and somebody carried
+// over as a file: the deployment then serves it at the CRL address of
+// the certificates that CA signed. The CRL must be a complete CRL signed
+// by that CA, still valid, and newer than the stored one, with a higher
+// number. An API key restricted to a project imports none: an upstream
+// CA is org-wide.
+func (s *postproxyCAClient) ImportCrl(ctx context.Context, req *pb.ImportCrlRequest) (*pb.CrlResponse, error) {
+	var res pb.CrlResponse
+	path := pb.CA_ImportCrl_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 // SignOCSP signs an OCSP response; the AIA OCSP responder calls
 // Backend.SignOCSP.
 func (s *proxyCAServer) SignOCSP(ctx context.Context, req *pb.OCSPRequest, opts ...grpc.CallOption) (*pb.OCSPResponse, error) {
@@ -788,6 +1073,366 @@ func (s *proxyCAClient) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.
 func (s *postproxyCAClient) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPResponse, error) {
 	var res pb.OCSPResponse
 	path := pb.CA_SignOCSP_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetPolicy returns the approval policy that applies to a scope: the
+// policy of the project when it has one, else the policy of the org,
+// else the default of one approval.
+func (s *proxyCAServer) GetPolicy(ctx context.Context, req *pb.GetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetPolicy(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetPolicy returns the approval policy that applies to a scope: the
+// policy of the project when it has one, else the policy of the org,
+// else the default of one approval.
+func (s *proxyCAClient) GetPolicy(ctx context.Context, req *pb.GetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetPolicy(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetPolicy returns the approval policy that applies to a scope: the
+// policy of the project when it has one, else the policy of the org,
+// else the default of one approval.
+func (s *postproxyCAClient) GetPolicy(ctx context.Context, req *pb.GetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	var res pb.ApprovalPolicy
+	path := pb.CA_GetPolicy_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// SetPolicy sets the approval policy of the org, or of a project. It is
+// itself under the policy it changes: where that policy asks for two or
+// more approvals the call is refused, and the change is the operation
+// of a ceremony. A number of approvals above the members who can
+// approve at the scope is refused, so that an org cannot lock itself
+// out.
+func (s *proxyCAServer) SetPolicy(ctx context.Context, req *pb.SetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.SetPolicy(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// SetPolicy sets the approval policy of the org, or of a project. It is
+// itself under the policy it changes: where that policy asks for two or
+// more approvals the call is refused, and the change is the operation
+// of a ceremony. A number of approvals above the members who can
+// approve at the scope is refused, so that an org cannot lock itself
+// out.
+func (s *proxyCAClient) SetPolicy(ctx context.Context, req *pb.SetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.SetPolicy(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// SetPolicy sets the approval policy of the org, or of a project. It is
+// itself under the policy it changes: where that policy asks for two or
+// more approvals the call is refused, and the change is the operation
+// of a ceremony. A number of approvals above the members who can
+// approve at the scope is refused, so that an org cannot lock itself
+// out.
+func (s *postproxyCAClient) SetPolicy(ctx context.Context, req *pb.SetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	var res pb.ApprovalPolicy
+	path := pb.CA_SetPolicy_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// CreateCeremony checks an operation on an issuer without running it,
+// freezes the request under a digest and asks for the approvals the
+// policy of its scope requires. The one who asks is the first approver:
+// with a policy of one approval the ceremony is Approved at once. No key
+// is made and nothing is signed before ExecuteCeremony.
+func (s *proxyCAServer) CreateCeremony(ctx context.Context, req *pb.CreateCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.CreateCeremony(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// CreateCeremony checks an operation on an issuer without running it,
+// freezes the request under a digest and asks for the approvals the
+// policy of its scope requires. The one who asks is the first approver:
+// with a policy of one approval the ceremony is Approved at once. No key
+// is made and nothing is signed before ExecuteCeremony.
+func (s *proxyCAClient) CreateCeremony(ctx context.Context, req *pb.CreateCeremonyRequest) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.CreateCeremony(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// CreateCeremony checks an operation on an issuer without running it,
+// freezes the request under a digest and asks for the approvals the
+// policy of its scope requires. The one who asks is the first approver:
+// with a policy of one approval the ceremony is Approved at once. No key
+// is made and nothing is signed before ExecuteCeremony.
+func (s *postproxyCAClient) CreateCeremony(ctx context.Context, req *pb.CreateCeremonyRequest) (*pb.Ceremony, error) {
+	var res pb.Ceremony
+	path := pb.CA_CreateCeremony_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// ApproveCeremony records the approval of the caller for the request
+// under the digest the caller was shown. A person counts once: the one
+// who asked does not approve again. The ceremony is Approved when it has
+// the number of approvals its policy required when it was created.
+func (s *proxyCAServer) ApproveCeremony(ctx context.Context, req *pb.ApproveCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.ApproveCeremony(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ApproveCeremony records the approval of the caller for the request
+// under the digest the caller was shown. A person counts once: the one
+// who asked does not approve again. The ceremony is Approved when it has
+// the number of approvals its policy required when it was created.
+func (s *proxyCAClient) ApproveCeremony(ctx context.Context, req *pb.ApproveCeremonyRequest) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.ApproveCeremony(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ApproveCeremony records the approval of the caller for the request
+// under the digest the caller was shown. A person counts once: the one
+// who asked does not approve again. The ceremony is Approved when it has
+// the number of approvals its policy required when it was created.
+func (s *postproxyCAClient) ApproveCeremony(ctx context.Context, req *pb.ApproveCeremonyRequest) (*pb.Ceremony, error) {
+	var res pb.Ceremony
+	path := pb.CA_ApproveCeremony_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// RejectCeremony records the refusal of the caller and ends a Pending
+// ceremony.
+func (s *proxyCAServer) RejectCeremony(ctx context.Context, req *pb.RejectCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.RejectCeremony(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RejectCeremony records the refusal of the caller and ends a Pending
+// ceremony.
+func (s *proxyCAClient) RejectCeremony(ctx context.Context, req *pb.RejectCeremonyRequest) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.RejectCeremony(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RejectCeremony records the refusal of the caller and ends a Pending
+// ceremony.
+func (s *postproxyCAClient) RejectCeremony(ctx context.Context, req *pb.RejectCeremonyRequest) (*pb.Ceremony, error) {
+	var res pb.Ceremony
+	path := pb.CA_RejectCeremony_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// CancelCeremony withdraws a ceremony that was not executed.
+func (s *proxyCAServer) CancelCeremony(ctx context.Context, req *pb.CancelCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.CancelCeremony(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// CancelCeremony withdraws a ceremony that was not executed.
+func (s *proxyCAClient) CancelCeremony(ctx context.Context, req *pb.CancelCeremonyRequest) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.CancelCeremony(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// CancelCeremony withdraws a ceremony that was not executed.
+func (s *postproxyCAClient) CancelCeremony(ctx context.Context, req *pb.CancelCeremonyRequest) (*pb.Ceremony, error) {
+	var res pb.Ceremony
+	path := pb.CA_CancelCeremony_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// ExecuteCeremony runs the frozen request of an Approved ceremony, not
+// a new one, and returns what it made. Of two calls at once one runs. A
+// ceremony whose operation failed keeps its approvals and can be
+// executed again.
+func (s *proxyCAServer) ExecuteCeremony(ctx context.Context, req *pb.ExecuteCeremonyRequest, opts ...grpc.CallOption) (*pb.ExecuteCeremonyResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.ExecuteCeremony(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ExecuteCeremony runs the frozen request of an Approved ceremony, not
+// a new one, and returns what it made. Of two calls at once one runs. A
+// ceremony whose operation failed keeps its approvals and can be
+// executed again.
+func (s *proxyCAClient) ExecuteCeremony(ctx context.Context, req *pb.ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.ExecuteCeremony(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ExecuteCeremony runs the frozen request of an Approved ceremony, not
+// a new one, and returns what it made. Of two calls at once one runs. A
+// ceremony whose operation failed keeps its approvals and can be
+// executed again.
+func (s *postproxyCAClient) ExecuteCeremony(ctx context.Context, req *pb.ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error) {
+	var res pb.ExecuteCeremonyResponse
+	path := pb.CA_ExecuteCeremony_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetCeremony returns a ceremony with its frozen request, its preview
+// and its approvals: the record of the ceremony.
+func (s *proxyCAServer) GetCeremony(ctx context.Context, req *pb.GetCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetCeremony(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetCeremony returns a ceremony with its frozen request, its preview
+// and its approvals: the record of the ceremony.
+func (s *proxyCAClient) GetCeremony(ctx context.Context, req *pb.GetCeremonyRequest) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetCeremony(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetCeremony returns a ceremony with its frozen request, its preview
+// and its approvals: the record of the ceremony.
+func (s *postproxyCAClient) GetCeremony(ctx context.Context, req *pb.GetCeremonyRequest) (*pb.Ceremony, error) {
+	var res pb.Ceremony
+	path := pb.CA_GetCeremony_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// ListCeremonies returns the ceremonies of the org, newest first; a
+// project limits the result to its own. The rows carry no request:
+// GetCeremony returns it.
+func (s *proxyCAServer) ListCeremonies(ctx context.Context, req *pb.ListCeremoniesRequest, opts ...grpc.CallOption) (*pb.CeremoniesResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.ListCeremonies(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ListCeremonies returns the ceremonies of the org, newest first; a
+// project limits the result to its own. The rows carry no request:
+// GetCeremony returns it.
+func (s *proxyCAClient) ListCeremonies(ctx context.Context, req *pb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.ListCeremonies(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ListCeremonies returns the ceremonies of the org, newest first; a
+// project limits the result to its own. The rows carry no request:
+// GetCeremony returns it.
+func (s *postproxyCAClient) ListCeremonies(ctx context.Context, req *pb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
+	var res pb.CeremoniesResponse
+	path := pb.CA_ListCeremonies_FullMethodName
 	_, _, err := s.client.Post(ctx, path, req, &res)
 	if err != nil {
 		return nil, err

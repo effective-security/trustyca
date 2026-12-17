@@ -8,12 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/server/service/auth"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -130,6 +132,90 @@ func Test_LocalProvider_Token(t *testing.T) {
 	again := parseClaims(t, service, loc.Query().Get(pb.OAuthResponseTypeToken))
 	assert.Equal(t, subject, again.String("sub"))
 	assert.Equal(t, claims.String(authctx.ClaimOrg), again.String(authctx.ClaimOrg))
+}
+
+// Test_LocalProvider_Code is the login of the CLI: the callback answers a
+// one-time code, which is exchanged once, with the verifier of its
+// challenge, for the token. The code is kept in the cache of the
+// deployment: Redis, or the memory of a single process.
+func Test_LocalProvider_Code(t *testing.T) {
+	t.Parallel()
+	configured := testServer.Service(auth.ServiceName).(*auth.Service)
+
+	tcs := []struct {
+		name    string
+		service *auth.Service
+	}{
+		{"configured", configured},
+		{"memory", configured.WithCache(cache.NewMemoryProvider("otc-test"))},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			email := newEmail()
+			deleteUserOnCleanup(t, email)
+
+			const verifier = "a-verifier-of-the-cli-that-only-it-knows"
+			params := url.Values{
+				"idpuser.email":         {"local+" + email},
+				"redirect_uri":          {consoleRedirect},
+				"response_type":         {pb.OAuthResponseTypeCode},
+				"response_mode":         {"query"},
+				"code_challenge":        {certutil.SHA256Base64([]byte(verifier))},
+				"code_challenge_method": {"S256"},
+			}
+			// login returns the code of a new login
+			login := func() string {
+				w := localLogin(t, tc.service, params)
+				require.Equal(t, http.StatusSeeOther, w.Code, w.Body.String())
+				loc, err := url.Parse(w.Header().Get(header.Location))
+				require.NoError(t, err)
+				assert.Empty(t, loc.Query().Get(pb.OAuthResponseTypeToken), "the token is not in the redirect")
+				code := loc.Query().Get(pb.OAuthResponseTypeCode)
+				require.NotEmpty(t, code)
+				return code
+			}
+
+			code := login()
+			token, err := tc.service.ExchangeCode(t.Context(), &pb.ExchangeCodeRequest{
+				Code:     code,
+				Verifier: verifier,
+			})
+			require.NoError(t, err)
+			claims := parseClaims(t, tc.service, token.AccessToken)
+			deleteDefaultOrgOnCleanup(t, claims)
+			assert.Equal(t, email, claims.String("email"))
+			assert.NotZero(t, token.ExpiresIn)
+
+			// a code is used once
+			_, err = tc.service.ExchangeCode(t.Context(), &pb.ExchangeCodeRequest{
+				Code:     code,
+				Verifier: verifier,
+			})
+			assert.EqualError(t, err, "forbidden: invalid otc")
+
+			// another verifier gets nothing, and the code is spent
+			code = login()
+			_, err = tc.service.ExchangeCode(t.Context(), &pb.ExchangeCodeRequest{
+				Code:     code,
+				Verifier: "another-verifier",
+			})
+			assert.EqualError(t, err, "forbidden: invalid code verifier")
+			_, err = tc.service.ExchangeCode(t.Context(), &pb.ExchangeCodeRequest{
+				Code:     code,
+				Verifier: verifier,
+			})
+			assert.EqualError(t, err, "forbidden: invalid otc")
+
+			_, err = tc.service.ExchangeCode(t.Context(), &pb.ExchangeCodeRequest{Code: code})
+			assert.EqualError(t, err, "forbidden: invalid code or verifier")
+			_, err = tc.service.ExchangeCode(t.Context(), &pb.ExchangeCodeRequest{
+				Code:     "not-a-code",
+				Verifier: verifier,
+			})
+			assert.EqualError(t, err, "forbidden: invalid otc")
+		})
+	}
 }
 
 func Test_LocalProvider_Cookie(t *testing.T) {

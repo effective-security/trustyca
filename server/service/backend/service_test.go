@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -10,15 +11,18 @@ import (
 	"database/sql"
 	"encoding/pem"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/xhttp/identity"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
 	core "github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
 	"github.com/effective-security/xdb"
@@ -79,10 +83,15 @@ var (
 // testCallerEmail is the email in the token of every testCtx caller
 const testCallerEmail = "caller@example.com"
 
-// Users of the tests, as the fake authorizer grants them: an Admin of every
-// org, a Viewer and an Admin of project 201 only, and one without grants
+// Users of the tests, as the fake authorizer grants them: an Owner, two
+// Admins, a Security officer and a User of every org, a Viewer and an Admin
+// of project 201 only, and one without grants
 const (
+	orgOwnerUser      = "41"
 	orgAdminUser      = "42"
+	orgUserUser       = "43"
+	orgSecurityUser   = "44"
+	orgAdmin2User     = "45"
 	projectViewerUser = "77"
 	projectAdminUser  = "78"
 	strangerUser      = "99"
@@ -140,8 +149,14 @@ func (f *fakeAuthorizer) Grants(_ context.Context, orgID, userID xdb.ID) (*authc
 		ProjectRoles: map[uint64]pb.Role_Enum{},
 	}
 	switch xdb.IDString(userID.UInt64()) {
-	case orgAdminUser:
+	case orgOwnerUser:
+		g.OrgRole = pb.Role_Owner
+	case orgSecurityUser:
+		g.OrgRole = pb.Role_Security
+	case orgAdminUser, orgAdmin2User:
 		g.OrgRole = pb.Role_Admin
+	case orgUserUser:
+		g.OrgRole = pb.Role_User
 	case projectViewerUser:
 		g.ProjectRoles[testProject.ID.UInt64()] = pb.Role_Viewer
 	case projectAdminUser:
@@ -280,6 +295,8 @@ type caRows struct {
 	nextID   uint64
 	issuers  map[uint64]*model.Issuer
 	profiles map[uint64]*model.CertificateProfile
+	// upstreamErr fails the registration of upstream CAs
+	upstreamErr error
 }
 
 func newCARows() *caRows {
@@ -302,6 +319,13 @@ func ownID(id xdb.ID) xdb.ID {
 }
 
 // addIssuer stores the row, assigning an ID and timestamps when it has none
+// setIssuerConfig replaces the stored settings of an issuer row
+func (r *caRows) setIssuerConfig(id xdb.ID, config string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.issuers[id.UInt64()].Config = model.JSON(config)
+}
+
 func (r *caRows) addIssuer(m *model.Issuer) *model.Issuer {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -348,6 +372,20 @@ func (r *caRows) addProfile(m *model.CertificateProfile) *model.CertificateProfi
 	return &res
 }
 
+// deletePending removes the stored issuer row of the org when it is
+// Pending and returns it, as the DB does
+func (r *caRows) deletePending(_ context.Context, orgID, id uint64) (*model.Issuer, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m := r.issuers[id]
+	if m == nil || m.OrgID.UInt64() != orgID || m.Status != pb.IssuerStatus_Pending {
+		return nil, notFoundErr("issuer", id)
+	}
+	delete(r.issuers, id)
+	res := *m
+	return &res, nil
+}
+
 // update applies a change to the stored issuer row and returns the copy
 func (r *caRows) update(id xdb.ID, mod func(m *model.Issuer)) *model.Issuer {
 	r.mu.Lock()
@@ -381,16 +419,112 @@ func (r *caRows) findIssuer(_ context.Context, orgID, projectID uint64, label st
 	return nil, notFoundErr("issuer", fmt.Sprintf("%d/%d/%s", orgID, projectID, label))
 }
 
+// getIssuerBySKID returns the issuer with the key identifier as the DB
+// does: the one with the key, or else the oldest row of an upstream CA
 func (r *caRows) getIssuerBySKID(_ context.Context, skid string) (*model.Issuer, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	var found *model.Issuer
 	for _, m := range r.issuers {
-		if m.Skid == skid {
+		if m.Skid != skid {
+			continue
+		}
+		if m.Status != pb.IssuerStatus_External {
+			res := *m
+			return &res, nil
+		}
+		if found == nil || m.ID.UInt64() < found.ID.UInt64() {
+			found = m
+		}
+	}
+	if found == nil {
+		return nil, notFoundErr("issuer", skid)
+	}
+	res := *found
+	return &res, nil
+}
+
+// getOrgIssuerBySKID returns the issuer of the org with the key identifier
+func (r *caRows) getOrgIssuerBySKID(_ context.Context, orgID uint64, skid string) (*model.Issuer, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, m := range r.issuers {
+		if m.OrgID.UInt64() == orgID && m.Skid == skid {
 			res := *m
 			return &res, nil
 		}
 	}
 	return nil, notFoundErr("issuer", skid)
+}
+
+// registerUpstream stores the rows of the upstream CAs of an org as the DB
+// does, and returns the ones it inserted: a CA the org has, or whose key an
+// issuer has, is skipped, and another certificate for a registered key
+// identifier is refused
+func (r *caRows) registerUpstream(_ context.Context, rows []*model.Issuer) ([]*model.Issuer, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.upstreamErr != nil {
+		return nil, r.upstreamErr
+	}
+	var add []*model.Issuer
+	for _, row := range rows {
+		if row.Status != pb.IssuerStatus_External {
+			return nil, errors.New("invalid issuer status: an upstream CA is External")
+		}
+		skip := false
+		for _, m := range r.issuers {
+			if m.Skid != row.Skid {
+				continue
+			}
+			if m.Status == pb.IssuerStatus_External && m.Sha256 != row.Sha256 {
+				return nil, errors.WithStack(db.ErrUpstreamCertificate)
+			}
+			if m.Status != pb.IssuerStatus_External || m.OrgID.UInt64() == row.OrgID.UInt64() {
+				skip = true
+			}
+		}
+		if !skip {
+			add = append(add, row)
+		}
+	}
+	res := make([]*model.Issuer, len(add))
+	for i, m := range add {
+		row := *m
+		row.ID = r.id()
+		row.OrgID = ownID(row.OrgID)
+		row.CreatedAt = xdb.UTC(time.Now())
+		row.UpdatedAt = row.CreatedAt
+		r.issuers[row.ID.UInt64()] = &row
+		stored := row
+		res[i] = &stored
+	}
+	return res, nil
+}
+
+// failUpstream makes the registration of upstream CAs fail with the error;
+// nil ends it
+func (r *caRows) failUpstream(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.upstreamErr = err
+}
+
+// upstream returns the rows the org has of its upstream CAs, by ID
+func (r *caRows) upstream(orgID xdb.ID) []*model.Issuer {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var res []*model.Issuer
+	for _, m := range r.issuers {
+		if m.OrgID.UInt64() == orgID.UInt64() && m.Status == pb.IssuerStatus_External {
+			row := *m
+			res = append(res, &row)
+		}
+	}
+	slices.SortFunc(res, func(a, b *model.Issuer) int {
+		return cmp.Compare(a.ID.UInt64(), b.ID.UInt64())
+	})
+	return res
 }
 
 func (r *caRows) getProfile(_ context.Context, id uint64) (*model.CertificateProfile, error) {
@@ -438,6 +572,7 @@ type testCA struct {
 	orgsdb     *mocktrustycadb.MockOrgsDb
 	events     *eventRecorder
 	rows       *caRows
+	ceremonies *ceremonyStore
 	root       *model.Issuer
 	issuer     *model.Issuer
 	issuerCert *x509.Certificate
@@ -512,8 +647,6 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	t.Helper()
 	ctx := context.Background()
 	prov := inmemcrypto.NewProvider()
-	crypto, err := cryptoprov.New(prov, nil)
-	require.NoError(t, err)
 	dp, err := dataprotection.NewSymmetric([]byte(testDPSeed))
 	require.NoError(t, err)
 
@@ -522,23 +655,33 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	cadb.EXPECT().GetIssuer(gomock.Any(), gomock.Any()).DoAndReturn(rows.getIssuer).AnyTimes()
 	cadb.EXPECT().FindIssuer(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.findIssuer).AnyTimes()
 	cadb.EXPECT().GetIssuerBySKID(gomock.Any(), gomock.Any()).DoAndReturn(rows.getIssuerBySKID).AnyTimes()
+	cadb.EXPECT().GetOrgIssuerBySKID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.getOrgIssuerBySKID).AnyTimes()
+	// the CAs above an imported or activated issuer whose keys the rows do
+	// not have become the upstream CAs of its org
+	cadb.EXPECT().RegisterUpstreamIssuers(gomock.Any(), gomock.Any()).DoAndReturn(rows.registerUpstream).AnyTimes()
 	cadb.EXPECT().GetProfile(gomock.Any(), gomock.Any()).DoAndReturn(rows.getProfile).AnyTimes()
 	cadb.EXPECT().FindProfile(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.findProfile).AnyTimes()
 	orgsdb := mocktrustycadb.NewMockOrgsDb(ctrl)
 	events := &eventRecorder{}
 	orgsdb.EXPECT().TryCreateEvent(gomock.Any()).Do(events.record).AnyTimes()
+	ceremonies := newCeremonyStore()
+	ceremonies.expect(cadb, orgsdb)
 
-	keys := core.NewKeys(crypto, dp)
+	software, err := core.NewKeyProvider(core.SoftwareKeyProvider, "software keys", prov, nil, nil)
+	require.NoError(t, err)
+	keys, err := core.NewKeys([]*core.KeyProvider{software}, dp)
+	require.NoError(t, err)
 	registry := core.NewRegistry(cadb, keys, core.Options{})
 	tca := &testCA{
-		ctx:      ctx,
-		prov:     prov,
-		keys:     keys,
-		registry: registry,
-		cadb:     cadb,
-		orgsdb:   orgsdb,
-		events:   events,
-		rows:     rows,
+		ctx:        ctx,
+		prov:       prov,
+		keys:       keys,
+		registry:   registry,
+		cadb:       cadb,
+		orgsdb:     orgsdb,
+		events:     events,
+		rows:       rows,
+		ceremonies: ceremonies,
 	}
 
 	tca.addProfile(testOrgID(), xdb.ID(0), caProfileDef(testCAProfile, testRootLabel))

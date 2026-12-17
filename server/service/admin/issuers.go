@@ -11,14 +11,13 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
-// ListIssuers lists the issuers of the org the request names, of the
-// platform, or of every org and the platform, newest first, for support
-// staff. Private key material is never part of the rows' API view.
+// ListIssuers lists the issuers of the org the request names, or of every
+// org, newest first, for support staff. Private key material is never part of the rows' API view.
 func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListAllIssuersRequest) (*pb.IssuersResponse, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
 	}
-	scope, err := parseListScope(ctx, req.OrgID, req.ProjectID, req.Platform)
+	scope, err := parseListScope(ctx, req.OrgID, req.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +31,6 @@ func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListAllIssuersReq
 	}
 	res, err := s.ca.ListIssuers(ctx, &query.ListIssuersRequest{
 		OrgID:     scope.orgID,
-		Platform:  scope.platform,
 		AllOrgs:   scope.allOrgs,
 		ProjectID: scope.projectID,
 		Label:     req.Label,

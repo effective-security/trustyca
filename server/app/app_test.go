@@ -137,9 +137,8 @@ func Test_AppInitWithCfg(t *testing.T) {
 }
 
 func Test_AppInstance_StartStop(t *testing.T) {
-	// the platform issuer the start bootstraps into the dev DB is wrapped
-	// under the seed of the environment, and a key wrapped under another
-	// seed fails the start
+	// the software keys in the dev DB are wrapped under the seed of the
+	// environment: every process that uses that DB has the same seed
 	testutils.SetDataProtectionSeed(t)
 	cfgPath, err := filepath.Abs(projFolder + "etc/dev/" + config.ConfigFileName)
 	require.NoError(t, err)
@@ -193,10 +192,11 @@ func Test_AppInstance_StartStop(t *testing.T) {
 }
 
 // Test_AppInstance_WebRole starts the listeners of a web pod (DESIGN.md
-// section 2.2) under a configuration whose crypto provider and platform
-// bootstrap do not exist: the wfe and aia listeners start, because only the
+// section 2.2) under a configuration whose key provider of the authorities
+// does not exist: the wfe and aia listeners start, because only the
 // backend service and the crl_renewal task build the issuer registry,
-// while a process that runs the backend service fails to start on them
+// which loads the key providers, while a process that runs the backend
+// service fails to start on them
 func Test_AppInstance_WebRole(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	cfgPath, err := filepath.Abs(projFolder + "etc/dev/" + config.ConfigFileName)
@@ -206,10 +206,10 @@ func Test_AppInstance_WebRole(t *testing.T) {
 metrics:
   disabled: true
 tasks: []
-crypto_provider:
-  default: /nonexistent/trustyca/kms.yaml
 ca:
-  bootstrap_config: /nonexistent/trustyca/ca-config.yaml
+  key_providers:
+    - name: missing
+      config: /nonexistent/trustyca/kms.yaml
 `), 0o600))
 
 	start := func(backendURL string) error {
@@ -243,10 +243,11 @@ ca:
 	// a web pod: wfe and aia, no backend
 	require.NoError(t, start("none"))
 
-	// a signing pod needs its crypto provider
+	// a signing pod needs the key providers of its authorities
 	err = start(testutils.CreateURL("http", "localhost"))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "/nonexistent/trustyca/")
+	assert.Contains(t, err.Error(), "ca.key_providers: unable to load missing")
+	assert.Contains(t, err.Error(), "/nonexistent/trustyca/kms.yaml")
 }
 
 type closer struct {

@@ -14,6 +14,7 @@ import "github.com/effective-security/trustyca/internal/ctl"
   - [func \(c \*Cli\) AfterApply\(app \*kong.Kong, vars kong.Vars\) error](<#Cli.AfterApply>)
   - [func \(c \*Cli\) AuthClient\(skipAuth bool\) \(pb.AuthServer, error\)](<#Cli.AuthClient>)
   - [func \(c \*Cli\) BackendClient\(\) \(privpb.BackendServer, error\)](<#Cli.BackendClient>)
+  - [func \(c \*Cli\) CAClient\(\) \(pb.CAServer, error\)](<#Cli.CAClient>)
   - [func \(c \*Cli\) CISClient\(\) \(pb.CISServer, error\)](<#Cli.CISClient>)
   - [func \(c \*Cli\) Context\(\) context.Context](<#Cli.Context>)
   - [func \(c \*Cli\) ErrWriter\(\) io.Writer](<#Cli.ErrWriter>)
@@ -74,7 +75,7 @@ type Cli struct {
 ```
 
 <a name="Cli.AdminClient"></a>
-### func \(\*Cli\) [AdminClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L515>)
+### func \(\*Cli\) [AdminClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L530>)
 
 ```go
 func (c *Cli) AdminClient() (privpb.AdminServer, error)
@@ -101,13 +102,22 @@ func (c *Cli) AuthClient(skipAuth bool) (pb.AuthServer, error)
 AuthClient returns Auth client from connection
 
 <a name="Cli.BackendClient"></a>
-### func \(\*Cli\) [BackendClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L503>)
+### func \(\*Cli\) [BackendClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L518>)
 
 ```go
 func (c *Cli) BackendClient() (privpb.BackendServer, error)
 ```
 
 BackendClient returns the CA client of the connection: the CA of the service identities \(privpb.Backend\), which names the org of every request. It is served by the backend listener over gRPC only, to the operator's DPoP token \(the trustyca\-admin role of its email\).
+
+<a name="Cli.CAClient"></a>
+### func \(\*Cli\) [CAClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L503>)
+
+```go
+func (c *Cli) CAClient() (pb.CAServer, error)
+```
+
+CAClient returns the client of the CA of the tenants \(pb.CA\), which the wfe listener serves over gRPC only: the commands shared with the tenant CLI call it with the token of the login, in the org of that token. The operator's own commands use BackendClient.
 
 <a name="Cli.CISClient"></a>
 ### func \(\*Cli\) [CISClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L484>)
@@ -164,7 +174,7 @@ func (c *Cli) OrgsClient() (pb.OrgsServer, error)
 OrgsClient returns Orgs client from connection
 
 <a name="Cli.Print"></a>
-### func \(\*Cli\) [Print](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L527>)
+### func \(\*Cli\) [Print](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L542>)
 
 ```go
 func (c *Cli) Print(value any) error
@@ -191,7 +201,7 @@ func (c *Cli) Reader() io.Reader
 Reader is the source to read from, typically set to os.Stdin
 
 <a name="Cli.Resolve"></a>
-### func \(\*Cli\) [Resolve](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L532>)
+### func \(\*Cli\) [Resolve](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L547>)
 
 ```go
 func (c *Cli) Resolve(val string) (string, error)

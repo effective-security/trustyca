@@ -50,7 +50,7 @@ WHERE ikid = $1`,
 		{
 			query.DeleteCrl, nil,
 			`DELETE FROM trustyca.crl 
-WHERE org_id IS NOT DISTINCT FROM $1 AND ikid = $2`,
+WHERE org_id = $1 AND ikid = $2`,
 		},
 		{
 			// the renewal task: every CRL due before the time
@@ -70,15 +70,6 @@ WHERE org_id = $1 AND project_id IS NULL AND id < $2
 ORDER BY id DESC 
 LIMIT $3`,
 		},
-		{
-			query.ListCrls, []any{&query.ListCrlsRequest{Platform: true, Limit: 10}},
-			`SELECT ` + schema.CrlTableInfo.AllColumns() + ` 
-FROM trustyca.crl 
-WHERE org_id IS NULL 
-ORDER BY id DESC 
-LIMIT $1 
-OFFSET $2`,
-		},
 	})
 }
 
@@ -93,12 +84,13 @@ func Test_CrlStatesQuery(t *testing.T) {
 
 	check(t, []tcase{
 		{
-			// the projection of the issuers that publish CRLs and the next
-			// update of their CRL: the org, a project, the visible projects
+			// the projection of the issuers that publish CRLs (crl_sign: the
+			// certificate has the cRLSign key usage) and the next update of
+			// their CRL: the org, a project, the visible projects
 			query.ListCrlStates, []any{&query.ListCrlStatesRequest{OrgID: 1, Statuses: statuses, Limit: 10, Cursor: cursor}},
 			`SELECT ` + cols + ` 
 FROM trustyca.issuer 
-WHERE org_id = $1 AND status = ANY($2) AND id < $3 
+WHERE org_id = $1 AND status = ANY($2) AND crl_sign AND id < $3 
 ORDER BY id DESC 
 LIMIT $4`,
 		},
@@ -106,7 +98,7 @@ LIMIT $4`,
 			query.ListCrlStates, []any{&query.ListCrlStatesRequest{OrgID: 1, ProjectID: 2, Statuses: statuses, Limit: 10, Cursor: cursor}},
 			`SELECT ` + cols + ` 
 FROM trustyca.issuer 
-WHERE org_id = $1 AND project_id = $2 AND status = ANY($3) AND id < $4 
+WHERE org_id = $1 AND project_id = $2 AND status = ANY($3) AND crl_sign AND id < $4 
 ORDER BY id DESC 
 LIMIT $5`,
 		},
@@ -114,7 +106,7 @@ LIMIT $5`,
 			query.ListCrlStates, []any{&query.ListCrlStatesRequest{OrgID: 1, ProjectIDs: []uint64{2}, Statuses: statuses, Limit: 10}},
 			`SELECT ` + cols + ` 
 FROM trustyca.issuer 
-WHERE org_id = $1 AND (project_id IS NULL OR project_id = ANY($2)) AND status = ANY($3) 
+WHERE org_id = $1 AND (project_id IS NULL OR project_id = ANY($2)) AND status = ANY($3) AND crl_sign 
 ORDER BY id DESC 
 LIMIT $4 
 OFFSET $5`,

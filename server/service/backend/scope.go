@@ -70,9 +70,8 @@ func (s *tenantScope) Org(ctx context.Context, reqOrgID string) (xdb.ID, error) 
 
 // isServiceCaller reports a trusted service caller, a `trustyca-*` role:
 // the RA, the AIA and the CA of the wfe over mTLS, and the operator with a
-// DPoP token. It names the org of a request explicitly, and an empty org
-// names the platform where a method allows it; the org an operator's token
-// selected is not its scope.
+// DPoP token. It names the org of a request explicitly; the org an
+// operator's token selected is not its scope.
 func isServiceCaller(tctx authctx.TrustyCtx) bool {
 	return strings.HasPrefix(tctx.AppRole(), authctx.ServiceRolePrefix)
 }
@@ -197,8 +196,8 @@ func (s *tenantScope) ListProjects(ctx context.Context, orgID xdb.ID) ([]uint64,
 // Issuer returns the issuer with the ID when it belongs to the org and,
 // when the request names a project (a non-zero projectID, verified by
 // RequestProject), to that project, and the caller may call the method on
-// it (RowAccess); an issuer of another org, of the platform, of another
-// project or of a project the caller cannot read is reported as not found
+// it (RowAccess); an issuer of another org, of another project or of a
+// project the caller cannot read is reported as not found
 func (s *tenantScope) Issuer(ctx context.Context, orgID, projectID xdb.ID, idVal, method string) (*model.Issuer, error) {
 	id, err := parseID(ctx, idVal, "issuer ID")
 	if err != nil {
@@ -255,8 +254,8 @@ func (s *tenantScope) IssuerByLabel(ctx context.Context, orgID, projectID xdb.ID
 // Profile returns the profile with the ID when it belongs to the org and,
 // when the request names a project (a non-zero projectID, verified by
 // RequestProject), to that project, and the caller may call the method on
-// it (RowAccess); a profile of another org, of the platform, of another
-// project or of a project the caller cannot read is reported as not found
+// it (RowAccess); a profile of another org, of another project or of a
+// project the caller cannot read is reported as not found
 func (s *tenantScope) Profile(ctx context.Context, orgID, projectID xdb.ID, idVal, method string) (*model.CertificateProfile, error) {
 	id, err := parseID(ctx, idVal, "profile ID")
 	if err != nil {

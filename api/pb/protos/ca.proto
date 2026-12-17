@@ -24,29 +24,74 @@ service CA {
     // The private key is generated in the configured crypto provider and
     // never leaves it. The certificate is signed by the parent issuer,
     // self-signed for Root type, or, when no parent is available, the issuer
-    // is created in Pending status with a CSR to be signed externally.
+    // is created in Pending status with a CSR to be signed externally. A
+    // label that starts with upstream- is refused: the External issuers
+    // have these.
     rpc RegisterIssuer(RegisterIssuerRequest) returns (Issuer) {
         option (es.api.allowed_roles) = "Admin";
         option (es.api.scopes)        = "ca:write";
     }
     // UpdateIssuer updates the runtime configuration or status of an issuer.
-    // Status transitions: Active -> Archived -> Destroyed.
+    // Status transitions: Active -> Archived -> Destroyed. An External
+    // issuer keeps its status and has one setting, CrlRenewal.
     rpc UpdateIssuer(UpdateIssuerRequest) returns (Issuer) {
         option (es.api.allowed_roles) = "Admin";
         option (es.api.scopes)        = "ca:write";
     }
     // ImportIssuer registers an issuer from an existing certificate and key.
     // The key is either referenced by a crypto provider URI or provided as
-    // PEM and stored protected. Used for bring-your-own-CA.
+    // PEM and stored protected. Used for bring-your-own-CA. The CAs above it
+    // whose keys are not in the deployment become External issuers of the
+    // org, as with ActivateIssuer, and the chain ends on a self-signed root
+    // as there.
     rpc ImportIssuer(ImportIssuerRequest) returns (Issuer) {
         option (es.api.allowed_roles) = "Admin";
         option (es.api.scopes)        = "ca:write";
     }
     // ActivateIssuer sets the externally signed certificate for a Pending
-    // issuer and activates it.
+    // issuer and activates it. The chain is verified up to its root, which
+    // must be a self-signed CA certificate. Each CA of the verified chain
+    // whose key is not in the deployment becomes an External issuer of the
+    // org, org-wide,
+    // unless the org has it: the deployment then serves its certificate, and
+    // its CRL once ImportCrl has taken one. The deployment keeps one
+    // certificate for a key identifier, so a chain with another certificate
+    // for the key identifier of a registered upstream CA is refused.
     rpc ActivateIssuer(ActivateIssuerRequest) returns (Issuer) {
         option (es.api.allowed_roles) = "Admin";
         option (es.api.scopes)        = "ca:write";
+    }
+    // SignIssuerCertificate signs the certificate of a subordinate CA whose
+    // key is outside the scope, with a CA profile of an issuer of the org:
+    // the signing step between two tiers. The request comes from the Pending
+    // issuer of another org, project or instance (RegisterIssuer without a
+    // parent), or from an offline tool; the answer is what ActivateIssuer
+    // takes there. It is the only method that signs with a CA profile for a
+    // key outside the scope: SignCertificate refuses one. The certificate is
+    // recorded in the scope of the signing issuer, so it is listed there and
+    // RevokeCertificate puts it on the CRL of the signing issuer.
+    rpc SignIssuerCertificate(SignIssuerCertificateRequest)
+        returns (IssuerCertificateResponse) {
+        option (es.api.allowed_roles) = "Admin";
+        option (es.api.scopes)        = "ca:write";
+    }
+    // DeleteIssuer removes a Pending issuer: its key is destroyed in its
+    // provider and its label is free again. An issuer that was ever Active
+    // is never deleted: it is archived, then destroyed (UpdateIssuer). It
+    // also removes an External issuer that no issuer of the org is under any
+    // more; another org under the same upstream CA keeps its own, and the
+    // CRL with it.
+    rpc DeleteIssuer(DeleteIssuerRequest) returns (google.protobuf.Empty) {
+        option (es.api.allowed_roles) = "Admin";
+        option (es.api.scopes)        = "ca:write";
+    }
+    // GetKeyProviders returns the key providers the org can keep the keys
+    // of its issuers in, in the order of preference of the server: the first
+    // one that takes the authority type is used when a RegisterIssuerRequest
+    // names none. A provider the org may not use is not returned.
+    rpc GetKeyProviders(GetKeyProvidersRequest) returns (KeyProvidersResponse) {
+        option (es.api.allowed_roles) = "Admin";
+        option (es.api.scopes)        = "ca:read";
     }
     // GetIssuer returns the issuer by ID, label or IKID
     rpc GetIssuer(GetIssuerRequest) returns (Issuer) {
@@ -85,6 +130,15 @@ service CA {
         option (es.api.allowed_roles) = "Admin";
         option (es.api.scopes)        = "ca:write";
     }
+    // GetProfileTemplates returns the profile catalog of the server: the
+    // templates an org copies its profiles from with
+    // RegisterProfileRequest.Template. A template signs nothing and belongs
+    // to no org.
+    rpc GetProfileTemplates(GetProfileTemplatesRequest)
+        returns (ProfileTemplatesResponse) {
+        option (es.api.allowed_roles) = "Viewer,APIKey";
+        option (es.api.scopes)        = "ca:read";
+    }
     // GetProfile returns the profile by ID or label
     rpc GetProfile(GetProfileRequest) returns (CertProfile) {
         option (es.api.allowed_roles) = "Viewer,APIKey";
@@ -105,7 +159,9 @@ service CA {
     // Certificates
     //
 
-    // SignCertificate signs a certificate request with the profile's issuer
+    // SignCertificate signs a certificate request with the profile's issuer.
+    // It signs end-entity certificates only: a CA profile is refused, since a
+    // CA certificate is signed with SignIssuerCertificate.
     rpc SignCertificate(SignCertificateRequest) returns (CertificateResponse) {
         option (es.api.allowed_roles) = "User,APIKey";
         option (es.api.scopes)        = "certs:issue";
@@ -159,11 +215,94 @@ service CA {
         option (es.api.allowed_roles) = "Admin,Security,APIKey";
         option (es.api.scopes)        = "ca:write";
     }
+    // ImportCrl stores the CRL of an upstream CA of the org (an External
+    // issuer), which the tier that has the key signed and somebody carried
+    // over as a file: the deployment then serves it at the CRL address of
+    // the certificates that CA signed. The CRL must be a complete CRL signed
+    // by that CA, still valid, and newer than the stored one, with a higher
+    // number. An API key restricted to a project imports none: an upstream
+    // CA is org-wide.
+    rpc ImportCrl(ImportCrlRequest) returns (CrlResponse) {
+        option (es.api.allowed_roles) = "Admin,Security,APIKey";
+        option (es.api.scopes)        = "ca:write";
+    }
     // SignOCSP signs an OCSP response; the AIA OCSP responder calls
     // Backend.SignOCSP.
     rpc SignOCSP(OCSPRequest) returns (OCSPResponse) {
         option (es.api.allowed_roles) = "Admin,Security";
         option (es.api.scopes)        = "ca:write";
+    }
+
+    //
+    // Approvals: the policy and the ceremonies
+    //
+
+    // GetPolicy returns the approval policy that applies to a scope: the
+    // policy of the project when it has one, else the policy of the org,
+    // else the default of one approval.
+    rpc GetPolicy(GetPolicyRequest) returns (ApprovalPolicy) {
+        option (es.api.allowed_roles) = "Viewer";
+        option (es.api.scopes)        = "ca:read";
+    }
+    // SetPolicy sets the approval policy of the org, or of a project. It is
+    // itself under the policy it changes: where that policy asks for two or
+    // more approvals the call is refused, and the change is the operation
+    // of a ceremony. A number of approvals above the members who can
+    // approve at the scope is refused, so that an org cannot lock itself
+    // out.
+    rpc SetPolicy(SetPolicyRequest) returns (ApprovalPolicy) {
+        option (es.api.allowed_roles) = "Owner";
+        option (es.api.scopes)        = "ca:write";
+    }
+    // CreateCeremony checks an operation on an issuer without running it,
+    // freezes the request under a digest and asks for the approvals the
+    // policy of its scope requires. The one who asks is the first approver:
+    // with a policy of one approval the ceremony is Approved at once. No key
+    // is made and nothing is signed before ExecuteCeremony.
+    rpc CreateCeremony(CreateCeremonyRequest) returns (Ceremony) {
+        option (es.api.allowed_roles) = "Admin";
+        option (es.api.scopes)        = "ca:write";
+    }
+    // ApproveCeremony records the approval of the caller for the request
+    // under the digest the caller was shown. A person counts once: the one
+    // who asked does not approve again. The ceremony is Approved when it has
+    // the number of approvals its policy required when it was created.
+    rpc ApproveCeremony(ApproveCeremonyRequest) returns (Ceremony) {
+        option (es.api.allowed_roles) = "Security";
+        option (es.api.scopes)        = "ca:write";
+    }
+    // RejectCeremony records the refusal of the caller and ends a Pending
+    // ceremony.
+    rpc RejectCeremony(RejectCeremonyRequest) returns (Ceremony) {
+        option (es.api.allowed_roles) = "Security";
+        option (es.api.scopes)        = "ca:write";
+    }
+    // CancelCeremony withdraws a ceremony that was not executed.
+    rpc CancelCeremony(CancelCeremonyRequest) returns (Ceremony) {
+        option (es.api.allowed_roles) = "Admin";
+        option (es.api.scopes)        = "ca:write";
+    }
+    // ExecuteCeremony runs the frozen request of an Approved ceremony, not
+    // a new one, and returns what it made. Of two calls at once one runs. A
+    // ceremony whose operation failed keeps its approvals and can be
+    // executed again.
+    rpc ExecuteCeremony(ExecuteCeremonyRequest)
+        returns (ExecuteCeremonyResponse) {
+        option (es.api.allowed_roles) = "Admin";
+        option (es.api.scopes)        = "ca:write";
+    }
+    // GetCeremony returns a ceremony with its frozen request, its preview
+    // and its approvals: the record of the ceremony.
+    rpc GetCeremony(GetCeremonyRequest) returns (Ceremony) {
+        option (es.api.allowed_roles) = "Viewer";
+        option (es.api.scopes)        = "ca:read";
+    }
+    // ListCeremonies returns the ceremonies of the org, newest first; a
+    // project limits the result to its own. The rows carry no request:
+    // GetCeremony returns it.
+    rpc ListCeremonies(ListCeremoniesRequest) returns (CeremoniesResponse) {
+        option (es.api.allowed_roles) = "Viewer";
+        option (es.api.scopes)        = "ca:read";
     }
 
     //
@@ -200,10 +339,13 @@ message RegisterIssuerRequest {
     X509Subject Subject = 5 [json_name = "Subject", (es.api.required) = true];
     // KeySpec of the key to generate; defaults to ECDSA P-256
     KeySpec KeySpec = 6 [json_name = "KeySpec"];
-    // KeyProvider selects the crypto provider; empty for the server default
+    // KeyProvider names the key provider, as GetKeyProviders lists it;
+    // empty for the first one that takes the Type
     string KeyProvider = 7 [json_name = "KeyProvider"];
-    // ParentID specifies the signing issuer. It must belong to the same org,
-    // or be a platform issuer that allows the Profile.
+    // ParentID specifies the signing issuer, when its key is in the same
+    // scope: an issuer of the org, org-wide or of the same project. A
+    // parent of another project, org or instance signs the request of a
+    // Pending issuer instead (SignIssuerCertificate).
     // Empty for Root type, or to create a Pending issuer with a CSR.
     string ParentID = 8 [json_name = "ParentID"];
     // Profile specifies the CA profile the parent uses to sign the issuer
@@ -215,6 +357,23 @@ message RegisterIssuerRequest {
     repeated string SAN = 11 [json_name = "SAN"];
     // Extensions specifies additional extensions for the issuer certificate
     repeated X509Extension Extensions = 12 [json_name = "Extensions"];
+}
+
+// GetKeyProvidersRequest specifies which key providers to return
+message GetKeyProvidersRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ProjectID of the project the caller administers; empty for the org
+    string ProjectID = 2 [json_name = "ProjectID"];
+    // Type limits the result to the providers that take the keys of the
+    // authority type; Unknown returns all
+    AuthorityType.Enum Type = 3 [json_name = "Type"];
+}
+
+// KeyProvidersResponse returns key providers, in the order of preference
+message KeyProvidersResponse {
+    // Providers the org can use
+    repeated KeyProvider Providers = 1 [json_name = "Providers"];
 }
 
 // ImportIssuerRequest specifies a request to import an existing issuer
@@ -236,7 +395,9 @@ message ImportIssuerRequest {
     // Root provides the Root CA certificate in PEM format
     string Root = 7 [json_name = "Root"];
     // KeyURI references an existing key in a crypto provider,
-    // e.g. awskms://..., gcpkms://..., pkcs11:...
+    // e.g. awskms://..., gcpkms://..., pkcs11:... It is stored and returned
+    // as the key of the issuer, so it carries no PIN (pin-value, pin-source):
+    // the provider has its own credentials.
     string KeyURI = 8 [json_name = "KeyURI", (es.api.required_or) = "KeyPem"];
     // KeyPem provides the private key in PEM format.
     // It is stored protected by the data protection provider.
@@ -263,6 +424,65 @@ message ActivateIssuerRequest {
     // in the project only must name it, since the request is authorized at
     // that scope; the issuer must belong to it.
     string ProjectID = 6 [json_name = "ProjectID"];
+}
+
+// SignIssuerCertificateRequest specifies the request of a subordinate CA
+// and the issuer and CA profile that sign it
+message SignIssuerCertificateRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ProjectID of the project of the signing issuer; empty for an org-wide
+    // one. A caller whose role is granted in the project only must name it,
+    // since the request is authorized at that scope.
+    string ProjectID = 2 [json_name = "ProjectID"];
+    // IssuerID of the signing issuer: Active, of the scope
+    string IssuerID = 3 [json_name = "IssuerID", (es.api.required) = true];
+    // Profile is the label of a CA profile bound to the signing issuer,
+    // resolved in its scope
+    string Profile = 4 [json_name = "Profile", (es.api.required) = true];
+    // Request is the PKCS#10 request of the subordinate CA in PEM format,
+    // signed by its own key. The subject and the names of the certificate
+    // come from it, within what the profile allows.
+    string Request = 5 [json_name = "Request", (es.api.required) = true];
+    // RequestSha256 is the SHA-256 of the DER of the request in hex, as the
+    // people of the subordinate tier gave it; optional. The request is
+    // refused when its digest differs.
+    string RequestSha256 = 6 [json_name = "RequestSha256"];
+    // NotAfter shortens the validity of the profile, in RFC3339 format;
+    // optional. A certificate never outlives the issuer that signs it.
+    string NotAfter = 7 [json_name = "NotAfter"];
+    // Label of the certificate record, for search and display
+    string Label = 8 [json_name = "Label", (es.api.max) = 260];
+}
+
+// IssuerCertificateResponse returns the certificate of a subordinate CA
+// with what ActivateIssuer takes with it: the chain and the root
+message IssuerCertificateResponse {
+    // Certificate is the record of the certificate in the scope of the
+    // signing issuer; its Pem is the certificate of the subordinate CA and
+    // its Sha256 the digest the people of the subordinate tier compare
+    Certificate Certificate = 1 [json_name = "Certificate"];
+    // Intermediates are the CA certificates between the certificate and the
+    // root in PEM format: the signing issuer and what is above it; empty
+    // when the signing issuer is the root
+    string Intermediates = 2 [json_name = "Intermediates"];
+    // Root is the root certificate of the chain in PEM format
+    string Root = 3 [json_name = "Root"];
+    // RequestSha256 is the SHA-256 of the DER of the request that was
+    // signed, in hex
+    string RequestSha256 = 4 [json_name = "RequestSha256"];
+}
+
+// DeleteIssuerRequest specifies a Pending or an External issuer to remove
+message DeleteIssuerRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ID of the Pending or External issuer
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // ProjectID of the issuer's project. A caller whose role is granted
+    // in the project only must name it, since the request is authorized at
+    // that scope; the issuer must belong to it.
+    string ProjectID = 3 [json_name = "ProjectID"];
 }
 
 // GetIssuerRequest specifies an issuer by ID, label or IKID
@@ -379,9 +599,31 @@ message RegisterProfileRequest {
     reserved "OrgID";
     // ProjectID of the owning project; empty for an org-wide profile
     string ProjectID = 2 [json_name = "ProjectID"];
-    // Profile provides the profile definition.
-    // Profile.Label and Profile.IssuerLabel are required.
-    CertProfile Profile = 3 [json_name = "Profile", (es.api.required) = true];
+    // Profile provides the profile definition. Profile.Label and
+    // Profile.IssuerLabel are required without a Template. With one, the
+    // Profile is optional and carries what differs from the template.
+    CertProfile Profile = 3 [json_name = "Profile"];
+    // Template names a template of the profile catalog to copy
+    // (GetProfileTemplates). The fields the Profile sets replace those of
+    // the template: a list or a message is replaced whole, and an empty
+    // value or a false flag keeps the value of the template. An empty Label
+    // is the name of the template, and an empty IssuerLabel the issuer
+    // label of the template, which must have one then.
+    string Template = 4 [json_name = "Template"];
+}
+
+// GetProfileTemplatesRequest specifies a request for the profile catalog
+message GetProfileTemplatesRequest {
+    reserved 1;
+    reserved "OrgID";
+}
+
+// ProfileTemplatesResponse returns the templates of the profile catalog, in
+// the order of their labels. A template has no ID, OrgID or ProjectID; its
+// Label is its name.
+message ProfileTemplatesResponse {
+    // Templates of the catalog
+    repeated CertProfile Templates = 1 [json_name = "Templates"];
 }
 
 // GetProfileRequest specifies a profile by ID or label
@@ -651,6 +893,16 @@ message CrlResponse {
     Crl Crl = 1 [json_name = "Crl"];
 }
 
+// ImportCrlRequest carries the CRL of an upstream CA of the org. The CRL
+// names its issuer by its authority key identifier, so the request names
+// none.
+message ImportCrlRequest {
+    reserved 1;
+    reserved "OrgID";
+    // Crl is the PEM encoded CRL, one "X509 CRL" block
+    string Crl = 2 [json_name = "Crl", (es.api.required) = true];
+}
+
 // OCSPRequest provides DER encoded OCSP request
 message OCSPRequest {
     // Der provides DER encoded request
@@ -743,4 +995,327 @@ message CrlCounts {
     uint32 Overdue = 4 [json_name = "Overdue"];
     // Missing is the number of issuers that have published no CRL yet
     uint32 Missing = 5 [json_name = "Missing"];
+}
+
+//
+// Approvals
+//
+
+// ApprovalPolicy is the dual control of an org, or of a project: how many
+// different people approve a ceremony before the service runs it. It is a
+// control of the service and leaves a record; it does not replace the
+// quorum of an HSM or the witnesses of a key ceremony.
+message ApprovalPolicy {
+    // OrgID of the org
+    string OrgID = 1 [json_name = "OrgID"];
+    // ProjectID of the project the policy is set for; empty for the policy
+    // of the org, which applies to the projects that set none
+    string ProjectID = 2 [json_name = "ProjectID"];
+    // Approvals is the number of different people who must approve a
+    // ceremony. The one who asks is one of them: 2 is the one who asks and
+    // one other person. With 1 an Admin acts alone.
+    uint32 Approvals = 3 [json_name = "Approvals"];
+    // CeremonyTTL is how long a ceremony waits for its approvals and its
+    // execution, as a duration: 168h is seven days
+    string CeremonyTTL = 4 [json_name = "CeremonyTTL"];
+    // UpdatedAt is the time the policy was set, in RFC3339 format; empty
+    // for the default policy, which nobody set
+    string UpdatedAt = 5 [json_name = "UpdatedAt"];
+}
+
+// GetPolicyRequest specifies the scope whose policy is returned
+message GetPolicyRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ProjectID of the project; empty for the policy of the org
+    string ProjectID = 2 [json_name = "ProjectID"];
+}
+
+// SetPolicyRequest specifies the approval policy of the org or of a project
+message SetPolicyRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ProjectID of the project; empty for the policy of the org
+    string ProjectID = 2 [json_name = "ProjectID"];
+    // Approvals is the number of different people who must approve a
+    // ceremony, from 1 to the number of members who can approve at the
+    // scope
+    uint32 Approvals = 3 [json_name = "Approvals", (es.api.required) = true];
+    // CeremonyTTL is how long a ceremony waits for its approvals and its
+    // execution, as a duration from 1h to 2160h; empty keeps the current
+    // one
+    string CeremonyTTL = 4 [json_name = "CeremonyTTL"];
+}
+
+// CeremonyPreview is what a reviewer needs to see of the certificate a
+// ceremony would sign or install, and of the issuer it acts on. For a
+// root and for a signing step it comes from the certificate the issuer
+// would sign, built without a signature; for an activation or an import,
+// from the certificate of the request.
+message CeremonyPreview {
+    // Subject of the certificate
+    string Subject = 1 [json_name = "Subject"];
+    // Issuer is the subject of the certificate that signs it
+    string Issuer = 2 [json_name = "Issuer"];
+    // NotBefore of the certificate, in RFC3339 format. For a certificate
+    // that is not signed yet it is the validity at the time of the request:
+    // the signature sets it again.
+    string NotBefore = 3 [json_name = "NotBefore"];
+    // NotAfter of the certificate, in RFC3339 format
+    string NotAfter = 4 [json_name = "NotAfter"];
+    // KeyUsages of the certificate
+    repeated string KeyUsages = 5 [json_name = "KeyUsages"];
+    // IsCA says that the certificate is a CA certificate
+    bool IsCA = 6 [json_name = "IsCA"];
+    // PathLen is the path length constraint of a CA certificate; -1 for
+    // none
+    int32 PathLen = 7 [json_name = "PathLen"];
+    // IssuerURLs are the addresses of the certificate of the issuer (AIA)
+    repeated string IssuerURLs = 8 [json_name = "IssuerURLs"];
+    // OcspURLs are the addresses of the OCSP responder (AIA)
+    repeated string OcspURLs = 9 [json_name = "OcspURLs"];
+    // CrlURLs are the CRL distribution points
+    repeated string CrlURLs = 10 [json_name = "CrlURLs"];
+    // KeyAlgorithm of the key of the certificate, with its size
+    string KeyAlgorithm = 11 [json_name = "KeyAlgorithm"];
+    // SignatureAlgorithm the certificate is signed with
+    string SignatureAlgorithm = 12 [json_name = "SignatureAlgorithm"];
+    // IssuerID of the issuer the ceremony acts on: the one it activates or
+    // destroys. Empty for an issuer the ceremony makes or imports, and for
+    // a signing step, whose subordinate is outside the scope.
+    string IssuerID = 13 [json_name = "IssuerID"];
+    // IssuerLabel of the issuer the ceremony makes, imports or acts on
+    string IssuerLabel = 14 [json_name = "IssuerLabel"];
+    // Profile is the label of the CA profile that signs
+    string Profile = 15 [json_name = "Profile"];
+    // KeyProvider is the name of the key provider the key is made in, or
+    // the one that holds it
+    string KeyProvider = 16 [json_name = "KeyProvider"];
+    // RequestSha256 is the SHA-256 of the DER of the PKCS#10 request a
+    // signing step signs, in hex
+    string RequestSha256 = 17 [json_name = "RequestSha256"];
+    // Sha256 is the SHA-256 of the DER of the certificate an activation or
+    // an import installs, or of the issuer a destruction ends, in hex
+    string Sha256 = 18 [json_name = "Sha256"];
+    // SignerID of the issuer that signs: the signing issuer of a signing
+    // step, or the parent of an issuer made with its certificate
+    string SignerID = 19 [json_name = "SignerID"];
+    // SignerLabel of the issuer that signs
+    string SignerLabel = 20 [json_name = "SignerLabel"];
+}
+
+// CeremonyApproval is the decision of one person about a ceremony. It is
+// recorded once and never changed.
+message CeremonyApproval {
+    // Principal is who decided, by identity: a person counts once
+    string Principal = 1 [json_name = "Principal"];
+    // Email of the person at the time of the decision
+    string Email = 2 [json_name = "Email"];
+    // Decision of the person
+    ApprovalDecision.Enum Decision = 3 [json_name = "Decision"];
+    // Comment the person left
+    string Comment = 4 [json_name = "Comment"];
+    // Digest of the frozen request the person decided about
+    string Digest = 5 [json_name = "Digest"];
+    // CreatedAt is the time of the decision, in RFC3339 format
+    string CreatedAt = 6 [json_name = "CreatedAt"];
+}
+
+// Ceremony is one operation on an authority with its approvals and its
+// record: the request as it was frozen, its digest, what it would make,
+// who approved it, who ran it and what it made.
+message Ceremony {
+    // ID of the ceremony
+    string ID = 1 [json_name = "ID"];
+    // OrgID of the org
+    string OrgID = 2 [json_name = "OrgID"];
+    // ProjectID of the project of the operation; empty for the org scope
+    string ProjectID = 3 [json_name = "ProjectID"];
+    // Type of the operation
+    CeremonyType.Enum Type = 4 [json_name = "Type"];
+    // Status of the ceremony. A ceremony past ExpiresAt that was not
+    // executed is Expired.
+    CeremonyStatus.Enum Status = 5 [json_name = "Status"];
+    // Label names the ceremony in lists
+    string Label = 6 [json_name = "Label"];
+    // Description says why the operation is asked for
+    string Description = 7 [json_name = "Description"];
+    // Digest is the SHA-256 of the frozen request in hex: what an approver
+    // approves, and what is executed
+    string Digest = 8 [json_name = "Digest"];
+    // Required is the number of approvals the policy asked for when the
+    // ceremony was created
+    uint32 Required = 9 [json_name = "Required"];
+    // Approvals are the decisions, oldest first; the first one is the one
+    // who asked
+    repeated CeremonyApproval Approvals = 10 [json_name = "Approvals"];
+    // RequestedBy is the ID of the user who asked
+    string RequestedBy = 11 [json_name = "RequestedBy"];
+    // Requester is the email of the user who asked
+    string Requester = 12 [json_name = "Requester"];
+    // Preview is what the operation would sign or install
+    CeremonyPreview Preview = 13 [json_name = "Preview"];
+    // RefID is the ID of what the execution made or changed: the issuer, or
+    // the certificate record of a signing step
+    string RefID = 14 [json_name = "RefID"];
+    // Error is why the last execution failed
+    string Error = 15 [json_name = "Error"];
+    // ExpiresAt is when the ceremony stops waiting, in RFC3339 format
+    string ExpiresAt = 16 [json_name = "ExpiresAt"];
+    // ExecutedAt is the time of the last execution, in RFC3339 format
+    string ExecutedAt = 17 [json_name = "ExecutedAt"];
+    // ExecutedBy is the email of the user who executed it
+    string ExecutedBy = 18 [json_name = "ExecutedBy"];
+    // CreatedAt is the time the ceremony was created, in RFC3339 format
+    string CreatedAt = 19 [json_name = "CreatedAt"];
+    // UpdatedAt is the time of its last move, in RFC3339 format
+    string UpdatedAt = 20 [json_name = "UpdatedAt"];
+    // Request is the frozen request as JSON, in the form of the request of
+    // the operation: RegisterIssuerRequest for IssuerKey,
+    // SignIssuerCertificateRequest for IssuerCertificate,
+    // ActivateIssuerRequest for IssuerActivation, ImportIssuerRequest for
+    // IssuerImport, UpdateIssuerRequest for IssuerDestruction and
+    // SetPolicyRequest for PolicyChange. It is a view for the reviewer:
+    // what is approved and executed is the stored encoding the Digest is
+    // of. Lists leave it empty.
+    string Request = 21 [json_name = "Request"];
+}
+
+// CreateCeremonyRequest specifies the operation of a ceremony: exactly one
+// of the operations is set, and it names the type of the ceremony
+message CreateCeremonyRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ProjectID of the project of the operation; empty for the org scope. A
+    // caller whose role is granted in the project only must name it, since
+    // the request is authorized at that scope. An operation that names a
+    // project names the same one.
+    string ProjectID = 2 [json_name = "ProjectID"];
+    // Label names the ceremony in lists; empty takes one from the operation
+    string Label = 3 [json_name = "Label", (es.api.max) = 64];
+    // Description says why the operation is asked for
+    string Description = 4 [json_name = "Description", (es.api.max) = 1024];
+    // IssuerKey makes the key of an issuer: a root, the request of a
+    // Pending issuer, or an issuer signed by a parent of the same scope
+    RegisterIssuerRequest IssuerKey = 5 [json_name = "IssuerKey"];
+    // IssuerCertificate signs the request of a subordinate CA of another
+    // scope
+    SignIssuerCertificateRequest IssuerCertificate = 6
+        [json_name = "IssuerCertificate"];
+    // IssuerActivation gives a Pending issuer its certificate
+    ActivateIssuerRequest IssuerActivation = 7
+        [json_name = "IssuerActivation"];
+    // IssuerImport registers an issuer from a certificate and the URI of
+    // its key. A PEM key is refused: a ceremony never stores a private key.
+    ImportIssuerRequest IssuerImport = 8 [json_name = "IssuerImport"];
+    // IssuerDestruction destroys the key of an Archived issuer: its Status
+    // is Destroyed, and it carries no Config
+    UpdateIssuerRequest IssuerDestruction = 9
+        [json_name = "IssuerDestruction"];
+    // PolicyChange changes the approval policy; the caller is an Owner
+    SetPolicyRequest PolicyChange = 10 [json_name = "PolicyChange"];
+}
+
+// ApproveCeremonyRequest specifies the approval of the caller
+message ApproveCeremonyRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ID of the ceremony
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // ProjectID of the project of the ceremony. A caller whose role is
+    // granted in the project only must name it, since the request is
+    // authorized at that scope; the ceremony must belong to it.
+    string ProjectID = 3 [json_name = "ProjectID"];
+    // Digest of the frozen request, as the caller was shown it: an
+    // approval of something else than what is stored is refused
+    string Digest = 4 [json_name = "Digest", (es.api.required) = true];
+    // Comment for the record
+    string Comment = 5 [json_name = "Comment", (es.api.max) = 1024];
+}
+
+// RejectCeremonyRequest specifies the refusal of the caller
+message RejectCeremonyRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ID of the ceremony
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // ProjectID of the project of the ceremony; see ApproveCeremonyRequest
+    string ProjectID = 3 [json_name = "ProjectID"];
+    // Comment says why, for the record
+    string Comment = 4 [json_name = "Comment", (es.api.max) = 1024];
+}
+
+// CancelCeremonyRequest specifies a ceremony to withdraw
+message CancelCeremonyRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ID of the ceremony
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // ProjectID of the project of the ceremony; see ApproveCeremonyRequest
+    string ProjectID = 3 [json_name = "ProjectID"];
+}
+
+// ExecuteCeremonyRequest specifies an Approved ceremony to run
+message ExecuteCeremonyRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ID of the ceremony
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // ProjectID of the project of the ceremony; see ApproveCeremonyRequest
+    string ProjectID = 3 [json_name = "ProjectID"];
+}
+
+// ExecuteCeremonyResponse returns the executed ceremony with what its
+// operation made: one of the results, by the type of the ceremony
+message ExecuteCeremonyResponse {
+    // Ceremony after its execution
+    Ceremony Ceremony = 1 [json_name = "Ceremony"];
+    // Issuer is the issuer an IssuerKey, IssuerActivation, IssuerImport or
+    // IssuerDestruction ceremony made or changed
+    Issuer Issuer = 2 [json_name = "Issuer"];
+    // IssuerCertificate is the certificate an IssuerCertificate ceremony
+    // signed, with the chain the subordinate tier activates its issuer with
+    IssuerCertificateResponse IssuerCertificate = 3
+        [json_name = "IssuerCertificate"];
+    // Policy is the policy a PolicyChange ceremony set
+    ApprovalPolicy Policy = 4 [json_name = "Policy"];
+}
+
+// GetCeremonyRequest specifies a ceremony
+message GetCeremonyRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ID of the ceremony
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // ProjectID of the project of the ceremony; see ApproveCeremonyRequest
+    string ProjectID = 3 [json_name = "ProjectID"];
+}
+
+// ListCeremoniesRequest specifies a paginated list of ceremonies
+message ListCeremoniesRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ProjectID filters by project; empty returns the ceremonies of the org
+    // scope and of every project the caller can read
+    string ProjectID = 2 [json_name = "ProjectID"];
+    // Status filters by status; Unknown returns all. Expired returns the
+    // ceremonies that stopped waiting, and Pending, Approved and Failed
+    // only those that still wait.
+    CeremonyStatus.Enum Status = 3 [json_name = "Status"];
+    // Type filters by the operation; Unknown returns all
+    CeremonyType.Enum Type = 4 [json_name = "Type"];
+    // Limit specifies maximum number of records to return: 500 by default
+    // and at most
+    uint32 Limit = 5 [json_name = "Limit"];
+    // Cursor continues the listing: empty or "initial" returns the first
+    // page, the Cursor of the previous NextPage the page after it
+    string Cursor = 6 [json_name = "Cursor"];
+}
+
+// CeremoniesResponse returns list of ceremonies, without their requests
+message CeremoniesResponse {
+    repeated Ceremony Ceremonies = 1 [json_name = "Ceremonies"];
+    // NextPage specifies pagination information, if there are more pages to
+    // fetch. If there are no more pages to fetch, NextPage will be empty.
+    NextPage NextPage = 2 [json_name = "NextPage"];
 }

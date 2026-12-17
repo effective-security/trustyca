@@ -18,6 +18,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
+	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
@@ -154,11 +155,11 @@ func TestKeys_NewSignedIssuer(t *testing.T) {
 
 	// the fixture issuer is signed by the root with the CA profile
 	m := h.issuer
-	assert.Equal(t, h.platformRoot.ID.UInt64(), m.ParentID.UInt64())
-	assert.Equal(t, h.platformRoot.Skid, m.Ikid)
-	assert.Equal(t, h.platformRoot.Subject, m.Issuer)
+	assert.Equal(t, h.root.ID.UInt64(), m.ParentID.UInt64())
+	assert.Equal(t, h.root.Skid, m.Ikid)
+	assert.Equal(t, h.root.Subject, m.Issuer)
 	assert.Empty(t, m.ChainPem, "nothing between the issuer and its root")
-	assert.Equal(t, h.platformRoot.Pem, m.RootPem)
+	assert.Equal(t, h.root.Pem, m.RootPem)
 	assert.Equal(t, pb.AuthorityType_Issuing, m.Type)
 	assert.Equal(t, "trustyca/1/0/L2", m.KeyID)
 	crt, err := certutil.ParseFromPEM([]byte(m.Pem))
@@ -166,7 +167,7 @@ func TestKeys_NewSignedIssuer(t *testing.T) {
 	assert.True(t, crt.IsCA)
 	assert.True(t, crt.MaxPathLenZero)
 	roots := x509.NewCertPool()
-	rootCrt, err := certutil.ParseFromPEM([]byte(h.platformRoot.Pem))
+	rootCrt, err := certutil.ParseFromPEM([]byte(h.root.Pem))
 	require.NoError(t, err)
 	roots.AddCert(rootCrt)
 	_, err = crt.Verify(x509.VerifyOptions{Roots: roots})
@@ -190,13 +191,13 @@ func TestKeys_NewSignedIssuer(t *testing.T) {
 
 	// an intermediate with path length one signs a project issuer
 	f.profile(org, xdb.ID(0), caProfileDefWithPathLen("INT", rootLabel, 1))
-	intermediate := f.child(h.platformRoot, "INT", org, xdb.ID(0), "L2INT", pb.AuthorityType_Intermediate, nil)
+	intermediate := f.child(h.root, "INT", org, xdb.ID(0), "L2INT", pb.AuthorityType_Intermediate, nil)
 	f.profile(org, xdb.ID(0), caProfileDef("SUBINT", "L2INT"))
 	sub := f.child(intermediate, "SUBINT", org, project, "L3", pb.AuthorityType_Issuing, nil)
 	assert.Equal(t, project.UInt64(), sub.ProjectID.UInt64())
 	assert.Equal(t, intermediate.ID.UInt64(), sub.ParentID.UInt64())
 	assert.Equal(t, intermediate.Skid, sub.Ikid)
-	assert.Equal(t, h.platformRoot.Pem, sub.RootPem)
+	assert.Equal(t, h.root.Pem, sub.RootPem)
 	assert.Equal(t, strings.TrimSpace(intermediate.Pem), strings.TrimSpace(sub.ChainPem), "the parent, not the root")
 	assert.Equal(t, "trustyca/1/201/L3", sub.KeyID)
 
@@ -236,13 +237,13 @@ func TestKeys_NewSignedIssuer(t *testing.T) {
 	// a deeper chain carries every parent, nearest first, and ends where
 	// the most distant constraint ends
 	f.profile(org, xdb.ID(0), caProfileDefWithPathLen("INT2", rootLabel, 2))
-	deep1 := f.child(h.platformRoot, "INT2", org, xdb.ID(0), "DEEP1", pb.AuthorityType_Intermediate, nil)
+	deep1 := f.child(h.root, "INT2", org, xdb.ID(0), "DEEP1", pb.AuthorityType_Intermediate, nil)
 	f.profile(org, xdb.ID(0), caProfileDefWithPathLen("MID", "DEEP1", 1))
 	deep2 := f.child(deep1, "MID", org, project, "DEEP2", pb.AuthorityType_Intermediate, nil)
 	f.profile(org, project, caProfileDef("LAST", "DEEP2"))
 	deep3 := f.child(deep2, "LAST", org, project, "DEEP3", pb.AuthorityType_Issuing, nil)
 	assert.Equal(t, strings.TrimSpace(deep2.Pem)+"\n"+strings.TrimSpace(deep1.Pem), strings.TrimSpace(deep3.ChainPem))
-	assert.Equal(t, h.platformRoot.Pem, deep3.RootPem)
+	assert.Equal(t, h.root.Pem, deep3.RootPem)
 	f.profile(org, project, caProfileDef("LAST4", "DEEP3"))
 	refused, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, ProjectID: project, Profile: "LAST4"})
 	require.NoError(t, err)
@@ -264,6 +265,8 @@ func TestKeys_NewSignedIssuer(t *testing.T) {
 	_, err = f.keys.NewSignedIssuer(f.ctx, req, nil)
 	assert.EqualError(t, err, "parent issuer is required")
 	_, err = f.keys.NewSignedIssuer(f.ctx, &ca.IssuerRequest{}, peer)
+	assert.EqualError(t, err, "org is required", "an issuer without an org is refused before its key is made")
+	_, err = f.keys.NewSignedIssuer(f.ctx, &ca.IssuerRequest{OrgID: org}, peer)
 	assert.EqualError(t, err, "label is required")
 
 	// a Root is never signed by a parent: it would be registered as a trust
@@ -318,12 +321,12 @@ func TestKeys_PendingAndActivate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, pending.Skid, certutil.GetSubjectKeyID(crt), "the external certificate keeps the key identifier")
 
-	activated, err := f.keys.ActivatedIssuer(f.ctx, pending, string(certPEM), "", h.platformRoot.Pem)
+	activated, err := f.keys.ActivatedIssuer(f.ctx, pending, string(certPEM), "", h.root.Pem)
 	require.NoError(t, err)
 	assert.Equal(t, pb.IssuerStatus_Pending, activated.Status, "the DB activates the row")
 	assert.Equal(t, pending.ID.UInt64(), activated.ID.UInt64())
-	assert.Equal(t, h.platformRoot.Skid, activated.Ikid)
-	assert.Equal(t, h.platformRoot.Pem, activated.RootPem)
+	assert.Equal(t, h.root.Skid, activated.Ikid)
+	assert.Equal(t, h.root.Pem, activated.RootPem)
 	assert.Empty(t, activated.ChainPem)
 	assert.Equal(t, certutil.SHA256Hex(crt.Raw), activated.Sha256)
 	assert.Equal(t, pending.CsrPem, activated.CsrPem, "the copy keeps the CSR; the DB clears it")
@@ -341,11 +344,11 @@ func TestKeys_PendingAndActivate(t *testing.T) {
 	assert.Equal(t, pending.Skid, certutil.GetAuthorityKeyID(leaf))
 
 	// errors
-	_, err = f.keys.ActivatedIssuer(f.ctx, row, string(certPEM), "", h.platformRoot.Pem)
+	_, err = f.keys.ActivatedIssuer(f.ctx, row, string(certPEM), "", h.root.Pem)
 	assert.EqualError(t, err, "issuer is not pending")
-	_, err = f.keys.ActivatedIssuer(f.ctx, pending, "junk", "", h.platformRoot.Pem)
+	_, err = f.keys.ActivatedIssuer(f.ctx, pending, "junk", "", h.root.Pem)
 	assert.ErrorContains(t, err, "invalid certificate")
-	_, err = f.keys.ActivatedIssuer(f.ctx, pending, h.issuer.Pem, "", h.platformRoot.Pem)
+	_, err = f.keys.ActivatedIssuer(f.ctx, pending, h.issuer.Pem, "", h.root.Pem)
 	assert.EqualError(t, err, "certificate does not match the key of the issuer")
 	_, err = f.keys.ActivatedIssuer(f.ctx, pending, string(certPEM), "", "")
 	assert.ErrorContains(t, err, "invalid certificate chain")
@@ -354,8 +357,118 @@ func TestKeys_PendingAndActivate(t *testing.T) {
 	assert.ErrorContains(t, err, "invalid certificate chain")
 	leafPEM, err := certutil.EncodeToPEMString(false, leaf)
 	require.NoError(t, err)
-	_, err = f.keys.ActivatedIssuer(f.ctx, pending, leafPEM, "", h.platformRoot.Pem)
+	_, err = f.keys.ActivatedIssuer(f.ctx, pending, leafPEM, "", h.root.Pem)
 	assert.EqualError(t, err, "certificate is not a CA certificate")
+}
+
+// TestKeys_KeyIDDerived checks that an issuer whose certificate another
+// party signed takes its key identifier from its key: a certificate with an
+// identifier the signer chose, as that of the key of another CA, is refused
+// by the activation and by the import, and the certificates the CA signs
+// itself have a derived one.
+func TestKeys_KeyIDDerived(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	org := xdbID(1)
+	h := f.org(org)
+	const refused = "the subject key identifier of the certificate is not derived from its key"
+
+	for _, row := range []*model.Issuer{h.root, h.issuer} {
+		crt, err := certutil.ParseFromPEM([]byte(row.Pem))
+		require.NoError(t, err)
+		assert.True(t, ca.KeyIDDerived(crt), "the certificate of %s, which the CA signed", row.Label)
+	}
+
+	// another tier signs the request of a pending issuer with the key
+	// identifier of another CA
+	pending, err := f.keys.NewPendingIssuer(f.ctx, &ca.IssuerRequest{
+		OrgID:    org,
+		Label:    "CLAIMED",
+		Type:     pb.AuthorityType_Issuing,
+		Subject:  &csr.X509Subject{CommonName: "Claimed Key ID"},
+		Provider: f.prov,
+	})
+	require.NoError(t, err)
+	pending, err = f.db.RegisterIssuer(f.ctx, pending, nil)
+	require.NoError(t, err)
+	request, err := csr.ParsePEM([]byte(pending.CsrPem))
+	require.NoError(t, err)
+	offline := testutils.NewTestCA(t, "Offline Root", nil)
+	victim := testutils.NewTestCA(t, "Victim L1", offline)
+	sign := func(keyID []byte) string {
+		serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
+		require.NoError(t, err)
+		der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
+			SerialNumber:          serial,
+			Subject:               request.Subject,
+			NotBefore:             time.Now().Add(-time.Hour),
+			NotAfter:              time.Now().AddDate(1, 0, 0),
+			KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+			BasicConstraintsValid: true,
+			IsCA:                  true,
+			SubjectKeyId:          keyID,
+		}, offline.Cert, request.PublicKey, offline.Key)
+		require.NoError(t, err)
+		return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	}
+	offlineRoot := testutils.CertPEM(offline.Cert)
+	_, err = f.keys.ActivatedIssuer(f.ctx, pending, sign(victim.Cert.SubjectKeyId), "", offlineRoot)
+	assert.EqualError(t, err, refused)
+	_, err = f.keys.ActivatedIssuer(f.ctx, pending, sign([]byte("0123456789abcdefghij")), "", offlineRoot)
+	assert.EqualError(t, err, refused)
+	// the identifier the standard library derives from the key is taken,
+	// although it is not the one the pending row has
+	activated, err := f.keys.ActivatedIssuer(f.ctx, pending, sign(nil), "", offlineRoot)
+	require.NoError(t, err)
+	assert.NotEqual(t, pending.Skid, activated.Skid)
+	assert.Equal(t, certutil.GetSubjectKeyID(offline.Cert), activated.Ikid)
+
+	// the root the caller names is taken only when it signs itself: a
+	// certificate with the name and the public key of the offline root,
+	// which another key signed, verifies the chain and is not the root
+	attacker := testutils.NewTestCA(t, "Attacker", nil)
+	for _, selfIssued := range []bool{false, true} {
+		forged := testutils.CertPEM(forgedCA(t, offline, attacker, selfIssued))
+		_, err = f.keys.ActivatedIssuer(f.ctx, pending, sign(nil), "", forged)
+		require.ErrorIs(t, err, ca.ErrRootNotSelfSigned, "self-issued %t", selfIssued)
+		assert.EqualError(t, err, "the root of the chain is not a self-signed CA certificate")
+	}
+	held := testutils.NewTestCA(t, "Held L1", offline)
+	_, err = f.keys.ImportIssuer(f.ctx, &ca.ImportRequest{
+		OrgID:       org,
+		Label:       "FORGED_ROOT",
+		Type:        pb.AuthorityType_Intermediate,
+		Certificate: testutils.CertPEM(held.Cert),
+		Root:        testutils.CertPEM(forgedCA(t, offline, attacker, false)),
+		KeyPEM:      keyPEM(t, held.Key),
+	})
+	require.ErrorIs(t, err, ca.ErrRootNotSelfSigned)
+
+	// an imported issuer, with its key
+	claimed := caWithKeyID(t, "Imported Claim", offline, func(_, _ []byte) []byte {
+		return victim.Cert.SubjectKeyId
+	})
+	_, err = f.keys.ImportIssuer(f.ctx, &ca.ImportRequest{
+		OrgID:       org,
+		Label:       "IMPORTED_CLAIM",
+		Type:        pb.AuthorityType_Intermediate,
+		Certificate: testutils.CertPEM(claimed.Cert),
+		Root:        offlineRoot,
+		KeyPEM:      keyPEM(t, claimed.Key),
+	})
+	assert.EqualError(t, err, refused)
+	unnamed := caWithKeyID(t, "No Key ID", offline, func(_, _ []byte) []byte { return nil })
+	if len(unnamed.Cert.SubjectKeyId) == 0 {
+		_, err = f.keys.ImportIssuer(f.ctx, &ca.ImportRequest{
+			OrgID:       org,
+			Label:       "NO_KEY_ID",
+			Type:        pb.AuthorityType_Intermediate,
+			Certificate: testutils.CertPEM(unnamed.Cert),
+			Root:        offlineRoot,
+			KeyPEM:      keyPEM(t, unnamed.Key),
+		})
+		assert.EqualError(t, err, refused)
+	}
 }
 
 func TestKeys_ImportIssuer(t *testing.T) {
@@ -441,16 +554,17 @@ func TestKeys_ImportIssuer(t *testing.T) {
 		err  string
 	}{
 		{name: "nil", err: "import request is required"},
-		{name: "label", req: &ca.ImportRequest{}, err: "label is required"},
-		{name: "type", req: &ca.ImportRequest{Label: "x"}, err: "type is required"},
-		{name: "cert", req: &ca.ImportRequest{Label: "x", Type: pb.AuthorityType_Issuing, Certificate: "junk"}, err: "invalid certificate"},
-		{name: "not ca", req: &ca.ImportRequest{Label: "x", Type: pb.AuthorityType_Issuing, Certificate: testutils.CertPEM(leaf)}, err: "certificate is not a CA certificate"},
-		{name: "root not self-signed", req: &ca.ImportRequest{Label: "x", Type: pb.AuthorityType_Root, Certificate: testutils.CertPEM(l1.Cert), KeyPEM: keyPEM(t, l1.Key)}, err: "a Root issuer certificate is self-signed"},
-		{name: "no key", req: &ca.ImportRequest{Label: "x", Type: pb.AuthorityType_Issuing, Certificate: testutils.CertPEM(l2.Cert)}, err: "key is required"},
-		{name: "wrong key", req: &ca.ImportRequest{Label: "x", Type: pb.AuthorityType_Issuing, Certificate: testutils.CertPEM(l2.Cert), KeyPEM: keyPEM(t, l1.Key)}, err: "key does not match the certificate"},
-		{name: "no root", req: &ca.ImportRequest{Label: "x", Type: pb.AuthorityType_Issuing, Certificate: testutils.CertPEM(l2.Cert), Intermediates: testutils.CertPEM(l1.Cert), KeyPEM: keyPEM(t, l2.Key)}, err: "invalid certificate chain"},
-		{name: "wrong root", req: &ca.ImportRequest{Label: "x", Type: pb.AuthorityType_Issuing, Certificate: testutils.CertPEM(l2.Cert), Root: uriCA, KeyPEM: keyPEM(t, l2.Key)}, err: "invalid certificate chain"},
-		{name: "bad config", req: &ca.ImportRequest{Label: "x", Type: pb.AuthorityType_Root, Certificate: testutils.CertPEM(root.Cert), KeyPEM: keyPEM(t, root.Key), Config: &pb.IssuerConfig{CrlExpiry: "x"}}, err: `invalid CrlExpiry: "x" is not a duration`},
+		{name: "org", req: &ca.ImportRequest{Label: "x", Type: pb.AuthorityType_Root}, err: "org is required"},
+		{name: "label", req: &ca.ImportRequest{OrgID: org}, err: "label is required"},
+		{name: "type", req: &ca.ImportRequest{OrgID: org, Label: "x"}, err: "type is required"},
+		{name: "cert", req: &ca.ImportRequest{OrgID: org, Label: "x", Type: pb.AuthorityType_Issuing, Certificate: "junk"}, err: "invalid certificate"},
+		{name: "not ca", req: &ca.ImportRequest{OrgID: org, Label: "x", Type: pb.AuthorityType_Issuing, Certificate: testutils.CertPEM(leaf)}, err: "certificate is not a CA certificate"},
+		{name: "root not self-signed", req: &ca.ImportRequest{OrgID: org, Label: "x", Type: pb.AuthorityType_Root, Certificate: testutils.CertPEM(l1.Cert), KeyPEM: keyPEM(t, l1.Key)}, err: "a Root issuer certificate is self-signed"},
+		{name: "no key", req: &ca.ImportRequest{OrgID: org, Label: "x", Type: pb.AuthorityType_Issuing, Certificate: testutils.CertPEM(l2.Cert)}, err: "key is required"},
+		{name: "wrong key", req: &ca.ImportRequest{OrgID: org, Label: "x", Type: pb.AuthorityType_Issuing, Certificate: testutils.CertPEM(l2.Cert), KeyPEM: keyPEM(t, l1.Key)}, err: "key does not match the certificate"},
+		{name: "no root", req: &ca.ImportRequest{OrgID: org, Label: "x", Type: pb.AuthorityType_Issuing, Certificate: testutils.CertPEM(l2.Cert), Intermediates: testutils.CertPEM(l1.Cert), KeyPEM: keyPEM(t, l2.Key)}, err: "invalid certificate chain"},
+		{name: "wrong root", req: &ca.ImportRequest{OrgID: org, Label: "x", Type: pb.AuthorityType_Issuing, Certificate: testutils.CertPEM(l2.Cert), Root: uriCA, KeyPEM: keyPEM(t, l2.Key)}, err: "invalid certificate chain"},
+		{name: "bad config", req: &ca.ImportRequest{OrgID: org, Label: "x", Type: pb.AuthorityType_Root, Certificate: testutils.CertPEM(root.Cert), KeyPEM: keyPEM(t, root.Key), Config: &pb.IssuerConfig{CrlExpiry: "x"}}, err: `invalid CrlExpiry: "x" is not a duration`},
 	}
 	for _, tc := range tcases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -486,10 +600,9 @@ func TestKeys_ImportIssuer_KeyScope(t *testing.T) {
 	}{
 		{name: "org key", label: ca.KeyLabel(xdbID(1), none, "L2"), orgID: xdbID(1)},
 		{name: "project key", label: ca.KeyLabel(xdbID(1), xdbID(201), "L2"), orgID: xdbID(1), projectID: xdbID(201)},
-		{name: "platform takes any key", label: "ceremony-l1"},
 		{name: "another org", label: ca.KeyLabel(xdbID(2), none, "L2"), orgID: xdbID(1), refused: true},
 		{name: "an org whose ID starts the same", label: ca.KeyLabel(xdbID(12), none, "L2"), orgID: xdbID(1), refused: true},
-		{name: "platform key", label: ca.KeyLabel(none, none, "L1"), orgID: xdbID(1), refused: true},
+		{name: "key of no org", label: ca.KeyLabel(none, none, "L1"), orgID: xdbID(1), refused: true},
 		{name: "another project", label: ca.KeyLabel(xdbID(1), xdbID(202), "L2"), orgID: xdbID(1), projectID: xdbID(201), refused: true},
 		{name: "project key as an org key", label: ca.KeyLabel(xdbID(1), xdbID(201), "L2"), orgID: xdbID(1), refused: true},
 		{name: "org key as a project key", label: ca.KeyLabel(xdbID(1), none, "L2"), orgID: xdbID(1), projectID: xdbID(201), refused: true},
@@ -526,6 +639,35 @@ func TestKeys_ImportIssuer_KeyScope(t *testing.T) {
 			assert.Equal(t, err.Error(), missing.Error())
 		})
 	}
+
+	// the URI is stored with the issuer and shown to its org: it carries no PIN
+	t.Run("a PIN in the URI", func(t *testing.T) {
+		label := ca.KeyLabel(xdbID(1), none, "PIN")
+		priv, err := f.prov.GenerateKey(f.ctx, &cryptoprov.GenerateKeyRequest{
+			Label: label,
+			Type:  certutil.KeyTypeECDSA,
+			Size:  256,
+		})
+		require.NoError(t, err)
+		keyID, _, err := f.prov.IdentifyKey(f.ctx, priv)
+		require.NoError(t, err)
+		cert := newSelfSignedCA(t, priv.(crypto.Signer), "PIN Root")
+		uri := inmemURI(f.prov, keyID)
+		for _, pin := range []string{
+			uri + ";pin-value=1234",
+			uri + "?pin-value=1234",
+			uri + "?module-name=x&pin-source=file:/etc/pin",
+			strings.Replace(uri, "pkcs11:", "pkcs11:pin-value=1234;", 1),
+		} {
+			err := importKey(xdbID(1), none, pin, cert)
+			require.ErrorIs(t, err, ca.ErrKeyURIWithPIN, pin)
+			assert.NotContains(t, err.Error(), "1234")
+			_, _, err = f.keys.ImportKey(f.ctx, pin, nil, label, nil)
+			require.ErrorIs(t, err, ca.ErrKeyURIWithPIN, pin)
+		}
+		// an attribute that only ends like one is not a PIN
+		require.NoError(t, importKey(xdbID(1), none, uri+";object="+label, cert))
+	})
 }
 
 // gcpProvider is a provider that has the labels of its keys as Google Cloud
@@ -550,9 +692,7 @@ func TestKeys_ImportIssuer_KeyScopeGCP(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	prov := &gcpProvider{Provider: f.prov}
-	providers, err := cryptoprov.New(prov, nil)
-	require.NoError(t, err)
-	keys := ca.NewKeys(providers, nil)
+	keys := newKeys(t, nil, prov)
 	for label, refused := range map[string]bool{
 		ca.KeyLabel(xdbID(1), xdb.ID(0), "L2"):     false,
 		ca.KeyLabel(xdbID(12), xdb.ID(0), "L2"):    true,
@@ -579,6 +719,65 @@ func TestKeys_ImportIssuer_KeyScopeGCP(t *testing.T) {
 			continue
 		}
 		assert.NoError(t, err, label)
+	}
+}
+
+// TestKeys_ImportIssuer_KeyProvider covers the provider of an imported key:
+// an org imports a key of its own scope only from a key provider that admits
+// it and takes the authority type, and a provider that is not its own is
+// answered as a key that does not exist
+func TestKeys_ImportIssuer_KeyProvider(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	acme, other := xdbID(1), xdbID(2)
+	root := newKeyProvider(t, "root", cryptoprov.ProviderTypeAWS, []string{"Root", "Intermediate"}, []string{acme.String()})
+	issuing := newKeyProvider(t, "issuing", cryptoprov.ProviderTypeAWS, []string{"Issuing"}, nil)
+	keys, err := ca.NewKeys([]*ca.KeyProvider{root, issuing}, nil)
+	require.NoError(t, err)
+	// a provider the deployment does not list
+	unlisted := newKeyProvider(t, "unlisted", cryptoprov.ProviderTypeAWS, nil, nil)
+
+	for _, tc := range []struct {
+		name     string
+		provider *ca.KeyProvider
+		orgID    xdb.ID
+		typ      pb.AuthorityType_Enum
+		refused  bool
+	}{
+		{name: "root of the org", provider: root, orgID: acme, typ: pb.AuthorityType_Root},
+		{name: "issuing of any org", provider: issuing, orgID: other, typ: pb.AuthorityType_Issuing},
+		{name: "provider of another org", provider: root, orgID: other, typ: pb.AuthorityType_Root, refused: true},
+		{name: "type the provider does not take", provider: issuing, orgID: acme, typ: pb.AuthorityType_Root, refused: true},
+		{name: "issuing key in the root provider", provider: root, orgID: acme, typ: pb.AuthorityType_Issuing, refused: true},
+		{name: "provider that is not listed", provider: unlisted, orgID: acme, typ: pb.AuthorityType_Root, refused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// the key is of the scope of the issuer in every case
+			prov := tc.provider.Provider
+			priv, err := prov.GenerateKey(ctx, &cryptoprov.GenerateKeyRequest{
+				Label: ca.KeyLabel(tc.orgID, xdb.ID(0), "BYO"),
+				Type:  certutil.KeyTypeECDSA,
+				Size:  256,
+			})
+			require.NoError(t, err)
+			keyID, _, err := prov.IdentifyKey(ctx, priv)
+			require.NoError(t, err)
+			row, err := keys.ImportIssuer(ctx, &ca.ImportRequest{
+				OrgID:       tc.orgID,
+				Label:       "BYO",
+				Type:        tc.typ,
+				Certificate: newSelfSignedCA(t, priv.(crypto.Signer), "Provider Root"),
+				KeyURI:      inmemURI(prov, keyID),
+			})
+			if tc.refused {
+				require.ErrorIs(t, err, ca.ErrKeyNotInScope)
+				assert.NotContains(t, err.Error(), tc.provider.Name, "the provider does not show")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.provider.Name, row.KeyProvider, "the row has the name of the key provider")
+			assert.Equal(t, inmemURI(prov, keyID), row.KeyID)
+		})
 	}
 }
 

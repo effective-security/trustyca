@@ -35,9 +35,9 @@ const DefaultDataProtectionSeed = "testseed"
 // the app container against the dev database: the environment's seed when
 // it sets one, so that the test agrees with a server started from the same
 // shell or IDE, else DefaultDataProtectionSeed. It uses t.Setenv, so the
-// test must not be parallel. The platform issuer bootstrapped into the dev
-// database is wrapped under the seed of the first process that registered
-// it; a process with another seed fails the start.
+// test must not be parallel. A software key of an issuer in the dev
+// database is wrapped under the seed of the process that registered it; a
+// process with another seed cannot load that issuer.
 func SetDataProtectionSeed(t testing.TB) {
 	t.Helper()
 	seed := os.Getenv(DataProtectionSeedEnv)

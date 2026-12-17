@@ -29,4 +29,5 @@ type App interface {
 	StatusClient() (pb.StatusServer, error)
 	OrgsClient() (pb.OrgsServer, error)
 	CISClient() (pb.CISServer, error)
+	CAClient() (pb.CAServer, error)
 }

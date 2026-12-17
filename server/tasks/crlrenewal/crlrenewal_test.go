@@ -18,7 +18,6 @@ import (
 	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
 	"github.com/effective-security/trustyca/server/tasks/crlrenewal"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/effective-security/xpki/v2/csr"
 	"github.com/effective-security/xpki/v2/dataprotection"
@@ -51,11 +50,12 @@ type testCA struct {
 func newTestCA(t *testing.T, ctrl *gomock.Controller) *testCA {
 	t.Helper()
 	prov := inmemcrypto.NewProvider()
-	crypto, err := cryptoprov.New(prov, nil)
-	require.NoError(t, err)
 	dp, err := dataprotection.NewSymmetric([]byte(testDPSeed))
 	require.NoError(t, err)
-	keys := core.NewKeys(crypto, dp)
+	software, err := core.NewKeyProvider(core.SoftwareKeyProvider, "", prov, nil, nil)
+	require.NoError(t, err)
+	keys, err := core.NewKeys([]*core.KeyProvider{software}, dp)
+	require.NoError(t, err)
 	profile, err := pbconv.ProfileFromPb(&pb.CertProfile{
 		Label:       testRootLabel,
 		IssuerLabel: model.AnyIssuerLabel,

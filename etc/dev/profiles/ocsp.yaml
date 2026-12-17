@@ -1,11 +1,15 @@
 ---
-# Delegated OCSP responder certificate. The profile binds to any issuer of
-# the org that lists it in its allowed profiles (`--ocsp-profile ocsp`).
-# An issuer with an OCSP URL needs it: the responder key is P-256,
-# so the profile must not set allowed_key_algorithms to ml-dsa alone.
+# Delegated OCSP responder certificate: the key that signs the OCSP
+# responses of an issuer, so that the CA key stays off the public OCSP
+# path. An issuer with an OCSP URL needs it (--ocsp-profile ocsp).
+#
+# The copy binds to any issuer of the org that lists it in its allowed
+# profiles. The responder key is P-256, so the profile must not set
+# allowed_key_algorithms to ml-dsa alone. The certificate is short-lived
+# and carries id-pkix-ocsp-nocheck: its own status is not checked.
 description: Delegated OCSP responder certificate
 issuer_label: "*"
-expiry: 168h
+expiry: 168h # 7 days
 backdate: 30m
 usages:
   - digital signature

@@ -112,6 +112,9 @@ func TestCheckErrIDConflict(t *testing.T) {
 func Test_ListTables(t *testing.T) {
 	expectedTables := []string{
 		"apikey",
+		"ca_policy",
+		"ceremony",
+		"ceremony_approval",
 		"certificate",
 		"certificate_profile",
 		"crl",

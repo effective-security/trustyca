@@ -48,7 +48,7 @@ func (p *Provider) RevokeCertificate(ctx context.Context, req *query.RevokeCerti
 	}()
 
 	txProvider := tx.(*Provider)
-	crt, err := txProvider.getCertificateForUpdate(ctx, req.CertificateID, query.OrgArg(req.OrgID))
+	crt, err := txProvider.getCertificateForUpdate(ctx, req.CertificateID, req.OrgID)
 	if err != nil {
 		return nil, err
 	}

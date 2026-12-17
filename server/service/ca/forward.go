@@ -41,6 +41,23 @@ func (s *Service) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRequest)
 	return forward(ctx, s, req, privpb.BackendServer.UpdateIssuer)
 }
 
+// SignIssuerCertificate signs the certificate of a subordinate CA whose key
+// is outside the scope with a CA profile of an issuer of the org
+func (s *Service) SignIssuerCertificate(ctx context.Context, req *pb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
+	return forward(ctx, s, req, privpb.BackendServer.SignIssuerCertificate)
+}
+
+// DeleteIssuer removes a Pending issuer and destroys its key
+func (s *Service) DeleteIssuer(ctx context.Context, req *pb.DeleteIssuerRequest) (*emptypb.Empty, error) {
+	return forward(ctx, s, req, privpb.BackendServer.DeleteIssuer)
+}
+
+// GetKeyProviders returns the key providers the org can use
+// (Backend.GetKeyProviders)
+func (s *Service) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
+	return forward(ctx, s, req, privpb.BackendServer.GetKeyProviders)
+}
+
 // GetIssuer returns an issuer of the org (Backend.GetIssuer)
 func (s *Service) GetIssuer(ctx context.Context, req *pb.GetIssuerRequest) (*pb.Issuer, error) {
 	return forward(ctx, s, req, privpb.BackendServer.GetIssuer)
@@ -64,6 +81,12 @@ func (s *Service) ListRoots(ctx context.Context, req *pb.ListRootsRequest) (*pb.
 // RegisterProfile creates or replaces a profile (Backend.RegisterProfile)
 func (s *Service) RegisterProfile(ctx context.Context, req *pb.RegisterProfileRequest) (*pb.CertProfile, error) {
 	return forward(ctx, s, req, privpb.BackendServer.RegisterProfile)
+}
+
+// GetProfileTemplates returns the profile catalog of the server
+// (Backend.GetProfileTemplates)
+func (s *Service) GetProfileTemplates(ctx context.Context, req *pb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
+	return forward(ctx, s, req, privpb.BackendServer.GetProfileTemplates)
 }
 
 // GetProfile returns a profile of the org (Backend.GetProfile)
@@ -125,6 +148,11 @@ func (s *Service) PublishCrls(ctx context.Context, req *pb.PublishCrlsRequest) (
 	return forward(ctx, s, req, privpb.BackendServer.PublishCrls)
 }
 
+// ImportCrl stores the CRL of an upstream CA of the org (Backend.ImportCrl)
+func (s *Service) ImportCrl(ctx context.Context, req *pb.ImportCrlRequest) (*pb.CrlResponse, error) {
+	return forward(ctx, s, req, privpb.BackendServer.ImportCrl)
+}
+
 // SignOCSP signs an OCSP response (Backend.SignOCSP); the request names the
 // issuer by its key hash and carries no tenant, so it is sent as is
 func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPResponse, error) {
@@ -142,6 +170,58 @@ func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPRe
 // GetSummary returns the counts of the org's dashboard (Backend.GetSummary)
 func (s *Service) GetSummary(ctx context.Context, req *pb.GetSummaryRequest) (*pb.SummaryResponse, error) {
 	return forward(ctx, s, req, privpb.BackendServer.GetSummary)
+}
+
+// GetPolicy returns the approval policy that applies to a scope
+// (Backend.GetPolicy)
+func (s *Service) GetPolicy(ctx context.Context, req *pb.GetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	return forward(ctx, s, req, privpb.BackendServer.GetPolicy)
+}
+
+// SetPolicy sets the approval policy of the org or of a project
+// (Backend.SetPolicy)
+func (s *Service) SetPolicy(ctx context.Context, req *pb.SetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	return forward(ctx, s, req, privpb.BackendServer.SetPolicy)
+}
+
+// CreateCeremony freezes an operation and asks for its approvals
+// (Backend.CreateCeremony). The operation of the request is converted with
+// it: the backend takes the org of every operation from the request, never
+// from the operation.
+func (s *Service) CreateCeremony(ctx context.Context, req *pb.CreateCeremonyRequest) (*pb.Ceremony, error) {
+	return forward(ctx, s, req, privpb.BackendServer.CreateCeremony)
+}
+
+// ApproveCeremony records the approval of the caller
+// (Backend.ApproveCeremony)
+func (s *Service) ApproveCeremony(ctx context.Context, req *pb.ApproveCeremonyRequest) (*pb.Ceremony, error) {
+	return forward(ctx, s, req, privpb.BackendServer.ApproveCeremony)
+}
+
+// RejectCeremony records the refusal of the caller (Backend.RejectCeremony)
+func (s *Service) RejectCeremony(ctx context.Context, req *pb.RejectCeremonyRequest) (*pb.Ceremony, error) {
+	return forward(ctx, s, req, privpb.BackendServer.RejectCeremony)
+}
+
+// CancelCeremony withdraws a ceremony (Backend.CancelCeremony)
+func (s *Service) CancelCeremony(ctx context.Context, req *pb.CancelCeremonyRequest) (*pb.Ceremony, error) {
+	return forward(ctx, s, req, privpb.BackendServer.CancelCeremony)
+}
+
+// ExecuteCeremony runs the frozen request of an Approved ceremony
+// (Backend.ExecuteCeremony)
+func (s *Service) ExecuteCeremony(ctx context.Context, req *pb.ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error) {
+	return forward(ctx, s, req, privpb.BackendServer.ExecuteCeremony)
+}
+
+// GetCeremony returns a ceremony with its record (Backend.GetCeremony)
+func (s *Service) GetCeremony(ctx context.Context, req *pb.GetCeremonyRequest) (*pb.Ceremony, error) {
+	return forward(ctx, s, req, privpb.BackendServer.GetCeremony)
+}
+
+// ListCeremonies returns the ceremonies of the org (Backend.ListCeremonies)
+func (s *Service) ListCeremonies(ctx context.Context, req *pb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
+	return forward(ctx, s, req, privpb.BackendServer.ListCeremonies)
 }
 
 // forward calls the method of the backend with the privpb counterpart of

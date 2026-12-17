@@ -8,16 +8,15 @@ import "github.com/effective-security/trustyca/internal/ca/pbconv"
 
 Package pbconv converts between the CA API messages and the xpki authority configuration: a profile definition \(pb.CertProfile\) and the authority.CertProfile that signs with it, the runtime settings of an issuer \(pb.IssuerConfig\) and the authority.IssuerConfig the registry builds, and the X.509 extensions of requests and profiles.
 
-The package is a leaf: the CA core, the CA and CIS services and the administrative CLI share it, so a profile written in the YAML shape of a ca\-config file is registered through the API with the same conversion the bootstrap uses:
+The package is a leaf: the CA core, the CA and CIS services and the administrative CLI share it, so a profile written in the YAML shape of a ca\-config file is registered through the API with the same conversion the profile catalog uses. LoadProfile reads one profile file, labelled by its file name, and LoadProfiles the files of a folder:
 
 ```
-var p authority.CertProfile
-if err := yaml.Unmarshal(data, &p); err != nil {
+def, err := pbconv.LoadProfile("etc/dev/profiles/server.yaml", "")
+if err != nil {
 	return err
 }
-def := pbconv.ProfileToPb("server", &p)
-_, err := caClient.RegisterProfile(ctx, &pb.RegisterProfileRequest{
-	OrgID:   orgID,
+def.IssuerLabel = "issuing"
+_, err = caClient.RegisterProfile(ctx, &pb.RegisterProfileRequest{
 	Profile: def,
 })
 ```
@@ -27,11 +26,14 @@ ExpandIssuerURL replaces the issuer placeholders of the AIA, CRL and OCSP URL te
 ## Index
 
 - [Constants](<#constants>)
+- [Variables](<#variables>)
 - [func ExpandIssuerURL\(template, skid string\) string](<#ExpandIssuerURL>)
 - [func ExtensionsFromPb\(list \[\]\*pb.X509Extension\) \(\[\]csr.X509Extension, error\)](<#ExtensionsFromPb>)
 - [func ExtensionsToPb\(list \[\]csr.X509Extension\) \[\]\*pb.X509Extension](<#ExtensionsToPb>)
 - [func IssuerConfigFromPb\(label string, c \*pb.IssuerConfig\) \(\*authority.IssuerConfig, error\)](<#IssuerConfigFromPb>)
 - [func IssuerConfigToPb\(c \*authority.IssuerConfig\) \*pb.IssuerConfig](<#IssuerConfigToPb>)
+- [func LoadProfile\(file, label string\) \(\*pb.CertProfile, error\)](<#LoadProfile>)
+- [func LoadProfiles\(dir string\) \(\[\]\*pb.CertProfile, error\)](<#LoadProfiles>)
 - [func ProfileFromPb\(p \*pb.CertProfile\) \(\*authority.CertProfile, error\)](<#ProfileFromPb>)
 - [func ProfileToPb\(label string, p \*authority.CertProfile\) \*pb.CertProfile](<#ProfileToPb>)
 
@@ -45,6 +47,14 @@ const (
     IssuerIDVariable    = "${ISSUER_ID}"
     IssuerIDPlaceholder = ":ISSUER_ID"
 )
+```
+
+## Variables
+
+<a name="ProfileFileExtensions"></a>ProfileFileExtensions are the extensions of the profile files of a directory of profiles
+
+```go
+var ProfileFileExtensions = []string{".yaml", ".yml"}
 ```
 
 <a name="ExpandIssuerURL"></a>
@@ -91,6 +101,24 @@ func IssuerConfigToPb(c *authority.IssuerConfig) *pb.IssuerConfig
 ```
 
 IssuerConfigToPb converts the configuration of a ca\-config issuer to the runtime settings stored on its row: the AIA section, the allowed profiles and the extension policy. File locations and the loaded profiles are not settings of the row.
+
+<a name="LoadProfile"></a>
+## func [LoadProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/file.go#L29>)
+
+```go
+func LoadProfile(file, label string) (*pb.CertProfile, error)
+```
+
+LoadProfile reads a profile definition from a file in the YAML shape of the profiles of a ca\-config file \(authority.CertProfile\), under the label, or the file name without its extension when the label is empty. An extension the file gives as typed content is encoded: a definition carries the DER value only. The definition is validated as the authority will sign with it.
+
+<a name="LoadProfiles"></a>
+## func [LoadProfiles](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/file.go#L60>)
+
+```go
+func LoadProfiles(dir string) ([]*pb.CertProfile, error)
+```
+
+LoadProfiles reads the profile files of a directory, one profile per file named after its label, in file name order
 
 <a name="ProfileFromPb"></a>
 ## func [ProfileFromPb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/profile.go#L17>)

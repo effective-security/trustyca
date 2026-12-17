@@ -7,7 +7,7 @@ import (
 
 // Validate returns error if the model is not valid
 func (m *Revoked) Validate() error {
-	if err := validateTenancy(m.OrgID, m.ProjectID); err != nil {
+	if err := validateTenancy(m.OrgID); err != nil {
 		return err
 	}
 	if m.CertificateID.IsZero() {

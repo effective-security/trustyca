@@ -37,11 +37,16 @@ func RegisterProfile(args ...any) (string, string) {
 }
 
 // FindProfileRequest specifies a profile by its exact scope and label:
-// a zero OrgID is the platform scope, a zero ProjectID the org scope
+// the org is required, a zero ProjectID is the org scope
 type FindProfileRequest struct {
 	OrgID     uint64
 	ProjectID uint64
 	Label     string
+}
+
+// Validate returns ErrOrgRequired when the request names no org
+func (r *FindProfileRequest) Validate() error {
+	return CheckOrg(r.OrgID)
 }
 
 // QueryParams returns the query params builder
@@ -65,17 +70,13 @@ func FindProfile(args ...any) (string, string) {
 }
 
 // ListProfilesRequest defines request to list certificate profiles, newest
-// first. The request names its org scope: OrgID, Platform or AllOrgs;
+// first. The request names its org scope: OrgID or AllOrgs;
 // without ProjectID and Scope the profiles of every scope of the org are
 // returned.
 type ListProfilesRequest struct {
 	// OrgID limits the result to the org
 	OrgID uint64
-	// Platform limits the result to the platform profiles (org_id IS NULL)
-	// when OrgID is zero
-	Platform bool
-	// AllOrgs returns the profiles of every org and the platform when OrgID
-	// is zero
+	// AllOrgs returns the profiles of every org when OrgID is zero
 	AllOrgs bool
 	// ProjectID limits the result to the project
 	ProjectID uint64
@@ -105,13 +106,13 @@ type ListProfilesRequest struct {
 
 // Validate returns ErrOrgScopeRequired when the request names no org scope
 func (r *ListProfilesRequest) Validate() error {
-	return checkListScope(r.OrgID, r.Platform, r.AllOrgs)
+	return checkListScope(r.OrgID, r.AllOrgs)
 }
 
 // QueryParams returns the query params builder
 func (r *ListProfilesRequest) QueryParams() xdb.QueryParams {
 	b := xdb.NewQueryParams("ListProfiles")
-	setOrgScope(b, schema.CertificateProfile.OrgID.Position, r.OrgID, r.Platform)
+	setOrgScope(b, schema.CertificateProfile.OrgID.Position, r.OrgID)
 	setProjectScope(b, schema.CertificateProfile.ProjectID.Position, r.ProjectID, r.Scope)
 	setVisibleProjects(b, schema.CertificateProfile.ProjectID.Position, r.ProjectIDs)
 	if r.IssuerLabel != "" {

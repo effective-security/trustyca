@@ -24,20 +24,135 @@ var (
 	// ErrProfileNotAllowed is returned when a profile bound to any issuer is
 	// not listed in the AllowedProfiles of the issuer
 	ErrProfileNotAllowed = errors.New("issuer does not allow the profile")
+	// ErrIssuerNoCRLSign is returned when a CRL is asked of an issuer whose
+	// certificate has no cRLSign key usage: it publishes none, because
+	// another party does (the policy administrator of a STIR/SHAKEN
+	// authority)
+	ErrIssuerNoCRLSign = errors.New("issuer does not sign CRLs")
 	// ErrIssuerExpired is returned when the certificate of the issuer is no
 	// longer valid, so it signs no CRL
 	ErrIssuerExpired = errors.New("issuer certificate has expired")
+	// ErrInvalidIssuerRequest is what errors.Is reports for an error of
+	// SignSubordinate that the request of the subordinate CA causes, or the
+	// choice of the profile: a request that does not parse or is not signed
+	// by its key, a profile that is not a CA profile, a chain without room
+	// for a subordinate. Such an error keeps its own message
+	// (issuerRequestError).
+	ErrInvalidIssuerRequest = errors.New("invalid issuer request")
+	// ErrRequestDigest is returned by SignSubordinate when the SHA-256 of
+	// the request is not the one the caller expects: the request is not the
+	// one the people of the subordinate tier made
+	ErrRequestDigest = errors.New("the SHA-256 of the request does not match")
 	// ErrSoftwareKeysDisabled is returned by Keys when a key that no crypto
-	// provider holds (a key the inmem provider generates, a PEM key of an
-	// import or of a bootstrap key file) is refused: the configuration
-	// allows keys of the crypto providers only (ca.allow_software_keys)
+	// provider holds (a key the inmem provider generates or the PEM key of
+	// an import) is refused: the configuration allows keys of the crypto
+	// providers only (ca.allow_software_keys)
 	ErrSoftwareKeysDisabled = errors.New("software keys are not allowed: use a key of a crypto provider")
 	// ErrKeyNotInScope is returned by Keys when an org imports an issuer with
-	// the URI of a key that its provider does not have, or whose label is not
-	// of the org and the project of the issuer (KeyLabel)
+	// the URI of a key that its provider does not have, whose label is not
+	// of the org and the project of the issuer (KeyLabel), or whose provider
+	// does not admit the org or the authority type
 	ErrKeyNotInScope = errors.New("key not found in the scope of the issuer")
+	// ErrTemplateNotFound is returned by Catalog when the profile catalog
+	// has no template with the name
+	ErrTemplateNotFound = errors.New("profile template not found")
+	// ErrKeyProviderNotFound is returned by Keys when no key provider has the
+	// name, or none admits the org and takes the authority type
+	// (KeyProvider.Admits): a provider of others is not told from one that
+	// does not exist
+	ErrKeyProviderNotFound = errors.New("key provider not found")
+	// ErrRootNotSelfSigned is returned by Keys when the root of the chain of
+	// an issuer certificate does not sign itself: the verification of a
+	// chain takes the root the caller names as given, so only a root whose
+	// own key signed it is known to come from the holder of that key
+	ErrRootNotSelfSigned = errors.New("the root of the chain is not a self-signed CA certificate")
+	// ErrKeyURIWithPIN is returned by Keys when the URI of an imported key
+	// carries a PIN (pin-value or pin-source): the URI is stored with the
+	// issuer and shown to its org, and the provider of the key has its own
+	// credentials
+	ErrKeyURIWithPIN = errors.New("the key URI must not carry a PIN")
 	// ErrOCSPSignerRequired is returned by Keys when an issuer sets an OcspURL
 	// without a DelegatedOcspProfile: the key of an issuer signs no OCSP
 	// response (CheckOCSPSigner)
 	ErrOCSPSignerRequired = errors.New("an issuer with an OCSP URL needs a delegated responder: set DelegatedOcspProfile or remove OcspURL")
 )
+
+// Errors of the CRL an org imports for an upstream CA (UpstreamCrl)
+var (
+	// ErrInvalidCrl is what errors.Is reports for an error the imported CRL
+	// causes: a text that is no CRL, a CRL of another CA, one that is not
+	// complete or not current. Such an error keeps its own message
+	// (crlError).
+	ErrInvalidCrl = errors.New("invalid CRL")
+	// ErrCrlNotNewer is what errors.Is reports when the imported CRL is not
+	// newer than the one the deployment serves for the CA: the CRL of a CA
+	// only moves forward. Such an error says what is not newer (crlError).
+	ErrCrlNotNewer = errors.New("the CRL is not newer than the stored one")
+)
+
+// crlError is an error an imported CRL causes. It has its own message and
+// is its kind, ErrInvalidCrl or ErrCrlNotNewer, for errors.Is.
+type crlError struct {
+	kind  error
+	cause error
+}
+
+// Error returns the message of the cause
+func (e *crlError) Error() string {
+	return e.cause.Error()
+}
+
+// Unwrap returns the cause
+func (e *crlError) Unwrap() error {
+	return e.cause
+}
+
+// Is reports whether the target is the kind of the error
+func (e *crlError) Is(target error) bool {
+	return target == e.kind
+}
+
+// invalidCrl returns an error of an imported CRL
+func invalidCrl(format string, args ...any) error {
+	return &crlError{
+		kind:  ErrInvalidCrl,
+		cause: errors.Errorf(format, args...),
+	}
+}
+
+// crlNotNewer returns the error of an imported CRL that is not newer than
+// the stored one: the message of ErrCrlNotNewer, then what is not newer
+func crlNotNewer(format string, args ...any) error {
+	return &crlError{
+		kind:  ErrCrlNotNewer,
+		cause: errors.Errorf(ErrCrlNotNewer.Error()+": "+format, args...),
+	}
+}
+
+// issuerRequestError is an error the request of a subordinate CA causes. It
+// has the message of its cause and is ErrInvalidIssuerRequest for errors.Is,
+// the one of the standard library included, so the service tells it from a
+// failure of its own without reading the message.
+type issuerRequestError struct {
+	cause error
+}
+
+// Error returns the message of the cause
+func (e *issuerRequestError) Error() string {
+	return e.cause.Error()
+}
+
+// Unwrap returns the cause
+func (e *issuerRequestError) Unwrap() error {
+	return e.cause
+}
+
+// Is reports whether the target is ErrInvalidIssuerRequest
+func (e *issuerRequestError) Is(target error) bool {
+	return target == ErrInvalidIssuerRequest
+}
+
+// invalidIssuerRequest returns an error of the request of a subordinate CA
+func invalidIssuerRequest(format string, args ...any) error {
+	return &issuerRequestError{cause: errors.Errorf(format, args...)}
+}

@@ -31,6 +31,7 @@ var issuerStatuses = []pb.IssuerStatus_Enum{
 	pb.IssuerStatus_Active,
 	pb.IssuerStatus_Archived,
 	pb.IssuerStatus_Destroyed,
+	pb.IssuerStatus_External,
 }
 
 // certificateStatuses are the certificate statuses the summary reports, in
@@ -43,8 +44,9 @@ var certificateStatuses = []pb.CertificateStatus_Enum{
 
 // GetSummary returns the counts of the tenant's dashboard: the issuers by
 // status, the certificates by status and the Active ones that expire
-// within 7, 30 and 90 days, and the issuers that publish CRLs by the state
-// of their CRL. The scope is the org, the project the request names (or
+// within 7, 30 and 90 days, and the issuers whose CRL the deployment serves
+// by the state of that CRL: the ones that publish it, and the upstream
+// CAs, whose CRL is imported. The scope is the org, the project the request names (or
 // the project of a restricted API key) or, for a member with project
 // grants only, the org-wide rows and those of its projects, as the lists
 // cover them. The counts are read at one snapshot (db.GetSummaryCounts)
@@ -77,7 +79,7 @@ func (s *Service) GetSummary(ctx context.Context, req *privpb.GetSummaryRequest)
 		ProjectIDs:  projectIDs,
 		Now:         now,
 		Expiring:    expiryBuckets,
-		CrlStatuses: core.CrlStatuses,
+		CrlStatuses: core.CrlStateStatuses,
 	})
 	if err != nil {
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to read the summary")

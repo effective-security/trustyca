@@ -58,8 +58,8 @@ const (
 // certificates and revokes one, publishes the CRL, and the test reads them
 // back through the JSON API of the CIS over HTTP: the issuer with its
 // expanded URLs, the certificate and its status, the CRL and the trust
-// anchors of the org and of the platform. The data protection seed is the
-// environment's, as for every process that uses the dev DB.
+// anchors of the org. The data protection seed is the environment's, as
+// for every process that uses the dev DB.
 func TestService_EndToEnd(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	ctx := context.Background()
@@ -263,15 +263,15 @@ func TestService_EndToEnd(t *testing.T) {
 	require.Len(t, crl.RevokedCertificateEntries, 1)
 	assert.Equal(t, revoked.SerialNumber, crl.RevokedCertificateEntries[0].SerialNumber.String())
 
-	// the trust anchors of the org, and of the platform
+	// the trust anchors of the org; a caller without an org names one
 	var roots pb.RootsResponse
 	postJSON(t, httpClient, cisURL+pb.CIS_GetRoots_FullMethodName, &pb.GetRootsRequest{OrgID: orgID}, &roots)
 	require.Len(t, roots.Roots, 1, "the anchor of the root issuer")
 	assert.Equal(t, skid, roots.Roots[0].SKID)
-	postJSON(t, httpClient, cisURL+pb.CIS_GetRoots_FullMethodName, &pb.GetRootsRequest{}, &roots)
-	for _, r := range roots.Roots {
-		assert.Empty(t, r.OrgID, "platform anchors")
-	}
+	assert.Equal(t, orgID, roots.Roots[0].OrgID)
+	rootsCode, rootsBody := postStatus(t, httpClient, cisURL+pb.CIS_GetRoots_FullMethodName, &pb.GetRootsRequest{})
+	assert.Equal(t, http.StatusBadRequest, rootsCode)
+	assert.Contains(t, rootsBody, "org ID is required")
 
 	// the binary routes are the AIA's: the CIS listener does not serve them
 	res, _ := httpGet(t, httpClient, cisURL+"/v1/cert/"+skid)
@@ -318,6 +318,15 @@ func httpGet(t *testing.T, client *http.Client, u string) (*http.Response, []byt
 // postJSON calls a method of the JSON API and decodes its response
 func postJSON(t *testing.T, client *http.Client, u string, req any, res any) {
 	t.Helper()
+	status, resBody := postStatus(t, client, u, req)
+	require.Equal(t, http.StatusOK, status, resBody)
+	require.NoError(t, json.Unmarshal([]byte(resBody), res), resBody)
+}
+
+// postStatus posts the JSON request and returns the status and the body of
+// the answer
+func postStatus(t *testing.T, client *http.Client, u string, req any) (int, string) {
+	t.Helper()
 	body, err := json.Marshal(req)
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), e2eHTTPTimeout)
@@ -330,8 +339,7 @@ func postJSON(t *testing.T, client *http.Client, u string, req any, res any) {
 	defer resp.Body.Close()
 	resBody, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
-	require.Equal(t, http.StatusOK, resp.StatusCode, string(resBody))
-	require.NoError(t, json.Unmarshal(resBody, res), string(resBody))
+	return resp.StatusCode, string(resBody)
 }
 
 // newCSR returns the PEM encoding of a certificate request for a new key

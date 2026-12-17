@@ -1,0 +1,11 @@
+---
+# The CA of the infrastructure PKI that issues the certificates of the
+# service: its listeners and its service clients.
+common_name: "Trusty Infra Dev CA"
+names:
+  - c: US
+    st: WA
+    o: Tbilicode
+key:
+  algo: ML-DSA
+  size: 44

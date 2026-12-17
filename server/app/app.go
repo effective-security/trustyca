@@ -353,8 +353,8 @@ func (a *App) stopServers() {
 
 func (a *App) loadConfig() error {
 	parser, err := kong.New(&a.flags,
-		kong.Name("trustyca"),
-		kong.Description("Prompt Adviser service"),
+		kong.Name("trustycasvc"),
+		kong.Description("Trusty CA service"),
 		kong.ConfigureHelp(kong.HelpOptions{
 			Compact: true,
 		}),

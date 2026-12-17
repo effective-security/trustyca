@@ -1,0 +1,35 @@
+# The ceremony of the root of the development authority, for xpkitui
+# (github.com/effective-security/xpkitui): one request session, which makes
+# the key of the root and its self-signed certificate. The root signs the
+# L1 CA later, in a ceremony of its own (../README.md).
+#
+# A plan is a folder: this file and the files it names, with paths relative
+# to it. In production the folder is on the machine of the root, which has
+# no network, and crypto.yaml names its HSM.
+version: 1
+name: dev-root
+description: The root CA of the development authority of trustyca
+
+# The provider of the key of the root: the KMS emulator `kms2` of the local
+# stack, the provider `root` of ca.key_providers. No issuing CA has a key
+# on it.
+crypto: crypto.yaml
+
+# What the root signs, and nothing else. The root keeps this file: the
+# ceremony that signs the L1 CA takes it.
+ca_config: ca-config.root.yaml
+
+# The session writes dev_root.pem, .csr and .key (the URI of the key).
+output:
+  prefix: dev_
+
+options:
+  # no CRL, OCSP or AIA request during a session
+  network: false
+
+roots:
+  - id: root
+    provider: default
+    csr_profile: csr/root.yaml
+    key_label: dev_root*
+    profile: ROOT

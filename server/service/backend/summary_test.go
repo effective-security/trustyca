@@ -31,7 +31,7 @@ func summaryReq(orgID, projectID uint64, projectIDs []uint64) gomock.Matcher {
 		return req.OrgID == orgID && req.ProjectID == projectID &&
 			assert.ObjectsAreEqual(projectIDs, req.ProjectIDs) &&
 			assert.ObjectsAreEqual(expiryBuckets, req.Expiring) &&
-			assert.ObjectsAreEqual(core.CrlStatuses, req.CrlStatuses) &&
+			assert.ObjectsAreEqual(core.CrlStateStatuses, req.CrlStatuses) &&
 			time.Since(req.Now) < time.Minute
 	})
 }
@@ -106,8 +106,9 @@ func TestService_GetSummary(t *testing.T) {
 	counts := func(states ...*model.CrlState) *model.SummaryCounts {
 		return &model.SummaryCounts{
 			Issuers: model.IssuerCounts{
-				pb.IssuerStatus_Pending: 1,
-				pb.IssuerStatus_Active:  4,
+				pb.IssuerStatus_Pending:  1,
+				pb.IssuerStatus_Active:   4,
+				pb.IssuerStatus_External: 2,
 			},
 			Certificates: &model.CertificateCounts{
 				ByStatus: map[pb.CertificateStatus_Enum]uint64{
@@ -139,7 +140,7 @@ func TestService_GetSummary(t *testing.T) {
 	at, err := time.Parse(time.RFC3339, res.At)
 	require.NoError(t, err)
 	assert.WithinDuration(t, time.Now(), at, time.Minute)
-	assert.Equal(t, "Pending=1 Active=4 Archived=0 Destroyed=0", issuerLine(res.Issuers))
+	assert.Equal(t, "Pending=1 Active=4 Archived=0 Destroyed=0 External=2", issuerLine(res.Issuers))
 	assert.Equal(t, "Active=10 Expired=0 Revoked=2", certLine(res.Certificates))
 	assert.Equal(t, "7=1 30=3 90=7", expiringLine(res.Expiring))
 	assert.Equal(t, "4: current 1, due 1, overdue 1, missing 1", crlLine(res.Crls))
@@ -149,7 +150,7 @@ func TestService_GetSummary(t *testing.T) {
 	tca.cadb.EXPECT().GetSummaryCounts(gomock.Any(), summaryReq(1, 0, []uint64{201})).Return(&model.SummaryCounts{Certificates: &model.CertificateCounts{}}, nil)
 	res, err = svc.GetSummary(viewer, &privpb.GetSummaryRequest{})
 	require.NoError(t, err)
-	assert.Equal(t, "Pending=0 Active=0 Archived=0 Destroyed=0", issuerLine(res.Issuers))
+	assert.Equal(t, "Pending=0 Active=0 Archived=0 Destroyed=0 External=0", issuerLine(res.Issuers))
 	assert.Equal(t, "Active=0 Expired=0 Revoked=0", certLine(res.Certificates))
 	assert.Equal(t, "7=0 30=0 90=0", expiringLine(res.Expiring), "the buckets are reported without counts")
 	assert.Equal(t, "0: current 0, due 0, overdue 0, missing 0", crlLine(res.Crls))
@@ -181,6 +182,20 @@ func TestService_GetSummary(t *testing.T) {
 	assert.Equal(t, "4: current 1, due 1, overdue 1, missing 1", crlLine(res.Crls))
 	_, err = svc.GetSummary(operatorCtx("1"), &privpb.GetSummaryRequest{})
 	assert.EqualError(t, err, "bad_request: org ID is required", "the org of the operator's token is not its scope")
+
+	// the CRL of an upstream CA comes from another tier as a file: its row
+	// has a renewal period of 30 days, so a CRL that an issuer of the
+	// deployment would publish in time is due
+	upstream := crlState(6, "upstream-0123456789abcdef", now.Add(20*24*time.Hour))
+	upstream.Config, err = model.MarshalJSONValue(&pb.IssuerConfig{CrlRenewal: core.UpstreamCrlRenewal})
+	require.NoError(t, err)
+	upstreamCurrent := crlState(7, "upstream-fedcba9876543210", now.Add(60*24*time.Hour))
+	upstreamCurrent.Config = upstream.Config
+	tca.cadb.EXPECT().GetSummaryCounts(gomock.Any(), summaryReq(1, 0, nil)).
+		Return(counts(crlState(1, "current", now.Add(20*24*time.Hour)), upstream, upstreamCurrent, crlState(8, "upstream-none", time.Time{})), nil)
+	res, err = svc.GetSummary(admin, &privpb.GetSummaryRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, "4: current 2, due 1, overdue 0, missing 1", crlLine(res.Crls))
 
 	// a failure of the reads, and an issuer whose settings do not parse
 	tca.cadb.EXPECT().GetSummaryCounts(gomock.Any(), gomock.Any()).Return(nil, errors.New("db down"))

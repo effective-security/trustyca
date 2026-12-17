@@ -57,10 +57,17 @@ func Test_Profile(t *testing.T) {
 	assert.NotEqual(t, orgProfile.ID.UInt64(), prjProfile.ID.UInt64())
 	assert.Equal(t, project.ID.UInt64(), prjProfile.ProjectID.UInt64())
 
-	// a platform profile for any issuer
-	platformLabel := "ocsp_" + certutil.RandomString(8)
-	platformProfile := registerProfile(xdb.ID(0), xdb.ID(0), &pb.CertProfile{Label: platformLabel, IssuerLabel: model.AnyIssuerLabel})
-	assert.True(t, platformProfile.OrgID.IsZero())
+	// a profile of another org, for any issuer
+	_, otherOrg := setupOwnerAndOrg(t, "Test_Profile_Other")
+	otherLabel := "ocsp_" + certutil.RandomString(8)
+	otherProfile := registerProfile(otherOrg.ID, xdb.ID(0), &pb.CertProfile{Label: otherLabel, IssuerLabel: model.AnyIssuerLabel})
+	assert.Equal(t, otherOrg.ID.UInt64(), otherProfile.OrgID.UInt64())
+
+	// every profile belongs to an org
+	noOrg, err := model.NewCertificateProfile(xdb.ID(0), xdb.ID(0), &pb.CertProfile{Label: otherLabel, IssuerLabel: model.AnyIssuerLabel})
+	require.NoError(t, err)
+	_, err = provider.RegisterProfile(ctx, noOrg)
+	assert.EqualError(t, err, "invalid org ID: required")
 
 	// registering the label again in the same scope replaces the definition
 	def2, ok := proto.Clone(def).(*pb.CertProfile)
@@ -97,11 +104,13 @@ func Test_Profile(t *testing.T) {
 	assert.Equal(t, prjProfile.ID.UInt64(), found.ID.UInt64())
 	_, err = provider.FindProfile(ctx, org.ID.UInt64(), 0, "nope")
 	assert.ErrorContains(t, err, "record not found")
-	found, err = provider.FindProfile(ctx, 0, 0, platformLabel)
+	found, err = provider.FindProfile(ctx, otherOrg.ID.UInt64(), 0, otherLabel)
 	require.NoError(t, err)
-	assert.Equal(t, platformProfile.ID.UInt64(), found.ID.UInt64())
-	_, err = provider.FindProfile(ctx, org.ID.UInt64(), 0, platformLabel)
-	assert.ErrorContains(t, err, "record not found", "platform profiles are not visible to tenants")
+	assert.Equal(t, otherProfile.ID.UInt64(), found.ID.UInt64())
+	_, err = provider.FindProfile(ctx, org.ID.UInt64(), 0, otherLabel)
+	assert.ErrorContains(t, err, "record not found", "the profiles of another org are not visible")
+	_, err = provider.FindProfile(ctx, 0, 0, otherLabel)
+	assert.ErrorIs(t, err, db.ErrOrgRequired, "a label is found in the scope of an org")
 
 	// list
 	list, err := provider.ListProfiles(ctx, &query.ListProfilesRequest{OrgID: org.ID.UInt64(), Limit: 10})
@@ -159,14 +168,10 @@ func Test_Profile(t *testing.T) {
 	require.Len(t, list.Rows, 1)
 	assert.Equal(t, prjProfile.ID.UInt64(), list.Rows[0].ID.UInt64())
 
-	list, err = provider.ListProfiles(ctx, &query.ListProfilesRequest{Platform: true, Limit: 500})
+	list, err = provider.ListProfiles(ctx, &query.ListProfilesRequest{OrgID: otherOrg.ID.UInt64(), Limit: 500})
 	require.NoError(t, err)
-	var platformIDs []uint64
-	for _, r := range list.Rows {
-		assert.True(t, r.OrgID.IsZero())
-		platformIDs = append(platformIDs, r.ID.UInt64())
-	}
-	assert.Contains(t, platformIDs, platformProfile.ID.UInt64())
+	require.Len(t, list.Rows, 1, "the list of an org has no row of another org")
+	assert.Equal(t, otherProfile.ID.UInt64(), list.Rows[0].ID.UInt64())
 	_, err = provider.ListProfiles(ctx, &query.ListProfilesRequest{Limit: 10})
 	assert.ErrorIs(t, err, db.ErrOrgScopeRequired)
 
@@ -186,7 +191,7 @@ func Test_Profile(t *testing.T) {
 	// delete is scoped by org
 	n, err := provider.DeleteProfile(ctx, 0, prjProfile.ID.UInt64())
 	require.NoError(t, err)
-	assert.EqualValues(t, 0, n, "a tenant profile is not a platform profile")
+	assert.EqualValues(t, 0, n, "a profile is deleted in its org only")
 	n, err = provider.DeleteProfile(ctx, org.ID.UInt64(), prjProfile.ID.UInt64())
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, n)

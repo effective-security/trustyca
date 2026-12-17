@@ -42,15 +42,24 @@ func TestService_GetRoots(t *testing.T) {
 	_, err = e.svc.GetRoots(ctx, &pb.GetRootsRequest{Cursor: "!!"})
 	assert.EqualError(t, err, "bad_request: invalid cursor")
 
-	// the platform anchors without an org, the anchors of the org with one
-	res, err := e.svc.GetRoots(ctx, &pb.GetRootsRequest{})
+	// every anchor belongs to an org: a caller without one names it
+	_, err = e.svc.GetRoots(ctx, &pb.GetRootsRequest{})
+	assert.EqualError(t, err, "bad_request: org ID is required")
+	assert.Equal(t, 0, e.store.count("ListRoots"), "nothing is listed without an org")
+
+	// the anchors of the org of the caller's token, or of the org it names
+	res, err := e.svc.GetRoots(callerCtx("3"), &pb.GetRootsRequest{})
 	require.NoError(t, err)
 	require.Len(t, res.Roots, 1)
-	assert.Equal(t, "", res.Roots[0].OrgID)
+	assert.Equal(t, "3", res.Roots[0].OrgID)
 	assert.Equal(t, "CN=CIS Test Root,O=trustyca tests", res.Roots[0].Subject)
 	assert.Equal(t, pb.Trust_Public, res.Roots[0].Trust)
 	assert.NotEmpty(t, res.Roots[0].Pem)
 	assert.Nil(t, res.NextPage)
+	res, err = e.svc.GetRoots(callerCtx("3"), &pb.GetRootsRequest{OrgID: "1"})
+	require.NoError(t, err)
+	require.Len(t, res.Roots, 1)
+	assert.Equal(t, "1", res.Roots[0].OrgID, "the anchors are public: the org of the request, not of the token")
 	res, err = e.svc.GetRoots(ctx, &pb.GetRootsRequest{OrgID: "1"})
 	require.NoError(t, err)
 	require.Len(t, res.Roots, 1)
@@ -61,7 +70,7 @@ func TestService_GetRoots(t *testing.T) {
 	assert.Empty(t, res.Roots, "an unknown org has no anchors")
 
 	e.store.setFail(errors.New("db down"))
-	_, err = e.svc.GetRoots(ctx, &pb.GetRootsRequest{})
+	_, err = e.svc.GetRoots(ctx, &pb.GetRootsRequest{OrgID: "1"})
 	assert.EqualError(t, err, "unexpected: failed to list roots")
 }
 

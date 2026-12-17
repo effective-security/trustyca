@@ -24,7 +24,7 @@ func Test_RootQuery(t *testing.T) {
 ) 
 ON CONFLICT ON CONSTRAINT unique_root_certificate_sha256 DO UPDATE SET 
 	trust = EXCLUDED.trust 
-	WHERE root_certificate.org_id IS NOT DISTINCT FROM EXCLUDED.org_id 
+	WHERE root_certificate.org_id = EXCLUDED.org_id 
 RETURNING ` + schema.RootCertificateTableInfo.AllColumns(),
 		},
 		{
@@ -37,12 +37,12 @@ LIMIT $2
 OFFSET $3`,
 		},
 		{
-			query.ListRoots, []any{&query.ListRootsRequest{Platform: true, Limit: 10, Cursor: cursor}},
+			query.ListRoots, []any{&query.ListRootsRequest{OrgID: 1, Limit: 10, Cursor: cursor}},
 			`SELECT ` + schema.RootCertificateTableInfo.AllColumns() + ` 
 FROM trustyca.root_certificate 
-WHERE org_id IS NULL AND id < $1 
+WHERE org_id = $1 AND id < $2 
 ORDER BY id DESC 
-LIMIT $2`,
+LIMIT $3`,
 		},
 		{
 			query.ListRoots, []any{&query.ListRootsRequest{AllOrgs: true, Limit: 10}},

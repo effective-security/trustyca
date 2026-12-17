@@ -23,6 +23,39 @@ var APIKeyTableInfo = xdbschema.TableInfo{
 	Dialect:    xsql.Postgres,
 }
 
+// CaPolicyTableInfo provides table info for 'ca_policy'
+var CaPolicyTableInfo = xdbschema.TableInfo{
+	SchemaName: "trustyca.ca_policy",
+	Schema:     "trustyca",
+	Name:       "ca_policy",
+	PrimaryKey: "id",
+	Columns:    []string{"id", "org_id", "project_id", "approvals", "ceremony_ttl", "created_at", "updated_at"},
+	Indexes:    []string{"ca_policy_pkey", "unique_ca_policy_org_project"},
+	Dialect:    xsql.Postgres,
+}
+
+// CeremonyTableInfo provides table info for 'ceremony'
+var CeremonyTableInfo = xdbschema.TableInfo{
+	SchemaName: "trustyca.ceremony",
+	Schema:     "trustyca",
+	Name:       "ceremony",
+	PrimaryKey: "id",
+	Columns:    []string{"id", "org_id", "project_id", "type", "status", "label", "description", "request", "digest", "preview", "required", "requested_by", "requester", "ref_id", "error", "expires_at", "locked_until", "executed_at", "executed_by", "created_at", "updated_at"},
+	Indexes:    []string{"ceremony_pkey", "idx_ceremony_org_id", "idx_ceremony_org_project_id"},
+	Dialect:    xsql.Postgres,
+}
+
+// CeremonyApprovalTableInfo provides table info for 'ceremony_approval'
+var CeremonyApprovalTableInfo = xdbschema.TableInfo{
+	SchemaName: "trustyca.ceremony_approval",
+	Schema:     "trustyca",
+	Name:       "ceremony_approval",
+	PrimaryKey: "id",
+	Columns:    []string{"id", "ceremony_id", "org_id", "principal", "email", "decision", "comment", "digest", "created_at"},
+	Indexes:    []string{"ceremony_approval_pkey", "unique_ceremony_approval_principal"},
+	Dialect:    xsql.Postgres,
+}
+
 // CertificateTableInfo provides table info for 'certificate'
 var CertificateTableInfo = xdbschema.TableInfo{
 	SchemaName: "trustyca.certificate",
@@ -84,8 +117,8 @@ var IssuerTableInfo = xdbschema.TableInfo{
 	Schema:     "trustyca",
 	Name:       "issuer",
 	PrimaryKey: "id",
-	Columns:    []string{"id", "org_id", "project_id", "label", "type", "status", "parent_id", "skid", "ikid", "serial_number", "subject", "issuer", "sha256", "not_before", "not_after", "pem", "chain_pem", "root_pem", "csr_pem", "key_provider", "key_id", "key_protected", "config", "crl_number", "created_at", "updated_at"},
-	Indexes:    []string{"idx_issuer_notafter", "idx_issuer_org_project_status", "idx_issuer_parent", "issuer_pkey", "unique_issuer_org_project_label", "unique_issuer_skid"},
+	Columns:    []string{"id", "org_id", "project_id", "label", "type", "status", "parent_id", "skid", "ikid", "serial_number", "subject", "issuer", "sha256", "not_before", "not_after", "pem", "chain_pem", "root_pem", "csr_pem", "key_provider", "key_id", "key_protected", "config", "crl_number", "crl_sign", "created_at", "updated_at"},
+	Indexes:    []string{"idx_issuer_notafter", "idx_issuer_org_project_status", "idx_issuer_parent", "idx_issuer_skid", "issuer_pkey", "unique_issuer_org_project_label", "unique_issuer_skid", "unique_issuer_upstream"},
 	Dialect:    xsql.Postgres,
 }
 
@@ -202,6 +235,9 @@ var RevokedCertificateTableInfo = xdbschema.TableInfo{
 // TrustycadbTables provides tables map for trustycadb
 var TrustycadbTables = map[string]*xdbschema.TableInfo{
 	"apikey":                 &APIKeyTableInfo,
+	"ca_policy":              &CaPolicyTableInfo,
+	"ceremony":               &CeremonyTableInfo,
+	"ceremony_approval":      &CeremonyApprovalTableInfo,
 	"certificate":            &CertificateTableInfo,
 	"certificate_profile":    &CertificateProfileTableInfo,
 	"crl":                    &CrlTableInfo,
@@ -259,19 +295,130 @@ var APIKey = struct {
 	UsedCount: xdbschema.Column{Name: "used_count", Position: 13, Type: "integer", UdtType: "int4", Nullable: false},
 }
 
+// CaPolicy provides column definitions for table 'trustyca.ca_policy'.
+// Primary key: id
+// Indexes:
+//
+//	ca_policy_pkey: PRIMARY UNIQUE [id]
+//	unique_ca_policy_org_project: UNIQUE [org_id,project_id]
+var CaPolicy = struct {
+	Table       *xdbschema.TableInfo
+	ID          xdbschema.Column // id bigint
+	OrgID       xdbschema.Column // org_id bigint
+	ProjectID   xdbschema.Column // project_id bigint
+	Approvals   xdbschema.Column // approvals integer
+	CeremonyTTL xdbschema.Column // ceremony_ttl bigint
+	CreatedAt   xdbschema.Column // created_at timestamp with time zone
+	UpdatedAt   xdbschema.Column // updated_at timestamp with time zone
+}{
+	Table:       &CaPolicyTableInfo,
+	ID:          xdbschema.Column{Name: "id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
+	OrgID:       xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
+	ProjectID:   xdbschema.Column{Name: "project_id", Position: 3, Type: "bigint", UdtType: "int8", Nullable: true},
+	Approvals:   xdbschema.Column{Name: "approvals", Position: 4, Type: "integer", UdtType: "int4", Nullable: false},
+	CeremonyTTL: xdbschema.Column{Name: "ceremony_ttl", Position: 5, Type: "bigint", UdtType: "int8", Nullable: false},
+	CreatedAt:   xdbschema.Column{Name: "created_at", Position: 6, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+	UpdatedAt:   xdbschema.Column{Name: "updated_at", Position: 7, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+}
+
+// Ceremony provides column definitions for table 'trustyca.ceremony'.
+// Primary key: id
+// Indexes:
+//
+//	ceremony_pkey: PRIMARY UNIQUE [id]
+//	idx_ceremony_org_id: [org_id,id]
+//	idx_ceremony_org_project_id: [org_id,project_id,id]
+var Ceremony = struct {
+	Table       *xdbschema.TableInfo
+	ID          xdbschema.Column // id bigint
+	OrgID       xdbschema.Column // org_id bigint
+	ProjectID   xdbschema.Column // project_id bigint
+	Type        xdbschema.Column // type integer
+	Status      xdbschema.Column // status integer
+	Label       xdbschema.Column // label character varying
+	Description xdbschema.Column // description character varying
+	Request     xdbschema.Column // request bytea
+	Digest      xdbschema.Column // digest character varying
+	Preview     xdbschema.Column // preview jsonb
+	Required    xdbschema.Column // required integer
+	RequestedBy xdbschema.Column // requested_by bigint
+	Requester   xdbschema.Column // requester character varying
+	RefID       xdbschema.Column // ref_id bigint
+	Error       xdbschema.Column // error character varying
+	ExpiresAt   xdbschema.Column // expires_at timestamp with time zone
+	LockedUntil xdbschema.Column // locked_until timestamp with time zone
+	ExecutedAt  xdbschema.Column // executed_at timestamp with time zone
+	ExecutedBy  xdbschema.Column // executed_by character varying
+	CreatedAt   xdbschema.Column // created_at timestamp with time zone
+	UpdatedAt   xdbschema.Column // updated_at timestamp with time zone
+}{
+	Table:       &CeremonyTableInfo,
+	ID:          xdbschema.Column{Name: "id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
+	OrgID:       xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
+	ProjectID:   xdbschema.Column{Name: "project_id", Position: 3, Type: "bigint", UdtType: "int8", Nullable: true},
+	Type:        xdbschema.Column{Name: "type", Position: 4, Type: "integer", UdtType: "int4", Nullable: false},
+	Status:      xdbschema.Column{Name: "status", Position: 5, Type: "integer", UdtType: "int4", Nullable: false},
+	Label:       xdbschema.Column{Name: "label", Position: 6, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+	Description: xdbschema.Column{Name: "description", Position: 7, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 1024},
+	Request:     xdbschema.Column{Name: "request", Position: 8, Type: "bytea", UdtType: "bytea", Nullable: false},
+	Digest:      xdbschema.Column{Name: "digest", Position: 9, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+	Preview:     xdbschema.Column{Name: "preview", Position: 10, Type: "jsonb", UdtType: "jsonb", Nullable: false},
+	Required:    xdbschema.Column{Name: "required", Position: 11, Type: "integer", UdtType: "int4", Nullable: false},
+	RequestedBy: xdbschema.Column{Name: "requested_by", Position: 12, Type: "bigint", UdtType: "int8", Nullable: false},
+	Requester:   xdbschema.Column{Name: "requester", Position: 13, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 160},
+	RefID:       xdbschema.Column{Name: "ref_id", Position: 14, Type: "bigint", UdtType: "int8", Nullable: true},
+	Error:       xdbschema.Column{Name: "error", Position: 15, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 1024},
+	ExpiresAt:   xdbschema.Column{Name: "expires_at", Position: 16, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+	LockedUntil: xdbschema.Column{Name: "locked_until", Position: 17, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
+	ExecutedAt:  xdbschema.Column{Name: "executed_at", Position: 18, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
+	ExecutedBy:  xdbschema.Column{Name: "executed_by", Position: 19, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 160},
+	CreatedAt:   xdbschema.Column{Name: "created_at", Position: 20, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+	UpdatedAt:   xdbschema.Column{Name: "updated_at", Position: 21, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+}
+
+// CeremonyApproval provides column definitions for table 'trustyca.ceremony_approval'.
+// Primary key: id
+// Indexes:
+//
+//	ceremony_approval_pkey: PRIMARY UNIQUE [id]
+//	unique_ceremony_approval_principal: UNIQUE [ceremony_id,principal]
+var CeremonyApproval = struct {
+	Table      *xdbschema.TableInfo
+	ID         xdbschema.Column // id bigint
+	CeremonyID xdbschema.Column // ceremony_id bigint
+	OrgID      xdbschema.Column // org_id bigint
+	Principal  xdbschema.Column // principal character varying
+	Email      xdbschema.Column // email character varying
+	Decision   xdbschema.Column // decision integer
+	Comment    xdbschema.Column // comment character varying
+	Digest     xdbschema.Column // digest character varying
+	CreatedAt  xdbschema.Column // created_at timestamp with time zone
+}{
+	Table:      &CeremonyApprovalTableInfo,
+	ID:         xdbschema.Column{Name: "id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
+	CeremonyID: xdbschema.Column{Name: "ceremony_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
+	OrgID:      xdbschema.Column{Name: "org_id", Position: 3, Type: "bigint", UdtType: "int8", Nullable: false},
+	Principal:  xdbschema.Column{Name: "principal", Position: 4, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+	Email:      xdbschema.Column{Name: "email", Position: 5, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 160},
+	Decision:   xdbschema.Column{Name: "decision", Position: 6, Type: "integer", UdtType: "int4", Nullable: false},
+	Comment:    xdbschema.Column{Name: "comment", Position: 7, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 1024},
+	Digest:     xdbschema.Column{Name: "digest", Position: 8, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+	CreatedAt:  xdbschema.Column{Name: "created_at", Position: 9, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+}
+
 // Certificate provides column definitions for table 'trustyca.certificate'.
 // Primary key: id
 // Indexes:
 //
 //	certificate_pkey: PRIMARY UNIQUE [id]
 //	idx_certificate_notafter: [not_after]
-//	idx_certificate_org_id_desc: [id,org_id]
-//	idx_certificate_org_ikid_id_desc: [id,org_id,ikid]
+//	idx_certificate_org_id_desc: [org_id,id]
+//	idx_certificate_org_ikid_id_desc: [org_id,ikid,id]
 //	idx_certificate_org_project_id_desc: [org_id,project_id,id]
-//	idx_certificate_org_project_notafter: [project_id,org_id,not_after]
-//	idx_certificate_org_project_status_notafter: [status,org_id,project_id,not_after]
+//	idx_certificate_org_project_notafter: [org_id,project_id,not_after]
+//	idx_certificate_org_project_status_notafter: [org_id,project_id,status,not_after]
 //	idx_certificate_skid: [skid]
-//	unique_certificate_ikid_serial: UNIQUE [serial_number,ikid]
+//	unique_certificate_ikid_serial: UNIQUE [ikid,serial_number]
 //	unique_certificate_sha256: UNIQUE [sha256]
 var Certificate = struct {
 	Table        *xdbschema.TableInfo
@@ -297,7 +444,7 @@ var Certificate = struct {
 }{
 	Table:        &CertificateTableInfo,
 	ID:           xdbschema.Column{Name: "id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
-	OrgID:        xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: true},
+	OrgID:        xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
 	ProjectID:    xdbschema.Column{Name: "project_id", Position: 3, Type: "bigint", UdtType: "int8", Nullable: true},
 	Skid:         xdbschema.Column{Name: "skid", Position: 4, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
 	Ikid:         xdbschema.Column{Name: "ikid", Position: 5, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
@@ -338,7 +485,7 @@ var CertificateProfile = struct {
 }{
 	Table:       &CertificateProfileTableInfo,
 	ID:          xdbschema.Column{Name: "id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
-	OrgID:       xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: true},
+	OrgID:       xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
 	ProjectID:   xdbschema.Column{Name: "project_id", Position: 3, Type: "bigint", UdtType: "int8", Nullable: true},
 	Label:       xdbschema.Column{Name: "label", Position: 4, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
 	IssuerLabel: xdbschema.Column{Name: "issuer_label", Position: 5, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
@@ -372,7 +519,7 @@ var Crl = struct {
 }{
 	Table:      &CrlTableInfo,
 	ID:         xdbschema.Column{Name: "id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
-	OrgID:      xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: true},
+	OrgID:      xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
 	ProjectID:  xdbschema.Column{Name: "project_id", Position: 3, Type: "bigint", UdtType: "int8", Nullable: true},
 	IssuerID:   xdbschema.Column{Name: "issuer_id", Position: 4, Type: "bigint", UdtType: "int8", Nullable: false},
 	Ikid:       xdbschema.Column{Name: "ikid", Position: 5, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
@@ -391,9 +538,9 @@ var Crl = struct {
 //
 //	event_pkey: PRIMARY UNIQUE [id]
 //	idx_event_email: [email]
-//	idx_event_org_created_id_desc: [id,org_id,created_at]
+//	idx_event_org_created_id_desc: [org_id,created_at,id]
 //	idx_event_org_id: [org_id]
-//	idx_event_org_project_created_id_desc: [org_id,id,project_id,created_at]
+//	idx_event_org_project_created_id_desc: [org_id,project_id,created_at,id]
 //	idx_event_org_ref_id: [org_id,ref_id]
 //	idx_event_type: [type]
 var Event = struct {
@@ -431,7 +578,7 @@ var Event = struct {
 //	idx_invite_email: [email]
 //	idx_invite_org_project: [org_id,project_id]
 //	invite_pkey: PRIMARY UNIQUE [id]
-//	unique_invite_org_project_email: UNIQUE [email,org_id,project_id]
+//	unique_invite_org_project_email: UNIQUE [org_id,project_id,email]
 var Invite = struct {
 	Table     *xdbschema.TableInfo
 	ID        xdbschema.Column // id bigint
@@ -461,9 +608,11 @@ var Invite = struct {
 //	idx_issuer_notafter: [not_after]
 //	idx_issuer_org_project_status: [org_id,project_id,status]
 //	idx_issuer_parent: [parent_id]
+//	idx_issuer_skid: [skid]
 //	issuer_pkey: PRIMARY UNIQUE [id]
 //	unique_issuer_org_project_label: UNIQUE [org_id,project_id,label]
 //	unique_issuer_skid: UNIQUE [skid]
+//	unique_issuer_upstream: UNIQUE [org_id,skid]
 var Issuer = struct {
 	Table        *xdbschema.TableInfo
 	ID           xdbschema.Column // id bigint
@@ -490,12 +639,13 @@ var Issuer = struct {
 	KeyProtected xdbschema.Column // key_protected text
 	Config       xdbschema.Column // config jsonb
 	CrlNumber    xdbschema.Column // crl_number bigint
+	CrlSign      xdbschema.Column // crl_sign boolean
 	CreatedAt    xdbschema.Column // created_at timestamp with time zone
 	UpdatedAt    xdbschema.Column // updated_at timestamp with time zone
 }{
 	Table:        &IssuerTableInfo,
 	ID:           xdbschema.Column{Name: "id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
-	OrgID:        xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: true},
+	OrgID:        xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
 	ProjectID:    xdbschema.Column{Name: "project_id", Position: 3, Type: "bigint", UdtType: "int8", Nullable: true},
 	Label:        xdbschema.Column{Name: "label", Position: 4, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
 	Type:         xdbschema.Column{Name: "type", Position: 5, Type: "integer", UdtType: "int4", Nullable: false},
@@ -518,8 +668,9 @@ var Issuer = struct {
 	KeyProtected: xdbschema.Column{Name: "key_protected", Position: 22, Type: "text", UdtType: "text", Nullable: true},
 	Config:       xdbschema.Column{Name: "config", Position: 23, Type: "jsonb", UdtType: "jsonb", Nullable: false},
 	CrlNumber:    xdbschema.Column{Name: "crl_number", Position: 24, Type: "bigint", UdtType: "int8", Nullable: false},
-	CreatedAt:    xdbschema.Column{Name: "created_at", Position: 25, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
-	UpdatedAt:    xdbschema.Column{Name: "updated_at", Position: 26, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+	CrlSign:      xdbschema.Column{Name: "crl_sign", Position: 25, Type: "boolean", UdtType: "bool", Nullable: false},
+	CreatedAt:    xdbschema.Column{Name: "created_at", Position: 26, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+	UpdatedAt:    xdbschema.Column{Name: "updated_at", Position: 27, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
 }
 
 // Login provides column definitions for table 'trustyca.login'.
@@ -565,7 +716,7 @@ var Login = struct {
 //	idx_membership_org_project: [org_id,project_id]
 //	idx_membership_user_id: [user_id]
 //	membership_pkey: PRIMARY UNIQUE [id]
-//	unique_membership_org_project_user: UNIQUE [user_id,org_id,project_id]
+//	unique_membership_org_project_user: UNIQUE [org_id,project_id,user_id]
 var Membership = struct {
 	Table     *xdbschema.TableInfo
 	ID        xdbschema.Column // id bigint
@@ -588,7 +739,7 @@ var Membership = struct {
 // Primary key: id
 // Indexes:
 //
-//	idx_org_name_id: [id,name]
+//	idx_org_name_id: [name,id]
 //	org_pkey: PRIMARY UNIQUE [id]
 //	unique_org_alias: UNIQUE [alias]
 var Org = struct {
@@ -616,7 +767,7 @@ var Org = struct {
 //	idx_project_name_id: [name,id]
 //	idx_project_org_status: [org_id,status]
 //	project_pkey: PRIMARY UNIQUE [id]
-//	unique_project_org_alias: UNIQUE [alias,org_id]
+//	unique_project_org_alias: UNIQUE [org_id,alias]
 //	unique_project_org_id: UNIQUE [org_id,id]
 var Project = struct {
 	Table       *xdbschema.TableInfo
@@ -646,7 +797,7 @@ var Project = struct {
 //
 //	idx_revoked_ikid_notafter: [ikid,not_after]
 //	idx_revoked_ikid_serial: UNIQUE [ikid,serial_number]
-//	idx_revoked_org_project_id_desc: [id,org_id,project_id]
+//	idx_revoked_org_project_id_desc: [org_id,project_id,id]
 //	revoked_pkey: PRIMARY UNIQUE [id]
 //	unique_revoked_certificate: UNIQUE [certificate_id]
 var Revoked = struct {
@@ -664,7 +815,7 @@ var Revoked = struct {
 }{
 	Table:         &RevokedTableInfo,
 	ID:            xdbschema.Column{Name: "id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
-	OrgID:         xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: true},
+	OrgID:         xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
 	ProjectID:     xdbschema.Column{Name: "project_id", Position: 3, Type: "bigint", UdtType: "int8", Nullable: true},
 	CertificateID: xdbschema.Column{Name: "certificate_id", Position: 4, Type: "bigint", UdtType: "int8", Nullable: false},
 	Ikid:          xdbschema.Column{Name: "ikid", Position: 5, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
@@ -699,7 +850,7 @@ var RootCertificate = struct {
 }{
 	Table:     &RootCertificateTableInfo,
 	ID:        xdbschema.Column{Name: "id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
-	OrgID:     xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: true},
+	OrgID:     xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
 	Skid:      xdbschema.Column{Name: "skid", Position: 3, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
 	NotBefore: xdbschema.Column{Name: "not_before", Position: 4, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
 	NotAfter:  xdbschema.Column{Name: "not_after", Position: 5, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},

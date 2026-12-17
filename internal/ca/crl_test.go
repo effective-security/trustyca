@@ -12,6 +12,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/authority"
 	"github.com/effective-security/xpki/v2/certutil"
@@ -121,7 +122,7 @@ func TestCrlPublisher_PublishCrl(t *testing.T) {
 	f.db.revoke(issuer, "1001", now.Add(time.Hour), now.Add(-time.Hour), pb.ReasonCode_KeyCompromise)
 	f.db.revoke(issuer, "1002", now.Add(time.Hour), now.Add(-time.Minute), pb.ReasonCode_Unspecified)
 	f.db.revoke(issuer, "1003", now.Add(-time.Minute), now.Add(-time.Hour), pb.ReasonCode_CessationOfOperation)
-	f.db.revoke(h.platformRoot, "1004", now.Add(time.Hour), now.Add(-time.Hour), pb.ReasonCode_Superseded)
+	f.db.revoke(h.root, "1004", now.Add(time.Hour), now.Add(-time.Hour), pb.ReasonCode_Superseded)
 	for i := range 1100 {
 		f.db.revoke(issuer, fmt.Sprintf("%d", 2000+i), now.Add(time.Hour), now.Add(-time.Hour), pb.ReasonCode_CertificateHold)
 	}
@@ -148,10 +149,10 @@ func TestCrlPublisher_PublishCrl(t *testing.T) {
 	}
 
 	// the root's CRL carries the root's revocation only
-	rootCrl, published, err := pub.PublishCrl(f.ctx, h.platformRoot, false)
+	rootCrl, published, err := pub.PublishCrl(f.ctx, h.root, false)
 	require.NoError(t, err)
 	assert.True(t, published)
-	assert.Equal(t, map[string]int{"1004": ocsp.Superseded}, serials(parseCRL(t, rootCrl, h.platformRoot)))
+	assert.Equal(t, map[string]int{"1004": ocsp.Superseded}, serials(parseCRL(t, rootCrl, h.root)))
 
 	// the validity is capped at the expiry of the issuer certificate
 	f.profile(org, xdb.ID(0), &pb.CertProfile{
@@ -165,7 +166,7 @@ func TestCrlPublisher_PublishCrl(t *testing.T) {
 			MaxPathLen: 0,
 		},
 	})
-	soon := f.child(h.platformRoot, "SHORT", org, xdb.ID(0), "SOON", pb.AuthorityType_Issuing, &pb.IssuerConfig{
+	soon := f.child(h.root, "SHORT", org, xdb.ID(0), "SOON", pb.AuthorityType_Issuing, &pb.IssuerConfig{
 		CrlExpiry: "720h",
 	})
 	soonCrl, published, err := pub.PublishCrl(f.ctx, soon, false)
@@ -244,7 +245,8 @@ func TestCrlPublisher_PublishCrl_Errors(t *testing.T) {
 	_, _, err = pub.PublishCrl(f.ctx, &expired, true)
 	assert.ErrorIs(t, err, ca.ErrIssuerExpired)
 
-	// a CA whose certificate cannot sign CRLs
+	// a CA whose certificate has no cRLSign key usage publishes no CRL:
+	// another party does, as for a STIR/SHAKEN authority
 	f.profile(org, xdb.ID(0), &pb.CertProfile{
 		Label:       "NOCRL",
 		IssuerLabel: rootLabel,
@@ -256,10 +258,20 @@ func TestCrlPublisher_PublishCrl_Errors(t *testing.T) {
 			MaxPathLen: 0,
 		},
 	})
-	noCrl := f.child(h.platformRoot, "NOCRL", org, xdb.ID(0), "NOCRL", pb.AuthorityType_Issuing, nil)
+	noCrl := f.child(h.root, "NOCRL", org, xdb.ID(0), "NOCRL", pb.AuthorityType_Issuing, nil)
+	assert.False(t, noCrl.CrlSign)
+	assert.True(t, h.issuer.CrlSign)
+	assert.True(t, h.root.CrlSign)
+	f.db.ResetCalls()
+	f.db.Err = errors.New("db down")
 	_, _, err = pub.PublishCrl(f.ctx, noCrl, true)
-	assert.ErrorContains(t, err, "unable to sign CRL of issuer")
-	assert.ErrorContains(t, err, "crlSign")
+	assert.ErrorIs(t, err, ca.ErrIssuerNoCRLSign)
+	_, _, err = pub.PublishCrl(f.ctx, noCrl, false)
+	assert.ErrorIs(t, err, ca.ErrIssuerNoCRLSign)
+	assert.Zero(t, f.db.Calls("GetCrl"))
+	f.db.Err = nil
+	_, err = f.db.GetCrl(f.ctx, noCrl.Skid)
+	assert.True(t, xdb.IsNotFoundError(err), "nothing is stored: %v", err)
 
 	// DB failures
 	f.db.Err = errors.New("db down")
@@ -283,12 +295,12 @@ func TestCrlPublisher_PublishCrls(t *testing.T) {
 
 	// the issuers of a project, and of every status
 	project := xdb.NewID(201)
-	projectIssuer := f.child(h1.platformRoot, caProfile, org1, project, "PRJ", pb.AuthorityType_Issuing, nil)
-	archived := f.child(h1.platformRoot, caProfile, org1, xdb.ID(0), "ARCHIVED", pb.AuthorityType_Issuing, nil)
+	projectIssuer := f.child(h1.root, caProfile, org1, project, "PRJ", pb.AuthorityType_Issuing, nil)
+	archived := f.child(h1.root, caProfile, org1, xdb.ID(0), "ARCHIVED", pb.AuthorityType_Issuing, nil)
 	f.db.setIssuerStatus(archived.ID, pb.IssuerStatus_Archived)
-	destroyed := f.child(h1.platformRoot, caProfile, org1, xdb.ID(0), "DESTROYED", pb.AuthorityType_Issuing, nil)
+	destroyed := f.child(h1.root, caProfile, org1, xdb.ID(0), "DESTROYED", pb.AuthorityType_Issuing, nil)
 	f.db.setIssuerStatus(destroyed.ID, pb.IssuerStatus_Destroyed)
-	expired := f.child(h1.platformRoot, caProfile, org1, xdb.ID(0), "EXPIRED", pb.AuthorityType_Issuing, nil)
+	expired := f.child(h1.root, caProfile, org1, xdb.ID(0), "EXPIRED", pb.AuthorityType_Issuing, nil)
 	f.db.setIssuerNotAfter(expired.ID, time.Now().Add(-time.Minute))
 	pending, err := f.keys.NewPendingIssuer(f.ctx, &ca.IssuerRequest{
 		OrgID:    org1,
@@ -315,7 +327,7 @@ func TestCrlPublisher_PublishCrls(t *testing.T) {
 	f.db.ResetCalls()
 	res, err := pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{AllOrgs: true})
 	require.NoError(t, err)
-	assert.Equal(t, []string{projectIssuer.Skid, h2.issuer.Skid, h2.platformRoot.Skid, h1.issuer.Skid, h1.platformRoot.Skid, archived.Skid}, ikids(res))
+	assert.Equal(t, []string{projectIssuer.Skid, h2.issuer.Skid, h2.root.Skid, h1.issuer.Skid, h1.root.Skid, archived.Skid}, ikids(res))
 	assert.Equal(t, 1, res.Skipped, "the expired issuer")
 	assert.Zero(t, res.Failed)
 	for _, crl := range res.Crls {
@@ -340,20 +352,21 @@ func TestCrlPublisher_PublishCrls(t *testing.T) {
 	// projects
 	res, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{OrgID: org2, Force: true})
 	require.NoError(t, err)
-	assert.Equal(t, []string{h2.issuer.Skid, h2.platformRoot.Skid}, ikids(res))
+	assert.Equal(t, []string{h2.issuer.Skid, h2.root.Skid}, ikids(res))
 	res, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{OrgID: org1, ProjectID: project, Force: true})
 	require.NoError(t, err)
 	assert.Equal(t, []string{projectIssuer.Skid}, ikids(res))
 	res, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{OrgID: org1, ProjectIDs: []uint64{}, Force: true})
 	require.NoError(t, err)
-	assert.Equal(t, []string{h1.issuer.Skid, h1.platformRoot.Skid, archived.Skid}, ikids(res), "the org-wide issuers only")
+	assert.Equal(t, []string{h1.issuer.Skid, h1.root.Skid, archived.Skid}, ikids(res), "the org-wide issuers only")
 	assert.Equal(t, 1, res.Skipped)
 	_, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{})
 	assert.ErrorContains(t, err, "org scope is required")
 
-	// a failure does not stop the run: the issuer without the CRL signing
-	// usage fails; the due CRL of the issuing CA is taken by another
-	// publisher first, whose fresh CRL is kept
+	// an issuer without the CRL signing usage publishes no CRL and is
+	// skipped, forced or not; a failure does not stop the run: the issuer
+	// whose settings do not parse fails; the due CRL of the issuing CA is
+	// taken by another publisher first, whose fresh CRL is kept
 	f.profile(org1, xdb.ID(0), &pb.CertProfile{
 		Label:       "NOCRL",
 		IssuerLabel: rootLabel,
@@ -365,21 +378,36 @@ func TestCrlPublisher_PublishCrls(t *testing.T) {
 			MaxPathLen: 0,
 		},
 	})
-	noCrl := f.child(h1.platformRoot, "NOCRL", org1, xdb.ID(0), "NOCRL", pb.AuthorityType_Issuing, nil)
+	noCrl := f.child(h1.root, "NOCRL", org1, xdb.ID(0), "NOCRL", pb.AuthorityType_Issuing, nil)
+	res, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{OrgID: org1, ProjectIDs: []uint64{}, Force: true})
+	require.NoError(t, err)
+	assert.Zero(t, res.Failed)
+	assert.NotContains(t, ikids(res), noCrl.Skid)
+	assert.Equal(t, 2, res.Skipped, "the expired issuer and the one that signs no CRL")
+	_, err = f.db.GetCrl(f.ctx, noCrl.Skid)
+	assert.True(t, xdb.IsNotFoundError(err), "nothing is stored: %v", err)
+
+	broken := f.child(h1.root, caProfile, org1, xdb.ID(0), "BROKEN", pb.AuthorityType_Issuing, nil)
+	_, err = f.db.UpdateIssuer(f.ctx, &query.UpdateIssuerRequest{
+		ID:     broken.ID.UInt64(),
+		OrgID:  org1.UInt64(),
+		Config: []byte(`{"CrlRenewal":"soon"}`),
+	})
+	require.NoError(t, err)
 	f.db.setCrlNextUpdate(h1.issuer.Skid, time.Now())
 	f.db.Stale = 1
 	res, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{OrgID: org1, ProjectIDs: []uint64{}})
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.Failed)
 	assert.Empty(t, ikids(res))
-	assert.Equal(t, 4, res.Skipped, "the root, the archived and the expired issuers, and the one another publisher served")
+	assert.Equal(t, 5, res.Skipped, "the root, the archived and the expired issuers, the one that signs no CRL, and the one another publisher served")
 	assert.Zero(t, f.db.Stale)
 	other, err := f.db.GetCrl(f.ctx, h1.issuer.Skid)
 	require.NoError(t, err)
 	assert.Equal(t, "other publisher", other.Pem)
-	assert.EqualValues(t, 3, other.CrlNumber)
+	assert.EqualValues(t, 4, other.CrlNumber)
 	_, _, err = pub.PublishCrl(f.ctx, noCrl, true)
-	assert.ErrorContains(t, err, "crlSign")
+	assert.ErrorIs(t, err, ca.ErrIssuerNoCRLSign)
 
 	f.db.Err = errors.New("db down")
 	_, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{AllOrgs: true})

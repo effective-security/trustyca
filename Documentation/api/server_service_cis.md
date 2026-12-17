@@ -95,7 +95,7 @@ func (s *Service) Close()
 Close the subservices and its resources
 
 <a name="Service.GetCRL"></a>
-### func \(\*Service\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/server/service/cis/cis.go#L151>)
+### func \(\*Service\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/server/service/cis/cis.go#L154>)
 
 ```go
 func (s *Service) GetCRL(ctx context.Context, req *pb.GetCrlRequest) (*pb.CrlResponse, error)
@@ -104,7 +104,7 @@ func (s *Service) GetCRL(ctx context.Context, req *pb.GetCrlRequest) (*pb.CrlRes
 GetCRL returns the current CRL of the issuer with the key identifier
 
 <a name="Service.GetCertificate"></a>
-### func \(\*Service\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/cis/cis.go#L95>)
+### func \(\*Service\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/cis/cis.go#L98>)
 
 ```go
 func (s *Service) GetCertificate(ctx context.Context, req *pb.GetCertificateInfoRequest) (*pb.CertificateResponse, error)
@@ -113,7 +113,7 @@ func (s *Service) GetCertificate(ctx context.Context, req *pb.GetCertificateInfo
 GetCertificate returns the public view of a certificate by its ID, its Subject Key Identifier \(the newest certificate of the key\), its SHA\-256 thumbprint, or the key identifier of its issuer and its serial number. The tenancy and the client\-owned fields \(label, metadata, profile\) are not part of the view.
 
 <a name="Service.GetCertificateStatus"></a>
-### func \(\*Service\) [GetCertificateStatus](<https://github.com/effective-security/trustyca/blob/main/server/service/cis/cis.go#L112>)
+### func \(\*Service\) [GetCertificateStatus](<https://github.com/effective-security/trustyca/blob/main/server/service/cis/cis.go#L115>)
 
 ```go
 func (s *Service) GetCertificateStatus(ctx context.Context, req *pb.GetCertificateInfoRequest) (*pb.CertificateStatusResponse, error)
@@ -122,7 +122,7 @@ func (s *Service) GetCertificateStatus(ctx context.Context, req *pb.GetCertifica
 GetCertificateStatus returns the revocation status of a certificate named as in GetCertificate: Active, Expired \(an Active certificate whose validity has ended, before the cert\_status task marks it\) or Revoked with the time and reason of its revocation
 
 <a name="Service.GetIssuer"></a>
-### func \(\*Service\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/cis/cis.go#L53>)
+### func \(\*Service\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/cis/cis.go#L56>)
 
 ```go
 func (s *Service) GetIssuer(ctx context.Context, req *pb.GetIssuerInfoRequest) (*pb.IssuerInfo, error)
@@ -131,13 +131,13 @@ func (s *Service) GetIssuer(ctx context.Context, req *pb.GetIssuerInfoRequest) (
 GetIssuer returns the public view of the issuer with the key identifier: its chain, status and the AIA, CRL and OCSP URLs of its settings with the key identifier in place of the placeholder. A Pending issuer has no certificate and is not found.
 
 <a name="Service.GetRoots"></a>
-### func \(\*Service\) [GetRoots](<https://github.com/effective-security/trustyca/blob/main/server/service/cis/cis.go#L21>)
+### func \(\*Service\) [GetRoots](<https://github.com/effective-security/trustyca/blob/main/server/service/cis/cis.go#L23>)
 
 ```go
 func (s *Service) GetRoots(ctx context.Context, req *pb.GetRootsRequest) (*pb.RootsResponse, error)
 ```
 
-GetRoots returns the published trust anchors, newest first: of the platform when the request names no org, else of the org. An unknown org has none.
+GetRoots returns the published trust anchors of an org, newest first: of the org the request names, else of the org of the caller's token. An unknown org has none; a request that names no org, from a caller without one, is refused.
 
 <a name="Service.IsReady"></a>
 ### func \(\*Service\) [IsReady](<https://github.com/effective-security/trustyca/blob/main/server/service/cis/cis_service.go#L64>)

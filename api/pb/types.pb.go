@@ -225,6 +225,27 @@ const (
 	EventType_CrlPublished EventType_Enum = 107
 	// RootRegistered indicates that a trust anchor was registered
 	EventType_RootRegistered EventType_Enum = 108
+	// IssuerDeleted indicates that a Pending issuer was removed and its
+	// key destroyed, or that the record of an upstream CA was removed
+	EventType_IssuerDeleted EventType_Enum = 109
+	// CeremonyCreated indicates that a ceremony was created, which is
+	// also the approval of the one who asked for it
+	EventType_CeremonyCreated EventType_Enum = 110
+	// CeremonyApproved indicates that a person approved a ceremony
+	EventType_CeremonyApproved EventType_Enum = 111
+	// CeremonyRejected indicates that a person rejected a ceremony
+	EventType_CeremonyRejected EventType_Enum = 112
+	// CeremonyExecuted indicates that the operation of an approved
+	// ceremony ran, or failed
+	EventType_CeremonyExecuted EventType_Enum = 113
+	// CeremonyCanceled indicates that a ceremony was canceled
+	EventType_CeremonyCanceled EventType_Enum = 114
+	// PolicyChanged indicates that the approval policy of an org or of a
+	// project changed
+	EventType_PolicyChanged EventType_Enum = 115
+	// CrlImported indicates that the CRL of an upstream CA, signed by
+	// the tier that has its key, was imported
+	EventType_CrlImported EventType_Enum = 116
 )
 
 // Enum value maps for EventType_Enum.
@@ -267,6 +288,14 @@ var (
 		106: "CertificateRevoked",
 		107: "CrlPublished",
 		108: "RootRegistered",
+		109: "IssuerDeleted",
+		110: "CeremonyCreated",
+		111: "CeremonyApproved",
+		112: "CeremonyRejected",
+		113: "CeremonyExecuted",
+		114: "CeremonyCanceled",
+		115: "PolicyChanged",
+		116: "CrlImported",
 	}
 	EventType_Enum_value = map[string]int32{
 		"Unknown":                  0,
@@ -306,6 +335,14 @@ var (
 		"CertificateRevoked":       106,
 		"CrlPublished":             107,
 		"RootRegistered":           108,
+		"IssuerDeleted":            109,
+		"CeremonyCreated":          110,
+		"CeremonyApproved":         111,
+		"CeremonyRejected":         112,
+		"CeremonyExecuted":         113,
+		"CeremonyCanceled":         114,
+		"PolicyChanged":            115,
+		"CrlImported":              116,
 	}
 )
 
@@ -828,8 +865,8 @@ const file_types_proto_rawDesc = "" +
 	"\x04Enum\x12\r\n" +
 	"\tUndefined\x10\x00\x12\a\n" +
 	"\x03Org\x10\x01\x12\v\n" +
-	"\aProject\x10\x02\x1a\x04\x88\xaf\x1a\x01\"\x95\x06\n" +
-	"\tEventType\"\x87\x06\n" +
+	"\aProject\x10\x02\x1a\x04\x88\xaf\x1a\x01\"\xb9\a\n" +
+	"\tEventType\"\xab\a\n" +
 	"\x04Enum\x12\v\n" +
 	"\aUnknown\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -872,7 +909,15 @@ const file_types_proto_rawDesc = "" +
 	"\x11CertificateIssued\x10i\x12\x16\n" +
 	"\x12CertificateRevoked\x10j\x12\x10\n" +
 	"\fCrlPublished\x10k\x12\x12\n" +
-	"\x0eRootRegistered\x10l\"\xc1\x02\n" +
+	"\x0eRootRegistered\x10l\x12\x11\n" +
+	"\rIssuerDeleted\x10m\x12\x13\n" +
+	"\x0fCeremonyCreated\x10n\x12\x14\n" +
+	"\x10CeremonyApproved\x10o\x12\x14\n" +
+	"\x10CeremonyRejected\x10p\x12\x14\n" +
+	"\x10CeremonyExecuted\x10q\x12\x14\n" +
+	"\x10CeremonyCanceled\x10r\x12\x11\n" +
+	"\rPolicyChanged\x10s\x12\x0f\n" +
+	"\vCrlImported\x10t\"\xc1\x02\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02ID\x18\x01 \x01(\tR\x02ID\x12\x14\n" +
 	"\x05OrgID\x18\x02 \x01(\tR\x05OrgID\x12&\n" +

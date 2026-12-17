@@ -322,7 +322,7 @@ func TestPostQuantum_OCSPSigner(t *testing.T) {
 	crt, certPEM, err := parent.Issuer.Sign(t.Context(), csr.SignRequest{Request: pending.CsrPem, Profile: parent.ProfileName})
 	require.NoError(t, err)
 	assert.Equal(t, x509.MLDSA, crt.PublicKeyAlgorithm)
-	activated, err := f.keys.ActivatedIssuer(f.ctx, pending, string(certPEM), "", h.platformRoot.Pem)
+	activated, err := f.keys.ActivatedIssuer(f.ctx, pending, string(certPEM), "", h.root.Pem)
 	require.NoError(t, err)
 	row, err := f.db.ActivateIssuer(f.ctx, activated)
 	require.NoError(t, err)
@@ -341,7 +341,7 @@ func TestPostQuantum_OCSPSigner(t *testing.T) {
 	require.NoError(t, pending2.SetConfig(noResponder))
 	_, certPEM, err = parent.Issuer.Sign(t.Context(), csr.SignRequest{Request: pending2.CsrPem, Profile: parent.ProfileName})
 	require.NoError(t, err)
-	_, err = f.keys.ActivatedIssuer(f.ctx, pending2, string(certPEM), "", h.platformRoot.Pem)
+	_, err = f.keys.ActivatedIssuer(f.ctx, pending2, string(certPEM), "", h.root.Pem)
 	assert.ErrorIs(t, err, ca.ErrOCSPSignerRequired)
 	// an imported ML-DSA root
 	key := newMLDSAKey(t)

@@ -1,6 +1,7 @@
 package pb
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strconv"
@@ -462,10 +463,18 @@ func (r *Issuer) Print(w io.Writer) {
 	_ = table.Append([]string{"Subject", r.Subject})
 	_ = table.Append([]string{"Issuer", r.Issuer})
 	_ = table.Append([]string{"SHA-256", r.Sha256})
+	if r.CsrSha256 != "" {
+		// what the people of the tier read out to the tier that signs
+		_ = table.Append([]string{"Request SHA-256", r.CsrSha256})
+	}
 	_ = table.Append([]string{"Not Before", format.Time(r.NotBefore)})
 	_ = table.Append([]string{"Not After", format.Time(r.NotAfter)})
 	_ = table.Append([]string{"Key Provider", r.KeyProvider})
 	_ = table.Append([]string{"CRL Number", r.CrlNumber})
+	if !r.CrlSign && r.Status != IssuerStatus_Pending {
+		// its certificate has no cRLSign key usage
+		_ = table.Append([]string{"CRL", noCrlSign})
+	}
 	if c := r.Config; c != nil {
 		_ = table.Append([]string{"AIA URL", c.AiaURL})
 		_ = table.Append([]string{"CRL URL", c.CrlURL})
@@ -517,6 +526,9 @@ func (r *CertProfile) Print(w io.Writer) {
 	_ = table.Append([]string{"Label", r.Label})
 	_ = table.Append([]string{"Issuer", r.IssuerLabel})
 	_ = table.Append([]string{"Description", r.Description})
+	if r.Template != "" {
+		_ = table.Append([]string{"Template", r.Template})
+	}
 	_ = table.Append([]string{"Usages", strings.Join(r.Usages, ",")})
 	if c := r.CAConstraint; c != nil && c.IsCA {
 		_ = table.Append([]string{"CA", fmt.Sprintf("path length %d", c.MaxPathLen)})
@@ -553,6 +565,62 @@ func (r *ProfilesResponse) Print(w io.Writer) {
 	_ = table.Render()
 	fmt.Fprintln(w)
 	printNextPage(w, r.NextPage)
+}
+
+// noCrlSign is what an issuer shows when its certificate has no cRLSign
+// key usage: it publishes no CRL
+const noCrlSign = "not signed by this issuer"
+
+// unboundIssuer is what the table of the templates shows for a template
+// that names no issuer: its copy names one
+const unboundIssuer = "-"
+
+func (r *ProfileTemplatesResponse) Print(w io.Writer) {
+	table := createTable(w)
+	table.Header([]string{"Template", "Description", "Issuer", "CA", "Expiry", "Usages"})
+	for _, p := range r.Templates {
+		ca := ""
+		if c := p.CAConstraint; c != nil && c.IsCA {
+			ca = fmt.Sprintf("path length %d", c.MaxPathLen)
+		}
+		_ = table.Append([]string{
+			p.Label,
+			p.Description,
+			cmp.Or(p.IssuerLabel, unboundIssuer),
+			ca,
+			p.Expiry,
+			strings.Join(p.Usages, ","),
+		})
+	}
+	_ = table.Render()
+	fmt.Fprintln(w)
+}
+
+// allAuthorityTypes is what the table of the key providers shows for a
+// provider that takes the keys of every authority type
+const allAuthorityTypes = "any"
+
+func (r *KeyProvidersResponse) Print(w io.Writer) {
+	table := createTable(w)
+	table.Header([]string{"Name", "Kind", "Types", "Description"})
+	for _, p := range r.Providers {
+		types := allAuthorityTypes
+		if len(p.Types) > 0 {
+			names := make([]string, 0, len(p.Types))
+			for _, t := range p.Types {
+				names = append(names, t.DisplayName())
+			}
+			types = strings.Join(names, ", ")
+		}
+		_ = table.Append([]string{
+			p.Name,
+			p.Kind.DisplayName(),
+			types,
+			p.Description,
+		})
+	}
+	_ = table.Render()
+	fmt.Fprintln(w)
 }
 
 func (r *RootCertificate) Print(w io.Writer) {
@@ -619,6 +687,24 @@ func (r *CertificateResponse) Print(w io.Writer) {
 	if r.Certificate != nil {
 		r.Certificate.Print(w)
 	}
+}
+
+// Print prints the answer of a signing step: the digests the people of the
+// two tiers compare, then the certificate with what activates the issuer
+// of the subordinate tier
+func (r *IssuerCertificateResponse) Print(w io.Writer) {
+	table := createTableSimple(w)
+	_ = table.Append([]string{"Request SHA-256", r.RequestSha256})
+	if r.Certificate != nil {
+		_ = table.Append([]string{"Certificate SHA-256", r.Certificate.Sha256})
+	}
+	_ = table.Render()
+	fmt.Fprintln(w)
+	if r.Certificate != nil {
+		r.Certificate.Print(w)
+	}
+	pemOf(w, r.Intermediates)
+	pemOf(w, r.Root)
 }
 
 func (r *CertificatesResponse) Print(w io.Writer) {
@@ -778,6 +864,186 @@ func (r *CertificateStatusResponse) Print(w io.Writer) {
 	}
 	_ = table.Render()
 	fmt.Fprintln(w)
+}
+
+// The scope of a policy: the one of the org, or of a project
+const (
+	policyOfOrg     = "org"
+	policyOfProject = "project "
+)
+
+// Print prints the policy that applies to a scope with the scope it was
+// set at: the policy of an org applies to its projects that have none
+func (r *ApprovalPolicy) Print(w io.Writer) {
+	scope := policyOfOrg
+	if r.ProjectID != "" {
+		scope = policyOfProject + r.ProjectID
+	}
+	table := createTableSimple(w)
+	_ = table.Append([]string{"Org ID", r.OrgID})
+	_ = table.Append([]string{"Scope", scope})
+	_ = table.Append([]string{"Approvals", strconv.FormatUint(uint64(r.Approvals), 10)})
+	_ = table.Append([]string{"Ceremony TTL", r.CeremonyTTL})
+	_ = table.Append([]string{"Updated", format.Time(r.UpdatedAt)})
+	_ = table.Render()
+	fmt.Fprintln(w)
+}
+
+// approved returns the approvals of a ceremony against the number it
+// requires, as "1 of 2"
+func (r *Ceremony) approved() string {
+	var n int
+	for _, a := range r.Approvals {
+		if a.Decision == ApprovalDecision_Approved {
+			n++
+		}
+	}
+	return fmt.Sprintf("%d of %d", n, r.Required)
+}
+
+// Print prints the record of a ceremony: what it is, what it would sign or
+// install, who decided, and the request that is frozen under the digest
+func (r *Ceremony) Print(w io.Writer) {
+	table := createTableSimple(w)
+	_ = table.Append([]string{"ID", r.ID})
+	_ = table.Append([]string{"Org ID", r.OrgID})
+	_ = table.Append([]string{"Project ID", r.ProjectID})
+	_ = table.Append([]string{"Type", r.Type.DisplayName()})
+	_ = table.Append([]string{"Status", r.Status.DisplayName()})
+	_ = table.Append([]string{"Label", r.Label})
+	if r.Description != "" {
+		_ = table.Append([]string{"Description", r.Description})
+	}
+	// what an approver compares and approves
+	_ = table.Append([]string{"Digest", r.Digest})
+	_ = table.Append([]string{"Approvals", r.approved()})
+	_ = table.Append([]string{"Requester", r.Requester})
+	_ = table.Append([]string{"Expires", format.Time(r.ExpiresAt)})
+	if r.ExecutedAt != "" {
+		_ = table.Append([]string{"Executed", format.Time(r.ExecutedAt)})
+		_ = table.Append([]string{"Executed By", r.ExecutedBy})
+	}
+	if r.RefID != "" {
+		_ = table.Append([]string{"Ref ID", r.RefID})
+	}
+	if r.Error != "" {
+		_ = table.Append([]string{"Error", r.Error})
+	}
+	_ = table.Append([]string{"Created", format.Time(r.CreatedAt)})
+	_ = table.Append([]string{"Updated", format.Time(r.UpdatedAt)})
+	_ = table.Render()
+	fmt.Fprintln(w)
+
+	if r.Preview != nil {
+		r.Preview.Print(w)
+	}
+	if len(r.Approvals) > 0 {
+		table = createTable(w)
+		table.Header([]string{"Principal", "Email", "Decision", "At", "Comment"})
+		for _, a := range r.Approvals {
+			_ = table.Append([]string{
+				a.Principal,
+				a.Email,
+				a.Decision.DisplayName(),
+				format.Time(a.CreatedAt),
+				a.Comment,
+			})
+		}
+		_ = table.Render()
+		fmt.Fprintln(w)
+	}
+	if r.Request != "" {
+		fmt.Fprintln(w, r.Request)
+		fmt.Fprintln(w)
+	}
+}
+
+// noPathLen is the path length of a certificate without the constraint
+const noPathLen = -1
+
+// Print prints what a ceremony would sign or install; a field the ceremony
+// does not have is not printed
+func (r *CeremonyPreview) Print(w io.Writer) {
+	table := createTableSimple(w)
+	rows := 0
+	add := func(name, val string) {
+		if val != "" {
+			_ = table.Append([]string{name, val})
+			rows++
+		}
+	}
+	addTime := func(name, val string) {
+		if val != "" {
+			add(name, format.Time(val))
+		}
+	}
+	add("Subject", r.Subject)
+	add("Issuer", r.Issuer)
+	addTime("Not Before", r.NotBefore)
+	addTime("Not After", r.NotAfter)
+	add("Key Usages", strings.Join(r.KeyUsages, ", "))
+	if r.IsCA {
+		pathLen := "none"
+		if r.PathLen != noPathLen {
+			pathLen = strconv.Itoa(int(r.PathLen))
+		}
+		add("CA Path Length", pathLen)
+	}
+	add("AIA URL", strings.Join(r.IssuerURLs, ", "))
+	add("OCSP URL", strings.Join(r.OcspURLs, ", "))
+	add("CRL URL", strings.Join(r.CrlURLs, ", "))
+	add("Key Algorithm", r.KeyAlgorithm)
+	add("Signature Algorithm", r.SignatureAlgorithm)
+	add("Issuer ID", r.IssuerID)
+	add("Issuer Label", r.IssuerLabel)
+	add("Signer ID", r.SignerID)
+	add("Signer Label", r.SignerLabel)
+	add("Profile", r.Profile)
+	add("Key Provider", r.KeyProvider)
+	add("Request SHA-256", r.RequestSha256)
+	add("Certificate SHA-256", r.Sha256)
+	if rows == 0 {
+		return
+	}
+	_ = table.Render()
+	fmt.Fprintln(w)
+}
+
+func (r *CeremoniesResponse) Print(w io.Writer) {
+	table := createTable(w)
+	table.Header([]string{"ID", "Org ID", "Project ID", "Type", "Status", "Label", "Approvals", "Requester", "Expires"})
+	for _, c := range r.Ceremonies {
+		_ = table.Append([]string{
+			c.ID,
+			c.OrgID,
+			c.ProjectID,
+			c.Type.DisplayName(),
+			c.Status.DisplayName(),
+			c.Label,
+			c.approved(),
+			c.Requester,
+			format.Time(c.ExpiresAt),
+		})
+	}
+	_ = table.Render()
+	fmt.Fprintln(w)
+	printNextPage(w, r.NextPage)
+}
+
+// Print prints the ceremony that was executed, then what it made
+func (r *ExecuteCeremonyResponse) Print(w io.Writer) {
+	if r.Ceremony != nil {
+		r.Ceremony.Print(w)
+	}
+	if r.Issuer != nil {
+		r.Issuer.Print(w)
+	}
+	if r.IssuerCertificate != nil {
+		r.IssuerCertificate.Print(w)
+	}
+	if r.Policy != nil {
+		r.Policy.Print(w)
+	}
 }
 
 // printNextPage prints the cursor of the next page of a list, when there is

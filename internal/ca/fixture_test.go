@@ -49,12 +49,10 @@ type fixture struct {
 func newFixture(t testing.TB) *fixture {
 	t.Helper()
 	prov := inmemcrypto.NewProvider()
-	crypto, err := cryptoprov.New(prov, nil)
-	require.NoError(t, err)
 	dp, err := dataprotection.NewSymmetric([]byte(testDPSecret))
 	require.NoError(t, err)
 	fdb := newFakeDb()
-	keys := ca.NewKeys(crypto, dp)
+	keys := newKeys(t, dp, prov)
 	return &fixture{
 		t:        t,
 		ctx:      context.Background(),
@@ -63,6 +61,22 @@ func newFixture(t testing.TB) *fixture {
 		keys:     keys,
 		registry: ca.NewRegistry(fdb, keys, ca.Options{}),
 	}
+}
+
+// newKeys returns the key management over the crypto providers, each an
+// unrestricted key provider under the name of its manufacturer, in the order
+// given
+func newKeys(t testing.TB, dp dataprotection.Provider, provs ...cryptoprov.Provider) *ca.Keys {
+	t.Helper()
+	providers := make([]*ca.KeyProvider, 0, len(provs))
+	for _, prov := range provs {
+		kp, err := ca.NewKeyProvider(prov.Manufacturer(), "", prov, nil, nil)
+		require.NoError(t, err)
+		providers = append(providers, kp)
+	}
+	keys, err := ca.NewKeys(providers, dp)
+	require.NoError(t, err)
+	return keys
 }
 
 // rootProfileDef is a self-signing CA profile
@@ -186,12 +200,12 @@ func (f *fixture) child(parent *model.Issuer, caProfileLabel string, orgID, proj
 	return row
 }
 
-// hierarchy registers the platform root and CA profile, and for the org an
-// issuing CA signed by the platform root with the org's peer profile
+// hierarchy is the authority of an org: its root with the CA profile, and
+// an issuing CA signed by the root with the org's peer profile
 type hierarchy struct {
-	platformRoot *model.Issuer
-	issuer       *model.Issuer
-	peer         *model.CertificateProfile
+	root   *model.Issuer
+	issuer *model.Issuer
+	peer   *model.CertificateProfile
 }
 
 // org registers a root and an issuing CA of the org with its peer profile;
@@ -206,9 +220,9 @@ func (f *fixture) org(orgID xdb.ID) *hierarchy {
 	})
 	peer := f.profile(orgID, xdb.ID(0), peerProfileDef(peerProfile, issuerLabel, "168h"))
 	return &hierarchy{
-		platformRoot: root,
-		issuer:       issuer,
-		peer:         peer,
+		root:   root,
+		issuer: issuer,
+		peer:   peer,
 	}
 }
 

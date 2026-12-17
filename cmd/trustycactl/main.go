@@ -15,10 +15,13 @@ import (
 type app struct {
 	ctl.Cli
 
-	Version command.VersionCmd `cmd:"" help:"print remote server version"`
-	Server  command.ServerCmd  `cmd:"" help:"print remote server status"`
-	Caller  command.CallerCmd  `cmd:"" help:"print caller info"`
-	DpopKey admin.DpopKeysCmd  `cmd:"" help:"DPoP key management"`
+	Version    command.VersionCmd    `cmd:"" help:"print remote server version"`
+	Server     command.ServerCmd     `cmd:"" help:"print remote server status"`
+	Caller     command.CallerCmd     `cmd:"" help:"print caller info"`
+	CallerPing command.CallerPingCmd `cmd:"" help:"ping caller info for duration with intervals"`
+	Auth       command.AuthCmd       `cmd:"" help:"authentication commands"`
+
+	DpopKey admin.DpopKeysCmd `cmd:"" help:"DPoP key management"`
 
 	Org     admin.OrgCmd     `cmd:"" help:"org commands"`
 	Project admin.ProjectCmd `cmd:"" help:"project commands"`

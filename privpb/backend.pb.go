@@ -42,10 +42,13 @@ type RegisterIssuerRequest struct {
 	Subject *pb.X509Subject `protobuf:"bytes,5,opt,name=Subject,proto3" json:"Subject,omitempty"`
 	// KeySpec of the key to generate; defaults to ECDSA P-256
 	KeySpec *pb.KeySpec `protobuf:"bytes,6,opt,name=KeySpec,proto3" json:"KeySpec,omitempty"`
-	// KeyProvider selects the crypto provider; empty for the server default
+	// KeyProvider names the key provider, as GetKeyProviders lists it;
+	// empty for the first one that takes the Type
 	KeyProvider string `protobuf:"bytes,7,opt,name=KeyProvider,proto3" json:"KeyProvider,omitempty"`
-	// ParentID specifies the signing issuer. It must belong to the same org,
-	// or be a platform issuer that allows the Profile.
+	// ParentID specifies the signing issuer, when its key is in the same
+	// scope: an issuer of the org, org-wide or of the same project. A
+	// parent of another project, org or instance signs the request of a
+	// Pending issuer instead (SignIssuerCertificate).
 	// Empty for Root type, or to create a Pending issuer with a CSR.
 	ParentID string `protobuf:"bytes,8,opt,name=ParentID,proto3" json:"ParentID,omitempty"`
 	// Profile specifies the CA profile the parent uses to sign the issuer
@@ -175,6 +178,73 @@ func (x *RegisterIssuerRequest) GetExtensions() []*pb.X509Extension {
 	return nil
 }
 
+// GetKeyProvidersRequest specifies which key providers to return
+// with the org named explicitly: the request of Backend.GetKeyProviders
+type GetKeyProvidersRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the owning org: the org of the token of the caller the CA
+	// service forwards, or the org a service identity names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// ProjectID of the project the caller administers; empty for the org
+	ProjectID string `protobuf:"bytes,2,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	// Type limits the result to the providers that take the keys of the
+	// authority type; Unknown returns all
+	Type          pb.AuthorityType_Enum `protobuf:"varint,3,opt,name=Type,proto3,enum=pb.AuthorityType_Enum" json:"Type,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetKeyProvidersRequest) Reset() {
+	*x = GetKeyProvidersRequest{}
+	mi := &file_backend_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetKeyProvidersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetKeyProvidersRequest) ProtoMessage() {}
+
+func (x *GetKeyProvidersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetKeyProvidersRequest.ProtoReflect.Descriptor instead.
+func (*GetKeyProvidersRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GetKeyProvidersRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *GetKeyProvidersRequest) GetProjectID() string {
+	if x != nil {
+		return x.ProjectID
+	}
+	return ""
+}
+
+func (x *GetKeyProvidersRequest) GetType() pb.AuthorityType_Enum {
+	if x != nil {
+		return x.Type
+	}
+	return pb.AuthorityType_Enum(0)
+}
+
 // ImportIssuerRequest specifies a request to import an existing issuer
 // with the org named explicitly: the request of Backend.ImportIssuer
 type ImportIssuerRequest struct {
@@ -208,7 +278,7 @@ type ImportIssuerRequest struct {
 
 func (x *ImportIssuerRequest) Reset() {
 	*x = ImportIssuerRequest{}
-	mi := &file_backend_proto_msgTypes[1]
+	mi := &file_backend_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -220,7 +290,7 @@ func (x *ImportIssuerRequest) String() string {
 func (*ImportIssuerRequest) ProtoMessage() {}
 
 func (x *ImportIssuerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[1]
+	mi := &file_backend_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -233,7 +303,7 @@ func (x *ImportIssuerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportIssuerRequest.ProtoReflect.Descriptor instead.
 func (*ImportIssuerRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{1}
+	return file_backend_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ImportIssuerRequest) GetOrgID() string {
@@ -332,7 +402,7 @@ type ActivateIssuerRequest struct {
 
 func (x *ActivateIssuerRequest) Reset() {
 	*x = ActivateIssuerRequest{}
-	mi := &file_backend_proto_msgTypes[2]
+	mi := &file_backend_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -344,7 +414,7 @@ func (x *ActivateIssuerRequest) String() string {
 func (*ActivateIssuerRequest) ProtoMessage() {}
 
 func (x *ActivateIssuerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[2]
+	mi := &file_backend_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -357,7 +427,7 @@ func (x *ActivateIssuerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivateIssuerRequest.ProtoReflect.Descriptor instead.
 func (*ActivateIssuerRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{2}
+	return file_backend_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ActivateIssuerRequest) GetOrgID() string {
@@ -423,7 +493,7 @@ type GetIssuerRequest struct {
 
 func (x *GetIssuerRequest) Reset() {
 	*x = GetIssuerRequest{}
-	mi := &file_backend_proto_msgTypes[3]
+	mi := &file_backend_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -435,7 +505,7 @@ func (x *GetIssuerRequest) String() string {
 func (*GetIssuerRequest) ProtoMessage() {}
 
 func (x *GetIssuerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[3]
+	mi := &file_backend_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -448,7 +518,7 @@ func (x *GetIssuerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIssuerRequest.ProtoReflect.Descriptor instead.
 func (*GetIssuerRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{3}
+	return file_backend_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetIssuerRequest) GetOrgID() string {
@@ -518,7 +588,7 @@ type ListIssuersRequest struct {
 
 func (x *ListIssuersRequest) Reset() {
 	*x = ListIssuersRequest{}
-	mi := &file_backend_proto_msgTypes[4]
+	mi := &file_backend_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -530,7 +600,7 @@ func (x *ListIssuersRequest) String() string {
 func (*ListIssuersRequest) ProtoMessage() {}
 
 func (x *ListIssuersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[4]
+	mi := &file_backend_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -543,7 +613,7 @@ func (x *ListIssuersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIssuersRequest.ProtoReflect.Descriptor instead.
 func (*ListIssuersRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{4}
+	return file_backend_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListIssuersRequest) GetOrgID() string {
@@ -625,7 +695,7 @@ type UpdateIssuerRequest struct {
 
 func (x *UpdateIssuerRequest) Reset() {
 	*x = UpdateIssuerRequest{}
-	mi := &file_backend_proto_msgTypes[5]
+	mi := &file_backend_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -637,7 +707,7 @@ func (x *UpdateIssuerRequest) String() string {
 func (*UpdateIssuerRequest) ProtoMessage() {}
 
 func (x *UpdateIssuerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[5]
+	mi := &file_backend_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -650,7 +720,7 @@ func (x *UpdateIssuerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateIssuerRequest.ProtoReflect.Descriptor instead.
 func (*UpdateIssuerRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{5}
+	return file_backend_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *UpdateIssuerRequest) GetOrgID() string {
@@ -705,7 +775,7 @@ type RegisterRootRequest struct {
 
 func (x *RegisterRootRequest) Reset() {
 	*x = RegisterRootRequest{}
-	mi := &file_backend_proto_msgTypes[6]
+	mi := &file_backend_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -717,7 +787,7 @@ func (x *RegisterRootRequest) String() string {
 func (*RegisterRootRequest) ProtoMessage() {}
 
 func (x *RegisterRootRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[6]
+	mi := &file_backend_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -730,7 +800,7 @@ func (x *RegisterRootRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterRootRequest.ProtoReflect.Descriptor instead.
 func (*RegisterRootRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{6}
+	return file_backend_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RegisterRootRequest) GetOrgID() string {
@@ -758,8 +828,7 @@ func (x *RegisterRootRequest) GetTrust() pb.Trust_Enum {
 // with the org named explicitly: the request of Backend.ListRoots
 type ListRootsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// OrgID of the org; empty lists the platform anchors, for a service
-	// identity only
+	// OrgID of the org
 	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
 	// Limit specifies maximum number of records to return: 500 by default
 	// and at most
@@ -773,7 +842,7 @@ type ListRootsRequest struct {
 
 func (x *ListRootsRequest) Reset() {
 	*x = ListRootsRequest{}
-	mi := &file_backend_proto_msgTypes[7]
+	mi := &file_backend_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -785,7 +854,7 @@ func (x *ListRootsRequest) String() string {
 func (*ListRootsRequest) ProtoMessage() {}
 
 func (x *ListRootsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[7]
+	mi := &file_backend_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -798,7 +867,7 @@ func (x *ListRootsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRootsRequest.ProtoReflect.Descriptor instead.
 func (*ListRootsRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{7}
+	return file_backend_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListRootsRequest) GetOrgID() string {
@@ -833,14 +902,18 @@ type RegisterProfileRequest struct {
 	ProjectID string `protobuf:"bytes,2,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
 	// Profile provides the profile definition.
 	// Profile.Label and Profile.IssuerLabel are required.
-	Profile       *pb.CertProfile `protobuf:"bytes,3,opt,name=Profile,proto3" json:"Profile,omitempty"`
+	// With a Template the Profile is optional.
+	Profile *pb.CertProfile `protobuf:"bytes,3,opt,name=Profile,proto3" json:"Profile,omitempty"`
+	// Template names a template of the profile catalog to copy; the fields
+	// the Profile sets replace those of the template
+	Template      string `protobuf:"bytes,4,opt,name=Template,proto3" json:"Template,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RegisterProfileRequest) Reset() {
 	*x = RegisterProfileRequest{}
-	mi := &file_backend_proto_msgTypes[8]
+	mi := &file_backend_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -852,7 +925,7 @@ func (x *RegisterProfileRequest) String() string {
 func (*RegisterProfileRequest) ProtoMessage() {}
 
 func (x *RegisterProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[8]
+	mi := &file_backend_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -865,7 +938,7 @@ func (x *RegisterProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterProfileRequest.ProtoReflect.Descriptor instead.
 func (*RegisterProfileRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{8}
+	return file_backend_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RegisterProfileRequest) GetOrgID() string {
@@ -889,6 +962,61 @@ func (x *RegisterProfileRequest) GetProfile() *pb.CertProfile {
 	return nil
 }
 
+func (x *RegisterProfileRequest) GetTemplate() string {
+	if x != nil {
+		return x.Template
+	}
+	return ""
+}
+
+// GetProfileTemplatesRequest specifies a request for the profile catalog
+// with the org named explicitly: the request of Backend.GetProfileTemplates
+type GetProfileTemplatesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the org of the caller: the org of the token of the caller
+	// the CA service forwards, or the org a service identity names
+	OrgID         string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetProfileTemplatesRequest) Reset() {
+	*x = GetProfileTemplatesRequest{}
+	mi := &file_backend_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProfileTemplatesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProfileTemplatesRequest) ProtoMessage() {}
+
+func (x *GetProfileTemplatesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProfileTemplatesRequest.ProtoReflect.Descriptor instead.
+func (*GetProfileTemplatesRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *GetProfileTemplatesRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
 // GetProfileRequest specifies a profile by ID or label
 // with the org named explicitly: the request of Backend.GetProfile
 type GetProfileRequest struct {
@@ -908,7 +1036,7 @@ type GetProfileRequest struct {
 
 func (x *GetProfileRequest) Reset() {
 	*x = GetProfileRequest{}
-	mi := &file_backend_proto_msgTypes[9]
+	mi := &file_backend_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -920,7 +1048,7 @@ func (x *GetProfileRequest) String() string {
 func (*GetProfileRequest) ProtoMessage() {}
 
 func (x *GetProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[9]
+	mi := &file_backend_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -933,7 +1061,7 @@ func (x *GetProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProfileRequest.ProtoReflect.Descriptor instead.
 func (*GetProfileRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{9}
+	return file_backend_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetProfileRequest) GetOrgID() string {
@@ -993,7 +1121,7 @@ type ListProfilesRequest struct {
 
 func (x *ListProfilesRequest) Reset() {
 	*x = ListProfilesRequest{}
-	mi := &file_backend_proto_msgTypes[10]
+	mi := &file_backend_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1005,7 +1133,7 @@ func (x *ListProfilesRequest) String() string {
 func (*ListProfilesRequest) ProtoMessage() {}
 
 func (x *ListProfilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[10]
+	mi := &file_backend_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1018,7 +1146,7 @@ func (x *ListProfilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProfilesRequest.ProtoReflect.Descriptor instead.
 func (*ListProfilesRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{10}
+	return file_backend_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListProfilesRequest) GetOrgID() string {
@@ -1070,6 +1198,194 @@ func (x *ListProfilesRequest) GetLabels() []string {
 	return nil
 }
 
+// SignIssuerCertificateRequest specifies the request of a subordinate CA
+// and the issuer and CA profile that sign it, with the org named
+// explicitly: the request of Backend.SignIssuerCertificate
+type SignIssuerCertificateRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the owning org: the org of the token of the caller the CA
+	// service forwards, or the org a service identity names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// ProjectID of the project of the signing issuer; empty for an org-wide
+	// one. A caller whose role is granted in the project only must name it,
+	// since the request is authorized at that scope.
+	ProjectID string `protobuf:"bytes,2,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	// IssuerID of the signing issuer: Active, of the scope
+	IssuerID string `protobuf:"bytes,3,opt,name=IssuerID,proto3" json:"IssuerID,omitempty"`
+	// Profile is the label of a CA profile bound to the signing issuer,
+	// resolved in its scope
+	Profile string `protobuf:"bytes,4,opt,name=Profile,proto3" json:"Profile,omitempty"`
+	// Request is the PKCS#10 request of the subordinate CA in PEM format,
+	// signed by its own key. The subject and the names of the certificate
+	// come from it, within what the profile allows.
+	Request string `protobuf:"bytes,5,opt,name=Request,proto3" json:"Request,omitempty"`
+	// RequestSha256 is the SHA-256 of the DER of the request in hex, as the
+	// people of the subordinate tier gave it; optional. The request is
+	// refused when its digest differs.
+	RequestSha256 string `protobuf:"bytes,6,opt,name=RequestSha256,proto3" json:"RequestSha256,omitempty"`
+	// NotAfter shortens the validity of the profile, in RFC3339 format;
+	// optional. A certificate never outlives the issuer that signs it.
+	NotAfter string `protobuf:"bytes,7,opt,name=NotAfter,proto3" json:"NotAfter,omitempty"`
+	// Label of the certificate record, for search and display
+	Label         string `protobuf:"bytes,8,opt,name=Label,proto3" json:"Label,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignIssuerCertificateRequest) Reset() {
+	*x = SignIssuerCertificateRequest{}
+	mi := &file_backend_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignIssuerCertificateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignIssuerCertificateRequest) ProtoMessage() {}
+
+func (x *SignIssuerCertificateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignIssuerCertificateRequest.ProtoReflect.Descriptor instead.
+func (*SignIssuerCertificateRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *SignIssuerCertificateRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *SignIssuerCertificateRequest) GetProjectID() string {
+	if x != nil {
+		return x.ProjectID
+	}
+	return ""
+}
+
+func (x *SignIssuerCertificateRequest) GetIssuerID() string {
+	if x != nil {
+		return x.IssuerID
+	}
+	return ""
+}
+
+func (x *SignIssuerCertificateRequest) GetProfile() string {
+	if x != nil {
+		return x.Profile
+	}
+	return ""
+}
+
+func (x *SignIssuerCertificateRequest) GetRequest() string {
+	if x != nil {
+		return x.Request
+	}
+	return ""
+}
+
+func (x *SignIssuerCertificateRequest) GetRequestSha256() string {
+	if x != nil {
+		return x.RequestSha256
+	}
+	return ""
+}
+
+func (x *SignIssuerCertificateRequest) GetNotAfter() string {
+	if x != nil {
+		return x.NotAfter
+	}
+	return ""
+}
+
+func (x *SignIssuerCertificateRequest) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+// DeleteIssuerRequest specifies a Pending or an External issuer to remove,
+// with the org named explicitly: the request of Backend.DeleteIssuer
+type DeleteIssuerRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the owning org: the org of the token of the caller the CA
+	// service forwards, or the org a service identity names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// ID of the Pending or External issuer
+	ID string `protobuf:"bytes,2,opt,name=ID,proto3" json:"ID,omitempty"`
+	// ProjectID of the issuer's project. A caller whose role is granted
+	// in the project only must name it, since the request is authorized at
+	// that scope; the issuer must belong to it.
+	ProjectID     string `protobuf:"bytes,3,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteIssuerRequest) Reset() {
+	*x = DeleteIssuerRequest{}
+	mi := &file_backend_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteIssuerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteIssuerRequest) ProtoMessage() {}
+
+func (x *DeleteIssuerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteIssuerRequest.ProtoReflect.Descriptor instead.
+func (*DeleteIssuerRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *DeleteIssuerRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *DeleteIssuerRequest) GetID() string {
+	if x != nil {
+		return x.ID
+	}
+	return ""
+}
+
+func (x *DeleteIssuerRequest) GetProjectID() string {
+	if x != nil {
+		return x.ProjectID
+	}
+	return ""
+}
+
 // DeleteProfileRequest deletes a profile
 // with the org named explicitly: the request of Backend.DeleteProfile
 type DeleteProfileRequest struct {
@@ -1089,7 +1405,7 @@ type DeleteProfileRequest struct {
 
 func (x *DeleteProfileRequest) Reset() {
 	*x = DeleteProfileRequest{}
-	mi := &file_backend_proto_msgTypes[11]
+	mi := &file_backend_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1101,7 +1417,7 @@ func (x *DeleteProfileRequest) String() string {
 func (*DeleteProfileRequest) ProtoMessage() {}
 
 func (x *DeleteProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[11]
+	mi := &file_backend_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1114,7 +1430,7 @@ func (x *DeleteProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteProfileRequest.ProtoReflect.Descriptor instead.
 func (*DeleteProfileRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{11}
+	return file_backend_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DeleteProfileRequest) GetOrgID() string {
@@ -1180,7 +1496,7 @@ type SignCertificateRequest struct {
 
 func (x *SignCertificateRequest) Reset() {
 	*x = SignCertificateRequest{}
-	mi := &file_backend_proto_msgTypes[12]
+	mi := &file_backend_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1192,7 +1508,7 @@ func (x *SignCertificateRequest) String() string {
 func (*SignCertificateRequest) ProtoMessage() {}
 
 func (x *SignCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[12]
+	mi := &file_backend_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1205,7 +1521,7 @@ func (x *SignCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignCertificateRequest.ProtoReflect.Descriptor instead.
 func (*SignCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{12}
+	return file_backend_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SignCertificateRequest) GetOrgID() string {
@@ -1322,7 +1638,7 @@ type UpdateCertificateLabelRequest struct {
 
 func (x *UpdateCertificateLabelRequest) Reset() {
 	*x = UpdateCertificateLabelRequest{}
-	mi := &file_backend_proto_msgTypes[13]
+	mi := &file_backend_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1334,7 +1650,7 @@ func (x *UpdateCertificateLabelRequest) String() string {
 func (*UpdateCertificateLabelRequest) ProtoMessage() {}
 
 func (x *UpdateCertificateLabelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[13]
+	mi := &file_backend_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1347,7 +1663,7 @@ func (x *UpdateCertificateLabelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCertificateLabelRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCertificateLabelRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{13}
+	return file_backend_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *UpdateCertificateLabelRequest) GetOrgID() string {
@@ -1407,7 +1723,7 @@ type GetCertificateRequest struct {
 
 func (x *GetCertificateRequest) Reset() {
 	*x = GetCertificateRequest{}
-	mi := &file_backend_proto_msgTypes[14]
+	mi := &file_backend_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1419,7 +1735,7 @@ func (x *GetCertificateRequest) String() string {
 func (*GetCertificateRequest) ProtoMessage() {}
 
 func (x *GetCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[14]
+	mi := &file_backend_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1432,7 +1748,7 @@ func (x *GetCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCertificateRequest.ProtoReflect.Descriptor instead.
 func (*GetCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{14}
+	return file_backend_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GetCertificateRequest) GetOrgID() string {
@@ -1502,7 +1818,7 @@ type ListCertificatesRequest struct {
 
 func (x *ListCertificatesRequest) Reset() {
 	*x = ListCertificatesRequest{}
-	mi := &file_backend_proto_msgTypes[15]
+	mi := &file_backend_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1514,7 +1830,7 @@ func (x *ListCertificatesRequest) String() string {
 func (*ListCertificatesRequest) ProtoMessage() {}
 
 func (x *ListCertificatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[15]
+	mi := &file_backend_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1527,7 +1843,7 @@ func (x *ListCertificatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCertificatesRequest.ProtoReflect.Descriptor instead.
 func (*ListCertificatesRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{15}
+	return file_backend_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListCertificatesRequest) GetOrgID() string {
@@ -1610,7 +1926,7 @@ type ListRevokedCertificatesRequest struct {
 
 func (x *ListRevokedCertificatesRequest) Reset() {
 	*x = ListRevokedCertificatesRequest{}
-	mi := &file_backend_proto_msgTypes[16]
+	mi := &file_backend_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1622,7 +1938,7 @@ func (x *ListRevokedCertificatesRequest) String() string {
 func (*ListRevokedCertificatesRequest) ProtoMessage() {}
 
 func (x *ListRevokedCertificatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[16]
+	mi := &file_backend_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1635,7 +1951,7 @@ func (x *ListRevokedCertificatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRevokedCertificatesRequest.ProtoReflect.Descriptor instead.
 func (*ListRevokedCertificatesRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{16}
+	return file_backend_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListRevokedCertificatesRequest) GetOrgID() string {
@@ -1701,7 +2017,7 @@ type RevokeCertificateRequest struct {
 
 func (x *RevokeCertificateRequest) Reset() {
 	*x = RevokeCertificateRequest{}
-	mi := &file_backend_proto_msgTypes[17]
+	mi := &file_backend_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1713,7 +2029,7 @@ func (x *RevokeCertificateRequest) String() string {
 func (*RevokeCertificateRequest) ProtoMessage() {}
 
 func (x *RevokeCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[17]
+	mi := &file_backend_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1726,7 +2042,7 @@ func (x *RevokeCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeCertificateRequest.ProtoReflect.Descriptor instead.
 func (*RevokeCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{17}
+	return file_backend_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RevokeCertificateRequest) GetOrgID() string {
@@ -1793,7 +2109,7 @@ type GetCrlRequest struct {
 
 func (x *GetCrlRequest) Reset() {
 	*x = GetCrlRequest{}
-	mi := &file_backend_proto_msgTypes[18]
+	mi := &file_backend_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1805,7 +2121,7 @@ func (x *GetCrlRequest) String() string {
 func (*GetCrlRequest) ProtoMessage() {}
 
 func (x *GetCrlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[18]
+	mi := &file_backend_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1818,7 +2134,7 @@ func (x *GetCrlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCrlRequest.ProtoReflect.Descriptor instead.
 func (*GetCrlRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{18}
+	return file_backend_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetCrlRequest) GetOrgID() string {
@@ -1835,12 +2151,70 @@ func (x *GetCrlRequest) GetIKID() string {
 	return ""
 }
 
+// ImportCrlRequest carries the CRL of an upstream CA
+// with the org named explicitly: the request of Backend.ImportCrl
+type ImportCrlRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the org that has the upstream CA: the org of the token of
+	// the caller the CA service forwards, or the org a service identity
+	// names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// Crl is the PEM encoded CRL, one "X509 CRL" block
+	Crl           string `protobuf:"bytes,2,opt,name=Crl,proto3" json:"Crl,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImportCrlRequest) Reset() {
+	*x = ImportCrlRequest{}
+	mi := &file_backend_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImportCrlRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImportCrlRequest) ProtoMessage() {}
+
+func (x *ImportCrlRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImportCrlRequest.ProtoReflect.Descriptor instead.
+func (*ImportCrlRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *ImportCrlRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *ImportCrlRequest) GetCrl() string {
+	if x != nil {
+		return x.Crl
+	}
+	return ""
+}
+
 // PublishCrlsRequest allows to publish CRLs on demand
 // with the org named explicitly: the request of Backend.PublishCrls
 type PublishCrlsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// OrgID of the org; empty publishes for every org and the platform,
-	// for a service identity only
+	// OrgID of the org; empty publishes for every org, for a service
+	// identity only
 	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
 	// ProjectID limits the scope to the project: the issuer of the IKID
 	// must belong to it, and without an IKID the issuers of the project
@@ -1858,7 +2232,7 @@ type PublishCrlsRequest struct {
 
 func (x *PublishCrlsRequest) Reset() {
 	*x = PublishCrlsRequest{}
-	mi := &file_backend_proto_msgTypes[19]
+	mi := &file_backend_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1870,7 +2244,7 @@ func (x *PublishCrlsRequest) String() string {
 func (*PublishCrlsRequest) ProtoMessage() {}
 
 func (x *PublishCrlsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[19]
+	mi := &file_backend_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1883,7 +2257,7 @@ func (x *PublishCrlsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishCrlsRequest.ProtoReflect.Descriptor instead.
 func (*PublishCrlsRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{19}
+	return file_backend_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PublishCrlsRequest) GetOrgID() string {
@@ -1930,7 +2304,7 @@ type GetSummaryRequest struct {
 
 func (x *GetSummaryRequest) Reset() {
 	*x = GetSummaryRequest{}
-	mi := &file_backend_proto_msgTypes[20]
+	mi := &file_backend_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1942,7 +2316,7 @@ func (x *GetSummaryRequest) String() string {
 func (*GetSummaryRequest) ProtoMessage() {}
 
 func (x *GetSummaryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_backend_proto_msgTypes[20]
+	mi := &file_backend_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1955,7 +2329,7 @@ func (x *GetSummaryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSummaryRequest.ProtoReflect.Descriptor instead.
 func (*GetSummaryRequest) Descriptor() ([]byte, []int) {
-	return file_backend_proto_rawDescGZIP(), []int{20}
+	return file_backend_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetSummaryRequest) GetOrgID() string {
@@ -1968,6 +2342,738 @@ func (x *GetSummaryRequest) GetOrgID() string {
 func (x *GetSummaryRequest) GetProjectID() string {
 	if x != nil {
 		return x.ProjectID
+	}
+	return ""
+}
+
+// GetPolicyRequest specifies the scope whose policy is returned
+// with the org named explicitly: the request of Backend.GetPolicy
+type GetPolicyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the owning org: the org of the token of the caller the CA
+	// service forwards, or the org a service identity names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// ProjectID of the project; empty for the policy of the org
+	ProjectID     string `protobuf:"bytes,2,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPolicyRequest) Reset() {
+	*x = GetPolicyRequest{}
+	mi := &file_backend_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPolicyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPolicyRequest) ProtoMessage() {}
+
+func (x *GetPolicyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPolicyRequest.ProtoReflect.Descriptor instead.
+func (*GetPolicyRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *GetPolicyRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *GetPolicyRequest) GetProjectID() string {
+	if x != nil {
+		return x.ProjectID
+	}
+	return ""
+}
+
+// SetPolicyRequest specifies the approval policy of the org or of a project
+// with the org named explicitly: the request of Backend.SetPolicy
+type SetPolicyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the owning org: the org of the token of the caller the CA
+	// service forwards, or the org a service identity names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// ProjectID of the project; empty for the policy of the org
+	ProjectID string `protobuf:"bytes,2,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	// Approvals is the number of different people who must approve a
+	// ceremony, from 1 to the number of members who can approve at the
+	// scope
+	Approvals uint32 `protobuf:"varint,3,opt,name=Approvals,proto3" json:"Approvals,omitempty"`
+	// CeremonyTTL is how long a ceremony waits for its approvals and its
+	// execution, as a duration from 1h to 2160h; empty keeps the current
+	// one
+	CeremonyTTL   string `protobuf:"bytes,4,opt,name=CeremonyTTL,proto3" json:"CeremonyTTL,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPolicyRequest) Reset() {
+	*x = SetPolicyRequest{}
+	mi := &file_backend_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPolicyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPolicyRequest) ProtoMessage() {}
+
+func (x *SetPolicyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPolicyRequest.ProtoReflect.Descriptor instead.
+func (*SetPolicyRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *SetPolicyRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *SetPolicyRequest) GetProjectID() string {
+	if x != nil {
+		return x.ProjectID
+	}
+	return ""
+}
+
+func (x *SetPolicyRequest) GetApprovals() uint32 {
+	if x != nil {
+		return x.Approvals
+	}
+	return 0
+}
+
+func (x *SetPolicyRequest) GetCeremonyTTL() string {
+	if x != nil {
+		return x.CeremonyTTL
+	}
+	return ""
+}
+
+// CreateCeremonyRequest specifies the operation of a ceremony with the org
+// named explicitly: the request of Backend.CreateCeremony. The org of an
+// operation is always the OrgID of this request: the OrgID inside an
+// operation is ignored and replaced by it.
+type CreateCeremonyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the owning org: the org of the token of the caller the CA
+	// service forwards, or the org a service identity names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// ProjectID of the project of the operation; empty for the org scope. A
+	// caller whose role is granted in the project only must name it, since
+	// the request is authorized at that scope. An operation that names a
+	// project names the same one.
+	ProjectID string `protobuf:"bytes,2,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	// Label names the ceremony in lists; empty takes one from the operation
+	Label string `protobuf:"bytes,3,opt,name=Label,proto3" json:"Label,omitempty"`
+	// Description says why the operation is asked for
+	Description string `protobuf:"bytes,4,opt,name=Description,proto3" json:"Description,omitempty"`
+	// IssuerKey makes the key of an issuer: a root, the request of a
+	// Pending issuer, or an issuer signed by a parent of the same scope
+	IssuerKey *RegisterIssuerRequest `protobuf:"bytes,5,opt,name=IssuerKey,proto3" json:"IssuerKey,omitempty"`
+	// IssuerCertificate signs the request of a subordinate CA of another
+	// scope
+	IssuerCertificate *SignIssuerCertificateRequest `protobuf:"bytes,6,opt,name=IssuerCertificate,proto3" json:"IssuerCertificate,omitempty"`
+	// IssuerActivation gives a Pending issuer its certificate
+	IssuerActivation *ActivateIssuerRequest `protobuf:"bytes,7,opt,name=IssuerActivation,proto3" json:"IssuerActivation,omitempty"`
+	// IssuerImport registers an issuer from a certificate and the URI of
+	// its key. A PEM key is refused: a ceremony never stores a private key.
+	IssuerImport *ImportIssuerRequest `protobuf:"bytes,8,opt,name=IssuerImport,proto3" json:"IssuerImport,omitempty"`
+	// IssuerDestruction destroys the key of an Archived issuer: its Status
+	// is Destroyed, and it carries no Config
+	IssuerDestruction *UpdateIssuerRequest `protobuf:"bytes,9,opt,name=IssuerDestruction,proto3" json:"IssuerDestruction,omitempty"`
+	// PolicyChange changes the approval policy; the caller is an Owner
+	PolicyChange  *SetPolicyRequest `protobuf:"bytes,10,opt,name=PolicyChange,proto3" json:"PolicyChange,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateCeremonyRequest) Reset() {
+	*x = CreateCeremonyRequest{}
+	mi := &file_backend_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateCeremonyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateCeremonyRequest) ProtoMessage() {}
+
+func (x *CreateCeremonyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateCeremonyRequest.ProtoReflect.Descriptor instead.
+func (*CreateCeremonyRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *CreateCeremonyRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *CreateCeremonyRequest) GetProjectID() string {
+	if x != nil {
+		return x.ProjectID
+	}
+	return ""
+}
+
+func (x *CreateCeremonyRequest) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *CreateCeremonyRequest) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *CreateCeremonyRequest) GetIssuerKey() *RegisterIssuerRequest {
+	if x != nil {
+		return x.IssuerKey
+	}
+	return nil
+}
+
+func (x *CreateCeremonyRequest) GetIssuerCertificate() *SignIssuerCertificateRequest {
+	if x != nil {
+		return x.IssuerCertificate
+	}
+	return nil
+}
+
+func (x *CreateCeremonyRequest) GetIssuerActivation() *ActivateIssuerRequest {
+	if x != nil {
+		return x.IssuerActivation
+	}
+	return nil
+}
+
+func (x *CreateCeremonyRequest) GetIssuerImport() *ImportIssuerRequest {
+	if x != nil {
+		return x.IssuerImport
+	}
+	return nil
+}
+
+func (x *CreateCeremonyRequest) GetIssuerDestruction() *UpdateIssuerRequest {
+	if x != nil {
+		return x.IssuerDestruction
+	}
+	return nil
+}
+
+func (x *CreateCeremonyRequest) GetPolicyChange() *SetPolicyRequest {
+	if x != nil {
+		return x.PolicyChange
+	}
+	return nil
+}
+
+// ApproveCeremonyRequest specifies the approval of the caller
+// with the org named explicitly: the request of Backend.ApproveCeremony
+type ApproveCeremonyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the owning org: the org of the token of the caller the CA
+	// service forwards, or the org a service identity names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// ID of the ceremony
+	ID string `protobuf:"bytes,2,opt,name=ID,proto3" json:"ID,omitempty"`
+	// ProjectID of the project of the ceremony. A caller whose role is
+	// granted in the project only must name it, since the request is
+	// authorized at that scope; the ceremony must belong to it.
+	ProjectID string `protobuf:"bytes,3,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	// Digest of the frozen request, as the caller was shown it: an
+	// approval of something else than what is stored is refused
+	Digest string `protobuf:"bytes,4,opt,name=Digest,proto3" json:"Digest,omitempty"`
+	// Comment for the record
+	Comment       string `protobuf:"bytes,5,opt,name=Comment,proto3" json:"Comment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApproveCeremonyRequest) Reset() {
+	*x = ApproveCeremonyRequest{}
+	mi := &file_backend_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApproveCeremonyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApproveCeremonyRequest) ProtoMessage() {}
+
+func (x *ApproveCeremonyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApproveCeremonyRequest.ProtoReflect.Descriptor instead.
+func (*ApproveCeremonyRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *ApproveCeremonyRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *ApproveCeremonyRequest) GetID() string {
+	if x != nil {
+		return x.ID
+	}
+	return ""
+}
+
+func (x *ApproveCeremonyRequest) GetProjectID() string {
+	if x != nil {
+		return x.ProjectID
+	}
+	return ""
+}
+
+func (x *ApproveCeremonyRequest) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+func (x *ApproveCeremonyRequest) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+// RejectCeremonyRequest specifies the refusal of the caller
+// with the org named explicitly: the request of Backend.RejectCeremony
+type RejectCeremonyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the owning org: the org of the token of the caller the CA
+	// service forwards, or the org a service identity names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// ID of the ceremony
+	ID string `protobuf:"bytes,2,opt,name=ID,proto3" json:"ID,omitempty"`
+	// ProjectID of the project of the ceremony; see ApproveCeremonyRequest
+	ProjectID string `protobuf:"bytes,3,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	// Comment says why, for the record
+	Comment       string `protobuf:"bytes,4,opt,name=Comment,proto3" json:"Comment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RejectCeremonyRequest) Reset() {
+	*x = RejectCeremonyRequest{}
+	mi := &file_backend_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RejectCeremonyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RejectCeremonyRequest) ProtoMessage() {}
+
+func (x *RejectCeremonyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RejectCeremonyRequest.ProtoReflect.Descriptor instead.
+func (*RejectCeremonyRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *RejectCeremonyRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *RejectCeremonyRequest) GetID() string {
+	if x != nil {
+		return x.ID
+	}
+	return ""
+}
+
+func (x *RejectCeremonyRequest) GetProjectID() string {
+	if x != nil {
+		return x.ProjectID
+	}
+	return ""
+}
+
+func (x *RejectCeremonyRequest) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+// CancelCeremonyRequest specifies a ceremony to withdraw
+// with the org named explicitly: the request of Backend.CancelCeremony
+type CancelCeremonyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the owning org: the org of the token of the caller the CA
+	// service forwards, or the org a service identity names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// ID of the ceremony
+	ID string `protobuf:"bytes,2,opt,name=ID,proto3" json:"ID,omitempty"`
+	// ProjectID of the project of the ceremony; see ApproveCeremonyRequest
+	ProjectID     string `protobuf:"bytes,3,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelCeremonyRequest) Reset() {
+	*x = CancelCeremonyRequest{}
+	mi := &file_backend_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelCeremonyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelCeremonyRequest) ProtoMessage() {}
+
+func (x *CancelCeremonyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelCeremonyRequest.ProtoReflect.Descriptor instead.
+func (*CancelCeremonyRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *CancelCeremonyRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *CancelCeremonyRequest) GetID() string {
+	if x != nil {
+		return x.ID
+	}
+	return ""
+}
+
+func (x *CancelCeremonyRequest) GetProjectID() string {
+	if x != nil {
+		return x.ProjectID
+	}
+	return ""
+}
+
+// ExecuteCeremonyRequest specifies an Approved ceremony to run
+// with the org named explicitly: the request of Backend.ExecuteCeremony
+type ExecuteCeremonyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the owning org: the org of the token of the caller the CA
+	// service forwards, or the org a service identity names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// ID of the ceremony
+	ID string `protobuf:"bytes,2,opt,name=ID,proto3" json:"ID,omitempty"`
+	// ProjectID of the project of the ceremony; see ApproveCeremonyRequest
+	ProjectID     string `protobuf:"bytes,3,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExecuteCeremonyRequest) Reset() {
+	*x = ExecuteCeremonyRequest{}
+	mi := &file_backend_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExecuteCeremonyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExecuteCeremonyRequest) ProtoMessage() {}
+
+func (x *ExecuteCeremonyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExecuteCeremonyRequest.ProtoReflect.Descriptor instead.
+func (*ExecuteCeremonyRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *ExecuteCeremonyRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *ExecuteCeremonyRequest) GetID() string {
+	if x != nil {
+		return x.ID
+	}
+	return ""
+}
+
+func (x *ExecuteCeremonyRequest) GetProjectID() string {
+	if x != nil {
+		return x.ProjectID
+	}
+	return ""
+}
+
+// GetCeremonyRequest specifies a ceremony
+// with the org named explicitly: the request of Backend.GetCeremony
+type GetCeremonyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the owning org: the org of the token of the caller the CA
+	// service forwards, or the org a service identity names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// ID of the ceremony
+	ID string `protobuf:"bytes,2,opt,name=ID,proto3" json:"ID,omitempty"`
+	// ProjectID of the project of the ceremony; see ApproveCeremonyRequest
+	ProjectID     string `protobuf:"bytes,3,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCeremonyRequest) Reset() {
+	*x = GetCeremonyRequest{}
+	mi := &file_backend_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCeremonyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCeremonyRequest) ProtoMessage() {}
+
+func (x *GetCeremonyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCeremonyRequest.ProtoReflect.Descriptor instead.
+func (*GetCeremonyRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *GetCeremonyRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *GetCeremonyRequest) GetID() string {
+	if x != nil {
+		return x.ID
+	}
+	return ""
+}
+
+func (x *GetCeremonyRequest) GetProjectID() string {
+	if x != nil {
+		return x.ProjectID
+	}
+	return ""
+}
+
+// ListCeremoniesRequest specifies a paginated list of ceremonies
+// with the org named explicitly: the request of Backend.ListCeremonies
+type ListCeremoniesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OrgID of the owning org: the org of the token of the caller the CA
+	// service forwards, or the org a service identity names
+	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+	// ProjectID filters by project; empty returns the ceremonies of the org
+	// scope and of every project the caller can read
+	ProjectID string `protobuf:"bytes,2,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	// Status filters by status; Unknown returns all. Expired returns the
+	// ceremonies that stopped waiting, and Pending, Approved and Failed
+	// only those that still wait.
+	Status pb.CeremonyStatus_Enum `protobuf:"varint,3,opt,name=Status,proto3,enum=pb.CeremonyStatus_Enum" json:"Status,omitempty"`
+	// Type filters by the operation; Unknown returns all
+	Type pb.CeremonyType_Enum `protobuf:"varint,4,opt,name=Type,proto3,enum=pb.CeremonyType_Enum" json:"Type,omitempty"`
+	// Limit specifies maximum number of records to return: 500 by default
+	// and at most
+	Limit uint32 `protobuf:"varint,5,opt,name=Limit,proto3" json:"Limit,omitempty"`
+	// Cursor continues the listing: empty or "initial" returns the first
+	// page, the Cursor of the previous NextPage the page after it
+	Cursor        string `protobuf:"bytes,6,opt,name=Cursor,proto3" json:"Cursor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCeremoniesRequest) Reset() {
+	*x = ListCeremoniesRequest{}
+	mi := &file_backend_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCeremoniesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCeremoniesRequest) ProtoMessage() {}
+
+func (x *ListCeremoniesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_backend_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCeremoniesRequest.ProtoReflect.Descriptor instead.
+func (*ListCeremoniesRequest) Descriptor() ([]byte, []int) {
+	return file_backend_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ListCeremoniesRequest) GetOrgID() string {
+	if x != nil {
+		return x.OrgID
+	}
+	return ""
+}
+
+func (x *ListCeremoniesRequest) GetProjectID() string {
+	if x != nil {
+		return x.ProjectID
+	}
+	return ""
+}
+
+func (x *ListCeremoniesRequest) GetStatus() pb.CeremonyStatus_Enum {
+	if x != nil {
+		return x.Status
+	}
+	return pb.CeremonyStatus_Enum(0)
+}
+
+func (x *ListCeremoniesRequest) GetType() pb.CeremonyType_Enum {
+	if x != nil {
+		return x.Type
+	}
+	return pb.CeremonyType_Enum(0)
+}
+
+func (x *ListCeremoniesRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListCeremoniesRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
 	}
 	return ""
 }
@@ -1993,7 +3099,11 @@ const file_backend_proto_rawDesc = "" +
 	"\x03SAN\x18\v \x03(\tR\x03SAN\x121\n" +
 	"\n" +
 	"Extensions\x18\f \x03(\v2\x11.pb.X509ExtensionR\n" +
-	"Extensions\"\xf5\x02\n" +
+	"Extensions\"~\n" +
+	"\x16GetKeyProvidersRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
+	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12*\n" +
+	"\x04Type\x18\x03 \x01(\x0e2\x16.pb.AuthorityType.EnumR\x04Type\"\xf5\x02\n" +
 	"\x13ImportIssuerRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12\x1e\n" +
@@ -2040,15 +3150,18 @@ const file_backend_proto_rawDesc = "" +
 	"\x13RegisterRootRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x16\n" +
 	"\x03Pem\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x03Pem\x12$\n" +
-	"\x05Trust\x18\x03 \x01(\x0e2\x0e.pb.Trust.EnumR\x05Trust\"d\n" +
-	"\x10ListRootsRequest\x12\x14\n" +
-	"\x05OrgID\x18\x01 \x01(\tR\x05OrgID\x12\x14\n" +
+	"\x05Trust\x18\x03 \x01(\x0e2\x0e.pb.Trust.EnumR\x05Trust\"j\n" +
+	"\x10ListRootsRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
 	"\x05Limit\x18\x02 \x01(\rR\x05Limit\x12\x16\n" +
-	"\x06Cursor\x18\x04 \x01(\tR\x06CursorJ\x04\b\x03\x10\x04R\x06Offset\"\x83\x01\n" +
+	"\x06Cursor\x18\x04 \x01(\tR\x06CursorJ\x04\b\x03\x10\x04R\x06Offset\"\x99\x01\n" +
 	"\x16RegisterProfileRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
-	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12/\n" +
-	"\aProfile\x18\x03 \x01(\v2\x0f.pb.CertProfileB\x04\xe8\xf3\x18\x01R\aProfile\"\x86\x01\n" +
+	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12)\n" +
+	"\aProfile\x18\x03 \x01(\v2\x0f.pb.CertProfileR\aProfile\x12\x1a\n" +
+	"\bTemplate\x18\x04 \x01(\tR\bTemplate\"8\n" +
+	"\x1aGetProfileTemplatesRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\"\x86\x01\n" +
 	"\x11GetProfileRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12\x19\n" +
@@ -2061,7 +3174,20 @@ const file_backend_proto_rawDesc = "" +
 	"\x05Limit\x18\x04 \x01(\rR\x05Limit\x12\x16\n" +
 	"\x06Cursor\x18\x06 \x01(\tR\x06Cursor\x12\x10\n" +
 	"\x03IDs\x18\a \x03(\tR\x03IDs\x12\x16\n" +
-	"\x06Labels\x18\b \x03(\tR\x06LabelsJ\x04\b\x05\x10\x06R\x06Offset\"f\n" +
+	"\x06Labels\x18\b \x03(\tR\x06LabelsJ\x04\b\x05\x10\x06R\x06Offset\"\x99\x02\n" +
+	"\x1cSignIssuerCertificateRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
+	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12 \n" +
+	"\bIssuerID\x18\x03 \x01(\tB\x04\xe8\xf3\x18\x01R\bIssuerID\x12\x1e\n" +
+	"\aProfile\x18\x04 \x01(\tB\x04\xe8\xf3\x18\x01R\aProfile\x12\x1e\n" +
+	"\aRequest\x18\x05 \x01(\tB\x04\xe8\xf3\x18\x01R\aRequest\x12$\n" +
+	"\rRequestSha256\x18\x06 \x01(\tR\rRequestSha256\x12\x1a\n" +
+	"\bNotAfter\x18\a \x01(\tR\bNotAfter\x12\x1b\n" +
+	"\x05Label\x18\b \x01(\tB\x05\x80\xf4\x18\x84\x02R\x05Label\"e\n" +
+	"\x13DeleteIssuerRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
+	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12\x1c\n" +
+	"\tProjectID\x18\x03 \x01(\tR\tProjectID\"f\n" +
 	"\x14DeleteProfileRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
 	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12\x1c\n" +
@@ -2128,7 +3254,10 @@ const file_backend_proto_rawDesc = "" +
 	"\tProjectID\x18\a \x01(\tR\tProjectID\"?\n" +
 	"\rGetCrlRequest\x12\x14\n" +
 	"\x05OrgID\x18\x01 \x01(\tR\x05OrgID\x12\x18\n" +
-	"\x04IKID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x04IKID\"r\n" +
+	"\x04IKID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x04IKID\"F\n" +
+	"\x10ImportCrlRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x16\n" +
+	"\x03Crl\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x03Crl\"r\n" +
 	"\x12PublishCrlsRequest\x12\x14\n" +
 	"\x05OrgID\x18\x01 \x01(\tR\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12\x12\n" +
@@ -2136,7 +3265,57 @@ const file_backend_proto_rawDesc = "" +
 	"\x05Force\x18\x04 \x01(\bR\x05Force\"M\n" +
 	"\x11GetSummaryRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
-	"\tProjectID\x18\x02 \x01(\tR\tProjectID2\xc2\v\n" +
+	"\tProjectID\x18\x02 \x01(\tR\tProjectID\"L\n" +
+	"\x10GetPolicyRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
+	"\tProjectID\x18\x02 \x01(\tR\tProjectID\"\x92\x01\n" +
+	"\x10SetPolicyRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
+	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12\"\n" +
+	"\tApprovals\x18\x03 \x01(\rB\x04\xe8\xf3\x18\x01R\tApprovals\x12 \n" +
+	"\vCeremonyTTL\x18\x04 \x01(\tR\vCeremonyTTL\"\xbc\x04\n" +
+	"\x15CreateCeremonyRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
+	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12\x1a\n" +
+	"\x05Label\x18\x03 \x01(\tB\x04\x80\xf4\x18@R\x05Label\x12'\n" +
+	"\vDescription\x18\x04 \x01(\tB\x05\x80\xf4\x18\x80\bR\vDescription\x12;\n" +
+	"\tIssuerKey\x18\x05 \x01(\v2\x1d.privpb.RegisterIssuerRequestR\tIssuerKey\x12R\n" +
+	"\x11IssuerCertificate\x18\x06 \x01(\v2$.privpb.SignIssuerCertificateRequestR\x11IssuerCertificate\x12I\n" +
+	"\x10IssuerActivation\x18\a \x01(\v2\x1d.privpb.ActivateIssuerRequestR\x10IssuerActivation\x12?\n" +
+	"\fIssuerImport\x18\b \x01(\v2\x1b.privpb.ImportIssuerRequestR\fIssuerImport\x12I\n" +
+	"\x11IssuerDestruction\x18\t \x01(\v2\x1b.privpb.UpdateIssuerRequestR\x11IssuerDestruction\x12<\n" +
+	"\fPolicyChange\x18\n" +
+	" \x01(\v2\x18.privpb.SetPolicyRequestR\fPolicyChange\"\xa7\x01\n" +
+	"\x16ApproveCeremonyRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
+	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12\x1c\n" +
+	"\tProjectID\x18\x03 \x01(\tR\tProjectID\x12\x1c\n" +
+	"\x06Digest\x18\x04 \x01(\tB\x04\xe8\xf3\x18\x01R\x06Digest\x12\x1f\n" +
+	"\aComment\x18\x05 \x01(\tB\x05\x80\xf4\x18\x80\bR\aComment\"\x88\x01\n" +
+	"\x15RejectCeremonyRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
+	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12\x1c\n" +
+	"\tProjectID\x18\x03 \x01(\tR\tProjectID\x12\x1f\n" +
+	"\aComment\x18\x04 \x01(\tB\x05\x80\xf4\x18\x80\bR\aComment\"g\n" +
+	"\x15CancelCeremonyRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
+	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12\x1c\n" +
+	"\tProjectID\x18\x03 \x01(\tR\tProjectID\"h\n" +
+	"\x16ExecuteCeremonyRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
+	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12\x1c\n" +
+	"\tProjectID\x18\x03 \x01(\tR\tProjectID\"d\n" +
+	"\x12GetCeremonyRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
+	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12\x1c\n" +
+	"\tProjectID\x18\x03 \x01(\tR\tProjectID\"\xdb\x01\n" +
+	"\x15ListCeremoniesRequest\x12\x1a\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
+	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12/\n" +
+	"\x06Status\x18\x03 \x01(\x0e2\x17.pb.CeremonyStatus.EnumR\x06Status\x12)\n" +
+	"\x04Type\x18\x04 \x01(\x0e2\x15.pb.CeremonyType.EnumR\x04Type\x12\x14\n" +
+	"\x05Limit\x18\x05 \x01(\rR\x05Limit\x12\x16\n" +
+	"\x06Cursor\x18\x06 \x01(\tR\x06Cursor2\x89\x13\n" +
 	"\aBackend\x12;\n" +
 	"\x0eRegisterIssuer\x12\x1d.privpb.RegisterIssuerRequest\x1a\n" +
 	".pb.Issuer\x127\n" +
@@ -2145,13 +3324,17 @@ const file_backend_proto_rawDesc = "" +
 	"\x0eActivateIssuer\x12\x1d.privpb.ActivateIssuerRequest\x1a\n" +
 	".pb.Issuer\x127\n" +
 	"\fUpdateIssuer\x12\x1b.privpb.UpdateIssuerRequest\x1a\n" +
-	".pb.Issuer\x121\n" +
+	".pb.Issuer\x12\\\n" +
+	"\x15SignIssuerCertificate\x12$.privpb.SignIssuerCertificateRequest\x1a\x1d.pb.IssuerCertificateResponse\x12C\n" +
+	"\fDeleteIssuer\x12\x1b.privpb.DeleteIssuerRequest\x1a\x16.google.protobuf.Empty\x12K\n" +
+	"\x0fGetKeyProviders\x12\x1e.privpb.GetKeyProvidersRequest\x1a\x18.pb.KeyProvidersResponse\x121\n" +
 	"\tGetIssuer\x12\x18.privpb.GetIssuerRequest\x1a\n" +
 	".pb.Issuer\x12>\n" +
 	"\vListIssuers\x12\x1a.privpb.ListIssuersRequest\x1a\x13.pb.IssuersResponse\x12@\n" +
 	"\fRegisterRoot\x12\x1b.privpb.RegisterRootRequest\x1a\x13.pb.RootCertificate\x128\n" +
 	"\tListRoots\x12\x18.privpb.ListRootsRequest\x1a\x11.pb.RootsResponse\x12B\n" +
-	"\x0fRegisterProfile\x12\x1e.privpb.RegisterProfileRequest\x1a\x0f.pb.CertProfile\x128\n" +
+	"\x0fRegisterProfile\x12\x1e.privpb.RegisterProfileRequest\x1a\x0f.pb.CertProfile\x12W\n" +
+	"\x13GetProfileTemplates\x12\".privpb.GetProfileTemplatesRequest\x1a\x1c.pb.ProfileTemplatesResponse\x128\n" +
 	"\n" +
 	"GetProfile\x12\x19.privpb.GetProfileRequest\x1a\x0f.pb.CertProfile\x12A\n" +
 	"\fListProfiles\x12\x1b.privpb.ListProfilesRequest\x1a\x14.pb.ProfilesResponse\x12E\n" +
@@ -2163,10 +3346,20 @@ const file_backend_proto_rawDesc = "" +
 	"\x11RevokeCertificate\x12 .privpb.RevokeCertificateRequest\x1a\x1e.pb.RevokedCertificateResponse\x12b\n" +
 	"\x17ListRevokedCertificates\x12&.privpb.ListRevokedCertificatesRequest\x1a\x1f.pb.RevokedCertificatesResponse\x120\n" +
 	"\x06GetCRL\x12\x15.privpb.GetCrlRequest\x1a\x0f.pb.CrlResponse\x12;\n" +
-	"\vPublishCrls\x12\x1a.privpb.PublishCrlsRequest\x1a\x10.pb.CrlsResponse\x12-\n" +
+	"\vPublishCrls\x12\x1a.privpb.PublishCrlsRequest\x1a\x10.pb.CrlsResponse\x126\n" +
+	"\tImportCrl\x12\x18.privpb.ImportCrlRequest\x1a\x0f.pb.CrlResponse\x12-\n" +
 	"\bSignOCSP\x12\x0f.pb.OCSPRequest\x1a\x10.pb.OCSPResponse\x12<\n" +
 	"\n" +
-	"GetSummary\x12\x19.privpb.GetSummaryRequest\x1a\x13.pb.SummaryResponseB/Z-github.com/effective-security/trustyca/privpbb\x06proto3"
+	"GetSummary\x12\x19.privpb.GetSummaryRequest\x1a\x13.pb.SummaryResponse\x129\n" +
+	"\tGetPolicy\x12\x18.privpb.GetPolicyRequest\x1a\x12.pb.ApprovalPolicy\x129\n" +
+	"\tSetPolicy\x12\x18.privpb.SetPolicyRequest\x1a\x12.pb.ApprovalPolicy\x12=\n" +
+	"\x0eCreateCeremony\x12\x1d.privpb.CreateCeremonyRequest\x1a\f.pb.Ceremony\x12?\n" +
+	"\x0fApproveCeremony\x12\x1e.privpb.ApproveCeremonyRequest\x1a\f.pb.Ceremony\x12=\n" +
+	"\x0eRejectCeremony\x12\x1d.privpb.RejectCeremonyRequest\x1a\f.pb.Ceremony\x12=\n" +
+	"\x0eCancelCeremony\x12\x1d.privpb.CancelCeremonyRequest\x1a\f.pb.Ceremony\x12N\n" +
+	"\x0fExecuteCeremony\x12\x1e.privpb.ExecuteCeremonyRequest\x1a\x1b.pb.ExecuteCeremonyResponse\x127\n" +
+	"\vGetCeremony\x12\x1a.privpb.GetCeremonyRequest\x1a\f.pb.Ceremony\x12G\n" +
+	"\x0eListCeremonies\x12\x1d.privpb.ListCeremoniesRequest\x1a\x16.pb.CeremoniesResponseB/Z-github.com/effective-security/trustyca/privpbb\x06proto3"
 
 var (
 	file_backend_proto_rawDescOnce sync.Once
@@ -2180,131 +3373,191 @@ func file_backend_proto_rawDescGZIP() []byte {
 	return file_backend_proto_rawDescData
 }
 
-var file_backend_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_backend_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
 var file_backend_proto_goTypes = []any{
 	(*RegisterIssuerRequest)(nil),          // 0: privpb.RegisterIssuerRequest
-	(*ImportIssuerRequest)(nil),            // 1: privpb.ImportIssuerRequest
-	(*ActivateIssuerRequest)(nil),          // 2: privpb.ActivateIssuerRequest
-	(*GetIssuerRequest)(nil),               // 3: privpb.GetIssuerRequest
-	(*ListIssuersRequest)(nil),             // 4: privpb.ListIssuersRequest
-	(*UpdateIssuerRequest)(nil),            // 5: privpb.UpdateIssuerRequest
-	(*RegisterRootRequest)(nil),            // 6: privpb.RegisterRootRequest
-	(*ListRootsRequest)(nil),               // 7: privpb.ListRootsRequest
-	(*RegisterProfileRequest)(nil),         // 8: privpb.RegisterProfileRequest
-	(*GetProfileRequest)(nil),              // 9: privpb.GetProfileRequest
-	(*ListProfilesRequest)(nil),            // 10: privpb.ListProfilesRequest
-	(*DeleteProfileRequest)(nil),           // 11: privpb.DeleteProfileRequest
-	(*SignCertificateRequest)(nil),         // 12: privpb.SignCertificateRequest
-	(*UpdateCertificateLabelRequest)(nil),  // 13: privpb.UpdateCertificateLabelRequest
-	(*GetCertificateRequest)(nil),          // 14: privpb.GetCertificateRequest
-	(*ListCertificatesRequest)(nil),        // 15: privpb.ListCertificatesRequest
-	(*ListRevokedCertificatesRequest)(nil), // 16: privpb.ListRevokedCertificatesRequest
-	(*RevokeCertificateRequest)(nil),       // 17: privpb.RevokeCertificateRequest
-	(*GetCrlRequest)(nil),                  // 18: privpb.GetCrlRequest
-	(*PublishCrlsRequest)(nil),             // 19: privpb.PublishCrlsRequest
-	(*GetSummaryRequest)(nil),              // 20: privpb.GetSummaryRequest
-	nil,                                    // 21: privpb.SignCertificateRequest.MetadataEntry
-	nil,                                    // 22: privpb.UpdateCertificateLabelRequest.MetadataEntry
-	(pb.AuthorityType_Enum)(0),             // 23: pb.AuthorityType.Enum
-	(*pb.X509Subject)(nil),                 // 24: pb.X509Subject
-	(*pb.KeySpec)(nil),                     // 25: pb.KeySpec
-	(*pb.IssuerConfig)(nil),                // 26: pb.IssuerConfig
-	(*pb.X509Extension)(nil),               // 27: pb.X509Extension
-	(pb.IssuerStatus_Enum)(0),              // 28: pb.IssuerStatus.Enum
-	(pb.Trust_Enum)(0),                     // 29: pb.Trust.Enum
-	(*pb.CertProfile)(nil),                 // 30: pb.CertProfile
-	(pb.EncodingFormat_Enum)(0),            // 31: pb.EncodingFormat.Enum
-	(*pb.IssuerSerial)(nil),                // 32: pb.IssuerSerial
-	(pb.CertificateStatus_Enum)(0),         // 33: pb.CertificateStatus.Enum
-	(pb.ReasonCode_Enum)(0),                // 34: pb.ReasonCode.Enum
-	(*pb.OCSPRequest)(nil),                 // 35: pb.OCSPRequest
-	(*pb.Issuer)(nil),                      // 36: pb.Issuer
-	(*pb.IssuersResponse)(nil),             // 37: pb.IssuersResponse
-	(*pb.RootCertificate)(nil),             // 38: pb.RootCertificate
-	(*pb.RootsResponse)(nil),               // 39: pb.RootsResponse
-	(*pb.ProfilesResponse)(nil),            // 40: pb.ProfilesResponse
-	(*emptypb.Empty)(nil),                  // 41: google.protobuf.Empty
-	(*pb.CertificateResponse)(nil),         // 42: pb.CertificateResponse
-	(*pb.CertificatesResponse)(nil),        // 43: pb.CertificatesResponse
-	(*pb.RevokedCertificateResponse)(nil),  // 44: pb.RevokedCertificateResponse
-	(*pb.RevokedCertificatesResponse)(nil), // 45: pb.RevokedCertificatesResponse
-	(*pb.CrlResponse)(nil),                 // 46: pb.CrlResponse
-	(*pb.CrlsResponse)(nil),                // 47: pb.CrlsResponse
-	(*pb.OCSPResponse)(nil),                // 48: pb.OCSPResponse
-	(*pb.SummaryResponse)(nil),             // 49: pb.SummaryResponse
+	(*GetKeyProvidersRequest)(nil),         // 1: privpb.GetKeyProvidersRequest
+	(*ImportIssuerRequest)(nil),            // 2: privpb.ImportIssuerRequest
+	(*ActivateIssuerRequest)(nil),          // 3: privpb.ActivateIssuerRequest
+	(*GetIssuerRequest)(nil),               // 4: privpb.GetIssuerRequest
+	(*ListIssuersRequest)(nil),             // 5: privpb.ListIssuersRequest
+	(*UpdateIssuerRequest)(nil),            // 6: privpb.UpdateIssuerRequest
+	(*RegisterRootRequest)(nil),            // 7: privpb.RegisterRootRequest
+	(*ListRootsRequest)(nil),               // 8: privpb.ListRootsRequest
+	(*RegisterProfileRequest)(nil),         // 9: privpb.RegisterProfileRequest
+	(*GetProfileTemplatesRequest)(nil),     // 10: privpb.GetProfileTemplatesRequest
+	(*GetProfileRequest)(nil),              // 11: privpb.GetProfileRequest
+	(*ListProfilesRequest)(nil),            // 12: privpb.ListProfilesRequest
+	(*SignIssuerCertificateRequest)(nil),   // 13: privpb.SignIssuerCertificateRequest
+	(*DeleteIssuerRequest)(nil),            // 14: privpb.DeleteIssuerRequest
+	(*DeleteProfileRequest)(nil),           // 15: privpb.DeleteProfileRequest
+	(*SignCertificateRequest)(nil),         // 16: privpb.SignCertificateRequest
+	(*UpdateCertificateLabelRequest)(nil),  // 17: privpb.UpdateCertificateLabelRequest
+	(*GetCertificateRequest)(nil),          // 18: privpb.GetCertificateRequest
+	(*ListCertificatesRequest)(nil),        // 19: privpb.ListCertificatesRequest
+	(*ListRevokedCertificatesRequest)(nil), // 20: privpb.ListRevokedCertificatesRequest
+	(*RevokeCertificateRequest)(nil),       // 21: privpb.RevokeCertificateRequest
+	(*GetCrlRequest)(nil),                  // 22: privpb.GetCrlRequest
+	(*ImportCrlRequest)(nil),               // 23: privpb.ImportCrlRequest
+	(*PublishCrlsRequest)(nil),             // 24: privpb.PublishCrlsRequest
+	(*GetSummaryRequest)(nil),              // 25: privpb.GetSummaryRequest
+	(*GetPolicyRequest)(nil),               // 26: privpb.GetPolicyRequest
+	(*SetPolicyRequest)(nil),               // 27: privpb.SetPolicyRequest
+	(*CreateCeremonyRequest)(nil),          // 28: privpb.CreateCeremonyRequest
+	(*ApproveCeremonyRequest)(nil),         // 29: privpb.ApproveCeremonyRequest
+	(*RejectCeremonyRequest)(nil),          // 30: privpb.RejectCeremonyRequest
+	(*CancelCeremonyRequest)(nil),          // 31: privpb.CancelCeremonyRequest
+	(*ExecuteCeremonyRequest)(nil),         // 32: privpb.ExecuteCeremonyRequest
+	(*GetCeremonyRequest)(nil),             // 33: privpb.GetCeremonyRequest
+	(*ListCeremoniesRequest)(nil),          // 34: privpb.ListCeremoniesRequest
+	nil,                                    // 35: privpb.SignCertificateRequest.MetadataEntry
+	nil,                                    // 36: privpb.UpdateCertificateLabelRequest.MetadataEntry
+	(pb.AuthorityType_Enum)(0),             // 37: pb.AuthorityType.Enum
+	(*pb.X509Subject)(nil),                 // 38: pb.X509Subject
+	(*pb.KeySpec)(nil),                     // 39: pb.KeySpec
+	(*pb.IssuerConfig)(nil),                // 40: pb.IssuerConfig
+	(*pb.X509Extension)(nil),               // 41: pb.X509Extension
+	(pb.IssuerStatus_Enum)(0),              // 42: pb.IssuerStatus.Enum
+	(pb.Trust_Enum)(0),                     // 43: pb.Trust.Enum
+	(*pb.CertProfile)(nil),                 // 44: pb.CertProfile
+	(pb.EncodingFormat_Enum)(0),            // 45: pb.EncodingFormat.Enum
+	(*pb.IssuerSerial)(nil),                // 46: pb.IssuerSerial
+	(pb.CertificateStatus_Enum)(0),         // 47: pb.CertificateStatus.Enum
+	(pb.ReasonCode_Enum)(0),                // 48: pb.ReasonCode.Enum
+	(pb.CeremonyStatus_Enum)(0),            // 49: pb.CeremonyStatus.Enum
+	(pb.CeremonyType_Enum)(0),              // 50: pb.CeremonyType.Enum
+	(*pb.OCSPRequest)(nil),                 // 51: pb.OCSPRequest
+	(*pb.Issuer)(nil),                      // 52: pb.Issuer
+	(*pb.IssuerCertificateResponse)(nil),   // 53: pb.IssuerCertificateResponse
+	(*emptypb.Empty)(nil),                  // 54: google.protobuf.Empty
+	(*pb.KeyProvidersResponse)(nil),        // 55: pb.KeyProvidersResponse
+	(*pb.IssuersResponse)(nil),             // 56: pb.IssuersResponse
+	(*pb.RootCertificate)(nil),             // 57: pb.RootCertificate
+	(*pb.RootsResponse)(nil),               // 58: pb.RootsResponse
+	(*pb.ProfileTemplatesResponse)(nil),    // 59: pb.ProfileTemplatesResponse
+	(*pb.ProfilesResponse)(nil),            // 60: pb.ProfilesResponse
+	(*pb.CertificateResponse)(nil),         // 61: pb.CertificateResponse
+	(*pb.CertificatesResponse)(nil),        // 62: pb.CertificatesResponse
+	(*pb.RevokedCertificateResponse)(nil),  // 63: pb.RevokedCertificateResponse
+	(*pb.RevokedCertificatesResponse)(nil), // 64: pb.RevokedCertificatesResponse
+	(*pb.CrlResponse)(nil),                 // 65: pb.CrlResponse
+	(*pb.CrlsResponse)(nil),                // 66: pb.CrlsResponse
+	(*pb.OCSPResponse)(nil),                // 67: pb.OCSPResponse
+	(*pb.SummaryResponse)(nil),             // 68: pb.SummaryResponse
+	(*pb.ApprovalPolicy)(nil),              // 69: pb.ApprovalPolicy
+	(*pb.Ceremony)(nil),                    // 70: pb.Ceremony
+	(*pb.ExecuteCeremonyResponse)(nil),     // 71: pb.ExecuteCeremonyResponse
+	(*pb.CeremoniesResponse)(nil),          // 72: pb.CeremoniesResponse
 }
 var file_backend_proto_depIdxs = []int32{
-	23, // 0: privpb.RegisterIssuerRequest.Type:type_name -> pb.AuthorityType.Enum
-	24, // 1: privpb.RegisterIssuerRequest.Subject:type_name -> pb.X509Subject
-	25, // 2: privpb.RegisterIssuerRequest.KeySpec:type_name -> pb.KeySpec
-	26, // 3: privpb.RegisterIssuerRequest.Config:type_name -> pb.IssuerConfig
-	27, // 4: privpb.RegisterIssuerRequest.Extensions:type_name -> pb.X509Extension
-	23, // 5: privpb.ImportIssuerRequest.Type:type_name -> pb.AuthorityType.Enum
-	26, // 6: privpb.ImportIssuerRequest.Config:type_name -> pb.IssuerConfig
-	28, // 7: privpb.ListIssuersRequest.Status:type_name -> pb.IssuerStatus.Enum
-	23, // 8: privpb.ListIssuersRequest.Type:type_name -> pb.AuthorityType.Enum
-	26, // 9: privpb.UpdateIssuerRequest.Config:type_name -> pb.IssuerConfig
-	28, // 10: privpb.UpdateIssuerRequest.Status:type_name -> pb.IssuerStatus.Enum
-	29, // 11: privpb.RegisterRootRequest.Trust:type_name -> pb.Trust.Enum
-	30, // 12: privpb.RegisterProfileRequest.Profile:type_name -> pb.CertProfile
-	31, // 13: privpb.SignCertificateRequest.RequestFormat:type_name -> pb.EncodingFormat.Enum
-	24, // 14: privpb.SignCertificateRequest.Subject:type_name -> pb.X509Subject
-	27, // 15: privpb.SignCertificateRequest.Extensions:type_name -> pb.X509Extension
-	21, // 16: privpb.SignCertificateRequest.Metadata:type_name -> privpb.SignCertificateRequest.MetadataEntry
-	22, // 17: privpb.UpdateCertificateLabelRequest.Metadata:type_name -> privpb.UpdateCertificateLabelRequest.MetadataEntry
-	32, // 18: privpb.GetCertificateRequest.IssuerSerial:type_name -> pb.IssuerSerial
-	33, // 19: privpb.ListCertificatesRequest.Status:type_name -> pb.CertificateStatus.Enum
-	32, // 20: privpb.RevokeCertificateRequest.IssuerSerial:type_name -> pb.IssuerSerial
-	34, // 21: privpb.RevokeCertificateRequest.Reason:type_name -> pb.ReasonCode.Enum
-	0,  // 22: privpb.Backend.RegisterIssuer:input_type -> privpb.RegisterIssuerRequest
-	1,  // 23: privpb.Backend.ImportIssuer:input_type -> privpb.ImportIssuerRequest
-	2,  // 24: privpb.Backend.ActivateIssuer:input_type -> privpb.ActivateIssuerRequest
-	5,  // 25: privpb.Backend.UpdateIssuer:input_type -> privpb.UpdateIssuerRequest
-	3,  // 26: privpb.Backend.GetIssuer:input_type -> privpb.GetIssuerRequest
-	4,  // 27: privpb.Backend.ListIssuers:input_type -> privpb.ListIssuersRequest
-	6,  // 28: privpb.Backend.RegisterRoot:input_type -> privpb.RegisterRootRequest
-	7,  // 29: privpb.Backend.ListRoots:input_type -> privpb.ListRootsRequest
-	8,  // 30: privpb.Backend.RegisterProfile:input_type -> privpb.RegisterProfileRequest
-	9,  // 31: privpb.Backend.GetProfile:input_type -> privpb.GetProfileRequest
-	10, // 32: privpb.Backend.ListProfiles:input_type -> privpb.ListProfilesRequest
-	11, // 33: privpb.Backend.DeleteProfile:input_type -> privpb.DeleteProfileRequest
-	12, // 34: privpb.Backend.SignCertificate:input_type -> privpb.SignCertificateRequest
-	14, // 35: privpb.Backend.GetCertificate:input_type -> privpb.GetCertificateRequest
-	15, // 36: privpb.Backend.ListCertificates:input_type -> privpb.ListCertificatesRequest
-	13, // 37: privpb.Backend.UpdateCertificateLabel:input_type -> privpb.UpdateCertificateLabelRequest
-	17, // 38: privpb.Backend.RevokeCertificate:input_type -> privpb.RevokeCertificateRequest
-	16, // 39: privpb.Backend.ListRevokedCertificates:input_type -> privpb.ListRevokedCertificatesRequest
-	18, // 40: privpb.Backend.GetCRL:input_type -> privpb.GetCrlRequest
-	19, // 41: privpb.Backend.PublishCrls:input_type -> privpb.PublishCrlsRequest
-	35, // 42: privpb.Backend.SignOCSP:input_type -> pb.OCSPRequest
-	20, // 43: privpb.Backend.GetSummary:input_type -> privpb.GetSummaryRequest
-	36, // 44: privpb.Backend.RegisterIssuer:output_type -> pb.Issuer
-	36, // 45: privpb.Backend.ImportIssuer:output_type -> pb.Issuer
-	36, // 46: privpb.Backend.ActivateIssuer:output_type -> pb.Issuer
-	36, // 47: privpb.Backend.UpdateIssuer:output_type -> pb.Issuer
-	36, // 48: privpb.Backend.GetIssuer:output_type -> pb.Issuer
-	37, // 49: privpb.Backend.ListIssuers:output_type -> pb.IssuersResponse
-	38, // 50: privpb.Backend.RegisterRoot:output_type -> pb.RootCertificate
-	39, // 51: privpb.Backend.ListRoots:output_type -> pb.RootsResponse
-	30, // 52: privpb.Backend.RegisterProfile:output_type -> pb.CertProfile
-	30, // 53: privpb.Backend.GetProfile:output_type -> pb.CertProfile
-	40, // 54: privpb.Backend.ListProfiles:output_type -> pb.ProfilesResponse
-	41, // 55: privpb.Backend.DeleteProfile:output_type -> google.protobuf.Empty
-	42, // 56: privpb.Backend.SignCertificate:output_type -> pb.CertificateResponse
-	42, // 57: privpb.Backend.GetCertificate:output_type -> pb.CertificateResponse
-	43, // 58: privpb.Backend.ListCertificates:output_type -> pb.CertificatesResponse
-	42, // 59: privpb.Backend.UpdateCertificateLabel:output_type -> pb.CertificateResponse
-	44, // 60: privpb.Backend.RevokeCertificate:output_type -> pb.RevokedCertificateResponse
-	45, // 61: privpb.Backend.ListRevokedCertificates:output_type -> pb.RevokedCertificatesResponse
-	46, // 62: privpb.Backend.GetCRL:output_type -> pb.CrlResponse
-	47, // 63: privpb.Backend.PublishCrls:output_type -> pb.CrlsResponse
-	48, // 64: privpb.Backend.SignOCSP:output_type -> pb.OCSPResponse
-	49, // 65: privpb.Backend.GetSummary:output_type -> pb.SummaryResponse
-	44, // [44:66] is the sub-list for method output_type
-	22, // [22:44] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	37, // 0: privpb.RegisterIssuerRequest.Type:type_name -> pb.AuthorityType.Enum
+	38, // 1: privpb.RegisterIssuerRequest.Subject:type_name -> pb.X509Subject
+	39, // 2: privpb.RegisterIssuerRequest.KeySpec:type_name -> pb.KeySpec
+	40, // 3: privpb.RegisterIssuerRequest.Config:type_name -> pb.IssuerConfig
+	41, // 4: privpb.RegisterIssuerRequest.Extensions:type_name -> pb.X509Extension
+	37, // 5: privpb.GetKeyProvidersRequest.Type:type_name -> pb.AuthorityType.Enum
+	37, // 6: privpb.ImportIssuerRequest.Type:type_name -> pb.AuthorityType.Enum
+	40, // 7: privpb.ImportIssuerRequest.Config:type_name -> pb.IssuerConfig
+	42, // 8: privpb.ListIssuersRequest.Status:type_name -> pb.IssuerStatus.Enum
+	37, // 9: privpb.ListIssuersRequest.Type:type_name -> pb.AuthorityType.Enum
+	40, // 10: privpb.UpdateIssuerRequest.Config:type_name -> pb.IssuerConfig
+	42, // 11: privpb.UpdateIssuerRequest.Status:type_name -> pb.IssuerStatus.Enum
+	43, // 12: privpb.RegisterRootRequest.Trust:type_name -> pb.Trust.Enum
+	44, // 13: privpb.RegisterProfileRequest.Profile:type_name -> pb.CertProfile
+	45, // 14: privpb.SignCertificateRequest.RequestFormat:type_name -> pb.EncodingFormat.Enum
+	38, // 15: privpb.SignCertificateRequest.Subject:type_name -> pb.X509Subject
+	41, // 16: privpb.SignCertificateRequest.Extensions:type_name -> pb.X509Extension
+	35, // 17: privpb.SignCertificateRequest.Metadata:type_name -> privpb.SignCertificateRequest.MetadataEntry
+	36, // 18: privpb.UpdateCertificateLabelRequest.Metadata:type_name -> privpb.UpdateCertificateLabelRequest.MetadataEntry
+	46, // 19: privpb.GetCertificateRequest.IssuerSerial:type_name -> pb.IssuerSerial
+	47, // 20: privpb.ListCertificatesRequest.Status:type_name -> pb.CertificateStatus.Enum
+	46, // 21: privpb.RevokeCertificateRequest.IssuerSerial:type_name -> pb.IssuerSerial
+	48, // 22: privpb.RevokeCertificateRequest.Reason:type_name -> pb.ReasonCode.Enum
+	0,  // 23: privpb.CreateCeremonyRequest.IssuerKey:type_name -> privpb.RegisterIssuerRequest
+	13, // 24: privpb.CreateCeremonyRequest.IssuerCertificate:type_name -> privpb.SignIssuerCertificateRequest
+	3,  // 25: privpb.CreateCeremonyRequest.IssuerActivation:type_name -> privpb.ActivateIssuerRequest
+	2,  // 26: privpb.CreateCeremonyRequest.IssuerImport:type_name -> privpb.ImportIssuerRequest
+	6,  // 27: privpb.CreateCeremonyRequest.IssuerDestruction:type_name -> privpb.UpdateIssuerRequest
+	27, // 28: privpb.CreateCeremonyRequest.PolicyChange:type_name -> privpb.SetPolicyRequest
+	49, // 29: privpb.ListCeremoniesRequest.Status:type_name -> pb.CeremonyStatus.Enum
+	50, // 30: privpb.ListCeremoniesRequest.Type:type_name -> pb.CeremonyType.Enum
+	0,  // 31: privpb.Backend.RegisterIssuer:input_type -> privpb.RegisterIssuerRequest
+	2,  // 32: privpb.Backend.ImportIssuer:input_type -> privpb.ImportIssuerRequest
+	3,  // 33: privpb.Backend.ActivateIssuer:input_type -> privpb.ActivateIssuerRequest
+	6,  // 34: privpb.Backend.UpdateIssuer:input_type -> privpb.UpdateIssuerRequest
+	13, // 35: privpb.Backend.SignIssuerCertificate:input_type -> privpb.SignIssuerCertificateRequest
+	14, // 36: privpb.Backend.DeleteIssuer:input_type -> privpb.DeleteIssuerRequest
+	1,  // 37: privpb.Backend.GetKeyProviders:input_type -> privpb.GetKeyProvidersRequest
+	4,  // 38: privpb.Backend.GetIssuer:input_type -> privpb.GetIssuerRequest
+	5,  // 39: privpb.Backend.ListIssuers:input_type -> privpb.ListIssuersRequest
+	7,  // 40: privpb.Backend.RegisterRoot:input_type -> privpb.RegisterRootRequest
+	8,  // 41: privpb.Backend.ListRoots:input_type -> privpb.ListRootsRequest
+	9,  // 42: privpb.Backend.RegisterProfile:input_type -> privpb.RegisterProfileRequest
+	10, // 43: privpb.Backend.GetProfileTemplates:input_type -> privpb.GetProfileTemplatesRequest
+	11, // 44: privpb.Backend.GetProfile:input_type -> privpb.GetProfileRequest
+	12, // 45: privpb.Backend.ListProfiles:input_type -> privpb.ListProfilesRequest
+	15, // 46: privpb.Backend.DeleteProfile:input_type -> privpb.DeleteProfileRequest
+	16, // 47: privpb.Backend.SignCertificate:input_type -> privpb.SignCertificateRequest
+	18, // 48: privpb.Backend.GetCertificate:input_type -> privpb.GetCertificateRequest
+	19, // 49: privpb.Backend.ListCertificates:input_type -> privpb.ListCertificatesRequest
+	17, // 50: privpb.Backend.UpdateCertificateLabel:input_type -> privpb.UpdateCertificateLabelRequest
+	21, // 51: privpb.Backend.RevokeCertificate:input_type -> privpb.RevokeCertificateRequest
+	20, // 52: privpb.Backend.ListRevokedCertificates:input_type -> privpb.ListRevokedCertificatesRequest
+	22, // 53: privpb.Backend.GetCRL:input_type -> privpb.GetCrlRequest
+	24, // 54: privpb.Backend.PublishCrls:input_type -> privpb.PublishCrlsRequest
+	23, // 55: privpb.Backend.ImportCrl:input_type -> privpb.ImportCrlRequest
+	51, // 56: privpb.Backend.SignOCSP:input_type -> pb.OCSPRequest
+	25, // 57: privpb.Backend.GetSummary:input_type -> privpb.GetSummaryRequest
+	26, // 58: privpb.Backend.GetPolicy:input_type -> privpb.GetPolicyRequest
+	27, // 59: privpb.Backend.SetPolicy:input_type -> privpb.SetPolicyRequest
+	28, // 60: privpb.Backend.CreateCeremony:input_type -> privpb.CreateCeremonyRequest
+	29, // 61: privpb.Backend.ApproveCeremony:input_type -> privpb.ApproveCeremonyRequest
+	30, // 62: privpb.Backend.RejectCeremony:input_type -> privpb.RejectCeremonyRequest
+	31, // 63: privpb.Backend.CancelCeremony:input_type -> privpb.CancelCeremonyRequest
+	32, // 64: privpb.Backend.ExecuteCeremony:input_type -> privpb.ExecuteCeremonyRequest
+	33, // 65: privpb.Backend.GetCeremony:input_type -> privpb.GetCeremonyRequest
+	34, // 66: privpb.Backend.ListCeremonies:input_type -> privpb.ListCeremoniesRequest
+	52, // 67: privpb.Backend.RegisterIssuer:output_type -> pb.Issuer
+	52, // 68: privpb.Backend.ImportIssuer:output_type -> pb.Issuer
+	52, // 69: privpb.Backend.ActivateIssuer:output_type -> pb.Issuer
+	52, // 70: privpb.Backend.UpdateIssuer:output_type -> pb.Issuer
+	53, // 71: privpb.Backend.SignIssuerCertificate:output_type -> pb.IssuerCertificateResponse
+	54, // 72: privpb.Backend.DeleteIssuer:output_type -> google.protobuf.Empty
+	55, // 73: privpb.Backend.GetKeyProviders:output_type -> pb.KeyProvidersResponse
+	52, // 74: privpb.Backend.GetIssuer:output_type -> pb.Issuer
+	56, // 75: privpb.Backend.ListIssuers:output_type -> pb.IssuersResponse
+	57, // 76: privpb.Backend.RegisterRoot:output_type -> pb.RootCertificate
+	58, // 77: privpb.Backend.ListRoots:output_type -> pb.RootsResponse
+	44, // 78: privpb.Backend.RegisterProfile:output_type -> pb.CertProfile
+	59, // 79: privpb.Backend.GetProfileTemplates:output_type -> pb.ProfileTemplatesResponse
+	44, // 80: privpb.Backend.GetProfile:output_type -> pb.CertProfile
+	60, // 81: privpb.Backend.ListProfiles:output_type -> pb.ProfilesResponse
+	54, // 82: privpb.Backend.DeleteProfile:output_type -> google.protobuf.Empty
+	61, // 83: privpb.Backend.SignCertificate:output_type -> pb.CertificateResponse
+	61, // 84: privpb.Backend.GetCertificate:output_type -> pb.CertificateResponse
+	62, // 85: privpb.Backend.ListCertificates:output_type -> pb.CertificatesResponse
+	61, // 86: privpb.Backend.UpdateCertificateLabel:output_type -> pb.CertificateResponse
+	63, // 87: privpb.Backend.RevokeCertificate:output_type -> pb.RevokedCertificateResponse
+	64, // 88: privpb.Backend.ListRevokedCertificates:output_type -> pb.RevokedCertificatesResponse
+	65, // 89: privpb.Backend.GetCRL:output_type -> pb.CrlResponse
+	66, // 90: privpb.Backend.PublishCrls:output_type -> pb.CrlsResponse
+	65, // 91: privpb.Backend.ImportCrl:output_type -> pb.CrlResponse
+	67, // 92: privpb.Backend.SignOCSP:output_type -> pb.OCSPResponse
+	68, // 93: privpb.Backend.GetSummary:output_type -> pb.SummaryResponse
+	69, // 94: privpb.Backend.GetPolicy:output_type -> pb.ApprovalPolicy
+	69, // 95: privpb.Backend.SetPolicy:output_type -> pb.ApprovalPolicy
+	70, // 96: privpb.Backend.CreateCeremony:output_type -> pb.Ceremony
+	70, // 97: privpb.Backend.ApproveCeremony:output_type -> pb.Ceremony
+	70, // 98: privpb.Backend.RejectCeremony:output_type -> pb.Ceremony
+	70, // 99: privpb.Backend.CancelCeremony:output_type -> pb.Ceremony
+	71, // 100: privpb.Backend.ExecuteCeremony:output_type -> pb.ExecuteCeremonyResponse
+	70, // 101: privpb.Backend.GetCeremony:output_type -> pb.Ceremony
+	72, // 102: privpb.Backend.ListCeremonies:output_type -> pb.CeremoniesResponse
+	67, // [67:103] is the sub-list for method output_type
+	31, // [31:67] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_backend_proto_init() }
@@ -2318,7 +3571,7 @@ func file_backend_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_backend_proto_rawDesc), len(file_backend_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   37,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

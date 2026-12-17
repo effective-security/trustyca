@@ -183,7 +183,13 @@ func call(svc *Service, method string, ctx context.Context, req proto.Message) (
 // since it carries no tenant.
 func TestRequests_Counterparts(t *testing.T) {
 	t.Parallel()
-	for name, pair := range methodPairs(t) {
+	pairs := methodPairs(t)
+	// the copy of every public request, by the name of the request
+	copies := make(map[protoreflect.FullName]protoreflect.FullName, len(pairs))
+	for _, pair := range pairs {
+		copies[pair[0].Input().FullName()] = pair[1].Input().FullName()
+	}
+	for name, pair := range pairs {
 		in, pin := pair[0].Input(), pair[1].Input()
 		assert.Equal(t, pair[0].Output().FullName(), pair[1].Output().FullName(), "%s returns the same response", name)
 		if name == "SignOCSP" {
@@ -214,7 +220,14 @@ func TestRequests_Counterparts(t *testing.T) {
 				assert.Equal(t, fd.MapKey().Kind(), pfd.MapKey().Kind(), "%s.%s key", name, fd.Name())
 				assert.Equal(t, fd.MapValue().Kind(), pfd.MapValue().Kind(), "%s.%s value", name, fd.Name())
 			case fd.Message() != nil:
-				assert.Equal(t, fd.Message().FullName(), pfd.Message().FullName(), "%s.%s", name, fd.Name())
+				// a request that carries the request of another method (the
+				// operation of a ceremony) carries its copy, which is compared
+				// as the request of that method
+				want := fd.Message().FullName()
+				if pcopy, ok := copies[want]; ok && pcopy != want {
+					want = pcopy
+				}
+				assert.Equal(t, want, pfd.Message().FullName(), "%s.%s", name, fd.Name())
 			}
 			if fd.Enum() != nil {
 				assert.Equal(t, fd.Enum().FullName(), pfd.Enum().FullName(), "%s.%s", name, fd.Name())

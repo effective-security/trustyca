@@ -27,9 +27,9 @@ const (
 // GetRootsRequest specifies a list of the published trust anchors
 type GetRootsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// OrgID selects the anchors of an org; empty lists the platform
-	// anchors. It is a lookup, not a tenant scope: the anchors are public
-	// and any authenticated caller reads those of any org.
+	// OrgID selects the anchors of an org; empty lists those of the org of
+	// the caller's token. It is a lookup, not a tenant scope: the anchors
+	// are public and any authenticated caller reads those of any org.
 	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
 	// Limit specifies maximum number of records to return: 500 by default
 	// and at most

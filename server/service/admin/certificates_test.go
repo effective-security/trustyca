@@ -40,6 +40,7 @@ func TestService_ListCertificates(t *testing.T) {
 			},
 			{
 				ID:     xdb.NewID(1),
+				OrgID:  xdb.NewID(101),
 				Ikid:   "ikid-0",
 				Status: pb.CertificateStatus_Revoked,
 			},
@@ -48,7 +49,7 @@ func TestService_ListCertificates(t *testing.T) {
 		Cursor:      "next",
 	}
 
-	// every org and the platform
+	// every org
 	caDb.EXPECT().ListCertificates(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, req *query.ListCertificatesRequest) (*model.CertificateResult, error) {
 		assert.Equal(t, &query.ListCertificatesRequest{AllOrgs: true, Limit: 10}, req)
 		return rows, nil
@@ -59,7 +60,7 @@ func TestService_ListCertificates(t *testing.T) {
 	assert.Equal(t, "100", res.Certificates[0].OrgID)
 	assert.Equal(t, "201", res.Certificates[0].ProjectID)
 	assert.Equal(t, "edge-1", res.Certificates[0].Label, "the support view keeps the client fields")
-	assert.Empty(t, res.Certificates[1].OrgID, "a platform certificate has no org")
+	assert.Equal(t, "101", res.Certificates[1].OrgID, "the certificates of every org")
 	require.NotNil(t, res.NextPage)
 	assert.Equal(t, "next", res.NextPage.Cursor)
 
@@ -93,16 +94,6 @@ func TestService_ListCertificates(t *testing.T) {
 	require.Len(t, res.Certificates, 1)
 	assert.Nil(t, res.NextPage)
 
-	// the platform only
-	caDb.EXPECT().ListCertificates(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, req *query.ListCertificatesRequest) (*model.CertificateResult, error) {
-		assert.True(t, req.Platform)
-		assert.False(t, req.AllOrgs)
-		return &model.CertificateResult{}, nil
-	})
-	res, err = svc.ListCertificates(ctx, &privpb.ListAllCertificatesRequest{Platform: true})
-	require.NoError(t, err)
-	assert.Empty(t, res.Certificates)
-
 	// by issuer without an org: the org of the issuer leads the index
 	caDb.EXPECT().GetIssuerBySKID(ctx, "ikid-1").Return(&model.Issuer{ID: xdb.NewID(10), OrgID: xdb.NewID(100)}, nil)
 	caDb.EXPECT().ListCertificates(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, req *query.ListCertificatesRequest) (*model.CertificateResult, error) {
@@ -112,10 +103,10 @@ func TestService_ListCertificates(t *testing.T) {
 	res, err = svc.ListCertificates(ctx, &privpb.ListAllCertificatesRequest{IKID: "ikid-1", Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, res.Certificates, 1)
-	// a platform issuer
-	caDb.EXPECT().GetIssuerBySKID(ctx, "ikid-0").Return(&model.Issuer{ID: xdb.NewID(1)}, nil)
+	// an issuer of another org
+	caDb.EXPECT().GetIssuerBySKID(ctx, "ikid-0").Return(&model.Issuer{ID: xdb.NewID(1), OrgID: xdb.NewID(101)}, nil)
 	caDb.EXPECT().ListCertificates(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, req *query.ListCertificatesRequest) (*model.CertificateResult, error) {
-		assert.Equal(t, &query.ListCertificatesRequest{Platform: true, IKID: "ikid-0", Limit: 10}, req)
+		assert.Equal(t, &query.ListCertificatesRequest{OrgID: 101, IKID: "ikid-0", Limit: 10}, req)
 		return &model.CertificateResult{Rows: rows.Rows[1:]}, nil
 	})
 	res, err = svc.ListCertificates(ctx, &privpb.ListAllCertificatesRequest{IKID: "ikid-0", Limit: 10})

@@ -9,7 +9,6 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
-	"github.com/effective-security/trustyca/internal/authctx"
 	core "github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
@@ -62,8 +61,7 @@ func (s *Service) RegisterRoot(ctx context.Context, req *privpb.RegisterRootRequ
 	return res.Pb(), nil
 }
 
-// ListRoots returns the trust anchors of the org, newest first; a trusted
-// service caller that names no org lists the platform anchors
+// ListRoots returns the trust anchors of the org, newest first
 func (s *Service) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -72,21 +70,15 @@ func (s *Service) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (
 	if err != nil {
 		return nil, err
 	}
-	q := &query.ListRootsRequest{
+	orgID, err := s.scope.Org(ctx, req.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.db.ListRoots(ctx, &query.ListRootsRequest{
+		OrgID:  orgID.UInt64(),
 		Limit:  query.Limit(req.Limit),
 		Cursor: cursor,
-	}
-	tctx := authctx.FromContext(ctx)
-	if req.OrgID == "" && isServiceCaller(tctx) {
-		q.Platform = true
-	} else {
-		orgID, err := s.scope.Org(ctx, req.OrgID)
-		if err != nil {
-			return nil, err
-		}
-		q.OrgID = orgID.UInt64()
-	}
-	res, err := s.db.ListRoots(ctx, q)
+	})
 	if err != nil {
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to list roots")
 	}

@@ -104,6 +104,18 @@ var methods = map[string]*MethodInfo{
 		Allocator: func() any { return new(UpdateIssuerRequest) },
 	},
 
+	Backend_SignIssuerCertificate_FullMethodName: {
+		Allocator: func() any { return new(SignIssuerCertificateRequest) },
+	},
+
+	Backend_DeleteIssuer_FullMethodName: {
+		Allocator: func() any { return new(DeleteIssuerRequest) },
+	},
+
+	Backend_GetKeyProviders_FullMethodName: {
+		Allocator: func() any { return new(GetKeyProvidersRequest) },
+	},
+
 	Backend_GetIssuer_FullMethodName: {
 		Allocator: func() any { return new(GetIssuerRequest) },
 	},
@@ -122,6 +134,10 @@ var methods = map[string]*MethodInfo{
 
 	Backend_RegisterProfile_FullMethodName: {
 		Allocator: func() any { return new(RegisterProfileRequest) },
+	},
+
+	Backend_GetProfileTemplates_FullMethodName: {
+		Allocator: func() any { return new(GetProfileTemplatesRequest) },
 	},
 
 	Backend_GetProfile_FullMethodName: {
@@ -168,11 +184,51 @@ var methods = map[string]*MethodInfo{
 		Allocator: func() any { return new(PublishCrlsRequest) },
 	},
 
+	Backend_ImportCrl_FullMethodName: {
+		Allocator: func() any { return new(ImportCrlRequest) },
+	},
+
 	Backend_SignOCSP_FullMethodName: {
 		Allocator: func() any { return new(pb.OCSPRequest) },
 	},
 
 	Backend_GetSummary_FullMethodName: {
 		Allocator: func() any { return new(GetSummaryRequest) },
+	},
+
+	Backend_GetPolicy_FullMethodName: {
+		Allocator: func() any { return new(GetPolicyRequest) },
+	},
+
+	Backend_SetPolicy_FullMethodName: {
+		Allocator: func() any { return new(SetPolicyRequest) },
+	},
+
+	Backend_CreateCeremony_FullMethodName: {
+		Allocator: func() any { return new(CreateCeremonyRequest) },
+	},
+
+	Backend_ApproveCeremony_FullMethodName: {
+		Allocator: func() any { return new(ApproveCeremonyRequest) },
+	},
+
+	Backend_RejectCeremony_FullMethodName: {
+		Allocator: func() any { return new(RejectCeremonyRequest) },
+	},
+
+	Backend_CancelCeremony_FullMethodName: {
+		Allocator: func() any { return new(CancelCeremonyRequest) },
+	},
+
+	Backend_ExecuteCeremony_FullMethodName: {
+		Allocator: func() any { return new(ExecuteCeremonyRequest) },
+	},
+
+	Backend_GetCeremony_FullMethodName: {
+		Allocator: func() any { return new(GetCeremonyRequest) },
+	},
+
+	Backend_ListCeremonies_FullMethodName: {
+		Allocator: func() any { return new(ListCeremoniesRequest) },
 	},
 }

@@ -1,0 +1,43 @@
+# What the STIR/SHAKEN root signs, and nothing else: its own certificate,
+# and the intermediate CA of the STI-CA. The values are those of the
+# templates shaken_root_ca and shaken_ca of the profile catalog
+# (../../profiles), after ATIS-1000080 clause 6.4.1.
+profiles:
+  # its own certificate, once: 20 years. The single key usage keyCertSign,
+  # no CRL address and no certificate policy. Path length 2 leaves room for
+  # an intermediate CA and a delegate intermediate CA.
+  SHAKEN_ROOT:
+    expiry: 175200h
+    backdate: 30m
+    usages:
+      - cert sign
+    allowed_key_algorithms:
+      - ecdsa
+    ca_constraint:
+      is_ca: true
+      max_path_len: 2
+
+  # the intermediate CA, which signs the STI certificates of the service
+  # providers and their delegate intermediate CAs: 10 years. It names the
+  # CRL of the policy administrator (STI-PA) with its CRL issuer, and the
+  # SHAKEN certificate policy: the values are those of the ATIS example, set
+  # the ones of the policy administrator of the deployment.
+  SHAKEN_CA:
+    expiry: 87600h
+    backdate: 30m
+    usages:
+      - cert sign
+    allowed_key_algorithms:
+      - ecdsa
+    ca_constraint:
+      is_ca: true
+      max_path_len: 1
+    policies:
+      - oid: 2.16.840.1.114569.1.1.1
+    extensions:
+      - id: 2.5.29.31
+        content:
+          - full_name:
+              - uri: https://sti-pa.com/shaken/crl
+            crl_issuer:
+              - dirname: CN=STI-PA CRL,O=STI-PA,C=US

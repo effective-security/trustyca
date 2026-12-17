@@ -135,6 +135,24 @@ var methods = map[string]*MethodInfo{
 		Scopes:       []string{"ca:write"},
 	},
 
+	CA_SignIssuerCertificate_FullMethodName: {
+		Allocator:    func() any { return new(SignIssuerCertificateRequest) },
+		AllowedRoles: []string{"Admin"},
+		Scopes:       []string{"ca:write"},
+	},
+
+	CA_DeleteIssuer_FullMethodName: {
+		Allocator:    func() any { return new(DeleteIssuerRequest) },
+		AllowedRoles: []string{"Admin"},
+		Scopes:       []string{"ca:write"},
+	},
+
+	CA_GetKeyProviders_FullMethodName: {
+		Allocator:    func() any { return new(GetKeyProvidersRequest) },
+		AllowedRoles: []string{"Admin"},
+		Scopes:       []string{"ca:read"},
+	},
+
 	CA_GetIssuer_FullMethodName: {
 		Allocator:    func() any { return new(GetIssuerRequest) },
 		AllowedRoles: []string{"Viewer", "APIKey"},
@@ -163,6 +181,12 @@ var methods = map[string]*MethodInfo{
 		Allocator:    func() any { return new(RegisterProfileRequest) },
 		AllowedRoles: []string{"Admin"},
 		Scopes:       []string{"ca:write"},
+	},
+
+	CA_GetProfileTemplates_FullMethodName: {
+		Allocator:    func() any { return new(GetProfileTemplatesRequest) },
+		AllowedRoles: []string{"Viewer", "APIKey"},
+		Scopes:       []string{"ca:read"},
 	},
 
 	CA_GetProfile_FullMethodName: {
@@ -231,10 +255,70 @@ var methods = map[string]*MethodInfo{
 		Scopes:       []string{"ca:write"},
 	},
 
+	CA_ImportCrl_FullMethodName: {
+		Allocator:    func() any { return new(ImportCrlRequest) },
+		AllowedRoles: []string{"Admin", "Security", "APIKey"},
+		Scopes:       []string{"ca:write"},
+	},
+
 	CA_SignOCSP_FullMethodName: {
 		Allocator:    func() any { return new(OCSPRequest) },
 		AllowedRoles: []string{"Admin", "Security"},
 		Scopes:       []string{"ca:write"},
+	},
+
+	CA_GetPolicy_FullMethodName: {
+		Allocator:    func() any { return new(GetPolicyRequest) },
+		AllowedRoles: []string{"Viewer"},
+		Scopes:       []string{"ca:read"},
+	},
+
+	CA_SetPolicy_FullMethodName: {
+		Allocator:    func() any { return new(SetPolicyRequest) },
+		AllowedRoles: []string{"Owner"},
+		Scopes:       []string{"ca:write"},
+	},
+
+	CA_CreateCeremony_FullMethodName: {
+		Allocator:    func() any { return new(CreateCeremonyRequest) },
+		AllowedRoles: []string{"Admin"},
+		Scopes:       []string{"ca:write"},
+	},
+
+	CA_ApproveCeremony_FullMethodName: {
+		Allocator:    func() any { return new(ApproveCeremonyRequest) },
+		AllowedRoles: []string{"Security"},
+		Scopes:       []string{"ca:write"},
+	},
+
+	CA_RejectCeremony_FullMethodName: {
+		Allocator:    func() any { return new(RejectCeremonyRequest) },
+		AllowedRoles: []string{"Security"},
+		Scopes:       []string{"ca:write"},
+	},
+
+	CA_CancelCeremony_FullMethodName: {
+		Allocator:    func() any { return new(CancelCeremonyRequest) },
+		AllowedRoles: []string{"Admin"},
+		Scopes:       []string{"ca:write"},
+	},
+
+	CA_ExecuteCeremony_FullMethodName: {
+		Allocator:    func() any { return new(ExecuteCeremonyRequest) },
+		AllowedRoles: []string{"Admin"},
+		Scopes:       []string{"ca:write"},
+	},
+
+	CA_GetCeremony_FullMethodName: {
+		Allocator:    func() any { return new(GetCeremonyRequest) },
+		AllowedRoles: []string{"Viewer"},
+		Scopes:       []string{"ca:read"},
+	},
+
+	CA_ListCeremonies_FullMethodName: {
+		Allocator:    func() any { return new(ListCeremoniesRequest) },
+		AllowedRoles: []string{"Viewer"},
+		Scopes:       []string{"ca:read"},
 	},
 
 	CA_GetSummary_FullMethodName: {

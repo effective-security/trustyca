@@ -1,0 +1,19 @@
+---
+# Root of a STIR/SHAKEN certification authority (STI-CA), ATIS-1000080
+# clause 6.4.1: self-signed, with the single key usage keyCertSign, and
+# without a CRL address or a certificate policy. The policy administrator
+# (STI-PA) lists the root in its trust list.
+#
+# A root signs itself, so the issuer label binds nothing. Path length 2
+# leaves room for an intermediate CA and a delegate intermediate CA.
+description: STIR/SHAKEN root CA
+issuer_label: "*"
+expiry: 175200h # 20 years
+backdate: 30m
+usages:
+  - cert sign
+allowed_key_algorithms:
+  - ecdsa
+ca_constraint:
+  is_ca: true
+  max_path_len: 2

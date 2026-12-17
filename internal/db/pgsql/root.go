@@ -91,13 +91,13 @@ func rootCursor(last *model.RootCertificate) string {
 	return query.EncodeCursor(last.ID)
 }
 
-// DeleteRoot deletes a trust anchor of the exact org scope (a zero orgID is
-// the platform) and returns the number of deleted rows
+// DeleteRoot deletes a trust anchor of the org and returns the number of
+// deleted rows
 func (p *Provider) DeleteRoot(ctx context.Context, orgID, id uint64) (int64, error) {
 	q, name := query.DeleteRowByOrgAndID(&schema.RootCertificateTableInfo)
 	defer DbMeasureQuerySince(name, time.Now())
 
-	res, err := p.ExecContext(ctx, q, query.OrgArg(orgID), id)
+	res, err := p.ExecContext(ctx, q, orgID, id)
 	if err != nil {
 		return 0, errors.WithStack(err)
 	}

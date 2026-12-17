@@ -28,15 +28,26 @@ res, err := svc.SignCertificate(ctx, &privpb.SignCertificateRequest{
 - [type Service](<#Service>)
   - [func New\(caDb db.CaDb, orgsDb db.OrgsDb, authorizer authctx.Authorizer, registry \*core.Registry\) \*Service](<#New>)
   - [func \(s \*Service\) ActivateIssuer\(ctx context.Context, req \*privpb.ActivateIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.ActivateIssuer>)
+  - [func \(s \*Service\) ApproveCeremony\(ctx context.Context, req \*privpb.ApproveCeremonyRequest\) \(\*pb.Ceremony, error\)](<#Service.ApproveCeremony>)
+  - [func \(s \*Service\) CancelCeremony\(ctx context.Context, req \*privpb.CancelCeremonyRequest\) \(\*pb.Ceremony, error\)](<#Service.CancelCeremony>)
   - [func \(s \*Service\) Close\(\)](<#Service.Close>)
+  - [func \(s \*Service\) CreateCeremony\(ctx context.Context, req \*privpb.CreateCeremonyRequest\) \(\*pb.Ceremony, error\)](<#Service.CreateCeremony>)
+  - [func \(s \*Service\) DeleteIssuer\(ctx context.Context, req \*privpb.DeleteIssuerRequest\) \(\*emptypb.Empty, error\)](<#Service.DeleteIssuer>)
   - [func \(s \*Service\) DeleteProfile\(ctx context.Context, req \*privpb.DeleteProfileRequest\) \(\*emptypb.Empty, error\)](<#Service.DeleteProfile>)
+  - [func \(s \*Service\) ExecuteCeremony\(ctx context.Context, req \*privpb.ExecuteCeremonyRequest\) \(\*pb.ExecuteCeremonyResponse, error\)](<#Service.ExecuteCeremony>)
   - [func \(s \*Service\) GetCRL\(ctx context.Context, req \*privpb.GetCrlRequest\) \(\*pb.CrlResponse, error\)](<#Service.GetCRL>)
+  - [func \(s \*Service\) GetCeremony\(ctx context.Context, req \*privpb.GetCeremonyRequest\) \(\*pb.Ceremony, error\)](<#Service.GetCeremony>)
   - [func \(s \*Service\) GetCertificate\(ctx context.Context, req \*privpb.GetCertificateRequest\) \(\*pb.CertificateResponse, error\)](<#Service.GetCertificate>)
   - [func \(s \*Service\) GetIssuer\(ctx context.Context, req \*privpb.GetIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.GetIssuer>)
+  - [func \(s \*Service\) GetKeyProviders\(ctx context.Context, req \*privpb.GetKeyProvidersRequest\) \(\*pb.KeyProvidersResponse, error\)](<#Service.GetKeyProviders>)
+  - [func \(s \*Service\) GetPolicy\(ctx context.Context, req \*privpb.GetPolicyRequest\) \(\*pb.ApprovalPolicy, error\)](<#Service.GetPolicy>)
   - [func \(s \*Service\) GetProfile\(ctx context.Context, req \*privpb.GetProfileRequest\) \(\*pb.CertProfile, error\)](<#Service.GetProfile>)
+  - [func \(s \*Service\) GetProfileTemplates\(ctx context.Context, req \*privpb.GetProfileTemplatesRequest\) \(\*pb.ProfileTemplatesResponse, error\)](<#Service.GetProfileTemplates>)
   - [func \(s \*Service\) GetSummary\(ctx context.Context, req \*privpb.GetSummaryRequest\) \(\*pb.SummaryResponse, error\)](<#Service.GetSummary>)
+  - [func \(s \*Service\) ImportCrl\(ctx context.Context, req \*privpb.ImportCrlRequest\) \(\*pb.CrlResponse, error\)](<#Service.ImportCrl>)
   - [func \(s \*Service\) ImportIssuer\(ctx context.Context, req \*privpb.ImportIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.ImportIssuer>)
   - [func \(s \*Service\) IsReady\(\) bool](<#Service.IsReady>)
+  - [func \(s \*Service\) ListCeremonies\(ctx context.Context, req \*privpb.ListCeremoniesRequest\) \(\*pb.CeremoniesResponse, error\)](<#Service.ListCeremonies>)
   - [func \(s \*Service\) ListCertificates\(ctx context.Context, req \*privpb.ListCertificatesRequest\) \(\*pb.CertificatesResponse, error\)](<#Service.ListCertificates>)
   - [func \(s \*Service\) ListIssuers\(ctx context.Context, req \*privpb.ListIssuersRequest\) \(\*pb.IssuersResponse, error\)](<#Service.ListIssuers>)
   - [func \(s \*Service\) ListProfiles\(ctx context.Context, req \*privpb.ListProfilesRequest\) \(\*pb.ProfilesResponse, error\)](<#Service.ListProfiles>)
@@ -48,8 +59,11 @@ res, err := svc.SignCertificate(ctx, &privpb.SignCertificateRequest{
   - [func \(s \*Service\) RegisterIssuer\(ctx context.Context, req \*privpb.RegisterIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.RegisterIssuer>)
   - [func \(s \*Service\) RegisterProfile\(ctx context.Context, req \*privpb.RegisterProfileRequest\) \(\*pb.CertProfile, error\)](<#Service.RegisterProfile>)
   - [func \(s \*Service\) RegisterRoot\(ctx context.Context, req \*privpb.RegisterRootRequest\) \(\*pb.RootCertificate, error\)](<#Service.RegisterRoot>)
+  - [func \(s \*Service\) RejectCeremony\(ctx context.Context, req \*privpb.RejectCeremonyRequest\) \(\*pb.Ceremony, error\)](<#Service.RejectCeremony>)
   - [func \(s \*Service\) RevokeCertificate\(ctx context.Context, req \*privpb.RevokeCertificateRequest\) \(\*pb.RevokedCertificateResponse, error\)](<#Service.RevokeCertificate>)
+  - [func \(s \*Service\) SetPolicy\(ctx context.Context, req \*privpb.SetPolicyRequest\) \(\*pb.ApprovalPolicy, error\)](<#Service.SetPolicy>)
   - [func \(s \*Service\) SignCertificate\(ctx context.Context, req \*privpb.SignCertificateRequest\) \(\*pb.CertificateResponse, error\)](<#Service.SignCertificate>)
+  - [func \(s \*Service\) SignIssuerCertificate\(ctx context.Context, req \*privpb.SignIssuerCertificateRequest\) \(\*pb.IssuerCertificateResponse, error\)](<#Service.SignIssuerCertificate>)
   - [func \(s \*Service\) SignOCSP\(ctx context.Context, req \*pb.OCSPRequest\) \(\*pb.OCSPResponse, error\)](<#Service.SignOCSP>)
   - [func \(s \*Service\) UpdateCertificateLabel\(ctx context.Context, req \*privpb.UpdateCertificateLabelRequest\) \(\*pb.CertificateResponse, error\)](<#Service.UpdateCertificateLabel>)
   - [func \(s \*Service\) UpdateIssuer\(ctx context.Context, req \*privpb.UpdateIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.UpdateIssuer>)
@@ -99,13 +113,31 @@ func New(caDb db.CaDb, orgsDb db.OrgsDb, authorizer authctx.Authorizer, registry
 New returns the backend service over the issuer registry; without a registry every method fails with Unavailable
 
 <a name="Service.ActivateIssuer"></a>
-### func \(\*Service\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L238>)
+### func \(\*Service\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L74>)
 
 ```go
 func (s *Service) ActivateIssuer(ctx context.Context, req *privpb.ActivateIssuerRequest) (*pb.Issuer, error)
 ```
 
-ActivateIssuer sets the externally signed certificate of a Pending issuer of the org and activates it; the certificate must be for the key of the issuer and its chain must verify. A request that names a project activates an issuer of that project only.
+ActivateIssuer sets the externally signed certificate of a Pending issuer of the org and activates it; the certificate must be for the key of the issuer and its chain must verify. A request that names a project activates an issuer of that project only. Where the approval policy of the scope of the issuer asks for two or more approvals the call is refused: the request is the operation of a ceremony.
+
+<a name="Service.ApproveCeremony"></a>
+### func \(\*Service\) [ApproveCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L316>)
+
+```go
+func (s *Service) ApproveCeremony(ctx context.Context, req *privpb.ApproveCeremonyRequest) (*pb.Ceremony, error)
+```
+
+ApproveCeremony records the approval of the caller for the request under the digest the caller was shown, which must be the stored one. A person counts once, the one who asked included. The approval that reaches the number the ceremony requires makes it Approved.
+
+<a name="Service.CancelCeremony"></a>
+### func \(\*Service\) [CancelCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L438>)
+
+```go
+func (s *Service) CancelCeremony(ctx context.Context, req *privpb.CancelCeremonyRequest) (*pb.Ceremony, error)
+```
+
+CancelCeremony withdraws a ceremony that still waits: Pending, Approved or Failed. A ceremony that is being executed is not canceled.
 
 <a name="Service.Close"></a>
 ### func \(\*Service\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L83>)
@@ -116,8 +148,26 @@ func (s *Service) Close()
 
 Close the subservices and its resources
 
+<a name="Service.CreateCeremony"></a>
+### func \(\*Service\) [CreateCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L79>)
+
+```go
+func (s *Service) CreateCeremony(ctx context.Context, req *privpb.CreateCeremonyRequest) (*pb.Ceremony, error)
+```
+
+CreateCeremony checks an operation on an authority without running it, freezes its request and asks for the approvals the policy of its scope requires \(Documentation/design/authorities.md section 5.2\). The request is stored as the bytes of its encoding, and its digest is the SHA\-256 of those bytes: what is approved is what ExecuteCeremony runs. The scope of a ceremony is the one of the issuer its operation makes, acts on or signs with, whatever project the request named. The caller is the first approver: with a policy of one approval the ceremony is Approved at once. No key is made and nothing is signed.
+
+<a name="Service.DeleteIssuer"></a>
+### func \(\*Service\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuercert.go#L51>)
+
+```go
+func (s *Service) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequest) (*emptypb.Empty, error)
+```
+
+DeleteIssuer removes a Pending issuer of the org: the request that was never signed is given up. The row goes first, with the status as a condition, so an issuer activated in the meantime is kept; then its key is destroyed in its provider, and its label is free again. A key the provider does not destroy does not bring the row back: the failure is logged and the event of the deletion says that the key is left. An issuer that was ever Active is never deleted: UpdateIssuer archives and destroys it. An External issuer, the row of an upstream CA, has no key here and is removed once no issuer of the org is under it \(deleteUpstreamIssuer\). A request that names a project deletes an issuer of that project only.
+
 <a name="Service.DeleteProfile"></a>
-### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L169>)
+### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L232>)
 
 ```go
 func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRequest) (*emptypb.Empty, error)
@@ -125,14 +175,32 @@ func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRe
 
 DeleteProfile deletes a profile of the org; a request that names a project deletes a profile of that project only
 
+<a name="Service.ExecuteCeremony"></a>
+### func \(\*Service\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L491>)
+
+```go
+func (s *Service) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error)
+```
+
+ExecuteCeremony returns the recorded certificate on a retry of a completed signing step. Otherwise it runs the frozen request of an Approved ceremony, or of one whose execution failed, and returns what it made. The request is the stored one, verified against its digest, and it is checked again as the direct call checks it, as the caller: a ceremony runs nothing its executor may not ask for, and nothing the state no longer allows. Of the calls that execute a ceremony at once, one runs. The approvals must also satisfy the policy of the scope at this moment: a ceremony approved under a policy that was since raised is created again. A request the checks refuse changes nothing; an operation that fails once it runs leaves the ceremony Failed with the error, and with its approvals.
+
 <a name="Service.GetCRL"></a>
-### func \(\*Service\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/crl.go#L146>)
+### func \(\*Service\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/crl.go#L159>)
 
 ```go
 func (s *Service) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.CrlResponse, error)
 ```
 
-GetCRL returns the current CRL of the issuer with the key identifier. A tenant reads the CRLs of its org: the CRL of another org, of the platform or of a project the caller cannot read is not found. A trusted service caller that names no org \(CIS\) reads the CRL of any issuer, since CRLs are public.
+GetCRL returns the current CRL of the issuer with the key identifier. A tenant reads the CRLs of its org: the CRL of another org or of a project the caller cannot read is not found. The CRL of an upstream CA is one row of the deployment for every org under that CA: an org that has the upstream CA reads it, whichever org imported it. A trusted service caller that names no org \(CIS\) reads the CRL of any issuer, since CRLs are public.
+
+<a name="Service.GetCeremony"></a>
+### func \(\*Service\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L643>)
+
+```go
+func (s *Service) GetCeremony(ctx context.Context, req *privpb.GetCeremonyRequest) (*pb.Ceremony, error)
+```
+
+GetCeremony returns a ceremony of the org with its frozen request, its preview and its approvals: its record
 
 <a name="Service.GetCertificate"></a>
 ### func \(\*Service\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L38>)
@@ -144,7 +212,7 @@ func (s *Service) GetCertificate(ctx context.Context, req *privpb.GetCertificate
 GetCertificate returns a certificate of the org by its ID, its Subject Key Identifier \(the newest one of the key\), its SHA\-256 thumbprint, or the key identifier of its issuer and its serial number. A certificate of another org, or of a project the caller cannot read, is not found.
 
 <a name="Service.GetIssuer"></a>
-### func \(\*Service\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L493>)
+### func \(\*Service\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L201>)
 
 ```go
 func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (*pb.Issuer, error)
@@ -152,8 +220,26 @@ func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (
 
 GetIssuer returns an issuer of the org by ID, by label resolved in the project then in the org, or by IKID. An issuer found by ID or IKID must be of a project the caller can read, or org\-wide \(tenantScope.RowAccess\).
 
+<a name="Service.GetKeyProviders"></a>
+### func \(\*Service\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/provider.go#L21>)
+
+```go
+func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
+```
+
+GetKeyProviders returns the key providers the org can keep the keys of its issuers in, in the order of preference of the configuration \(ca.key\_providers\): the first one that takes an authority type is the provider of a RegisterIssuer that names none. A provider that does not admit the org is not returned, and nothing of the configuration of a provider is: its name, description, kind and types only.
+
+<a name="Service.GetPolicy"></a>
+### func \(\*Service\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/policy.go#L46>)
+
+```go
+func (s *Service) GetPolicy(ctx context.Context, req *privpb.GetPolicyRequest) (*pb.ApprovalPolicy, error)
+```
+
+GetPolicy returns the approval policy that applies to a scope of the org: the policy of the project when it has one, else the policy of the org, else the default of one approval, which has no time of update. The ProjectID of the answer says which of them it is.
+
 <a name="Service.GetProfile"></a>
-### func \(\*Service\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L83>)
+### func \(\*Service\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L146>)
 
 ```go
 func (s *Service) GetProfile(ctx context.Context, req *privpb.GetProfileRequest) (*pb.CertProfile, error)
@@ -161,23 +247,41 @@ func (s *Service) GetProfile(ctx context.Context, req *privpb.GetProfileRequest)
 
 GetProfile returns a profile of the org by ID, or by label resolved in the project then in the org
 
+<a name="Service.GetProfileTemplates"></a>
+### func \(\*Service\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L29>)
+
+```go
+func (s *Service) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error)
+```
+
+GetProfileTemplates returns the profile catalog of the deployment \(ca.profile\_catalog\): the templates an org copies its profiles from with RegisterProfile. A template belongs to no org and signs nothing, so the answer is the same for every org, in the order of the template names; it is empty in a deployment without a catalog.
+
 <a name="Service.GetSummary"></a>
-### func \(\*Service\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/summary.go#L53>)
+### func \(\*Service\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/summary.go#L55>)
 
 ```go
 func (s *Service) GetSummary(ctx context.Context, req *privpb.GetSummaryRequest) (*pb.SummaryResponse, error)
 ```
 
-GetSummary returns the counts of the tenant's dashboard: the issuers by status, the certificates by status and the Active ones that expire within 7, 30 and 90 days, and the issuers that publish CRLs by the state of their CRL. The scope is the org, the project the request names \(or the project of a restricted API key\) or, for a member with project grants only, the org\-wide rows and those of its projects, as the lists cover them. The counts are read at one snapshot \(db.GetSummaryCounts\) and from the tables only, so a backend without an issuer registry serves them.
+GetSummary returns the counts of the tenant's dashboard: the issuers by status, the certificates by status and the Active ones that expire within 7, 30 and 90 days, and the issuers whose CRL the deployment serves by the state of that CRL: the ones that publish it, and the upstream CAs, whose CRL is imported. The scope is the org, the project the request names \(or the project of a restricted API key\) or, for a member with project grants only, the org\-wide rows and those of its projects, as the lists cover them. The counts are read at one snapshot \(db.GetSummaryCounts\) and from the tables only, so a backend without an issuer registry serves them.
+
+<a name="Service.ImportCrl"></a>
+### func \(\*Service\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/upstream.go#L129>)
+
+```go
+func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (*pb.CrlResponse, error)
+```
+
+ImportCrl stores the CRL of an upstream CA of the org: a CA above one of its issuers whose key is not in the deployment \(an External issuer\). The tier that has the key signs the CRL, and it is carried here as a file; the deployment then serves it at the CRL address of the certificates that CA signed. The CRL names its issuer by its authority key identifier. It must be signed by the certificate the org has of that CA, be a complete and current CRL, and be newer than the one the deployment serves, with a greater number \(core.UpstreamCrl\). Orgs under the same upstream CA share its CRL: whichever imports a newer one, every one of them is served it. A CA that is unknown, or the upstream CA of another org only, is not found.
 
 <a name="Service.ImportIssuer"></a>
-### func \(\*Service\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L164>)
+### func \(\*Service\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L56>)
 
 ```go
 func (s *Service) ImportIssuer(ctx context.Context, req *privpb.ImportIssuerRequest) (*pb.Issuer, error)
 ```
 
-ImportIssuer registers an issuer from an existing certificate and key: a key in a crypto provider by its URI, or a PEM key that is stored wrapped. The chain must verify to the given or the self\-signed root.
+ImportIssuer registers an issuer from an existing certificate and key: a key in a crypto provider by its URI, or a PEM key that is stored wrapped. The chain must verify to the given or the self\-signed root. Where the approval policy of the scope asks for two or more approvals the call is refused: the request is the operation of a ceremony.
 
 <a name="Service.IsReady"></a>
 ### func \(\*Service\) [IsReady](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L78>)
@@ -187,6 +291,15 @@ func (s *Service) IsReady() bool
 ```
 
 IsReady indicates that the service is ready to serve its end\-points
+
+<a name="Service.ListCeremonies"></a>
+### func \(\*Service\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L658>)
+
+```go
+func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
+```
+
+ListCeremonies returns the ceremonies of the org, newest first, with their approvals and without their requests; a project limits the result to its own. Without a project, a member with project grants only lists the org\-wide ceremonies and those of its projects.
 
 <a name="Service.ListCertificates"></a>
 ### func \(\*Service\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L63>)
@@ -198,7 +311,7 @@ func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListCertific
 ListCertificates returns the certificates of the org, newest first: of the project of the request, or of the org\-wide scope and every project the caller may read \(DESIGN.md section 3.3\)
 
 <a name="Service.ListIssuers"></a>
-### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L536>)
+### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L246>)
 
 ```go
 func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListIssuersRequest) (*pb.IssuersResponse, error)
@@ -207,7 +320,7 @@ func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListIssuersReques
 ListIssuers returns the issuers of the org, newest first; a project limits the result to its own issuers. Without a project, a member with project grants only lists the org\-wide issuers and those of its projects. IDs and IKIDs \(the key identifiers the certificates carry\) narrow the list to the issuers of a page of certificates, at most maxListKeys each; an issuer outside the scope is not returned.
 
 <a name="Service.ListProfiles"></a>
-### func \(\*Service\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L117>)
+### func \(\*Service\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L180>)
 
 ```go
 func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error)
@@ -225,13 +338,13 @@ func (s *Service) ListRevokedCertificates(ctx context.Context, req *privpb.ListR
 ListRevokedCertificates returns the revoked certificates of the org with their revocation, newest revocation first, in the scope of the request as ListCertificates does
 
 <a name="Service.ListRoots"></a>
-### func \(\*Service\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/root.go#L67>)
+### func \(\*Service\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/root.go#L65>)
 
 ```go
 func (s *Service) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error)
 ```
 
-ListRoots returns the trust anchors of the org, newest first; a trusted service caller that names no org lists the platform anchors
+ListRoots returns the trust anchors of the org, newest first
 
 <a name="Service.Name"></a>
 ### func \(\*Service\) [Name](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L73>)
@@ -249,7 +362,7 @@ Name returns the service name
 func (s *Service) PublishCrls(ctx context.Context, req *privpb.PublishCrlsRequest) (*pb.CrlsResponse, error)
 ```
 
-PublishCrls publishes the CRLs that are due, or every CRL in scope when forced, and returns the CRLs it published. A tenant publishes for the issuers of its org: the one of the IKID, which must belong to the project when the request names one; the Active and Archived issuers of the project the request names, or of a restricted API key; or else the org\-wide issuers and those of the projects the caller may read. A trusted service caller that names no org publishes for every org and the platform, as the crl\_renewal task does in\-process. An issuer that does not publish CRLs \(Pending, Destroyed, expired\) is refused with a precondition failure when named by its IKID; in a scope it is skipped, and an issuer whose CRL fails is logged and counted, so the request fails after the others are published. Every published CRL records a CrlPublished event before the request fails, since a retry finds those CRLs fresh.
+PublishCrls publishes the CRLs that are due, or every CRL in scope when forced, and returns the CRLs it published. A tenant publishes for the issuers of its org: the one of the IKID, which must belong to the project when the request names one; the Active and Archived issuers of the project the request names, or of a restricted API key; or else the org\-wide issuers and those of the projects the caller may read. A trusted service caller that names no org publishes for every org, as the crl\_renewal task does in\-process. An issuer that does not publish CRLs \(Pending, Destroyed, expired\) is refused with a precondition failure when named by its IKID; in a scope it is skipped, and an issuer whose CRL fails is logged and counted, so the request fails after the others are published. Every published CRL records a CrlPublished event before the request fails, since a retry finds those CRLs fresh.
 
 <a name="Service.RegisterGRPC"></a>
 ### func \(\*Service\) [RegisterGRPC](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L88>)
@@ -261,31 +374,40 @@ func (s *Service) RegisterGRPC(r *grpc.Server)
 RegisterGRPC registers gRPC handler
 
 <a name="Service.RegisterIssuer"></a>
-### func \(\*Service\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L41>)
+### func \(\*Service\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L39>)
 
 ```go
 func (s *Service) RegisterIssuer(ctx context.Context, req *privpb.RegisterIssuerRequest) (*pb.Issuer, error)
 ```
 
-RegisterIssuer creates an issuer of the org \(DESIGN.md section 5.2\): a self\-signed root when the type is Root, an issuer signed by the parent when ParentID is set, otherwise a Pending issuer with its CSR. The key is generated in the crypto provider and never leaves it; a software key is stored wrapped.
+RegisterIssuer creates an issuer of the org \(DESIGN.md section 5.2\): a self\-signed root when the type is Root, an issuer signed by the parent when ParentID is set, otherwise a Pending issuer with its CSR. The key is generated in the key provider the request names, or in the first one that admits the org and takes the type, and never leaves it; a software key is stored wrapped. Where the approval policy of the scope asks for two or more approvals the call is refused: the request is the operation of a ceremony \(CreateCeremony\).
 
 <a name="Service.RegisterProfile"></a>
-### func \(\*Service\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L25>)
+### func \(\*Service\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L80>)
 
 ```go
 func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfileRequest) (*pb.CertProfile, error)
 ```
 
-RegisterProfile creates a profile of the org or of the project, or replaces the one with the same label in the same scope. The profile is validated as the authority will sign with it; its issuer label binds it to an issuer of the org, or to any issuer that allows it.
+RegisterProfile creates a profile of the org or of the project, or replaces the one with the same label in the same scope. The profile is the definition of the request, or the copy of a template of the profile catalog with the fields the request sets; the copy is a row of the org, which a later change of the catalog does not touch. The profile is validated as the authority will sign with it; its issuer label binds it to an issuer of the org, or to any issuer that allows it.
 
 <a name="Service.RegisterRoot"></a>
-### func \(\*Service\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/root.go#L25>)
+### func \(\*Service\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/root.go#L24>)
 
 ```go
 func (s *Service) RegisterRoot(ctx context.Context, req *privpb.RegisterRootRequest) (*pb.RootCertificate, error)
 ```
 
 RegisterRoot registers a self\-signed CA certificate as a trust anchor of the org; registering it again updates its trust
+
+<a name="Service.RejectCeremony"></a>
+### func \(\*Service\) [RejectCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L336>)
+
+```go
+func (s *Service) RejectCeremony(ctx context.Context, req *privpb.RejectCeremonyRequest) (*pb.Ceremony, error)
+```
+
+RejectCeremony records the refusal of the caller and ends a Pending ceremony: it is Rejected, whatever approvals it had.
 
 <a name="Service.RevokeCertificate"></a>
 ### func \(\*Service\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L175>)
@@ -296,17 +418,35 @@ func (s *Service) RevokeCertificate(ctx context.Context, req *privpb.RevokeCerti
 
 RevokeCertificate revokes a certificate of the org, named by its ID, its Subject Key Identifier or its issuer and serial number: the revocation and the status of the certificate are written in one transaction \(db.RevokeCertificate\), then the CertificateRevoked event is recorded. A revoked certificate is refused with a precondition failure, and the reason RemoveFromCRL, which releases a certificate from hold \(RFC 5280 section 5.3.1\), is refused since hold removal is not implemented. The request names the project of the certificate when the caller's role is granted there only; a certificate of another project is then not found.
 
+<a name="Service.SetPolicy"></a>
+### func \(\*Service\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/policy.go#L70>)
+
+```go
+func (s *Service) SetPolicy(ctx context.Context, req *privpb.SetPolicyRequest) (*pb.ApprovalPolicy, error)
+```
+
+SetPolicy sets the approval policy of the org, or of a project \(Documentation/design/authorities.md section 5.1\). It is itself under the policy that applies to the scope: where that one asks for two or more approvals the call is refused and the change is the operation of a ceremony, so that one person cannot lower the number and then act alone.
+
 <a name="Service.SignCertificate"></a>
-### func \(\*Service\) [SignCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/signer.go#L51>)
+### func \(\*Service\) [SignCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/signer.go#L54>)
 
 ```go
 func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertificateRequest) (*pb.CertificateResponse, error)
 ```
 
-SignCertificate signs a certificate request with the issuer of the profile, resolved in the scope of the request \(DESIGN.md section 6\), and records the certificate with its issue event in one transaction.
+SignCertificate signs a certificate request with the issuer of the profile, resolved in the scope of the request \(DESIGN.md section 6\), and records the certificate with its issue event in one transaction. It signs end\-entity certificates only: a CA profile is refused, since the certificate of a CA is signed by SignIssuerCertificate, which an Admin calls and an API key does not.
+
+<a name="Service.SignIssuerCertificate"></a>
+### func \(\*Service\) [SignIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuercert.go#L29>)
+
+```go
+func (s *Service) SignIssuerCertificate(ctx context.Context, req *privpb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error)
+```
+
+SignIssuerCertificate signs the request of a subordinate CA whose key is outside the scope with a CA profile of an Active issuer of the org: the signing step between two tiers \(Documentation/design/authorities.md section 4.2\). It makes no key. The request must be signed by its own key and, when the caller gives the digest the people of the subordinate tier read out, have it; the chain of the signing issuer must leave room for a subordinate with the path length of the profile. The certificate is recorded with its issue event, in one transaction, in the scope of the signing issuer: it is listed there, and revoking it puts it on the CRL of that issuer. The answer is what ActivateIssuer takes. Where the approval policy of the scope of the signing issuer asks for two or more approvals the call is refused: the request is the operation of a ceremony.
 
 <a name="Service.SignOCSP"></a>
-### func \(\*Service\) [SignOCSP](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/signer.go#L165>)
+### func \(\*Service\) [SignOCSP](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/signer.go#L169>)
 
 ```go
 func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPResponse, error)
@@ -324,12 +464,12 @@ func (s *Service) UpdateCertificateLabel(ctx context.Context, req *privpb.Update
 UpdateCertificateLabel replaces the label a client gave a certificate, and its client metadata when the request carries any. The request names the project of the certificate when the caller's role is granted there only \(the interceptor authorizes that scope\); a certificate of another project is then not found. There is no event type for the change: it is logged, not recorded in the audit trail.
 
 <a name="Service.UpdateIssuer"></a>
-### func \(\*Service\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L299>)
+### func \(\*Service\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L94>)
 
 ```go
 func (s *Service) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error)
 ```
 
-UpdateIssuer replaces the runtime settings of an issuer of the org, or moves it along its lifecycle: Active to Archived, Archived to Destroyed. Destroying an issuer removes its key from the crypto provider when the provider manages keys, and clears a wrapped software key. A request that names a project changes an issuer of that project only.
+UpdateIssuer replaces the runtime settings of an issuer of the org, or moves it along its lifecycle: Active to Archived, Archived to Destroyed. Destroying an issuer removes its key from the crypto provider when the provider manages keys, and clears a wrapped software key. A request that names a project changes an issuer of that project only. The destruction is under the approval policy of the scope of the issuer: where it asks for two or more approvals the call is refused, and the request is the operation of a ceremony. The settings and the archival are not.
 
 Generated by [gomarkdoc](<https://github.com/princjef/gomarkdoc>)

@@ -166,9 +166,14 @@ type Orgs struct {
 	DefaultProjectName string `json:"default_project_name" yaml:"default_project_name"`
 }
 
-// CryptoProv specifies the configuration for crypto providers
+// CryptoProv specifies the configuration of the crypto providers of the
+// service itself: the token signing key, when auth.jwt_provider names a key
+// of a provider. The keys of the issuers are not here: they are in the key
+// providers of the authorities (CA.KeyProviders), which only a process
+// with the backend service loads.
 type CryptoProv struct {
-	// Default specifies the location of the configuration file for default provider
+	// Default specifies the location of the configuration file for default
+	// provider; empty loads no provider
 	Default string `json:"default,omitempty" yaml:"default,omitempty"`
 
 	// Providers specifies the list of locations of the configuration files
@@ -178,12 +183,48 @@ type CryptoProv struct {
 	PKCS11Manufacturers []string `json:"pkcs11_manufacturers,omitempty" yaml:"pkcs11_manufacturers,omitempty"`
 }
 
+// KeyProvider specifies a key provider of the authorities: a crypto
+// provider that keeps issuer keys, under the name the API and the issuer
+// rows use, with the authority types and the orgs it is for
+type KeyProvider struct {
+	// Name of the provider: the KeyProvider of a request and of an issuer
+	Name string `json:"name" yaml:"name"`
+
+	// Description of the provider, shown to the admins of an org
+	Description string `json:"description,omitempty" yaml:"description,omitempty"`
+
+	// Config specifies the location of the token configuration file of the
+	// crypto provider
+	Config string `json:"config" yaml:"config"`
+
+	// Types lists the authority types whose keys the provider takes: Root,
+	// Intermediate, Issuing, Shaken, ShakenDelegated. Empty takes every type.
+	Types []string `json:"types,omitempty" yaml:"types,omitempty"`
+
+	// Orgs lists the IDs of the orgs that may use the provider. Empty admits
+	// every org.
+	Orgs []string `json:"orgs,omitempty" yaml:"orgs,omitempty"`
+}
+
 // CA specifies the Certification Authority configuration
 type CA struct {
-	// BootstrapConfig specifies the authority configuration file with the
-	// platform issuers and profiles. They are mirrored into the platform
-	// rows (org_id IS NULL) at startup; empty disables the bootstrap.
-	BootstrapConfig string `json:"bootstrap_config" yaml:"bootstrap_config"`
+	// KeyProviders lists the key providers of the authorities, in the order
+	// of preference: an issuer that names none gets the first one that
+	// admits its org and takes its type. The manufacturer and model of each
+	// are different, since a key URI names its provider by them. With
+	// AllowSoftwareKeys the software provider `inmem` is added last.
+	KeyProviders []KeyProvider `json:"key_providers,omitempty" yaml:"key_providers,omitempty"`
+
+	// PKCS11Manufacturers specifies the list of supported manufactures of
+	// the PKCS11 tokens of the key providers
+	PKCS11Manufacturers []string `json:"pkcs11_manufacturers,omitempty" yaml:"pkcs11_manufacturers,omitempty"`
+
+	// ProfileCatalog specifies the folder of the profile catalog: one YAML
+	// profile per file, named after its template. An org copies a template
+	// into a profile of its own; a template signs nothing. The folder is
+	// read when the issuer registry is built, and a template that does not
+	// validate fails the start. Empty is a deployment without a catalog.
+	ProfileCatalog string `json:"profile_catalog,omitempty" yaml:"profile_catalog,omitempty"`
 
 	// IssuerCacheTTL bounds the staleness of the issuers and profiles the CA
 	// keeps in memory: a change made by another instance is visible after
@@ -199,9 +240,9 @@ type CA struct {
 	Retention Retention `json:"retention" yaml:"retention"`
 
 	// AllowSoftwareKeys allows issuer keys that no crypto provider holds:
-	// the keys the inmem provider generates, the PEM keys of ImportIssuer
-	// and the key files of the bootstrap config, which are stored wrapped
-	// by the data protection provider (key_protected). Off by default, so
+	// the keys the inmem provider generates and the PEM keys of
+	// ImportIssuer, which are stored wrapped by the data protection
+	// provider (key_protected). Off by default, so
 	// that every issuer key lives in a crypto provider (KMS, HSM); on in
 	// development. A prod environment (service.environment) refuses to
 	// start with it on.

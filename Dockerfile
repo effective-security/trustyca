@@ -6,7 +6,7 @@
 # carries a Go toolchain or the module cache.
 #
 #   runtime  the service image: distroless with glibc, no shell
-#   tester   the integration test runner: the CLIs plus bash, curl and jq
+#   tester   the integration test runner: the CLIs plus bash, curl, jq and openssl
 #
 # Build them with `make docker` and `make docker-tester`.
 
@@ -22,7 +22,7 @@ LABEL org.opencontainers.image.title="trustyca-tester" \
       org.opencontainers.image.description="Trusty CA integration test runner"
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends bash ca-certificates curl jq \
+    && apt-get install -y --no-install-recommends bash ca-certificates curl jq openssl \
     && rm -rf /var/lib/apt/lists/*
 
 ENV TRUSTYCA_DIR=/opt/trustyca

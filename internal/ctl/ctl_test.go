@@ -56,6 +56,9 @@ func TestContext(t *testing.T) {
 func TestParse(t *testing.T) {
 	homeDir := os.Getenv("HOME")
 	require.NotEmpty(t, homeDir, "HOME is not set")
+	// a folder of the test: a config file left by an earlier run names
+	// what that run had
+	storage := t.TempDir()
 
 	t.Run("after_apply", func(t *testing.T) {
 		var cl struct {
@@ -68,10 +71,10 @@ func TestParse(t *testing.T) {
 			"-D",
 			"--server", "https://localhost:8880",
 			"--timeout", "1",
-			"--cfg", homeDir + "/.trustyca/cli/config.yaml",
-			"--storage", "/tmp/trustyca/cli",
+			"--cfg", filepath.Join(storage, "config.yaml"),
+			"--storage", storage,
 			"--cert-key", homeDir + "/.trustyca/certs/trustyca_client.key",
-			"--trusted-ca", homeDir + "/.trustyca/certs/trustyca_root.pem",
+			"--trusted-ca", homeDir + "/.trustyca/certs/trusty_infra_root.pem",
 		})
 		assert.EqualError(t, err, "--cert-key option specified without --cert")
 	})
@@ -86,11 +89,11 @@ func TestParse(t *testing.T) {
 		ctx, err := p.Parse([]string{
 			"cmd",
 			"--server", "",
-			"--cfg", "/tmp/trustyca/cli/config.yaml",
-			"--storage", "/tmp/trustyca/cli",
+			"--cfg", filepath.Join(storage, "config.yaml"),
+			"--storage", storage,
 			"--cert", homeDir + "/.trustyca/certs/trustyca_client.pem",
 			"--cert-key", homeDir + "/.trustyca/certs/trustyca_client.key",
-			"--trusted-ca", homeDir + "/.trustyca/certs/trustyca_root.pem",
+			"--trusted-ca", homeDir + "/.trustyca/certs/trusty_infra_root.pem",
 		})
 		assert.NoError(t, err)
 		require.Equal(t, "cmd", ctx.Command())
@@ -112,11 +115,11 @@ func TestParse(t *testing.T) {
 			"cmd",
 			"--server", "https://localhost:8880",
 			"--timeout", "1",
-			"--cfg", "/tmp/trustyca/cli/config.yaml",
-			"--storage", "/tmp/trustyca/cli",
+			"--cfg", filepath.Join(storage, "config.yaml"),
+			"--storage", storage,
 			"--cert", "~/.trustyca/certs/trustyca_client.pem",
 			"--cert-key", "~/.trustyca/certs/trustyca_client.key",
-			"--trusted-ca", "~/.trustyca/certs/trustyca_root.pem",
+			"--trusted-ca", "~/.trustyca/certs/trusty_infra_root.pem",
 		})
 		require.NoError(t, err)
 		require.Equal(t, "cmd", ctx.Command())
@@ -149,7 +152,7 @@ func TestParse(t *testing.T) {
 			"--storage", storage,
 			"--cert", "~/.trustyca/certs/trustyca_client.pem",
 			"--cert-key", "~/.trustyca/certs/trustyca_client.key",
-			"--trusted-ca", "~/.trustyca/certs/trustyca_root.pem",
+			"--trusted-ca", "~/.trustyca/certs/trusty_infra_root.pem",
 		})
 		require.NoError(t, err)
 
@@ -171,6 +174,10 @@ func TestParse(t *testing.T) {
 }
 
 func TestClients(t *testing.T) {
+	// a folder of the test: a config file left by an earlier run names
+	// what that run had
+	storage := t.TempDir()
+
 	var mockStatus mockpb.MockStatusServer
 	serv := grpc.NewServer()
 	pb.RegisterStatusServer(serv, &mockStatus)
@@ -198,11 +205,11 @@ func TestClients(t *testing.T) {
 		"cmd",
 		"--server", lis.Addr().String(),
 		"--timeout", "1",
-		"--cfg", "/tmp/trustyca/cli/config.yaml",
-		"--storage", "/tmp/trustyca/cli",
+		"--cfg", filepath.Join(storage, "config.yaml"),
+		"--storage", storage,
 		"--cert", "~/.trustyca/certs/trustyca_client.pem",
 		"--cert-key", "~/.trustyca/certs/trustyca_client.key",
-		"--trusted-ca", "~/.trustyca/certs/trustyca_root.pem",
+		"--trusted-ca", "~/.trustyca/certs/trusty_infra_root.pem",
 	})
 	require.NoError(t, err)
 	require.Equal(t, "cmd", ctx.Command())
@@ -212,6 +219,8 @@ func TestClients(t *testing.T) {
 	_, err = cl.Cli.AdminClient()
 	assert.NoError(t, err)
 	_, err = cl.Cli.BackendClient()
+	assert.NoError(t, err)
+	_, err = cl.Cli.CAClient()
 	assert.NoError(t, err)
 	_, err = cl.Cli.StatusClient()
 	assert.NoError(t, err)
@@ -228,6 +237,8 @@ func TestClients(t *testing.T) {
 	_, err = cl.Cli.AdminClient()
 	assert.EqualError(t, err, "admin endpoint is allowed only over gRPC")
 	_, err = cl.Cli.BackendClient()
+	assert.EqualError(t, err, "CA endpoint is allowed only over gRPC")
+	_, err = cl.Cli.CAClient()
 	assert.EqualError(t, err, "CA endpoint is allowed only over gRPC")
 	_, err = cl.Cli.StatusClient()
 	assert.NoError(t, err)

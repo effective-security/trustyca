@@ -1,0 +1,12 @@
+---
+san:
+  - localhost
+  - 127.0.0.1
+common_name: localhost
+names:
+  - c: US
+    st: WA
+    o: Tbilicode
+key:
+  algo: ML-DSA
+  size: 44

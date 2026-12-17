@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/effective-security/porto/restserver"
+	"github.com/effective-security/porto/xhttp/identity"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
@@ -25,13 +27,26 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-// The fixtures of the tests: org 1 with project 201, and the platform
+// The fixtures of the tests: org 1 with project 201, and org 3 with the
+// root of the test authority
 const (
 	testIssuerLabel = "L2_CA"
 	testCrlNumber   = 3
 	// pendingSKID is the key identifier of the Pending issuer of the store
 	pendingSKID = "pending-skid"
 )
+
+// callerCtx returns the request context of a user whose token selected the
+// org: the CIS is public, and reads the org of a request that names none
+// from it
+func callerCtx(orgID string) context.Context {
+	claims := map[string]any{
+		"sub":            "42",
+		authctx.ClaimOrg: orgID,
+	}
+	uid := identity.NewIdentity("user", "42", orgID, claims, "tok", "Bearer", identity.MethodJWT)
+	return authctx.NewTrustyCtx(context.Background(), identity.NewRequestContext(uid, "/test"))
+}
 
 // The URL templates of the issuer settings, one with each placeholder;
 // they name the AIA listener, which the CIS does not serve
@@ -122,10 +137,7 @@ func (s *testStore) listRoots(_ context.Context, req *query.ListRootsRequest) (*
 	}
 	res := &model.RootCertificateResult{}
 	for _, m := range s.roots {
-		switch {
-		case req.Platform && !m.OrgID.IsZero():
-			continue
-		case req.OrgID != 0 && m.OrgID.UInt64() != req.OrgID:
+		if req.OrgID != 0 && m.OrgID.UInt64() != req.OrgID {
 			continue
 		}
 		row := *m
@@ -346,12 +358,12 @@ func newTestEnv(t *testing.T) *testEnv {
 	}
 	store.crls[crl.Ikid] = crl
 
-	platformRoot := model.NewRootCertificate(root.Cert, xdb.ID(0), pb.Trust_Public, testutils.CertPEM(root.Cert))
-	platformRoot.ID = xdb.NewID(6001)
+	org3Root := model.NewRootCertificate(root.Cert, xdb.NewID(3), pb.Trust_Public, testutils.CertPEM(root.Cert))
+	org3Root.ID = xdb.NewID(6001)
 	orgRoot := testutils.NewTestCA(t, "Org Root", nil)
 	orgRootRow := model.NewRootCertificate(orgRoot.Cert, orgID, pb.Trust_Private, testutils.CertPEM(orgRoot.Cert))
 	orgRootRow.ID = xdb.NewID(6002)
-	store.roots = []*model.RootCertificate{platformRoot, orgRootRow}
+	store.roots = []*model.RootCertificate{org3Root, orgRootRow}
 
 	cadb := mocktrustycadb.NewMockCaReadonlyDb(ctrl)
 	cadb.EXPECT().GetIssuerBySKID(gomock.Any(), gomock.Any()).DoAndReturn(store.getIssuerBySKID).AnyTimes()

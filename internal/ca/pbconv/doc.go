@@ -7,15 +7,15 @@
 // The package is a leaf: the CA core, the CA and CIS services and the
 // administrative CLI share it, so a profile written in the YAML shape of a
 // ca-config file is registered through the API with the same conversion the
-// bootstrap uses:
+// profile catalog uses. LoadProfile reads one profile
+// file, labelled by its file name, and LoadProfiles the files of a folder:
 //
-//	var p authority.CertProfile
-//	if err := yaml.Unmarshal(data, &p); err != nil {
+//	def, err := pbconv.LoadProfile("etc/dev/profiles/server.yaml", "")
+//	if err != nil {
 //		return err
 //	}
-//	def := pbconv.ProfileToPb("server", &p)
-//	_, err := caClient.RegisterProfile(ctx, &pb.RegisterProfileRequest{
-//		OrgID:   orgID,
+//	def.IssuerLabel = "issuing"
+//	_, err = caClient.RegisterProfile(ctx, &pb.RegisterProfileRequest{
 //		Profile: def,
 //	})
 //

@@ -9,8 +9,8 @@ import (
 	"github.com/effective-security/xpki/v2/certutil"
 )
 
-// NewRootCertificate builds a trust anchor row from the parsed certificate;
-// a zero orgID registers a platform root
+// NewRootCertificate builds a trust anchor row of the org from the parsed
+// certificate
 func NewRootCertificate(crt *x509.Certificate, orgID xdb.ID, trust pb.Trust_Enum, pem string) *RootCertificate {
 	return &RootCertificate{
 		OrgID:     orgID,
@@ -26,6 +26,9 @@ func NewRootCertificate(crt *x509.Certificate, orgID xdb.ID, trust pb.Trust_Enum
 
 // Validate returns error if the model is not valid
 func (m *RootCertificate) Validate() error {
+	if err := validateTenancy(m.OrgID); err != nil {
+		return err
+	}
 	if err := validateLength("skid", m.Skid, MaxLenForLabel, true); err != nil {
 		return err
 	}

@@ -6,23 +6,28 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/x/fileutil/resolve"
+	"github.com/effective-security/xpki/v2/certutil"
 )
 
 // CACmd is the base command of the Certification Authority operations: the
 // issuers, profiles, trust anchors, certificates and CRLs of an org through
-// pb.CA, the support lists across orgs through privpb.Admin, and the
-// onboarding of an org. The CA API is served by the backend listener and
-// authorizes the trustyca-admin identity of the client certificate, which
-// names the org of every request.
+// pb.CA and the support lists across orgs through privpb.Admin. A
+// deployment starts with no issuer: an org gets its authority with these
+// commands, one for each step. The CA API is served by the backend
+// listener and authorizes the trustyca-admin identity of the operator's
+// DPoP token, which names the org of every request.
 type CACmd struct {
-	Issuer  IssuerCmd  `cmd:"" help:"issuer commands"`
-	Profile ProfileCmd `cmd:"" help:"certificate profile commands"`
-	Root    RootCmd    `cmd:"" help:"trust anchor commands"`
-	Cert    CertCmd    `cmd:"" help:"certificate commands"`
-	Crl     CrlCmd     `cmd:"" help:"CRL commands"`
-	Org     CAOrgCmd   `cmd:"" help:"org onboarding commands"`
-	Summary SummaryCmd `cmd:"" help:"the counts of the issuers, certificates and CRLs of an org"`
+	Issuer    IssuerCmd       `cmd:"" help:"issuer commands"`
+	Ceremony  CeremonyCmd     `cmd:"" help:"ceremony commands: the approvals of an operation on an authority"`
+	Policy    PolicyCmd       `cmd:"" help:"approval policy commands: how many people an operation on an authority requires"`
+	Providers KeyProvidersCmd `cmd:"" help:"the key providers an org can keep the keys of its issuers in"`
+	Profile   ProfileCmd      `cmd:"" help:"certificate profile commands"`
+	Root      RootCmd         `cmd:"" help:"trust anchor commands"`
+	Cert      CertCmd         `cmd:"" help:"certificate commands"`
+	Crl       CrlCmd          `cmd:"" help:"CRL commands"`
+	Summary   SummaryCmd      `cmd:"" help:"the counts of the issuers, certificates and CRLs of an org"`
 }
 
 // OrgScope names the org of a CA request, and its project when the rows
@@ -109,7 +114,7 @@ func (f *SubjectFlags) Subject() *pb.X509Subject {
 type KeyFlags struct {
 	KeyAlgo     string `help:"the key algorithm: ECDSA|RSA|ML-DSA; empty for the server default, ECDSA P-256"`
 	KeySize     int32  `help:"the RSA key size in bits: 2048|3072|4096, the ECDSA curve size: 256|384, or the ML-DSA parameter set: 44|65|87"`
-	KeyProvider string `help:"the crypto provider of the key; empty for the server default"`
+	KeyProvider string `help:"the name of the key provider, as 'ca providers' lists it; empty for the first one that takes the type"`
 }
 
 // Spec returns the key specification as the API carries it, or nil for the
@@ -134,6 +139,24 @@ func readPEM(path, what string) (string, error) {
 		return "", errors.WithMessagef(err, "unable to read the %s", what)
 	}
 	return strings.TrimSpace(string(data)), nil
+}
+
+// checkCertificateDigest returns an error when the SHA-256 of the PEM
+// encoded certificate is not the expected one, as the people of the tier
+// that signed it gave it; an empty digest is not compared
+func checkCertificateDigest(certPEM, expected string) error {
+	want := model.NormalizeDigest(expected)
+	if want == "" {
+		return nil
+	}
+	crt, err := certutil.ParseFromPEM([]byte(certPEM))
+	if err != nil {
+		return errors.WithMessage(err, "unable to parse the certificate")
+	}
+	if got := certutil.SHA256Hex(crt.Raw); got != want {
+		return errors.Errorf("the SHA-256 of the certificate does not match: the file has %s", got)
+	}
+	return nil
 }
 
 // parseIssuerStatus parses an issuer status of a flag; empty is Unknown,
@@ -162,6 +185,32 @@ func parseAuthorityType(val string) (pb.AuthorityType_Enum, error) {
 	return typ, nil
 }
 
+// parseCeremonyStatus parses a ceremony status of a flag; empty is Unknown,
+// which filters nothing
+func parseCeremonyStatus(val string) (pb.CeremonyStatus_Enum, error) {
+	if val == "" {
+		return pb.CeremonyStatus_Unknown, nil
+	}
+	status := pb.CeremonyStatus_Unknown.Parse(val)
+	if status == pb.CeremonyStatus_Unknown {
+		return status, errors.Errorf("invalid status: %s", val)
+	}
+	return status, nil
+}
+
+// parseCeremonyType parses a ceremony type of a flag; empty is Unknown,
+// which filters nothing
+func parseCeremonyType(val string) (pb.CeremonyType_Enum, error) {
+	if val == "" {
+		return pb.CeremonyType_Unknown, nil
+	}
+	typ := pb.CeremonyType_Unknown.Parse(val)
+	if typ == pb.CeremonyType_Unknown {
+		return typ, errors.Errorf("invalid type: %s", val)
+	}
+	return typ, nil
+}
+
 // parseCertificateStatus parses a certificate status of a flag; empty is
 // Unknown, which filters nothing
 func parseCertificateStatus(val string) (pb.CertificateStatus_Enum, error) {
@@ -173,17 +222,4 @@ func parseCertificateStatus(val string) (pb.CertificateStatus_Enum, error) {
 		return status, errors.Errorf("invalid status: %s", val)
 	}
 	return status, nil
-}
-
-// isID tells an ID of the API from a label: IDs are decimal
-func isID(val string) bool {
-	if val == "" {
-		return false
-	}
-	for _, r := range val {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return true
 }

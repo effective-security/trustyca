@@ -89,17 +89,16 @@ cache:
     client_tls:
       cert: ${HOME}/.trustyca/certs/trustyca_client.pem
       key: ${HOME}/.trustyca/certs/trustyca_client.key
-      trusted_ca: ${HOME}/.trustyca/certs/trustyca_root.pem
+      trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
 
 orgs:
-  default_org_name: Default
-  default_project_name: Default
+  default_org_name: Default org
+  default_project_name: Default project
 
-# configuration for the Certification Authority
+# configuration for the Certification Authority. A deployment starts with
+# no issuer, trust anchor or profile: the orgs make theirs (make dev-ca for
+# a development authority).
 ca:
-  # the authority configuration of the platform issuers and profiles,
-  # mirrored into platform rows at startup
-  bootstrap_config: ${TRUSTYCA_CONFIG_DIR}/ca-config.local.yaml
   # the staleness bound of the issuers and profiles cached in memory
   issuer_cache_ttl: 5m
   # the number of issuers kept in memory
@@ -109,10 +108,46 @@ ca:
   # 0 keeps them forever
   retention:
     expired_after: 0
+  # the key providers of the authorities: where the keys of the issuers
+  # live, apart from the keys of the service itself (crypto_provider). Only
+  # a process with the backend service or the crl_renewal task loads them.
+  # The order is the preference: an issuer that names no provider gets the
+  # first one that admits its org and takes its type.
+  key_providers:
+    # the online tiers, in the KMS emulator kms1 of the local stack
+    - name: issuing
+      description: KMS of the issuing authorities
+      config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.yaml
+      # the authority types whose keys the provider takes; empty takes all
+      types:
+        - Issuing
+        - Shaken
+        - ShakenDelegated
+    # the tiers that sign CA certificates only, in the emulator kms2: in
+    # production a provider of an instance that is not on the network
+    - name: root
+      description: KMS of the root and intermediate authorities
+      config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms2.yaml
+      types:
+        - Root
+        - Intermediate
+      # the IDs of the orgs that may use the provider; empty admits all
+      # orgs: []
+  # the list of supported manufactures of the PKCS11 tokens of key_providers
+  pkcs11_manufacturers:
+    - SoftHSM
+    # - Gemalto NV
+  # the profile catalog: a folder with one YAML profile per file, named
+  # after its template. An org copies a template into a profile of its own
+  # (RegisterProfile with Template); a template signs nothing. The signing
+  # pod reads the folder at its start and refuses to start with a template
+  # that does not validate.
+  profile_catalog: ${TRUSTYCA_CONFIG_DIR}/profiles
   # allows issuer keys that no crypto provider holds (the inmem provider,
-  # PEM keys of imports and bootstrap key files), stored wrapped by the data
-  # protection provider: the dev platform issuers are such keys. Off in
-  # stage and prod, where every issuer key lives in KMS or an HSM.
+  # PEM keys of imports), stored wrapped by the data protection provider:
+  # the issuers of the tests are such keys. It adds the software provider
+  # `inmem` after key_providers. Off in stage and prod, where every issuer
+  # key lives in KMS or an HSM.
   allow_software_keys: true
 
 # configuration for the Authority Information Access service: the public
@@ -124,17 +159,19 @@ aia:
   # the number of OCSP responses kept in memory, each until its NextUpdate
   ocsp_cache_size: 1000
 
-# configuration for crypto providers
+# configuration for the crypto providers of the service itself: they hold
+# the token signing key when auth.jwt_provider names a key by its URI. The
+# dev token provider derives its key from a seed, so none is loaded here.
+# The keys of the issuers are in ca.key_providers.
 crypto_provider:
   #  the location of the configuration file for default provider
-  default: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.yaml
+  # default: ${TRUSTYCA_CONFIG_DIR}/kms/aws-kms-us-west-2.yaml
   # the list of locations of the configuration files
   # providers:
   #   - ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms-shaken.yaml
   # the list of supported manufactures of PKCS11 tokens
-  pkcs11_manufacturers:
-    - SoftHSM
-    # - Gemalto NV
+  # pkcs11_manufacturers:
+  #   - SoftHSM
 
 tasks:
   # publishes the CRLs that are due: an issuer without a CRL, or a CRL
@@ -183,7 +220,7 @@ servers:
     server_tls:
       cert: ${HOME}/.trustyca/certs/trustyca_server.pem
       key: ${HOME}/.trustyca/certs/trustyca_server.key
-      trusted_ca: ${HOME}/.trustyca/certs/trustyca_root.pem
+      trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
       # accept but not require client certificate
       client_cert_auth: false
     services:
@@ -321,6 +358,12 @@ servers:
           trustyca-admin:
             - denis@tbilicode.com
             - denis@effectivesecurity.pt
+      tls:
+        enabled: true
+        default_authenticated_role: user
+        roles:
+          trustyca-admin:
+            - spiffe://trustyca/admin
 
   # the signing plane (DESIGN.md section 2.1): the backend service holds the
   # issuer keys and is the CA of the service identities: the RA and the
@@ -335,7 +378,7 @@ servers:
     server_tls:
       cert: ${HOME}/.trustyca/certs/trustyca_peer.pem
       key: ${HOME}/.trustyca/certs/trustyca_peer.key
-      trusted_ca: ${HOME}/.trustyca/certs/trustyca_root.pem
+      trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
       # a client certificate is verified when given; the authz rules below
       # admit a mapped service role only, and the status routes stay open
       # to a health probe
@@ -412,7 +455,7 @@ clients:
     client_tls:
       cert: ${HOME}/.trustyca/certs/trustyca_peer.pem
       key: ${HOME}/.trustyca/certs/trustyca_peer.key
-      trusted_ca: ${HOME}/.trustyca/certs/trustyca_root.pem
+      trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
     server_url:
       backend: https://localhost:8881
     dial_timeout: 30s
@@ -424,7 +467,7 @@ clients:
     client_tls:
       cert: ${HOME}/.trustyca/certs/trustyca_aia.pem
       key: ${HOME}/.trustyca/certs/trustyca_aia.key
-      trusted_ca: ${HOME}/.trustyca/certs/trustyca_root.pem
+      trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
     server_url:
       backend: https://localhost:8881
     dial_timeout: 30s

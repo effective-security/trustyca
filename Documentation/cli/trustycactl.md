@@ -21,43 +21,75 @@ Flags:
   -r, --trusted-ca=STRING    Trusted CA store for server TLS
 
 Commands:
-  version                print remote server version
-  server                 print remote server status
-  caller                 print caller info
-  dpop-key gen           generate new key
-  dpop-key list          list keys
-  org list               list orgs
-  project list           list projects
-  ca issuer list         list the issuers of every org, of the platform or of an
-                         org
-  ca issuer get          get an issuer of an org by ID, label or key identifier
-  ca issuer register     create an issuer: a self-signed root, one signed by a
-                         parent, or a pending one with a CSR
-  ca issuer import       import an issuer from its certificate and key
-  ca issuer activate     activate a pending issuer with its externally signed
-                         certificate
-  ca issuer archive      archive an active issuer: it signs nothing new but
-                         still serves CRL and OCSP
-  ca issuer destroy      destroy the key of an archived issuer
-  ca profile list        list the profiles of an org
-  ca profile get         get a profile of an org by ID or label
-  ca profile register    create or replace a profile of an org from a YAML file
-  ca profile delete      delete a profile of an org
-  ca root list           list the trust anchors of an org, or of the platform
-  ca root register       register a self-signed CA certificate as a trust anchor
-                         of an org
-  ca cert list           list the certificates of every org, of the platform or
-                         of an org
-  ca cert get            get a certificate of an org by ID, key identifier,
-                         thumbprint or issuer and serial
-  ca cert revoke         revoke a certificate of an org
-  ca crl get             get the current CRL of an issuer
-  ca crl publish         publish the CRL of an issuer, or the due CRLs of the
-                         issuers in scope
-  ca org bootstrap       onboard an org: register its first issuing CA under a
-                         platform issuer and copy the template profiles
-  ca summary             the counts of the issuers, certificates and CRLs of an
-                         org
+  version                 print remote server version
+  server                  print remote server status
+  caller                  print caller info
+  caller-ping             ping caller info for duration with intervals
+  auth providers          print ID providers
+  auth login              login to the server
+  auth ui                 login to the server via its web login page
+  auth claims             print OAuth token claims
+  auth usertoken          print user token
+  auth revoke             revoke user token
+  auth org                select the org for the session and store the new token
+  auth allowed            print allowed methods
+  auth scope              print the caller scope and method access rules
+  dpop-key gen            generate new key
+  dpop-key list           list keys
+  org list                list orgs
+  project list            list projects
+  ca issuer list          list the issuers of every org, or of an org
+  ca issuer get           get an issuer of an org by ID, label or key identifier
+  ca issuer register      create an issuer: a self-signed root, one signed by a
+                          parent, or a pending one with a CSR
+  ca issuer import        import an issuer from its certificate and key
+  ca issuer request       write the certificate request of a pending issuer to a
+                          file, for the tier that signs it
+  ca issuer sign          sign the certificate request of a subordinate CA of
+                          another tier with a CA profile of an issuer
+  ca issuer activate      activate a pending issuer with the certificate another
+                          tier signed for it
+  ca issuer delete        remove a pending issuer and destroy its key, or remove
+                          an upstream CA no issuer of the org is under
+  ca issuer archive       archive an active issuer: it signs nothing new but
+                          still serves CRL and OCSP
+  ca issuer destroy       destroy the key of an archived issuer
+  ca ceremony list        list the ceremonies of an org, newest first
+  ca ceremony get         get a ceremony with its frozen request, its preview
+                          and its approvals
+  ca ceremony approve     approve the request of a ceremony, by the digest you
+                          compared
+  ca ceremony reject      reject a pending ceremony: it ends, whatever approvals
+                          it had
+  ca ceremony cancel      withdraw a ceremony that still waits
+  ca ceremony execute     run the request of an approved ceremony
+  ca policy get           get the approval policy that applies to an org,
+                          or to a project
+  ca policy set           set the number of approvals an operation on an
+                          authority requires
+  ca providers            the key providers an org can keep the keys of its
+                          issuers in
+  ca profile list         list the profiles of an org
+  ca profile get          get a profile of an org by ID or label
+  ca profile templates    list the templates of the profile catalog of the
+                          server
+  ca profile register     create or replace a profile of an org from a YAML
+                          file, or from a template of the catalog
+  ca profile delete       delete a profile of an org
+  ca root list            list the trust anchors of an org
+  ca root register        register a self-signed CA certificate as a trust
+                          anchor of an org
+  ca cert list            list the certificates of every org, or of an org
+  ca cert get             get a certificate of an org by ID, key identifier,
+                          thumbprint or issuer and serial
+  ca cert revoke          revoke a certificate of an org
+  ca crl get              get the current CRL of an issuer
+  ca crl publish          publish the CRL of an issuer, or the due CRLs of the
+                          issuers in scope
+  ca crl import           import the CRL of an upstream CA of an org, signed by
+                          the tier that has its key
+  ca summary              the counts of the issuers, certificates and CRLs of an
+                          org
 
 Run "trustycactl <command> --help" for more information on a command.
 ```

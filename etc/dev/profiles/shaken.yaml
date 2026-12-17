@@ -1,0 +1,33 @@
+---
+# STI certificate of a service provider, ATIS-1000080 clause 6.4.1: the key
+# signs the PASSporT of its calls. Single key usage digitalSignature, a
+# P-256 or P-384 key, and a TNAuthList (1.3.6.1.5.5.7.1.26) with the single
+# service provider code of the SPC token, which the request carries.
+#
+# Bind the copy to a STIR/SHAKEN CA (--issuer). Set the CRL address and CRL
+# issuer of the STI-PA and the OID of its certificate policy below: the
+# values are those of the ATIS example.
+description: STIR/SHAKEN STI certificate
+expiry: 8760h # 1 year
+backdate: 30m
+usages:
+  - digital signature
+allowed_key_algorithms:
+  - ecdsa
+policies:
+  - oid: 2.16.840.1.114569.1.1.1 # the SHAKEN certificate policy
+extensions:
+  - id: 2.5.29.31 # CRL distribution points: the CRL of the STI-PA
+    content:
+      - full_name:
+          - uri: https://sti-pa.com/shaken/crl
+        crl_issuer:
+          - dirname: CN=STI-PA CRL,O=STI-PA,C=US
+allowed_extensions:
+  - 1.3.6.1.5.5.7.1.26 # TNAuthList
+allowed_fields:
+  subject: true
+  dns: false
+  ip: false
+  email: false
+  uri: false

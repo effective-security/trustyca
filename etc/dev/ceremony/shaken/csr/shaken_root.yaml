@@ -1,0 +1,9 @@
+# The subject and the key of the STIR/SHAKEN root for development.
+# ATIS-1000080 takes P-256 or P-384 keys only.
+common_name: "Trusty Dev SHAKEN Root CA"
+names:
+  - c: US
+    o: Trusty Dev
+key:
+  algo: ECDSA
+  size: 384

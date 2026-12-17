@@ -64,9 +64,9 @@ service CIS {
 
 // GetRootsRequest specifies a list of the published trust anchors
 message GetRootsRequest {
-    // OrgID selects the anchors of an org; empty lists the platform
-    // anchors. It is a lookup, not a tenant scope: the anchors are public
-    // and any authenticated caller reads those of any org.
+    // OrgID selects the anchors of an org; empty lists those of the org of
+    // the caller's token. It is a lookup, not a tenant scope: the anchors
+    // are public and any authenticated caller reads those of any org.
     string OrgID = 1 [json_name = "OrgID"];
     // Limit specifies maximum number of records to return: 500 by default
     // and at most

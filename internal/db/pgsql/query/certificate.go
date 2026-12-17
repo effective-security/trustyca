@@ -47,8 +47,8 @@ func RegisterCertificate(args ...any) (string, string) {
 // Locations keeps the current value; an empty one clears it.
 type UpdateCertificateRequest struct {
 	ID uint64
-	// OrgID is the org the certificate belongs to; zero is the platform
-	// scope. A certificate of another scope is not found.
+	// OrgID is the org the certificate belongs to. A certificate of
+	// another org is not found.
 	OrgID uint64
 	// Label replaces the label when not nil
 	Label *string
@@ -70,7 +70,7 @@ func (r *UpdateCertificateRequest) QueryParams() xdb.QueryParams {
 	if r.Locations != nil {
 		b.Set(schema.Certificate.Locations.Position, pq.StringArray(r.Locations))
 	}
-	b.AddArgs(r.ID, OrgArg(r.OrgID))
+	b.AddArgs(r.ID, r.OrgID)
 	return b
 }
 
@@ -111,8 +111,7 @@ func UpdateCertificateStatus(args ...any) (string, string) {
 }
 
 // GetCertificateForUpdate returns SQL query to read a certificate by ID and
-// exact org scope (NULL for the platform), and lock the row for the rest of
-// the transaction
+// the org it belongs to, and lock the row for the rest of the transaction
 func GetCertificateForUpdate(args ...any) (string, string) {
 	const key = "GetCertificateForUpdate"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
@@ -148,17 +147,14 @@ func GetCertificateByIssuerSerial(args ...any) (string, string) {
 }
 
 // ListCertificatesRequest defines request to list certificates, newest
-// first. The request names its org scope: OrgID, Platform or AllOrgs;
+// first. The request names its org scope: OrgID or AllOrgs;
 // without ProjectID and Scope the certificates of every scope of the org
 // are returned.
 type ListCertificatesRequest struct {
 	// OrgID limits the result to the org
 	OrgID uint64
-	// Platform limits the result to the platform certificates (org_id IS
-	// NULL) when OrgID is zero
-	Platform bool
-	// AllOrgs returns the certificates of every org and the platform when
-	// OrgID is zero, as the CIS lists them by IKID
+	// AllOrgs returns the certificates of every org when OrgID is zero,
+	// as the CIS lists them by IKID
 	AllOrgs bool
 	// ProjectID limits the result to the project
 	ProjectID uint64
@@ -189,13 +185,13 @@ type ListCertificatesRequest struct {
 
 // Validate returns ErrOrgScopeRequired when the request names no org scope
 func (r *ListCertificatesRequest) Validate() error {
-	return checkListScope(r.OrgID, r.Platform, r.AllOrgs)
+	return checkListScope(r.OrgID, r.AllOrgs)
 }
 
 // QueryParams returns the query params builder
 func (r *ListCertificatesRequest) QueryParams() xdb.QueryParams {
 	b := xdb.NewQueryParams("ListCertificates")
-	setOrgScope(b, schema.Certificate.OrgID.Position, r.OrgID, r.Platform)
+	setOrgScope(b, schema.Certificate.OrgID.Position, r.OrgID)
 	setProjectScope(b, schema.Certificate.ProjectID.Position, r.ProjectID, r.Scope)
 	setVisibleProjects(b, schema.Certificate.ProjectID.Position, r.ProjectIDs)
 	if r.IKID != "" {
@@ -272,7 +268,7 @@ type CountCertificatesRequest struct {
 // Validate returns ErrOrgRequired when the request names no org, and an
 // error when the periods are not positive and ascending
 func (r *CountCertificatesRequest) Validate() error {
-	err := checkCountScope(r.OrgID)
+	err := CheckOrg(r.OrgID)
 	if err != nil {
 		return err
 	}
@@ -310,7 +306,7 @@ func (r *CountCertificatesRequest) ExpiringParams(within time.Duration) xdb.Quer
 
 // setScope records the tenancy of the request
 func (r *CountCertificatesRequest) setScope(b *xdb.QueryParamsBuilder) {
-	setOrgScope(b, schema.Certificate.OrgID.Position, r.OrgID, false)
+	setOrgScope(b, schema.Certificate.OrgID.Position, r.OrgID)
 	setProjectScope(b, schema.Certificate.ProjectID.Position, r.ProjectID, pb.Scope_Undefined)
 	setVisibleProjects(b, schema.Certificate.ProjectID.Position, r.ProjectIDs)
 }

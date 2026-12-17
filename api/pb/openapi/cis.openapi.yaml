@@ -322,9 +322,9 @@ components:
                 OrgID:
                     type: string
                     description: |-
-                        OrgID selects the anchors of an org; empty lists the platform
-                         anchors. It is a lookup, not a tenant scope: the anchors are public
-                         and any authenticated caller reads those of any org.
+                        OrgID selects the anchors of an org; empty lists those of the org of
+                         the caller's token. It is a lookup, not a tenant scope: the anchors
+                         are public and any authenticated caller reads those of any org.
                 Limit:
                     type: integer
                     description: |-
@@ -419,7 +419,7 @@ components:
                     description: ID of the root certificate
                 OrgID:
                     type: string
-                    description: OrgID of the owning org; empty for platform roots
+                    description: OrgID of the owning org
                 SKID:
                     type: string
                     description: SKID provides Subject Key Identifier

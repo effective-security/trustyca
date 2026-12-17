@@ -70,13 +70,13 @@ type AdminClient interface {
 	//option (es.api.cli_cmd) = "org delete";
 	//}
 	ListProjects(ctx context.Context, in *ListProjectsRequest, opts ...grpc.CallOption) (*pb.ProjectsResponse, error)
-	// ListIssuers lists the issuers of every org and of the platform, newest
-	// first, for support staff; the tenant view of an org is CA.ListIssuers.
+	// ListIssuers lists the issuers of every org, or of one, newest first,
+	// for support staff; the tenant view of an org is CA.ListIssuers.
 	// Private key material is never returned.
 	ListIssuers(ctx context.Context, in *ListAllIssuersRequest, opts ...grpc.CallOption) (*pb.IssuersResponse, error)
-	// ListCertificates lists the certificates of every org and of the
-	// platform, newest first, for support staff; the tenant view of an org
-	// is CA.ListCertificates
+	// ListCertificates lists the certificates of every org, or of one,
+	// newest first, for support staff; the tenant view of an org is
+	// CA.ListCertificates
 	ListCertificates(ctx context.Context, in *ListAllCertificatesRequest, opts ...grpc.CallOption) (*pb.CertificatesResponse, error)
 }
 
@@ -171,13 +171,13 @@ type AdminServer interface {
 	//option (es.api.cli_cmd) = "org delete";
 	//}
 	ListProjects(context.Context, *ListProjectsRequest) (*pb.ProjectsResponse, error)
-	// ListIssuers lists the issuers of every org and of the platform, newest
-	// first, for support staff; the tenant view of an org is CA.ListIssuers.
+	// ListIssuers lists the issuers of every org, or of one, newest first,
+	// for support staff; the tenant view of an org is CA.ListIssuers.
 	// Private key material is never returned.
 	ListIssuers(context.Context, *ListAllIssuersRequest) (*pb.IssuersResponse, error)
-	// ListCertificates lists the certificates of every org and of the
-	// platform, newest first, for support staff; the tenant view of an org
-	// is CA.ListCertificates
+	// ListCertificates lists the certificates of every org, or of one,
+	// newest first, for support staff; the tenant view of an org is
+	// CA.ListCertificates
 	ListCertificates(context.Context, *ListAllCertificatesRequest) (*pb.CertificatesResponse, error)
 }
 

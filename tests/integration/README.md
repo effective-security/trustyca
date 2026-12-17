@@ -1,9 +1,10 @@
 # Integration tests
 
-Black-box tests that run the service in a container, against a real
+Black-box tests that run the service in containers, against a real
 PostgreSQL, Redis and KMS emulator, and drive it through the shipped
-`trustyca` CLI and through `curl` playing the browser and the Web UI. The
-same command runs locally and in GitHub CI:
+`trustyca` and `trustycactl` CLIs, through `curl` playing the browser and
+the Web UI, and through `openssl` as a relying party. The same command runs
+locally and in GitHub CI:
 
 ```bash
 make docker-citest
@@ -18,12 +19,12 @@ cache of a `make build`: `make docker-build` compiles the binaries in a
 
 | path                        | what it is                                                                     |
 | --------------------------- | ------------------------------------------------------------------------------ |
-| `docker-compose.tester.yml` | the stack: `sql`, `sql-init`, `redis`, `kms`, `trustyca`, `test-runner`        |
+| `docker-compose.tester.yml` | the stack: two instances of the service (below) and the `test-runner`          |
 | `setup.sh`                  | issues the PKI, brings the stack up, runs the suite, tears it down             |
 | `tests/run.sh`              | the driver: runs each `test_*.sh` and prints a summary                         |
-| `tests/lib.sh`              | assertions, the CLI helpers (`login`, `trustyca_as`) and the browser helpers   |
+| `tests/lib.sh`              | assertions, the CLI helpers (`login`, `trustyca_as`, `on_offline`) and the browser helpers |
 | `tests/browser/xdg-open`    | headless stand-in for the browser `trustyca auth login` opens                  |
-| `tests/if-trustyca-ready.sh`| waits for the service before the suite starts                                  |
+| `tests/if-trustyca-ready.sh`| waits for the three pods of the service before the suite starts                |
 | `tests/test_*.sh`           | the tests themselves                                                           |
 
 | test              | what it covers                                                                                           |
@@ -31,14 +32,42 @@ cache of a `make build`: `make docker-build` compiles the binaries in a
 | `test_status.sh`  | the status routes of the three listeners, a guest caller, the `local` provider of a `local+` address      |
 | `test_auth.sh`    | the bearer session of the CLI: login, the default org, the org switch, sign-out with token revocation    |
 | `test_cookies.sh` | the cookie session of the console: CORS, the cookies of the login, CSRF over gRPC-Web and REST, the org switch that replaces the cookies (`POST /v1/auth/org`), sign-out |
-| `test_operator.sh` | the operator on the backend listener: `trustycactl ca` with a DPoP login of `operator@trustyca.io` (the `jwt_dpop` roles of `trustyca-config.citest.yaml`), the org each request names; the DPoP token of another user, a bearer token and a client certificate are refused |
+| `test_operator.sh` | the operator on the backend listener: `trustycactl ca` with a DPoP login of `operator@trustyca.io` (the `jwt_dpop` roles of `trustyca-config.citest.yaml`), the org each request names; a deployment that starts with no issuer, the key providers and the profile catalog, and the ceremony between two orgs with its files (request, signing step, activation); the DPoP token of another user, a bearer token and a client certificate are refused |
+
+| `test_tiers.sh`   | a hierarchy over the two instances: the root and the L1 CA on the offline one, each made by a ceremony that one operator asks for and the other approves by its digest (policy of two approvals: the direct call, a second approval of the same person, another digest, an execution before the approvals and a rejected ceremony are refused); the request of a tenant's issuing CA carried to the offline instance as a file, signed there by a ceremony of the L1 CA, and the certificate, chain and root carried back to activate it; then a tenant signs and revokes through the wfe of the web pod with `trustyca cert sign` and `cert revoke`, `openssl verify` checks the certificate to the root of the offline instance, and the AIA of the web pod answers OCSP (good, revoked) and serves the CRL and the issuer certificate at the URLs the certificate carries |
 
 Two images are built from the repository `Dockerfile`, both on Debian trixie,
 since the binaries link the PKCS#11 provider with cgo:
 
 - `effective-security/trustyca`: the service, distroless with glibc.
-- `effective-security/trustyca-tester`: the runner, the CLIs plus bash, curl
-  and jq.
+- `effective-security/trustyca-tester`: the runner, the CLIs plus bash, curl,
+  jq and openssl.
+
+## Two instances
+
+The stack runs the service as a deployment whose root is kept off the
+network does ([authorities.md](../../Documentation/design/authorities.md)):
+
+| Instance | Containers | Network | Holds |
+| -------- | ---------- | ------- | ----- |
+| online | `trustyca`, the web pod: the `wfe` and `aia` listeners (`--backend-listen-url=none`), `api.local.trustyca.io` | `citest` | no issuer key: its `ca` and `aia` service clients dial the signing pod |
+| | `trustyca-ca`, the signing pod: the `backend` listener (`--wfe-listen-url=none --aia-listen-url=none`), `ca.local.trustyca.io` | `citest` | the key provider `kms` and the issuers of the tenants |
+| | `sql`, `redis`, `kms` | `citest` | one database and one cache for the two pods |
+| offline | `trustyca-offline`: every listener in one process, `offline.local.trustyca.io` | `offline` | the root and the L1 CA, in the key provider `offline`, which takes the keys of the `Root` and `Intermediate` types only; no software key |
+| | `sql-offline`, `kms-offline` | `offline` | its own database and KMS; its cache is the memory of the process |
+
+No service is on both networks, so the instances cannot reach each other.
+Only the `test-runner` joins both: it is the person who carries a request
+to the offline instance and a certificate back, as files. The instances
+share no secret either: `TRUSTYCA_DP_SEED`, which makes the token signing
+key, differs, so a token of one is refused by the other, and a user of one
+is no user of the other. `on_offline <helper> ...` runs a helper of `lib.sh`
+against the offline instance with a token storage of its own
+(`/tmp/trustyca/offline/users/<user>`).
+
+The four tests that were written for one process run unchanged against the
+two pods of the online instance: every call of a tenant on `pb.CA` and
+every OCSP request crosses from the web pod to the signing pod.
 
 ## How a login works
 
@@ -68,25 +97,31 @@ the `local+` prefix is stripped, so `local+user1@trustyca.io` signs in as
 
 ## Certificates and names
 
-`setup.sh` issues a PKI of its own on every run, under the checked-in dev
-root, into `tests/integration/.citest/certs` (gitignored): the developer's
-`~/.trustyca/certs` is never read or rewritten, and the CA keys of the dev DB
-platform issuers stay as they are. The files are world readable: the service
-runs as `nonroot` and Redis as its own user.
+`setup.sh` issues a PKI of its own on every run, under the checked-in root
+of the infrastructure PKI (`etc/dev/infra`), into
+`tests/integration/.citest/certs` (gitignored): the developer's
+`~/.trustyca/certs` is never read or rewritten. The files are world readable:
+the service runs as `nonroot` and Redis as its own user.
 
-The compose network addresses the service as `api.local.trustyca.io`,
-Redis as `redis.local.trustyca.io` and PostgreSQL as `sql.local.trustyca.io`,
-and the names are in the server, peer and infra certificates (`--san` of
+The compose networks address the pods of the service as
+`api.local.trustyca.io`, `ca.local.trustyca.io` and
+`offline.local.trustyca.io`, Redis as `redis.local.trustyca.io` and
+PostgreSQL as `sql.local.trustyca.io` and `sql-offline.local.trustyca.io`,
+and the names are in the server, peer and store certificates (`--san` of
 `.project/gen_certs.sh`), so every client verifies the server certificate.
+The pods of both instances present certificates of this one infrastructure
+PKI, which is no issuer of either: the hierarchy the tests build is made by
+the service, and `test_tiers.sh` checks that the infrastructure root
+verifies none of its certificates.
 `api.local.trustyca.io` is a host under the cookie domain of the dev
 configuration (`.local.trustyca.io`), so the cookies are accepted by the
 cookie jar exactly as by a browser.
 
 The certificates are ML-DSA, the default of the CSR profiles, except
-`trustyca_infra`, the ECDSA P-384 certificate of Redis and PostgreSQL, and
-the Infra CA that issues it (`--infra`): the Go clients do not list ML-DSA
-in `signature_algorithms_cert`, and OpenSSL presents a certificate only when
-the algorithm its issuer signed it with is listed there. Both servers admit
+`trustyca_store`, the ECDSA P-384 certificate of Redis and PostgreSQL, and
+the ECDSA CA that issues it (`--ec-ca --store`): the Go clients do not list
+ML-DSA in `signature_algorithms_cert`, and OpenSSL presents a certificate
+only when the algorithm its issuer signed it with is listed there. Both servers admit
 TLS 1.3 only. Redis requires a client certificate, and the service presents
 its ML-DSA `trustyca_client` (`cache.redis.client_tls`). PostgreSQL refuses
 a connection without TLS (`sql/trustycadb/start_tls.sh`) and authenticates
@@ -97,15 +132,26 @@ read.
 
 ## Configuration
 
-The service loads `etc/dev/trustyca-config.yaml` with
+The pods of the online instance load `etc/dev/trustyca-config.yaml` with
 `etc/dev/trustyca-config.citest.yaml` merged on top. The override only carries
 what differs inside the container: the compose network names, the database
-of `TRUSTYCA_SQL_CONN`, the KMS emulator (`etc/dev/kms/aws-dev-kms.citest.yaml`),
-no tasks and no metrics. The TLS paths of the base file resolve because the
+of `TRUSTYCA_SQL_CONN`, the KMS emulator as the one key provider of the
+authorities (`ca.key_providers`: `kms`, `etc/dev/kms/aws-dev-kms.citest.yaml`,
+for every authority type), the `ca` and `aia` service clients that dial the
+signing pod, no tasks and no metrics. The TLS paths of the base file resolve because the
 container sets `HOME=/home/nonroot` and mounts the stack's PKI on
 `/home/nonroot/.trustyca/certs`; the CORS, cookie and authz settings are the
 dev ones, which is what the cookie test checks.
-`internal/config` TestLoadCitestOverride loads the override with the base.
+
+The offline instance loads the same base with
+`etc/dev/trustyca-config.citest-offline.yaml`: its own host name and
+database, `cache.provider: memory`, the key provider `offline`
+(`etc/dev/kms/aws-dev-kms.citest-offline.yaml`) for the `Root` and
+`Intermediate` types, `ca.allow_software_keys: false`, and two operators,
+whose approvals its ceremonies need.
+
+`internal/config` TestLoadCitestOverride and TestLoadCitestOfflineOverride
+load each override with the base.
 
 ## Running and debugging
 
@@ -119,8 +165,8 @@ docker compose -f tests/integration/docker-compose.tester.yml -p trustyca-ci \
     run --rm --no-deps test-runner \
     /opt/trustyca/tests/run.sh test_status.sh test_cookies.sh
 
-# service logs
-docker compose -f tests/integration/docker-compose.tester.yml -p trustyca-ci logs trustyca
+# service logs: trustyca (web pod), trustyca-ca (signing pod), trustyca-offline
+docker compose -f tests/integration/docker-compose.tester.yml -p trustyca-ci logs trustyca-ca
 ```
 
 The test scripts are bind-mounted, so editing a `test_*.sh` and re-running the
@@ -129,7 +175,8 @@ command above needs no rebuild. Changing Go code does: `make docker docker-teste
 While the stack is up the service is also published on the host, on ports
 that deliberately differ from the dev ones so a dev server can run beside it:
 `https://localhost:18880` (wfe), `:18881` (backend), `http://localhost:18888`
-(aia).
+(aia) of the online instance, and `https://localhost:28880` (wfe), `:28881`
+(backend) of the offline one.
 
 ## Adding a test
 

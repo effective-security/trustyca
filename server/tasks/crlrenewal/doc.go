@@ -1,6 +1,6 @@
 // Package crlrenewal is the crl_renewal task: on every run it publishes
-// the CRLs that are due for the Active and Archived issuers of every org
-// and the platform, through the CRL publisher of internal/ca that the
+// the CRLs that are due for the Active and Archived issuers of every org,
+// through the CRL publisher of internal/ca that the
 // PublishCrls method of the CA service uses (DESIGN.md section 8). A CRL
 // is due when the issuer has none, or when the current one is within the
 // crl_renewal period of the issuer settings of its next update; the task

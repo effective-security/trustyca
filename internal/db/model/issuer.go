@@ -2,7 +2,9 @@ package model
 
 import (
 	"crypto/x509"
+	"encoding/pem"
 	"strconv"
+	"strings"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
@@ -12,8 +14,10 @@ import (
 
 // Validate returns error if the model is not valid.
 // A Pending issuer needs its CSR; any other status needs the certificate.
+// An External issuer, an upstream CA, is its certificate only: it names no
+// key provider and no key.
 func (m *Issuer) Validate() error {
-	if err := validateTenancy(m.OrgID, m.ProjectID); err != nil {
+	if err := validateTenancy(m.OrgID); err != nil {
 		return err
 	}
 	if err := validateLength("label", m.Label, MaxLenForLabel, true); err != nil {
@@ -27,6 +31,12 @@ func (m *Issuer) Validate() error {
 	}
 	if err := validateLength("skid", m.Skid, MaxLenForLabel, true); err != nil {
 		return err
+	}
+	if m.Status == pb.IssuerStatus_External {
+		if m.KeyProvider != "" || m.KeyID != "" || m.KeyProtected != "" {
+			return errors.New("invalid key: an upstream CA has no key in the deployment")
+		}
+		return m.validateCertificate()
 	}
 	if err := validateLength("key provider", m.KeyProvider, MaxLenForLabel, true); err != nil {
 		return err
@@ -69,10 +79,46 @@ func (m *Issuer) validateCertificate() error {
 	return nil
 }
 
+// SignsCRL says whether a CA with the certificate signs CRLs: the
+// certificate has the cRLSign key usage, or no key usage extension, which
+// limits nothing. A CA without it publishes no CRL: another party does, as
+// the policy administrator of a STIR/SHAKEN authority.
+func SignsCRL(crt *x509.Certificate) bool {
+	return crt.KeyUsage == 0 || crt.KeyUsage&x509.KeyUsageCRLSign != 0
+}
+
+// digestSeparators are the characters people put between the bytes of a
+// digest they copy from a screen or a printed sheet
+const digestSeparators = ": \t\r\n"
+
+// NormalizeDigest returns a digest in the form the service stores, compares
+// and prints: lower case hex without the separators people copy with it
+func NormalizeDigest(digest string) string {
+	return strings.ToLower(strings.Map(func(r rune) rune {
+		if strings.ContainsRune(digestSeparators, r) {
+			return -1
+		}
+		return r
+	}, digest))
+}
+
+// RequestSha256 returns the SHA-256 of the DER of a PEM encoded certificate
+// request in hex: the digest people compare between the tier that makes a
+// request and the tier that signs it. It is empty for a text that is not
+// PEM, as the empty CSR of an issuer that has its certificate.
+func RequestSha256(csrPem string) string {
+	block, _ := pem.Decode([]byte(csrPem))
+	if block == nil {
+		return ""
+	}
+	return certutil.SHA256Hex(block.Bytes)
+}
+
 // SetCertificate sets the certificate columns from the parsed certificate and
 // the PEM encodings of the certificate, its intermediates and its root.
 // The status is not changed: a Pending issuer is activated by the DB.
 func (m *Issuer) SetCertificate(crt *x509.Certificate, pem, chainPem, rootPem string) {
+	m.CrlSign = SignsCRL(crt)
 	m.Skid = certutil.GetSubjectKeyID(crt)
 	m.Ikid = certutil.GetAuthorityKeyID(crt)
 	m.SerialNumber = crt.SerialNumber.String()
@@ -138,9 +184,11 @@ func (m *Issuer) Pb() (*pb.Issuer, error) {
 		Intermediates: m.ChainPem,
 		Root:          m.RootPem,
 		Csr:           m.CsrPem,
+		CsrSha256:     RequestSha256(m.CsrPem),
 		KeyProvider:   m.KeyProvider,
 		Config:        cfg,
 		CrlNumber:     strconv.FormatInt(m.CrlNumber, 10),
+		CrlSign:       m.CrlSign,
 		CreatedAt:     m.CreatedAt.String(),
 		UpdatedAt:     m.UpdatedAt.String(),
 	}, nil

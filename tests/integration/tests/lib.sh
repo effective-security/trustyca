@@ -4,10 +4,15 @@
 # test_*.sh, so every test has the same assertions and the same way of
 # talking to the server.
 
+# the online instance: the wfe and the AIA of its web pod, the backend of
+# its signing pod
 TRUSTYCA_URL="${TRUSTYCA_URL:-https://api.local.trustyca.io:8880}"
-TRUSTYCA_BACKEND_URL="${TRUSTYCA_BACKEND_URL:-https://api.local.trustyca.io:8881}"
+TRUSTYCA_BACKEND_URL="${TRUSTYCA_BACKEND_URL:-https://ca.local.trustyca.io:8881}"
 TRUSTYCA_AIA_URL="${TRUSTYCA_AIA_URL:-http://api.local.trustyca.io:8888}"
-TRUSTYCA_TRUSTED_CA="${TRUSTYCA_TRUSTED_CA:-/opt/trustyca/certs/trustyca_root.pem}"
+# the offline instance, see on_offline
+TRUSTYCA_OFFLINE_URL="${TRUSTYCA_OFFLINE_URL:-https://offline.local.trustyca.io:8880}"
+TRUSTYCA_OFFLINE_BACKEND_URL="${TRUSTYCA_OFFLINE_BACKEND_URL:-https://offline.local.trustyca.io:8881}"
+TRUSTYCA_TRUSTED_CA="${TRUSTYCA_TRUSTED_CA:-/opt/trustyca/certs/trusty_infra_root.pem}"
 TRUSTYCA_WORKDIR="${TRUSTYCA_WORKDIR:-/tmp/trustyca}"
 # The CLI's default is 6s, and it is the gRPC dial timeout as well as the
 # request timeout: a container that has just started can be slower.
@@ -18,6 +23,7 @@ CONSOLE_ORIGIN="${CONSOLE_ORIGIN:-https://app.local.trustyca.io:4200}"
 # the landing page of the console, in auth.allowed_redirect_domains
 CONSOLE_REDIRECT="${CONSOLE_ORIGIN}/auth/authenticated"
 export TRUSTYCA_URL TRUSTYCA_BACKEND_URL TRUSTYCA_AIA_URL TRUSTYCA_TRUSTED_CA \
+    TRUSTYCA_OFFLINE_URL TRUSTYCA_OFFLINE_BACKEND_URL \
     TRUSTYCA_WORKDIR TRUSTYCA_CLI_TIMEOUT CONSOLE_ORIGIN CONSOLE_REDIRECT
 
 # every user has its own token storage and cookie jar, see login() and
@@ -200,6 +206,17 @@ dpop_login() {
 # org_of <user> prints the ID of the org selected in the user's token
 org_of() {
     trustyca_as "$1" --o json org get | jq -r '.ID'
+}
+
+# on_offline <helper> <args...> runs a helper of this file (login,
+# dpop_login, trustyca_as, trustycactl_as, org_of) against the offline
+# instance. A user of that instance has a token storage of its own: the two
+# instances share no user, no token and no key.
+on_offline() {
+    TRUSTYCA_URL="$TRUSTYCA_OFFLINE_URL" \
+        TRUSTYCA_BACKEND_URL="$TRUSTYCA_OFFLINE_BACKEND_URL" \
+        TRUSTYCA_USERS_DIR="${TRUSTYCA_WORKDIR}/offline/users" \
+        "$@"
 }
 
 # ---------------------------------------------------------------------------

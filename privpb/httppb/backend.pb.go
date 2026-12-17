@@ -63,6 +63,15 @@ func GetBackendHTTPHandler(s privpb.BackendServer, withAccessCheck privpb.CheckA
 		case privpb.Backend_UpdateIssuer_FullMethodName:
 			res, err = s.UpdateIssuer(ctx, req.(*privpb.UpdateIssuerRequest))
 
+		case privpb.Backend_SignIssuerCertificate_FullMethodName:
+			res, err = s.SignIssuerCertificate(ctx, req.(*privpb.SignIssuerCertificateRequest))
+
+		case privpb.Backend_DeleteIssuer_FullMethodName:
+			res, err = s.DeleteIssuer(ctx, req.(*privpb.DeleteIssuerRequest))
+
+		case privpb.Backend_GetKeyProviders_FullMethodName:
+			res, err = s.GetKeyProviders(ctx, req.(*privpb.GetKeyProvidersRequest))
+
 		case privpb.Backend_GetIssuer_FullMethodName:
 			res, err = s.GetIssuer(ctx, req.(*privpb.GetIssuerRequest))
 
@@ -77,6 +86,9 @@ func GetBackendHTTPHandler(s privpb.BackendServer, withAccessCheck privpb.CheckA
 
 		case privpb.Backend_RegisterProfile_FullMethodName:
 			res, err = s.RegisterProfile(ctx, req.(*privpb.RegisterProfileRequest))
+
+		case privpb.Backend_GetProfileTemplates_FullMethodName:
+			res, err = s.GetProfileTemplates(ctx, req.(*privpb.GetProfileTemplatesRequest))
 
 		case privpb.Backend_GetProfile_FullMethodName:
 			res, err = s.GetProfile(ctx, req.(*privpb.GetProfileRequest))
@@ -111,11 +123,41 @@ func GetBackendHTTPHandler(s privpb.BackendServer, withAccessCheck privpb.CheckA
 		case privpb.Backend_PublishCrls_FullMethodName:
 			res, err = s.PublishCrls(ctx, req.(*privpb.PublishCrlsRequest))
 
+		case privpb.Backend_ImportCrl_FullMethodName:
+			res, err = s.ImportCrl(ctx, req.(*privpb.ImportCrlRequest))
+
 		case privpb.Backend_SignOCSP_FullMethodName:
 			res, err = s.SignOCSP(ctx, req.(*pb.OCSPRequest))
 
 		case privpb.Backend_GetSummary_FullMethodName:
 			res, err = s.GetSummary(ctx, req.(*privpb.GetSummaryRequest))
+
+		case privpb.Backend_GetPolicy_FullMethodName:
+			res, err = s.GetPolicy(ctx, req.(*privpb.GetPolicyRequest))
+
+		case privpb.Backend_SetPolicy_FullMethodName:
+			res, err = s.SetPolicy(ctx, req.(*privpb.SetPolicyRequest))
+
+		case privpb.Backend_CreateCeremony_FullMethodName:
+			res, err = s.CreateCeremony(ctx, req.(*privpb.CreateCeremonyRequest))
+
+		case privpb.Backend_ApproveCeremony_FullMethodName:
+			res, err = s.ApproveCeremony(ctx, req.(*privpb.ApproveCeremonyRequest))
+
+		case privpb.Backend_RejectCeremony_FullMethodName:
+			res, err = s.RejectCeremony(ctx, req.(*privpb.RejectCeremonyRequest))
+
+		case privpb.Backend_CancelCeremony_FullMethodName:
+			res, err = s.CancelCeremony(ctx, req.(*privpb.CancelCeremonyRequest))
+
+		case privpb.Backend_ExecuteCeremony_FullMethodName:
+			res, err = s.ExecuteCeremony(ctx, req.(*privpb.ExecuteCeremonyRequest))
+
+		case privpb.Backend_GetCeremony_FullMethodName:
+			res, err = s.GetCeremony(ctx, req.(*privpb.GetCeremonyRequest))
+
+		case privpb.Backend_ListCeremonies_FullMethodName:
+			res, err = s.ListCeremonies(ctx, req.(*privpb.ListCeremoniesRequest))
 
 		default:
 			err = httperror.Malformed("invalid action: %s", action)

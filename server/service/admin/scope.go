@@ -10,18 +10,16 @@ import (
 )
 
 // listScope is the org scope of a support list across orgs: the org the
-// request names, with its project when it names one; the platform rows
-// when it names no org and asks for them; else every org and the platform
+// request names, with its project when it names one; else every org
 type listScope struct {
 	orgID     uint64
 	projectID uint64
-	platform  bool
 	allOrgs   bool
 }
 
 // parseListScope parses the scope of a support list. A project is accepted
 // with an org only, since project IDs are unique per org.
-func parseListScope(ctx context.Context, orgIDVal, projectIDVal string, platform bool) (listScope, error) {
+func parseListScope(ctx context.Context, orgIDVal, projectIDVal string) (listScope, error) {
 	var res listScope
 	if orgIDVal != "" {
 		orgID, err := xdb.ParseID(orgIDVal)
@@ -40,10 +38,7 @@ func parseListScope(ctx context.Context, orgIDVal, projectIDVal string, platform
 		}
 		res.projectID = projectID.UInt64()
 	}
-	if res.orgID == 0 {
-		res.platform = platform
-		res.allOrgs = !platform
-	}
+	res.allOrgs = res.orgID == 0
 	return res, nil
 }
 

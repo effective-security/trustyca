@@ -1,3 +1,960 @@
+- TestRpc/Test_CeremonyDecisionCmds/json:
+{
+	"ID": "60",
+	"OrgID": "5",
+	"Type": 1,
+	"Status": 1,
+	"Label": "root",
+	"Description": "the root of the org",
+	"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+	"Required": 2,
+	"Approvals": [
+		{
+			"Principal": "user:42",
+			"Email": "admin@example.com",
+			"Decision": 1,
+			"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+			"CreatedAt": "2026-03-01T10:00:00Z"
+		}
+	],
+	"RequestedBy": "42",
+	"Requester": "admin@example.com",
+	"Preview": {
+		"Subject": "CN=Corp Root CA,O=Corp",
+		"Issuer": "CN=Corp Root CA,O=Corp",
+		"NotBefore": "2026-03-01T09:30:00Z",
+		"NotAfter": "2046-03-01T10:00:00Z",
+		"KeyUsages": [
+			"cert sign",
+			"crl sign"
+		],
+		"IsCA": true,
+		"PathLen": -1,
+		"KeyAlgorithm": "ECDSA 384",
+		"SignatureAlgorithm": "ECDSA-SHA384",
+		"IssuerLabel": "root",
+		"Profile": "root_ca",
+		"KeyProvider": "root"
+	},
+	"ExpiresAt": "2026-03-08T10:00:00Z",
+	"CreatedAt": "2026-03-01T10:00:00Z",
+	"UpdatedAt": "2026-03-01T10:00:00Z",
+	"Request": "{\"OrgID\":\"5\",\"Label\":\"root\",\"Type\":1,\"Subject\":{\"CommonName\":\"Corp Root CA\"},\"Profile\":\"root_ca\"}"
+}
+
+- TestRpc/Test_CeremonyDecisionCmds/json#2:
+{
+	"ID": "60",
+	"OrgID": "5",
+	"Type": 1,
+	"Status": 2,
+	"Label": "root",
+	"Description": "the root of the org",
+	"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+	"Required": 2,
+	"Approvals": [
+		{
+			"Principal": "user:42",
+			"Email": "admin@example.com",
+			"Decision": 1,
+			"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+			"CreatedAt": "2026-03-01T10:00:00Z"
+		},
+		{
+			"Principal": "user:44",
+			"Email": "security@example.com",
+			"Decision": 1,
+			"Comment": "compared on a call",
+			"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+			"CreatedAt": "2026-03-01T11:00:00Z"
+		}
+	],
+	"RequestedBy": "42",
+	"Requester": "admin@example.com",
+	"Preview": {
+		"Subject": "CN=Corp Root CA,O=Corp",
+		"Issuer": "CN=Corp Root CA,O=Corp",
+		"NotBefore": "2026-03-01T09:30:00Z",
+		"NotAfter": "2046-03-01T10:00:00Z",
+		"KeyUsages": [
+			"cert sign",
+			"crl sign"
+		],
+		"IsCA": true,
+		"PathLen": -1,
+		"KeyAlgorithm": "ECDSA 384",
+		"SignatureAlgorithm": "ECDSA-SHA384",
+		"IssuerLabel": "root",
+		"Profile": "root_ca",
+		"KeyProvider": "root"
+	},
+	"ExpiresAt": "2026-03-08T10:00:00Z",
+	"CreatedAt": "2026-03-01T10:00:00Z",
+	"UpdatedAt": "2026-03-01T10:00:00Z",
+	"Request": "{\"OrgID\":\"5\",\"Label\":\"root\",\"Type\":1,\"Subject\":{\"CommonName\":\"Corp Root CA\"},\"Profile\":\"root_ca\"}"
+}
+
+- TestRpc/Test_CeremonyDecisionCmds/json#3:
+{
+	"ID": "60",
+	"OrgID": "5",
+	"Type": 1,
+	"Status": 3,
+	"Label": "root",
+	"Description": "the root of the org",
+	"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+	"Required": 2,
+	"Approvals": [
+		{
+			"Principal": "user:42",
+			"Email": "admin@example.com",
+			"Decision": 1,
+			"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+			"CreatedAt": "2026-03-01T10:00:00Z"
+		}
+	],
+	"RequestedBy": "42",
+	"Requester": "admin@example.com",
+	"Preview": {
+		"Subject": "CN=Corp Root CA,O=Corp",
+		"Issuer": "CN=Corp Root CA,O=Corp",
+		"NotBefore": "2026-03-01T09:30:00Z",
+		"NotAfter": "2046-03-01T10:00:00Z",
+		"KeyUsages": [
+			"cert sign",
+			"crl sign"
+		],
+		"IsCA": true,
+		"PathLen": -1,
+		"KeyAlgorithm": "ECDSA 384",
+		"SignatureAlgorithm": "ECDSA-SHA384",
+		"IssuerLabel": "root",
+		"Profile": "root_ca",
+		"KeyProvider": "root"
+	},
+	"ExpiresAt": "2026-03-08T10:00:00Z",
+	"CreatedAt": "2026-03-01T10:00:00Z",
+	"UpdatedAt": "2026-03-01T10:00:00Z",
+	"Request": "{\"OrgID\":\"5\",\"Label\":\"root\",\"Type\":1,\"Subject\":{\"CommonName\":\"Corp Root CA\"},\"Profile\":\"root_ca\"}"
+}
+
+- TestRpc/Test_CeremonyDecisionCmds/json#4:
+{
+	"ID": "60",
+	"OrgID": "5",
+	"Type": 1,
+	"Status": 4,
+	"Label": "root",
+	"Description": "the root of the org",
+	"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+	"Required": 2,
+	"Approvals": [
+		{
+			"Principal": "user:42",
+			"Email": "admin@example.com",
+			"Decision": 1,
+			"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+			"CreatedAt": "2026-03-01T10:00:00Z"
+		}
+	],
+	"RequestedBy": "42",
+	"Requester": "admin@example.com",
+	"Preview": {
+		"Subject": "CN=Corp Root CA,O=Corp",
+		"Issuer": "CN=Corp Root CA,O=Corp",
+		"NotBefore": "2026-03-01T09:30:00Z",
+		"NotAfter": "2046-03-01T10:00:00Z",
+		"KeyUsages": [
+			"cert sign",
+			"crl sign"
+		],
+		"IsCA": true,
+		"PathLen": -1,
+		"KeyAlgorithm": "ECDSA 384",
+		"SignatureAlgorithm": "ECDSA-SHA384",
+		"IssuerLabel": "root",
+		"Profile": "root_ca",
+		"KeyProvider": "root"
+	},
+	"ExpiresAt": "2026-03-08T10:00:00Z",
+	"CreatedAt": "2026-03-01T10:00:00Z",
+	"UpdatedAt": "2026-03-01T10:00:00Z",
+	"Request": "{\"OrgID\":\"5\",\"Label\":\"root\",\"Type\":1,\"Subject\":{\"CommonName\":\"Corp Root CA\"},\"Profile\":\"root_ca\"}"
+}
+
+- TestRpc/Test_CeremonyDecisionCmds/txt:
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │                                                                  
+ Type        │ Issuer Key                                                       
+ Status      │ Pending                                                          
+ Label       │ root                                                             
+ Description │ the root of the org                                              
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 1 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T10:00:00Z                                             
+
+ Subject             │ CN=Corp Root CA,O=Corp 
+ Issuer              │ CN=Corp Root CA,O=Corp 
+ Not Before          │ 2026-03-01T09:30:00Z   
+ Not After           │ 2046-03-01T10:00:00Z   
+ Key Usages          │ cert sign, crl sign    
+ CA Path Length      │ none                   
+ Key Algorithm       │ ECDSA 384              
+ Signature Algorithm │ ECDSA-SHA384           
+ Issuer Label        │ root                   
+ Profile             │ root_ca                
+ Key Provider        │ root                   
+
+┌───────────┬───────────────────┬──────────┬──────────────────────┬─────────┐
+│ PRINCIPAL │       EMAIL       │ DECISION │          AT          │ COMMENT │
+├───────────┼───────────────────┼──────────┼──────────────────────┼─────────┤
+│ user:42   │ admin@example.com │ Approved │ 2026-03-01T10:00:00Z │         │
+└───────────┴───────────────────┴──────────┴──────────────────────┴─────────┘
+
+{"OrgID":"5","Label":"root","Type":1,"Subject":{"CommonName":"Corp Root CA"},"Profile":"root_ca"}
+
+
+- TestRpc/Test_CeremonyDecisionCmds/txt#2:
+{
+	"ID": "60",
+	"OrgID": "5",
+	"Type": 1,
+	"Status": 1,
+	"Label": "root",
+	"Description": "the root of the org",
+	"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+	"Required": 2,
+	"Approvals": [
+		{
+			"Principal": "user:42",
+			"Email": "admin@example.com",
+			"Decision": 1,
+			"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+			"CreatedAt": "2026-03-01T10:00:00Z"
+		}
+	],
+	"RequestedBy": "42",
+	"Requester": "admin@example.com",
+	"Preview": {
+		"Subject": "CN=Corp Root CA,O=Corp",
+		"Issuer": "CN=Corp Root CA,O=Corp",
+		"NotBefore": "2026-03-01T09:30:00Z",
+		"NotAfter": "2046-03-01T10:00:00Z",
+		"KeyUsages": [
+			"cert sign",
+			"crl sign"
+		],
+		"IsCA": true,
+		"PathLen": -1,
+		"KeyAlgorithm": "ECDSA 384",
+		"SignatureAlgorithm": "ECDSA-SHA384",
+		"IssuerLabel": "root",
+		"Profile": "root_ca",
+		"KeyProvider": "root"
+	},
+	"ExpiresAt": "2026-03-08T10:00:00Z",
+	"CreatedAt": "2026-03-01T10:00:00Z",
+	"UpdatedAt": "2026-03-01T10:00:00Z",
+	"Request": "{\"OrgID\":\"5\",\"Label\":\"root\",\"Type\":1,\"Subject\":{\"CommonName\":\"Corp Root CA\"},\"Profile\":\"root_ca\"}"
+}
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │                                                                  
+ Type        │ Issuer Key                                                       
+ Status      │ Pending                                                          
+ Label       │ root                                                             
+ Description │ the root of the org                                              
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 1 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T10:00:00Z                                             
+
+ Subject             │ CN=Corp Root CA,O=Corp 
+ Issuer              │ CN=Corp Root CA,O=Corp 
+ Not Before          │ 2026-03-01T09:30:00Z   
+ Not After           │ 2046-03-01T10:00:00Z   
+ Key Usages          │ cert sign, crl sign    
+ CA Path Length      │ none                   
+ Key Algorithm       │ ECDSA 384              
+ Signature Algorithm │ ECDSA-SHA384           
+ Issuer Label        │ root                   
+ Profile             │ root_ca                
+ Key Provider        │ root                   
+
+┌───────────┬───────────────────┬──────────┬──────────────────────┬─────────┐
+│ PRINCIPAL │       EMAIL       │ DECISION │          AT          │ COMMENT │
+├───────────┼───────────────────┼──────────┼──────────────────────┼─────────┤
+│ user:42   │ admin@example.com │ Approved │ 2026-03-01T10:00:00Z │         │
+└───────────┴───────────────────┴──────────┴──────────────────────┴─────────┘
+
+{"OrgID":"5","Label":"root","Type":1,"Subject":{"CommonName":"Corp Root CA"},"Profile":"root_ca"}
+
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │                                                                  
+ Type        │ Issuer Key                                                       
+ Status      │ Approved                                                         
+ Label       │ root                                                             
+ Description │ the root of the org                                              
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 2 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T10:00:00Z                                             
+
+ Subject             │ CN=Corp Root CA,O=Corp 
+ Issuer              │ CN=Corp Root CA,O=Corp 
+ Not Before          │ 2026-03-01T09:30:00Z   
+ Not After           │ 2046-03-01T10:00:00Z   
+ Key Usages          │ cert sign, crl sign    
+ CA Path Length      │ none                   
+ Key Algorithm       │ ECDSA 384              
+ Signature Algorithm │ ECDSA-SHA384           
+ Issuer Label        │ root                   
+ Profile             │ root_ca                
+ Key Provider        │ root                   
+
+┌───────────┬──────────────────────┬──────────┬──────────────────────┬────────────────────┐
+│ PRINCIPAL │        EMAIL         │ DECISION │          AT          │      COMMENT       │
+├───────────┼──────────────────────┼──────────┼──────────────────────┼────────────────────┤
+│ user:42   │ admin@example.com    │ Approved │ 2026-03-01T10:00:00Z │                    │
+│ user:44   │ security@example.com │ Approved │ 2026-03-01T11:00:00Z │ compared on a call │
+└───────────┴──────────────────────┴──────────┴──────────────────────┴────────────────────┘
+
+{"OrgID":"5","Label":"root","Type":1,"Subject":{"CommonName":"Corp Root CA"},"Profile":"root_ca"}
+
+
+- TestRpc/Test_CeremonyDecisionCmds/txt#3:
+{
+	"ID": "60",
+	"OrgID": "5",
+	"Type": 1,
+	"Status": 2,
+	"Label": "root",
+	"Description": "the root of the org",
+	"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+	"Required": 2,
+	"Approvals": [
+		{
+			"Principal": "user:42",
+			"Email": "admin@example.com",
+			"Decision": 1,
+			"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+			"CreatedAt": "2026-03-01T10:00:00Z"
+		},
+		{
+			"Principal": "user:44",
+			"Email": "security@example.com",
+			"Decision": 1,
+			"Comment": "compared on a call",
+			"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+			"CreatedAt": "2026-03-01T11:00:00Z"
+		}
+	],
+	"RequestedBy": "42",
+	"Requester": "admin@example.com",
+	"Preview": {
+		"Subject": "CN=Corp Root CA,O=Corp",
+		"Issuer": "CN=Corp Root CA,O=Corp",
+		"NotBefore": "2026-03-01T09:30:00Z",
+		"NotAfter": "2046-03-01T10:00:00Z",
+		"KeyUsages": [
+			"cert sign",
+			"crl sign"
+		],
+		"IsCA": true,
+		"PathLen": -1,
+		"KeyAlgorithm": "ECDSA 384",
+		"SignatureAlgorithm": "ECDSA-SHA384",
+		"IssuerLabel": "root",
+		"Profile": "root_ca",
+		"KeyProvider": "root"
+	},
+	"ExpiresAt": "2026-03-08T10:00:00Z",
+	"CreatedAt": "2026-03-01T10:00:00Z",
+	"UpdatedAt": "2026-03-01T10:00:00Z",
+	"Request": "{\"OrgID\":\"5\",\"Label\":\"root\",\"Type\":1,\"Subject\":{\"CommonName\":\"Corp Root CA\"},\"Profile\":\"root_ca\"}"
+}
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │                                                                  
+ Type        │ Issuer Key                                                       
+ Status      │ Approved                                                         
+ Label       │ root                                                             
+ Description │ the root of the org                                              
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 2 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T10:00:00Z                                             
+
+ Subject             │ CN=Corp Root CA,O=Corp 
+ Issuer              │ CN=Corp Root CA,O=Corp 
+ Not Before          │ 2026-03-01T09:30:00Z   
+ Not After           │ 2046-03-01T10:00:00Z   
+ Key Usages          │ cert sign, crl sign    
+ CA Path Length      │ none                   
+ Key Algorithm       │ ECDSA 384              
+ Signature Algorithm │ ECDSA-SHA384           
+ Issuer Label        │ root                   
+ Profile             │ root_ca                
+ Key Provider        │ root                   
+
+┌───────────┬──────────────────────┬──────────┬──────────────────────┬────────────────────┐
+│ PRINCIPAL │        EMAIL         │ DECISION │          AT          │      COMMENT       │
+├───────────┼──────────────────────┼──────────┼──────────────────────┼────────────────────┤
+│ user:42   │ admin@example.com    │ Approved │ 2026-03-01T10:00:00Z │                    │
+│ user:44   │ security@example.com │ Approved │ 2026-03-01T11:00:00Z │ compared on a call │
+└───────────┴──────────────────────┴──────────┴──────────────────────┴────────────────────┘
+
+{"OrgID":"5","Label":"root","Type":1,"Subject":{"CommonName":"Corp Root CA"},"Profile":"root_ca"}
+
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │                                                                  
+ Type        │ Issuer Key                                                       
+ Status      │ Rejected                                                         
+ Label       │ root                                                             
+ Description │ the root of the org                                              
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 1 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T10:00:00Z                                             
+
+ Subject             │ CN=Corp Root CA,O=Corp 
+ Issuer              │ CN=Corp Root CA,O=Corp 
+ Not Before          │ 2026-03-01T09:30:00Z   
+ Not After           │ 2046-03-01T10:00:00Z   
+ Key Usages          │ cert sign, crl sign    
+ CA Path Length      │ none                   
+ Key Algorithm       │ ECDSA 384              
+ Signature Algorithm │ ECDSA-SHA384           
+ Issuer Label        │ root                   
+ Profile             │ root_ca                
+ Key Provider        │ root                   
+
+┌───────────┬───────────────────┬──────────┬──────────────────────┬─────────┐
+│ PRINCIPAL │       EMAIL       │ DECISION │          AT          │ COMMENT │
+├───────────┼───────────────────┼──────────┼──────────────────────┼─────────┤
+│ user:42   │ admin@example.com │ Approved │ 2026-03-01T10:00:00Z │         │
+└───────────┴───────────────────┴──────────┴──────────────────────┴─────────┘
+
+{"OrgID":"5","Label":"root","Type":1,"Subject":{"CommonName":"Corp Root CA"},"Profile":"root_ca"}
+
+
+- TestRpc/Test_CeremonyDecisionCmds/txt#4:
+{
+	"ID": "60",
+	"OrgID": "5",
+	"Type": 1,
+	"Status": 3,
+	"Label": "root",
+	"Description": "the root of the org",
+	"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+	"Required": 2,
+	"Approvals": [
+		{
+			"Principal": "user:42",
+			"Email": "admin@example.com",
+			"Decision": 1,
+			"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+			"CreatedAt": "2026-03-01T10:00:00Z"
+		}
+	],
+	"RequestedBy": "42",
+	"Requester": "admin@example.com",
+	"Preview": {
+		"Subject": "CN=Corp Root CA,O=Corp",
+		"Issuer": "CN=Corp Root CA,O=Corp",
+		"NotBefore": "2026-03-01T09:30:00Z",
+		"NotAfter": "2046-03-01T10:00:00Z",
+		"KeyUsages": [
+			"cert sign",
+			"crl sign"
+		],
+		"IsCA": true,
+		"PathLen": -1,
+		"KeyAlgorithm": "ECDSA 384",
+		"SignatureAlgorithm": "ECDSA-SHA384",
+		"IssuerLabel": "root",
+		"Profile": "root_ca",
+		"KeyProvider": "root"
+	},
+	"ExpiresAt": "2026-03-08T10:00:00Z",
+	"CreatedAt": "2026-03-01T10:00:00Z",
+	"UpdatedAt": "2026-03-01T10:00:00Z",
+	"Request": "{\"OrgID\":\"5\",\"Label\":\"root\",\"Type\":1,\"Subject\":{\"CommonName\":\"Corp Root CA\"},\"Profile\":\"root_ca\"}"
+}
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │                                                                  
+ Type        │ Issuer Key                                                       
+ Status      │ Rejected                                                         
+ Label       │ root                                                             
+ Description │ the root of the org                                              
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 1 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T10:00:00Z                                             
+
+ Subject             │ CN=Corp Root CA,O=Corp 
+ Issuer              │ CN=Corp Root CA,O=Corp 
+ Not Before          │ 2026-03-01T09:30:00Z   
+ Not After           │ 2046-03-01T10:00:00Z   
+ Key Usages          │ cert sign, crl sign    
+ CA Path Length      │ none                   
+ Key Algorithm       │ ECDSA 384              
+ Signature Algorithm │ ECDSA-SHA384           
+ Issuer Label        │ root                   
+ Profile             │ root_ca                
+ Key Provider        │ root                   
+
+┌───────────┬───────────────────┬──────────┬──────────────────────┬─────────┐
+│ PRINCIPAL │       EMAIL       │ DECISION │          AT          │ COMMENT │
+├───────────┼───────────────────┼──────────┼──────────────────────┼─────────┤
+│ user:42   │ admin@example.com │ Approved │ 2026-03-01T10:00:00Z │         │
+└───────────┴───────────────────┴──────────┴──────────────────────┴─────────┘
+
+{"OrgID":"5","Label":"root","Type":1,"Subject":{"CommonName":"Corp Root CA"},"Profile":"root_ca"}
+
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │                                                                  
+ Type        │ Issuer Key                                                       
+ Status      │ Canceled                                                         
+ Label       │ root                                                             
+ Description │ the root of the org                                              
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 1 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T10:00:00Z                                             
+
+ Subject             │ CN=Corp Root CA,O=Corp 
+ Issuer              │ CN=Corp Root CA,O=Corp 
+ Not Before          │ 2026-03-01T09:30:00Z   
+ Not After           │ 2046-03-01T10:00:00Z   
+ Key Usages          │ cert sign, crl sign    
+ CA Path Length      │ none                   
+ Key Algorithm       │ ECDSA 384              
+ Signature Algorithm │ ECDSA-SHA384           
+ Issuer Label        │ root                   
+ Profile             │ root_ca                
+ Key Provider        │ root                   
+
+┌───────────┬───────────────────┬──────────┬──────────────────────┬─────────┐
+│ PRINCIPAL │       EMAIL       │ DECISION │          AT          │ COMMENT │
+├───────────┼───────────────────┼──────────┼──────────────────────┼─────────┤
+│ user:42   │ admin@example.com │ Approved │ 2026-03-01T10:00:00Z │         │
+└───────────┴───────────────────┴──────────┴──────────────────────┴─────────┘
+
+{"OrgID":"5","Label":"root","Type":1,"Subject":{"CommonName":"Corp Root CA"},"Profile":"root_ca"}
+
+
+- TestRpc/Test_CeremonyExecuteCmd/json:
+{
+	"Ceremony": {
+		"ID": "60",
+		"OrgID": "5",
+		"Type": 1,
+		"Status": 6,
+		"Label": "root",
+		"Description": "the root of the org",
+		"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+		"Required": 2,
+		"Approvals": [
+			{
+				"Principal": "user:42",
+				"Email": "admin@example.com",
+				"Decision": 1,
+				"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+				"CreatedAt": "2026-03-01T10:00:00Z"
+			},
+			{
+				"Principal": "user:44",
+				"Email": "security@example.com",
+				"Decision": 1,
+				"Comment": "compared on a call",
+				"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+				"CreatedAt": "2026-03-01T11:00:00Z"
+			}
+		],
+		"RequestedBy": "42",
+		"Requester": "admin@example.com",
+		"Preview": {
+			"Subject": "CN=Corp Root CA,O=Corp",
+			"Issuer": "CN=Corp Root CA,O=Corp",
+			"NotBefore": "2026-03-01T09:30:00Z",
+			"NotAfter": "2046-03-01T10:00:00Z",
+			"KeyUsages": [
+				"cert sign",
+				"crl sign"
+			],
+			"IsCA": true,
+			"PathLen": -1,
+			"KeyAlgorithm": "ECDSA 384",
+			"SignatureAlgorithm": "ECDSA-SHA384",
+			"IssuerLabel": "root",
+			"Profile": "root_ca",
+			"KeyProvider": "root"
+		},
+		"RefID": "10",
+		"ExpiresAt": "2026-03-08T10:00:00Z",
+		"ExecutedAt": "2026-03-01T12:00:00Z",
+		"ExecutedBy": "admin@example.com",
+		"CreatedAt": "2026-03-01T10:00:00Z",
+		"UpdatedAt": "2026-03-01T12:00:00Z",
+		"Request": "{\"OrgID\":\"5\",\"Label\":\"root\",\"Type\":1,\"Subject\":{\"CommonName\":\"Corp Root CA\"},\"Profile\":\"root_ca\"}"
+	},
+	"Issuer": {
+		"ID": "10",
+		"OrgID": "5",
+		"Label": "issuing",
+		"Type": 3,
+		"Status": 2,
+		"ParentID": "1",
+		"SKID": "0a1b2c",
+		"IKID": "l1l1l1",
+		"SerialNumber": "1234567890",
+		"Subject": "CN=Corp Issuing CA",
+		"Issuer": "CN=Test Level 1 CA",
+		"Sha256": "ab12cd34",
+		"NotBefore": "2026-01-01T00:00:00Z",
+		"NotAfter": "2031-01-01T00:00:00Z",
+		"Certificate": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
+		"KeyProvider": "inmem",
+		"Config": {
+			"AiaURL": "http://localhost:8880/v1/cert/${ISSUER_ID}",
+			"OcspURL": "http://localhost:8880/v1/ocspi/${ISSUER_ID}",
+			"CrlURL": "http://localhost:8880/v1/crl/${ISSUER_ID}",
+			"CrlExpiry": "48h",
+			"OcspExpiry": "1h",
+			"DelegatedOcspProfile": "ocsp",
+			"AllowedProfiles": [
+				"ocsp"
+			]
+		},
+		"CrlNumber": "3",
+		"CrlSign": true,
+		"CreatedAt": "2026-01-01T00:00:00Z",
+		"UpdatedAt": "2026-01-02T00:00:00Z"
+	}
+}
+
+- TestRpc/Test_CeremonyExecuteCmd/txt:
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │                                                                  
+ Type        │ Issuer Key                                                       
+ Status      │ Executed                                                         
+ Label       │ root                                                             
+ Description │ the root of the org                                              
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 2 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Executed    │ 2026-03-01T12:00:00Z                                             
+ Executed By │ admin@example.com                                                
+ Ref ID      │ 10                                                               
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T12:00:00Z                                             
+
+ Subject             │ CN=Corp Root CA,O=Corp 
+ Issuer              │ CN=Corp Root CA,O=Corp 
+ Not Before          │ 2026-03-01T09:30:00Z   
+ Not After           │ 2046-03-01T10:00:00Z   
+ Key Usages          │ cert sign, crl sign    
+ CA Path Length      │ none                   
+ Key Algorithm       │ ECDSA 384              
+ Signature Algorithm │ ECDSA-SHA384           
+ Issuer Label        │ root                   
+ Profile             │ root_ca                
+ Key Provider        │ root                   
+
+┌───────────┬──────────────────────┬──────────┬──────────────────────┬────────────────────┐
+│ PRINCIPAL │        EMAIL         │ DECISION │          AT          │      COMMENT       │
+├───────────┼──────────────────────┼──────────┼──────────────────────┼────────────────────┤
+│ user:42   │ admin@example.com    │ Approved │ 2026-03-01T10:00:00Z │                    │
+│ user:44   │ security@example.com │ Approved │ 2026-03-01T11:00:00Z │ compared on a call │
+└───────────┴──────────────────────┴──────────┴──────────────────────┴────────────────────┘
+
+{"OrgID":"5","Label":"root","Type":1,"Subject":{"CommonName":"Corp Root CA"},"Profile":"root_ca"}
+
+ ID               │ 10                                          
+ Org ID           │ 5                                           
+ Project ID       │                                             
+ Label            │ issuing                                     
+ Type             │ Issuing                                     
+ Status           │ Active                                      
+ Parent ID        │ 1                                           
+ SKID             │ 0a1b2c                                      
+ IKID             │ l1l1l1                                      
+ Serial           │ 1234567890                                  
+ Subject          │ CN=Corp Issuing CA                          
+ Issuer           │ CN=Test Level 1 CA                          
+ SHA-256          │ ab12cd34                                    
+ Not Before       │ 2026-01-01T00:00:00Z                        
+ Not After        │ 2031-01-01T00:00:00Z                        
+ Key Provider     │ inmem                                       
+ CRL Number       │ 3                                           
+ AIA URL          │ http://localhost:8880/v1/cert/${ISSUER_ID}  
+ CRL URL          │ http://localhost:8880/v1/crl/${ISSUER_ID}   
+ OCSP URL         │ http://localhost:8880/v1/ocspi/${ISSUER_ID} 
+ CRL Expiry       │ 48h                                         
+ CRL Renewal      │                                             
+ OCSP Expiry      │ 1h                                          
+ OCSP Profile     │ ocsp                                        
+ Allowed Profiles │ ocsp                                        
+ Created          │ 2026-01-01T00:00:00Z                        
+ Updated          │ 2026-01-02T00:00:00Z                        
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_CeremonyExecuteCmd/txt#2:
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │                                                                  
+ Type        │ Policy Change                                                    
+ Status      │ Executed                                                         
+ Label       │ root                                                             
+ Description │ the root of the org                                              
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 2 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Executed    │ 2026-03-01T12:00:00Z                                             
+ Executed By │ admin@example.com                                                
+ Ref ID      │ 70                                                               
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T12:00:00Z                                             
+
+ Subject             │ CN=Corp Root CA,O=Corp 
+ Issuer              │ CN=Corp Root CA,O=Corp 
+ Not Before          │ 2026-03-01T09:30:00Z   
+ Not After           │ 2046-03-01T10:00:00Z   
+ Key Usages          │ cert sign, crl sign    
+ CA Path Length      │ none                   
+ Key Algorithm       │ ECDSA 384              
+ Signature Algorithm │ ECDSA-SHA384           
+ Issuer Label        │ root                   
+ Profile             │ root_ca                
+ Key Provider        │ root                   
+
+┌───────────┬──────────────────────┬──────────┬──────────────────────┬────────────────────┐
+│ PRINCIPAL │        EMAIL         │ DECISION │          AT          │      COMMENT       │
+├───────────┼──────────────────────┼──────────┼──────────────────────┼────────────────────┤
+│ user:42   │ admin@example.com    │ Approved │ 2026-03-01T10:00:00Z │                    │
+│ user:44   │ security@example.com │ Approved │ 2026-03-01T11:00:00Z │ compared on a call │
+└───────────┴──────────────────────┴──────────┴──────────────────────┴────────────────────┘
+
+{"OrgID":"5","Label":"root","Type":1,"Subject":{"CommonName":"Corp Root CA"},"Profile":"root_ca"}
+
+ Org ID       │ 5                    
+ Scope        │ org                  
+ Approvals    │ 2                    
+ Ceremony TTL │ 168h0m0s             
+ Updated      │ 2026-03-01T00:00:00Z 
+
+
+- TestRpc/Test_CeremonyExecuteCmd/txt#3:
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │                                                                  
+ Type        │ Issuer Certificate                                               
+ Status      │ Executed                                                         
+ Label       │ root                                                             
+ Description │ the root of the org                                              
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 2 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Executed    │ 2026-03-01T12:00:00Z                                             
+ Executed By │ admin@example.com                                                
+ Ref ID      │ 30                                                               
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T12:00:00Z                                             
+
+ Subject             │ CN=Corp Root CA,O=Corp 
+ Issuer              │ CN=Corp Root CA,O=Corp 
+ Not Before          │ 2026-03-01T09:30:00Z   
+ Not After           │ 2046-03-01T10:00:00Z   
+ Key Usages          │ cert sign, crl sign    
+ CA Path Length      │ none                   
+ Key Algorithm       │ ECDSA 384              
+ Signature Algorithm │ ECDSA-SHA384           
+ Issuer Label        │ root                   
+ Profile             │ root_ca                
+ Key Provider        │ root                   
+
+┌───────────┬──────────────────────┬──────────┬──────────────────────┬────────────────────┐
+│ PRINCIPAL │        EMAIL         │ DECISION │          AT          │      COMMENT       │
+├───────────┼──────────────────────┼──────────┼──────────────────────┼────────────────────┤
+│ user:42   │ admin@example.com    │ Approved │ 2026-03-01T10:00:00Z │                    │
+│ user:44   │ security@example.com │ Approved │ 2026-03-01T11:00:00Z │ compared on a call │
+└───────────┴──────────────────────┴──────────┴──────────────────────┴────────────────────┘
+
+{"OrgID":"5","Label":"root","Type":1,"Subject":{"CommonName":"Corp Root CA"},"Profile":"root_ca"}
+
+ Request SHA-256     │ 5e9d11a0 
+ Certificate SHA-256 │ cafe01   
+
+ ID         │ 30                   
+ Org ID     │ 5                    
+ Project ID │ 7                    
+ Status     │ Active               
+ Profile    │ server               
+ Label      │ edge-1               
+ Subject    │ CN=edge.example.com  
+ Issuer     │ CN=Corp Issuing CA   
+ Serial     │ 98765                
+ SKID       │ ee00ee               
+ IKID       │ 0a1b2c               
+ SHA-256    │ cafe01               
+ Not Before │ 2026-01-01T00:00:00Z 
+ Not After  │ 2026-04-01T00:00:00Z 
+ Locations  │                      
+ Created    │ 2026-01-01T00:00:00Z 
+
+┌───────────┬───────┐
+│ METADATA  │ VALUE │
+├───────────┼───────┤
+│ requester │ ci    │
+└───────────┴───────┘
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+-----BEGIN CERTIFICATE-----
+MIIBroot
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_CeremonyListCmd/json:
+{
+	"Ceremonies": [
+		{
+			"ID": "61",
+			"OrgID": "5",
+			"ProjectID": "7",
+			"Type": 3,
+			"Status": 7,
+			"Label": "root",
+			"Description": "the root of the org",
+			"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+			"Required": 2,
+			"Approvals": [
+				{
+					"Principal": "user:42",
+					"Email": "admin@example.com",
+					"Decision": 1,
+					"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+					"CreatedAt": "2026-03-01T10:00:00Z"
+				}
+			],
+			"RequestedBy": "42",
+			"Requester": "admin@example.com",
+			"Preview": {
+				"Subject": "CN=Corp Root CA,O=Corp",
+				"Issuer": "CN=Corp Root CA,O=Corp",
+				"NotBefore": "2026-03-01T09:30:00Z",
+				"NotAfter": "2046-03-01T10:00:00Z",
+				"KeyUsages": [
+					"cert sign",
+					"crl sign"
+				],
+				"IsCA": true,
+				"PathLen": -1,
+				"KeyAlgorithm": "ECDSA 384",
+				"SignatureAlgorithm": "ECDSA-SHA384",
+				"IssuerLabel": "root",
+				"Profile": "root_ca",
+				"KeyProvider": "root"
+			},
+			"ExpiresAt": "2026-03-08T10:00:00Z",
+			"CreatedAt": "2026-03-01T10:00:00Z",
+			"UpdatedAt": "2026-03-01T10:00:00Z",
+			"Request": "{\"OrgID\":\"5\",\"Label\":\"root\",\"Type\":1,\"Subject\":{\"CommonName\":\"Corp Root CA\"},\"Profile\":\"root_ca\"}"
+		},
+		{
+			"ID": "60",
+			"OrgID": "5",
+			"Type": 1,
+			"Status": 1,
+			"Label": "root",
+			"Description": "the root of the org",
+			"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+			"Required": 2,
+			"Approvals": [
+				{
+					"Principal": "user:42",
+					"Email": "admin@example.com",
+					"Decision": 1,
+					"Digest": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f",
+					"CreatedAt": "2026-03-01T10:00:00Z"
+				}
+			],
+			"RequestedBy": "42",
+			"Requester": "admin@example.com",
+			"Preview": {
+				"Subject": "CN=Corp Root CA,O=Corp",
+				"Issuer": "CN=Corp Root CA,O=Corp",
+				"NotBefore": "2026-03-01T09:30:00Z",
+				"NotAfter": "2046-03-01T10:00:00Z",
+				"KeyUsages": [
+					"cert sign",
+					"crl sign"
+				],
+				"IsCA": true,
+				"PathLen": -1,
+				"KeyAlgorithm": "ECDSA 384",
+				"SignatureAlgorithm": "ECDSA-SHA384",
+				"IssuerLabel": "root",
+				"Profile": "root_ca",
+				"KeyProvider": "root"
+			},
+			"ExpiresAt": "2026-03-08T10:00:00Z",
+			"CreatedAt": "2026-03-01T10:00:00Z",
+			"UpdatedAt": "2026-03-01T10:00:00Z",
+			"Request": "{\"OrgID\":\"5\",\"Label\":\"root\",\"Type\":1,\"Subject\":{\"CommonName\":\"Corp Root CA\"},\"Profile\":\"root_ca\"}"
+		}
+	],
+	"NextPage": {
+		"Cursor": "next-cursor"
+	}
+}
+
+- TestRpc/Test_CeremonyListCmd/txt:
+┌────┬────────┬────────────┬───────────────────┬─────────┬───────┬───────────┬───────────────────┬──────────────────────┐
+│ ID │ ORG ID │ PROJECT ID │       TYPE        │ STATUS  │ LABEL │ APPROVALS │     REQUESTER     │       EXPIRES        │
+├────┼────────┼────────────┼───────────────────┼─────────┼───────┼───────────┼───────────────────┼──────────────────────┤
+│ 61 │ 5      │ 7          │ Issuer Activation │ Failed  │ root  │ 1 of 2    │ admin@example.com │ 2026-03-08T10:00:00Z │
+│ 60 │ 5      │            │ Issuer Key        │ Pending │ root  │ 1 of 2    │ admin@example.com │ 2026-03-08T10:00:00Z │
+└────┴────────┴────────────┴───────────────────┴─────────┴───────┴───────────┴───────────────────┴──────────────────────┘
+
+Next page: --cursor next-cursor
+
+
 - TestRpc/Test_CertGetCmd/json:
 {
 	"Certificate": {
@@ -219,6 +1176,37 @@ MIIBcrl
 └────┴────────┴───────────┴────────┴────────┴────────────────────┴──────────────────────┴──────────────────────┘
 
 
+- TestRpc/Test_CrlImportCmd/json:
+{
+	"Crl": {
+		"ID": "40",
+		"OrgID": "5",
+		"IssuerID": "10",
+		"IKID": "0a1b2c",
+		"Number": "4",
+		"ThisUpdate": "2026-01-02T00:00:00Z",
+		"NextUpdate": "2026-01-04T00:00:00Z",
+		"Issuer": "CN=Corp Offline L1",
+		"Pem": "-----BEGIN X509 CRL-----\nMIIBcrl\n-----END X509 CRL-----\n"
+	}
+}
+
+- TestRpc/Test_CrlImportCmd/txt:
+ ID          │ 40                   
+ Org ID      │ 5                    
+ Issuer ID   │ 10                   
+ IKID        │ 0a1b2c               
+ Number      │ 4                    
+ Issuer      │ CN=Corp Offline L1   
+ This Update │ 2026-01-02T00:00:00Z 
+ Next Update │ 2026-01-04T00:00:00Z 
+ Locations   │                      
+
+-----BEGIN X509 CRL-----
+MIIBcrl
+-----END X509 CRL-----
+
+
 - TestRpc/Test_IssuerActivateCmd/json:
 {
 	"ID": "10",
@@ -231,7 +1219,7 @@ MIIBcrl
 	"IKID": "l1l1l1",
 	"SerialNumber": "1234567890",
 	"Subject": "CN=Corp Issuing CA",
-	"Issuer": "CN=Test Trusty Level 1 CA",
+	"Issuer": "CN=Test Level 1 CA",
 	"Sha256": "ab12cd34",
 	"NotBefore": "2026-01-01T00:00:00Z",
 	"NotAfter": "2031-01-01T00:00:00Z",
@@ -249,6 +1237,7 @@ MIIBcrl
 		]
 	},
 	"CrlNumber": "3",
+	"CrlSign": true,
 	"CreatedAt": "2026-01-01T00:00:00Z",
 	"UpdatedAt": "2026-01-02T00:00:00Z"
 }
@@ -265,7 +1254,7 @@ MIIBcrl
  IKID             │ l1l1l1                                      
  Serial           │ 1234567890                                  
  Subject          │ CN=Corp Issuing CA                          
- Issuer           │ CN=Test Trusty Level 1 CA                   
+ Issuer           │ CN=Test Level 1 CA                          
  SHA-256          │ ab12cd34                                    
  Not Before       │ 2026-01-01T00:00:00Z                        
  Not After        │ 2031-01-01T00:00:00Z                        
@@ -299,7 +1288,7 @@ MIIBtest
 	"IKID": "l1l1l1",
 	"SerialNumber": "1234567890",
 	"Subject": "CN=Corp Issuing CA",
-	"Issuer": "CN=Test Trusty Level 1 CA",
+	"Issuer": "CN=Test Level 1 CA",
 	"Sha256": "ab12cd34",
 	"NotBefore": "2026-01-01T00:00:00Z",
 	"NotAfter": "2031-01-01T00:00:00Z",
@@ -317,6 +1306,7 @@ MIIBtest
 		]
 	},
 	"CrlNumber": "3",
+	"CrlSign": true,
 	"CreatedAt": "2026-01-01T00:00:00Z",
 	"UpdatedAt": "2026-01-02T00:00:00Z"
 }
@@ -333,7 +1323,7 @@ MIIBtest
 	"IKID": "l1l1l1",
 	"SerialNumber": "1234567890",
 	"Subject": "CN=Corp Issuing CA",
-	"Issuer": "CN=Test Trusty Level 1 CA",
+	"Issuer": "CN=Test Level 1 CA",
 	"Sha256": "ab12cd34",
 	"NotBefore": "2026-01-01T00:00:00Z",
 	"NotAfter": "2031-01-01T00:00:00Z",
@@ -351,6 +1341,7 @@ MIIBtest
 		]
 	},
 	"CrlNumber": "3",
+	"CrlSign": true,
 	"CreatedAt": "2026-01-01T00:00:00Z",
 	"UpdatedAt": "2026-01-02T00:00:00Z"
 }
@@ -367,7 +1358,7 @@ MIIBtest
  IKID             │ l1l1l1                                      
  Serial           │ 1234567890                                  
  Subject          │ CN=Corp Issuing CA                          
- Issuer           │ CN=Test Trusty Level 1 CA                   
+ Issuer           │ CN=Test Level 1 CA                          
  SHA-256          │ ab12cd34                                    
  Not Before       │ 2026-01-01T00:00:00Z                        
  Not After        │ 2031-01-01T00:00:00Z                        
@@ -401,7 +1392,7 @@ MIIBtest
 	"IKID": "l1l1l1",
 	"SerialNumber": "1234567890",
 	"Subject": "CN=Corp Issuing CA",
-	"Issuer": "CN=Test Trusty Level 1 CA",
+	"Issuer": "CN=Test Level 1 CA",
 	"Sha256": "ab12cd34",
 	"NotBefore": "2026-01-01T00:00:00Z",
 	"NotAfter": "2031-01-01T00:00:00Z",
@@ -419,6 +1410,7 @@ MIIBtest
 		]
 	},
 	"CrlNumber": "3",
+	"CrlSign": true,
 	"CreatedAt": "2026-01-01T00:00:00Z",
 	"UpdatedAt": "2026-01-02T00:00:00Z"
 }
@@ -433,7 +1425,7 @@ MIIBtest
  IKID             │ l1l1l1                                      
  Serial           │ 1234567890                                  
  Subject          │ CN=Corp Issuing CA                          
- Issuer           │ CN=Test Trusty Level 1 CA                   
+ Issuer           │ CN=Test Level 1 CA                          
  SHA-256          │ ab12cd34                                    
  Not Before       │ 2026-01-01T00:00:00Z                        
  Not After        │ 2031-01-01T00:00:00Z                        
@@ -455,6 +1447,42 @@ MIIBtest
 -----END CERTIFICATE-----
 
 
+- TestRpc/Test_IssuerCeremonyFlags/txt:
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │                                                                  
+ Type        │ Issuer Key                                                       
+ Status      │ Pending                                                          
+ Label       │ root                                                             
+ Description │ the root of the org                                              
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 1 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T10:00:00Z                                             
+
+ Subject             │ CN=Corp Root CA,O=Corp 
+ Issuer              │ CN=Corp Root CA,O=Corp 
+ Not Before          │ 2026-03-01T09:30:00Z   
+ Not After           │ 2046-03-01T10:00:00Z   
+ Key Usages          │ cert sign, crl sign    
+ CA Path Length      │ none                   
+ Key Algorithm       │ ECDSA 384              
+ Signature Algorithm │ ECDSA-SHA384           
+ Issuer Label        │ root                   
+ Profile             │ root_ca                
+ Key Provider        │ root                   
+
+┌───────────┬───────────────────┬──────────┬──────────────────────┬─────────┐
+│ PRINCIPAL │       EMAIL       │ DECISION │          AT          │ COMMENT │
+├───────────┼───────────────────┼──────────┼──────────────────────┼─────────┤
+│ user:42   │ admin@example.com │ Approved │ 2026-03-01T10:00:00Z │         │
+└───────────┴───────────────────┴──────────┴──────────────────────┴─────────┘
+
+{"OrgID":"5","Label":"root","Type":1,"Subject":{"CommonName":"Corp Root CA"},"Profile":"root_ca"}
+
+
 - TestRpc/Test_IssuerGetCmd/json:
 {
 	"ID": "10",
@@ -467,7 +1495,7 @@ MIIBtest
 	"IKID": "l1l1l1",
 	"SerialNumber": "1234567890",
 	"Subject": "CN=Corp Issuing CA",
-	"Issuer": "CN=Test Trusty Level 1 CA",
+	"Issuer": "CN=Test Level 1 CA",
 	"Sha256": "ab12cd34",
 	"NotBefore": "2026-01-01T00:00:00Z",
 	"NotAfter": "2031-01-01T00:00:00Z",
@@ -485,6 +1513,7 @@ MIIBtest
 		]
 	},
 	"CrlNumber": "3",
+	"CrlSign": true,
 	"CreatedAt": "2026-01-01T00:00:00Z",
 	"UpdatedAt": "2026-01-02T00:00:00Z"
 }
@@ -501,7 +1530,7 @@ MIIBtest
  IKID             │ l1l1l1                                      
  Serial           │ 1234567890                                  
  Subject          │ CN=Corp Issuing CA                          
- Issuer           │ CN=Test Trusty Level 1 CA                   
+ Issuer           │ CN=Test Level 1 CA                          
  SHA-256          │ ab12cd34                                    
  Not Before       │ 2026-01-01T00:00:00Z                        
  Not After        │ 2031-01-01T00:00:00Z                        
@@ -535,7 +1564,7 @@ MIIBtest
  IKID             │ l1l1l1                                      
  Serial           │ 1234567890                                  
  Subject          │ CN=Corp Issuing CA                          
- Issuer           │ CN=Test Trusty Level 1 CA                   
+ Issuer           │ CN=Test Level 1 CA                          
  SHA-256          │ ab12cd34                                    
  Not Before       │ 2026-01-01T00:00:00Z                        
  Not After        │ 2031-01-01T00:00:00Z                        
@@ -569,7 +1598,7 @@ MIIBcsr
 	"IKID": "l1l1l1",
 	"SerialNumber": "1234567890",
 	"Subject": "CN=Corp Issuing CA",
-	"Issuer": "CN=Test Trusty Level 1 CA",
+	"Issuer": "CN=Test Level 1 CA",
 	"Sha256": "ab12cd34",
 	"NotBefore": "2026-01-01T00:00:00Z",
 	"NotAfter": "2031-01-01T00:00:00Z",
@@ -587,6 +1616,7 @@ MIIBcsr
 		]
 	},
 	"CrlNumber": "3",
+	"CrlSign": true,
 	"CreatedAt": "2026-01-01T00:00:00Z",
 	"UpdatedAt": "2026-01-02T00:00:00Z"
 }
@@ -603,7 +1633,7 @@ MIIBcsr
  IKID             │ l1l1l1                                      
  Serial           │ 1234567890                                  
  Subject          │ CN=Corp Issuing CA                          
- Issuer           │ CN=Test Trusty Level 1 CA                   
+ Issuer           │ CN=Test Level 1 CA                          
  SHA-256          │ ab12cd34                                    
  Not Before       │ 2026-01-01T00:00:00Z                        
  Not After        │ 2031-01-01T00:00:00Z                        
@@ -639,7 +1669,7 @@ MIIBtest
 			"IKID": "l1l1l1",
 			"SerialNumber": "1234567890",
 			"Subject": "CN=Corp Issuing CA",
-			"Issuer": "CN=Test Trusty Level 1 CA",
+			"Issuer": "CN=Test Level 1 CA",
 			"Sha256": "ab12cd34",
 			"NotBefore": "2026-01-01T00:00:00Z",
 			"NotAfter": "2031-01-01T00:00:00Z",
@@ -657,21 +1687,23 @@ MIIBtest
 				]
 			},
 			"CrlNumber": "3",
+			"CrlSign": true,
 			"CreatedAt": "2026-01-01T00:00:00Z",
 			"UpdatedAt": "2026-01-02T00:00:00Z"
 		},
 		{
 			"ID": "1",
-			"Label": "trusty.l1",
+			"OrgID": "4",
+			"Label": "l1",
 			"Type": 2,
 			"Status": 2,
 			"SKID": "l1l1l1",
-			"Subject": "CN=Test Trusty Level 1 CA",
+			"Subject": "CN=Test Level 1 CA",
 			"NotAfter": "2031-01-01T00:00:00Z",
 			"Config": {
 				"AllowedProfiles": [
 					"ocsp",
-					"tenant_ca"
+					"issuing_ca"
 				]
 			}
 		}
@@ -682,12 +1714,12 @@ MIIBtest
 }
 
 - TestRpc/Test_IssuerListCmd/txt:
-┌────┬────────┬────────────┬───────────┬──────────────┬────────┬────────┬───────────────────────────┬──────────────────────┐
-│ ID │ ORG ID │ PROJECT ID │   LABEL   │     TYPE     │ STATUS │  SKID  │          SUBJECT          │      NOT AFTER       │
-├────┼────────┼────────────┼───────────┼──────────────┼────────┼────────┼───────────────────────────┼──────────────────────┤
-│ 10 │ 5      │            │ issuing   │ Issuing      │ Active │ 0a1b2c │ CN=Corp Issuing CA        │ 2031-01-01T00:00:00Z │
-│ 1  │        │            │ trusty.l1 │ Intermediate │ Active │ l1l1l1 │ CN=Test Trusty Level 1 CA │ 2031-01-01T00:00:00Z │
-└────┴────────┴────────────┴───────────┴──────────────┴────────┴────────┴───────────────────────────┴──────────────────────┘
+┌────┬────────┬────────────┬─────────┬──────────────┬────────┬────────┬────────────────────┬──────────────────────┐
+│ ID │ ORG ID │ PROJECT ID │  LABEL  │     TYPE     │ STATUS │  SKID  │      SUBJECT       │      NOT AFTER       │
+├────┼────────┼────────────┼─────────┼──────────────┼────────┼────────┼────────────────────┼──────────────────────┤
+│ 10 │ 5      │            │ issuing │ Issuing      │ Active │ 0a1b2c │ CN=Corp Issuing CA │ 2031-01-01T00:00:00Z │
+│ 1  │ 4      │            │ l1      │ Intermediate │ Active │ l1l1l1 │ CN=Test Level 1 CA │ 2031-01-01T00:00:00Z │
+└────┴────────┴────────────┴─────────┴──────────────┴────────┴────────┴────────────────────┴──────────────────────┘
 
 Next page: --cursor next-cursor
 
@@ -704,7 +1736,7 @@ Next page: --cursor next-cursor
 	"IKID": "l1l1l1",
 	"SerialNumber": "1234567890",
 	"Subject": "CN=Corp Issuing CA",
-	"Issuer": "CN=Test Trusty Level 1 CA",
+	"Issuer": "CN=Test Level 1 CA",
 	"Sha256": "ab12cd34",
 	"NotBefore": "2026-01-01T00:00:00Z",
 	"NotAfter": "2031-01-01T00:00:00Z",
@@ -722,6 +1754,7 @@ Next page: --cursor next-cursor
 		]
 	},
 	"CrlNumber": "3",
+	"CrlSign": true,
 	"CreatedAt": "2026-01-01T00:00:00Z",
 	"UpdatedAt": "2026-01-02T00:00:00Z"
 }
@@ -738,7 +1771,7 @@ Next page: --cursor next-cursor
  IKID             │ l1l1l1                                      
  Serial           │ 1234567890                                  
  Subject          │ CN=Corp Issuing CA                          
- Issuer           │ CN=Test Trusty Level 1 CA                   
+ Issuer           │ CN=Test Level 1 CA                          
  SHA-256          │ ab12cd34                                    
  Not Before       │ 2026-01-01T00:00:00Z                        
  Not After        │ 2031-01-01T00:00:00Z                        
@@ -760,51 +1793,213 @@ MIIBtest
 -----END CERTIFICATE-----
 
 
-- TestRpc/Test_OrgBootstrapCmd/txt:
- ID               │ 10                                          
- Org ID           │ 5                                           
- Project ID       │                                             
- Label            │ issuing                                     
- Type             │ Issuing                                     
- Status           │ Active                                      
- Parent ID        │ 1                                           
- SKID             │ 0a1b2c                                      
- IKID             │ l1l1l1                                      
- Serial           │ 1234567890                                  
- Subject          │ CN=Corp Issuing CA                          
- Issuer           │ CN=Test Trusty Level 1 CA                   
- SHA-256          │ ab12cd34                                    
- Not Before       │ 2026-01-01T00:00:00Z                        
- Not After        │ 2031-01-01T00:00:00Z                        
- Key Provider     │ inmem                                       
- CRL Number       │ 3                                           
- AIA URL          │ http://localhost:8880/v1/cert/${ISSUER_ID}  
- CRL URL          │ http://localhost:8880/v1/crl/${ISSUER_ID}   
- OCSP URL         │ http://localhost:8880/v1/ocspi/${ISSUER_ID} 
- CRL Expiry       │ 48h                                         
- CRL Renewal      │                                             
- OCSP Expiry      │ 1h                                          
- OCSP Profile     │ ocsp                                        
- Allowed Profiles │ ocsp                                        
- Created          │ 2026-01-01T00:00:00Z                        
- Updated          │ 2026-01-02T00:00:00Z                        
+- TestRpc/Test_IssuerRequestCmd/json:
+{
+	"ID": "11",
+	"OrgID": "5",
+	"ProjectID": "7",
+	"Label": "issuing",
+	"Type": 3,
+	"Status": 1,
+	"SKID": "0a1b2c",
+	"Subject": "CN=Corp Issuing CA",
+	"Csr": "-----BEGIN CERTIFICATE REQUEST-----\nMIIBrequest\n-----END CERTIFICATE REQUEST-----\n",
+	"CsrSha256": "5e9d11a0",
+	"KeyProvider": "kms",
+	"CreatedAt": "2026-01-01T00:00:00Z",
+	"UpdatedAt": "2026-01-01T00:00:00Z"
+}
+
+- TestRpc/Test_IssuerRequestCmd/txt:
+ ID              │ 11                   
+ Org ID          │ 5                    
+ Project ID      │ 7                    
+ Label           │ issuing              
+ Type            │ Issuing              
+ Status          │ Pending              
+ Parent ID       │                      
+ SKID            │ 0a1b2c               
+ IKID            │                      
+ Serial          │                      
+ Subject         │ CN=Corp Issuing CA   
+ Issuer          │                      
+ SHA-256         │                      
+ Request SHA-256 │ 5e9d11a0             
+ Not Before      │                      
+ Not After       │                      
+ Key Provider    │ kms                  
+ CRL Number      │                      
+ Created         │ 2026-01-01T00:00:00Z 
+ Updated         │ 2026-01-01T00:00:00Z 
+
+-----BEGIN CERTIFICATE REQUEST-----
+MIIBrequest
+-----END CERTIFICATE REQUEST-----
+
+
+- TestRpc/Test_IssuerSignCmd/json:
+{
+	"Certificate": {
+		"ID": "30",
+		"OrgID": "5",
+		"ProjectID": "7",
+		"SKID": "ee00ee",
+		"IKID": "0a1b2c",
+		"SerialNumber": "98765",
+		"NotBefore": "2026-01-01T00:00:00Z",
+		"NotAfter": "2026-04-01T00:00:00Z",
+		"Subject": "CN=edge.example.com",
+		"Issuer": "CN=Corp Issuing CA",
+		"Sha256": "cafe01",
+		"Profile": "server",
+		"Pem": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
+		"Label": "edge-1",
+		"Metadata": {
+			"requester": "ci"
+		},
+		"Status": 1,
+		"CreatedAt": "2026-01-01T00:00:00Z"
+	},
+	"Intermediates": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
+	"Root": "-----BEGIN CERTIFICATE-----\nMIIBroot\n-----END CERTIFICATE-----\n",
+	"RequestSha256": "5e9d11a0"
+}
+
+- TestRpc/Test_IssuerSignCmd/txt:
+ Request SHA-256     │ 5e9d11a0 
+ Certificate SHA-256 │ cafe01   
+
+ ID         │ 30                   
+ Org ID     │ 5                    
+ Project ID │ 7                    
+ Status     │ Active               
+ Profile    │ server               
+ Label      │ edge-1               
+ Subject    │ CN=edge.example.com  
+ Issuer     │ CN=Corp Issuing CA   
+ Serial     │ 98765                
+ SKID       │ ee00ee               
+ IKID       │ 0a1b2c               
+ SHA-256    │ cafe01               
+ Not Before │ 2026-01-01T00:00:00Z 
+ Not After  │ 2026-04-01T00:00:00Z 
+ Locations  │                      
+ Created    │ 2026-01-01T00:00:00Z 
+
+┌───────────┬───────┐
+│ METADATA  │ VALUE │
+├───────────┼───────┤
+│ requester │ ci    │
+└───────────┴───────┘
 
 -----BEGIN CERTIFICATE-----
 MIIBtest
 -----END CERTIFICATE-----
 
-7 profiles registered
-┌────┬────────┬────────────┬─────────────────┬─────────┬────────┬─────────────────────┬────────┐
-│ ID │ ORG ID │ PROJECT ID │      LABEL      │ ISSUER  │ EXPIRY │       USAGES        │ STATUS │
-├────┼────────┼────────────┼─────────────────┼─────────┼────────┼─────────────────────┼────────┤
-│ 20 │ 5      │            │ client          │ issuing │ 2160h  │ signing,server auth │ Active │
-│ 20 │ 5      │            │ data_encryption │ issuing │ 2160h  │ signing,server auth │ Active │
-│ 20 │ 5      │            │ ocsp            │ *       │ 2160h  │ signing,server auth │ Active │
-│ 20 │ 5      │            │ peer            │ issuing │ 2160h  │ signing,server auth │ Active │
-│ 20 │ 5      │            │ server          │ issuing │ 2160h  │ signing,server auth │ Active │
-│ 20 │ 5      │            │ server          │ issuing │ 2160h  │ signing,server auth │ Active │
-│ 20 │ 5      │            │ server          │ issuing │ 2160h  │ signing,server auth │ Active │
-└────┴────────┴────────────┴─────────────────┴─────────┴────────┴─────────────────────┴────────┘
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+-----BEGIN CERTIFICATE-----
+MIIBroot
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_KeyProvidersCmd/json:
+{
+	"Providers": [
+		{
+			"Name": "issuing",
+			"Description": "KMS of the issuing authorities",
+			"Kind": 1,
+			"Types": [
+				3,
+				4
+			]
+		},
+		{
+			"Name": "inmem",
+			"Kind": 3
+		}
+	]
+}
+
+- TestRpc/Test_KeyProvidersCmd/txt:
+┌─────────┬──────────┬─────────────────┬────────────────────────────────┐
+│  NAME   │   KIND   │      TYPES      │          DESCRIPTION           │
+├─────────┼──────────┼─────────────────┼────────────────────────────────┤
+│ issuing │ KMS      │ Issuing, Shaken │ KMS of the issuing authorities │
+│ inmem   │ Software │ any             │                                │
+└─────────┴──────────┴─────────────────┴────────────────────────────────┘
+
+
+- TestRpc/Test_PolicyCmds/json:
+{
+	"OrgID": "5",
+	"Approvals": 2,
+	"CeremonyTTL": "168h0m0s",
+	"UpdatedAt": "2026-03-01T00:00:00Z"
+}
+
+- TestRpc/Test_PolicyCmds/json#2:
+{
+	"OrgID": "5",
+	"ProjectID": "7",
+	"Approvals": 3,
+	"CeremonyTTL": "168h0m0s",
+	"UpdatedAt": "2026-03-01T00:00:00Z"
+}
+
+- TestRpc/Test_PolicyCmds/txt:
+ Org ID       │ 5                    
+ Scope        │ org                  
+ Approvals    │ 2                    
+ Ceremony TTL │ 168h0m0s             
+ Updated      │ 2026-03-01T00:00:00Z 
+
+
+- TestRpc/Test_PolicyCmds/txt#2:
+{
+	"OrgID": "5",
+	"Approvals": 2,
+	"CeremonyTTL": "168h0m0s",
+	"UpdatedAt": "2026-03-01T00:00:00Z"
+}
+ Org ID       │ 5                    
+ Scope        │ org                  
+ Approvals    │ 2                    
+ Ceremony TTL │ 168h0m0s             
+ Updated      │ 2026-03-01T00:00:00Z 
+
+ Org ID       │ 5                    
+ Scope        │ project 7            
+ Approvals    │ 3                    
+ Ceremony TTL │ 168h0m0s             
+ Updated      │ 2026-03-01T00:00:00Z 
+
+
+- TestRpc/Test_PolicyCmds/txt#3:
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │                                                                  
+ Type        │ Policy Change                                                    
+ Status      │ Pending                                                          
+ Label       │ approval policy                                                  
+ Description │ the root of the org                                              
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 1 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T10:00:00Z                                             
+
+┌───────────┬───────────────────┬──────────┬──────────────────────┬─────────┐
+│ PRINCIPAL │       EMAIL       │ DECISION │          AT          │ COMMENT │
+├───────────┼───────────────────┼──────────┼──────────────────────┼─────────┤
+│ user:42   │ admin@example.com │ Approved │ 2026-03-01T10:00:00Z │         │
+└───────────┴───────────────────┴──────────┴──────────────────────┴─────────┘
+
+{"OrgID":"5","ProjectID":"7","Approvals":3,"CeremonyTTL":"48h"}
 
 
 - TestRpc/Test_ProfileGetCmd/json:
@@ -923,6 +2118,27 @@ Next page: --cursor next-profile
 	"CreatedAt": "2026-01-01T00:00:00Z"
 }
 
+- TestRpc/Test_ProfileRegisterCmd/json#2:
+{
+	"ID": "20",
+	"OrgID": "5",
+	"Label": "web",
+	"IssuerLabel": "issuing",
+	"Description": "TLS server certificate",
+	"Usages": [
+		"signing",
+		"server auth"
+	],
+	"Expiry": "2160h",
+	"Backdate": "30m",
+	"AllowedExtensions": [
+		"2.5.29.17"
+	],
+	"Template": "server",
+	"Status": 2,
+	"CreatedAt": "2026-01-01T00:00:00Z"
+}
+
 - TestRpc/Test_ProfileRegisterCmd/txt:
  ID                 │ 20                     
  Org ID             │ 5                      
@@ -943,6 +2159,83 @@ Next page: --cursor next-profile
  Updated            │                        
 
 
+- TestRpc/Test_ProfileRegisterCmd/txt#2:
+{
+	"ID": "20",
+	"OrgID": "5",
+	"Label": "server",
+	"IssuerLabel": "issuing",
+	"Description": "TLS server certificate",
+	"Usages": [
+		"signing",
+		"server auth"
+	],
+	"Expiry": "2160h",
+	"Backdate": "30m",
+	"AllowedExtensions": [
+		"2.5.29.17"
+	],
+	"Status": 2,
+	"CreatedAt": "2026-01-01T00:00:00Z"
+}
+ ID                 │ 20                     
+ Org ID             │ 5                      
+ Project ID         │                        
+ Label              │ web                    
+ Issuer             │ issuing                
+ Description        │ TLS server certificate 
+ Template           │ server                 
+ Usages             │ signing,server auth    
+ Expiry             │ 2160h                  
+ Backdate           │ 30m                    
+ Allowed Extensions │ 2.5.29.17              
+ Allowed Names      │                        
+ Allowed DNS        │                        
+ Allowed Email      │                        
+ Allowed URI        │                        
+ Status             │ Active                 
+ Created            │ 2026-01-01T00:00:00Z   
+ Updated            │                        
+
+
+- TestRpc/Test_ProfileTemplatesCmd/json:
+{
+	"Templates": [
+		{
+			"Label": "issuing_ca",
+			"Description": "Issuing CA, signs end-entity certificates",
+			"Usages": [
+				"cert sign",
+				"crl sign"
+			],
+			"CAConstraint": {
+				"IsCA": true
+			},
+			"Expiry": "43800h0m0s"
+		},
+		{
+			"Label": "ocsp",
+			"IssuerLabel": "*",
+			"Description": "Delegated OCSP responder certificate",
+			"Usages": [
+				"digital signature",
+				"ocsp signing"
+			],
+			"OcspNoCheck": true,
+			"Expiry": "168h0m0s"
+		}
+	]
+}
+
+- TestRpc/Test_ProfileTemplatesCmd/txt:
+┌────────────┬───────────────────────────────────────────┬────────┬───────────────┬────────────┬────────────────────────────────┐
+│  TEMPLATE  │                DESCRIPTION                │ ISSUER │      CA       │   EXPIRY   │             USAGES             │
+├────────────┼───────────────────────────────────────────┼────────┼───────────────┼────────────┼────────────────────────────────┤
+│ issuing_ca │ Issuing CA, signs end-entity certificates │ -      │ path length 0 │ 43800h0m0s │ cert sign,crl sign             │
+│ ocsp       │ Delegated OCSP responder certificate      │ *      │               │ 168h0m0s   │ digital signature,ocsp signing │
+└────────────┴───────────────────────────────────────────┴────────┴───────────────┴────────────┴────────────────────────────────┘
+
+
 - TestRpc/Test_RootCmds/json:
 {
 	"Roots": [
@@ -951,7 +2244,7 @@ Next page: --cursor next-profile
 			"SKID": "r00t",
 			"NotBefore": "2020-01-01T00:00:00Z",
 			"NotAfter": "2040-01-01T00:00:00Z",
-			"Subject": "CN=Test Trusty Root CA",
+			"Subject": "CN=Test Org Root CA",
 			"Sha256": "beef",
 			"Trust": 2,
 			"Pem": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
@@ -966,7 +2259,7 @@ Next page: --cursor next-profile
 	"SKID": "r00t",
 	"NotBefore": "2020-01-01T00:00:00Z",
 	"NotAfter": "2040-01-01T00:00:00Z",
-	"Subject": "CN=Test Trusty Root CA",
+	"Subject": "CN=Test Org Root CA",
 	"Sha256": "beef",
 	"Trust": 2,
 	"Pem": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
@@ -974,11 +2267,11 @@ Next page: --cursor next-profile
 }
 
 - TestRpc/Test_RootCmds/txt:
-┌────┬────────┬──────┬────────────────────────┬─────────┬──────────────────────┐
-│ ID │ ORG ID │ SKID │        SUBJECT         │  TRUST  │      NOT AFTER       │
-├────┼────────┼──────┼────────────────────────┼─────────┼──────────────────────┤
-│ 50 │        │ r00t │ CN=Test Trusty Root CA │ Private │ 2040-01-01T00:00:00Z │
-└────┴────────┴──────┴────────────────────────┴─────────┴──────────────────────┘
+┌────┬────────┬──────┬─────────────────────┬─────────┬──────────────────────┐
+│ ID │ ORG ID │ SKID │       SUBJECT       │  TRUST  │      NOT AFTER       │
+├────┼────────┼──────┼─────────────────────┼─────────┼──────────────────────┤
+│ 50 │        │ r00t │ CN=Test Org Root CA │ Private │ 2040-01-01T00:00:00Z │
+└────┴────────┴──────┴─────────────────────┴─────────┴──────────────────────┘
 
 
 - TestRpc/Test_RootCmds/txt#2:
@@ -989,7 +2282,7 @@ Next page: --cursor next-profile
 			"SKID": "r00t",
 			"NotBefore": "2020-01-01T00:00:00Z",
 			"NotAfter": "2040-01-01T00:00:00Z",
-			"Subject": "CN=Test Trusty Root CA",
+			"Subject": "CN=Test Org Root CA",
 			"Sha256": "beef",
 			"Trust": 2,
 			"Pem": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
@@ -997,15 +2290,15 @@ Next page: --cursor next-profile
 		}
 	]
 }
- ID         │ 50                     
- Org ID     │                        
- SKID       │ r00t                   
- Subject    │ CN=Test Trusty Root CA 
- SHA-256    │ beef                   
- Trust      │ Private                
- Not Before │ 2020-01-01T00:00:00Z   
- Not After  │ 2040-01-01T00:00:00Z   
- Created    │ 2026-01-01T00:00:00Z   
+ ID         │ 50                   
+ Org ID     │                      
+ SKID       │ r00t                 
+ Subject    │ CN=Test Org Root CA  
+ SHA-256    │ beef                 
+ Trust      │ Private              
+ Not Before │ 2020-01-01T00:00:00Z 
+ Not After  │ 2040-01-01T00:00:00Z 
+ Created    │ 2026-01-01T00:00:00Z 
 
 -----BEGIN CERTIFICATE-----
 MIIBtest

@@ -65,6 +65,28 @@ func TestLoadConfig(t *testing.T) {
 	// the dev instance offers the local identity provider
 	assert.True(t, c.Service.IsLocal())
 
+	// the key providers of the authorities, in the order of preference:
+	// the online tiers in one KMS, the tiers that sign CA certificates in
+	// another. The service itself keeps no key in a provider.
+	require.Len(t, c.CA.KeyProviders, 2)
+	issuing, root := c.CA.KeyProviders[0], c.CA.KeyProviders[1]
+	assert.Equal(t, "issuing", issuing.Name)
+	assert.Equal(t, []string{"Issuing", "Shaken", "ShakenDelegated"}, issuing.Types)
+	assert.Equal(t, "root", root.Name)
+	assert.Equal(t, []string{"Root", "Intermediate"}, root.Types)
+	for _, kp := range c.CA.KeyProviders {
+		assert.NotEmpty(t, kp.Description, kp.Name)
+		assert.FileExists(t, kp.Config, kp.Name)
+		assert.Empty(t, kp.Orgs, kp.Name)
+	}
+	assert.NotEqual(t, issuing.Config, root.Config)
+	assert.Equal(t, []string{"SoftHSM"}, c.CA.PKCS11Manufacturers)
+	assert.Empty(t, c.CryptoProv.Default)
+	assert.Empty(t, c.CryptoProv.Providers)
+	// the profile catalog is a folder of the configuration
+	assert.DirExists(t, c.CA.ProfileCatalog)
+	assert.True(t, strings.HasSuffix(c.CA.ProfileCatalog, "/etc/dev/profiles"), c.CA.ProfileCatalog)
+
 	wfe := c.HTTPServers["wfe"]
 	require.NotNil(t, wfe)
 	require.NotNil(t, wfe.CORS)
@@ -215,10 +237,21 @@ func TestLoadCitestOverride(t *testing.T) {
 	assert.Equal(t, "redis://redis.local.trustyca.io:6379", c.Cache.Redis.Server)
 	assert.Equal(t, "redis", c.Cache.Redis.Password)
 	require.NotNil(t, c.Cache.Redis.ClientTLS)
-	assert.True(t, strings.HasSuffix(c.Cache.Redis.ClientTLS.TrustedCAFile, "/.trustyca/certs/trustyca_root.pem"))
+	assert.True(t, strings.HasSuffix(c.Cache.Redis.ClientTLS.TrustedCAFile, "/.trustyca/certs/trusty_infra_root.pem"))
 
-	assert.FileExists(t, c.CryptoProv.Default)
-	assert.True(t, strings.HasSuffix(c.CryptoProv.Default, "/kms/aws-dev-kms.citest.yaml"))
+	// the one KMS emulator of the stack takes the keys of every authority
+	// type: the list of the override replaces the list of the base file,
+	// and nothing of its entries is left
+	require.Len(t, c.CA.KeyProviders, 1)
+	kms := c.CA.KeyProviders[0]
+	assert.Equal(t, "kms", kms.Name)
+	assert.FileExists(t, kms.Config)
+	assert.True(t, strings.HasSuffix(kms.Config, "/kms/aws-dev-kms.citest.yaml"))
+	assert.Empty(t, kms.Types)
+	assert.Empty(t, kms.Orgs)
+	assert.Empty(t, c.CryptoProv.Default)
+	// the profile catalog is the one of the dev configuration
+	assert.DirExists(t, c.CA.ProfileCatalog)
 
 	// the rest of the wfe is the dev configuration: the cookie session of
 	// the console is tested with its cookies and CORS
@@ -238,8 +271,72 @@ func TestLoadCitestOverride(t *testing.T) {
 	require.NotNil(t, backend)
 	operators := map[string][]string{"trustyca-admin": {"operator@trustyca.io"}}
 	assert.Equal(t, operators, wfe.IdentityMap.DPoP.Roles)
+
+	// the service clients of the web pod dial the signing pod, each with
+	// the certificate of its own identity
+	require.Len(t, c.Clients, 2)
+	for i, exp := range []struct {
+		name string
+		cert string
+	}{
+		{"ca", "/.trustyca/certs/trustyca_peer.pem"},
+		{"aia", "/.trustyca/certs/trustyca_aia.pem"},
+	} {
+		cl := c.Clients[i]
+		assert.Equal(t, exp.name, cl.Name)
+		assert.Equal(t, map[string]string{BackendServerName: "https://ca.local.trustyca.io:8881"}, cl.ServerURL, exp.name)
+		require.NotNil(t, cl.ClientTLS, exp.name)
+		assert.True(t, strings.HasSuffix(cl.ClientTLS.CertFile, exp.cert), cl.ClientTLS.CertFile)
+	}
 	assert.Equal(t, operators, backend.IdentityMap.DPoP.Roles)
 	assert.True(t, backend.IdentityMap.DPoP.Enabled)
 	assert.Equal(t, wfe.IdentityMap.DPoP, backend.IdentityMap.DPoP)
 	assert.Equal(t, 15*time.Second, backend.Timeout.Request)
+}
+
+// TestLoadCitestOfflineOverride loads the configuration of the offline
+// instance of the integration test stack: one process with its own
+// database, KMS and operators, and no Redis
+func TestLoadCitestOfflineOverride(t *testing.T) {
+	t.Setenv("TRUSTYCA_HOSTNAME", "citest-offline")
+	const sqlConn = "postgres://trustyca@sql-offline.local.trustyca.io:55432?sslmode=verify-full&dbname=trustycadb"
+	t.Setenv("TRUSTYCA_SQL_CONN", sqlConn)
+
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+ConfigFileName, projFolder)
+	require.NoError(t, err)
+	overrideFile, err := configloader.GetAbsFilename("etc/dev/trustyca-config.citest-offline.yaml", projFolder)
+	require.NoError(t, err)
+
+	var c Configuration
+	require.NoError(t, LoadWithOverride(cfgFile, overrideFile, &c, nil))
+
+	assert.True(t, c.Service.IsLocal())
+	assert.Empty(t, c.Tasks)
+	assert.Equal(t, "https://offline.local.trustyca.io:8880/v1/auth/authorize", c.Auth.AuthURL)
+	assert.Equal(t, sqlConn, c.SQL.DataSource)
+	// the cache of one process
+	assert.Equal(t, "memory", c.Cache.Provider)
+
+	// the KMS of the instance takes the keys of the tiers that sign CA
+	// certificates, and no key is kept outside it
+	require.Len(t, c.CA.KeyProviders, 1)
+	kms := c.CA.KeyProviders[0]
+	assert.Equal(t, "offline", kms.Name)
+	assert.FileExists(t, kms.Config)
+	assert.True(t, strings.HasSuffix(kms.Config, "/kms/aws-dev-kms.citest-offline.yaml"))
+	assert.Equal(t, []string{"Root", "Intermediate"}, kms.Types)
+	assert.Empty(t, kms.Orgs)
+	assert.False(t, c.CA.AllowSoftwareKeys)
+	assert.DirExists(t, c.CA.ProfileCatalog)
+
+	// the two operators of the instance, on both listeners
+	operators := map[string][]string{"trustyca-admin": {"operator@trustyca.io", "operator2@trustyca.io"}}
+	for _, name := range []string{WFEServerName, BackendServerName} {
+		srv := c.HTTPServers[name]
+		require.NotNil(t, srv, name)
+		// every listener runs in the one process
+		assert.False(t, srv.Disabled, name)
+		assert.Equal(t, 15*time.Second, srv.Timeout.Request, name)
+		assert.Equal(t, operators, srv.IdentityMap.DPoP.Roles, name)
+	}
 }

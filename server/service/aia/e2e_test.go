@@ -21,21 +21,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/effective-security/trustyca/server/service/backend"
-	"github.com/effective-security/trustyca/server/service/shared"
-
-	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/porto/xhttp/identity"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
-	"github.com/effective-security/trustyca/internal/config"
-	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/privpb"
-	privproxypb "github.com/effective-security/trustyca/privpb/proxypb"
-	"github.com/effective-security/trustyca/server/appcontainer"
-	"github.com/effective-security/trustyca/server/service/aia"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
@@ -73,68 +64,9 @@ func TestService_EndToEnd(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	ctx := context.Background()
 
-	closer := appcontainer.NewCloser(4)
-	t.Cleanup(func() { _ = closer.Close() })
-	container, err := appcontainer.NewContainerFactory(closer).
-		WithConfigurationProvider(func() (*config.Configuration, error) {
-			return testutils.LoadConfig("UNIT_TEST")
-		}).
-		CreateContainerWithDependencies()
-	require.NoError(t, err)
-	var provider db.Provider
-	require.NoError(t, container.Invoke(func(p db.Provider) { provider = p }))
-
-	// the CA of the service identities, called over gRPC as the RA, which
-	// names the org of every request, and as the AIA
-	caServer, err := gserver.Start("AIATestCA", &gserver.Config{
-		ListenURLs: []string{testutils.CreateURL("http", "")},
-		Services:   []string{backend.ServiceName},
-	}, container, map[string]gserver.ServiceFactory{
-		backend.ServiceName: backend.Factory,
-	})
-	require.NoError(t, err)
-	t.Cleanup(caServer.Close)
-	backendSvc := caServer.Service(backend.ServiceName).(privpb.BackendServer)
-	raClient := privpb.NewBackendClient(grpcConn(t, e2eRARole, func(srv *grpc.Server) { privpb.RegisterBackendServer(srv, backendSvc) }))
-	aiaClient := privproxypb.NewBackendClient(grpcConn(t, e2eAIARole, func(srv *grpc.Server) { privpb.RegisterBackendServer(srv, backendSvc) }), nil)
-
-	// the AIA over plain HTTP, forwarding OCSP to the backend as the AIA
-	// identity
-	aiaURL := testutils.CreateURL("http", "")
-	aiaServer, err := gserver.Start("AIATest", &gserver.Config{
-		ListenURLs: []string{aiaURL},
-		Services:   []string{aia.ServiceName},
-	}, container, map[string]gserver.ServiceFactory{
-		aia.ServiceName: func(server gserver.GServer) any {
-			return func(cfg *config.Configuration, caDb db.CaReadonlyDb) error {
-				svc, err := aia.New(cfg, caDb, shared.NewStaticBackendLocator(aiaClient))
-				if err != nil {
-					return err
-				}
-				server.AddService(svc)
-				return nil
-			}
-		},
-	})
-	require.NoError(t, err)
-	t.Cleanup(aiaServer.Close)
-	httpClient := &http.Client{Timeout: e2eHTTPTimeout}
-
-	// the org of the test
-	ownerID := provider.NextID()
-	login := &model.Login{
-		ID:         ownerID,
-		ExternalID: ownerID.String(),
-		Name:       "E2E AIA Owner",
-		Email:      ownerID.String() + "@example.com",
-		Provider:   pb.IDP_Github,
-	}
-	_, owner, err := provider.LoginUser(ctx, login)
-	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = provider.DeleteUserByEmail(ctx, login.Email) })
-	org, err := provider.RegisterOrg(ctx, &model.Org{Name: "E2E AIA Org"}, owner.ID.UInt64())
-	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = provider.DeleteOrg(ctx, org.ID.UInt64()) })
+	env := startE2E(t)
+	provider, raClient, aiaURL, httpClient := env.provider, env.ra, env.aiaURL, env.http
+	org := env.newOrg(t, "E2E AIA")
 	orgID := org.ID.String()
 
 	// a root of the org whose URLs point at the AIA, and the profiles it

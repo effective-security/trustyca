@@ -76,10 +76,12 @@ Package boundaries and direct internal imports are listed in
 
 #### Tables
 
-- New tables make tenancy explicit: nullable `(org_id, project_id)` with
-  composite foreign keys to `project (org_id, id)` and `UNIQUE NULLS NOT
-  DISTINCT` where a platform row (`org_id IS NULL`) and tenant rows share a
-  key (DESIGN.md §4).
+- New tables make tenancy explicit: `org_id NOT NULL` and a nullable
+  `project_id` (`NULL` is the org scope), with a composite foreign key to
+  `project (org_id, id)` and `UNIQUE NULLS NOT DISTINCT` where an org-wide
+  row and the rows of projects share a key (DESIGN.md §4). There is no row
+  above an org: a CA query names its org, or every org for the support
+  lists and the tasks.
 - New tables should normally include `created_at` and `updated_at`. If rows are
   immutable or the table is truly global and tiny, document that.
 - Add useful unique constraints and indexes for expected query paths, not just a
@@ -274,9 +276,11 @@ Package boundaries and direct internal imports are listed in
 - `make all` : clean, tools, generate, certificates, local stack, recreated
   SQL database, build, dry-run and test (see `Makefile`)
 - `make docker-citest` : build the service and test runner images and run
-  the container integration tests of `tests/integration` (the CLI and the
-  cookie session of the Web UI) in a compose stack of their own; run it when
-  the server, the CLI or the configuration of the wfe change
+  the container integration tests of `tests/integration` (the CLIs, the
+  cookie session of the Web UI, and a hierarchy over two instances: a web
+  and a signing pod, and an offline instance with the root) in a compose
+  stack of their own; run it when the server, a CLI or the configuration of
+  a listener change
 
 If the proto changes and needs to be updated `make proto` for types and `make proto generate` for services.
 
@@ -345,6 +349,10 @@ Start here instead of grepping the tree.
 - **[`Documentation/design/DESIGN.md`](Documentation/design/DESIGN.md)** —
   accepted design: tenancy and authorization, domain model, issuers, keys,
   profiles, signing, revocation, CRL/OCSP and APIs.
+- **[`Documentation/design/authorities.md`](Documentation/design/authorities.md)** —
+  accepted redesign, built in PLAN.md phases 11 to 18: authorities owned by
+  orgs, tiers that exchange files, key providers, the profile catalog and
+  ceremonies with approvals. PLAN.md says which phases are done.
 - **[`Documentation/PLAN.md`](Documentation/PLAN.md)** — implementation
   phases of the design and their status.
 - **[`ROADMAP.md`](ROADMAP.md)** — larger planned work.

@@ -102,6 +102,92 @@ message IssuerStatus {
         // Destroyed indicates that the private key is destroyed;
         // CRL and OCSP are no longer produced
         Destroyed = 4;
+        // External indicates an upstream CA of the org: a CA above one of
+        // its issuers whose key is not in this deployment, as an offline
+        // root. The row is the certificate only. It signs nothing; the
+        // deployment serves its certificate and the CRL that ImportCrl takes
+        // from the tier that has the key
+        External = 5;
+    }
+}
+
+message CeremonyType {
+    // CeremonyType defines the operation a ceremony wraps: one step in the
+    // life of an authority, or a change of the policy itself
+    enum Enum {
+        // Unknown indicates that the type is unknown
+        Unknown = 0;
+        // IssuerKey makes the key of an issuer (RegisterIssuer): a root, the
+        // request of a Pending issuer, or an issuer signed by a parent of
+        // the same scope
+        IssuerKey = 1;
+        // IssuerCertificate signs the request of a subordinate CA of another
+        // scope (SignIssuerCertificate)
+        IssuerCertificate = 2;
+        // IssuerActivation gives a Pending issuer its certificate
+        // (ActivateIssuer)
+        IssuerActivation = 3;
+        // IssuerImport registers an issuer from a certificate and the URI
+        // of its key in a key provider (ImportIssuer)
+        IssuerImport = 4;
+        // IssuerDestruction destroys the key of an Archived issuer
+        // (UpdateIssuer to Destroyed)
+        IssuerDestruction = 5;
+        // PolicyChange changes the approval policy (SetPolicy)
+        PolicyChange = 6;
+    }
+}
+
+message CeremonyStatus {
+    // CeremonyStatus defines where a ceremony is between its request and
+    // its execution
+    enum Enum {
+        // Unknown indicates that the status is unknown
+        Unknown = 0;
+        // Pending indicates that the ceremony waits for approvals
+        Pending = 1;
+        // Approved indicates that the ceremony has the approvals its policy
+        // requires and can be executed
+        Approved = 2;
+        // Rejected indicates that an approver refused the ceremony
+        Rejected = 3;
+        // Canceled indicates that an Admin withdrew the ceremony
+        Canceled = 4;
+        // Expired indicates that the ceremony was not executed in the time
+        // its policy gives; it refuses every move
+        Expired = 5;
+        // Executed indicates that the operation ran
+        Executed = 6;
+        // Failed indicates that the operation failed; the ceremony keeps its
+        // approvals and can be executed again
+        Failed = 7;
+    }
+}
+
+message ApprovalDecision {
+    // ApprovalDecision defines what a person decided about a ceremony
+    enum Enum {
+        // Unknown indicates that the decision is unknown
+        Unknown = 0;
+        // Approved indicates that the person approved the frozen request
+        Approved = 1;
+        // Rejected indicates that the person refused it
+        Rejected = 2;
+    }
+}
+
+message KeyProviderKind {
+    // KeyProviderKind defines the kind of a key provider of the authorities
+    enum Enum {
+        // Unknown indicates that the kind is unknown
+        Unknown = 0;
+        // KMS indicates a cloud key management service
+        KMS = 1;
+        // PKCS11 indicates a PKCS#11 token: an HSM
+        PKCS11 = 2 [(es.api.enum_display) = "PKCS#11"];
+        // Software indicates keys that no provider holds: they are stored
+        // wrapped in the database, for development only
+        Software = 3;
     }
 }
 
@@ -128,7 +214,7 @@ message AuthorityType {
 message RootCertificate {
     // ID of the root certificate
     string ID = 1 [json_name = "ID"];
-    // OrgID of the owning org; empty for platform roots
+    // OrgID of the owning org
     string OrgID = 2 [json_name = "OrgID"];
     // SKID provides Subject Key Identifier
     string SKID = 3 [json_name = "SKID"];
@@ -288,9 +374,11 @@ message X509Extension {
 // CertProfile provides certificate profile.
 // The shape matches the YAML profiles in ca-config files.
 message CertProfile {
-    // ID of the profile; empty for profiles loaded from files
+    // ID of the profile; empty for profiles loaded from files and for the
+    // templates of the profile catalog
     string ID = 1 [json_name = "ID"];
-    // OrgID of the owning org; empty for platform profiles
+    // OrgID of the owning org; empty for the templates of the profile
+    // catalog
     string OrgID = 2 [json_name = "OrgID"];
     // ProjectID of the owning project; empty for org-wide profiles
     string ProjectID = 3 [json_name = "ProjectID"];
@@ -363,6 +451,11 @@ message CertProfile {
     // Empty allows every algorithm the CA can sign for. It lets a profile
     // issue only post-quantum, or only classical, certificates.
     repeated string AllowedKeyAlgorithms = 26 [json_name = "AllowedKeyAlgorithms"];
+    // Template is the name of the template of the profile catalog the
+    // profile was copied from; empty for a profile registered whole. The
+    // server sets it: a later change of the catalog does not change the
+    // profile.
+    string Template = 27 [json_name = "Template"];
 
     // Status of the profile
     ItemStatus.Enum Status = 23 [json_name = "Status"];
@@ -396,9 +489,7 @@ message KeySpec {
 // IssuerConfig provides runtime settings of an issuer.
 // The shape matches the `issuers[].aia` section of ca-config files.
 // The URL templates name the issuer with `:ISSUER_ID`, which is replaced
-// with the issuer's SKID. The API also accepts `${ISSUER_ID}`; a ca-config
-// file cannot use it, since its loader expands `${...}` as an environment
-// variable, and the bootstrap refuses such a file.
+// with the issuer's SKID. The API also accepts `${ISSUER_ID}`.
 message IssuerConfig {
     // AiaURL specifies a template for the AIA Issuer URL
     string AiaURL = 1 [json_name = "AiaURL"];
@@ -425,12 +516,27 @@ message IssuerConfig {
     bool OmitDisabledExtensions = 9 [json_name = "OmitDisabledExtensions"];
 }
 
+// KeyProvider describes a key provider of the authorities that an org can
+// keep the keys of its issuers in. Nothing of its configuration is returned.
+message KeyProvider {
+    // Name of the provider: the KeyProvider of a RegisterIssuerRequest and
+    // of an Issuer
+    string Name = 1 [json_name = "Name"];
+    // Description of the provider, as the operator wrote it
+    string Description = 2 [json_name = "Description"];
+    // Kind of the provider
+    KeyProviderKind.Enum Kind = 3 [json_name = "Kind"];
+    // Types lists the authority types whose keys the provider takes; empty
+    // when it takes every type
+    repeated AuthorityType.Enum Types = 4 [json_name = "Types"];
+}
+
 // Issuer provides issuing authority information.
 // Private key material is never returned.
 message Issuer {
     // ID of the issuer
     string ID = 1 [json_name = "ID"];
-    // OrgID of the owning org; empty for platform issuers
+    // OrgID of the owning org
     string OrgID = 2 [json_name = "OrgID"];
     // ProjectID of the owning project; empty for org-wide issuers
     string ProjectID = 3 [json_name = "ProjectID"];
@@ -467,6 +573,11 @@ message Issuer {
     string Root = 18 [json_name = "Root"];
     // Csr provides the PEM encoded CSR while the issuer is Pending
     string Csr = 19 [json_name = "Csr"];
+    // CsrSha256 is the SHA-256 of the DER of the CSR in hex, while the
+    // issuer is Pending: the digest the people of the tier read out to the
+    // tier that signs the request, which gives it to SignIssuerCertificate
+    // as RequestSha256
+    string CsrSha256 = 27 [json_name = "CsrSha256"];
     // KeyProvider is the crypto provider holding the private key
     string KeyProvider = 20 [json_name = "KeyProvider"];
     // Config provides runtime settings
@@ -475,6 +586,12 @@ message Issuer {
     repeated string Profiles = 22 [json_name = "Profiles"];
     // CrlNumber is the last published CRL number
     string CrlNumber = 23 [json_name = "CrlNumber"];
+    // CrlSign says that the issuer signs its CRLs: its certificate has the
+    // cRLSign key usage. An issuer without it publishes no CRL, because
+    // another party does: the policy administrator of a STIR/SHAKEN
+    // authority publishes the one CRL its certificates name. False for a
+    // Pending issuer, which has no certificate yet.
+    bool CrlSign = 26 [json_name = "CrlSign"];
     // CreatedAt in RFC3339 format
     string CreatedAt = 24 [json_name = "CreatedAt"];
     // UpdatedAt in RFC3339 format

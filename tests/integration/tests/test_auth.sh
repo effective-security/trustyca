@@ -20,7 +20,7 @@ done
 
 info "the first login creates the default org, owned by the user"
 org=$(trustyca_as user1 --o json org get 2>&1) || fail "org get failed: ${org}"
-assert_eq "Default" "$(jq -r '.Name' <<<"$org")" "user1 org name"
+assert_eq "Default org" "$(jq -r '.Name' <<<"$org")" "user1 org name"
 USER1_ORG=$(jq -r '.ID' <<<"$org")
 assert_not_empty "$USER1_ORG" "user1 org"
 

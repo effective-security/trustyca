@@ -1,6 +1,7 @@
 package testutils
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -26,8 +27,12 @@ type TestCA struct {
 	Parent *TestCA
 }
 
-// serialNumberBytes is the length of the random serial numbers
-const serialNumberBytes = 16
+const (
+	// serialNumberBytes is the length of the random serial numbers
+	serialNumberBytes = 16
+	// crlValidDays is the validity of the CRLs a TestCA signs
+	crlValidDays = 30
+)
 
 // NewTestCA creates a CA with the common name, signed by the parent or
 // self-signed when the parent is nil; the certificate is valid for ten years
@@ -85,6 +90,58 @@ func (ca *TestCA) Renew(t testing.TB) *TestCA {
 	renewed := &TestCA{Key: ca.Key, Parent: ca.Parent}
 	renewed.Cert = sign(t, template, ca.Parent, renewed)
 	return renewed
+}
+
+// SignCA signs a CA certificate for the key and the subject of a PEM encoded
+// certificate request, valid for five years: what the people of the tier
+// that has the key of this CA do with the request of a subordinate CA made
+// in another deployment. The signature of the request is verified.
+func (ca *TestCA) SignCA(t testing.TB, csrPEM string) *x509.Certificate {
+	t.Helper()
+	block, _ := pem.Decode([]byte(csrPEM))
+	require.NotNil(t, block, "the request is not PEM")
+	req, err := x509.ParseCertificateRequest(block.Bytes)
+	require.NoError(t, err)
+	require.NoError(t, req.CheckSignature())
+	now := time.Now()
+	template := &x509.Certificate{
+		SerialNumber:          randomSerialNumber(t),
+		RawSubject:            req.RawSubject,
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.AddDate(5, 0, 0),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+		SubjectKeyId:          subjectKeyID(t, req.PublicKey),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, ca.Cert, req.PublicKey, ca.Key)
+	require.NoError(t, err)
+	crt, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+	return crt
+}
+
+// SignCRL signs a complete CRL of this CA with the number and the serial
+// numbers of the revoked certificates, issued an hour ago and valid for
+// thirty days, and returns it in PEM: what the tier that has the key of
+// this CA publishes for another deployment to import
+func (ca *TestCA) SignCRL(t testing.TB, number int64, revoked ...*big.Int) string {
+	t.Helper()
+	now := time.Now()
+	template := &x509.RevocationList{
+		Number:     big.NewInt(number),
+		ThisUpdate: now.Add(-time.Hour),
+		NextUpdate: now.AddDate(0, 0, crlValidDays),
+	}
+	for _, serial := range revoked {
+		template.RevokedCertificateEntries = append(template.RevokedCertificateEntries, x509.RevocationListEntry{
+			SerialNumber:   serial,
+			RevocationTime: now.Add(-2 * time.Hour),
+		})
+	}
+	der, err := x509.CreateRevocationList(rand.Reader, template, ca.Cert, ca.Key)
+	require.NoError(t, err)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Bytes: der}))
 }
 
 // ChainPEM returns the PEM encoding of the CA certificates above this one,
@@ -145,9 +202,9 @@ func randomSerialNumber(t testing.TB) *big.Int {
 	return new(big.Int).SetBytes(b)
 }
 
-// subjectKeyID returns the SHA-1 of the public key, the method 1 key
-// identifier of RFC 5280
-func subjectKeyID(t testing.TB, pub *ecdsa.PublicKey) []byte {
+// subjectKeyID returns the SHA-1 of the encoded public key, a key
+// identifier derived from the key as the ones of RFC 5280 section 4.2.1.2
+func subjectKeyID(t testing.TB, pub crypto.PublicKey) []byte {
 	t.Helper()
 	der, err := x509.MarshalPKIXPublicKey(pub)
 	require.NoError(t, err)

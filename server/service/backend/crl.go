@@ -23,8 +23,8 @@ import (
 // project when the request names one; the Active and Archived issuers of
 // the project the request names, or of a restricted API key; or else the
 // org-wide issuers and those of the projects the caller may read. A
-// trusted service caller that names no org publishes for every org and the
-// platform, as the crl_renewal task does in-process. An issuer that does
+// trusted service caller that names no org publishes for every org, as
+// the crl_renewal task does in-process. An issuer that does
 // not publish CRLs (Pending, Destroyed, expired) is refused with a
 // precondition failure when named by its IKID; in a scope it is skipped,
 // and an issuer whose CRL fails is logged and counted, so the request fails
@@ -53,7 +53,12 @@ func (s *Service) PublishCrls(ctx context.Context, req *privpb.PublishCrlsReques
 	var failed int
 	var runErr error
 	if req.IKID != "" {
-		row, err := s.db.GetIssuerBySKID(ctx, req.IKID)
+		var row *model.Issuer
+		if all {
+			row, err = s.db.GetIssuerBySKID(ctx, req.IKID)
+		} else {
+			row, err = s.db.GetOrgIssuerBySKID(ctx, orgID.UInt64(), req.IKID)
+		}
 		if err != nil {
 			if xdb.IsNotFoundError(err) {
 				return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
@@ -73,6 +78,9 @@ func (s *Service) PublishCrls(ctx context.Context, req *privpb.PublishCrlsReques
 				return nil, err
 			}
 		}
+		if row.Status == pb.IssuerStatus_External {
+			return nil, preconditionFailed(ctx, "issuer is external: the tier that has its key signs its CRL, which is imported")
+		}
 		if row.Status != pb.IssuerStatus_Active && row.Status != pb.IssuerStatus_Archived {
 			return nil, preconditionFailed(ctx, "issuer is %s", strings.ToLower(row.Status.String()))
 		}
@@ -80,6 +88,9 @@ func (s *Service) PublishCrls(ctx context.Context, req *privpb.PublishCrlsReques
 		if err != nil {
 			if errors.Is(err, core.ErrIssuerExpired) {
 				return nil, preconditionFailed(ctx, "issuer certificate has expired")
+			}
+			if errors.Is(err, core.ErrIssuerNoCRLSign) {
+				return nil, preconditionFailed(ctx, "issuer does not sign CRLs: its certificate has no cRLSign key usage")
 			}
 			logger.ContextKV(ctx, xlog.ERROR,
 				"reason", "publish_crl",
@@ -139,8 +150,10 @@ func (s *Service) PublishCrls(ctx context.Context, req *privpb.PublishCrlsReques
 }
 
 // GetCRL returns the current CRL of the issuer with the key identifier. A
-// tenant reads the CRLs of its org: the CRL of another org, of the platform
-// or of a project the caller cannot read is not found. A trusted service
+// tenant reads the CRLs of its org: the CRL of another org or of a project
+// the caller cannot read is not found. The CRL of an upstream CA is one row
+// of the deployment for every org under that CA: an org that has the
+// upstream CA reads it, whichever org imported it. A trusted service
 // caller that names no org (CIS) reads the CRL of any issuer, since CRLs
 // are public.
 func (s *Service) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.CrlResponse, error) {
@@ -167,16 +180,29 @@ func (s *Service) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.Cr
 		}
 		return nil, httperror.WrapWithCtx(ctx, err, "unable to find CRL")
 	}
+	res := row.Pb()
 	if !public {
+		projectID := row.ProjectID
 		if row.OrgID.UInt64() != orgID.UInt64() {
-			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "CRL not found")
+			upstream, err := s.db.GetOrgIssuerBySKID(ctx, orgID.UInt64(), req.IKID)
+			if err != nil {
+				if xdb.IsNotFoundError(err) {
+					return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "CRL not found")
+				}
+				return nil, httperror.WrapWithCtx(ctx, err, "unable to find issuer")
+			}
+			if upstream.Status != pb.IssuerStatus_External {
+				return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "CRL not found")
+			}
+			projectID = upstream.ProjectID
+			res = upstreamCrlPb(row, upstream)
 		}
-		err = s.scope.RowAccess(ctx, orgID, row.ProjectID, pb.CA_GetCRL_FullMethodName, "CRL")
+		err = s.scope.RowAccess(ctx, orgID, projectID, pb.CA_GetCRL_FullMethodName, "CRL")
 		if err != nil {
 			return nil, err
 		}
 	}
 	return &pb.CrlResponse{
-		Crl: row.Pb(),
+		Crl: res,
 	}, nil
 }

@@ -6,6 +6,8 @@
 import "github.com/effective-security/trustyca/server/app"
 ```
 
+Package app configures the trustyca service listeners and runs the server.
+
 ## Index
 
 - [type App](<#App>)

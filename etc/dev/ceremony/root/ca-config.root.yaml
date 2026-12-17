@@ -1,0 +1,26 @@
+# What the root signs, and nothing else: its own certificate, and L1 CAs.
+# The values are those of the templates root_ca and l1_ca of the profile
+# catalog (../../profiles), which a root held in the service signs with.
+profiles:
+  # its own certificate, once: 20 years. Path length 2 leaves room for an
+  # L1 CA and an issuing CA.
+  ROOT:
+    expiry: 175200h
+    backdate: 30m
+    usages:
+      - cert sign
+      - crl sign
+    ca_constraint:
+      is_ca: true
+      max_path_len: 2
+
+  # an L1 CA, which signs issuing CAs only: 10 years
+  L1_CA:
+    expiry: 87600h
+    backdate: 30m
+    usages:
+      - cert sign
+      - crl sign
+    ca_constraint:
+      is_ca: true
+      max_path_len: 1

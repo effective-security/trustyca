@@ -66,8 +66,8 @@ func GetCrlsByIKIDs(args ...any) (string, string) {
 	})
 }
 
-// DeleteCrl returns SQL query to delete the CRL of an issuer by the exact
-// org scope (NULL for the platform) and IKID
+// DeleteCrl returns SQL query to delete the CRL of an issuer by its org and
+// IKID
 func DeleteCrl(args ...any) (string, string) {
 	const key = "DeleteCrl"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
@@ -79,17 +79,13 @@ func DeleteCrl(args ...any) (string, string) {
 }
 
 // ListCrlsRequest defines request to list the current CRLs, newest first.
-// The request names its org scope: OrgID, Platform or AllOrgs; the CRL
+// The request names its org scope: OrgID or AllOrgs; the CRL
 // renewal task lists every org with ExpiringBefore set to now plus the
 // renewal period.
 type ListCrlsRequest struct {
 	// OrgID limits the result to the org
 	OrgID uint64
-	// Platform limits the result to the platform CRLs (org_id IS NULL) when
-	// OrgID is zero
-	Platform bool
-	// AllOrgs returns the CRLs of every org and the platform when OrgID is
-	// zero
+	// AllOrgs returns the CRLs of every org when OrgID is zero
 	AllOrgs bool
 	// ProjectID limits the result to the project
 	ProjectID uint64
@@ -107,13 +103,13 @@ type ListCrlsRequest struct {
 
 // Validate returns ErrOrgScopeRequired when the request names no org scope
 func (r *ListCrlsRequest) Validate() error {
-	return checkListScope(r.OrgID, r.Platform, r.AllOrgs)
+	return checkListScope(r.OrgID, r.AllOrgs)
 }
 
 // QueryParams returns the query params builder
 func (r *ListCrlsRequest) QueryParams() xdb.QueryParams {
 	b := xdb.NewQueryParams("ListCrls")
-	setOrgScope(b, schema.Crl.OrgID.Position, r.OrgID, r.Platform)
+	setOrgScope(b, schema.Crl.OrgID.Position, r.OrgID)
 	setProjectScope(b, schema.Crl.ProjectID.Position, r.ProjectID, r.Scope)
 	if r.ExpiringBefore != nil {
 		b.Set(schema.Crl.NextUpdate.Position, r.ExpiringBefore.UTC())
@@ -163,7 +159,7 @@ type ListCrlStatesRequest struct {
 // Validate returns ErrOrgRequired when the request names no org, and an
 // error without a status
 func (r *ListCrlStatesRequest) Validate() error {
-	err := checkCountScope(r.OrgID)
+	err := CheckOrg(r.OrgID)
 	if err != nil {
 		return err
 	}
@@ -176,7 +172,7 @@ func (r *ListCrlStatesRequest) Validate() error {
 // QueryParams returns the query params builder
 func (r *ListCrlStatesRequest) QueryParams() xdb.QueryParams {
 	b := xdb.NewQueryParams("ListCrlStates")
-	setOrgScope(b, schema.Issuer.OrgID.Position, r.OrgID, false)
+	setOrgScope(b, schema.Issuer.OrgID.Position, r.OrgID)
 	setProjectScope(b, schema.Issuer.ProjectID.Position, r.ProjectID, pb.Scope_Undefined)
 	setVisibleProjects(b, schema.Issuer.ProjectID.Position, r.ProjectIDs)
 	statuses := make(pq.Int32Array, len(r.Statuses))
@@ -204,7 +200,8 @@ var crlStateColumns = strings.Join([]string{
 }, ", ")
 
 // ListCrlStates returns SQL query to list the CRL states of the issuers of
-// a scope with the statuses, newest first
+// a scope with the statuses that sign CRLs, newest first: an issuer whose
+// certificate has no cRLSign key usage publishes none
 func ListCrlStates(args ...any) (string, string) {
 	p := xdb.GetQueryParams(args...)
 	key := p.Name()
@@ -212,6 +209,7 @@ func ListCrlStates(args ...any) (string, string) {
 		q := schema.IssuerTableInfo.Select(crlStateColumns)
 		whereTenancy(q, p, schema.Issuer.OrgID.Position, schema.Issuer.ProjectID.Position)
 		q.Where(schema.Issuer.Status.Name+" = ANY(?)", nil)
+		q.Where(schema.Issuer.CrlSign.Name)
 		pageByIDDesc(q, p)
 		return q
 	})

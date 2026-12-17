@@ -1,6 +1,7 @@
 package pbconv
 
 import (
+	"encoding/asn1"
 	"slices"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/xpki/v2/authority"
 	"github.com/effective-security/xpki/v2/csr"
+	"github.com/effective-security/xpki/v2/oid"
 )
 
 // ProfileFromPb converts a profile definition to the authority profile that
@@ -161,7 +163,10 @@ func ProfileToPb(label string, p *authority.CertProfile) *pb.CertProfile {
 }
 
 // ExtensionsFromPb converts the extensions of a request or a profile; the
-// value stays encoded, as csr.X509Extension expects it
+// value stays encoded, as csr.X509Extension expects it. Basic constraints
+// are refused, whatever their value: the authority would put them over the
+// CA constraint of the profile, and a certificate of a CA, or a longer path
+// length, would be signed by an operation that checks the constraint only.
 func ExtensionsFromPb(list []*pb.X509Extension) ([]csr.X509Extension, error) {
 	if len(list) == 0 {
 		return nil, nil
@@ -171,12 +176,15 @@ func ExtensionsFromPb(list []*pb.X509Extension) ([]csr.X509Extension, error) {
 		if ex == nil {
 			continue
 		}
-		oid, err := csr.ParseObjectIdentifier(ex.ID)
+		id, err := csr.ParseObjectIdentifier(ex.ID)
 		if err != nil {
 			return nil, errors.Errorf("invalid extension OID: %s", ex.ID)
 		}
+		if asn1.ObjectIdentifier(id).Equal(oid.ExtensionBasicConstraints) {
+			return nil, errors.Errorf("extension %s is not allowed: the CA constraint of the profile sets the basic constraints", id.String())
+		}
 		res = append(res, csr.X509Extension{
-			ID:       oid,
+			ID:       id,
 			Critical: ex.Critical,
 			Value:    ex.Value,
 		})

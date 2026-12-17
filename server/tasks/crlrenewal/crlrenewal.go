@@ -39,7 +39,7 @@ func New(name, schedule string, publisher *core.CrlPublisher, recorder events.Re
 	}
 }
 
-// Run publishes the due CRLs of every org and the platform once, under a
+// Run publishes the due CRLs of every org once, under a
 // new correlation ID, and returns the outcome; a failure to list the
 // issuers is logged and returned, after the events of the CRLs published
 // before it

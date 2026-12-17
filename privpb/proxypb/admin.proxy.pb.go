@@ -222,8 +222,8 @@ func (s *postproxyAdminClient) ListProjects(ctx context.Context, req *privpb.Lis
 	return &res, nil
 }
 
-// ListIssuers lists the issuers of every org and of the platform, newest
-// first, for support staff; the tenant view of an org is CA.ListIssuers.
+// ListIssuers lists the issuers of every org, or of one, newest first,
+// for support staff; the tenant view of an org is CA.ListIssuers.
 // Private key material is never returned.
 func (s *proxyAdminServer) ListIssuers(ctx context.Context, req *privpb.ListAllIssuersRequest, opts ...grpc.CallOption) (*pb.IssuersResponse, error) {
 	// add correlation ID to outgoing RPC calls
@@ -235,8 +235,8 @@ func (s *proxyAdminServer) ListIssuers(ctx context.Context, req *privpb.ListAllI
 	return res, nil
 }
 
-// ListIssuers lists the issuers of every org and of the platform, newest
-// first, for support staff; the tenant view of an org is CA.ListIssuers.
+// ListIssuers lists the issuers of every org, or of one, newest first,
+// for support staff; the tenant view of an org is CA.ListIssuers.
 // Private key material is never returned.
 func (s *proxyAdminClient) ListIssuers(ctx context.Context, req *privpb.ListAllIssuersRequest) (*pb.IssuersResponse, error) {
 	// add correlation ID to outgoing RPC calls
@@ -248,8 +248,8 @@ func (s *proxyAdminClient) ListIssuers(ctx context.Context, req *privpb.ListAllI
 	return res, nil
 }
 
-// ListIssuers lists the issuers of every org and of the platform, newest
-// first, for support staff; the tenant view of an org is CA.ListIssuers.
+// ListIssuers lists the issuers of every org, or of one, newest first,
+// for support staff; the tenant view of an org is CA.ListIssuers.
 // Private key material is never returned.
 func (s *postproxyAdminClient) ListIssuers(ctx context.Context, req *privpb.ListAllIssuersRequest) (*pb.IssuersResponse, error) {
 	var res pb.IssuersResponse
@@ -261,9 +261,9 @@ func (s *postproxyAdminClient) ListIssuers(ctx context.Context, req *privpb.List
 	return &res, nil
 }
 
-// ListCertificates lists the certificates of every org and of the
-// platform, newest first, for support staff; the tenant view of an org
-// is CA.ListCertificates
+// ListCertificates lists the certificates of every org, or of one,
+// newest first, for support staff; the tenant view of an org is
+// CA.ListCertificates
 func (s *proxyAdminServer) ListCertificates(ctx context.Context, req *privpb.ListAllCertificatesRequest, opts ...grpc.CallOption) (*pb.CertificatesResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -274,9 +274,9 @@ func (s *proxyAdminServer) ListCertificates(ctx context.Context, req *privpb.Lis
 	return res, nil
 }
 
-// ListCertificates lists the certificates of every org and of the
-// platform, newest first, for support staff; the tenant view of an org
-// is CA.ListCertificates
+// ListCertificates lists the certificates of every org, or of one,
+// newest first, for support staff; the tenant view of an org is
+// CA.ListCertificates
 func (s *proxyAdminClient) ListCertificates(ctx context.Context, req *privpb.ListAllCertificatesRequest) (*pb.CertificatesResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -287,9 +287,9 @@ func (s *proxyAdminClient) ListCertificates(ctx context.Context, req *privpb.Lis
 	return res, nil
 }
 
-// ListCertificates lists the certificates of every org and of the
-// platform, newest first, for support staff; the tenant view of an org
-// is CA.ListCertificates
+// ListCertificates lists the certificates of every org, or of one,
+// newest first, for support staff; the tenant view of an org is
+// CA.ListCertificates
 func (s *postproxyAdminClient) ListCertificates(ctx context.Context, req *privpb.ListAllCertificatesRequest) (*pb.CertificatesResponse, error) {
 	var res pb.CertificatesResponse
 	path := privpb.Admin_ListCertificates_FullMethodName

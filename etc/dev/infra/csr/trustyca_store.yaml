@@ -1,0 +1,15 @@
+---
+# The TLS server certificate of the stores of the stack, Redis and
+# PostgreSQL, issued by the ECDSA CA (trusty_infra_ec_ca.yaml says why it is
+# not ML-DSA).
+san:
+  - localhost
+  - 127.0.0.1
+common_name: localhost
+names:
+  - c: US
+    st: WA
+    o: Tbilicode
+key:
+  algo: ECDSA
+  size: 384

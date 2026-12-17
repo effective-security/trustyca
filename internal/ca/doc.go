@@ -1,14 +1,18 @@
 // Package ca is the core of the Certification Authority: it resolves the
 // issuer and the profile that serve a tenant request, builds authority
 // issuers from the issuer rows and their keys, creates and imports issuers,
-// and mirrors the platform ca-config into the CA tables.
+// signs the certificate of a CA of another tier, and publishes CRLs. Every
+// issuer, trust anchor and profile belongs to an org: a deployment starts
+// with none, and the orgs make theirs (DESIGN.md section 5).
 //
 // The Registry is the entry point of the signing services. Every lookup
 // names its tenant scope and the built issuers are cached by row ID, so the
 // labels of different orgs and projects never collide (DESIGN.md sections
 // 5 and 6):
 //
-//	keys := ca.NewKeys(cryptoProviders, dataProtection)
+//	kms, err := ca.NewKeyProvider("issuing", "KMS of the issuing authorities",
+//		cryptoProvider, []string{"Issuing"}, nil)
+//	keys, err := ca.NewKeys([]*ca.KeyProvider{kms}, dataProtection)
 //	registry := ca.NewRegistry(caDb, keys, ca.Options{TTL: 5 * time.Minute})
 //
 //	res, err := registry.Resolve(ctx, &ca.ResolveRequest{
@@ -24,11 +28,32 @@
 //		Profile: res.ProfileName,
 //	})
 //
-// Keys generates the key of a new issuer in a crypto provider, or wraps a
-// software key with the data protection provider, and loads the key of a
-// row; NewRootIssuer, NewSignedIssuer, NewPendingIssuer, ImportIssuer and
-// ActivatedIssuer build the rows the service registers. Registry.Bootstrap
-// registers the platform issuers, roots and profiles of an authority.Config
-// at startup and loads the enabled issuers, so that one that does not load
-// fails the start.
+// Keys holds the key providers of the authorities, in their order of
+// preference: Keys.Provider returns the one an issuer of an org and an
+// authority type keeps its key in, by name or the first that admits them. It
+// generates the key of a new issuer in that provider, or wraps a software
+// key with the data protection provider, and loads the key of a row;
+// NewRootIssuer, NewSignedIssuer, NewPendingIssuer, ImportIssuer and
+// ActivatedIssuer build the rows the service registers, and SignSubordinate
+// signs the request of a CA whose key is in another tier.
+//
+// Catalog is the profile catalog of a deployment: the templates an org
+// copies its profiles from. A template signs nothing, and the registry never
+// resolves one; Catalog.Profile returns the definition of a copy, which the
+// service registers as a profile of the org:
+//
+//	catalog, err := ca.LoadCatalog("/etc/trustyca/profiles")
+//	registry := ca.NewRegistry(caDb, keys, ca.Options{Catalog: catalog})
+//
+//	def, err := registry.Catalog().Profile("server", &pb.CertProfile{
+//		Label:       "web",
+//		IssuerLabel: "issuing",
+//	})
+//	if err != nil {
+//		// errors.Is(err, ca.ErrTemplateNotFound)
+//	}
+//
+// CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an
+// issuer whose certificate has no cRLSign key usage publishes none
+// (ErrIssuerNoCRLSign), as the CAs of a STIR/SHAKEN authority.
 package ca

@@ -10,10 +10,14 @@ import (
 // every lookup names a certificate or an issuer, since the CIS lists
 // nothing of an org but its trust anchors.
 
-// CertCmd is the base command of the certificate information
+// CertCmd is the base command of the certificates: the reads of the
+// certificate information, and the signing and the revocation of the CA
+// (ca.go)
 type CertCmd struct {
 	Get    CertGetCmd    `cmd:"" help:"get a certificate by ID, key identifier, thumbprint or issuer and serial"`
 	Status CertStatusCmd `cmd:"" help:"get the revocation status of a certificate"`
+	Sign   CertSignCmd   `cmd:"" help:"sign a certificate request with a profile of the selected org"`
+	Revoke CertRevokeCmd `cmd:"" help:"revoke a certificate of the selected org"`
 }
 
 // CertSelector names a certificate by its ID, subject key identifier,
@@ -117,9 +121,11 @@ func (a *IssuerGetCmd) Run(app App) error {
 	return app.Print(res)
 }
 
-// CrlCmd is the base command of the CRL information
+// CrlCmd is the base command of the CRLs: the read of the certificate
+// information, and the import of the CA (ca.go)
 type CrlCmd struct {
-	Get CrlGetCmd `cmd:"" help:"get the current CRL of an issuer by key identifier"`
+	Get    CrlGetCmd    `cmd:"" help:"get the current CRL of an issuer by key identifier"`
+	Import CrlImportCmd `cmd:"" help:"import the CRL of an upstream CA of the selected org, signed by the tier that has its key"`
 }
 
 // CrlGetCmd returns the current CRL of an issuer
@@ -144,12 +150,13 @@ func (a *CrlGetCmd) Run(app App) error {
 
 // RootCmd is the base command of the trust anchors
 type RootCmd struct {
-	List RootListCmd `cmd:"" help:"list the trust anchors of the platform, or of an org"`
+	List RootListCmd `cmd:"" help:"list the trust anchors of an org"`
 }
 
-// RootListCmd lists trust anchors
+// RootListCmd lists the trust anchors of an org: every anchor belongs to
+// one
 type RootListCmd struct {
-	Org    string `help:"the ID of the org; empty lists the platform anchors"`
+	Org    string `help:"the ID of the org; empty lists the anchors of the org of the login"`
 	Limit  uint32 `help:"the maximum number of records to return"`
 	Cursor string `help:"the cursor of the previous page; empty for the first page"`
 }
