@@ -312,6 +312,7 @@ func TestLoadCitestOfflineOverride(t *testing.T) {
 
 	assert.True(t, c.Service.IsLocal())
 	assert.Empty(t, c.Tasks)
+	assert.True(t, c.Auth.RequireInvitations)
 	assert.Equal(t, "https://offline.local.trustyca.io:8880/v1/auth/authorize", c.Auth.AuthURL)
 	assert.Equal(t, sqlConn, c.SQL.DataSource)
 	// the cache of one process

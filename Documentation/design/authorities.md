@@ -536,9 +536,9 @@ The org-wide and project profiles work as today (DESIGN.md section 6).
 A new deployment has its TLS certificates, its database, its key providers
 and its catalog. It has no org, no issuer and no profile.
 
-1. **Org.** The first person who signs in has no org (`orgs.default_org_name`
-   is empty in production) and creates one with `RegisterOrg`, as its Owner.
-   Who may sign in is what `auth.allowed_domains` and the invitations decide.
+1. **Org.** The first person signs in without an org and creates one with
+   `RegisterOrg`, becoming its Owner. With `auth.require_invitations` enabled,
+   a configured `trustyca-admin` performs this initial setup.
 2. **People and policy.** Members, their roles, and the number of approvals.
 3. **Projects**, for the tiers the org keeps here and for its uses.
 4. **The CA**, one of:

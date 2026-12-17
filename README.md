@@ -217,11 +217,30 @@ clients:
     storage_folder: ~/.trustyca
 ```
 
+### Organization access at sign-in
+
+Sign-in selects the first accessible organization. It never creates an
+organization or project. Remove the former `orgs.default_org_name` and
+`orgs.default_project_name` settings when upgrading.
+
+With `auth.require_invitations: false` (the default), a user who passes the
+provider checks can sign in without an organization. Run `trustyca org create
+"My team"`, then `trustyca auth org <ID>` with the returned ID. Create a
+project explicitly if needed.
+
+Set `auth.require_invitations: true` to check every OAuth login, including
+returning users and the local provider. An active organization or project
+grant qualifies. The callback also accepts pending, unexpired invitations
+for the verified address. Otherwise the client receives `access_denied`
+with `you are not invited to any org`. An allowed domain alone is insufficient.
+To bootstrap an empty installation, sign in as a configured `trustyca-admin`
+and create the first organization. An email mapped only under `jwt_dpop`
+requires a DPoP login for this exemption.
+
 ### Local identity provider
 
 The dev configuration (`service.environment: local` in `service.cluster:
-local`) offers the `local` provider, which needs no external IdP and no
-invitation: `trustyca auth login local+user1@trustyca.io`, or a console
+local`) offers the `local` provider without an external IdP. By default, `trustyca auth login local+user1@trustyca.io`, or a console
 login with `idpuser.email=local+user1@trustyca.io`, signs in as
 `user1@trustyca.io`. Any other environment refuses the provider, and an
 address with `local+` is an ordinary address there.

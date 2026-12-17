@@ -43,6 +43,7 @@ metrics:
     addr: "127.0.0.1:29090"
 
 auth:
+  require_invitations: false
   auth_url: https://localhost:8880/v1/auth/authorize
   jwt_provider: ${TRUSTYCA_CONFIG_DIR}/jwt-provider.yaml
   oauth2_clients: ${TRUSTYCA_CONFIG_DIR}/oauth2_clients.yaml
@@ -90,10 +91,6 @@ cache:
       cert: ${HOME}/.trustyca/certs/trustyca_client.pem
       key: ${HOME}/.trustyca/certs/trustyca_client.key
       trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
-
-orgs:
-  default_org_name: Default org
-  default_project_name: Default project
 
 # configuration for the Certification Authority. A deployment starts with
 # no issuer, trust anchor or profile: the orgs make theirs (make dev-ca for

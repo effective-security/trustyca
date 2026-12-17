@@ -36,6 +36,10 @@ ISSUER_EXTERNAL=5
 # the offline instance: its operators and their org
 # ---------------------------------------------------------------------------
 
+info "the offline instance requires invitations even for an operator email without DPoP"
+assert_fails_with "uninvited bearer login" "you are not invited to any org" \
+    on_offline trustyca_anon auth login "local+$(email_of operator)"
+
 on_offline dpop_login operator || return 1
 on_offline dpop_login operator2 || return 1
 
@@ -56,10 +60,22 @@ assert_eq "0" "$(jq -r '.Issuers // [] | length' <<<"$issuers")" "issuers of the
 
 # the org of the authorities is the org of the first operator, and the
 # second is a member who approves
-ROOT_ORG=$(on_offline org_of operator)
+created=$(on_offline trustyca_as operator --o json org create "Offline authorities") ||
+    fail "creating the offline org failed"
+ROOT_ORG=$(jq -r '.ID // empty' <<<"$created")
+on_offline trustyca_as operator auth org "$ROOT_ORG" >/dev/null || fail "selecting the offline org failed"
 assert_not_empty "$ROOT_ORG" "the org of the authorities"
 member=$(on_offline trustyca_as operator --o json member add "$(email_of operator2)" Security 2>&1) ||
     fail "member add of the second operator failed: ${member}"
+
+info "a pending invitation admits a viewer, then membership permits the next login"
+invite=$(on_offline trustyca_as operator --o json member add "$(email_of viewer)" Viewer) ||
+    fail "inviting the offline viewer failed"
+assert_eq "$(email_of viewer)" "$(jq -r '.Invite.Email' <<<"$invite")" "pending invitation"
+on_offline login viewer || return 1
+assert_eq "$ROOT_ORG" "$(on_offline org_of viewer)" "org after accepting the invitation"
+on_offline login viewer || return 1
+assert_eq "$ROOT_ORG" "$(on_offline org_of viewer)" "org of a returning member"
 
 info "the key provider of the offline instance takes the keys of the tiers that sign CAs"
 providers=$(offline_ctl operator --o json ca providers --org "$ROOT_ORG" 2>&1) ||

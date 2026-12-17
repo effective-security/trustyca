@@ -1,19 +1,40 @@
 package auth
 
 import (
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"testing"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/gserver/roles"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
+	"github.com/effective-security/xdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 	"google.golang.org/grpc/codes"
 )
+
+func TestLoginAdmin(t *testing.T) {
+	const email = "operator@example.com"
+	m := &roles.IdentityMap{}
+	m.DPoP.Enabled = true
+	m.DPoP.Roles = map[string][]string{"trustyca-admin": {email}}
+	assert.True(t, loginAdmin(m, email, true))
+	assert.False(t, loginAdmin(m, email, false))
+	assert.False(t, loginAdmin(m, "other@example.com", true))
+	m.JWT = m.DPoP
+	assert.True(t, loginAdmin(m, email, false))
+	m.JWT.RoleClaim = "sub"
+	assert.False(t, loginAdmin(m, email, false))
+	assert.False(t, loginAdmin(nil, email, true))
+}
 
 func Test_oauthErrorCode(t *testing.T) {
 	t.Parallel()
@@ -121,4 +142,48 @@ func Test_writeOauthError(t *testing.T) {
 		pb.OAuthParamError:            {pb.OAuthErrorServerError},
 		pb.OAuthParamErrorDescription: {http.StatusText(http.StatusInternalServerError)},
 	}, location(t, errors.New("db down")))
+}
+
+func TestCheckInvitation(t *testing.T) {
+	const email = "person@example.com"
+	ctx := t.Context()
+	db := mocktrustycadb.NewMockOrgsDb(gomock.NewController(t))
+	s := Service{db: db}
+	user := &model.User{ID: xdb.NewID(42), Email: email}
+	denied := func() {
+		t.Helper()
+		err := s.checkInvitation(ctx, email)
+		require.Error(t, err)
+		e := httperror.NewFromPb(err)
+		assert.Equal(t, http.StatusForbidden, e.HTTPStatus)
+		assert.Equal(t, "you are not invited to any org", e.Message)
+	}
+
+	db.EXPECT().GetUserInvites(ctx, email).Return(nil, nil)
+	db.EXPECT().GetUserByEmail(ctx, email).Return(nil, xdb.CheckNotFoundError(sql.ErrNoRows, "user", email))
+	denied()
+
+	db.EXPECT().GetUserInvites(ctx, email).Return(nil, nil)
+	db.EXPECT().GetUserByEmail(ctx, email).Return(user, nil)
+	db.EXPECT().GetUserMemberships(ctx, uint64(42)).Return(nil, nil)
+	denied()
+
+	db.EXPECT().GetUserInvites(ctx, email).Return(model.InviteSlice{{Email: email}}, nil)
+	require.NoError(t, s.checkInvitation(ctx, email))
+
+	rows := model.MembershipInfoSlice{{
+		OrgID:     xdb.NewID(1),
+		ProjectID: xdb.NewID(2),
+		UserID:    user.ID,
+		Role:      pb.Role_User,
+	}}
+	db.EXPECT().GetUserInvites(ctx, email).Return(nil, nil)
+	db.EXPECT().GetUserByEmail(ctx, email).Return(user, nil)
+	db.EXPECT().GetUserMemberships(ctx, uint64(42)).Return(rows, nil)
+	require.NoError(t, s.checkInvitation(ctx, email))
+
+	db.EXPECT().GetUserInvites(ctx, email).Return(nil, errors.New("db unavailable"))
+	err := s.checkInvitation(ctx, email)
+	require.Error(t, err)
+	assert.Equal(t, http.StatusInternalServerError, httperror.NewFromPb(err).HTTPStatus)
 }

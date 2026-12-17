@@ -284,7 +284,6 @@ func Test_RevokeTokenHandler_SignOut(t *testing.T) {
 	require.NoError(t, err)
 	token := loc.Query().Get(pb.OAuthResponseTypeToken)
 	claims := parseClaims(t, service, token)
-	deleteDefaultOrgOnCleanup(t, claims)
 
 	// the cookie session signs out with the revocation of the container
 	idn := identity.NewIdentity("user", claims.String("sub"), claims.String(authctx.ClaimOrg),
