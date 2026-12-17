@@ -122,7 +122,7 @@ WHERE id = $2 AND org_id = $3
 RETURNING ` + columns,
 		},
 		{
-			query.GetCeremonyApprovals, nil,
+			query.GetCeremonyApprovals, []any{&query.GetCeremonyApprovalsRequest{OrgID: 2}},
 			`SELECT ` + approvalColumns + ` 
 FROM trustyca.ceremony_approval 
 WHERE org_id = $1 AND ceremony_id = ANY($2) 
@@ -205,7 +205,17 @@ OFFSET $3`,
 	// the arguments follow the placeholders: SET first, then WHERE
 	assert.Equal(t,
 		[]any{uint64(2), pq.Int64Array{7, 8}},
-		(&query.GetCeremonyApprovalsRequest{OrgID: 2, CeremonyIDs: []uint64{7, 8}}).Args())
+		(&query.GetCeremonyApprovalsRequest{OrgID: 2, CeremonyIDs: []uint64{7, 8}}).QueryParams().Args())
+	all := &query.GetCeremonyApprovalsRequest{
+		AllOrgs:     true,
+		CeremonyIDs: []uint64{7, 8},
+	}
+	require.NoError(t, all.Validate())
+	params := all.QueryParams()
+	assert.Equal(t, []any{pq.Int64Array{7, 8}}, params.Args())
+	sql, _ := query.GetCeremonyApprovals(params)
+	assert.NotContains(t, sql, "WHERE org_id")
+	assert.Contains(t, sql, "WHERE ceremony_id = ANY($1)")
 	assert.Equal(t,
 		[]any{pb.CeremonyStatus_Canceled, uint64(1), uint64(2), waitsArg},
 		(&query.UpdateCeremonyStatusRequest{ID: 1, OrgID: 2, From: waits, Status: pb.CeremonyStatus_Canceled}).Args())

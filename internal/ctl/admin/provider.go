@@ -4,12 +4,11 @@ import (
 	"github.com/effective-security/trustyca/privpb"
 )
 
-// KeyProvidersCmd returns the key providers an org can keep the keys of
-// its issuers in, in the order of preference of the server: the first one
-// that takes an authority type is the provider of an issuer that names none
+// KeyProvidersCmd lists usable providers in preference order, optionally
+// limited to those that accept an org or authority type.
 type KeyProvidersCmd struct {
-	OrgScope `embed:""`
-	Type     string `help:"limit to the providers of the authority type: Root|Intermediate|Issuing|Shaken|ShakenDelegated"`
+	OrgFilter `embed:""`
+	Type      string `help:"limit to the providers of the authority type: Root|Intermediate|Issuing|Shaken|ShakenDelegated"`
 }
 
 // Run the command

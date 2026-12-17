@@ -34,7 +34,7 @@ func (s *Service) GetProfileTemplates(ctx context.Context, req *privpb.GetProfil
 	if err != nil {
 		return nil, err
 	}
-	_, err = s.scope.Org(ctx, req.OrgID)
+	_, err = s.scope.listOrg(ctx, req.OrgID, "")
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +171,7 @@ func (s *Service) GetProfile(ctx context.Context, req *privpb.GetProfileRequest)
 	return profilePb(ctx, row)
 }
 
-// ListProfiles returns the profiles of the org, newest first; a project
+// ListProfiles returns the profiles in scope, newest first; a project
 // limits the result to its own profiles. Without a project, a member with
 // project grants only lists the org-wide profiles and those of its
 // projects. IDs and Labels narrow the list to the profiles of a page of
@@ -181,7 +181,7 @@ func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequ
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
 	}
-	orgID, err := s.scope.Org(ctx, req.OrgID)
+	orgID, err := s.scope.listOrg(ctx, req.OrgID, req.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -202,6 +202,7 @@ func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequ
 		return nil, err
 	}
 	q := &query.ListProfilesRequest{
+		AllOrgs:     orgID.IsZero(),
 		OrgID:       orgID.UInt64(),
 		ProjectID:   projectID.UInt64(),
 		IssuerLabel: req.IssuerLabel,

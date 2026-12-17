@@ -113,8 +113,7 @@ func (m *MockBackendServer) DeleteIssuer(ctx context.Context, req *privpb.Delete
 	return m.next().(*emptypb.Empty), nil
 }
 
-// GetKeyProviders returns the key providers the org can keep the keys
-// of its issuers in (CA.GetKeyProviders)
+// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 
 func (m *MockBackendServer) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
 	if m.Err != nil {
@@ -152,7 +151,7 @@ func (m *MockBackendServer) RegisterRoot(ctx context.Context, req *privpb.Regist
 	return m.next().(*pb.RootCertificate), nil
 }
 
-// ListRoots returns the trust anchors of the org (CA.ListRoots)
+// ListRoots lists trust anchors in scope. Admin may omit OrgID to list all orgs.
 
 func (m *MockBackendServer) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error) {
 	if m.Err != nil {
@@ -171,8 +170,7 @@ func (m *MockBackendServer) RegisterProfile(ctx context.Context, req *privpb.Reg
 	return m.next().(*pb.CertProfile), nil
 }
 
-// GetProfileTemplates returns the profile catalog of the server
-// (CA.GetProfileTemplates)
+// GetProfileTemplates returns the shared catalog. Admin may omit OrgID.
 
 func (m *MockBackendServer) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
 	if m.Err != nil {
@@ -190,7 +188,7 @@ func (m *MockBackendServer) GetProfile(ctx context.Context, req *privpb.GetProfi
 	return m.next().(*pb.CertProfile), nil
 }
 
-// ListProfiles returns the profiles of the org (CA.ListProfiles)
+// ListProfiles lists profiles in scope. Admin may omit OrgID to list all orgs.
 
 func (m *MockBackendServer) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error) {
 	if m.Err != nil {
@@ -395,7 +393,7 @@ func (m *MockBackendServer) GetCeremony(ctx context.Context, req *privpb.GetCere
 	return m.next().(*pb.Ceremony), nil
 }
 
-// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+// ListCeremonies lists ceremonies in scope. Admin may omit OrgID to list all orgs.
 
 func (m *MockBackendServer) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
 	if m.Err != nil {

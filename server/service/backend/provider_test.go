@@ -145,11 +145,17 @@ func TestService_GetKeyProviders(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"other-hsm", "root", "issuing", "inmem"}, names(res))
 	assert.Equal(t, pb.KeyProviderKind_PKCS11, res.Providers[0].Kind)
-	_, err = svc.GetKeyProviders(serviceCtx("trustyca-admin"), &privpb.GetKeyProvidersRequest{})
+	_, err = svc.GetKeyProviders(serviceCtx("trustyca-ra"), &privpb.GetKeyProvidersRequest{})
 	assert.EqualError(t, err, "bad_request: org ID is required")
 
 	// with software keys disabled the software provider is not offered
 	tca.keys.DisableSoftwareKeys()
+	operator := operatorCtx("1")
+	res, err = svc.GetKeyProviders(operator, &privpb.GetKeyProvidersRequest{Type: pb.AuthorityType_Root})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"other-hsm", "root"}, names(res))
+	_, err = svc.GetKeyProviders(operator, &privpb.GetKeyProvidersRequest{ProjectID: "201"})
+	assert.EqualError(t, err, "bad_request: org ID is required with a project ID")
 	res, err = svc.GetKeyProviders(ctx, &privpb.GetKeyProvidersRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"root", "issuing"}, names(res))

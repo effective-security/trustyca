@@ -12,12 +12,12 @@ import (
 )
 
 // CACmd manages authorities through Admin. Operators name the target org
-// explicitly and may list issuers and certificates across orgs.
+// explicitly for org operations. Lists default to every org.
 type CACmd struct {
 	Issuer    IssuerCmd       `cmd:"" help:"issuer commands"`
 	Ceremony  CeremonyCmd     `cmd:"" help:"ceremony commands: the approvals of an operation on an authority"`
 	Policy    PolicyCmd       `cmd:"" help:"approval policy commands: how many people an operation on an authority requires"`
-	Providers KeyProvidersCmd `cmd:"" help:"the key providers an org can keep the keys of its issuers in"`
+	Providers KeyProvidersCmd `cmd:"" help:"list the available key providers, optionally filtered by org"`
 	Profile   ProfileCmd      `cmd:"" help:"certificate profile commands"`
 	Root      RootCmd         `cmd:"" help:"trust anchor commands"`
 	Cert      CertCmd         `cmd:"" help:"certificate commands"`
@@ -30,6 +30,20 @@ type CACmd struct {
 type OrgScope struct {
 	Org     string `required:"" help:"the ID of the org"`
 	Project string `help:"the ID of the project; empty for the org scope"`
+}
+
+// OrgFilter limits an operator list to one org or one project within it.
+type OrgFilter struct {
+	Org     string `help:"filter by org ID; omit for all orgs"`
+	Project string `help:"filter by project ID within --org"`
+}
+
+// Validate rejects a project filter without the org that owns it.
+func (f OrgFilter) Validate() error {
+	if f.Project != "" && f.Org == "" {
+		return errors.New("--project requires --org")
+	}
+	return nil
 }
 
 // PageFlags are the pagination flags of a list

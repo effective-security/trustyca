@@ -12,12 +12,9 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
-// GetKeyProviders returns the key providers the org can keep the keys of
-// its issuers in, in the order of preference of the configuration
-// (ca.key_providers): the first one that takes an authority type is the
-// provider of a RegisterIssuer that names none. A provider that does not
-// admit the org is not returned, and nothing of the configuration of a
-// provider is: its name, description, kind and types only.
+// GetKeyProviders lists enabled providers in preference order. An operator
+// may omit the org to see all providers for the selected authority type.
+// The response exposes only names, descriptions, kinds and types.
 func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -26,7 +23,7 @@ func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvide
 	if err != nil {
 		return nil, err
 	}
-	orgID, err := s.scope.Org(ctx, req.OrgID)
+	orgID, err := s.scope.listOrg(ctx, req.OrgID, req.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +31,13 @@ func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvide
 	if err != nil {
 		return nil, err
 	}
-	providers := s.registry.Keys().Providers(orgID, req.Type)
+	keys := s.registry.Keys()
+	var providers []*core.KeyProvider
+	if orgID.IsZero() {
+		providers = keys.AvailableProviders(req.Type)
+	} else {
+		providers = keys.Providers(orgID, req.Type)
+	}
 	res := &pb.KeyProvidersResponse{
 		Providers: make([]*pb.KeyProvider, 0, len(providers)),
 	}

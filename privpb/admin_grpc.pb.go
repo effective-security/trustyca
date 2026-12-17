@@ -64,7 +64,7 @@ const (
 //
 // Admin serves operators on the WFE or a dedicated administration listener.
 // Support lists read across orgs locally. The other methods forward the
-// explicit org and operator identity to Backend over gRPC.
+// requested scope and operator identity to Backend over gRPC.
 type AdminClient interface {
 	// ListOrgs lists orgs
 	ListOrgs(ctx context.Context, in *ListOrgsRequest, opts ...grpc.CallOption) (*pb.OrgsResponse, error)
@@ -99,8 +99,7 @@ type AdminClient interface {
 	// DeleteIssuer removes a Pending issuer and destroys its key, or an
 	// External issuer that no issuer of the org is under (CA.DeleteIssuer)
 	DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	// GetKeyProviders returns the key providers the org can keep the keys
-	// of its issuers in (CA.GetKeyProviders)
+	// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 	GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error)
 	// GetIssuer returns an issuer of the org by ID, label or IKID
 	// (CA.GetIssuer)
@@ -108,17 +107,16 @@ type AdminClient interface {
 	// RegisterRoot registers an external trust anchor of the org
 	// (CA.RegisterRoot)
 	RegisterRoot(ctx context.Context, in *RegisterRootRequest, opts ...grpc.CallOption) (*pb.RootCertificate, error)
-	// ListRoots returns the trust anchors of the org (CA.ListRoots)
+	// ListRoots lists trust anchors in scope. Admin may omit OrgID to list all orgs.
 	ListRoots(ctx context.Context, in *ListRootsRequest, opts ...grpc.CallOption) (*pb.RootsResponse, error)
 	// RegisterProfile creates or replaces a certificate profile, keyed
 	// by (OrgID, ProjectID, Label) (CA.RegisterProfile)
 	RegisterProfile(ctx context.Context, in *RegisterProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error)
-	// GetProfileTemplates returns the profile catalog of the server
-	// (CA.GetProfileTemplates)
+	// GetProfileTemplates returns the shared catalog. Admin may omit OrgID.
 	GetProfileTemplates(ctx context.Context, in *GetProfileTemplatesRequest, opts ...grpc.CallOption) (*pb.ProfileTemplatesResponse, error)
 	// GetProfile returns a profile of the org by ID or label (CA.GetProfile)
 	GetProfile(ctx context.Context, in *GetProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error)
-	// ListProfiles returns the profiles of the org (CA.ListProfiles)
+	// ListProfiles lists profiles in scope. Admin may omit OrgID to list all orgs.
 	ListProfiles(ctx context.Context, in *ListProfilesRequest, opts ...grpc.CallOption) (*pb.ProfilesResponse, error)
 	// DeleteProfile deletes a profile of the org (CA.DeleteProfile)
 	DeleteProfile(ctx context.Context, in *DeleteProfileRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
@@ -161,7 +159,7 @@ type AdminClient interface {
 	ExecuteCeremony(ctx context.Context, in *ExecuteCeremonyRequest, opts ...grpc.CallOption) (*pb.ExecuteCeremonyResponse, error)
 	// GetCeremony returns a ceremony with its record (CA.GetCeremony)
 	GetCeremony(ctx context.Context, in *GetCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
-	// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+	// ListCeremonies lists ceremonies in scope. Admin may omit OrgID to list all orgs.
 	ListCeremonies(ctx context.Context, in *ListCeremoniesRequest, opts ...grpc.CallOption) (*pb.CeremoniesResponse, error)
 }
 
@@ -519,7 +517,7 @@ func (c *adminClient) ListCeremonies(ctx context.Context, in *ListCeremoniesRequ
 //
 // Admin serves operators on the WFE or a dedicated administration listener.
 // Support lists read across orgs locally. The other methods forward the
-// explicit org and operator identity to Backend over gRPC.
+// requested scope and operator identity to Backend over gRPC.
 type AdminServer interface {
 	// ListOrgs lists orgs
 	ListOrgs(context.Context, *ListOrgsRequest) (*pb.OrgsResponse, error)
@@ -554,8 +552,7 @@ type AdminServer interface {
 	// DeleteIssuer removes a Pending issuer and destroys its key, or an
 	// External issuer that no issuer of the org is under (CA.DeleteIssuer)
 	DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
-	// GetKeyProviders returns the key providers the org can keep the keys
-	// of its issuers in (CA.GetKeyProviders)
+	// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 	GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
 	// GetIssuer returns an issuer of the org by ID, label or IKID
 	// (CA.GetIssuer)
@@ -563,17 +560,16 @@ type AdminServer interface {
 	// RegisterRoot registers an external trust anchor of the org
 	// (CA.RegisterRoot)
 	RegisterRoot(context.Context, *RegisterRootRequest) (*pb.RootCertificate, error)
-	// ListRoots returns the trust anchors of the org (CA.ListRoots)
+	// ListRoots lists trust anchors in scope. Admin may omit OrgID to list all orgs.
 	ListRoots(context.Context, *ListRootsRequest) (*pb.RootsResponse, error)
 	// RegisterProfile creates or replaces a certificate profile, keyed
 	// by (OrgID, ProjectID, Label) (CA.RegisterProfile)
 	RegisterProfile(context.Context, *RegisterProfileRequest) (*pb.CertProfile, error)
-	// GetProfileTemplates returns the profile catalog of the server
-	// (CA.GetProfileTemplates)
+	// GetProfileTemplates returns the shared catalog. Admin may omit OrgID.
 	GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error)
 	// GetProfile returns a profile of the org by ID or label (CA.GetProfile)
 	GetProfile(context.Context, *GetProfileRequest) (*pb.CertProfile, error)
-	// ListProfiles returns the profiles of the org (CA.ListProfiles)
+	// ListProfiles lists profiles in scope. Admin may omit OrgID to list all orgs.
 	ListProfiles(context.Context, *ListProfilesRequest) (*pb.ProfilesResponse, error)
 	// DeleteProfile deletes a profile of the org (CA.DeleteProfile)
 	DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error)
@@ -616,7 +612,7 @@ type AdminServer interface {
 	ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error)
 	// GetCeremony returns a ceremony with its record (CA.GetCeremony)
 	GetCeremony(context.Context, *GetCeremonyRequest) (*pb.Ceremony, error)
-	// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+	// ListCeremonies lists ceremonies in scope. Admin may omit OrgID to list all orgs.
 	ListCeremonies(context.Context, *ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
 }
 

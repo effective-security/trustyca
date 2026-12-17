@@ -13,7 +13,7 @@ import (
 // (`ca issuer register|import|sign|activate|destroy`, `ca policy set`),
 // approved by the people who compared its digest, and run by `execute`.
 type CeremonyCmd struct {
-	List    CeremonyListCmd    `cmd:"" help:"list the ceremonies of an org, newest first"`
+	List    CeremonyListCmd    `cmd:"" help:"list ceremonies across orgs, newest first"`
 	Get     CeremonyGetCmd     `cmd:"" help:"get a ceremony with its frozen request, its preview and its approvals"`
 	Approve CeremonyApproveCmd `cmd:"" help:"approve the request of a ceremony, by the digest you compared"`
 	Reject  CeremonyRejectCmd  `cmd:"" help:"reject a pending ceremony: it ends, whatever approvals it had"`
@@ -43,9 +43,9 @@ func (f *CeremonyFlags) create(app App, req *privpb.CreateCeremonyRequest) error
 	return app.Print(res)
 }
 
-// CeremonyListCmd lists the ceremonies of an org
+// CeremonyListCmd lists ceremonies across orgs or within a selected scope
 type CeremonyListCmd struct {
-	OrgScope  `embed:""`
+	OrgFilter `embed:""`
 	Status    string `help:"the status to filter by: Pending|Approved|Rejected|Canceled|Expired|Executed|Failed"`
 	Type      string `help:"the type to filter by: IssuerKey|IssuerCertificate|IssuerActivation|IssuerImport|IssuerDestruction|PolicyChange"`
 	PageFlags `embed:""`

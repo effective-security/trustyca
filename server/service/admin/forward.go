@@ -42,8 +42,7 @@ func (s *Service) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequ
 	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.DeleteIssuer)
 }
 
-// GetKeyProviders returns the key providers the org can use
-// (Backend.GetKeyProviders)
+// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
 	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.GetKeyProviders)
 }
@@ -58,7 +57,7 @@ func (s *Service) RegisterRoot(ctx context.Context, req *privpb.RegisterRootRequ
 	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.RegisterRoot)
 }
 
-// ListRoots returns the trust anchors of the org (Backend.ListRoots)
+// ListRoots lists trust anchors in scope. Admin may omit OrgID to list all orgs.
 func (s *Service) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error) {
 	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.ListRoots)
 }
@@ -68,8 +67,7 @@ func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfi
 	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.RegisterProfile)
 }
 
-// GetProfileTemplates returns the profile catalog of the server
-// (Backend.GetProfileTemplates)
+// GetProfileTemplates returns the shared catalog. Admin may omit OrgID.
 func (s *Service) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
 	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.GetProfileTemplates)
 }
@@ -79,7 +77,7 @@ func (s *Service) GetProfile(ctx context.Context, req *privpb.GetProfileRequest)
 	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.GetProfile)
 }
 
-// ListProfiles returns the profiles of the org (Backend.ListProfiles)
+// ListProfiles lists profiles in scope. Admin may omit OrgID to list all orgs.
 func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error) {
 	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.ListProfiles)
 }
@@ -167,7 +165,7 @@ func (s *Service) GetCeremony(ctx context.Context, req *privpb.GetCeremonyReques
 	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.GetCeremony)
 }
 
-// ListCeremonies returns the ceremonies of the org (Backend.ListCeremonies)
+// ListCeremonies lists ceremonies in scope. Admin may omit OrgID to list all orgs.
 func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
 	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.ListCeremonies)
 }

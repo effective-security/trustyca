@@ -179,11 +179,9 @@ func (x *RegisterIssuerRequest) GetExtensions() []*pb.X509Extension {
 }
 
 // GetKeyProvidersRequest specifies which key providers to return
-// with the org named explicitly: the request of Backend.GetKeyProviders
 type GetKeyProvidersRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// OrgID of the owning org: the org of the token of the caller the CA
-	// service forwards, or the org a service identity names
+	// OrgID filters by org. Only Admin may omit it to include every org.
 	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
 	// ProjectID of the project the caller administers; empty for the org
 	ProjectID string `protobuf:"bytes,2,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
@@ -825,10 +823,9 @@ func (x *RegisterRootRequest) GetTrust() pb.Trust_Enum {
 }
 
 // ListRootsRequest specifies a list of trust anchors
-// with the org named explicitly: the request of Backend.ListRoots
 type ListRootsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// OrgID of the org
+	// OrgID filters by org. Only Admin may omit it to include every org.
 	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
 	// Limit specifies maximum number of records to return: 500 by default
 	// and at most
@@ -970,11 +967,9 @@ func (x *RegisterProfileRequest) GetTemplate() string {
 }
 
 // GetProfileTemplatesRequest specifies a request for the profile catalog
-// with the org named explicitly: the request of Backend.GetProfileTemplates
 type GetProfileTemplatesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// OrgID of the org of the caller: the org of the token of the caller
-	// the CA service forwards, or the org a service identity names
+	// OrgID optionally validates an active org for Admin. The catalog is shared.
 	OrgID         string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1093,11 +1088,9 @@ func (x *GetProfileRequest) GetLabel() string {
 }
 
 // ListProfilesRequest specifies a paginated list of profiles
-// with the org named explicitly: the request of Backend.ListProfiles
 type ListProfilesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// OrgID of the owning org: the org of the token of the caller the CA
-	// service forwards, or the org a service identity names
+	// OrgID filters by org. Only Admin may omit it to include every org.
 	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
 	// ProjectID filters by project; empty returns org-wide and all project
 	// profiles
@@ -2981,11 +2974,9 @@ func (x *GetCeremonyRequest) GetProjectID() string {
 }
 
 // ListCeremoniesRequest specifies a paginated list of ceremonies
-// with the org named explicitly: the request of Backend.ListCeremonies
 type ListCeremoniesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// OrgID of the owning org: the org of the token of the caller the CA
-	// service forwards, or the org a service identity names
+	// OrgID filters by org. Only Admin may omit it to include every org.
 	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
 	// ProjectID filters by project; empty returns the ceremonies of the org
 	// scope and of every project the caller can read
@@ -3099,9 +3090,9 @@ const file_backend_proto_rawDesc = "" +
 	"\x03SAN\x18\v \x03(\tR\x03SAN\x121\n" +
 	"\n" +
 	"Extensions\x18\f \x03(\v2\x11.pb.X509ExtensionR\n" +
-	"Extensions\"~\n" +
-	"\x16GetKeyProvidersRequest\x12\x1a\n" +
-	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
+	"Extensions\"x\n" +
+	"\x16GetKeyProvidersRequest\x12\x14\n" +
+	"\x05OrgID\x18\x01 \x01(\tR\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12*\n" +
 	"\x04Type\x18\x03 \x01(\x0e2\x16.pb.AuthorityType.EnumR\x04Type\"\xf5\x02\n" +
 	"\x13ImportIssuerRequest\x12\x1a\n" +
@@ -3150,25 +3141,25 @@ const file_backend_proto_rawDesc = "" +
 	"\x13RegisterRootRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x16\n" +
 	"\x03Pem\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x03Pem\x12$\n" +
-	"\x05Trust\x18\x03 \x01(\x0e2\x0e.pb.Trust.EnumR\x05Trust\"j\n" +
-	"\x10ListRootsRequest\x12\x1a\n" +
-	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
+	"\x05Trust\x18\x03 \x01(\x0e2\x0e.pb.Trust.EnumR\x05Trust\"d\n" +
+	"\x10ListRootsRequest\x12\x14\n" +
+	"\x05OrgID\x18\x01 \x01(\tR\x05OrgID\x12\x14\n" +
 	"\x05Limit\x18\x02 \x01(\rR\x05Limit\x12\x16\n" +
 	"\x06Cursor\x18\x04 \x01(\tR\x06CursorJ\x04\b\x03\x10\x04R\x06Offset\"\x99\x01\n" +
 	"\x16RegisterProfileRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12)\n" +
 	"\aProfile\x18\x03 \x01(\v2\x0f.pb.CertProfileR\aProfile\x12\x1a\n" +
-	"\bTemplate\x18\x04 \x01(\tR\bTemplate\"8\n" +
-	"\x1aGetProfileTemplatesRequest\x12\x1a\n" +
-	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\"\x86\x01\n" +
+	"\bTemplate\x18\x04 \x01(\tR\bTemplate\"2\n" +
+	"\x1aGetProfileTemplatesRequest\x12\x14\n" +
+	"\x05OrgID\x18\x01 \x01(\tR\x05OrgID\"\x86\x01\n" +
 	"\x11GetProfileRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12\x19\n" +
 	"\x02ID\x18\x03 \x01(\tB\t\xf2\xf3\x18\x05LabelR\x02ID\x12\x1c\n" +
-	"\x05Label\x18\x04 \x01(\tB\x06\xf2\xf3\x18\x02IDR\x05Label\"\xd7\x01\n" +
-	"\x13ListProfilesRequest\x12\x1a\n" +
-	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
+	"\x05Label\x18\x04 \x01(\tB\x06\xf2\xf3\x18\x02IDR\x05Label\"\xd1\x01\n" +
+	"\x13ListProfilesRequest\x12\x14\n" +
+	"\x05OrgID\x18\x01 \x01(\tR\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12 \n" +
 	"\vIssuerLabel\x18\x03 \x01(\tR\vIssuerLabel\x12\x14\n" +
 	"\x05Limit\x18\x04 \x01(\rR\x05Limit\x12\x16\n" +
@@ -3308,9 +3299,9 @@ const file_backend_proto_rawDesc = "" +
 	"\x12GetCeremonyRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
 	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12\x1c\n" +
-	"\tProjectID\x18\x03 \x01(\tR\tProjectID\"\xdb\x01\n" +
-	"\x15ListCeremoniesRequest\x12\x1a\n" +
-	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
+	"\tProjectID\x18\x03 \x01(\tR\tProjectID\"\xd5\x01\n" +
+	"\x15ListCeremoniesRequest\x12\x14\n" +
+	"\x05OrgID\x18\x01 \x01(\tR\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12/\n" +
 	"\x06Status\x18\x03 \x01(\x0e2\x17.pb.CeremonyStatus.EnumR\x06Status\x12)\n" +
 	"\x04Type\x18\x04 \x01(\x0e2\x15.pb.CeremonyType.EnumR\x04Type\x12\x14\n" +

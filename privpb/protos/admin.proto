@@ -13,7 +13,7 @@ import "backend.proto";
 
 // Admin serves operators on the WFE or a dedicated administration listener.
 // Support lists read across orgs locally. The other methods forward the
-// explicit org and operator identity to Backend over gRPC.
+// requested scope and operator identity to Backend over gRPC.
 service Admin {
     // ListOrgs lists orgs
     rpc ListOrgs(ListOrgsRequest) returns (pb.OrgsResponse) {
@@ -80,8 +80,7 @@ service Admin {
         option (es.api.cli_cmd) = "ca issuer delete";
     }
 
-    // GetKeyProviders returns the key providers the org can keep the keys
-    // of its issuers in (CA.GetKeyProviders)
+    // GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
     rpc GetKeyProviders(GetKeyProvidersRequest)
         returns (pb.KeyProvidersResponse) {
         option (es.api.cli_cmd) = "ca providers";
@@ -99,7 +98,7 @@ service Admin {
         option (es.api.cli_cmd) = "ca root register";
     }
 
-    // ListRoots returns the trust anchors of the org (CA.ListRoots)
+    // ListRoots lists trust anchors in scope. Admin may omit OrgID to list all orgs.
     rpc ListRoots(ListRootsRequest) returns (pb.RootsResponse) {
         option (es.api.cli_cmd) = "ca root list";
     }
@@ -110,8 +109,7 @@ service Admin {
         option (es.api.cli_cmd) = "ca profile register";
     }
 
-    // GetProfileTemplates returns the profile catalog of the server
-    // (CA.GetProfileTemplates)
+    // GetProfileTemplates returns the shared catalog. Admin may omit OrgID.
     rpc GetProfileTemplates(GetProfileTemplatesRequest)
         returns (pb.ProfileTemplatesResponse) {
         option (es.api.cli_cmd) = "ca profile templates";
@@ -122,7 +120,7 @@ service Admin {
         option (es.api.cli_cmd) = "ca profile get";
     }
 
-    // ListProfiles returns the profiles of the org (CA.ListProfiles)
+    // ListProfiles lists profiles in scope. Admin may omit OrgID to list all orgs.
     rpc ListProfiles(ListProfilesRequest) returns (pb.ProfilesResponse) {
         option (es.api.cli_cmd) = "ca profile list";
     }
@@ -215,7 +213,7 @@ service Admin {
         option (es.api.cli_cmd) = "ca ceremony get";
     }
 
-    // ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+    // ListCeremonies lists ceremonies in scope. Admin may omit OrgID to list all orgs.
     rpc ListCeremonies(ListCeremoniesRequest) returns (pb.CeremoniesResponse) {
         option (es.api.cli_cmd) = "ca ceremony list";
     }

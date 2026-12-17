@@ -57,7 +57,7 @@ const (
 	// e2eRole is the role of the operator's DPoP token on the WFE
 	e2eRole = "trustyca-admin"
 	// e2eTokenOrg is the org the operator's login selected, which is not the
-	// scope of its requests: every command names the org
+	// scope of its requests. The test names the fixture org explicitly.
 	e2eTokenOrg = "1"
 )
 
@@ -161,10 +161,10 @@ func TestCA_EndToEnd(t *testing.T) {
 	// the onboarding. The key providers that take the key of each tier of
 	// the org, in the order of the preference
 	var providers pb.KeyProvidersResponse
-	runJSON(&admin.KeyProvidersCmd{OrgScope: admin.OrgScope{Org: orgID}, Type: "Root"}, &providers)
+	runJSON(&admin.KeyProvidersCmd{OrgFilter: admin.OrgFilter{Org: orgID}, Type: "Root"}, &providers)
 	require.NotEmpty(t, providers.Providers)
 	assert.Equal(t, "root", providers.Providers[0].Name)
-	runJSON(&admin.KeyProvidersCmd{OrgScope: admin.OrgScope{Org: orgID}, Type: "Issuing"}, &providers)
+	runJSON(&admin.KeyProvidersCmd{OrgFilter: admin.OrgFilter{Org: orgID}, Type: "Issuing"}, &providers)
 	require.NotEmpty(t, providers.Providers)
 	assert.Equal(t, "issuing", providers.Providers[0].Name)
 
@@ -296,7 +296,7 @@ func TestCA_EndToEnd(t *testing.T) {
 		e2eRootProfile:    model.AnyIssuerLabel,
 		"server":          e2eIssuerLabel,
 	}, byLabel)
-	printed := run(&admin.ProfileListCmd{OrgScope: admin.OrgScope{Org: orgID}})
+	printed := run(&admin.ProfileListCmd{OrgFilter: admin.OrgFilter{Org: orgID}})
 	assert.Contains(t, printed, "server")
 	printed = run(&admin.ProfileGetCmd{OrgScope: admin.OrgScope{Org: orgID}, Label: "ocsp"})
 	assert.Contains(t, printed, "ocsp signing")

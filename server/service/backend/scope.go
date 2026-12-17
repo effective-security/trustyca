@@ -68,6 +68,18 @@ func (s *tenantScope) Org(ctx context.Context, reqOrgID string) (xdb.ID, error) 
 	return orgID, nil
 }
 
+// listOrg allows only the operator to omit the org on a support list.
+// A project belongs to one org and cannot be used as a global filter.
+func (s *tenantScope) listOrg(ctx context.Context, org, project string) (xdb.ID, error) {
+	if org == "" && authctx.FromContext(ctx).AppRole() == authctx.AdminRoleName {
+		if project != "" {
+			return 0, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "org ID is required with a project ID")
+		}
+		return 0, nil
+	}
+	return s.Org(ctx, org)
+}
+
 // isServiceCaller reports a trusted service caller, a `trustyca-*` role:
 // the RA, the AIA and the CA of the wfe over mTLS, and the operator
 // whose identity Admin forwards. It names the org of a request explicitly; the org an

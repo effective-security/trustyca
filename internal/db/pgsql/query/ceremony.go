@@ -197,33 +197,38 @@ func DecideCeremony(args ...any) (string, string) {
 	})
 }
 
-// GetCeremonyApprovalsRequest specifies the ceremonies of an org whose
-// decisions are read: the caller bounds the list, a ceremony or a page of
-// them
+// GetCeremonyApprovalsRequest bounds decisions to one ceremony or a page
+// of globally unique ceremony IDs.
 type GetCeremonyApprovalsRequest struct {
-	OrgID       uint64
+	OrgID uint64
+	// AllOrgs allows an operator page to span orgs when OrgID is zero.
+	AllOrgs     bool
 	CeremonyIDs []uint64
 }
 
-// Validate returns ErrOrgRequired when the request names no org
+// Validate requires an org unless the caller explicitly selected every org.
 func (r *GetCeremonyApprovalsRequest) Validate() error {
+	if r.AllOrgs {
+		return nil
+	}
 	return CheckOrg(r.OrgID)
 }
 
-// Args returns the arguments of GetCeremonyApprovals
-func (r *GetCeremonyApprovalsRequest) Args() []any {
-	return []any{r.OrgID, idArray(r.CeremonyIDs)}
+// QueryParams binds the optional org and the required page of ceremony IDs.
+func (r *GetCeremonyApprovalsRequest) QueryParams() xdb.QueryParams {
+	b := xdb.NewQueryParams("GetCeremonyApprovals")
+	setOrgScope(b, schema.CeremonyApproval.OrgID.Position, r.OrgID)
+	b.AddArgs(idArray(r.CeremonyIDs))
+	return b
 }
 
-// GetCeremonyApprovals returns SQL query to read the decisions about
-// ceremonies of an org, oldest first. The arguments are the org and the
-// array of ceremony IDs.
+// GetCeremonyApprovals reads the decisions for one page, oldest first.
 func GetCeremonyApprovals(args ...any) (string, string) {
-	const key = "GetCeremonyApprovals"
-	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
-		return schema.CeremonyApprovalTableInfo.Select().
-			Where(orgIsExpr, nil).
-			Where(schema.CeremonyApproval.CeremonyID.Name+" = ANY(?)", nil).
+	p := xdb.GetQueryParams(args...)
+	return xsql.Postgres.GetOrCreateQuery(p.Name(), func(name string) xsql.Builder {
+		q := schema.CeremonyApprovalTableInfo.Select()
+		whereOrgScope(q, p, schema.CeremonyApproval.OrgID.Position)
+		return q.Where(schema.CeremonyApproval.CeremonyID.Name+" = ANY(?)", nil).
 			OrderBy(schema.CeremonyApproval.ID.Name + " ASC")
 	})
 }

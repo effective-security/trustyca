@@ -184,8 +184,8 @@ func (p *Provider) GetCeremony(ctx context.Context, id uint64) (*model.Ceremony,
 	return res, nil
 }
 
-// GetCeremonyApprovals returns the decisions about the ceremonies of an
-// org, oldest first. The list is bounded by the caller: a ceremony, or a
+// GetCeremonyApprovals returns the decisions for selected ceremonies,
+// oldest first. The list is bounded by the caller: a ceremony, or a
 // page of them.
 func (p *Provider) GetCeremonyApprovals(ctx context.Context, req *query.GetCeremonyApprovalsRequest) (model.CeremonyApprovalSlice, error) {
 	err := xdb.Validate(req)
@@ -195,11 +195,12 @@ func (p *Provider) GetCeremonyApprovals(ctx context.Context, req *query.GetCerem
 	if len(req.CeremonyIDs) == 0 {
 		return nil, nil
 	}
-	q, name := query.GetCeremonyApprovals()
+	qp := req.QueryParams()
+	q, name := query.GetCeremonyApprovals(qp)
 	defer DbMeasureQuerySince(name, time.Now())
 
 	var res model.CeremonyApprovalSlice
-	for m, err := range xdb.QueryRows[model.CeremonyApproval](ctx, p, q, req.Args()...) {
+	for m, err := range xdb.QueryRows[model.CeremonyApproval](ctx, p, q, qp.Args()...) {
 		if err != nil {
 			return nil, err
 		}

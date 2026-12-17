@@ -11,7 +11,7 @@ import (
 
 // ProfileCmd is the base command of the certificate profiles
 type ProfileCmd struct {
-	List      ProfileListCmd      `cmd:"" help:"list the profiles of an org"`
+	List      ProfileListCmd      `cmd:"" help:"list profiles across orgs"`
 	Get       ProfileGetCmd       `cmd:"" help:"get a profile of an org by ID or label"`
 	Templates ProfileTemplatesCmd `cmd:"" help:"list the templates of the profile catalog of the server"`
 	Register  ProfileRegisterCmd  `cmd:"" help:"create or replace a profile of an org from a YAML file, or from a template of the catalog"`
@@ -22,7 +22,7 @@ type ProfileCmd struct {
 // templates an org copies its profiles from with `profile register
 // --template`
 type ProfileTemplatesCmd struct {
-	Org string `required:"" help:"the ID of the org"`
+	Org string `help:"validate an org ID before reading the shared catalog"`
 }
 
 // Run the command
@@ -40,9 +40,9 @@ func (a *ProfileTemplatesCmd) Run(app App) error {
 	return app.Print(res)
 }
 
-// ProfileListCmd lists the profiles of an org
+// ProfileListCmd lists profiles across orgs or within a selected scope
 type ProfileListCmd struct {
-	OrgScope  `embed:""`
+	OrgFilter `embed:""`
 	Issuer    string   `help:"the issuer label to filter by"`
 	IDs       []string `name:"id" help:"the IDs of the profiles to return"`
 	Labels    []string `name:"label" help:"the labels of the profiles to return"`

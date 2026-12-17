@@ -136,7 +136,8 @@ every org. What an operator shares with every org is the profile catalog
 What went: `ca.bootstrap_config`, `internal/ca.Bootstrap`, the platform
 parent of `RegisterIssuer`, `trustycactl ca org bootstrap`, `Platform` of
 `privpb.ListAllIssuersRequest`, and the platform case of `ListRoots` and
-the CIS `GetRoots`, which list the anchors of one org.
+the CIS `GetRoots`. Tenant and CIS requests list the anchors of one org.
+Admin may list anchors across orgs with `trustycactl ca root list`.
 
 ## 4. The ceremony
 
