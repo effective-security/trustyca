@@ -61,14 +61,18 @@ func (p *Provider) GetProfile(ctx context.Context, id uint64) (*model.Certificat
 	return res, nil
 }
 
-// FindProfile returns the profile of the exact scope and label: a zero
-// orgID is the platform scope and a zero projectID the org scope. The
+// FindProfile returns the profile of the exact scope and label: the org is
+// required (query.ErrOrgRequired), a zero projectID is the org scope. The
 // resolution of a label through the scopes is the caller's.
 func (p *Provider) FindProfile(ctx context.Context, orgID, projectID uint64, label string) (*model.CertificateProfile, error) {
 	req := &query.FindProfileRequest{
 		OrgID:     orgID,
 		ProjectID: projectID,
 		Label:     label,
+	}
+	err := xdb.Validate(req)
+	if err != nil {
+		return nil, err
 	}
 	qp := req.QueryParams()
 	q, name := query.FindProfile(qp)
@@ -105,13 +109,13 @@ func profileCursor(last *model.CertificateProfile) string {
 	return query.EncodeCursor(last.ID)
 }
 
-// DeleteProfile deletes a certificate profile of the exact org scope (a zero
-// orgID is the platform) and returns the number of deleted rows
+// DeleteProfile deletes a certificate profile of the org and returns the
+// number of deleted rows
 func (p *Provider) DeleteProfile(ctx context.Context, orgID, id uint64) (int64, error) {
 	q, name := query.DeleteRowByOrgAndID(&schema.CertificateProfileTableInfo)
 	defer DbMeasureQuerySince(name, time.Now())
 
-	res, err := p.ExecContext(ctx, q, query.OrgArg(orgID), id)
+	res, err := p.ExecContext(ctx, q, orgID, id)
 	if err != nil {
 		return 0, errors.WithStack(err)
 	}

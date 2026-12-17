@@ -25,7 +25,6 @@ func Test_ListScope(t *testing.T) {
 		assert.ErrorIs(t, r.Validate(), query.ErrOrgScopeRequired)
 	}
 	require.NoError(t, (&query.ListIssuersRequest{OrgID: 1}).Validate())
-	require.NoError(t, (&query.ListIssuersRequest{Platform: true}).Validate())
 	require.NoError(t, (&query.ListIssuersRequest{AllOrgs: true}).Validate())
 
 	// a revocation is addressed by the certificate, or by issuer and serial
@@ -34,11 +33,18 @@ func Test_ListScope(t *testing.T) {
 	require.NoError(t, (&query.GetRevokedRequest{CertificateID: 1}).Validate())
 	require.NoError(t, (&query.GetRevokedRequest{IKID: "i", SerialNumber: "1"}).Validate())
 
-	// a zero org is the platform's NULL
-	v, err := query.OrgArg(0).Value()
-	require.NoError(t, err)
-	assert.Nil(t, v)
-	v, err = query.OrgArg(7).Value()
-	require.NoError(t, err)
-	assert.EqualValues(t, 7, v)
+	// every CA row has an org: a find by label and a count name it
+	for _, r := range []xdb.Validator{
+		&query.FindIssuerRequest{Label: "issuing"},
+		&query.FindIssuerRequest{ProjectID: 2, Label: "issuing"},
+		&query.FindProfileRequest{Label: "server"},
+		&query.CountIssuersRequest{},
+		&query.CountCertificatesRequest{},
+	} {
+		assert.ErrorIs(t, r.Validate(), query.ErrOrgRequired)
+	}
+	require.NoError(t, (&query.FindIssuerRequest{OrgID: 1, Label: "issuing"}).Validate())
+	require.NoError(t, (&query.FindProfileRequest{OrgID: 1, Label: "server"}).Validate())
+	require.ErrorIs(t, query.CheckOrg(0), query.ErrOrgRequired)
+	require.NoError(t, query.CheckOrg(7))
 }

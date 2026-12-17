@@ -16,6 +16,7 @@ Cli.AfterApply changes process\-wide xlog and time formatting, so CLIs are never
 - [type Cli](<#Cli>)
   - [func \(c \*Cli\) AfterApply\(app \*kong.Kong, vars kong.Vars\) error](<#Cli.AfterApply>)
   - [func \(c \*Cli\) AuthClient\(skipAuth bool\) \(pb.AuthServer, error\)](<#Cli.AuthClient>)
+  - [func \(c \*Cli\) CAClient\(\) \(pb.CAServer, error\)](<#Cli.CAClient>)
   - [func \(c \*Cli\) CISClient\(\) \(pb.CISServer, error\)](<#Cli.CISClient>)
   - [func \(c \*Cli\) Context\(\) context.Context](<#Cli.Context>)
   - [func \(c \*Cli\) ErrWriter\(\) io.Writer](<#Cli.ErrWriter>)
@@ -83,13 +84,22 @@ func (c *Cli) AfterApply(app *kong.Kong, vars kong.Vars) error
 AfterApply hook loads config. It sets the process\-wide log formatter, log level and time format, so two CLIs must not be parsed concurrently in one process.
 
 <a name="Cli.AuthClient"></a>
-### func \(\*Cli\) [AuthClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L417>)
+### func \(\*Cli\) [AuthClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L432>)
 
 ```go
 func (c *Cli) AuthClient(skipAuth bool) (pb.AuthServer, error)
 ```
 
 AuthClient returns AuthClient client from connection
+
+<a name="Cli.CAClient"></a>
+### func \(\*Cli\) [CAClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L420>)
+
+```go
+func (c *Cli) CAClient() (pb.CAServer, error)
+```
+
+CAClient returns the client of the CA of the tenants \(pb.CA on the wfe\): the token of the login is sent with every request, and the org of a request is the org of that token. The CA has no JSON routes, so it is served over gRPC only.
 
 <a name="Cli.CISClient"></a>
 ### func \(\*Cli\) [CISClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L401>)
@@ -146,7 +156,7 @@ func (c *Cli) OrgsClient() (pb.OrgsServer, error)
 OrgsClient returns Orgs client from connection
 
 <a name="Cli.Print"></a>
-### func \(\*Cli\) [Print](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L434>)
+### func \(\*Cli\) [Print](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L449>)
 
 ```go
 func (c *Cli) Print(value any) error
@@ -182,7 +192,7 @@ func (c *Cli) StatusClient() (pb.StatusServer, error)
 StatusClient returns StatusClient client from connection
 
 <a name="Cli.StringPrompt"></a>
-### func \(\*Cli\) [StringPrompt](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L439>)
+### func \(\*Cli\) [StringPrompt](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L454>)
 
 ```go
 func (c *Cli) StringPrompt(label string) string

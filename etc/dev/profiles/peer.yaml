@@ -1,8 +1,9 @@
 ---
-# TLS peer certificate for mutual authentication, bound to the issuing CA
-# of the org at onboarding
+# TLS peer certificate: one identity for both sides of mutual
+# authentication between services. Bind the copy to an issuing CA
+# (--issuer).
 description: TLS peer certificate
-expiry: 2160h
+expiry: 2160h # 90 days
 backdate: 30m
 usages:
   - signing

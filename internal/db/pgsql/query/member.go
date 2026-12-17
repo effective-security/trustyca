@@ -5,6 +5,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/schema"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xdb/xsql"
+	"github.com/lib/pq"
 )
 
 // AddMember returns SQL query to create or update a membership at its scope
@@ -168,6 +169,54 @@ func DeleteMember(args ...any) (string, string) {
 			q.Where(schema.Membership.UserID.Name+" = ?", nil)
 		}
 		whereProjectScope(q, p, schema.Membership.ProjectID.Position)
+		return q
+	})
+}
+
+// CountMembersRequest specifies the members of an org counted by their
+// roles: the members with one of the roles org-wide and, with a project,
+// also those with one of the roles in the project. A member with both
+// grants counts once.
+type CountMembersRequest struct {
+	OrgID     uint64
+	ProjectID uint64
+	Roles     []pb.Role_Enum
+}
+
+// Validate returns ErrOrgRequired when the request names no org
+func (r *CountMembersRequest) Validate() error {
+	return CheckOrg(r.OrgID)
+}
+
+// QueryParams returns the query params builder
+func (r *CountMembersRequest) QueryParams() xdb.QueryParams {
+	roles := make(pq.Int32Array, len(r.Roles))
+	for i, role := range r.Roles {
+		roles[i] = int32(role)
+	}
+	b := xdb.NewQueryParams("CountMembers")
+	b.Set(schema.Membership.OrgID.Position, r.OrgID)
+	b.Set(schema.Membership.Role.Position, roles)
+	if r.ProjectID != 0 {
+		b.Set(schema.Membership.ProjectID.Position, r.ProjectID)
+	}
+	return b
+}
+
+// CountMembers returns SQL query to count the different users with one of
+// the roles at a scope of an org
+func CountMembers(args ...any) (string, string) {
+	p := xdb.GetQueryParams(args...)
+	key := p.Name()
+	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
+		q := schema.MembershipTableInfo.Select("COUNT(DISTINCT "+schema.Membership.UserID.Name+")").
+			Where(orgIsExpr, nil).
+			Where(schema.Membership.Role.Name+" = ANY(?)", nil)
+		if p.IsSet(schema.Membership.ProjectID.Position) {
+			q.Where("("+projectIDColumn+" IS NULL OR "+projectIDColumn+" = ?)", nil)
+		} else {
+			q.Where(projectIDColumn + " IS NULL")
+		}
 		return q
 	})
 }

@@ -1,0 +1,18 @@
+---
+# L1 (intermediate) CA: signed by the root, it signs the certificates of
+# the issuing CAs and its CRL, and no end-entity certificate. It keeps the
+# root offline: a new issuing CA needs the L1 key only. In production its
+# key is offline too, or in a provider apart from the issuing tier.
+#
+# Copy it into the scope of the root and bind it to the label of the root
+# (--issuer): the root signs the request of the L1 CA with it. Path length
+# 1 leaves room for an issuing CA.
+description: L1 CA, signs issuing CAs only
+expiry: 87600h # 10 years
+backdate: 30m
+usages:
+  - cert sign
+  - crl sign
+ca_constraint:
+  is_ca: true
+  max_path_len: 1

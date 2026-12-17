@@ -179,11 +179,8 @@ type ListAllIssuersRequest struct {
 	// page, the Cursor of the previous NextPage the page after it
 	Cursor string `protobuf:"bytes,3,opt,name=Cursor,proto3" json:"Cursor,omitempty"`
 	// OrgID limits the result to the org. Empty lists the issuers of every
-	// org and of the platform, or of the platform only with Platform.
+	// org.
 	OrgID string `protobuf:"bytes,4,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
-	// Platform limits the result to the platform issuers (no org) when
-	// OrgID is empty
-	Platform bool `protobuf:"varint,5,opt,name=Platform,proto3" json:"Platform,omitempty"`
 	// ProjectID limits the result to the project; used with OrgID
 	ProjectID string `protobuf:"bytes,6,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
 	// Label limits the result to the issuers with the label, in every scope
@@ -254,13 +251,6 @@ func (x *ListAllIssuersRequest) GetOrgID() string {
 	return ""
 }
 
-func (x *ListAllIssuersRequest) GetPlatform() bool {
-	if x != nil {
-		return x.Platform
-	}
-	return false
-}
-
 func (x *ListAllIssuersRequest) GetProjectID() string {
 	if x != nil {
 		return x.ProjectID
@@ -314,11 +304,8 @@ type ListAllCertificatesRequest struct {
 	// page, the Cursor of the previous NextPage the page after it
 	Cursor string `protobuf:"bytes,3,opt,name=Cursor,proto3" json:"Cursor,omitempty"`
 	// OrgID limits the result to the org. Empty lists the certificates of
-	// every org and of the platform, or of the platform only with Platform.
+	// every org.
 	OrgID string `protobuf:"bytes,4,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
-	// Platform limits the result to the platform certificates (no org) when
-	// OrgID is empty
-	Platform bool `protobuf:"varint,5,opt,name=Platform,proto3" json:"Platform,omitempty"`
 	// ProjectID limits the result to the project; used with OrgID
 	ProjectID string `protobuf:"bytes,6,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
 	// IKID filters by issuer
@@ -385,13 +372,6 @@ func (x *ListAllCertificatesRequest) GetOrgID() string {
 	return ""
 }
 
-func (x *ListAllCertificatesRequest) GetPlatform() bool {
-	if x != nil {
-		return x.Platform
-	}
-	return false
-}
-
 func (x *ListAllCertificatesRequest) GetProjectID() string {
 	if x != nil {
 		return x.ProjectID
@@ -442,30 +422,28 @@ const file_admin_proto_rawDesc = "" +
 	"\x05Limit\x18\x01 \x01(\rR\x05Limit\x12\x16\n" +
 	"\x06Cursor\x18\x03 \x01(\tR\x06Cursor\x12+\n" +
 	"\x06Status\x18\x04 \x01(\x0e2\x13.pb.ItemStatus.EnumR\x06Status\x12\x14\n" +
-	"\x05OrgID\x18\x05 \x01(\tR\x05OrgIDJ\x04\b\x02\x10\x03R\x06Offset\"\xbc\x02\n" +
+	"\x05OrgID\x18\x05 \x01(\tR\x05OrgIDJ\x04\b\x02\x10\x03R\x06Offset\"\xb0\x02\n" +
 	"\x15ListAllIssuersRequest\x12\x14\n" +
 	"\x05Limit\x18\x01 \x01(\rR\x05Limit\x12\x16\n" +
 	"\x06Cursor\x18\x03 \x01(\tR\x06Cursor\x12\x14\n" +
-	"\x05OrgID\x18\x04 \x01(\tR\x05OrgID\x12\x1a\n" +
-	"\bPlatform\x18\x05 \x01(\bR\bPlatform\x12\x1c\n" +
+	"\x05OrgID\x18\x04 \x01(\tR\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x06 \x01(\tR\tProjectID\x12\x14\n" +
 	"\x05Label\x18\a \x01(\tR\x05Label\x12-\n" +
 	"\x06Status\x18\b \x01(\x0e2\x15.pb.IssuerStatus.EnumR\x06Status\x12*\n" +
 	"\x04Type\x18\t \x01(\x0e2\x16.pb.AuthorityType.EnumR\x04Type\x12\x10\n" +
 	"\x03IDs\x18\n" +
 	" \x03(\tR\x03IDs\x12\x14\n" +
-	"\x05IKIDs\x18\v \x03(\tR\x05IKIDsJ\x04\b\x02\x10\x03R\x06Offset\"\xb2\x02\n" +
+	"\x05IKIDs\x18\v \x03(\tR\x05IKIDsJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06R\x06OffsetR\bPlatform\"\xa6\x02\n" +
 	"\x1aListAllCertificatesRequest\x12\x14\n" +
 	"\x05Limit\x18\x01 \x01(\rR\x05Limit\x12\x16\n" +
 	"\x06Cursor\x18\x03 \x01(\tR\x06Cursor\x12\x14\n" +
-	"\x05OrgID\x18\x04 \x01(\tR\x05OrgID\x12\x1a\n" +
-	"\bPlatform\x18\x05 \x01(\bR\bPlatform\x12\x1c\n" +
+	"\x05OrgID\x18\x04 \x01(\tR\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x06 \x01(\tR\tProjectID\x12\x12\n" +
 	"\x04IKID\x18\a \x01(\tR\x04IKID\x12\x18\n" +
 	"\aProfile\x18\b \x01(\tR\aProfile\x122\n" +
 	"\x06Status\x18\t \x01(\x0e2\x1a.pb.CertificateStatus.EnumR\x06Status\x12&\n" +
 	"\x0eExpiringBefore\x18\n" +
-	" \x01(\tR\x0eExpiringBeforeJ\x04\b\x02\x10\x03R\x06Offset2\xec\x03\n" +
+	" \x01(\tR\x0eExpiringBeforeJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06R\x06OffsetR\bPlatform2\xec\x03\n" +
 	"\x05Admin\x12c\n" +
 	"\bListOrgs\x12\x17.privpb.ListOrgsRequest\x1a\x10.pb.OrgsResponse\",\x82C\borg list\x82\xd3\xe4\x93\x02\x1b:\x01*\"\x16/privpb.Admin/ListOrgs\x12w\n" +
 	"\fListProjects\x12\x1b.privpb.ListProjectsRequest\x1a\x14.pb.ProjectsResponse\"4\x82C\fproject list\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/privpb.Admin/ListProjects\x12x\n" +

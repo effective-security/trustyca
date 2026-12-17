@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/effective-security/trustyca/api/pb"
@@ -129,7 +130,7 @@ func TestKeys_Generate(t *testing.T) {
 	assert.EqualError(t, err, "unsupported key algorithm: DSA")
 
 	// a key can only be wrapped with a data protection provider
-	keys := ca.NewKeys(f.keys.Crypto(), nil)
+	keys := newKeys(t, nil, f.prov)
 	_, _, _, err = keys.Generate(f.ctx, f.prov, keyLabel, nil, &csr.CertificateRequest{CommonName: "x"})
 	assert.EqualError(t, err, "data protection provider is not configured")
 }
@@ -174,19 +175,20 @@ func TestKeys_Signer(t *testing.T) {
 	ref.Apply(row)
 	otherDp, err := dataprotection.NewSymmetric([]byte("other-seed"))
 	require.NoError(t, err)
-	_, err = ca.NewKeys(f.keys.Crypto(), otherDp).Signer(f.ctx, row)
+	_, err = newKeys(t, otherDp, f.prov).Signer(f.ctx, row)
 	assert.ErrorContains(t, err, "unable to unprotect key of issuer 1")
 
 	// without providers
-	none := ca.NewKeys(nil, nil)
+	none := newKeys(t, nil)
+	assert.Empty(t, none.KeyProviders())
 	_, err = none.Signer(f.ctx, row)
 	assert.EqualError(t, err, "data protection provider is not configured")
 	_, err = none.Signer(f.ctx, &model.Issuer{ID: xdb.NewID(6), KeyID: uri})
 	assert.EqualError(t, err, "crypto providers are not configured")
-	_, err = none.Provider("")
-	assert.EqualError(t, err, "crypto providers are not configured")
+	_, err = none.Provider("", xdbID(1), pb.AuthorityType_Issuing)
+	assert.ErrorIs(t, err, ca.ErrKeyProviderNotFound)
 	_, _, err = none.ImportKey(f.ctx, uri, nil, "label", signer.Public())
-	assert.EqualError(t, err, "crypto providers are not configured")
+	assert.ErrorIs(t, err, ca.ErrKeyProviderNotFound)
 	assert.NoError(t, none.Destroy(f.ctx, row), "a software key needs no provider")
 	assert.EqualError(t, none.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(7), KeyID: uri}), "crypto providers are not configured")
 }
@@ -194,21 +196,249 @@ func TestKeys_Signer(t *testing.T) {
 func TestKeys_Provider(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	for _, name := range []string{"", "inmem", "inmem/inmem"} {
-		p, err := f.keys.Provider(name)
+	org := xdbID(1)
+	for _, name := range []string{"", "inmem"} {
+		p, err := f.keys.Provider(name, org, pb.AuthorityType_Root)
 		require.NoError(t, err, name)
-		assert.Same(t, f.prov, p, name)
+		assert.Same(t, f.prov, p.Provider, name)
+		assert.Equal(t, "inmem", p.Name)
+		assert.Equal(t, pb.KeyProviderKind_Software, p.Kind())
 	}
-	_, err := f.keys.Provider("AWSKMS")
-	assert.ErrorContains(t, err, "key provider not found: AWSKMS")
-	_, err = f.keys.Provider("inmem/other")
-	assert.ErrorContains(t, err, "key provider not found: inmem/other")
+	// a provider is named as the configuration names it, not by its
+	// manufacturer and model
+	for _, name := range []string{"AWSKMS", "inmem/inmem", "INMEM"} {
+		_, err := f.keys.Provider(name, org, pb.AuthorityType_Root)
+		require.ErrorIs(t, err, ca.ErrKeyProviderNotFound, name)
+		assert.ErrorContains(t, err, name)
+	}
+}
 
-	// a second provider is found by manufacturer and model
-	other := inmemcrypto.NewProvider()
-	crypto, err := cryptoprov.New(f.prov, nil)
+// namedProvider is a crypto provider under a manufacturer and a type of its
+// own, to tell several providers of a test apart
+type namedProvider struct {
+	cryptoprov.Provider
+	manufacturer string
+	kind         cryptoprov.ProviderType
+}
+
+func (p *namedProvider) Manufacturer() string {
+	return p.manufacturer
+}
+
+func (p *namedProvider) Type() cryptoprov.ProviderType {
+	return p.kind
+}
+
+// newKeyProvider returns a key provider of a crypto provider of its own
+func newKeyProvider(t testing.TB, name string, kind cryptoprov.ProviderType, types, orgs []string) *ca.KeyProvider {
+	t.Helper()
+	prov := &namedProvider{
+		Provider:     inmemcrypto.NewProvider(),
+		manufacturer: "M-" + name,
+		kind:         kind,
+	}
+	kp, err := ca.NewKeyProvider(name, "the "+name+" provider", prov, types, orgs)
 	require.NoError(t, err)
-	require.Error(t, crypto.Add(other), "the same manufacturer and model is a duplicate")
+	return kp
+}
+
+func TestNewKeyProvider(t *testing.T) {
+	t.Parallel()
+	prov := inmemcrypto.NewProvider()
+	org := xdbID(7)
+
+	kp, err := ca.NewKeyProvider(" root ", "offline tiers", prov, []string{"Root", "intermediate", "Root"}, []string{org.String(), " " + org.String()})
+	require.NoError(t, err)
+	assert.Equal(t, "root", kp.Name)
+	assert.Equal(t, []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate}, kp.Types)
+	assert.Equal(t, []uint64{org.UInt64()}, kp.Orgs)
+	assert.Equal(t, &pb.KeyProvider{
+		Name:        "root",
+		Description: "offline tiers",
+		Kind:        pb.KeyProviderKind_Software,
+		Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate},
+	}, kp.Pb())
+
+	assert.True(t, kp.Admits(org, pb.AuthorityType_Root))
+	assert.True(t, kp.Admits(org, pb.AuthorityType_Unknown), "no type is asked for")
+	assert.False(t, kp.Admits(org, pb.AuthorityType_Issuing))
+	assert.False(t, kp.Admits(xdbID(8), pb.AuthorityType_Root))
+	assert.False(t, kp.Admits(xdb.ID(0), pb.AuthorityType_Root), "a provider of some orgs admits no request without an org")
+
+	open, err := ca.NewKeyProvider("any", "", prov, nil, nil)
+	require.NoError(t, err)
+	assert.Empty(t, open.Pb().Types)
+	assert.True(t, open.Admits(xdbID(8), pb.AuthorityType_Shaken))
+	assert.True(t, open.Admits(xdb.ID(0), pb.AuthorityType_Root))
+
+	for _, tc := range []struct {
+		name  string
+		prov  cryptoprov.Provider
+		types []string
+		orgs  []string
+		exp   string
+	}{
+		{name: " ", prov: prov, exp: "key provider name is required"},
+		{name: strings.Repeat("n", 65), prov: prov, exp: "key provider name is longer than 64"},
+		{name: "none", exp: "key provider none has no crypto provider"},
+		{name: "types", prov: prov, types: []string{"Root", "Leaf"}, exp: "key provider types: invalid authority type: Leaf"},
+		{name: "types", prov: prov, types: []string{"Unknown"}, exp: "key provider types: invalid authority type: Unknown"},
+		{name: "orgs", prov: prov, orgs: []string{"acme"}, exp: "key provider orgs: invalid org ID: acme"},
+		{name: "orgs", prov: prov, orgs: []string{"0"}, exp: "key provider orgs: invalid org ID: 0"},
+	} {
+		_, err := ca.NewKeyProvider(tc.name, "", tc.prov, tc.types, tc.orgs)
+		require.Error(t, err, tc.exp)
+		assert.Contains(t, err.Error(), tc.exp)
+	}
+
+	for kind, exp := range map[cryptoprov.ProviderType]pb.KeyProviderKind_Enum{
+		cryptoprov.ProviderTypeAWS:      pb.KeyProviderKind_KMS,
+		cryptoprov.ProviderTypeGCP:      pb.KeyProviderKind_KMS,
+		cryptoprov.ProviderTypePKCS11:   pb.KeyProviderKind_PKCS11,
+		cryptoprov.ProviderTypeInMemory: pb.KeyProviderKind_Software,
+		cryptoprov.ProviderType("tpm"):  pb.KeyProviderKind_Unknown,
+	} {
+		assert.Equal(t, exp, newKeyProvider(t, "kind", kind, nil, nil).Kind(), string(kind))
+	}
+}
+
+// TestKeys_ProviderSelection covers the choice of the key provider of an
+// issuer: the order of the list is the preference, and a provider that does
+// not take the type or admit the org does not exist for the caller
+func TestKeys_ProviderSelection(t *testing.T) {
+	t.Parallel()
+	acme, other := xdbID(11), xdbID(12)
+	offline := []string{"Root", "Intermediate"}
+	online := []string{"Issuing", "Shaken", "ShakenDelegated"}
+
+	dedicated := newKeyProvider(t, "acme-hsm", cryptoprov.ProviderTypePKCS11, nil, []string{acme.String()})
+	root := newKeyProvider(t, "root", cryptoprov.ProviderTypeAWS, offline, nil)
+	issuing := newKeyProvider(t, "issuing", cryptoprov.ProviderTypeAWS, online, nil)
+	software := newKeyProvider(t, ca.SoftwareKeyProvider, cryptoprov.ProviderTypeInMemory, nil, nil)
+	keys, err := ca.NewKeys([]*ca.KeyProvider{dedicated, root, issuing, software}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []*ca.KeyProvider{dedicated, root, issuing, software}, keys.KeyProviders())
+
+	names := func(list []*ca.KeyProvider) []string {
+		res := make([]string, 0, len(list))
+		for _, p := range list {
+			res = append(res, p.Name)
+		}
+		return res
+	}
+	assert.Equal(t, []string{"acme-hsm", "root", "issuing", "inmem"}, names(keys.Providers(acme, pb.AuthorityType_Unknown)))
+	assert.Equal(t, []string{"root", "issuing", "inmem"}, names(keys.Providers(other, pb.AuthorityType_Unknown)))
+	assert.Equal(t, []string{"acme-hsm", "root", "inmem"}, names(keys.Providers(acme, pb.AuthorityType_Root)))
+	assert.Equal(t, []string{"issuing", "inmem"}, names(keys.Providers(other, pb.AuthorityType_Shaken)))
+
+	for _, tc := range []struct {
+		name string
+		org  xdb.ID
+		typ  pb.AuthorityType_Enum
+		exp  string
+	}{
+		// the first of the list that admits the org and takes the type
+		{org: acme, typ: pb.AuthorityType_Root, exp: "acme-hsm"},
+		{org: acme, typ: pb.AuthorityType_Issuing, exp: "acme-hsm"},
+		{org: other, typ: pb.AuthorityType_Root, exp: "root"},
+		{org: other, typ: pb.AuthorityType_Intermediate, exp: "root"},
+		{org: other, typ: pb.AuthorityType_Issuing, exp: "issuing"},
+		{org: other, typ: pb.AuthorityType_ShakenDelegated, exp: "issuing"},
+		// a named provider
+		{name: "root", org: acme, typ: pb.AuthorityType_Root, exp: "root"},
+		{name: "inmem", org: other, typ: pb.AuthorityType_Issuing, exp: "inmem"},
+		{name: "acme-hsm", org: acme, typ: pb.AuthorityType_Shaken, exp: "acme-hsm"},
+		// one that does not take the type, admit the org or exist
+		{name: "root", org: acme, typ: pb.AuthorityType_Issuing},
+		{name: "issuing", org: other, typ: pb.AuthorityType_Root},
+		{name: "acme-hsm", org: other, typ: pb.AuthorityType_Root},
+		{name: "acme-hsm", org: xdb.ID(0), typ: pb.AuthorityType_Root},
+		{name: "nope", org: acme, typ: pb.AuthorityType_Root},
+	} {
+		p, err := keys.Provider(tc.name, tc.org, tc.typ)
+		if tc.exp == "" {
+			require.ErrorIs(t, err, ca.ErrKeyProviderNotFound, "%s for %s", tc.name, tc.typ)
+			assert.EqualError(t, err, tc.name+": key provider not found", "the reason does not show")
+			continue
+		}
+		require.NoError(t, err, "%s for %s", tc.name, tc.typ)
+		assert.Equal(t, tc.exp, p.Name, "%q for %s of %d", tc.name, tc.typ, tc.org)
+	}
+
+	// software keys disabled: the software provider is not offered, and a
+	// request that names it is told why
+	keys.DisableSoftwareKeys()
+	assert.Equal(t, []string{"root", "issuing"}, names(keys.Providers(other, pb.AuthorityType_Unknown)))
+	_, err = keys.Provider(ca.SoftwareKeyProvider, other, pb.AuthorityType_Issuing)
+	assert.ErrorIs(t, err, ca.ErrSoftwareKeysDisabled)
+	p, err := keys.Provider("", other, pb.AuthorityType_Issuing)
+	require.NoError(t, err)
+	assert.Equal(t, "issuing", p.Name)
+
+	// no provider takes the type
+	only, err := ca.NewKeys([]*ca.KeyProvider{software, root}, nil)
+	require.NoError(t, err)
+	only.DisableSoftwareKeys()
+	_, err = only.Provider("", other, pb.AuthorityType_Issuing)
+	require.ErrorIs(t, err, ca.ErrKeyProviderNotFound)
+	assert.EqualError(t, err, "no key provider for Issuing: key provider not found")
+	p, err = only.Provider("", other, pb.AuthorityType_Root)
+	require.NoError(t, err)
+	assert.Equal(t, "root", p.Name, "the software provider is skipped")
+}
+
+func TestNewKeys_Duplicates(t *testing.T) {
+	t.Parallel()
+	a := newKeyProvider(t, "a", cryptoprov.ProviderTypeAWS, nil, nil)
+	b := newKeyProvider(t, "b", cryptoprov.ProviderTypeAWS, nil, nil)
+
+	_, err := ca.NewKeys([]*ca.KeyProvider{a, b, newKeyProvider(t, "a", cryptoprov.ProviderTypePKCS11, nil, nil)}, nil)
+	assert.EqualError(t, err, "duplicate key provider name: a")
+
+	// a key URI names its provider by manufacturer and model
+	same, err := ca.NewKeyProvider("c", "", a.Provider, nil, nil)
+	require.NoError(t, err)
+	_, err = ca.NewKeys([]*ca.KeyProvider{a, b, same}, nil)
+	assert.EqualError(t, err, "key providers a and c are the same crypto provider: M-a/inmem")
+
+	_, err = ca.NewKeys([]*ca.KeyProvider{a, nil}, nil)
+	assert.EqualError(t, err, "key provider is required")
+	_, err = ca.NewKeys([]*ca.KeyProvider{{Name: "x"}}, nil)
+	assert.EqualError(t, err, "key provider is required")
+}
+
+// TestKeys_ProvidersRace reads the providers from many goroutines, as the
+// requests of a server do: the list does not change after NewKeys
+func TestKeys_ProvidersRace(t *testing.T) {
+	t.Parallel()
+	org := xdbID(21)
+	keys, err := ca.NewKeys([]*ca.KeyProvider{
+		newKeyProvider(t, "root", cryptoprov.ProviderTypeAWS, []string{"Root"}, nil),
+		newKeyProvider(t, "issuing", cryptoprov.ProviderTypeAWS, []string{"Issuing"}, []string{org.String()}),
+	}, nil)
+	require.NoError(t, err)
+
+	var wg sync.WaitGroup
+	for i := range 16 {
+		wg.Go(func() {
+			typ := pb.AuthorityType_Root
+			if i%2 == 1 {
+				typ = pb.AuthorityType_Issuing
+			}
+			for range 200 {
+				p, err := keys.Provider("", org, typ)
+				if assert.NoError(t, err) {
+					assert.Contains(t, p.Pb().Types, typ)
+				}
+				list := keys.Providers(org, pb.AuthorityType_Unknown)
+				assert.Len(t, list, 2)
+				// the result is the caller's: changing it changes nothing
+				list[0] = nil
+				assert.Len(t, keys.KeyProviders(), 2)
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func TestKeys_ImportKey(t *testing.T) {
@@ -290,7 +520,7 @@ func TestKeys_SoftwareKeysDisabled(t *testing.T) {
 	f := newFixture(t)
 	dp, err := dataprotection.NewSymmetric([]byte(testDPSecret))
 	require.NoError(t, err)
-	keys := ca.NewKeys(f.keys.Crypto(), dp)
+	keys := newKeys(t, dp, f.prov)
 	keys.DisableSoftwareKeys()
 	keyLabel := ca.KeyLabel(xdbID(1), xdbID(0), "NOSOFT")
 
@@ -304,14 +534,6 @@ func TestKeys_SoftwareKeysDisabled(t *testing.T) {
 	require.ErrorIs(t, err, ca.ErrSoftwareKeysDisabled)
 	_, _, err = keys.ImportKey(f.ctx, "", []byte("not a key"), keyLabel, root.Cert.PublicKey)
 	require.ErrorIs(t, err, ca.ErrSoftwareKeysDisabled)
-
-	// a bootstrap key file is a PEM key
-	registry := ca.NewRegistry(f.db, keys, ca.Options{})
-	l1 := testutils.NewTestCA(t, "No Software L1", root)
-	l2 := testutils.NewTestCA(t, "No Software L2", l1)
-	_, err = registry.Bootstrap(f.ctx, f.db, bootstrapConfig(t, t.TempDir(), root, l1, l2))
-	require.ErrorIs(t, err, ca.ErrSoftwareKeysDisabled)
-	assert.ErrorContains(t, err, `issuer "L1": software keys are not allowed`)
 
 	// the wrapped key of a registered row still loads
 	row := f.root(xdbID(1), xdbID(0), "SOFT_ROOT", nil)

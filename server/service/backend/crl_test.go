@@ -24,6 +24,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 	"golang.org/x/crypto/ocsp"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // crlRow returns the current CRL row of an issuer, as the DB stores it
@@ -55,9 +57,9 @@ func TestService_GetCRL(t *testing.T) {
 	projectIssuer := tca.newChild(t, tca.root, testCAProfile, testOrgID(), testProject.ID, "PRJ", pb.AuthorityType_Issuing, nil)
 	sibling := tca.newChild(t, tca.root, testCAProfile, testOrgID(), siblingProject.ID, "SIB", pb.AuthorityType_Issuing, nil)
 	org2Root := tca.newRoot(t, xdb.NewID(2), xdb.ID(0), testRootLabel)
-	platformRoot := tca.newRoot(t, xdb.ID(0), xdb.ID(0), "PROOT")
+	org3Root := tca.newRoot(t, xdb.NewID(3), xdb.ID(0), "PROOT")
 	crls := map[string]*model.Crl{}
-	for i, issuer := range []*model.Issuer{tca.issuer, projectIssuer, sibling, org2Root, platformRoot} {
+	for i, issuer := range []*model.Issuer{tca.issuer, projectIssuer, sibling, org2Root, org3Root} {
 		crls[issuer.Skid] = crlRow(issuer, int64(i+1))
 	}
 	tca.cadb.EXPECT().GetCrl(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -93,8 +95,8 @@ func TestService_GetCRL(t *testing.T) {
 	assert.EqualError(t, err, "not_found: CRL not found")
 	_, err = svc.GetCRL(admin, &privpb.GetCrlRequest{IKID: org2Root.Skid})
 	assert.EqualError(t, err, "not_found: CRL not found", "the CRL of another org")
-	_, err = svc.GetCRL(admin, &privpb.GetCrlRequest{IKID: platformRoot.Skid})
-	assert.EqualError(t, err, "not_found: CRL not found", "a platform CRL is served by CIS")
+	_, err = svc.GetCRL(admin, &privpb.GetCrlRequest{IKID: org3Root.Skid})
+	assert.EqualError(t, err, "not_found: CRL not found", "the CRL of a third org")
 	res, err = svc.GetCRL(viewer, &privpb.GetCrlRequest{IKID: projectIssuer.Skid})
 	require.NoError(t, err)
 	assert.Equal(t, "2", res.Crl.Number)
@@ -110,10 +112,10 @@ func TestService_GetCRL(t *testing.T) {
 	// a service caller that names no org reads any CRL; one that names
 	// the org reads the org's
 	svcCaller := serviceCtx("trustyca-admin")
-	res, err = svc.GetCRL(svcCaller, &privpb.GetCrlRequest{IKID: platformRoot.Skid})
+	res, err = svc.GetCRL(svcCaller, &privpb.GetCrlRequest{IKID: org3Root.Skid})
 	require.NoError(t, err)
 	assert.Equal(t, "5", res.Crl.Number)
-	assert.Empty(t, res.Crl.OrgID)
+	assert.Equal(t, "3", res.Crl.OrgID)
 	res, err = svc.GetCRL(svcCaller, &privpb.GetCrlRequest{IKID: org2Root.Skid})
 	require.NoError(t, err)
 	assert.Equal(t, "2", res.Crl.OrgID)
@@ -314,7 +316,6 @@ func (r *caRows) listIssuers(_ context.Context, req *query.ListIssuersRequest) (
 	for _, m := range r.issuers {
 		switch {
 		case req.OrgID != 0 && m.OrgID.UInt64() != req.OrgID:
-		case req.Platform && !m.OrgID.IsZero():
 		case req.ProjectID != 0 && m.ProjectID.UInt64() != req.ProjectID:
 		case req.ProjectID == 0 && req.ProjectIDs != nil && !m.ProjectID.IsZero() && !slices.Contains(req.ProjectIDs, m.ProjectID.UInt64()):
 		case req.Status != pb.IssuerStatus_Unknown && m.Status != req.Status:
@@ -373,7 +374,7 @@ func TestService_PublishCrls(t *testing.T) {
 	expired := tca.newChild(t, tca.root, testCAProfile, testOrgID(), xdb.ID(0), "EXPIRED", pb.AuthorityType_Issuing, nil)
 	tca.rows.setNotAfter(expired.ID, time.Now().Add(-time.Minute))
 	org2Root := tca.newRoot(t, xdb.NewID(2), xdb.ID(0), testRootLabel)
-	platformRoot := tca.newRoot(t, xdb.ID(0), xdb.ID(0), "PROOT")
+	org3Root := tca.newRoot(t, xdb.NewID(3), xdb.ID(0), "PROOT")
 	leaf := tca.sign(t, "revoked.example.com")
 	store.revoke(tca.issuer, leaf.SerialNumber.String(), leaf.NotAfter, pb.ReasonCode_KeyCompromise)
 
@@ -392,8 +393,8 @@ func TestService_PublishCrls(t *testing.T) {
 	assert.EqualError(t, err, "not_found: issuer not found")
 	_, err = svc.PublishCrls(admin, &privpb.PublishCrlsRequest{IKID: org2Root.Skid})
 	assert.EqualError(t, err, "not_found: issuer not found", "another org's issuer")
-	_, err = svc.PublishCrls(admin, &privpb.PublishCrlsRequest{IKID: platformRoot.Skid})
-	assert.EqualError(t, err, "not_found: issuer not found", "a platform issuer")
+	_, err = svc.PublishCrls(admin, &privpb.PublishCrlsRequest{IKID: org3Root.Skid})
+	assert.EqualError(t, err, "not_found: issuer not found", "the issuer of a third org")
 	_, err = svc.PublishCrls(admin, &privpb.PublishCrlsRequest{IKID: pending.Skid})
 	assert.EqualError(t, err, "conflict: issuer is pending")
 	_, err = svc.PublishCrls(admin, &privpb.PublishCrlsRequest{IKID: destroyed.Skid})
@@ -495,22 +496,28 @@ func TestService_PublishCrls(t *testing.T) {
 	jobs := serviceCtx("trustyca-admin")
 	_, err = svc.PublishCrls(jobs, &privpb.PublishCrlsRequest{ProjectID: "201"})
 	assert.EqualError(t, err, "bad_request: org ID is required", "a project needs its org")
+	// A scoped operator run leaves the other orgs' first CRLs due.
+	tca.orgsdb.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
+	res, err = svc.PublishCrls(operatorCtx("1"), &privpb.PublishCrlsRequest{OrgID: "1"})
+	require.NoError(t, err)
+	assert.Empty(t, res.Crls)
 	res, err = svc.PublishCrls(jobs, &privpb.PublishCrlsRequest{})
 	require.NoError(t, err)
-	assert.Equal(t, []string{platformRoot.Skid, org2Root.Skid}, ikids(res), "every org and the platform")
-	res, err = svc.PublishCrls(jobs, &privpb.PublishCrlsRequest{IKID: platformRoot.Skid, Force: true})
+	assert.Equal(t, []string{org3Root.Skid, org2Root.Skid}, ikids(res), "every org")
+	res, err = svc.PublishCrls(jobs, &privpb.PublishCrlsRequest{IKID: org3Root.Skid, Force: true})
 	require.NoError(t, err)
-	assert.Equal(t, []string{platformRoot.Skid}, ikids(res))
-	assert.Empty(t, res.Crls[0].OrgID)
+	assert.Equal(t, []string{org3Root.Skid}, ikids(res))
+	assert.Equal(t, "3", res.Crls[0].OrgID, "the CRL is of the org of its issuer")
 	evt = tca.events.last(pb.EventType_CrlPublished)
-	assert.True(t, evt.OrgID.IsZero())
+	assert.Equal(t, uint64(3), evt.OrgID.UInt64())
 	assert.Empty(t, evt.Email.String())
 	tca.orgsdb.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
 	res, err = svc.PublishCrls(serviceCtx("trustyca-ra"), &privpb.PublishCrlsRequest{OrgID: "1", Force: true})
 	require.NoError(t, err)
 	assert.Len(t, res.Crls, 5, "the org named by a service caller")
 
-	// an issuer that fails does not stop the others, and fails the request
+	// an issuer whose certificate has no cRLSign key usage publishes no
+	// CRL: asked by name it is refused, and a run skips it
 	tca.addProfile(testOrgID(), xdb.ID(0), &pb.CertProfile{
 		Label:       "NOCRL",
 		IssuerLabel: testRootLabel,
@@ -523,13 +530,28 @@ func TestService_PublishCrls(t *testing.T) {
 		},
 	})
 	noCrl := tca.newChild(t, tca.root, "NOCRL", testOrgID(), xdb.ID(0), "NOCRL", pb.AuthorityType_Issuing, nil)
-	_, err = svc.PublishCrls(admin, &privpb.PublishCrlsRequest{IKID: noCrl.Skid})
-	assert.EqualError(t, err, "unexpected: unable to publish CRL")
-	_, err = svc.PublishCrls(admin, &privpb.PublishCrlsRequest{Force: true})
-	assert.EqualError(t, err, "unexpected: failed to publish 1 CRLs")
+	assert.False(t, noCrl.CrlSign)
+	_, err = svc.PublishCrls(admin, &privpb.PublishCrlsRequest{IKID: noCrl.Skid, Force: true})
+	assert.EqualError(t, err, "conflict: issuer does not sign CRLs: its certificate has no cRLSign key usage")
+	assert.Equal(t, codes.FailedPrecondition, status.Code(err))
+	res, err = svc.PublishCrls(admin, &privpb.PublishCrlsRequest{Force: true})
+	require.NoError(t, err)
+	assert.NotContains(t, ikids(res), noCrl.Skid)
 	got, err := store.get(context.Background(), tca.root.Skid)
 	require.NoError(t, err)
 	assert.EqualValues(t, 5, got.CrlNumber, "the others were published")
+
+	// an issuer that fails does not stop the others, and fails the request:
+	// its stored settings do not parse
+	broken := tca.newChild(t, tca.root, testCAProfile, testOrgID(), xdb.ID(0), "BROKEN", pb.AuthorityType_Issuing, nil)
+	tca.rows.setIssuerConfig(broken.ID, `{"CrlRenewal":"soon"}`)
+	_, err = svc.PublishCrls(admin, &privpb.PublishCrlsRequest{IKID: broken.Skid})
+	assert.EqualError(t, err, "unexpected: unable to publish CRL")
+	_, err = svc.PublishCrls(admin, &privpb.PublishCrlsRequest{Force: true})
+	assert.EqualError(t, err, "unexpected: failed to publish 1 CRLs")
+	got, err = store.get(context.Background(), tca.root.Skid)
+	require.NoError(t, err)
+	assert.EqualValues(t, 6, got.CrlNumber, "the others were published")
 }
 
 func TestService_PublishCrls_DbError(t *testing.T) {

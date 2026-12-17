@@ -6,9 +6,9 @@ Lightweight Certification Authority
 
 1. GoLang
 
-Install manually or using VS Code extension for `Golang Tools`:
+Install manually or using VS Code extension for `Golang Tools`
 
-2. Postgresql Client and pg_restore 15.7+
+2. Postgresql Client and pg_restore 18.2+
 
 Install posgresql client & restore, for data import locally. Needed for pg_restore to run.
 
@@ -63,59 +63,66 @@ emulator (`docker-compose.trustyca.yml`), and `make start-sql` creates the
 dev database and writes its connection string to
 `etc/dev/sql-conn-trustycadb.txt`.
 
-The dev certificates of `make gen_test_certs` are ML-DSA (post-quantum), so
-every TLS connection of the stack is TLS 1.3:
+The dev certificates of `make gen_test_certs` are the infrastructure PKI of
+the deployment ([etc/dev/infra](etc/dev/infra/README.md)). They are ML-DSA
+(post-quantum), so every TLS connection of the stack is TLS 1.3:
 
 - Redis and PostgreSQL admit TLS 1.3 only. Their server certificate is
-  `trustyca_infra`, ECDSA P-384, issued by an ECDSA Infra CA under the ML-DSA
-  Level 1 CA: Go 1.27 does not yet announce ML-DSA for the certificates of a
-  chain (`signature_algorithms_cert`), and OpenSSL then refuses to present a
+  `trustyca_store`, ECDSA P-384, issued by the ECDSA CA of the
+  infrastructure PKI (`trusty_infra_ec_ca`) under its ML-DSA root: Go 1.27
+  does not yet announce ML-DSA for the certificates of a chain
+  (`signature_algorithms_cert`), and OpenSSL then refuses to present a
   certificate that an ML-DSA CA issued.
 - Redis requires a client certificate and the password. The service presents
   the ML-DSA `trustyca_client` (`cache.redis.client_tls`).
 - PostgreSQL authenticates every role with its password (`scram-sha-256`,
   `sql/trustycadb/pg_hba.conf`). It does not require a client certificate,
-  but refuses one that the dev root did not issue; the service presents
-  `trustyca_client` (`sslcert` of the connection string).
+  but refuses one that the infrastructure root did not issue; the service
+  presents `trustyca_client` (`sslcert` of the connection string).
 - PostgreSQL refuses a connection without TLS: use `sslmode=require`, or
   `sslmode=verify-full` with
-  `sslrootcert=etc/dev/certs/root/trustyca_root.pem`, in `psql` and other
-  tools.
+  `sslrootcert=etc/dev/infra/root/trusty_infra_root.pem`, in `psql` and
+  other tools.
 
-A dev PKI issued before the Infra CA existed has no `trustyca_infra`. Add it
-alone, without `--force` (which `make gen_test_certs` passes and which
-rotates the CA keys of the platform issuers of the dev DB), and restart the
-stack:
+One certificate can be issued again alone, without `--force` (which
+`make gen_test_certs` passes, and which makes every CA key and certificate
+of the infrastructure PKI again). For the certificate of Redis and
+PostgreSQL, with a restart of the stack:
 
 ```sh
+rm ~/.trustyca/certs/trustyca_store.*
 PATH="$PWD/bin:$PATH" .project/gen_certs.sh --hsm-config inmem \
-    --ca-config etc/dev/certs/ca-config.bootstrap.yaml \
-    --output-dir ~/.trustyca/certs --csr-dir etc/dev/certs/csr_profile \
+    --ca-config etc/dev/infra/ca-config.infra_ca.yaml \
+    --output-dir ~/.trustyca/certs --csr-dir etc/dev/infra/csr \
     --csr-prefix trustyca_ --out-prefix trustyca_ --key-label test_ \
     --san 127.0.0.1,api.local.trustyca.io \
-    --root-ca etc/dev/certs/root/trustyca_root.pem \
-    --root-ca-key etc/dev/certs/root/trustyca_root.key \
-    --infra
+    --store
 make start-localstack start-sql
 ```
 
-### The CA hierarchy as a ceremony plan
+### The infrastructure PKI and the authorities
 
-`etc/dev/certs/ceremony.yaml` is the plan of the CA hierarchy for
+The certificates of `make gen_test_certs` are the infrastructure PKI of the
+service ([etc/dev/infra](etc/dev/infra/README.md), files named
+`trusty_infra_*` for its CAs): the identities of its listeners and service
+clients, and the TLS of Redis and PostgreSQL. It signs nothing for a
+tenant, and no CA of it is an issuer of the service.
+
+The certificates the service issues come from authorities that orgs own. A
+new deployment has none: [etc/dev/ceremony](etc/dev/ceremony/README.md)
+says how a root, an L1 CA and an issuing CA are made, in the service
+(`make dev-ca`, below) or offline with
 [`xpkitui`](https://github.com/effective-security/xpkitui), the terminal UI
-of key ceremonies: the root, the Level 1, Level 2 and Infra CAs and the
-bundle, as `gen_certs.sh --root --ca1 --ca2 --infra --bundle` makes them,
-from the same CSR profiles and `ca-config.bootstrap.yaml`. Start
-`xpkitui etc/dev/certs`, open the plan in the Ceremony workspace (`2`, `o`)
-and rehearse it (`h`): the certificates are written to
-`etc/dev/certs/rehearsal/`. With `crypto: inmem` the plan makes keys in
-memory, as the dev PKI does; for a ceremony on an HSM or a KMS, a copy of it
-names a crypto configuration instead. The operator guide of `xpkitui` says
-how a ceremony runs. The service certificates stay with `gen_certs.sh`.
+of key ceremonies, from the plans of `etc/dev/ceremony/root`, `l1` and
+`shaken`.
 
-## Generate protobuf
+## Compile protobuf
 
     make proto
+
+## Generate mocks
+
+    make generate
 
 ## Integration test
 
@@ -124,7 +131,10 @@ how a ceremony runs. The service certificates stay with `gen_certs.sh`.
 builds the service and test runner images (`make docker docker-tester`) and
 runs [tests/integration](tests/integration/README.md) against the service in
 a compose stack of its own: its own database, Redis, KMS emulator and a
-throw-away PKI, so `~/.trustyca` and the dev DB are never touched. It needs
+throw-away PKI, so `~/.trustyca` and the dev DB are never touched. The stack
+runs two instances: an online one as a web pod and a signing pod, and an
+offline one with the root and the L1 CA, whose ceremonies two operators
+approve; a request and a certificate travel between them as files. It needs
 Docker, `hsm-tool` (`make tools`) and the module cache of a `make build`.
 `ITEST_KEEP_UP=1 make docker-citest` leaves the stack running for debugging.
 
@@ -161,23 +171,50 @@ the domain. In dev:
 - point it at `https://api.local.trustyca.io:8880` and start the login
   there: the callback that sets the cookies runs on the host of the
   authorize request. `auth.auth_url` stays on localhost for the CLI;
-- trust `etc/dev/certs/root/trustyca_root.pem` in the browser. The server
+- trust `etc/dev/infra/root/trusty_infra_root.pem` in the browser. The server
   certificate of `make gen_test_certs` names `api.local.trustyca.io`
   (`TEST_CERTS_SAN`); a dev certificate issued before that has no such
-  name. Issue a new server certificate alone, never with `--force` (which
-  `make gen_test_certs` passes), since that rotates the CA keys of the
-  platform issuers of the dev DB:
+  name. Issue a new server certificate alone, without `--force` (which
+  `make gen_test_certs` passes), since that makes every CA of the
+  infrastructure PKI again:
 
 ```sh
 rm ~/.trustyca/certs/trustyca_server.*
 PATH="$PWD/bin:$PATH" .project/gen_certs.sh --hsm-config inmem \
-    --ca-config etc/dev/certs/ca-config.bootstrap.yaml \
-    --output-dir ~/.trustyca/certs --csr-dir etc/dev/certs/csr_profile \
+    --ca-config etc/dev/infra/ca-config.infra_ca.yaml \
+    --output-dir ~/.trustyca/certs --csr-dir etc/dev/infra/csr \
     --csr-prefix trustyca_ --out-prefix trustyca_ --key-label test_ \
     --san 127.0.0.1,api.local.trustyca.io \
-    --root-ca etc/dev/certs/root/trustyca_root.pem \
-    --root-ca-key etc/dev/certs/root/trustyca_root.key \
     --server
+```
+
+### Client config
+
+    cat ~/.config/trustyca/config.yaml
+
+```yaml
+---
+clients:
+  local_wfe:
+    host: https://localhost:8880
+    tls:
+      trusted_ca: ~/.trustyca/certs/trusty_infra_root.pem
+    request:
+      retry_limit: 3
+      timeout: 6s
+    storage_folder: ~/.trustyca
+  remote_wfe_dev:
+    host: https://wfe.dev.trustyca.io
+    request:
+      retry_limit: 3
+      timeout: 6s
+    storage_folder: ~/.trustyca
+  remote_wfe_prod:
+    host: https://wfe.prod.trustyca.io
+    request:
+      retry_limit: 3
+      timeout: 6s
+    storage_folder: ~/.trustyca
 ```
 
 ### Local identity provider
@@ -206,7 +243,7 @@ The `trustyca` CLI reads it with the token of the login:
     bin/trustyca -s https://localhost:8880 auth login
     bin/trustyca -s https://localhost:8880 issuer get $IKID
     bin/trustyca -s https://localhost:8880 cert status --ikid $IKID --serial $SERIAL
-    bin/trustyca -s https://localhost:8880 root list
+    bin/trustyca -s https://localhost:8880 root list    # the anchors of the org of the login; --org for another
 
 ## Authority Information Access
 
@@ -228,12 +265,9 @@ cached until their next update.
     # the status of a certificate
     openssl ocsp -issuer issuer.pem -cert leaf.pem -url http://localhost:8888/v1/ocsp -resp_text
 
-The URL templates of an issuer (`aia.issuer_url`, `crl_url`, `ocsp_url` of
-a ca-config file, `Config` of `RegisterIssuer`) name the AIA routes with
-`:ISSUER_ID` for the key identifier, as in `etc/dev/ca-config.local.yaml`.
-The API also accepts `${ISSUER_ID}`, but a ca-config file cannot use it:
-the loader expands `${...}` as an environment variable, and the server
-refuses to start with such a template.
+The URL templates of an issuer (`Config` of `RegisterIssuer`, the
+`--aia-url`, `--crl-url` and `--ocsp-url` flags of `trustycactl`) name the
+AIA routes with `:ISSUER_ID` or `${ISSUER_ID}` for the key identifier.
 
 ## Certification Authority
 
@@ -254,53 +288,187 @@ the `wfe` forwards every call to it with the org of the token, in process
 or with the `ca` service client of the `clients` section (the
 `trustyca-peer` identity), and the backend authorizes the forwarded caller
 again. A pod runs the listeners of its role (DESIGN.md sections 2.1 and
-2.2): a web pod without the `backend` listener loads no crypto provider.
-The `ca`
-section of the configuration names the ca-config of the platform issuers
-(`bootstrap_config`), mirrored into the CA tables at startup: in
-`etc/dev/ca-config.local.yaml` the L1 CA `trusty.l1` signs the issuing CAs
-of the orgs with the `tenant_ca` profile, and the L2 CA `trusty.svc` the
-platform's own certificates.
+2.2): a web pod without the `backend` listener loads no key provider of the
+authorities.
+
+A tenant signs and revokes with the `trustyca` CLI and the token of its
+login, or of an API key with the `certs:issue` scope, in the org of that
+token (`pb.CA` on the `wfe`, gRPC only):
+
+    bin/trustyca -s https://localhost:8880 cert sign --profile server --csr edge.csr --san edge.example.com --out edge.pem
+    bin/trustyca -s https://localhost:8880 cert revoke $CERT_ID --reason KeyCompromise
+
+A deployment starts with no issuer and the configuration names none: every
+issuer belongs to an org, and the first one is the root an org registers.
+The `ca` section of the configuration has the key providers of the
+authorities and the profile catalog, which every org copies its profiles
+from ([authorities.md](Documentation/design/authorities.md)).
 
 `trustycactl ca ...` operates the CA through `privpb.Backend` with the
 DPoP token of an operator; every request names the org, whichever org the
 login selected:
 
-    alias trustycactl='bin/trustycactl -s https://localhost:8881 -r ~/.trustyca/certs/trustyca_root.pem --storage ~/.trustyca'
+    alias trustycactl='bin/trustycactl -s https://localhost:8881 -r ~/.trustyca/certs/trusty_infra_root.pem --storage ~/.trustyca'
     # once: a DPoP key, and a login bound to it as an operator (the local
     # provider signs local+denis@tbilicode.com in as denis@tbilicode.com)
-    trustycactl dpop-key gen operator
+    trustycactl dpop-key gen default
     bin/trustyca -s https://localhost:8880 auth login local+denis@tbilicode.com --dpop-key default
-    # the platform issuers and anchors, the certificates of every org
-    trustycactl ca issuer list --platform
-    trustycactl ca root list
+    # the issuers and the certificates of every org: none in a new deployment
+    trustycactl ca issuer list
     trustycactl ca cert list --limit 20
-    # onboard an org: its issuing CA under the platform intermediate, and the template profiles
-    trustycactl ca org bootstrap --org $ORG --parent trusty.l1 --templates etc/dev/profiles \
-        --cn "Example Issuing CA" --ocsp-profile ocsp \
+    # onboard an org: what it can use
+    trustycactl ca providers --org $ORG
+    trustycactl ca profile templates --org $ORG
+    # its root, self-signed with the copy of a template of the catalog
+    trustycactl ca profile register --org $ORG --template root_ca
+    trustycactl ca issuer register --org $ORG --label root --type Root --cn "Example Root CA" --profile root_ca \
+        --crl-url http://localhost:8888/v1/crl/:ISSUER_ID \
+        --aia-url http://localhost:8888/v1/cert/:ISSUER_ID
+    # its issuing CA, signed by the root in the same scope, with its OCSP responder
+    trustycactl ca profile register --org $ORG --template issuing_ca --issuer root
+    trustycactl ca profile register --org $ORG --template ocsp
+    trustycactl ca issuer register --org $ORG --label issuing --type Issuing --cn "Example Issuing CA" \
+        --parent $ROOT --profile issuing_ca --ocsp-profile ocsp --allowed-profiles ocsp \
         --crl-url http://localhost:8888/v1/crl/:ISSUER_ID \
         --ocsp-url http://localhost:8888/v1/ocspi/:ISSUER_ID \
         --aia-url http://localhost:8888/v1/cert/:ISSUER_ID
+    # the profiles of the certificates it signs: copies of templates, or files
+    trustycactl ca profile register --org $ORG --template server --issuer issuing
+    trustycactl ca profile register --org $ORG --template code_sign --label signer --issuer issuing --expiry 720h
+    trustycactl ca profile register --org $ORG --file etc/dev/profiles/client.yaml --issuer issuing
     # the CA of the org
     trustycactl ca issuer list --org $ORG
-    trustycactl ca profile register --org $ORG --file etc/dev/profiles/server.yaml --issuer issuing
+    trustycactl ca root list --org $ORG
     trustycactl ca cert revoke --org $ORG $CERT_ID --reason KeyCompromise
     trustycactl ca crl publish --org $ORG --force
 
-A profile file has the shape of a `profiles` entry of a ca-config file, one
-profile per file named after its label (`etc/dev/profiles`); a template
-without `issuer_label` binds to the issuing CA the onboarding registers.
-Each template has one purpose: `server`, `client` and `peer` are TLS identities
-whose keys only sign, for any key type; `ocsp` is the delegated OCSP responder;
-`data_encryption` is the only one that enciphers, and takes RSA keys only.
+`make dev-ca` makes the authority of a development instance with these
+commands ([etc/dev/ceremony](etc/dev/ceremony/README.md)): the org
+`dev-root` with the root and the L1 CA in a project each, and the org `dev`
+with the issuing CA and its profiles. The three tiers exchange files, as
+below, and the files stay in `~/.trustyca/dev-ca`. If activation fails,
+rerun `make dev-ca`. It reuses the signed files when the signing receipt
+matches the pending request. If files are incomplete or the receipt is
+missing, check the signing tier’s certificate record before retrying.
+
+A CA whose parent is in another project, org or instance gets its
+certificate in three steps, each where its key is, with files between them
+([authorities.md](Documentation/design/authorities.md) section 4). Each step
+prints the SHA-256 the people of the other tier compare, and no command
+replaces a file that exists:
+
+    # the subordinate tier: a key and a certificate request, no certificate yet
+    trustycactl ca issuer register --org $SUB --label issuing --type Issuing --cn "Example Issuing CA"
+    trustycactl ca issuer request --org $SUB $ISSUER --out issuing.csr
+    # the signing tier: a CA profile of its issuer signs the request
+    trustycactl ca issuer sign --org $ROOT --issuer $SIGNER --profile issuing_ca \
+        --request issuing.csr --sha256 $REQUEST_SHA256 \
+        --certificate issuing.pem --intermediates issuing.chain.pem --root issuing.root.pem
+    # the subordinate tier: the certificate activates the issuer
+    trustycactl ca issuer activate --org $SUB $ISSUER --sha256 $CERTIFICATE_SHA256 \
+        --certificate issuing.pem --intermediates issuing.chain.pem --root issuing.root.pem
+    # or the request is given up: the pending issuer goes with its key
+    trustycactl ca issuer delete --org $SUB $ISSUER
+
+`ca issuer sign` is `SignIssuerCertificate`, the method of an `Admin` that
+signs the certificate of a CA; `SignCertificate`, the method of a `User` and
+of an API key, refuses a CA profile. The certificate is a record of the
+signing scope, where it is listed and revoked.
+
+The activation leaves the subordinate org with the certificates of the CAs
+above its issuer whose keys the deployment does not have: its upstream CAs,
+issuers with the status `External`
+([authorities.md](Documentation/design/authorities.md) section 9). They sign
+nothing here. The AIA serves their certificates, and their CRLs once they
+are imported: the tier that has the key signs its CRL, which is carried as a
+file like the certificates. The two tiers are two instances here: when the
+signing org and the subordinate org are in one deployment, that deployment
+has the key of the signer, publishes its CRL itself, and the subordinate org
+gets no `External` issuer and imports nothing:
+
+    # the signing tier, on its own instance: its CRL, to a file
+    trustycactl ca crl publish --org $ROOT --ikid $SIGNER_SKID --force
+    trustycactl ca crl get --org $ROOT --ikid $SIGNER_SKID --out signer.crl.pem
+    # the subordinate tier, on the online instance: the upstream CAs of the
+    # org, and the import
+    trustycactl ca issuer list --org $SUB --status External
+    trustycactl ca crl import --org $SUB signer.crl.pem
+    # or a member of the org, with a login or the token of an API key
+    trustyca crl import signer.crl.pem
+    # the CRL is then served where the certificate of the issuer points
+    curl -s http://localhost:8888/v1/crl/$SIGNER_SKID -o signer.crl
+
+A CRL is imported in PEM or DER. It must be signed by an upstream CA of the
+org and be newer than the one that is served, with a higher number. Orgs
+under the same upstream CA share its certificate and its CRL: any of them
+brings the next one. `ca issuer delete` removes the upstream CA of an org
+once no issuer of the org is under it. The summary of the org counts the
+upstream CAs whose CRL is missing or due.
+
+An org decides how many people approve an operation on its authorities
+([authorities.md](Documentation/design/authorities.md) section 5). With the
+default of one, the commands above run at once. With two or more they are
+refused, and the same command with `--ceremony` asks for the approvals
+instead of running; the others approve the digest they compared, and the
+frozen request is then run:
+
+    # an Owner: two people for every operation on the authorities of the org
+    trustycactl ca policy set --org $ORG --approvals 2
+    # an Admin asks: nothing is made yet, and the answer has the digest and
+    # the preview of the certificate
+    trustycactl ca issuer register --org $ORG --label root --type Root --cn "Example Root CA" \
+        --profile root_ca --ceremony --description "the root of the org"
+    # another person reads what was asked and approves that digest
+    trustycactl ca ceremony get --org $ORG $CEREMONY
+    trustycactl ca ceremony approve --org $ORG $CEREMONY --digest $DIGEST
+    # an Admin runs it; a signing step names the files it writes here
+    trustycactl ca ceremony execute --org $ORG $CEREMONY
+    trustycactl ca ceremony list --org $ORG --status Approved
+
+`--ceremony` is on `ca issuer register`, `import`, `sign`, `activate` and
+`destroy` and on `ca policy set`: lowering the number of approvals needs
+the approvals it removes. A ceremony waits seven days unless the policy
+sets another time (`--ttl`), is moved by people only (not by an API key),
+and counts a person once, the one who asks included.
+
+A profile file has the shape of a `profiles` entry of an `xpki` CA
+configuration, one profile per file named after its label. The folder `ca.profile_catalog` of the
+configuration is the profile catalog of the deployment
+([etc/dev/profiles](etc/dev/profiles/README.md) for the dev instance): the
+signing pod reads it at its start and refuses to start with a template that
+does not validate. A template belongs to no org and signs nothing; an org
+copies one into a profile of its own (`RegisterProfile` with `Template`, or
+`ca profile register --template`), with the label, the issuer and whatever
+else the request sets, and a later change of the catalog does not touch the
+copy. A template without `issuer_label` is bound when it is copied.
+Each template has one purpose: `root_ca`, `l1_ca` and `issuing_ca` are the
+three tiers of an authority (a root, a CA that signs CA certificates only, a
+CA that signs end-entity certificates); `server`, `client` and `peer` are TLS
+identities whose keys only sign, for any key type; `ocsp` is the delegated
+OCSP responder; `code_sign` and `timestamp` sign software and time stamps;
+`data_encryption` is the only one that enciphers, and takes RSA keys only;
+the `shaken_*` set is a STIR/SHAKEN authority as ATIS-1000080 profiles it,
+whose CAs publish no CRL: their certificates name the CRL of the policy
+administrator.
 `trustycactl --help` lists the commands; the reference is
 [Documentation/cli/trustycactl.md](Documentation/cli/trustycactl.md).
 
-Issuer keys live in the crypto providers of `crypto_provider`. The dev
-configuration sets `ca.allow_software_keys: true` for the platform key files
-and the `inmem` provider, whose keys are stored wrapped by the data
-protection provider; a `service.environment: prod` instance refuses to
-start with it.
+Issuer keys live in the key providers of the authorities, `ca.key_providers`:
+each has a name, the authority types whose keys it takes and, optionally, the
+IDs of the orgs that may use it. The order of the list is the preference: an
+issuer that names no provider gets the first one that admits its org and
+takes its type. The dev configuration has two KMS emulators of the local
+stack: `issuing` (`kms1`) for the issuing and STIR/SHAKEN authorities, and
+`root` (`kms2`) for the root and intermediate ones, as a production
+deployment keeps the tiers that sign CA certificates apart.
+`trustycactl ca providers --org <id>` lists what an org can use.
+`crypto_provider` is for the keys of the service itself (a token signing key
+named by its URI), and is empty in the dev configuration.
+
+The dev configuration sets `ca.allow_software_keys: true` for the software
+provider `inmem` and the PEM keys of an import, which are stored wrapped
+by the data protection provider; it is the last choice of the list, and a
+`service.environment: prod` instance refuses to start with it.
 
 ### Load test
 
@@ -322,20 +490,13 @@ Add the launch configuration to .vscode/launch.json:
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Server",
+      "name": "Local Server",
       "type": "go",
       "request": "launch",
       "mode": "debug",
-      "host": "127.0.0.1",
       "program": "${workspaceRoot}/cmd/trustycasvc",
-      "env": {
-        "TRUSTYCA_DP_SEED": "testseed"
-      },
-      "args": [
-        "--log-pretty",
-        "--cfg",
-        "${workspaceRoot}/etc/dev/trustyca-config.yaml"
-      ],
+      "env": {},
+      "args": ["--cfg", "${workspaceRoot}/etc/dev/trustyca-config.yaml"],
       "showLog": false
     }
   ]
@@ -347,21 +508,21 @@ Add the launch configuration to .vscode/launch.json:
 ### Data protection seed
 
 Every process that uses the dev database (the server, `make test`, the
-container tests) must share one `TRUSTYCA_DP_SEED`: the platform issuer the
-start bootstraps from `ca.bootstrap_config` keeps its software key wrapped
-under the seed of the process that registered it. The Makefile exports
-`testseed` unless the environment sets a seed, and the tests use the
+container tests) must share one `TRUSTYCA_DP_SEED`: an issuer with a
+software key (the provider `inmem`, or the PEM key of an import) keeps it
+wrapped under the seed of the process that registered it. The Makefile
+exports `testseed` unless the environment sets a seed, and the tests use the
 environment's seed in the same way, so a seed exported by your shell profile
 is used by `make`, by the tests and by a server started from that shell or
-the IDE. A start that fails with
+the IDE. A request that fails with
 
-    failed to bootstrap CA: issuer "trusty.svc": unable to unprotect key of issuer ...: check that the data protection seed (TRUSTYCA_DP_SEED) is the one the key was wrapped under
+    unable to unprotect key of issuer ...: check that the data protection seed (TRUSTYCA_DP_SEED) is the one the key was wrapped under
 
-ran with a different seed than the process that registered the platform
-issuer: start with that seed, or recreate the disposable dev database with
-`make drop-sql start-sql` so that the next start registers the platform
-issuer again from the configuration. Never delete a tenant or imported
-issuer for this error: the wrapped key in its row is the only copy.
+ran in a process with a different seed than the one that registered the
+issuer: start with that seed. Never delete an issuer for this error: the
+wrapped key in its row is the only copy. The keys of the issuers that
+`make dev-ca` makes are in the KMS emulators, and do not depend on the
+seed.
 
 If your build fails with the error `fatal: could not read Username for 'https://github.com': terminal prompts disabled` you likely need to adjust your gitconfig.  
 This error occurs when the repo has been cloned via SSH but `go get` clones repositories over HTTPS by default.
@@ -375,35 +536,6 @@ Open `$HOME/.gitconfig` and add the below section. If you do not have an existin
 ```
 
 After making the change rerun the build.
-
-### Client config
-
-    cat ~/.config/trustyca/config.yaml
-
-```yaml
----
-clients:
-  local_wfe:
-    host: https://localhost:8880
-    tls:
-      trusted_ca: ~/.trustyca/certs/trustyca_root.pem
-    request:
-      retry_limit: 3
-      timeout: 6s
-    storage_folder: ~/.trustyca
-  remote_wfe_dev:
-    host: https://wfe.dev.trustyca.io
-    request:
-      retry_limit: 3
-      timeout: 6s
-    storage_folder: ~/.trustyca
-  remote_wfe_prod:
-    host: https://wfe.prod.trustyca.io
-    request:
-      retry_limit: 3
-      timeout: 6s
-    storage_folder: ~/.trustyca
-```
 
 ## Dashboard
 

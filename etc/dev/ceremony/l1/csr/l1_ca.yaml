@@ -1,0 +1,9 @@
+# The subject and the key of the L1 CA of the development authority.
+common_name: "Trusty Dev L1 CA"
+names:
+  - c: US
+    st: WA
+    o: Trusty Dev
+key:
+  algo: ECDSA
+  size: 384

@@ -1,8 +1,8 @@
 ---
-# TLS server certificate. The profile binds to the issuing CA of the org
-# when `trustycactl ca org bootstrap` copies it (issuer_label is empty).
+# TLS server certificate: the key signs the handshake and nothing else.
+# Bind the copy to an issuing CA (--issuer).
 description: TLS server certificate
-expiry: 2160h
+expiry: 2160h # 90 days
 backdate: 30m
 usages:
   - signing

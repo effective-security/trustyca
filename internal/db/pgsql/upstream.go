@@ -1,0 +1,365 @@
+package pgsql
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/cockroachdb/errors"
+	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/internal/db/schema"
+	"github.com/effective-security/xdb"
+	"github.com/lib/pq"
+)
+
+var (
+	// ErrUpstreamCertificate is returned by RegisterUpstreamIssuers when
+	// another org has the upstream CA with another certificate: the
+	// deployment keeps one certificate for a key identifier, the one it
+	// serves
+	ErrUpstreamCertificate = errors.New("another certificate is registered for the key identifier of the upstream CA")
+	// ErrIssuerKeyConflict is returned when a key identifier would be both
+	// the one of an issuer with its key in the deployment and the one of an
+	// upstream CA: by RegisterIssuer and ActivateIssuer for an issuer whose
+	// key identifier an org has as an upstream CA, and by ImportCrl for a CA
+	// whose key the deployment has, which publishes its CRL
+	ErrIssuerKeyConflict = errors.New("the key identifier is registered both for an issuer with its key and for an upstream CA")
+	// ErrIssuerInUse is returned by DeleteUpstreamIssuer when an issuer of
+	// the org is under the upstream CA
+	ErrIssuerInUse = errors.New("an issuer of the org is under the upstream CA")
+)
+
+// underStatuses are the statuses of the issuers that hold an upstream CA in
+// place: the ones whose certificates are still answered for, and the
+// upstream CAs between them and it
+var underStatuses = pq.Int32Array{
+	int32(pb.IssuerStatus_Active),
+	int32(pb.IssuerStatus_Archived),
+	int32(pb.IssuerStatus_External),
+}
+
+// issuerKeyUse says what the rows of a key identifier are
+type issuerKeyUse struct {
+	// holders is the number of issuers with the key in the deployment
+	holders int64
+	// upstream is the number of rows orgs have of it as an upstream CA
+	upstream int64
+	// others is the number of those rows with another certificate
+	others int64
+}
+
+// lockIssuerKey holds the lock of the key identifier until the transaction
+// of the provider ends and returns what its rows are, compared with the
+// SHA-256 of a certificate
+func (p *Provider) lockIssuerKey(ctx context.Context, skid, sha256 string) (*issuerKeyUse, error) {
+	_, err := p.ExecContext(ctx, query.LockIssuerKey(), skid)
+	if err != nil {
+		return nil, errors.WithMessage(err, "unable to lock key identifier")
+	}
+	var use issuerKeyUse
+	err = p.QueryRowContext(ctx, query.GetIssuerKeyUse(), skid, sha256).Scan(&use.holders, &use.upstream, &use.others)
+	if err != nil {
+		return nil, errors.WithMessage(err, "unable to read the issuers of the key identifier")
+	}
+	return &use, nil
+}
+
+// checkIssuerKey holds the lock of the key identifier of an issuer that has
+// its key in the deployment, and refuses one that an org has as an upstream
+// CA with ErrIssuerKeyConflict: the deployment would publish its CRL and
+// import it
+func (p *Provider) checkIssuerKey(ctx context.Context, skid string) error {
+	use, err := p.lockIssuerKey(ctx, skid, "")
+	if err != nil {
+		return err
+	}
+	if use.upstream > 0 {
+		return errors.WithStack(ErrIssuerKeyConflict)
+	}
+	return nil
+}
+
+// RegisterUpstreamIssuers stores the upstream CAs of an org: the CAs above
+// one of its issuers whose keys are not in the deployment, as External rows.
+// It joins the transaction of the caller, so the rows commit with the
+// issuer they are above (WithAuthorityTx), and returns the rows it
+// inserted. A CA is skipped when the org has its row, or when an issuer of
+// the deployment has the key identifier: that issuer answers for it. Orgs
+// under the same upstream CA have a row each with the same certificate:
+// another certificate for a key identifier that is registered fails with
+// ErrUpstreamCertificate, and nothing is stored.
+func (p *Provider) RegisterUpstreamIssuers(ctx context.Context, rows []*model.Issuer) ([]*model.Issuer, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	list := make([]*model.Issuer, len(rows))
+	for i, m := range rows {
+		im := *m
+		if im.Status != pb.IssuerStatus_External {
+			return nil, errors.New("invalid issuer status: an upstream CA is External")
+		}
+		if im.ID.IsZero() {
+			im.ID = p.NextID()
+		}
+		err := xdb.Validate(&im)
+		if err != nil {
+			return nil, errors.WithStack(err)
+		}
+		list[i] = &im
+	}
+	// the locks are taken in one order, whatever the order of the chains
+	slices.SortFunc(list, func(a, b *model.Issuer) int {
+		return strings.Compare(a.Skid, b.Skid)
+	})
+
+	defer DbMeasureSince(time.Now())
+
+	return withAuthorityWrite(ctx, p, func(tx *Provider) ([]*model.Issuer, error) {
+		var res []*model.Issuer
+		for _, im := range list {
+			row, err := tx.registerUpstreamIssuer(ctx, im)
+			if err != nil {
+				return nil, err
+			}
+			if row != nil {
+				res = append(res, row)
+			}
+		}
+		return res, nil
+	})
+}
+
+// registerUpstreamIssuer inserts the validated row of an upstream CA in the
+// transaction of the provider; nil is returned when it is skipped
+func (p *Provider) registerUpstreamIssuer(ctx context.Context, im *model.Issuer) (*model.Issuer, error) {
+	use, err := p.lockIssuerKey(ctx, im.Skid, im.Sha256)
+	if err != nil {
+		return nil, err
+	}
+	if use.holders > 0 {
+		return nil, nil
+	}
+	if use.others > 0 {
+		return nil, errors.WithStack(ErrUpstreamCertificate)
+	}
+
+	q, name := query.RegisterUpstreamIssuer()
+	defer DbMeasureQuerySince(name, time.Now())
+
+	res, err := xdb.QueryRow[model.Issuer](ctx, p, q,
+		im.ID,
+		im.OrgID,
+		im.ProjectID,
+		im.Label,
+		im.Type,
+		im.Status,
+		im.ParentID,
+		im.Skid,
+		im.Ikid,
+		im.SerialNumber,
+		im.Subject,
+		im.Issuer,
+		im.Sha256,
+		im.NotBefore,
+		im.NotAfter,
+		im.Pem,
+		im.ChainPem,
+		im.RootPem,
+		im.CsrPem,
+		im.KeyProvider,
+		im.KeyID,
+		im.KeyProtected,
+		im.Config,
+		im.CrlNumber,
+		im.CrlSign,
+	)
+	if err != nil {
+		if xdb.IsNotFoundError(err) {
+			// the org has the row
+			return nil, nil
+		}
+		p.CheckErrIDConflict(ctx, err, im.ID.UInt64())
+		return nil, err
+	}
+	// the CRL another org imported is the CRL of this row too
+	sync, err := p.ExecContext(ctx, query.SyncUpstreamCrlNumber(), res.ID)
+	if err != nil {
+		return nil, errors.WithMessage(err, "unable to set the crl number of the upstream CA")
+	}
+	n, err := sync.RowsAffected()
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	if n > 0 {
+		return p.GetIssuer(ctx, res.ID.UInt64())
+	}
+	return res, nil
+}
+
+// GetOrgIssuerBySKID returns the issuer of the org with the Subject Key
+// Identifier: the issuer with the key, or the row the org has of an
+// upstream CA. GetIssuerBySKID finds the issuer of any org.
+func (p *Provider) GetOrgIssuerBySKID(ctx context.Context, orgID uint64, skid string) (*model.Issuer, error) {
+	err := query.CheckOrg(orgID)
+	if err != nil {
+		return nil, err
+	}
+	q, name := query.GetOrgIssuerBySKID()
+	defer DbMeasureQuerySince(name, time.Now())
+
+	res, err := xdb.QueryRow[model.Issuer](ctx, p, q, orgID, skid)
+	if err != nil {
+		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, skid)
+	}
+	return res, nil
+}
+
+// DeleteUpstreamIssuer deletes the row an org has of an upstream CA and
+// returns it. The row is reported as not found when it does not exist, is
+// not External or is not of the org. While an Active or Archived issuer of
+// the org, or the row of another upstream CA, names it as its issuer, it
+// stays: ErrIssuerInUse. The CRL goes with the last row of the upstream CA:
+// when another org has one, the CRL is given to its oldest row first, so
+// that org keeps what the deployment serves.
+func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error) {
+	err := query.CheckOrg(orgID)
+	if err != nil {
+		return nil, err
+	}
+
+	defer DbMeasureSince(time.Now())
+
+	return withAuthorityWrite(ctx, p, func(tx *Provider) (*model.Issuer, error) {
+		q, _ := query.GetUpstreamIssuer()
+		row, err := xdb.QueryRow[model.Issuer](ctx, tx, q, id, orgID)
+		if err != nil {
+			return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, id)
+		}
+		_, err = tx.lockIssuerKey(ctx, row.Skid, row.Sha256)
+		if err != nil {
+			return nil, err
+		}
+		var under int64
+		err = tx.QueryRowContext(ctx, query.CountIssuersUnder(), orgID, row.Skid, id, underStatuses, strings.TrimSpace(row.Pem)).Scan(&under)
+		if err != nil {
+			return nil, errors.WithMessage(err, "unable to count the issuers under the upstream CA")
+		}
+		if under > 0 {
+			return nil, errors.WithStack(ErrIssuerInUse)
+		}
+
+		q, _ = query.GetNextUpstreamIssuer()
+		next, err := xdb.QueryRow[model.Issuer](ctx, tx, q, row.Skid, id)
+		switch {
+		case err == nil:
+			_, err = tx.ExecContext(ctx, query.MoveCrl(), next.ID, next.OrgID, next.ProjectID, row.Skid, id)
+			if err != nil {
+				return nil, errors.WithMessage(err, "unable to move the crl of the upstream CA")
+			}
+		case !xdb.IsNotFoundError(err):
+			return nil, errors.WithMessage(err, "unable to find the upstream CA of another org")
+		}
+
+		q, name := query.DeleteIssuerByStatus()
+		defer DbMeasureQuerySince(name, time.Now())
+
+		res, err := xdb.QueryRow[model.Issuer](ctx, tx, q, id, pb.IssuerStatus_External, orgID)
+		if err != nil {
+			return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, id)
+		}
+		return res, nil
+	})
+}
+
+// ImportCrl stores the CRL of an upstream CA, which the tier that has its
+// key signed, as the CRL the deployment serves for its key identifier, and
+// records its number on the row every org has of that CA, in one
+// transaction. The model names the row of the org that imports it: an
+// External issuer whose SKID is the IKID of the CRL, else the issuer is not
+// found. A deployment has one CRL for a key identifier, whichever org
+// imports it, and it only moves forward: a CRL whose number is not greater
+// than the stored one, or that was issued before it, fails with
+// ErrStaleCrlNumber. The CRL of a CA whose key the deployment has is
+// published, not imported: ErrIssuerKeyConflict. The service verifies the
+// CRL; nothing of it is checked here.
+func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, error) {
+	im := *m
+	if im.ID.IsZero() {
+		im.ID = p.NextID()
+	}
+	if im.IssuerID.IsZero() {
+		return nil, errors.New("invalid issuer ID")
+	}
+	if im.Ikid == "" {
+		return nil, errors.New("invalid ikid: required")
+	}
+	err := query.CheckOrg(im.OrgID.UInt64())
+	if err != nil {
+		return nil, err
+	}
+
+	defer DbMeasureSince(time.Now())
+
+	return withAuthorityWrite(ctx, p, func(tx *Provider) (*model.Crl, error) {
+		q, _ := query.GetUpstreamIssuer()
+		issuer, err := xdb.QueryRow[model.Issuer](ctx, tx, q, im.IssuerID, im.OrgID)
+		if err != nil {
+			return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, im.IssuerID)
+		}
+		if issuer.Skid != im.Ikid {
+			return nil, errors.Errorf("crl ikid %s does not match issuer %s", im.Ikid, im.IssuerID.String())
+		}
+		use, err := tx.lockIssuerKey(ctx, im.Ikid, issuer.Sha256)
+		if err != nil {
+			return nil, err
+		}
+		if use.holders > 0 {
+			return nil, errors.WithStack(ErrIssuerKeyConflict)
+		}
+		current, err := tx.GetCrl(ctx, im.Ikid)
+		switch {
+		case err == nil:
+			if im.CrlNumber <= current.CrlNumber || im.ThisUpdate.UTC().Before(current.ThisUpdate.UTC()) {
+				return nil, errors.WithStack(ErrStaleCrlNumber)
+			}
+		case !xdb.IsNotFoundError(err):
+			return nil, errors.WithMessage(err, "unable to read current crl")
+		}
+		im.ProjectID = issuer.ProjectID
+		im.Issuer = issuer.Subject
+
+		err = xdb.Validate(&im)
+		if err != nil {
+			return nil, errors.WithStack(err)
+		}
+
+		q, name := query.PublishCrl()
+		defer DbMeasureQuerySince(name, time.Now())
+
+		res, err := xdb.QueryRow[model.Crl](ctx, tx, q,
+			im.ID,
+			im.OrgID,
+			im.ProjectID,
+			im.IssuerID,
+			im.Ikid,
+			im.CrlNumber,
+			im.ThisUpdate,
+			im.NextUpdate,
+			im.Issuer,
+			im.Pem,
+			query.LocationsArg(im.Locations),
+		)
+		if err != nil {
+			p.CheckErrIDConflict(ctx, err, im.ID.UInt64())
+			return nil, errors.WithMessage(err, "unable to store crl")
+		}
+		_, err = tx.ExecContext(ctx, query.SetUpstreamCrlNumber(), im.CrlNumber, im.Ikid)
+		if err != nil {
+			return nil, errors.WithMessage(err, "unable to update the crl number of the upstream CA")
+		}
+		return res, nil
+	})
+}

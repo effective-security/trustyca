@@ -8,13 +8,13 @@ import (
 
 // RootCmd is the base command of the trust anchors
 type RootCmd struct {
-	List     RootListCmd     `cmd:"" help:"list the trust anchors of an org, or of the platform"`
+	List     RootListCmd     `cmd:"" help:"list the trust anchors of an org"`
 	Register RootRegisterCmd `cmd:"" help:"register a self-signed CA certificate as a trust anchor of an org"`
 }
 
 // RootListCmd lists trust anchors
 type RootListCmd struct {
-	Org       string `help:"the ID of the org; empty lists the platform anchors"`
+	Org       string `required:"" help:"the ID of the org"`
 	PageFlags `embed:""`
 }
 

@@ -28,9 +28,9 @@ type APIKey struct {
 	// ID represents 'id' column of 'bigint'
 	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
 	// OrgID represents 'org_id' column of 'bigint'
-	OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.id" json:",omitempty"`
+	OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.org_id" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
-	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.id" json:",omitempty"`
+	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.org_id" json:",omitempty"`
 	// Key represents 'key' column of 'character varying'
 	Key string `db:"key,varchar,max:128,index" json:",omitempty"`
 	// Secret represents 'secret' column of 'character varying'
@@ -102,25 +102,272 @@ func (p *APIKeyResult) GetTableInfo() *xdbschema.TableInfo {
 	return &schema.APIKeyTableInfo
 }
 
+// CaPolicy represents one row from table 'trustyca.ca_policy'.
+// Primary key: id
+// Indexes:
+//
+//	ca_policy_pkey: PRIMARY UNIQUE [id]
+//	unique_ca_policy_org_project: UNIQUE [org_id,project_id]
+type CaPolicy struct {
+	// ID represents 'id' column of 'bigint'
+	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
+	// OrgID represents 'org_id' column of 'bigint'
+	OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.org_id" json:",omitempty"`
+	// ProjectID represents 'project_id' column of 'bigint'
+	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.org_id" json:",omitempty"`
+	// Approvals represents 'approvals' column of 'integer'
+	Approvals uint32 `db:"approvals,int4" json:",omitempty"`
+	// CeremonyTTL represents 'ceremony_ttl' column of 'bigint'
+	CeremonyTTL int64 `db:"ceremony_ttl,int8" json:",omitempty"`
+	// CreatedAt represents 'created_at' column of 'timestamp with time zone'
+	CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
+	// UpdatedAt represents 'updated_at' column of 'timestamp with time zone'
+	UpdatedAt xdb.Time `db:"updated_at,timestamptz" json:",omitempty"`
+}
+
+// ScanRow scans one row for ca_policy.
+func (m *CaPolicy) ScanRow(rows xdb.Row) error {
+	err := rows.Scan(
+		&m.ID,
+		&m.OrgID,
+		&m.ProjectID,
+		&m.Approvals,
+		&m.CeremonyTTL,
+		&m.CreatedAt,
+		&m.UpdatedAt,
+	)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+type CaPolicySlice []*CaPolicy
+type CaPolicyResult struct {
+	Rows        CaPolicySlice
+	NextOffset  uint32
+	HasNextPage bool
+	Cursor      string
+}
+
+func (p *CaPolicyResult) SetResult(rows []*CaPolicy, hasNextPage bool, nextOffset uint32) {
+	p.Rows = rows
+	p.NextOffset = nextOffset
+	p.HasNextPage = hasNextPage
+}
+
+func (p *CaPolicyResult) SetResultWithCursor(rows []*CaPolicy, hasNextPage bool, cursor func(lastRow *CaPolicy) string) {
+	p.Rows = rows
+	p.HasNextPage = hasNextPage
+	if hasNextPage && len(rows) > 0 {
+		p.Cursor = cursor(rows[len(rows)-1])
+	}
+}
+
+func (p *CaPolicyResult) GetTableInfo() *xdbschema.TableInfo {
+	return &schema.CaPolicyTableInfo
+}
+
+// Ceremony represents one row from table 'trustyca.ceremony'.
+// Primary key: id
+// Indexes:
+//
+//	ceremony_pkey: PRIMARY UNIQUE [id]
+//	idx_ceremony_org_id: [org_id,id]
+//	idx_ceremony_org_project_id: [org_id,project_id,id]
+type Ceremony struct {
+	// ID represents 'id' column of 'bigint'
+	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
+	// OrgID represents 'org_id' column of 'bigint'
+	OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
+	// ProjectID represents 'project_id' column of 'bigint'
+	ProjectID xdb.ID `db:"project_id,int8,null,index" json:",omitempty"`
+	// Type represents 'type' column of 'integer'
+	Type pb.CeremonyType_Enum `db:"type,int4" json:",omitempty"`
+	// Status represents 'status' column of 'integer'
+	Status pb.CeremonyStatus_Enum `db:"status,int4" json:",omitempty"`
+	// Label represents 'label' column of 'character varying'
+	Label string `db:"label,varchar,max:64" json:",omitempty"`
+	// Description represents 'description' column of 'character varying'
+	Description string `db:"description,varchar,max:1024" json:",omitempty"`
+	// Request represents 'request' column of 'bytea'
+	Request []byte `db:"request,bytea" json:",omitempty"`
+	// Digest represents 'digest' column of 'character varying'
+	Digest string `db:"digest,varchar,max:64" json:",omitempty"`
+	// Preview represents 'preview' column of 'jsonb'
+	Preview JSON `db:"preview,jsonb" json:",omitempty"`
+	// Required represents 'required' column of 'integer'
+	Required uint32 `db:"required,int4" json:",omitempty"`
+	// RequestedBy represents 'requested_by' column of 'bigint'
+	RequestedBy xdb.ID `db:"requested_by,int8" json:",omitempty"`
+	// Requester represents 'requester' column of 'character varying'
+	Requester string `db:"requester,varchar,max:160" json:",omitempty"`
+	// RefID represents 'ref_id' column of 'bigint'
+	RefID xdb.ID `db:"ref_id,int8,null" json:",omitempty"`
+	// Error represents 'error' column of 'character varying'
+	Error string `db:"error,varchar,max:1024" json:",omitempty"`
+	// ExpiresAt represents 'expires_at' column of 'timestamp with time zone'
+	ExpiresAt xdb.Time `db:"expires_at,timestamptz" json:",omitempty"`
+	// LockedUntil represents 'locked_until' column of 'timestamp with time zone'
+	LockedUntil xdb.Time `db:"locked_until,timestamptz,null" json:",omitempty"`
+	// ExecutedAt represents 'executed_at' column of 'timestamp with time zone'
+	ExecutedAt xdb.Time `db:"executed_at,timestamptz,null" json:",omitempty"`
+	// ExecutedBy represents 'executed_by' column of 'character varying'
+	ExecutedBy string `db:"executed_by,varchar,max:160" json:",omitempty"`
+	// CreatedAt represents 'created_at' column of 'timestamp with time zone'
+	CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
+	// UpdatedAt represents 'updated_at' column of 'timestamp with time zone'
+	UpdatedAt xdb.Time `db:"updated_at,timestamptz" json:",omitempty"`
+}
+
+// ScanRow scans one row for ceremony.
+func (m *Ceremony) ScanRow(rows xdb.Row) error {
+	err := rows.Scan(
+		&m.ID,
+		&m.OrgID,
+		&m.ProjectID,
+		&m.Type,
+		&m.Status,
+		&m.Label,
+		&m.Description,
+		&m.Request,
+		&m.Digest,
+		&m.Preview,
+		&m.Required,
+		&m.RequestedBy,
+		&m.Requester,
+		&m.RefID,
+		&m.Error,
+		&m.ExpiresAt,
+		&m.LockedUntil,
+		&m.ExecutedAt,
+		&m.ExecutedBy,
+		&m.CreatedAt,
+		&m.UpdatedAt,
+	)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+type CeremonySlice []*Ceremony
+type CeremonyResult struct {
+	Rows        CeremonySlice
+	NextOffset  uint32
+	HasNextPage bool
+	Cursor      string
+}
+
+func (p *CeremonyResult) SetResult(rows []*Ceremony, hasNextPage bool, nextOffset uint32) {
+	p.Rows = rows
+	p.NextOffset = nextOffset
+	p.HasNextPage = hasNextPage
+}
+
+func (p *CeremonyResult) SetResultWithCursor(rows []*Ceremony, hasNextPage bool, cursor func(lastRow *Ceremony) string) {
+	p.Rows = rows
+	p.HasNextPage = hasNextPage
+	if hasNextPage && len(rows) > 0 {
+		p.Cursor = cursor(rows[len(rows)-1])
+	}
+}
+
+func (p *CeremonyResult) GetTableInfo() *xdbschema.TableInfo {
+	return &schema.CeremonyTableInfo
+}
+
+// CeremonyApproval represents one row from table 'trustyca.ceremony_approval'.
+// Primary key: id
+// Indexes:
+//
+//	ceremony_approval_pkey: PRIMARY UNIQUE [id]
+//	unique_ceremony_approval_principal: UNIQUE [ceremony_id,principal]
+type CeremonyApproval struct {
+	// ID represents 'id' column of 'bigint'
+	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
+	// CeremonyID represents 'ceremony_id' column of 'bigint'
+	CeremonyID xdb.ID `db:"ceremony_id,int8,index,fk:trustyca.ceremony.id" json:",omitempty"`
+	// OrgID represents 'org_id' column of 'bigint'
+	OrgID xdb.ID `db:"org_id,int8" json:",omitempty"`
+	// Principal represents 'principal' column of 'character varying'
+	Principal string `db:"principal,varchar,max:64,index" json:",omitempty"`
+	// Email represents 'email' column of 'character varying'
+	Email string `db:"email,varchar,max:160" json:",omitempty"`
+	// Decision represents 'decision' column of 'integer'
+	Decision pb.ApprovalDecision_Enum `db:"decision,int4" json:",omitempty"`
+	// Comment represents 'comment' column of 'character varying'
+	Comment string `db:"comment,varchar,max:1024" json:",omitempty"`
+	// Digest represents 'digest' column of 'character varying'
+	Digest string `db:"digest,varchar,max:64" json:",omitempty"`
+	// CreatedAt represents 'created_at' column of 'timestamp with time zone'
+	CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
+}
+
+// ScanRow scans one row for ceremony_approval.
+func (m *CeremonyApproval) ScanRow(rows xdb.Row) error {
+	err := rows.Scan(
+		&m.ID,
+		&m.CeremonyID,
+		&m.OrgID,
+		&m.Principal,
+		&m.Email,
+		&m.Decision,
+		&m.Comment,
+		&m.Digest,
+		&m.CreatedAt,
+	)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+type CeremonyApprovalSlice []*CeremonyApproval
+type CeremonyApprovalResult struct {
+	Rows        CeremonyApprovalSlice
+	NextOffset  uint32
+	HasNextPage bool
+	Cursor      string
+}
+
+func (p *CeremonyApprovalResult) SetResult(rows []*CeremonyApproval, hasNextPage bool, nextOffset uint32) {
+	p.Rows = rows
+	p.NextOffset = nextOffset
+	p.HasNextPage = hasNextPage
+}
+
+func (p *CeremonyApprovalResult) SetResultWithCursor(rows []*CeremonyApproval, hasNextPage bool, cursor func(lastRow *CeremonyApproval) string) {
+	p.Rows = rows
+	p.HasNextPage = hasNextPage
+	if hasNextPage && len(rows) > 0 {
+		p.Cursor = cursor(rows[len(rows)-1])
+	}
+}
+
+func (p *CeremonyApprovalResult) GetTableInfo() *xdbschema.TableInfo {
+	return &schema.CeremonyApprovalTableInfo
+}
+
 // Certificate represents one row from table 'trustyca.certificate'.
 // Primary key: id
 // Indexes:
 //
 //	certificate_pkey: PRIMARY UNIQUE [id]
 //	idx_certificate_notafter: [not_after]
-//	idx_certificate_org_id_desc: [id,org_id]
-//	idx_certificate_org_ikid_id_desc: [id,org_id,ikid]
+//	idx_certificate_org_id_desc: [org_id,id]
+//	idx_certificate_org_ikid_id_desc: [org_id,ikid,id]
 //	idx_certificate_org_project_id_desc: [org_id,project_id,id]
-//	idx_certificate_org_project_notafter: [project_id,org_id,not_after]
-//	idx_certificate_org_project_status_notafter: [status,org_id,project_id,not_after]
+//	idx_certificate_org_project_notafter: [org_id,project_id,not_after]
+//	idx_certificate_org_project_status_notafter: [org_id,project_id,status,not_after]
 //	idx_certificate_skid: [skid]
-//	unique_certificate_ikid_serial: UNIQUE [serial_number,ikid]
+//	unique_certificate_ikid_serial: UNIQUE [ikid,serial_number]
 //	unique_certificate_sha256: UNIQUE [sha256]
 type Certificate struct {
 	// ID represents 'id' column of 'bigint'
 	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
 	// OrgID represents 'org_id' column of 'bigint'
-	OrgID xdb.ID `db:"org_id,int8,null,index" json:",omitempty"`
+	OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
 	ProjectID xdb.ID `db:"project_id,int8,null,index" json:",omitempty"`
 	// Skid represents 'skid' column of 'character varying'
@@ -223,7 +470,7 @@ type CertificateProfile struct {
 	// ID represents 'id' column of 'bigint'
 	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
 	// OrgID represents 'org_id' column of 'bigint'
-	OrgID xdb.ID `db:"org_id,int8,null,index" json:",omitempty"`
+	OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
 	ProjectID xdb.ID `db:"project_id,int8,null,index" json:",omitempty"`
 	// Label represents 'label' column of 'character varying'
@@ -296,7 +543,7 @@ type Crl struct {
 	// ID represents 'id' column of 'bigint'
 	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
 	// OrgID represents 'org_id' column of 'bigint'
-	OrgID xdb.ID `db:"org_id,int8,null" json:",omitempty"`
+	OrgID xdb.ID `db:"org_id,int8" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
 	ProjectID xdb.ID `db:"project_id,int8,null" json:",omitempty"`
 	// IssuerID represents 'issuer_id' column of 'bigint'
@@ -373,9 +620,9 @@ func (p *CrlResult) GetTableInfo() *xdbschema.TableInfo {
 //
 //	event_pkey: PRIMARY UNIQUE [id]
 //	idx_event_email: [email]
-//	idx_event_org_created_id_desc: [id,org_id,created_at]
+//	idx_event_org_created_id_desc: [org_id,created_at,id]
 //	idx_event_org_id: [org_id]
-//	idx_event_org_project_created_id_desc: [org_id,id,project_id,created_at]
+//	idx_event_org_project_created_id_desc: [org_id,project_id,created_at,id]
 //	idx_event_org_ref_id: [org_id,ref_id]
 //	idx_event_type: [type]
 type Event struct {
@@ -457,14 +704,14 @@ func (p *EventResult) GetTableInfo() *xdbschema.TableInfo {
 //	idx_invite_email: [email]
 //	idx_invite_org_project: [org_id,project_id]
 //	invite_pkey: PRIMARY UNIQUE [id]
-//	unique_invite_org_project_email: UNIQUE [email,org_id,project_id]
+//	unique_invite_org_project_email: UNIQUE [org_id,project_id,email]
 type Invite struct {
 	// ID represents 'id' column of 'bigint'
 	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
 	// OrgID represents 'org_id' column of 'bigint'
-	OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.id" json:",omitempty"`
+	OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.org_id" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
-	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.id" json:",omitempty"`
+	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.org_id" json:",omitempty"`
 	// InviterID represents 'inviter_id' column of 'bigint'
 	InviterID xdb.ID `db:"inviter_id,int8,fk:trustyca.user.id" json:",omitempty"`
 	// Email represents 'email' column of 'character varying'
@@ -528,14 +775,16 @@ func (p *InviteResult) GetTableInfo() *xdbschema.TableInfo {
 //	idx_issuer_notafter: [not_after]
 //	idx_issuer_org_project_status: [org_id,project_id,status]
 //	idx_issuer_parent: [parent_id]
+//	idx_issuer_skid: [skid]
 //	issuer_pkey: PRIMARY UNIQUE [id]
 //	unique_issuer_org_project_label: UNIQUE [org_id,project_id,label]
 //	unique_issuer_skid: UNIQUE [skid]
+//	unique_issuer_upstream: UNIQUE [org_id,skid]
 type Issuer struct {
 	// ID represents 'id' column of 'bigint'
 	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
 	// OrgID represents 'org_id' column of 'bigint'
-	OrgID xdb.ID `db:"org_id,int8,null,index" json:",omitempty"`
+	OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
 	ProjectID xdb.ID `db:"project_id,int8,null,index" json:",omitempty"`
 	// Label represents 'label' column of 'character varying'
@@ -580,6 +829,8 @@ type Issuer struct {
 	Config JSON `db:"config,jsonb" json:",omitempty"`
 	// CrlNumber represents 'crl_number' column of 'bigint'
 	CrlNumber int64 `db:"crl_number,int8" json:",omitempty"`
+	// CrlSign represents 'crl_sign' column of 'boolean'
+	CrlSign bool `db:"crl_sign,bool" json:",omitempty"`
 	// CreatedAt represents 'created_at' column of 'timestamp with time zone'
 	CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
 	// UpdatedAt represents 'updated_at' column of 'timestamp with time zone'
@@ -613,6 +864,7 @@ func (m *Issuer) ScanRow(rows xdb.Row) error {
 		&m.KeyProtected,
 		&m.Config,
 		&m.CrlNumber,
+		&m.CrlSign,
 		&m.CreatedAt,
 		&m.UpdatedAt,
 	)
@@ -735,14 +987,14 @@ func (p *LoginResult) GetTableInfo() *xdbschema.TableInfo {
 //	idx_membership_org_project: [org_id,project_id]
 //	idx_membership_user_id: [user_id]
 //	membership_pkey: PRIMARY UNIQUE [id]
-//	unique_membership_org_project_user: UNIQUE [user_id,org_id,project_id]
+//	unique_membership_org_project_user: UNIQUE [org_id,project_id,user_id]
 type Membership struct {
 	// ID represents 'id' column of 'bigint'
 	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
 	// OrgID represents 'org_id' column of 'bigint'
-	OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.id" json:",omitempty"`
+	OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.org_id" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
-	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.id" json:",omitempty"`
+	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.org_id" json:",omitempty"`
 	// UserID represents 'user_id' column of 'bigint'
 	UserID xdb.ID `db:"user_id,int8,index,fk:trustyca.user.id" json:",omitempty"`
 	// Role represents 'role' column of 'integer'
@@ -797,7 +1049,7 @@ func (p *MembershipResult) GetTableInfo() *xdbschema.TableInfo {
 // Primary key: id
 // Indexes:
 //
-//	idx_org_name_id: [id,name]
+//	idx_org_name_id: [name,id]
 //	org_pkey: PRIMARY UNIQUE [id]
 //	unique_org_alias: UNIQUE [alias]
 type Org struct {
@@ -864,7 +1116,7 @@ func (p *OrgResult) GetTableInfo() *xdbschema.TableInfo {
 //	idx_project_name_id: [name,id]
 //	idx_project_org_status: [org_id,status]
 //	project_pkey: PRIMARY UNIQUE [id]
-//	unique_project_org_alias: UNIQUE [alias,org_id]
+//	unique_project_org_alias: UNIQUE [org_id,alias]
 //	unique_project_org_id: UNIQUE [org_id,id]
 type Project struct {
 	// ID represents 'id' column of 'bigint'
@@ -935,14 +1187,14 @@ func (p *ProjectResult) GetTableInfo() *xdbschema.TableInfo {
 //
 //	idx_revoked_ikid_notafter: [ikid,not_after]
 //	idx_revoked_ikid_serial: UNIQUE [ikid,serial_number]
-//	idx_revoked_org_project_id_desc: [id,org_id,project_id]
+//	idx_revoked_org_project_id_desc: [org_id,project_id,id]
 //	revoked_pkey: PRIMARY UNIQUE [id]
 //	unique_revoked_certificate: UNIQUE [certificate_id]
 type Revoked struct {
 	// ID represents 'id' column of 'bigint'
 	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
 	// OrgID represents 'org_id' column of 'bigint'
-	OrgID xdb.ID `db:"org_id,int8,null,index" json:",omitempty"`
+	OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
 	ProjectID xdb.ID `db:"project_id,int8,null,index" json:",omitempty"`
 	// CertificateID represents 'certificate_id' column of 'bigint'
@@ -1020,7 +1272,7 @@ type RootCertificate struct {
 	// ID represents 'id' column of 'bigint'
 	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
 	// OrgID represents 'org_id' column of 'bigint'
-	OrgID xdb.ID `db:"org_id,int8,null,index" json:",omitempty"`
+	OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
 	// Skid represents 'skid' column of 'character varying'
 	Skid string `db:"skid,varchar,max:64,index" json:",omitempty"`
 	// NotBefore represents 'not_before' column of 'timestamp with time zone'

@@ -11,13 +11,15 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/db/schema"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/certutil"
 )
 
-// RegisterIssuer inserts an issuer. A Pending issuer carries its CSR, any
-// other status its certificate; the label is unique in its scope and the
-// SKID across the table. A root issuer requires its anchor, its own
+// RegisterIssuer inserts an issuer that has its key in the deployment. A
+// Pending issuer carries its CSR, any other status its certificate; the
+// label is unique in its scope and the SKID among the issuers with a key.
+// A key identifier that an org has as an upstream CA fails with
+// ErrIssuerKeyConflict; the row of an upstream CA is stored by
+// RegisterUpstreamIssuers. A root issuer requires its anchor, its own
 // certificate as a trust anchor of its org, which is registered as
 // RegisterRoot does in the transaction of the insert, so a root issuer is
 // never stored without it; any other issuer takes none. An anchor
@@ -27,6 +29,9 @@ func (p *Provider) RegisterIssuer(ctx context.Context, m *model.Issuer, anchor *
 	if im.ID.IsZero() {
 		im.ID = p.NextID()
 	}
+	if im.Status == pb.IssuerStatus_External {
+		return nil, errors.New("invalid issuer status: an upstream CA is stored with the issuer under it")
+	}
 
 	err := xdb.Validate(&im)
 	if err != nil {
@@ -34,46 +39,36 @@ func (p *Provider) RegisterIssuer(ctx context.Context, m *model.Issuer, anchor *
 	}
 	isRoot := im.Type == pb.AuthorityType_Root
 	switch {
-	case !isRoot && anchor == nil:
-		return p.registerIssuer(ctx, &im)
-	case !isRoot:
+	case !isRoot && anchor != nil:
 		return nil, errors.New("only a root issuer has an anchor")
-	case anchor == nil:
+	case isRoot && anchor == nil:
 		return nil, errors.New("a root issuer requires its anchor")
-	}
-	err = checkAnchor(&im, anchor)
-	if err != nil {
-		return nil, err
+	case isRoot:
+		err = checkAnchor(&im, anchor)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	defer DbMeasureSince(time.Now())
 
-	tx, err := p.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	defer func() {
-		err := tx.Close()
+	return withAuthorityWrite(ctx, p, func(tx *Provider) (*model.Issuer, error) {
+		err := tx.checkIssuerKey(ctx, im.Skid)
 		if err != nil {
-			logger.ContextKV(ctx, xlog.ERROR, "reason", "close", "err", err.Error())
+			return nil, err
 		}
-	}()
-
-	txProvider := tx.(*Provider)
-	res, err := txProvider.registerIssuer(ctx, &im)
-	if err != nil {
-		return nil, err
-	}
-	_, err = txProvider.RegisterRoot(ctx, anchor)
-	if err != nil {
-		return nil, errors.WithMessage(err, "unable to register root")
-	}
-
-	err = tx.Commit()
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	return res, nil
+		res, err := tx.registerIssuer(ctx, &im)
+		if err != nil {
+			return nil, err
+		}
+		if anchor != nil {
+			_, err = tx.RegisterRoot(ctx, anchor)
+			if err != nil {
+				return nil, errors.WithMessage(err, "unable to register root")
+			}
+		}
+		return res, nil
+	})
 }
 
 // checkAnchor verifies that anchor is the certificate of the root issuer im
@@ -130,6 +125,7 @@ func (p *Provider) registerIssuer(ctx context.Context, im *model.Issuer) (*model
 		im.KeyProtected,
 		im.Config,
 		im.CrlNumber,
+		im.CrlSign,
 	)
 	if err != nil {
 		p.CheckErrIDConflict(ctx, err, im.ID.UInt64())
@@ -170,6 +166,8 @@ func (p *Provider) UpdateIssuer(ctx context.Context, req *query.UpdateIssuerRequ
 // ActivateIssuer sets the certificate columns of a Pending issuer from the
 // model, clears its CSR and makes it Active. The issuer is reported as not
 // found when it does not exist, is not Pending or is not of the model's org.
+// A certificate whose key identifier an org has as an upstream CA fails
+// with ErrIssuerKeyConflict.
 func (p *Provider) ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.Issuer, error) {
 	if m.ID.IsZero() {
 		return nil, errors.New("issuer ID is required")
@@ -186,27 +184,34 @@ func (p *Provider) ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.
 	q, name := query.ActivateIssuer()
 	defer DbMeasureQuerySince(name, time.Now())
 
-	res, err := xdb.QueryRow[model.Issuer](ctx, p, q,
-		im.Skid,
-		im.Ikid,
-		im.SerialNumber,
-		im.Subject,
-		im.Issuer,
-		im.Sha256,
-		im.NotBefore,
-		im.NotAfter,
-		im.Pem,
-		im.ChainPem,
-		im.RootPem,
-		pb.IssuerStatus_Active,
-		im.ID,
-		pb.IssuerStatus_Pending,
-		im.OrgID,
-	)
-	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, im.ID)
-	}
-	return res, nil
+	return withAuthorityWrite(ctx, p, func(tx *Provider) (*model.Issuer, error) {
+		err := tx.checkIssuerKey(ctx, im.Skid)
+		if err != nil {
+			return nil, err
+		}
+		res, err := xdb.QueryRow[model.Issuer](ctx, tx, q,
+			im.Skid,
+			im.Ikid,
+			im.SerialNumber,
+			im.Subject,
+			im.Issuer,
+			im.Sha256,
+			im.NotBefore,
+			im.NotAfter,
+			im.Pem,
+			im.ChainPem,
+			im.RootPem,
+			im.CrlSign,
+			pb.IssuerStatus_Active,
+			im.ID,
+			pb.IssuerStatus_Pending,
+			im.OrgID,
+		)
+		if err != nil {
+			return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, im.ID)
+		}
+		return res, nil
+	})
 }
 
 // GetIssuer returns an issuer by ID
@@ -221,14 +226,18 @@ func (p *Provider) GetIssuer(ctx context.Context, id uint64) (*model.Issuer, err
 	return res, nil
 }
 
-// FindIssuer returns the issuer of the exact scope and label: a zero orgID
-// is the platform scope and a zero projectID the org scope. The resolution
-// of a label through the scopes is the caller's.
+// FindIssuer returns the issuer of the exact scope and label: the org is
+// required (query.ErrOrgRequired), a zero projectID is the org scope. The
+// resolution of a label through the scopes is the caller's.
 func (p *Provider) FindIssuer(ctx context.Context, orgID, projectID uint64, label string) (*model.Issuer, error) {
 	req := &query.FindIssuerRequest{
 		OrgID:     orgID,
 		ProjectID: projectID,
 		Label:     label,
+	}
+	err := xdb.Validate(req)
+	if err != nil {
+		return nil, err
 	}
 	qp := req.QueryParams()
 	q, name := query.FindIssuer(qp)
@@ -299,15 +308,30 @@ func issuerCursor(last *model.Issuer) string {
 	return query.EncodeCursor(last.ID)
 }
 
-// DeleteIssuer deletes an issuer of the exact org scope (a zero orgID is the
-// platform) and its current CRL, and returns the number of deleted issuers.
+// DeletePendingIssuer deletes an issuer of the org that is still
+// Pending and returns its row, with the reference to the key the caller
+// destroys. The issuer is reported as not found when it does not exist, is
+// not Pending or is not of the org: one that was activated is kept.
+func (p *Provider) DeletePendingIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error) {
+	q, name := query.DeleteIssuerByStatus()
+	defer DbMeasureQuerySince(name, time.Now())
+
+	res, err := xdb.QueryRow[model.Issuer](ctx, p, q, id, pb.IssuerStatus_Pending, orgID)
+	if err != nil {
+		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, id)
+	}
+	return res, nil
+}
+
+// DeleteIssuer deletes an issuer of the org and its current CRL, and
+// returns the number of deleted issuers.
 // The certificates it issued are kept: the lifecycle of an issuer ends with
 // the Destroyed status, deletion is for operators.
 func (p *Provider) DeleteIssuer(ctx context.Context, orgID, id uint64) (int64, error) {
 	q, name := query.DeleteRowByOrgAndID(&schema.IssuerTableInfo)
 	defer DbMeasureQuerySince(name, time.Now())
 
-	res, err := p.ExecContext(ctx, q, query.OrgArg(orgID), id)
+	res, err := p.ExecContext(ctx, q, orgID, id)
 	if err != nil {
 		return 0, errors.WithStack(err)
 	}

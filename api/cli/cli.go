@@ -157,7 +157,7 @@ clients:
   local_wfe:
     host: https://localhost:8880
     tls:
-      trusted_ca: ~/.trustyca/certs/trustyca_root.pem
+      trusted_ca: ~/.trustyca/certs/trusty_infra_root.pem
     request:
       retry_limit: 3
       timeout: 6s
@@ -411,6 +411,21 @@ func (c *Cli) CISClient() (pb.CISServer, error) {
 		return nil, err
 	}
 	return proxypb.NewCISClient(r.Conn(), r.Opts()), nil
+}
+
+// CAClient returns the client of the CA of the tenants (pb.CA on the
+// wfe): the token of the login is sent with every request, and the org of
+// a request is the org of that token. The CA has no JSON routes, so it is
+// served over gRPC only.
+func (c *Cli) CAClient() (pb.CAServer, error) {
+	if c.HTTP {
+		return nil, errors.New("CA endpoint is allowed only over gRPC")
+	}
+	r, err := c.RPCClient(false)
+	if err != nil {
+		return nil, err
+	}
+	return proxypb.NewCAClient(r.Conn(), r.Opts()), nil
 }
 
 // AuthClient returns AuthClient client from connection

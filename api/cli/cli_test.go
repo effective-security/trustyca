@@ -65,6 +65,9 @@ func TestContext(t *testing.T) {
 func TestParse(t *testing.T) {
 	homeDir := os.Getenv("HOME")
 	require.NotEmpty(t, homeDir, "HOME is not set")
+	// a folder of the test: a config file left by an earlier run names
+	// what that run had
+	storage := t.TempDir()
 
 	t.Run("parse_no_server", func(t *testing.T) {
 		t.Setenv("TRUSTYCA_SERVER", "https://localhost:8880")
@@ -76,9 +79,9 @@ func TestParse(t *testing.T) {
 		ctx, err := p.Parse([]string{
 			"cmd",
 			"--server", "",
-			"--cfg", homeDir + "/.trustyca/cli/config.yaml",
-			"--storage", homeDir + "/.trustyca/cli",
-			//"--trusted-ca", homeDir + "/.trustyca/certs/trustyca_root.pem",
+			"--cfg", filepath.Join(storage, "config.yaml"),
+			"--storage", storage,
+			//"--trusted-ca", homeDir + "/.trustyca/certs/trusty_infra_root.pem",
 		})
 		assert.NoError(t, err)
 		require.Equal(t, "cmd", ctx.Command())
@@ -100,9 +103,9 @@ func TestParse(t *testing.T) {
 			"cmd",
 			"--server", "https://localhost:8880",
 			"--timeout", "1",
-			"--cfg", homeDir + "/.trustyca/cli/config.yaml",
-			"--storage", homeDir + "/.trustyca/cli",
-			//"--trusted-ca", homeDir + "/.trustyca/certs/trustyca_root.pem",
+			"--cfg", filepath.Join(storage, "config.yaml"),
+			"--storage", storage,
+			//"--trusted-ca", homeDir + "/.trustyca/certs/trusty_infra_root.pem",
 		})
 		require.NoError(t, err)
 		require.Equal(t, "cmd", ctx.Command())
@@ -122,6 +125,9 @@ func TestParse(t *testing.T) {
 func TestClients(t *testing.T) {
 	homeDir := os.Getenv("HOME")
 	require.NotEmpty(t, homeDir, "HOME is not set")
+	// a folder of the test: a config file left by an earlier run names
+	// what that run had
+	storage := t.TempDir()
 
 	var mockStatus mockpb.MockStatusServer
 	serv := grpc.NewServer()
@@ -150,9 +156,9 @@ func TestClients(t *testing.T) {
 		"cmd",
 		"--server", lis.Addr().String(),
 		"--timeout", "1",
-		"--cfg", homeDir + "/.trustyca/cli/config.yaml",
-		"--storage", homeDir + "/.trustyca/cli",
-		//"--trusted-ca", homeDir + "/.trustyca/certs/trustyca_root.pem",
+		"--cfg", filepath.Join(storage, "config.yaml"),
+		"--storage", storage,
+		//"--trusted-ca", homeDir + "/.trustyca/certs/trusty_infra_root.pem",
 	})
 	require.NoError(t, err)
 	require.Equal(t, "cmd", ctx.Command())
@@ -165,6 +171,8 @@ func TestClients(t *testing.T) {
 	assert.NoError(t, err)
 	_, err = cl.Cli.CISClient()
 	assert.NoError(t, err)
+	_, err = cl.Cli.CAClient()
+	assert.NoError(t, err)
 
 	cl.Cli.HTTP = true
 	_, err = cl.Cli.HTTPClient(true)
@@ -175,6 +183,9 @@ func TestClients(t *testing.T) {
 	assert.NoError(t, err)
 	_, err = cl.Cli.CISClient()
 	assert.NoError(t, err)
+	// the CA has no JSON routes
+	_, err = cl.Cli.CAClient()
+	assert.EqualError(t, err, "CA endpoint is allowed only over gRPC")
 }
 
 // TestRPCClient_StoredToken checks that the gRPC client sends the token of
@@ -235,7 +246,7 @@ func TestRPCClient_StoredToken(t *testing.T) {
 		"--timeout", "5",
 		"--cfg", filepath.Join(storage, "config.yaml"),
 		"--storage", storage,
-		"--trusted-ca", filepath.Join(certs, "trustyca_root.pem"),
+		"--trusted-ca", filepath.Join(certs, "trusty_infra_root.pem"),
 	})
 	require.NoError(t, err)
 

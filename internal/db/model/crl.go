@@ -10,7 +10,7 @@ import (
 // Validate returns error if the model is not valid. PublishCrl copies OrgID,
 // ProjectID and Issuer from the issuer row before it validates.
 func (m *Crl) Validate() error {
-	if err := validateTenancy(m.OrgID, m.ProjectID); err != nil {
+	if err := validateTenancy(m.OrgID); err != nil {
 		return err
 	}
 	if m.IssuerID.IsZero() {

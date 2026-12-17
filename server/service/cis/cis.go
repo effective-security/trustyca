@@ -7,6 +7,7 @@ import (
 
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
@@ -15,9 +16,10 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
-// GetRoots returns the published trust anchors, newest first: of the
-// platform when the request names no org, else of the org. An unknown org
-// has none.
+// GetRoots returns the published trust anchors of an org, newest first:
+// of the org the request names, else of the org of the caller's token. An
+// unknown org has none; a request that names no org, from a caller without
+// one, is refused.
 func (s *Service) GetRoots(ctx context.Context, req *pb.GetRootsRequest) (*pb.RootsResponse, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -26,20 +28,21 @@ func (s *Service) GetRoots(ctx context.Context, req *pb.GetRootsRequest) (*pb.Ro
 	if err != nil {
 		return nil, err
 	}
-	q := &query.ListRootsRequest{
-		Limit:  query.Limit(req.Limit),
-		Cursor: cursor,
-	}
-	if req.OrgID == "" {
-		q.Platform = true
-	} else {
-		orgID, err := xdb.ParseID(req.OrgID)
+	orgID := authctx.FromContext(ctx).OrgID()
+	if req.OrgID != "" {
+		orgID, err = xdb.ParseID(req.OrgID)
 		if err != nil {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid org ID")
 		}
-		q.OrgID = orgID.UInt64()
 	}
-	res, err := s.db.ListRoots(ctx, q)
+	if orgID.IsZero() {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "org ID is required")
+	}
+	res, err := s.db.ListRoots(ctx, &query.ListRootsRequest{
+		OrgID:  orgID.UInt64(),
+		Limit:  query.Limit(req.Limit),
+		Cursor: cursor,
+	})
 	if err != nil {
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to list roots")
 	}
@@ -219,7 +222,7 @@ func (s *Service) findCertificate(ctx context.Context, req *pb.GetCertificateInf
 }
 
 // certificateBySKID returns the newest certificate of the key among every
-// org and the platform, since a renewed key keeps its SKID
+// org, since a renewed key keeps its SKID
 func (s *Service) certificateBySKID(ctx context.Context, skid string) (*model.Certificate, error) {
 	res, err := s.db.ListCertificates(ctx, &query.ListCertificatesRequest{
 		AllOrgs: true,

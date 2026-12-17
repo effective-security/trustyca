@@ -44,6 +44,16 @@
 
 
 
+- ApprovalPolicy:
+
+ Org ID       │ 5                    
+ Scope        │ project 7            
+ Approvals    │ 2                    
+ Ceremony TTL │ 168h0m0s             
+ Updated      │ 2026-03-01T00:00:00Z 
+
+
+
 - CallerStatusResponse:
 
  Subject │ test  
@@ -55,6 +65,128 @@
 │ test  │ test  │
 │ test2 │ test2 │
 └───────┴───────┘
+
+
+
+- CeremoniesResponse:
+
+┌────┬────────┬────────────┬────────────────────┬─────────┬─────────────────┬───────────┬───────────────────┬──────────────────────┐
+│ ID │ ORG ID │ PROJECT ID │        TYPE        │ STATUS  │      LABEL      │ APPROVALS │     REQUESTER     │       EXPIRES        │
+├────┼────────┼────────────┼────────────────────┼─────────┼─────────────────┼───────────┼───────────────────┼──────────────────────┤
+│ 61 │ 5      │            │ Policy Change      │ Failed  │ approval policy │ 2 of 2    │ owner@example.com │ 2026-03-08T10:00:00Z │
+│ 60 │ 5      │ 7          │ Issuer Certificate │ Pending │ l1              │ 1 of 2    │ admin@example.com │ 2026-03-08T10:00:00Z │
+└────┴────────┴────────────┴────────────────────┴─────────┴─────────────────┴───────────┴───────────────────┴──────────────────────┘
+
+Next page: --cursor next-cursor
+
+
+
+- Ceremony:
+
+ ID          │ 60                                                               
+ Org ID      │ 5                                                                
+ Project ID  │ 7                                                                
+ Type        │ Issuer Certificate                                               
+ Status      │ Pending                                                          
+ Label       │ l1                                                               
+ Description │ the issuing CA of the dev org                                    
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f 
+ Approvals   │ 1 of 2                                                           
+ Requester   │ admin@example.com                                                
+ Expires     │ 2026-03-08T10:00:00Z                                             
+ Created     │ 2026-03-01T10:00:00Z                                             
+ Updated     │ 2026-03-01T10:00:00Z                                             
+
+ Subject             │ CN=Corp Issuing CA                  
+ Issuer              │ CN=Corp L1 CA                       
+ Not Before          │ 2026-03-01T09:30:00Z                
+ Not After           │ 2031-03-01T10:00:00Z                
+ Key Usages          │ cert sign, crl sign                 
+ CA Path Length      │ 0                                   
+ AIA URL             │ http://aia.example.com/v1/cert/0a1b 
+ CRL URL             │ http://aia.example.com/v1/crl/0a1b  
+ Key Algorithm       │ ECDSA 256                           
+ Signature Algorithm │ ECDSA-SHA384                        
+ Signer ID           │ 10                                  
+ Signer Label        │ l1                                  
+ Profile             │ issuing_ca                          
+ Request SHA-256     │ 5e9d11a0                            
+
+┌───────────┬───────────────────┬──────────┬──────────────────────┬─────────┐
+│ PRINCIPAL │       EMAIL       │ DECISION │          AT          │ COMMENT │
+├───────────┼───────────────────┼──────────┼──────────────────────┼─────────┤
+│ user:42   │ admin@example.com │ Approved │ 2026-03-01T10:00:00Z │         │
+└───────────┴───────────────────┴──────────┴──────────────────────┴─────────┘
+
+{"OrgID":"5","ProjectID":"7","IssuerID":"10","Profile":"issuing_ca"}
+
+
+
+- CeremonyPreview:
+
+ Subject             │ CN=Corp Issuing CA 
+ CA Path Length      │ 0                  
+ Issuer ID           │ 11                 
+ Issuer Label        │ issuing            
+ Key Provider        │ issuing            
+ Certificate SHA-256 │ ab12cd34           
+
+
+
+- CertProfile:
+
+ ID                 │ 20                     
+ Org ID             │ 5                      
+ Project ID         │                        
+ Label              │ web                    
+ Issuer             │ issuing                
+ Description        │ TLS server certificate 
+ Template           │ server                 
+ Usages             │ signing,server auth    
+ Expiry             │ 2160h                  
+ Backdate           │ 30m                    
+ Allowed Extensions │ 2.5.29.17              
+ Allowed Names      │                        
+ Allowed DNS        │                        
+ Allowed Email      │                        
+ Allowed URI        │                        
+ Status             │ Active                 
+ Created            │ 2026-01-01T00:00:00Z   
+ Updated            │                        
+
+
+
+- ExecuteCeremonyResponse:
+
+ ID          │ 61                                                                     
+ Org ID      │ 5                                                                      
+ Project ID  │                                                                        
+ Type        │ Policy Change                                                          
+ Status      │ Failed                                                                 
+ Label       │ approval policy                                                        
+ Digest      │ 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f       
+ Approvals   │ 2 of 2                                                                 
+ Requester   │ owner@example.com                                                      
+ Expires     │ 2026-03-08T10:00:00Z                                                   
+ Executed    │ 2026-03-02T10:00:00Z                                                   
+ Executed By │ owner@example.com                                                      
+ Error       │ the policy asks for 4 approvals and 3 members can approve at the scope 
+ Created     │ 2026-03-01T10:00:00Z                                                   
+ Updated     │ 2026-03-02T10:00:00Z                                                   
+
+┌───────────┬──────────────────────┬──────────┬────┬─────────┐
+│ PRINCIPAL │        EMAIL         │ DECISION │ AT │ COMMENT │
+├───────────┼──────────────────────┼──────────┼────┼─────────┤
+│ user:42   │ owner@example.com    │ Approved │    │         │
+│ user:44   │ security@example.com │ Approved │    │ agreed  │
+│ user:45   │ admin@example.com    │ Rejected │    │         │
+└───────────┴──────────────────────┴──────────┴────┴─────────┘
+
+ Org ID       │ 5        
+ Scope        │ org      
+ Approvals    │ 1        
+ Ceremony TTL │ 168h0m0s 
+ Updated      │          
 
 
 
@@ -73,6 +205,18 @@
 	"Key": "test",
 	"Value": "test"
 }
+
+
+- KeyProvidersResponse:
+
+┌─────────┬──────────┬───────────────────────────┬──────────────────────────────────────────────┐
+│  NAME   │   KIND   │           TYPES           │                 DESCRIPTION                  │
+├─────────┼──────────┼───────────────────────────┼──────────────────────────────────────────────┤
+│ root    │ PKCS#11  │ Root, Intermediate        │ HSM of the root and intermediate authorities │
+│ issuing │ KMS      │ Issuing, Shaken Delegated │ KMS of the issuing authorities               │
+│ inmem   │ Software │ any                       │                                              │
+└─────────┴──────────┴───────────────────────────┴──────────────────────────────────────────────┘
+
 
 
 - LoginInfo:
@@ -133,6 +277,25 @@ Invites:
 ├────┼───────┼──────────┼────────┼─────────┤
 │ 1  │       │ Test Org │ Active │         │
 └────┴───────┴──────────┴────────┴─────────┘
+
+
+
+- ProfileTemplatesResponse:
+
+┌──────────┬──────────────────────────────────────┬────────┬───────────────┬────────────┬────────────────────────────────┐
+│ TEMPLATE │             DESCRIPTION              │ ISSUER │      CA       │   EXPIRY   │             USAGES             │
+├──────────┼──────────────────────────────────────┼────────┼───────────────┼────────────┼────────────────────────────────┤
+│ l1_ca    │ L1 CA, signs issuing CAs only        │ -      │ path length 1 │ 87600h0m0s │ cert sign,crl sign             │
+│ ocsp     │ Delegated OCSP responder certificate │ *      │               │ 168h0m0s   │ digital signature,ocsp signing │
+└──────────┴──────────────────────────────────────┴────────┴───────────────┴────────────┴────────────────────────────────┘
+
+
+
+- ProfileTemplatesResponse:
+
+┌──────────┬─────────────┬────────┬────┬────────┬────────┐
+│ TEMPLATE │ DESCRIPTION │ ISSUER │ CA │ EXPIRY │ USAGES │
+└──────────┴─────────────┴────────┴────┴────────┴────────┘
 
 
 

@@ -1,0 +1,32 @@
+---
+# Delegate intermediate CA of a service provider (ATIS-1000092): signed by
+# a STIR/SHAKEN CA for a provider that holds an SPC token with CA set, it
+# signs the delegate certificates of the customers the provider assigns
+# numbers to. Its TNAuthList (1.3.6.1.5.5.7.1.26), which the request
+# carries, bounds what it may delegate.
+#
+# Bind the copy to a STIR/SHAKEN CA (--issuer). Path length 0: it signs
+# end-entity certificates only. Set the CRL address and CRL issuer of the
+# STI-PA and the OID of its certificate policy below: the values are those
+# of the ATIS example.
+description: STIR/SHAKEN delegate intermediate CA
+expiry: 17520h # 2 years
+backdate: 30m
+usages:
+  - cert sign
+allowed_key_algorithms:
+  - ecdsa
+ca_constraint:
+  is_ca: true
+  max_path_len: 0
+policies:
+  - oid: 2.16.840.1.114569.1.1.1 # the SHAKEN certificate policy
+extensions:
+  - id: 2.5.29.31 # CRL distribution points: the CRL of the STI-PA
+    content:
+      - full_name:
+          - uri: https://sti-pa.com/shaken/crl
+        crl_issuer:
+          - dirname: CN=STI-PA CRL,O=STI-PA,C=US
+allowed_extensions:
+  - 1.3.6.1.5.5.7.1.26 # TNAuthList

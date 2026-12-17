@@ -1,0 +1,47 @@
+---
+# What the CAs of the infrastructure PKI sign: the certificates of the
+# listeners (server, peer), of the service clients (client) and of the
+# stores (server, by the ECDSA CA).
+profiles:
+  default:
+    expiry: 2190h
+    backdate: 30m
+    usages:
+      - signing
+
+  peer:
+    description: a listener that is also a client of its peers
+    issuer_label: INFRA_CA
+    expiry: 2190h
+    backdate: 30m
+    usages:
+      - signing
+      - server auth
+      - client auth
+    allowed_extensions:
+      - 1.3.6.1.5.5.7.1.1
+      - 2.5.29.17
+
+  server:
+    description: a TLS server
+    issuer_label: INFRA_CA
+    expiry: 2190h
+    backdate: 30m
+    usages:
+      - signing
+      - server auth
+    allowed_extensions:
+      - 1.3.6.1.5.5.7.1.1
+      - 2.5.29.17
+
+  client:
+    description: a service identity, named by its SPIFFE URI
+    issuer_label: INFRA_CA
+    expiry: 2190h
+    backdate: 30m
+    usages:
+      - signing
+      - client auth
+    allowed_extensions:
+      - 1.3.6.1.5.5.7.1.1
+      - 2.5.29.17

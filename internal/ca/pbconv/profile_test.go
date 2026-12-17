@@ -110,6 +110,9 @@ func TestProfileFromPb(t *testing.T) {
 		{name: "no usages", mod: func(p *pb.CertProfile) { p.Usages = nil }, err: "invalid profile: no usages specified"},
 		{name: "unknown usage", mod: func(p *pb.CertProfile) { p.Usages = []string{"flying"} }, err: "invalid profile: unknown usage: flying"},
 		{name: "bad extension", mod: func(p *pb.CertProfile) { p.Extensions = []*pb.X509Extension{{ID: "x"}} }, err: "invalid extension OID: x"},
+		{name: "basic constraints", mod: func(p *pb.CertProfile) {
+			p.Extensions = []*pb.X509Extension{{ID: "2.5.29.19", Value: "base64:MAMBAf8="}}
+		}, err: "extension 2.5.29.19 is not allowed: the CA constraint of the profile sets the basic constraints"},
 		{name: "bad allowed extension", mod: func(p *pb.CertProfile) { p.AllowedExtensions = []string{"x.y"} }, err: "invalid AllowedExtensions OID: x.y"},
 		{name: "bad policy", mod: func(p *pb.CertProfile) { p.Policies = []*pb.CertificatePolicy{{ID: "nope"}} }, err: "invalid Policies OID: nope"},
 		{name: "bad qualifier", mod: func(p *pb.CertProfile) { p.Policies[0].Qualifiers[0].Type = "id-qt-other" }, err: "invalid profile: invalid policy qualifier type: id-qt-other"},

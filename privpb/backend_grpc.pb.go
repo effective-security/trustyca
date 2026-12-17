@@ -26,11 +26,15 @@ const (
 	Backend_ImportIssuer_FullMethodName            = "/privpb.Backend/ImportIssuer"
 	Backend_ActivateIssuer_FullMethodName          = "/privpb.Backend/ActivateIssuer"
 	Backend_UpdateIssuer_FullMethodName            = "/privpb.Backend/UpdateIssuer"
+	Backend_SignIssuerCertificate_FullMethodName   = "/privpb.Backend/SignIssuerCertificate"
+	Backend_DeleteIssuer_FullMethodName            = "/privpb.Backend/DeleteIssuer"
+	Backend_GetKeyProviders_FullMethodName         = "/privpb.Backend/GetKeyProviders"
 	Backend_GetIssuer_FullMethodName               = "/privpb.Backend/GetIssuer"
 	Backend_ListIssuers_FullMethodName             = "/privpb.Backend/ListIssuers"
 	Backend_RegisterRoot_FullMethodName            = "/privpb.Backend/RegisterRoot"
 	Backend_ListRoots_FullMethodName               = "/privpb.Backend/ListRoots"
 	Backend_RegisterProfile_FullMethodName         = "/privpb.Backend/RegisterProfile"
+	Backend_GetProfileTemplates_FullMethodName     = "/privpb.Backend/GetProfileTemplates"
 	Backend_GetProfile_FullMethodName              = "/privpb.Backend/GetProfile"
 	Backend_ListProfiles_FullMethodName            = "/privpb.Backend/ListProfiles"
 	Backend_DeleteProfile_FullMethodName           = "/privpb.Backend/DeleteProfile"
@@ -42,8 +46,18 @@ const (
 	Backend_ListRevokedCertificates_FullMethodName = "/privpb.Backend/ListRevokedCertificates"
 	Backend_GetCRL_FullMethodName                  = "/privpb.Backend/GetCRL"
 	Backend_PublishCrls_FullMethodName             = "/privpb.Backend/PublishCrls"
+	Backend_ImportCrl_FullMethodName               = "/privpb.Backend/ImportCrl"
 	Backend_SignOCSP_FullMethodName                = "/privpb.Backend/SignOCSP"
 	Backend_GetSummary_FullMethodName              = "/privpb.Backend/GetSummary"
+	Backend_GetPolicy_FullMethodName               = "/privpb.Backend/GetPolicy"
+	Backend_SetPolicy_FullMethodName               = "/privpb.Backend/SetPolicy"
+	Backend_CreateCeremony_FullMethodName          = "/privpb.Backend/CreateCeremony"
+	Backend_ApproveCeremony_FullMethodName         = "/privpb.Backend/ApproveCeremony"
+	Backend_RejectCeremony_FullMethodName          = "/privpb.Backend/RejectCeremony"
+	Backend_CancelCeremony_FullMethodName          = "/privpb.Backend/CancelCeremony"
+	Backend_ExecuteCeremony_FullMethodName         = "/privpb.Backend/ExecuteCeremony"
+	Backend_GetCeremony_FullMethodName             = "/privpb.Backend/GetCeremony"
+	Backend_ListCeremonies_FullMethodName          = "/privpb.Backend/ListCeremonies"
 )
 
 // BackendClient is the client API for Backend service.
@@ -77,6 +91,16 @@ type BackendClient interface {
 	// UpdateIssuer updates the runtime configuration or the status of an
 	// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
 	UpdateIssuer(ctx context.Context, in *UpdateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
+	// SignIssuerCertificate signs the certificate of a subordinate CA whose
+	// key is outside the scope with a CA profile of an issuer of the org
+	// (CA.SignIssuerCertificate)
+	SignIssuerCertificate(ctx context.Context, in *SignIssuerCertificateRequest, opts ...grpc.CallOption) (*pb.IssuerCertificateResponse, error)
+	// DeleteIssuer removes a Pending issuer and destroys its key, or an
+	// External issuer that no issuer of the org is under (CA.DeleteIssuer)
+	DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// GetKeyProviders returns the key providers the org can keep the keys
+	// of its issuers in (CA.GetKeyProviders)
+	GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error)
 	// GetIssuer returns an issuer of the org by ID, label or IKID
 	// (CA.GetIssuer)
 	GetIssuer(ctx context.Context, in *GetIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
@@ -85,12 +109,14 @@ type BackendClient interface {
 	// RegisterRoot registers an external trust anchor of the org
 	// (CA.RegisterRoot)
 	RegisterRoot(ctx context.Context, in *RegisterRootRequest, opts ...grpc.CallOption) (*pb.RootCertificate, error)
-	// ListRoots returns the trust anchors of the org, or of the
-	// platform (CA.ListRoots)
+	// ListRoots returns the trust anchors of the org (CA.ListRoots)
 	ListRoots(ctx context.Context, in *ListRootsRequest, opts ...grpc.CallOption) (*pb.RootsResponse, error)
 	// RegisterProfile creates or replaces a certificate profile, keyed
 	// by (OrgID, ProjectID, Label) (CA.RegisterProfile)
 	RegisterProfile(ctx context.Context, in *RegisterProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error)
+	// GetProfileTemplates returns the profile catalog of the server
+	// (CA.GetProfileTemplates)
+	GetProfileTemplates(ctx context.Context, in *GetProfileTemplatesRequest, opts ...grpc.CallOption) (*pb.ProfileTemplatesResponse, error)
 	// GetProfile returns a profile of the org by ID or label (CA.GetProfile)
 	GetProfile(ctx context.Context, in *GetProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error)
 	// ListProfiles returns the profiles of the org (CA.ListProfiles)
@@ -119,12 +145,40 @@ type BackendClient interface {
 	// PublishCrls signs and publishes the CRL of an issuer, or the due
 	// CRLs of the issuers in scope (CA.PublishCrls)
 	PublishCrls(ctx context.Context, in *PublishCrlsRequest, opts ...grpc.CallOption) (*pb.CrlsResponse, error)
+	// ImportCrl stores the CRL of an upstream CA of the org, signed by the
+	// tier that has its key (CA.ImportCrl)
+	ImportCrl(ctx context.Context, in *ImportCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error)
 	// SignOCSP signs the OCSP response of a DER request; the request
 	// names the issuer by its key hash, so it carries no tenant (CA.SignOCSP)
 	SignOCSP(ctx context.Context, in *pb.OCSPRequest, opts ...grpc.CallOption) (*pb.OCSPResponse, error)
 	// GetSummary returns the counts of the issuers, certificates and CRLs
 	// of the org, or of one of its projects (CA.GetSummary)
 	GetSummary(ctx context.Context, in *GetSummaryRequest, opts ...grpc.CallOption) (*pb.SummaryResponse, error)
+	// GetPolicy returns the approval policy that applies to a scope
+	// (CA.GetPolicy)
+	GetPolicy(ctx context.Context, in *GetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error)
+	// SetPolicy sets the approval policy of the org or of a project, where
+	// the current policy asks for one approval (CA.SetPolicy)
+	SetPolicy(ctx context.Context, in *SetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error)
+	// CreateCeremony checks and freezes an operation and asks for its
+	// approvals; the caller is the first approver (CA.CreateCeremony)
+	CreateCeremony(ctx context.Context, in *CreateCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+	// ApproveCeremony records the approval of the caller
+	// (CA.ApproveCeremony)
+	ApproveCeremony(ctx context.Context, in *ApproveCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+	// RejectCeremony records the refusal of the caller and ends the
+	// ceremony (CA.RejectCeremony)
+	RejectCeremony(ctx context.Context, in *RejectCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+	// CancelCeremony withdraws a ceremony that was not executed
+	// (CA.CancelCeremony)
+	CancelCeremony(ctx context.Context, in *CancelCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+	// ExecuteCeremony runs the frozen request of an Approved ceremony
+	// (CA.ExecuteCeremony)
+	ExecuteCeremony(ctx context.Context, in *ExecuteCeremonyRequest, opts ...grpc.CallOption) (*pb.ExecuteCeremonyResponse, error)
+	// GetCeremony returns a ceremony with its record (CA.GetCeremony)
+	GetCeremony(ctx context.Context, in *GetCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+	// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+	ListCeremonies(ctx context.Context, in *ListCeremoniesRequest, opts ...grpc.CallOption) (*pb.CeremoniesResponse, error)
 }
 
 type backendClient struct {
@@ -175,6 +229,36 @@ func (c *backendClient) UpdateIssuer(ctx context.Context, in *UpdateIssuerReques
 	return out, nil
 }
 
+func (c *backendClient) SignIssuerCertificate(ctx context.Context, in *SignIssuerCertificateRequest, opts ...grpc.CallOption) (*pb.IssuerCertificateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.IssuerCertificateResponse)
+	err := c.cc.Invoke(ctx, Backend_SignIssuerCertificate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, Backend_DeleteIssuer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.KeyProvidersResponse)
+	err := c.cc.Invoke(ctx, Backend_GetKeyProviders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *backendClient) GetIssuer(ctx context.Context, in *GetIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(pb.Issuer)
@@ -219,6 +303,16 @@ func (c *backendClient) RegisterProfile(ctx context.Context, in *RegisterProfile
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(pb.CertProfile)
 	err := c.cc.Invoke(ctx, Backend_RegisterProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) GetProfileTemplates(ctx context.Context, in *GetProfileTemplatesRequest, opts ...grpc.CallOption) (*pb.ProfileTemplatesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.ProfileTemplatesResponse)
+	err := c.cc.Invoke(ctx, Backend_GetProfileTemplates_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -335,6 +429,16 @@ func (c *backendClient) PublishCrls(ctx context.Context, in *PublishCrlsRequest,
 	return out, nil
 }
 
+func (c *backendClient) ImportCrl(ctx context.Context, in *ImportCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.CrlResponse)
+	err := c.cc.Invoke(ctx, Backend_ImportCrl_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *backendClient) SignOCSP(ctx context.Context, in *pb.OCSPRequest, opts ...grpc.CallOption) (*pb.OCSPResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(pb.OCSPResponse)
@@ -349,6 +453,96 @@ func (c *backendClient) GetSummary(ctx context.Context, in *GetSummaryRequest, o
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(pb.SummaryResponse)
 	err := c.cc.Invoke(ctx, Backend_GetSummary_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) GetPolicy(ctx context.Context, in *GetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.ApprovalPolicy)
+	err := c.cc.Invoke(ctx, Backend_GetPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) SetPolicy(ctx context.Context, in *SetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.ApprovalPolicy)
+	err := c.cc.Invoke(ctx, Backend_SetPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) CreateCeremony(ctx context.Context, in *CreateCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Ceremony)
+	err := c.cc.Invoke(ctx, Backend_CreateCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) ApproveCeremony(ctx context.Context, in *ApproveCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Ceremony)
+	err := c.cc.Invoke(ctx, Backend_ApproveCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) RejectCeremony(ctx context.Context, in *RejectCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Ceremony)
+	err := c.cc.Invoke(ctx, Backend_RejectCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) CancelCeremony(ctx context.Context, in *CancelCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Ceremony)
+	err := c.cc.Invoke(ctx, Backend_CancelCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) ExecuteCeremony(ctx context.Context, in *ExecuteCeremonyRequest, opts ...grpc.CallOption) (*pb.ExecuteCeremonyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.ExecuteCeremonyResponse)
+	err := c.cc.Invoke(ctx, Backend_ExecuteCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) GetCeremony(ctx context.Context, in *GetCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Ceremony)
+	err := c.cc.Invoke(ctx, Backend_GetCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) ListCeremonies(ctx context.Context, in *ListCeremoniesRequest, opts ...grpc.CallOption) (*pb.CeremoniesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.CeremoniesResponse)
+	err := c.cc.Invoke(ctx, Backend_ListCeremonies_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -386,6 +580,16 @@ type BackendServer interface {
 	// UpdateIssuer updates the runtime configuration or the status of an
 	// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
 	UpdateIssuer(context.Context, *UpdateIssuerRequest) (*pb.Issuer, error)
+	// SignIssuerCertificate signs the certificate of a subordinate CA whose
+	// key is outside the scope with a CA profile of an issuer of the org
+	// (CA.SignIssuerCertificate)
+	SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error)
+	// DeleteIssuer removes a Pending issuer and destroys its key, or an
+	// External issuer that no issuer of the org is under (CA.DeleteIssuer)
+	DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
+	// GetKeyProviders returns the key providers the org can keep the keys
+	// of its issuers in (CA.GetKeyProviders)
+	GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
 	// GetIssuer returns an issuer of the org by ID, label or IKID
 	// (CA.GetIssuer)
 	GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error)
@@ -394,12 +598,14 @@ type BackendServer interface {
 	// RegisterRoot registers an external trust anchor of the org
 	// (CA.RegisterRoot)
 	RegisterRoot(context.Context, *RegisterRootRequest) (*pb.RootCertificate, error)
-	// ListRoots returns the trust anchors of the org, or of the
-	// platform (CA.ListRoots)
+	// ListRoots returns the trust anchors of the org (CA.ListRoots)
 	ListRoots(context.Context, *ListRootsRequest) (*pb.RootsResponse, error)
 	// RegisterProfile creates or replaces a certificate profile, keyed
 	// by (OrgID, ProjectID, Label) (CA.RegisterProfile)
 	RegisterProfile(context.Context, *RegisterProfileRequest) (*pb.CertProfile, error)
+	// GetProfileTemplates returns the profile catalog of the server
+	// (CA.GetProfileTemplates)
+	GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error)
 	// GetProfile returns a profile of the org by ID or label (CA.GetProfile)
 	GetProfile(context.Context, *GetProfileRequest) (*pb.CertProfile, error)
 	// ListProfiles returns the profiles of the org (CA.ListProfiles)
@@ -428,12 +634,40 @@ type BackendServer interface {
 	// PublishCrls signs and publishes the CRL of an issuer, or the due
 	// CRLs of the issuers in scope (CA.PublishCrls)
 	PublishCrls(context.Context, *PublishCrlsRequest) (*pb.CrlsResponse, error)
+	// ImportCrl stores the CRL of an upstream CA of the org, signed by the
+	// tier that has its key (CA.ImportCrl)
+	ImportCrl(context.Context, *ImportCrlRequest) (*pb.CrlResponse, error)
 	// SignOCSP signs the OCSP response of a DER request; the request
 	// names the issuer by its key hash, so it carries no tenant (CA.SignOCSP)
 	SignOCSP(context.Context, *pb.OCSPRequest) (*pb.OCSPResponse, error)
 	// GetSummary returns the counts of the issuers, certificates and CRLs
 	// of the org, or of one of its projects (CA.GetSummary)
 	GetSummary(context.Context, *GetSummaryRequest) (*pb.SummaryResponse, error)
+	// GetPolicy returns the approval policy that applies to a scope
+	// (CA.GetPolicy)
+	GetPolicy(context.Context, *GetPolicyRequest) (*pb.ApprovalPolicy, error)
+	// SetPolicy sets the approval policy of the org or of a project, where
+	// the current policy asks for one approval (CA.SetPolicy)
+	SetPolicy(context.Context, *SetPolicyRequest) (*pb.ApprovalPolicy, error)
+	// CreateCeremony checks and freezes an operation and asks for its
+	// approvals; the caller is the first approver (CA.CreateCeremony)
+	CreateCeremony(context.Context, *CreateCeremonyRequest) (*pb.Ceremony, error)
+	// ApproveCeremony records the approval of the caller
+	// (CA.ApproveCeremony)
+	ApproveCeremony(context.Context, *ApproveCeremonyRequest) (*pb.Ceremony, error)
+	// RejectCeremony records the refusal of the caller and ends the
+	// ceremony (CA.RejectCeremony)
+	RejectCeremony(context.Context, *RejectCeremonyRequest) (*pb.Ceremony, error)
+	// CancelCeremony withdraws a ceremony that was not executed
+	// (CA.CancelCeremony)
+	CancelCeremony(context.Context, *CancelCeremonyRequest) (*pb.Ceremony, error)
+	// ExecuteCeremony runs the frozen request of an Approved ceremony
+	// (CA.ExecuteCeremony)
+	ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error)
+	// GetCeremony returns a ceremony with its record (CA.GetCeremony)
+	GetCeremony(context.Context, *GetCeremonyRequest) (*pb.Ceremony, error)
+	// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+	ListCeremonies(context.Context, *ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
 }
 
 // UnimplementedBackendServer should be embedded to have
@@ -455,6 +689,15 @@ func (UnimplementedBackendServer) ActivateIssuer(context.Context, *ActivateIssue
 func (UnimplementedBackendServer) UpdateIssuer(context.Context, *UpdateIssuerRequest) (*pb.Issuer, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateIssuer not implemented")
 }
+func (UnimplementedBackendServer) SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SignIssuerCertificate not implemented")
+}
+func (UnimplementedBackendServer) DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteIssuer not implemented")
+}
+func (UnimplementedBackendServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetKeyProviders not implemented")
+}
 func (UnimplementedBackendServer) GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetIssuer not implemented")
 }
@@ -469,6 +712,9 @@ func (UnimplementedBackendServer) ListRoots(context.Context, *ListRootsRequest) 
 }
 func (UnimplementedBackendServer) RegisterProfile(context.Context, *RegisterProfileRequest) (*pb.CertProfile, error) {
 	return nil, status.Error(codes.Unimplemented, "method RegisterProfile not implemented")
+}
+func (UnimplementedBackendServer) GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetProfileTemplates not implemented")
 }
 func (UnimplementedBackendServer) GetProfile(context.Context, *GetProfileRequest) (*pb.CertProfile, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetProfile not implemented")
@@ -503,11 +749,41 @@ func (UnimplementedBackendServer) GetCRL(context.Context, *GetCrlRequest) (*pb.C
 func (UnimplementedBackendServer) PublishCrls(context.Context, *PublishCrlsRequest) (*pb.CrlsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method PublishCrls not implemented")
 }
+func (UnimplementedBackendServer) ImportCrl(context.Context, *ImportCrlRequest) (*pb.CrlResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ImportCrl not implemented")
+}
 func (UnimplementedBackendServer) SignOCSP(context.Context, *pb.OCSPRequest) (*pb.OCSPResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SignOCSP not implemented")
 }
 func (UnimplementedBackendServer) GetSummary(context.Context, *GetSummaryRequest) (*pb.SummaryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetSummary not implemented")
+}
+func (UnimplementedBackendServer) GetPolicy(context.Context, *GetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPolicy not implemented")
+}
+func (UnimplementedBackendServer) SetPolicy(context.Context, *SetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPolicy not implemented")
+}
+func (UnimplementedBackendServer) CreateCeremony(context.Context, *CreateCeremonyRequest) (*pb.Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateCeremony not implemented")
+}
+func (UnimplementedBackendServer) ApproveCeremony(context.Context, *ApproveCeremonyRequest) (*pb.Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApproveCeremony not implemented")
+}
+func (UnimplementedBackendServer) RejectCeremony(context.Context, *RejectCeremonyRequest) (*pb.Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method RejectCeremony not implemented")
+}
+func (UnimplementedBackendServer) CancelCeremony(context.Context, *CancelCeremonyRequest) (*pb.Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method CancelCeremony not implemented")
+}
+func (UnimplementedBackendServer) ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExecuteCeremony not implemented")
+}
+func (UnimplementedBackendServer) GetCeremony(context.Context, *GetCeremonyRequest) (*pb.Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetCeremony not implemented")
+}
+func (UnimplementedBackendServer) ListCeremonies(context.Context, *ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListCeremonies not implemented")
 }
 func (UnimplementedBackendServer) testEmbeddedByValue() {}
 
@@ -601,6 +877,60 @@ func _Backend_UpdateIssuer_Handler(srv any, ctx context.Context, dec func(any) e
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Backend_SignIssuerCertificate_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(SignIssuerCertificateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).SignIssuerCertificate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_SignIssuerCertificate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).SignIssuerCertificate(ctx, req.(*SignIssuerCertificateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_DeleteIssuer_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(DeleteIssuerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).DeleteIssuer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_DeleteIssuer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).DeleteIssuer(ctx, req.(*DeleteIssuerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_GetKeyProviders_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetKeyProvidersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).GetKeyProviders(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_GetKeyProviders_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).GetKeyProviders(ctx, req.(*GetKeyProvidersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Backend_GetIssuer_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
 	in := new(GetIssuerRequest)
 	if err := dec(in); err != nil {
@@ -687,6 +1017,24 @@ func _Backend_RegisterProfile_Handler(srv any, ctx context.Context, dec func(any
 	}
 	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(BackendServer).RegisterProfile(ctx, req.(*RegisterProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_GetProfileTemplates_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetProfileTemplatesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).GetProfileTemplates(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_GetProfileTemplates_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).GetProfileTemplates(ctx, req.(*GetProfileTemplatesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -889,6 +1237,24 @@ func _Backend_PublishCrls_Handler(srv any, ctx context.Context, dec func(any) er
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Backend_ImportCrl_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ImportCrlRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).ImportCrl(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_ImportCrl_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).ImportCrl(ctx, req.(*ImportCrlRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Backend_SignOCSP_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
 	in := new(pb.OCSPRequest)
 	if err := dec(in); err != nil {
@@ -925,6 +1291,168 @@ func _Backend_GetSummary_Handler(srv any, ctx context.Context, dec func(any) err
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Backend_GetPolicy_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).GetPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_GetPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).GetPolicy(ctx, req.(*GetPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_SetPolicy_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(SetPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).SetPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_SetPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).SetPolicy(ctx, req.(*SetPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_CreateCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(CreateCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).CreateCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_CreateCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).CreateCeremony(ctx, req.(*CreateCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_ApproveCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ApproveCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).ApproveCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_ApproveCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).ApproveCeremony(ctx, req.(*ApproveCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_RejectCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(RejectCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).RejectCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_RejectCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).RejectCeremony(ctx, req.(*RejectCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_CancelCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(CancelCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).CancelCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_CancelCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).CancelCeremony(ctx, req.(*CancelCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_ExecuteCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ExecuteCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).ExecuteCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_ExecuteCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).ExecuteCeremony(ctx, req.(*ExecuteCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_GetCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).GetCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_GetCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).GetCeremony(ctx, req.(*GetCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_ListCeremonies_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ListCeremoniesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).ListCeremonies(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_ListCeremonies_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).ListCeremonies(ctx, req.(*ListCeremoniesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Backend_ServiceDesc is the grpc.ServiceDesc for Backend service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -949,6 +1477,18 @@ var Backend_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Backend_UpdateIssuer_Handler,
 		},
 		{
+			MethodName: "SignIssuerCertificate",
+			Handler:    _Backend_SignIssuerCertificate_Handler,
+		},
+		{
+			MethodName: "DeleteIssuer",
+			Handler:    _Backend_DeleteIssuer_Handler,
+		},
+		{
+			MethodName: "GetKeyProviders",
+			Handler:    _Backend_GetKeyProviders_Handler,
+		},
+		{
 			MethodName: "GetIssuer",
 			Handler:    _Backend_GetIssuer_Handler,
 		},
@@ -967,6 +1507,10 @@ var Backend_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RegisterProfile",
 			Handler:    _Backend_RegisterProfile_Handler,
+		},
+		{
+			MethodName: "GetProfileTemplates",
+			Handler:    _Backend_GetProfileTemplates_Handler,
 		},
 		{
 			MethodName: "GetProfile",
@@ -1013,12 +1557,52 @@ var Backend_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Backend_PublishCrls_Handler,
 		},
 		{
+			MethodName: "ImportCrl",
+			Handler:    _Backend_ImportCrl_Handler,
+		},
+		{
 			MethodName: "SignOCSP",
 			Handler:    _Backend_SignOCSP_Handler,
 		},
 		{
 			MethodName: "GetSummary",
 			Handler:    _Backend_GetSummary_Handler,
+		},
+		{
+			MethodName: "GetPolicy",
+			Handler:    _Backend_GetPolicy_Handler,
+		},
+		{
+			MethodName: "SetPolicy",
+			Handler:    _Backend_SetPolicy_Handler,
+		},
+		{
+			MethodName: "CreateCeremony",
+			Handler:    _Backend_CreateCeremony_Handler,
+		},
+		{
+			MethodName: "ApproveCeremony",
+			Handler:    _Backend_ApproveCeremony_Handler,
+		},
+		{
+			MethodName: "RejectCeremony",
+			Handler:    _Backend_RejectCeremony_Handler,
+		},
+		{
+			MethodName: "CancelCeremony",
+			Handler:    _Backend_CancelCeremony_Handler,
+		},
+		{
+			MethodName: "ExecuteCeremony",
+			Handler:    _Backend_ExecuteCeremony_Handler,
+		},
+		{
+			MethodName: "GetCeremony",
+			Handler:    _Backend_GetCeremony_Handler,
+		},
+		{
+			MethodName: "ListCeremonies",
+			Handler:    _Backend_ListCeremonies_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -14,6 +14,13 @@ types:
   metadata: xdb.Metadata
   # keep sorted by name
   trustyca.apikey.status: pb.ItemStatus_Enum
+  trustyca.ca_policy.approvals: uint32
+  trustyca.ceremony.preview: JSON
+  trustyca.ceremony.required: uint32
+  trustyca.ceremony.requested_by: xdb.ID
+  trustyca.ceremony.status: pb.CeremonyStatus_Enum
+  trustyca.ceremony.type: pb.CeremonyType_Enum
+  trustyca.ceremony_approval.decision: pb.ApprovalDecision_Enum
   trustyca.certificate.status: pb.CertificateStatus_Enum
   # JSON is the handwritten raw jsonb type in model/json.go
   trustyca.certificate_profile.config: JSON

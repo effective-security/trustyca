@@ -1,0 +1,13 @@
+---
+# The root of the infrastructure PKI of a development deployment: the
+# certificates of the listeners, of the service clients, of Redis and of
+# PostgreSQL chain to it. It is no authority of the service: nothing that the
+# service issues chains to it (etc/dev/infra/README.md).
+common_name: "Trusty Infra Dev Root CA"
+names:
+  - c: US
+    st: WA
+    o: trusty.com
+key:
+  algo: ML-DSA
+  size: 65

@@ -24,7 +24,7 @@ func TestFactory(t *testing.T) {
 			ClientTLS: gserver.TLSInfo{
 				CertFile:      homeDir + "/.trustyca/certs/trustyca_peer.pem",
 				KeyFile:       homeDir + "/.trustyca/certs/trustyca_peer.key",
-				TrustedCAFile: homeDir + "/.trustyca/certs/trustyca_root.pem",
+				TrustedCAFile: homeDir + "/.trustyca/certs/trusty_infra_root.pem",
 			},
 		},
 	}, WithTLS(nil))

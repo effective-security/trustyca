@@ -4,6 +4,13 @@ Status: accepted design for v1. Companion documents:
 [PLAN.md](../PLAN.md) (execution plan) and
 [codemap.md](../codemap.md) (where the code lives).
 
+A change is accepted and being built: [authorities.md](authorities.md)
+(2026-12-16) replaced the platform issuers of a configuration file with
+authorities that orgs own, tiers that exchange files, a profile catalog and
+key providers of the authorities (sections 5 and 6), and adds ceremonies
+with approvals. This document describes the service as it runs: each phase
+of that design (PLAN.md, 11 to 18) rewrites the sections it changes.
+
 ## 1. Scope
 
 Trusty CA is a multi-tenant Certification Authority used as a backend by other
@@ -66,8 +73,8 @@ are enabled per listener in `etc/dev/trustyca-config.yaml`:
   refused.
 - `wfe` listener: `status`, `auth`, `orgs`, `ui`, `cis`, `ca`. HTTPS for
   users and API keys; a client certificate is verified when one is given,
-  but the listener maps no TLS identity, so no service role is reachable
-  there. The CIS is read-only and admits any authenticated caller; the CA
+  and the development listener maps the admin SPIFFE URI to
+  `trustyca-admin`. Public deployments disable this mapping. The CIS is read-only and admits any authenticated caller; the CA
   forwards every call to the backend.
 - `aia` listener: `status`, `aia`. Plain HTTP on its own port (8888 in the
   dev configuration), no TLS and no identity mapping: the AIA, CRL and OCSP
@@ -150,8 +157,8 @@ role:
 
 | Role           | Listeners and services                                         | Holds                                                                                        | Tasks                       |
 | -------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------- |
-| web            | `wfe`: `status`, `auth`, `orgs`, `ui`, `cis`, `ca`              | the token signing key; no crypto provider, no `ca.bootstrap_config`, no write to the CA tables | `cert_status`               |
-| signing        | `backend`: `status`, `admin`, `backend`                         | the crypto providers, the platform bootstrap                                                  | `crl_renewal`, `cert_status` |
+| web            | `wfe`: `status`, `auth`, `orgs`, `ui`, `cis`, `ca`              | the token signing key; no key provider of the authorities, no write to the CA tables          | `cert_status`               |
+| signing        | `backend`: `status`, `admin`, `backend`                         | the key providers of the authorities and the issuer registry                                  | `crl_renewal`, `cert_status` |
 | AIA            | `aia`: `status`, `aia`                                          | nothing but its client certificate                                                           | none                        |
 | all-in-one     | the three listeners                                            | everything; the CA calls and OCSP stay in process                                            | both                        |
 
@@ -185,11 +192,15 @@ Every tenant table carries two columns:
 
 | Column       | Meaning                                                                            |
 | ------------ | ---------------------------------------------------------------------------------- |
-| `org_id`     | tenant. `NULL` is the platform scope, used only by the CA's own bootstrap issuers. |
+| `org_id`     | tenant. `NOT NULL` on the CA tables: every issuer, profile, trust anchor, certificate, revocation and CRL belongs to an org. |
 | `project_id` | `NULL` means org scope; otherwise the owning project.                              |
 
-`NULL` is the scope marker because `xdb.ID` maps a zero ID to SQL `NULL` in
-both directions, so Go code never special-cases a sentinel. Unique keys that
+`NULL` is the marker of the org scope because `xdb.ID` maps a zero ID to SQL
+`NULL` in both directions, so Go code never special-cases a sentinel. There
+is no scope above an org: a query of the CA tables names its org or, for
+the support lists and the tasks of the service, every org (`AllOrgs`), and
+a lookup by label or a count without an org is an error
+(`query.ErrOrgRequired`) before it reaches the database. Unique keys that
 include tenancy columns are declared `UNIQUE NULLS NOT DISTINCT` (PostgreSQL
 15+) so a label is unique within its scope. `membership` and `invite` carry a
 composite foreign key `(org_id, project_id) REFERENCES project (org_id, id)`,
@@ -330,8 +341,8 @@ scopes are `org:read`, `project:read`, `ca:read`, `ca:write`, `certs:read`,
    gated by the server's identity configuration, not by roles.
 2. Service identities (`trustyca-ra`, `trustyca-aia`, ...) bypass grants: they
    pass tenant scope explicitly and authorized the end user themselves. They
-   come from mTLS on the backend listener only; the `wfe` maps no TLS
-   identity. The backend interceptor acts as the identity the listener
+   use mTLS on the backend listener. The development `wfe` also
+   maps the admin certificate described in section 2.1. The backend interceptor acts as the identity the listener
    authenticated, except for a call of the WFE (`trustyca-peer`) that
    forwards its caller's context (`x-trustyca-context`): that context is
    authorized again for the same `pb.CA` method and the call runs as the
@@ -439,15 +450,27 @@ able to sign with.
 | -------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | tenancy        | `org_id, project_id, label`                                                                           | `UNIQUE NULLS NOT DISTINCT (org_id, project_id, label)`                                                |
 | classification | `type` (`pb.AuthorityType`), `status` (`pb.IssuerStatus`), `parent_id`                                | `parent_id` points at the signing issuer inside this CA, `NULL` for roots and externally signed        |
-| certificate    | `skid, ikid, serial_number, subject, issuer, sha256, not_before, not_after, pem, chain_pem, root_pem` | `UNIQUE (skid)`: one key, one active certificate; renewal means key rotation                           |
+| certificate    | `skid, ikid, serial_number, subject, issuer, sha256, not_before, not_after, pem, chain_pem, root_pem` | `UNIQUE (skid)` for the issuers that have a key: one key, one active certificate; renewal means key rotation. `UNIQUE (org_id, skid)` for the `External` rows |
 | pending        | `csr_pem`                                                                                             | set while `status = Pending`                                                                           |
 | key            | `key_provider, key_id, key_protected`                                                                 | provider manufacturer and key ID; `key_protected` is dataprotection-wrapped PEM for software keys only |
-| runtime        | `config` JSONB (`pb.IssuerConfig`), `crl_number`                                                      | AIA/CDP/OCSP URL templates, CRL and OCSP timings, allowed profiles                                     |
+| runtime        | `config` JSONB (`pb.IssuerConfig`), `crl_number`, `crl_sign`                                          | AIA/CDP/OCSP URL templates, CRL and OCSP timings, allowed profiles; `crl_sign` is set with the certificate: it has the cRLSign key usage (section 8) |
 
 Lifecycle: `Pending -> Active -> Archived -> Destroyed`. Archived issuers do
 not sign new certificates but keep producing CRLs and OCSP. Destroyed issuers
 had their key removed from the provider; the last CRL stays published until
 `next_update`.
+
+`External` is outside that lifecycle: the certificate of a CA above an
+issuer of the org whose key is in another tier, with no key columns. An
+activation or an import adds it, it signs nothing, and its CRL is imported
+([authorities.md](authorities.md) section 9).
+
+The key identifier of an issuer (`skid`) names it for every org: in the
+AIA routes, as the IKID of its certificates and in OCSP. It is the subject
+key identifier of the certificate, which must be derived from the key: the
+CA derives it for the certificates it signs, and `ImportIssuer` and
+`ActivateIssuer` refuse a certificate another party signed with an
+identifier of its choice.
 
 ### 4.3 `root_certificate`
 
@@ -460,9 +483,12 @@ its anchor; external anchors are added with `RegisterRoot`.
 
 `org_id, project_id, label, issuer_label, status, config JSONB, timestamps`,
 `UNIQUE NULLS NOT DISTINCT (org_id, project_id, label)`. `config` is
-`pb.CertProfile`, which has the same shape as the YAML `profiles:` entries in
-`etc/dev/ca-config.*.yaml`, so a YAML profile can be imported without
-translation. Validation reuses `xpki/authority.CertProfile.Validate`.
+`pb.CertProfile`, which has the same shape as the YAML `profiles:` entries of
+an `xpki` CA configuration, so a YAML profile can be imported without
+translation. Validation reuses `xpki/authority.CertProfile.Validate`. The
+copy of a template of the profile catalog (section 6) keeps the name of the
+template in `config` (`Template`): the catalog is not in the database, so
+there is nothing for a column to refer to.
 
 ### 4.5 `certificate`
 
@@ -506,40 +532,64 @@ Current CRL per issuer, `UNIQUE (ikid)`, replaced on every publish together
 with `issuer.crl_number = crl_number + 1` in one transaction. `locations`
 records where the CRL was uploaded when external publishing is enabled.
 
+### 4.8 `ca_policy`, `ceremony`, `ceremony_approval`
+
+The approval policy and the ceremonies of section 5.5.
+
+`ca_policy`: `org_id, project_id (nullable: the policy of the org), approvals,
+ceremony_ttl` with `UNIQUE NULLS NOT DISTINCT (org_id, project_id)` and the
+composite key to `project`. A scope without a row has the default: one
+approval, seven days.
+
+`ceremony`: one operation on an authority with its record: `org_id,
+project_id, type, status, label, description, request, digest, preview,
+required, requested_by, requester, ref_id, error, expires_at, locked_until,
+executed_at, executed_by`. `request` is `BYTEA` and contains the
+versioned input digest and deterministic scoped protobuf described in
+[authorities.md section 5.2](authorities.md#52-a-ceremony). The `digest`
+column covers all stored request bytes. `preview` is the JSON of what a reviewer compares.
+`required` is the number of approvals of the policy when the ceremony was
+created. `locked_until` is the lease of an execution that runs. `Expired`
+is never stored: it is the status of a row that waits (`Pending`,
+`Approved`, `Failed`) past `expires_at`. The lists read `(org_id, id DESC)`
+and `(org_id, project_id, id DESC)`. A ceremony is a record, like a
+certificate: it has no key to `org` or `project` and no delete.
+
+`ceremony_approval`: `ceremony_id, org_id, principal, email, decision,
+comment, digest` with `UNIQUE (ceremony_id, principal)`: a person decides
+once, and a row is never changed. `principal` is who approved by identity
+(`user:<id>`), `digest` what they were shown.
+
 ## 5. Issuers and key management
 
-### 5.1 Two sources of issuers
+### 5.1 Issuers belong to orgs
 
-1. **Bootstrap (platform) issuers** come from `etc/dev/ca-config.local.yaml`
-   style files (`ca.bootstrap_config`) loaded with `authority.LoadConfig`.
-   They are the service's own Root, L1 and L2 CAs and are created offline
-   with `hsm-tool`. On startup `internal/ca.Bootstrap` mirrors them into
-   `issuer` rows with `org_id IS NULL`, so that platform issuers sign tenant
-   CA certificates and the CIS and AIA serve their chains and CRLs through the same
-   tables; the root bundle becomes `root_certificate` rows and the profiles
-   `certificate_profile` rows with `org_id IS NULL`. The key file of an
-   issuer is either a key URI, stored as the key reference, or key material,
-   stored wrapped (section 5.3); both are checked against the certificate.
-   The bootstrap is idempotent: a registered issuer with the same key only
-   has its runtime settings refreshed, and a certificate for a new key is an
-   error until the old issuer is archived under another label (section 5.4).
-   A `disabled` issuer is archived, so that it stops signing on every
-   instance, and becomes Active again when the configuration enables it; a
-   destroyed one is an error. The anchor of a root issuer is written with
-   the issuer row, and registered again on every start, which restores a
-   deleted anchor. After the rows, every
-   enabled issuer is loaded with its key and delegated OCSP profile, and
-   one that does not load fails the start rather than the first request.
-   The URL templates of file issuers use `:ISSUER_ID`, because the config
-   loader expands `${...}` as environment variables; a file whose templates
-   name the issuer as `${ISSUER_ID}` or `$ISSUER_ID` fails the start.
-2. **Tenant issuers** are created through `pb.CA` and live only in the DB.
-   The first issuing CA of an org is signed by a platform intermediate that
-   allows a CA profile: in `etc/dev/ca-config.local.yaml` the L1 CA
-   `trusty.l1` (path length 1) lists `tenant_ca` in its `allowed_profiles`,
-   while the L2 `trusty.svc` has path length zero and signs no CA.
-   `trustycactl ca org bootstrap` registers it and copies the template
-   profiles (section 6).
+A deployment starts with no issuer, no profile and no trust anchor, and the
+configuration names none: the first issuer is the root an org registers.
+Every issuer is created through `pb.CA` (or `privpb.Backend`), lives in the
+database with the org that owns it, and keeps its key in a key provider of
+the authorities (section 5.3). An authority is the hierarchy of an org: a
+root, an L1 CA that signs CA certificates only, and the issuing CAs
+([authorities.md](authorities.md) section 3). Its tiers are scopes that
+share no key: projects of one org, several orgs, another instance of the
+service that has no network, or `xpkitui` with an HSM. A CA whose parent is
+in another scope gets its certificate with files (section 5.2); the service
+has no "platform" issuer that signs for every org, and the infrastructure
+PKI of the service itself (the certificates of its listeners, Redis and
+PostgreSQL) is no issuer of the service.
+
+Onboarding an org is what its Admin does with the API
+([authorities.md](authorities.md) section 8): the key providers the org may
+use (`GetKeyProviders`), the profiles copied from the catalog
+(`RegisterProfile` with `Template`, section 6), the root (`RegisterIssuer`
+of the type `Root`) or a `Pending` issuer whose request another tier signs,
+and the profiles of the certificates the issuing CA signs. `make dev-ca`
+does it for a development instance, with the root and the L1 CA in the
+projects of one org and the issuing CA in another
+(`etc/dev/ceremony/README.md`).
+
+The URL templates of an issuer (`IssuerConfig`) name the issuer as
+`${ISSUER_ID}` or `:ISSUER_ID`.
 
 The CA does not keep one `authority.Authority`: that registry is keyed by
 label, and the labels of different orgs, and of different projects of one
@@ -578,8 +628,8 @@ TTL.
 | Shape                | Request                                                             | Result                                                                                                                                                                                            |
 | -------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Self-signed root     | `Type = Root`, no `ParentID`, `Profile` = a CA profile with `is_ca` | `Active`, root inserted in `root_certificate`                                                                                                                                                     |
-| Signed inside the CA | `ParentID` set, `Type != Root`                                      | parent must be an Active issuer visible from the scope of the new issuer (org-wide, or of the same project), or a platform issuer whose `config.allowed_profiles` contains `Profile`; the CA profile is resolved in the scope of the parent (section 6). The chain of the parent must leave room for a subordinate CA with the profile's `max_path_len` (RFC 5280 pathLenConstraint): an issuing CA with path length zero signs no subordinate. A `Root` with a `ParentID` is refused: only a self-signed certificate is a trust anchor. This is how SHAKEN delegated CAs are issued per org from the platform `DELEGATED_L1_CA`. |
-| Externally signed    | no `ParentID`, `Type != Root`                                       | key generated, `Pending` with `Csr` and the key identifier of the key as `skid`; `ActivateIssuer` uploads the certificate and chain, which must be for that key and verify to the given root                                                     |
+| Signed inside the CA | `ParentID` set, `Type != Root`                                      | parent must be an Active issuer of the org, visible from the scope of the new issuer (org-wide, or of the same project); the CA profile is resolved in the scope of the parent (section 6). A parent in another project, another org or another instance signs the request of a `Pending` issuer instead (below). The chain of the parent must leave room for a subordinate CA with the profile's `max_path_len` (RFC 5280 pathLenConstraint): an issuing CA with path length zero signs no subordinate. A `Root` with a `ParentID` is refused: only a self-signed certificate is a trust anchor. |
+| Externally signed    | no `ParentID`, `Type != Root`                                       | key generated, `Pending` with `Csr`, its digest `CsrSha256` and the key identifier of the key as `skid`; `ActivateIssuer` uploads the certificate and chain, which must be for that key and verify to the given root                             |
 
 `ImportIssuer` covers bring-your-own-CA: certificate plus either a provider
 key URI (`pkcs11:` form, as the providers export it) or a PEM key that is
@@ -588,12 +638,106 @@ certificate and the chain must verify to the given or the self-signed root.
 The orgs share the key providers, so an org imports a provider key of its own
 scope only: the label the provider has for the key starts with
 `trustyca/{org_id}/{project_id}/` (section 5.3), where the project is `0` for an
-org-wide issuer. Whoever makes the key in the HSM or KMS gives it that label. A
-key of another scope is answered as one that does not exist.
+org-wide issuer, and the provider admits the org and takes the authority type
+of the issuer. Whoever makes the key in the HSM or KMS gives it that label. A
+key of another scope, or in a provider that is not the org's, is answered as
+one that does not exist.
 
 The `chain_pem` of an issuer holds the CA certificates between the issuer
 and its root, never the root itself; `root_pem` holds the root, and a
 self-signed issuer is its own root. Stored PEM has no trailing newline.
+
+#### The signing step between tiers
+
+The request of a `Pending` issuer is signed where the key of its parent
+is: another project, another org, another instance of the service, or an
+offline tool. Inside the service that is `SignIssuerCertificate`
+([authorities.md](authorities.md) section 4.2): an `Admin` of the scope of
+an `Active` issuer names the issuer by its ID, a CA profile bound to it and
+the PKCS#10 request, and gets the certificate, the CA certificates between
+it and the root, and the root: the three values `ActivateIssuer` takes. The
+method makes no key and no issuer, so the two tiers share no row and no
+`ParentID`.
+
+- The profile is resolved in the scope of the signing issuer and must be a
+  CA profile; the chain of the signing issuer must leave room for a
+  subordinate with its path length, as for `ParentID`.
+- The request is one PEM request, signed by its own key. `RequestSha256`,
+  optional, is the SHA-256 of its DER as the people of the subordinate tier
+  read it out (`CsrSha256` of their `Pending` issuer); a request with
+  another digest is refused. Separators and upper case are accepted.
+- A request without a subject, with the subject of the signing issuer (a
+  self-issued certificate is not counted in a path length) or with the key
+  of the signing issuer is refused.
+- The subject and the names come from the request, within what the profile
+  allows; the key usages and the path length are those of the profile,
+  whatever the request asks for. `NotAfter` shortens the validity of the
+  profile and never extends it, and a certificate never outlives the
+  issuer that signs it.
+- The certificate and its issue event are one transaction in the scope of
+  the signing issuer: it is listed there, and `RevokeCertificate` puts it on
+  the CRL of the signing issuer.
+
+`SignCertificate` signs end-entity certificates only: it refuses a CA
+profile, so a `User` or an API key with `certs:issue` never signs a CA
+certificate.
+
+`DeleteIssuer` removes a `Pending` issuer whose request is given up. The
+row goes first, with the status as a condition of the statement, so an
+issuer activated in the meantime is kept; then the key is destroyed in its
+provider, and the label is free again. A key the provider does not destroy
+is logged and named in the `IssuerDeleted` event; the row is not brought
+back. An issuer that was ever `Active` is never deleted: it is archived,
+then destroyed.
+
+### 5.5 Approvals and ceremonies
+
+The operations that make, import, activate or destroy an authority, the
+signing step and the policy itself are under an approval policy
+([authorities.md](authorities.md) section 5). A policy belongs to an org,
+and a project may have its own: `Approvals`, how many different people
+approve, the one who asks included, and `CeremonyTTL`. The default is one
+approval, and then `RegisterIssuer`, `ImportIssuer`, `ActivateIssuer`,
+`UpdateIssuer` to `Destroyed`, `SignIssuerCertificate` and `SetPolicy` run
+as direct calls. Where the policy in force asks for two or more, a direct
+call is refused as a precondition for every caller, the RA and the operator
+included, and the operation is a ceremony:
+
+| Step | Method | Role at the scope |
+| ---- | ------ | ----------------- |
+| Ask: the request is checked as the direct call checks it, frozen and given a digest; the preview shows what would be signed | `CreateCeremony` | `Admin` |
+| Approve, by the digest that was shown, or reject | `ApproveCeremony`, `RejectCeremony` | `Security` |
+| Run the frozen request | `ExecuteCeremony` | `Admin` |
+| Give up | `CancelCeremony` | `Admin` |
+| Read | `GetCeremony`, `ListCeremonies`, `GetPolicy` | `Viewer` |
+| Change the policy | `SetPolicy` | `Owner` |
+
+- The scope of a ceremony is the scope of the issuer its operation makes,
+  acts on or signs with; the policy of that scope applies and the roles are
+  checked there. The operation inside is checked with its own roles when
+  the ceremony is created and again when it is executed, as the caller of
+  each: a `PolicyChange` is asked for and executed by an `Owner`.
+- What is approved is what runs: the request is stored as the bytes that
+  were hashed, with the org and the project of the ceremony written into
+  it, and an execution verifies the bytes against the digest before it
+  decodes them. An import in a ceremony names a key URI; a PEM key is never
+  stored in one.
+- Only a person moves a ceremony. A principal is the user of the token
+  (`user:<id>`) and is counted once; an API key and a service identity
+  without a user (the RA, a job) create, approve and execute nothing.
+- An execution counts the approvals from their rows against the number the
+  ceremony was created under and against the policy in force now: raising
+  the policy stops the ceremonies approved under the weaker one.
+- An execution takes a lease on the ceremony for 15 minutes, so of the
+  calls that execute at once one runs. What the checks refuse before the
+  lease changes nothing; an operation that fails once it runs leaves the
+  ceremony `Failed`, to be executed again, canceled or left to expire.
+- `SetPolicy` refuses more approvals than there are members who can approve
+  at the scope and a `CeremonyTTL` outside one hour to 90 days.
+
+The approvals are a control of the service and its record. They do not
+replace the quorum of an HSM or the script and the witnesses of a key
+ceremony, which belong to the tier that holds the key.
 
 ### 5.3 Keys
 
@@ -623,18 +767,34 @@ self-signed issuer is its own root. Stored PEM has no trailing newline.
   therefore does not serve the TLS 1.2 RSA key exchange.
 - JWT and DPoP keys stay classical: xpki's `jwt` and porto's DPoP key store
   reject ML-DSA until RFC 9964 lands there.
-- The key provider is chosen per issuer (`KeyProvider`, a `manufacturer` or
-  `manufacturer/model` of `crypto_provider`); empty is the default provider.
-  Production defaults to a KMS provider; `inmem` is for tests and
-  development only: `ca.allow_software_keys` admits the keys that no
-  provider holds (the `inmem` keys, the PEM keys of `ImportIssuer`, the
-  bootstrap key files), off by default and refused outright when
-  `service.environment` is `prod`; the wrapped keys of existing rows still
-  load.
+- The keys of the issuers live in the key providers of the authorities,
+  `ca.key_providers` (authorities.md section 6), apart from the keys of the
+  service itself (`crypto_provider`: a token signing key named by its URI).
+  A provider has a name, a description, the authority types whose keys it
+  takes and the IDs of the orgs that may use it; an empty list does not
+  limit. Only a process with the backend service or the `crl_renewal` task
+  loads them, and one that does not load fails its start.
+- The key provider is chosen per issuer: `KeyProvider` names one, and an
+  empty name is the first of the list that admits the org and takes the
+  authority type, so the order of the configuration is the preference (a
+  KMS for the issuing tiers, another KMS or an HSM for the tiers that sign
+  CA certificates only). A provider that does not exist, one of other orgs
+  and one that does not take the type are refused alike. `GetKeyProviders`
+  (`Admin`, `ca:read`) returns what the org can use, optionally for one
+  authority type, with the name, description, kind (`KMS`, `PKCS11`,
+  `Software`) and types of each and nothing of its configuration.
+- The software provider `inmem` is for tests and development only:
+  `ca.allow_software_keys` adds it after `ca.key_providers` and admits the
+  keys that no provider holds (the `inmem` keys, the PEM keys of
+  `ImportIssuer`), off by default and refused
+  outright when `service.environment` is `prod`; the wrapped keys of
+  existing rows still load.
 - A key a provider holds is referenced by its key URI in `key_id`, with the
-  manufacturer in `key_provider`, and never leaves the provider. A software
-  key (generated by `inmem`, or given as PEM to `ImportIssuer` or in a
-  bootstrap key file) is wrapped by the `dataprotection.Provider` into
+  name of its key provider in `key_provider`, and never leaves the provider.
+  The URI names the crypto provider by manufacturer and model, so two key
+  providers are never the same crypto provider. A software
+  key (generated by `inmem`, or given as PEM to `ImportIssuer`) is wrapped
+  by the `dataprotection.Provider` into
   `key_protected`, with `key_provider = inmem` and the key label in
   `key_id`.
 - Key labels in the provider are `trustyca/{org_id}/{project_id}/{label}`. Google
@@ -664,6 +824,44 @@ Profiles are per `(org, project)`. `issuer_label` binds a profile to an issuer
 of the same org; `"*"` means any issuer whose `config.allowed_profiles` lists
 the profile, which is how one `ocsp` profile serves many issuers.
 
+The **profile catalog** is where an org gets its profiles from: a folder of
+the deployment (`ca.profile_catalog`) with one YAML profile per file, named
+after its template (`etc/dev/profiles`, with a README of what each template
+is for). The signing pod reads it when it builds the issuer registry and
+refuses to start with a template that does not validate. A template belongs
+to no org and signs nothing: the registry never resolves one.
+`GetProfileTemplates` returns the catalog, whole and in the order of the
+names. `RegisterProfile` with `Template` copies a template into the scope of
+the request: the fields its `Profile` sets replace those of the template (a
+list or a message whole; an empty value or a false flag sets nothing), the
+label is the name of the template unless the request gives one, and a
+template without an issuer label needs one from the request. The copy is a
+profile like any other, validated the same way, and keeps the name of its
+template (`CertProfile.Template`, which only the server sets); a later
+change of the catalog does not touch it.
+
+| Template | Purpose | Key usages | CA |
+| -------- | ------- | ---------- | -- |
+| `root_ca` | Self-signed root of an authority | cert sign, crl sign | path length 2 |
+| `l1_ca` | Intermediate CA that signs CA certificates only | cert sign, crl sign | path length 1 |
+| `issuing_ca` | CA that signs end-entity certificates | cert sign, crl sign | path length 0 |
+| `server`, `client`, `peer` | TLS identities | digital signature with server and/or client auth | |
+| `ocsp` | Delegated OCSP responder of any issuer that allows it | digital signature, OCSP signing | |
+| `code_sign`, `timestamp` | Code signing, RFC 3161 time stamping | digital signature with the one extended usage | |
+| `data_encryption` | RSA key that wraps keys and encrypts data | key and data encipherment | |
+| `shaken_root_ca`, `shaken_ca`, `shaken_delegated_ca` | Root, intermediate and delegate intermediate of a STIR/SHAKEN authority | cert sign | path length 2, 1, 0 |
+| `shaken`, `shaken_delegated` | STI certificate of a service provider, delegate certificate | digital signature | |
+
+The STIR/SHAKEN templates follow ATIS-1000080 clause 6.4.1: one key usage,
+P-256 or P-384 keys, and in every certificate below the root one CRL
+distribution point that names the CRL of the policy administrator (STI-PA)
+with its CRL issuer, and the SHAKEN certificate policy. The distribution
+point is a profile extension (`2.5.29.31` with typed `content`), which
+replaces the one the issuer settings would write. Their values are those of
+the example of the standard: a deployment sets the ones of its policy
+administrator. A CA made from them has no cRLSign key usage and publishes
+no CRL (section 8).
+
 Resolution at `SignCertificate(OrgID, ProjectID, Profile, IssuerLabel)`:
 
 1. profile: `(org, project, Profile)` then `(org, NULL, Profile)`; not found is `NotFound`.
@@ -673,15 +871,17 @@ Resolution at `SignCertificate(OrgID, ProjectID, Profile, IssuerLabel)`:
 3. issuer: `(org, project, label)` then `(org, NULL, label)`, `status = Active`.
 4. the caller's role at the project scope (`User` or an API key with
    `certs:issue`), when the caller is not the RA.
+5. the profile is not a CA profile: `SignCertificate` signs end-entity
+   certificates only (section 5.2).
 
 An inactive profile is not found and does not fall back to the org scope.
-Platform profiles are never visible to tenants; the platform scope resolves
-only for the parent of a tenant issuer. Tenant onboarding copies a set of
-template profiles into the org (`trustycactl ca org bootstrap --org <id>
---parent <platform issuer> --templates <dir>`: one YAML profile per file,
-named after its label; a template without `issuer_label` binds to the new
-issuing CA, one bound to `*` is listed in the allowed profiles of the
-issuer), which keeps tenant configuration explicit and auditable.
+A request without an org resolves nothing: there is no scope above an org.
+An org has the profiles it registered and no other: its Admin copies the
+templates of the catalog it needs (`RegisterProfile` with `Template`, or
+`trustycactl ca profile register --template`), binds each copy to an
+issuer of the org, and lists a copy bound to `*` in the allowed profiles of
+the issuers that sign with it, which keeps the configuration of an org
+explicit and auditable.
 
 The registry caches a resolution under the scope and label of the request,
 for `ca.issuer_cache_ttl`, and only resolutions that succeed; a request for
@@ -689,7 +889,8 @@ an unknown profile queries the DB every time.
 
 Reads and mutations by ID follow the same visibility. The interceptor
 authorizes the scope a request names, but `GetIssuer`, `GetProfile`,
-`UpdateIssuer`, `ActivateIssuer` and `DeleteProfile` resolve a row whose
+`UpdateIssuer`, `ActivateIssuer`, `SignIssuerCertificate`, `DeleteIssuer`
+and `DeleteProfile` resolve a row whose
 project the request did not name, so the service authorizes the row's
 project again with the method's roles: an org-wide row is visible to every
 member of the org and to every API key of the org; a project row to the
@@ -699,7 +900,7 @@ not found, a row it can read but not change is forbidden. A list without a
 project returns the org-wide rows and the rows of the caller's projects for
 a member with project grants only (section 3.3); an org-wide role lists
 every project. The parent of a new issuer must be visible from the scope of
-the new issuer: platform, org-wide or the same project.
+the new issuer: org-wide or the same project.
 
 ## 7. Signing flow
 
@@ -719,8 +920,10 @@ UI ──pb.CA/SignCertificate──▶ CA service (wfe): OrgID of the token ─
 
 `NotAfter` in the request may only shorten the profile expiry. Extensions not
 in `allowed_extensions` fail the request unless the issuer has
-`omit_disabled_extensions`. Serial numbers are 20 random bytes (the RFC 5280
-maximum) generated by `xpki/authority`.
+`omit_disabled_extensions`. Basic constraints are never an extension of a
+request or of a profile: the CA constraint of the profile sets them, so that
+an end-entity profile does not sign the certificate of a CA. Serial numbers
+are 20 random bytes (the RFC 5280 maximum) generated by `xpki/authority`.
 
 ## 8. Revocation, CRL and OCSP
 
@@ -729,6 +932,13 @@ maximum) generated by `xpki/authority`.
   accepted; `RemoveFromCRL` is refused, since it releases a certificate from
   hold (RFC 5280 section 5.3.1) instead of revoking it, and hold removal is a
   follow-up.
+- An issuer signs CRLs when its certificate has the cRLSign key usage, or
+  no key usage extension; `issuer.crl_sign` records it with the certificate
+  (`pb.Issuer.CrlSign`). An issuer without it publishes no CRL, because
+  another party does: the certificates of a STIR/SHAKEN authority name the
+  one CRL of its policy administrator. A publishing run skips it, the
+  summary does not count it among the issuers that publish CRLs, and
+  `PublishCrls` for that issuer alone is refused as a failed precondition.
 - `PublishCrls` builds a CRL per Active or Archived issuer whose current CRL is
   missing or within `crl_renewal` of `next_update` (or `Force`). CRL number is
   `issuer.crl_number + 1`, stored with the CRL in one transaction, so that of
@@ -739,6 +949,12 @@ maximum) generated by `xpki/authority`.
   (`internal/ca.CrlPublisher`), which reads the current CRLs of a page of
   issuers in one query and loads an issuer's key only when it signs; a
   revocation does not publish a CRL by itself.
+- `ImportCrl` stores the CRL of an `External` issuer of the org, which the
+  tier with its key signed: a complete CRL, signed by that CA, with a
+  higher number than the stored one. The deployment has one CRL for a key
+  identifier, which every org under that CA reads and any of them renews;
+  the publishing runs skip `External` issuers, and the summary counts their
+  CRLs with the others ([authorities.md](authorities.md) section 9).
 - The `cert_status` task marks expired Active certificates `Expired`, keeping
   a revocation that commits while the statement waits for the row, and, with
   `ca.retention.expired_after`, deletes certificates (and their revocations)
@@ -789,11 +1005,16 @@ maps these to `auth org`, `auth allowed`, `auth scope`, `org ...`,
 
 | Group             | RPCs                                                                                                                              |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Issuers           | `RegisterIssuer`, `ImportIssuer`, `ActivateIssuer`, `GetIssuer`, `ListIssuers`, `UpdateIssuer`                                    |
+| Issuers           | `RegisterIssuer`, `ImportIssuer`, `ActivateIssuer`, `GetIssuer`, `ListIssuers`, `UpdateIssuer`, `DeleteIssuer` (a `Pending` issuer, or an `External` one that no issuer of the org is under) |
+| Signing step      | `SignIssuerCertificate` (`Admin`, no API key): the certificate of a subordinate CA whose key is outside the scope (section 5.2)   |
+| Approval policy   | `GetPolicy` (`Viewer`), `SetPolicy` (`Owner`): the approvals an operation on an authority needs at the org or a project (section 5.5) |
+| Ceremonies        | `CreateCeremony`, `ExecuteCeremony`, `CancelCeremony` (`Admin`), `ApproveCeremony`, `RejectCeremony` (`Security`), `GetCeremony`, `ListCeremonies` (`Viewer`); none takes an API key (section 5.5) |
+| Key providers     | `GetKeyProviders` (`Admin` with `ca:read`): the providers the org can keep issuer keys in, in the order of preference (section 5.3) |
 | Roots             | `RegisterRoot`, `ListRoots`                                                                                                       |
-| Profiles          | `RegisterProfile` (upsert by label), `GetProfile`, `ListProfiles`, `DeleteProfile`                                                |
+| Profiles          | `RegisterProfile` (upsert by label; whole, or the copy of a `Template` of the catalog), `GetProfile`, `ListProfiles`, `DeleteProfile` |
+| Profile catalog   | `GetProfileTemplates` (`Viewer,APIKey` with `ca:read`): the templates of the deployment, whole (section 6)                        |
 | Certificates      | `SignCertificate`, `GetCertificate`, `ListCertificates`, `UpdateCertificateLabel`, `RevokeCertificate`, `ListRevokedCertificates` |
-| Revocation status | `GetCRL`, `PublishCrls`, `SignOCSP`                                                                                               |
+| Revocation status | `GetCRL`, `PublishCrls`, `ImportCrl` (the CRL of an upstream CA), `SignOCSP`                                                      |
 | Summary           | `GetSummary` (`Viewer,APIKey` with `ca:read`): the counts of the dashboard for the org or a `ProjectID`                           |
 
 The CA has two APIs with these methods (section 2.1). `pb.CA` is the API
@@ -804,12 +1025,12 @@ service identities on the `backend` listener: the RA and the operator name
 the org of every request in `OrgID`, and the `ca` service of the `wfe`
 forwards every tenant call there with the org of the token. Its requests
 are the `pb.CA` requests with `OrgID`; `SignOCSP` takes `pb.OCSPRequest`,
-which carries no tenant, and an empty `OrgID` of `ListRoots`, `GetCRL` and
-`PublishCrls` names the platform, any issuer or every org, for a service
-identity. Methods declare
+which carries no tenant, and an empty `OrgID` of `GetCRL` and
+`PublishCrls` names any issuer or every org, for a service identity;
+`ListRoots` always names its org. Methods declare
 `allowed_roles` (`Admin` for issuer, root and profile administration,
 `User,APIKey` for signing, `Viewer,APIKey` for reads, `Security` for
-revocation, `Admin,Security,APIKey` for CRL publishing, where a project Admin
+revocation, `Admin,Security,APIKey` for CRL publishing and import, where a project Admin
 and an API key restricted to a project name their `ProjectID`) and the
 matching `ca:*`/`certs:*` scopes so the
 same `CheckAccess` applies when a user token or an API key reaches the CA,
@@ -850,9 +1071,16 @@ and the buckets agree with each other at `At`. The CRL states come from a
 projection of the issuer rows and the next update of their CRL (never a
 PEM, which grows with the revocations) and load no key.
 
-The operator drives the CA with `trustycactl ca issuer|profile|root|cert|crl
-...` and `ca org bootstrap` through `privpb.Backend` on the backend
-listener, with a DPoP token of the `wfe` whose email the listener maps to
+`CreateCeremonyRequest` carries exactly one operation, the request of the
+method it wraps (`IssuerKey`, `IssuerCertificate`, `IssuerActivation`,
+`IssuerImport`, `IssuerDestruction`, `PolicyChange`), and
+`ExecuteCeremonyResponse` the ceremony with what it made: the issuer, the
+signed certificate with its chain and root, or the policy. A `Ceremony`
+has its approvals in every answer and the JSON view of its frozen request
+in `GetCeremony` and the moves, not in the list.
+
+The operator drives the CA with `trustycactl ca issuer|profile|root|cert|crl|ceremony|policy
+...` through `privpb.Backend` on the backend listener, with a DPoP token of the `wfe` whose email the listener maps to
 `trustyca-admin`, naming the org of every request (the org its login
 selected is not its scope);
 `privpb.Admin.ListIssuers` and `ListCertificates` are the support lists
@@ -867,9 +1095,11 @@ listener and admits any authenticated caller (`authz.allow_any_role`): the
 methods declare no roles, since the views carry no tenancy, and the
 listener refuses a guest. It exposes no tenant listing: every lookup needs
 an IKID, serial, SKID, SHA-256 or ID, and `GetRoots` lists the anchors of
-the platform or of one org (`GetRootsRequest.OrgID` is a lookup of public
-anchors, not a tenant scope, so the CIS keeps it while the CA takes the
-org from the token). The public views carry no tenancy and no
+one org: the org of `GetRootsRequest.OrgID`, or the org of the caller's
+token when the request names none (the field is a lookup of public anchors,
+not a tenant scope, so the CIS keeps it while the CA takes the org from the
+token). A caller without an org that names none is refused: every anchor
+belongs to an org. The public views carry no tenancy and no
 client-owned fields: a certificate is returned without its org, project,
 profile, label and metadata, a CRL without its org. `GetIssuer` returns the
 AIA, CRL and OCSP URLs of the issuer with the key identifier in place of
@@ -887,8 +1117,8 @@ HTTP to any caller; the service has no gRPC API:
 | `GET /v1/crl/{ikid}`                                                                                                      | `application/pkix-crl`      | `crl.pem` decoded to DER (CDP) |
 | `GET /v1/ocspi/{ikid}/{base64-request}`, `POST /v1/ocspi/{ikid}`, `GET /v1/ocsp/{base64-request}`, `POST /v1/ocsp`       | `application/ocsp-response` | `CA.SignOCSP`                  |
 
-Issuer `IssuerConfig` URL templates use `${ISSUER_ID}` (or `:ISSUER_ID` in a
-ca-config file) which is replaced by the issuer SKID; they name the public
+Issuer `IssuerConfig` URL templates use `${ISSUER_ID}` or `:ISSUER_ID`,
+which is replaced by the issuer SKID; they name the public
 URL of the `aia` listener. The responses set `Cache-Control`, `Expires` and
 `Last-Modified` from `next_update` and `this_update` (an issuer certificate
 is cached for a day) with an `ETag`, so that public caches and verifiers
@@ -901,11 +1131,22 @@ refused: the AIA serves nothing but these routes and the status routes.
 orgs:
   default_org_name: Default # org created for a user without grants; empty disables
   default_project_name: Default # project created in the default org; empty disables
-crypto_provider:
-  default: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.yaml # the default key provider
-  providers: [] # more providers, selected by KeyProvider
+crypto_provider: # the keys of the service itself: a token signing key named by its URI
+  default: "" # empty loads none: the dev token provider derives its key from a seed
+  providers: []
 ca:
-  bootstrap_config: ${TRUSTYCA_CONFIG_DIR}/ca-config.local.yaml # platform issuers and profiles
+  key_providers: # the key providers of the authorities, in the order of preference (section 5.3)
+    - name: issuing # the KeyProvider of a request and of an issuer row
+      description: KMS of the issuing authorities
+      config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.yaml # the token configuration of the crypto provider
+      types: [Issuing, Shaken, ShakenDelegated] # authority types it takes; empty takes all
+    - name: root
+      description: KMS of the root and intermediate authorities
+      config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms2.yaml
+      types: [Root, Intermediate]
+      orgs: [] # IDs of the orgs that may use it; empty admits all
+  pkcs11_manufacturers: [SoftHSM] # PKCS#11 tokens of key_providers
+  profile_catalog: ${TRUSTYCA_CONFIG_DIR}/profiles # templates an org copies its profiles from (section 6); empty is no catalog
   issuer_cache_ttl: 5m # staleness bound of the cached issuers and profiles
   issuer_cache_size: 1000 # issuers kept in memory
   retention:
@@ -919,14 +1160,14 @@ clients: # the service clients a process dials other listeners with (section 2.2
     client_tls:
       cert: ${HOME}/.trustyca/certs/trustyca_peer.pem # spiffe://trustyca/peer
       key: ${HOME}/.trustyca/certs/trustyca_peer.key
-      trusted_ca: ${HOME}/.trustyca/certs/trustyca_root.pem
+      trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
     server_url:
       backend: https://localhost:8881
   - name: aia # the AIA to the backend: SignOCSP
     client_tls:
       cert: ${HOME}/.trustyca/certs/trustyca_aia.pem # spiffe://trustyca/aia
       key: ${HOME}/.trustyca/certs/trustyca_aia.key
-      trusted_ca: ${HOME}/.trustyca/certs/trustyca_root.pem
+      trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
     server_url:
       backend: https://localhost:8881
 tasks:
@@ -954,8 +1195,10 @@ it. It serves no `pb.CA`, whose requests take the org of a token.
 AIA calls (porto authz takes the roles of the deepest matching path, so the
 rule repeats the others). It lists no root path under `authz.allow_any`, so a path without a rule is
 refused to every identity (the status routes are listed). The `wfe`
-listener verifies a client certificate only when one is given and has no
-TLS identity map, so a service certificate is no role there; it keeps `/`
+listener verifies a client certificate when one is given. The development
+map gives `spiffe://trustyca/admin` the `trustyca-admin` role and other
+verified certificates the `user` role. Browsers can omit a certificate.
+An internet-facing listener disables this mapping. The WFE keeps `/`
 public for the index page of the UI, which opens every path without a rule
 at this layer: its services rely on the access check of each method.
 `/pb.CIS` and `/pb.CA` are listed under `authz.allow_any_role`, so they
@@ -996,7 +1239,11 @@ accepts, `OrgCreated`/`ProjectCreated` for the default org and project,
 token) and `APIKeyLogin` when an API key gets a token. `UserDisabled`,
 `UserEnabled`, `OrganizationDisabled` and `OrganizationEnabled` wait for the
 admin APIs that disable users and orgs. The CA service records the issuer,
-profile, root, certificate and revocation events, and `CrlPublished` for
+profile, root, certificate and revocation events, each move of a ceremony
+(`CeremonyCreated`, `CeremonyApproved`, `CeremonyRejected`,
+`CeremonyCanceled`, and `CeremonyExecuted` for an execution that succeeded
+or failed, next to the events of the operation it ran), `PolicyChanged`,
+and `CrlPublished` for
 every CRL it publishes; the `crl_renewal` task records `CrlPublished` with
 the task name as the source and no actor.
 Metrics follow `internal/metricskey`: `ca_cert_issued{ca,profile,org}` and

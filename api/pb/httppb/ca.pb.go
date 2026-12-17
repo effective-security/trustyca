@@ -62,6 +62,15 @@ func GetCAHTTPHandler(s pb.CAServer, withAccessCheck pb.CheckAccessFunc) restser
 		case pb.CA_ActivateIssuer_FullMethodName:
 			res, err = s.ActivateIssuer(ctx, req.(*pb.ActivateIssuerRequest))
 
+		case pb.CA_SignIssuerCertificate_FullMethodName:
+			res, err = s.SignIssuerCertificate(ctx, req.(*pb.SignIssuerCertificateRequest))
+
+		case pb.CA_DeleteIssuer_FullMethodName:
+			res, err = s.DeleteIssuer(ctx, req.(*pb.DeleteIssuerRequest))
+
+		case pb.CA_GetKeyProviders_FullMethodName:
+			res, err = s.GetKeyProviders(ctx, req.(*pb.GetKeyProvidersRequest))
+
 		case pb.CA_GetIssuer_FullMethodName:
 			res, err = s.GetIssuer(ctx, req.(*pb.GetIssuerRequest))
 
@@ -76,6 +85,9 @@ func GetCAHTTPHandler(s pb.CAServer, withAccessCheck pb.CheckAccessFunc) restser
 
 		case pb.CA_RegisterProfile_FullMethodName:
 			res, err = s.RegisterProfile(ctx, req.(*pb.RegisterProfileRequest))
+
+		case pb.CA_GetProfileTemplates_FullMethodName:
+			res, err = s.GetProfileTemplates(ctx, req.(*pb.GetProfileTemplatesRequest))
 
 		case pb.CA_GetProfile_FullMethodName:
 			res, err = s.GetProfile(ctx, req.(*pb.GetProfileRequest))
@@ -110,8 +122,38 @@ func GetCAHTTPHandler(s pb.CAServer, withAccessCheck pb.CheckAccessFunc) restser
 		case pb.CA_PublishCrls_FullMethodName:
 			res, err = s.PublishCrls(ctx, req.(*pb.PublishCrlsRequest))
 
+		case pb.CA_ImportCrl_FullMethodName:
+			res, err = s.ImportCrl(ctx, req.(*pb.ImportCrlRequest))
+
 		case pb.CA_SignOCSP_FullMethodName:
 			res, err = s.SignOCSP(ctx, req.(*pb.OCSPRequest))
+
+		case pb.CA_GetPolicy_FullMethodName:
+			res, err = s.GetPolicy(ctx, req.(*pb.GetPolicyRequest))
+
+		case pb.CA_SetPolicy_FullMethodName:
+			res, err = s.SetPolicy(ctx, req.(*pb.SetPolicyRequest))
+
+		case pb.CA_CreateCeremony_FullMethodName:
+			res, err = s.CreateCeremony(ctx, req.(*pb.CreateCeremonyRequest))
+
+		case pb.CA_ApproveCeremony_FullMethodName:
+			res, err = s.ApproveCeremony(ctx, req.(*pb.ApproveCeremonyRequest))
+
+		case pb.CA_RejectCeremony_FullMethodName:
+			res, err = s.RejectCeremony(ctx, req.(*pb.RejectCeremonyRequest))
+
+		case pb.CA_CancelCeremony_FullMethodName:
+			res, err = s.CancelCeremony(ctx, req.(*pb.CancelCeremonyRequest))
+
+		case pb.CA_ExecuteCeremony_FullMethodName:
+			res, err = s.ExecuteCeremony(ctx, req.(*pb.ExecuteCeremonyRequest))
+
+		case pb.CA_GetCeremony_FullMethodName:
+			res, err = s.GetCeremony(ctx, req.(*pb.GetCeremonyRequest))
+
+		case pb.CA_ListCeremonies_FullMethodName:
+			res, err = s.ListCeremonies(ctx, req.(*pb.ListCeremoniesRequest))
 
 		case pb.CA_GetSummary_FullMethodName:
 			res, err = s.GetSummary(ctx, req.(*pb.GetSummaryRequest))

@@ -61,10 +61,10 @@ WHERE name = $1`,
 WHERE id = $1`,
 		},
 		{
-			// the exact org scope of a CA row: NULL for the platform
+			// the org of a CA row
 			query.DeleteRowByOrgAndID, []any{&schema.IssuerTableInfo},
 			`DELETE FROM trustyca.issuer 
-WHERE org_id IS NOT DISTINCT FROM $1 AND id = $2`,
+WHERE org_id = $1 AND id = $2`,
 		},
 	})
 }

@@ -50,6 +50,9 @@ type OrgsReadonlyDb interface {
 	GetUserMemberships(ctx context.Context, userID uint64) (model.MembershipInfoSlice, error)
 	// ListMemberships lists memberships of the requested scope
 	ListMemberships(ctx context.Context, req *query.ListMembershipsRequest) (model.MembershipInfoSlice, error)
+	// CountMembers counts the different users with one of the roles at a
+	// scope of an org: org-wide and, with a project, in the project
+	CountMembers(ctx context.Context, req *query.CountMembersRequest) (uint32, error)
 
 	// GetInvite returns an invite by ID
 	GetInvite(ctx context.Context, id uint64) (*model.Invite, error)
@@ -140,21 +143,27 @@ type OrgsDb interface {
 
 // CaReadonlyDb defines an interface for Read operations on the CA tables:
 // issuers, trust anchors, profiles, certificates, revocations and CRLs.
-// Rows with a zero OrgID are the platform's (org_id IS NULL). A Get by ID
-// returns the row of any scope and the caller verifies its org and project;
-// a List names its org scope (OrgID, Platform or AllOrgs) or fails with
-// ErrOrgScopeRequired.
+// Every row belongs to an org (org_id is NOT NULL). A Get by ID returns
+// the row of any scope and the caller verifies its org and project; a Find
+// by label requires the org (ErrOrgRequired); a List names its org scope
+// (OrgID or AllOrgs) or fails with ErrOrgScopeRequired.
 type CaReadonlyDb interface {
 	xdb.IDGenerator
 
 	// GetIssuer returns an issuer by ID
 	GetIssuer(ctx context.Context, id uint64) (*model.Issuer, error)
-	// FindIssuer returns the issuer of the exact scope and label: a zero
-	// orgID is the platform scope and a zero projectID the org scope
+	// FindIssuer returns the issuer of the exact scope and label: the org
+	// is required, a zero projectID is the org scope
 	FindIssuer(ctx context.Context, orgID, projectID uint64, label string) (*model.Issuer, error)
 	// GetIssuerBySKID returns the issuer by its Subject Key Identifier, which
-	// is the IKID of the certificates and CRLs it issued
+	// is the IKID of the certificates and CRLs it issued: the issuer that
+	// has the key in the deployment, or else the oldest row of an upstream
+	// CA, which every org under it has with the same certificate
 	GetIssuerBySKID(ctx context.Context, skid string) (*model.Issuer, error)
+	// GetOrgIssuerBySKID returns the issuer of the org with the Subject Key
+	// Identifier: the issuer with the key, or the row the org has of an
+	// upstream CA
+	GetOrgIssuerBySKID(ctx context.Context, orgID uint64, skid string) (*model.Issuer, error)
 	// ListIssuers lists issuers, newest first
 	ListIssuers(ctx context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error)
 	// CountIssuers counts the issuers of an org by lifecycle status, for the
@@ -169,8 +178,8 @@ type CaReadonlyDb interface {
 
 	// GetProfile returns a certificate profile by ID
 	GetProfile(ctx context.Context, id uint64) (*model.CertificateProfile, error)
-	// FindProfile returns the profile of the exact scope and label: a zero
-	// orgID is the platform scope and a zero projectID the org scope
+	// FindProfile returns the profile of the exact scope and label: the
+	// org is required, a zero projectID is the org scope
 	FindProfile(ctx context.Context, orgID, projectID uint64, label string) (*model.CertificateProfile, error)
 	// ListProfiles lists certificate profiles, newest first
 	ListProfiles(ctx context.Context, req *query.ListProfilesRequest) (*model.CertificateProfileResult, error)
@@ -220,15 +229,33 @@ type CaReadonlyDb interface {
 	// counts, the certificate counts and the pages of the CRL states, so
 	// they agree with each other
 	GetSummaryCounts(ctx context.Context, req *query.SummaryRequest) (*model.SummaryCounts, error)
+
+	// GetPolicy returns the approval policy that applies to a scope: the
+	// row of the project when it has one, else the row of the org; not
+	// found when neither is set (model.DefaultPolicy). The org is
+	// required, a zero projectID is the org scope.
+	GetPolicy(ctx context.Context, orgID, projectID uint64) (*model.CaPolicy, error)
+	// GetCeremony returns a ceremony by ID
+	GetCeremony(ctx context.Context, id uint64) (*model.Ceremony, error)
+	// GetCeremonyApprovals returns the decisions about the ceremonies of
+	// an org, oldest first. The list is bounded by the caller: a ceremony,
+	// or a page of them.
+	GetCeremonyApprovals(ctx context.Context, req *query.GetCeremonyApprovalsRequest) (model.CeremonyApprovalSlice, error)
+	// ListCeremonies lists ceremonies, newest first
+	ListCeremonies(ctx context.Context, req *query.ListCeremoniesRequest) (*model.CeremonyResult, error)
 }
 
+// AuthorityTx exposes the writes that can commit with a ceremony result.
+type AuthorityTx = pgsql.AuthorityTx
+
 // CaDb defines an interface for CRUD operations on the CA tables.
-// Every mutation of an existing row names the exact org scope of the row
-// (a zero orgID is the platform), so a row of another org is not found or
-// not deleted. State changes that must agree are one transaction: a
+// Every mutation of an existing row names the org of the row, so a row of
+// another org is not found or not deleted. State changes that must agree are one transaction: a
 // certificate and its issue event, a root issuer and its trust anchor, a
 // revocation and the certificate status, a CRL and the issuer's CRL number.
 type CaDb interface {
+	// WithAuthorityTx holds the org policy lock through the operation and its result.
+	WithAuthorityTx(ctx context.Context, orgID uint64, changePolicy bool, run func(pgsql.AuthorityTx) error) error
 	CaReadonlyDb
 
 	// RegisterIssuer inserts an issuer: a Pending one with its CSR, any
@@ -243,9 +270,26 @@ type CaDb interface {
 	// org, clears its CSR and makes it Active; an issuer that is not
 	// Pending is not found
 	ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.Issuer, error)
+	// DeletePendingIssuer deletes an issuer of the org that is still
+	// Pending and returns its row; an issuer that is not Pending is not
+	// found, so one activated in the meantime is kept
+	DeletePendingIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
 	// DeleteIssuer deletes an issuer and its current CRL; the certificates
 	// it issued are kept
 	DeleteIssuer(ctx context.Context, orgID, id uint64) (int64, error)
+	// RegisterUpstreamIssuers stores the upstream CAs of an org, the CAs
+	// above one of its issuers whose keys are not in the deployment, as
+	// External rows, and returns the ones it inserted; inside
+	// WithAuthorityTx they commit with the issuer. A CA the org has, or
+	// whose key an issuer of the deployment has, is skipped; another
+	// certificate for a registered key identifier fails with
+	// ErrUpstreamCertificate
+	RegisterUpstreamIssuers(ctx context.Context, rows []*model.Issuer) ([]*model.Issuer, error)
+	// DeleteUpstreamIssuer deletes the row an org has of an upstream CA
+	// and returns it; a row that is not External is not found, and one an
+	// issuer of the org is under fails with ErrIssuerInUse. The CRL stays
+	// while another org has the upstream CA
+	DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
 
 	// RegisterRoot registers a trust anchor; the same certificate in the
 	// same scope updates its trust, in another scope fails with
@@ -288,8 +332,41 @@ type CaDb interface {
 	// SKID, and a number that is not greater than the issuer's fails with
 	// ErrStaleCrlNumber. The tenancy and issuer name come from the issuer.
 	PublishCrl(ctx context.Context, m *model.Crl) (*model.Crl, error)
+	// ImportCrl stores the CRL of an upstream CA as the CRL of its key
+	// identifier and records its number on the row every org has of that
+	// CA, in one transaction; the model names the External row of the org
+	// that imports it. A CRL that is not newer than the stored one, by its
+	// number and its time, fails with ErrStaleCrlNumber, and the CRL of a
+	// CA whose key the deployment has with ErrIssuerKeyConflict
+	ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, error)
 	// DeleteCrl deletes the current CRL of the issuer with the key identifier
 	DeleteCrl(ctx context.Context, orgID uint64, ikid string) (int64, error)
+
+	// SetPolicy sets the approval policy of an org, or of a project: the
+	// row of the scope is created or replaced
+	SetPolicy(ctx context.Context, m *model.CaPolicy) (*model.CaPolicy, error)
+	// RegisterCeremony inserts a ceremony with the decision of the one who
+	// asked for it, in one transaction
+	RegisterCeremony(ctx context.Context, m *model.Ceremony, approval *model.CeremonyApproval) (*model.Ceremony, error)
+	// DecideCeremony records the decision of a person about a Pending
+	// ceremony and moves it in one transaction that locks the ceremony: a
+	// refusal makes it Rejected, the approval that reaches the required
+	// number Approved. A ceremony that is not Pending, that has expired or
+	// that has another digest fails with ErrCeremonyState; a person who
+	// already decided, with a violation of UniqueCeremonyApproval.
+	DecideCeremony(ctx context.Context, m *model.CeremonyApproval) (*model.Ceremony, error)
+	// UpdateCeremonyStatus moves a ceremony that waits and that no
+	// execution holds from one of the statuses of the request to another,
+	// or fails with ErrCeremonyState
+	UpdateCeremonyStatus(ctx context.Context, req *query.UpdateCeremonyStatusRequest) (*model.Ceremony, error)
+	// ClaimCeremony takes the lease of the execution of a ceremony: of the
+	// calls that ask at once one gets the row, the others fail with
+	// ErrCeremonyState; a lease that lapsed lets it be claimed again
+	ClaimCeremony(ctx context.Context, req *query.ClaimCeremonyRequest) (*model.Ceremony, error)
+	// CompleteCeremony records the result of the execution of a claimed
+	// ceremony and releases its lease. A result is recorded only while the
+	// lease is the claim's, else it fails with ErrCeremonyState.
+	CompleteCeremony(ctx context.Context, req *query.CompleteCeremonyRequest) (*model.Ceremony, error)
 }
 
 // The unique constraints of the CA tables, as PostgreSQL names them in a
@@ -299,6 +376,8 @@ const (
 	UniqueIssuerLabel       = pgsql.UniqueIssuerLabel
 	UniqueIssuerSkid        = pgsql.UniqueIssuerSkid
 	UniqueCertificatePrefix = pgsql.UniqueCertificatePrefix
+	// UniqueCeremonyApproval is the decision of a person about a ceremony
+	UniqueCeremonyApproval = pgsql.UniqueCeremonyApproval
 )
 
 // IsUniqueViolation reports whether the error is a unique constraint
@@ -319,9 +398,25 @@ var (
 	// ErrRootConflict is returned by RegisterRoot when the certificate is
 	// registered in another scope
 	ErrRootConflict = pgsql.ErrRootConflict
+	// ErrUpstreamCertificate is returned by RegisterUpstreamIssuers when
+	// another org has the upstream CA with another certificate
+	ErrUpstreamCertificate = pgsql.ErrUpstreamCertificate
+	// ErrIssuerKeyConflict is returned when a key identifier would be both
+	// the one of an issuer with its key in the deployment and the one of an
+	// upstream CA
+	ErrIssuerKeyConflict = pgsql.ErrIssuerKeyConflict
+	// ErrIssuerInUse is returned by DeleteUpstreamIssuer when an issuer of
+	// the org is under the upstream CA
+	ErrIssuerInUse = pgsql.ErrIssuerInUse
+	// ErrCeremonyState is returned by a move of a ceremony that is not in
+	// the state the move starts from
+	ErrCeremonyState = pgsql.ErrCeremonyState
 	// ErrOrgScopeRequired is returned by a List of CA rows whose request
-	// names neither an org, nor the platform, nor every org
+	// names neither an org nor every org
 	ErrOrgScopeRequired = query.ErrOrgScopeRequired
+	// ErrOrgRequired is returned by a Find by label or a count of CA rows
+	// whose request names no org
+	ErrOrgRequired = query.ErrOrgRequired
 )
 
 // Provider provides complete DB access

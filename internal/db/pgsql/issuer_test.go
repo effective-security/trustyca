@@ -28,10 +28,15 @@ func Test_Issuer(t *testing.T) {
 	_, err = provider.RegisterIssuer(ctx, &model.Issuer{OrgID: org.ID, Label: "x"}, nil)
 	assert.EqualError(t, err, "invalid issuer type")
 
-	// a platform root, an org intermediate and a project issuing CA
-	platformLabel := "ROOT_" + certutil.RandomString(8)
-	rootIssuer := registerRootIssuer(t, newTestIssuer(xdb.ID(0), xdb.ID(0), platformLabel, root, pb.AuthorityType_Root, xdb.ID(0)), root.Cert)
-	assert.True(t, rootIssuer.OrgID.IsZero(), "platform rows have no org")
+	// every issuer belongs to an org
+	_, err = provider.RegisterIssuer(ctx, newTestIssuer(xdb.ID(0), xdb.ID(0), "NOORG", root, pb.AuthorityType_Root, xdb.ID(0)), nil)
+	assert.EqualError(t, err, "invalid org ID: required")
+
+	// a root of another org, an org intermediate and a project issuing CA
+	_, rootOrg := setupOwnerAndOrg(t, "Test_Issuer_Root")
+	rootLabel := "ROOT_" + certutil.RandomString(8)
+	rootIssuer := registerRootIssuer(t, newTestIssuer(rootOrg.ID, xdb.ID(0), rootLabel, root, pb.AuthorityType_Root, xdb.ID(0)), root.Cert)
+	assert.Equal(t, rootOrg.ID.UInt64(), rootIssuer.OrgID.UInt64())
 	assert.True(t, rootIssuer.ProjectID.IsZero())
 	assert.True(t, rootIssuer.ParentID.IsZero())
 	assert.Equal(t, pb.IssuerStatus_Active, rootIssuer.Status)
@@ -87,11 +92,13 @@ func Test_Issuer(t *testing.T) {
 	assert.Equal(t, otherScope.ID.UInt64(), found.ID.UInt64())
 	_, err = provider.FindIssuer(ctx, org.ID.UInt64(), 0, "L2")
 	assert.ErrorContains(t, err, "record not found")
-	found, err = provider.FindIssuer(ctx, 0, 0, platformLabel)
+	found, err = provider.FindIssuer(ctx, rootOrg.ID.UInt64(), 0, rootLabel)
 	require.NoError(t, err)
 	assert.Equal(t, rootIssuer.ID.UInt64(), found.ID.UInt64())
-	_, err = provider.FindIssuer(ctx, org.ID.UInt64(), 0, platformLabel)
-	assert.ErrorContains(t, err, "record not found", "platform issuers are not visible to tenants")
+	_, err = provider.FindIssuer(ctx, org.ID.UInt64(), 0, rootLabel)
+	assert.ErrorContains(t, err, "record not found", "the issuers of another org are not visible")
+	_, err = provider.FindIssuer(ctx, 0, 0, rootLabel)
+	assert.ErrorIs(t, err, db.ErrOrgRequired, "a label is found in the scope of an org")
 
 	bySkid, err := provider.GetIssuerBySKID(ctx, orgIssuer.Skid)
 	require.NoError(t, err)
@@ -164,14 +171,10 @@ func Test_Issuer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, list.Rows)
 
-	list, err = provider.ListIssuers(ctx, &query.ListIssuersRequest{Platform: true, Limit: 500})
+	list, err = provider.ListIssuers(ctx, &query.ListIssuersRequest{OrgID: rootOrg.ID.UInt64(), Limit: 500})
 	require.NoError(t, err)
-	var platformIDs []uint64
-	for _, r := range list.Rows {
-		assert.True(t, r.OrgID.IsZero(), "platform list has no tenant rows")
-		platformIDs = append(platformIDs, r.ID.UInt64())
-	}
-	assert.Contains(t, platformIDs, rootIssuer.ID.UInt64())
+	require.Len(t, list.Rows, 1, "the list of an org has no row of another org")
+	assert.Equal(t, rootIssuer.ID.UInt64(), list.Rows[0].ID.UInt64())
 
 	// a list names its org scope, or every org explicitly
 	_, err = provider.ListIssuers(ctx, &query.ListIssuersRequest{Limit: 10})
@@ -229,7 +232,7 @@ func Test_Issuer(t *testing.T) {
 	_, err = provider.UpdateIssuer(ctx, &query.UpdateIssuerRequest{ID: orgIssuer.ID.UInt64(), OrgID: org.ID.UInt64() + 1, Status: pb.IssuerStatus_Archived})
 	assert.ErrorContains(t, err, "record not found", "another org's issuer is not found")
 	_, err = provider.UpdateIssuer(ctx, &query.UpdateIssuerRequest{ID: orgIssuer.ID.UInt64(), Status: pb.IssuerStatus_Archived})
-	assert.ErrorContains(t, err, "record not found", "a tenant issuer is not a platform issuer")
+	assert.ErrorContains(t, err, "record not found", "an issuer is updated in its org only")
 
 	cfgJSON, err := model.MarshalJSONValue(&pb.IssuerConfig{CrlExpiry: "48h", AllowedProfiles: []string{"peer"}})
 	require.NoError(t, err)
@@ -300,6 +303,7 @@ func Test_Issuer_Activate(t *testing.T) {
 	assert.Empty(t, pending.Pem)
 	assert.True(t, pending.NotAfter.IsZero(), "nullable validity of a pending issuer")
 	assert.NotEmpty(t, pending.CsrPem)
+	assert.False(t, pending.CrlSign, "a pending issuer has no certificate to sign CRLs with")
 
 	list, err := provider.ListIssuers(ctx, &query.ListIssuersRequest{OrgID: org.ID.UInt64(), Status: pb.IssuerStatus_Pending, Limit: 10})
 	require.NoError(t, err)
@@ -327,6 +331,10 @@ func Test_Issuer_Activate(t *testing.T) {
 	assert.Equal(t, sub.Cert.NotAfter.UnixMilli(), active.NotAfter.UnixMilli())
 	assert.Equal(t, pending.Skid, active.Skid)
 	assert.Equal(t, pending.KeyID, active.KeyID)
+	assert.True(t, active.CrlSign, "the certificate has the cRLSign key usage")
+	stored, err := provider.GetIssuer(ctx, active.ID.UInt64())
+	require.NoError(t, err)
+	assert.True(t, stored.CrlSign)
 
 	// only a Pending issuer can be activated
 	_, err = provider.ActivateIssuer(ctx, &act)
@@ -335,6 +343,68 @@ func Test_Issuer_Activate(t *testing.T) {
 	list, err = provider.ListIssuers(ctx, &query.ListIssuersRequest{OrgID: org.ID.UInt64(), Status: pb.IssuerStatus_Pending, Limit: 10})
 	require.NoError(t, err)
 	assert.Empty(t, list.Rows)
+}
+
+// Test_Issuer_DeletePending covers the removal of an issuer that never got
+// its certificate: only a Pending issuer of the org is deleted, and its
+// label is free again
+func Test_Issuer_DeletePending(t *testing.T) {
+	_, org := setupOwnerAndOrg(t, "Test_Issuer_DeletePending")
+
+	root := testutils.NewTestCA(t, "Delete Root", nil)
+	sub := testutils.NewTestCA(t, "Delete Sub", root)
+	newPending := func() *model.Issuer {
+		return &model.Issuer{
+			OrgID:       org.ID,
+			Label:       "given-up",
+			Type:        pb.AuthorityType_Issuing,
+			Status:      pb.IssuerStatus_Pending,
+			Skid:        certutil.GetSubjectKeyID(sub.Cert),
+			Subject:     "CN=Delete Sub,O=trustyca tests",
+			KeyProvider: testKeyProvider,
+			KeyID:       "trustyca/" + org.ID.String() + "/0/given-up",
+			CsrPem:      "-----BEGIN CERTIFICATE REQUEST-----\nMIIB\n-----END CERTIFICATE REQUEST-----\n",
+		}
+	}
+	pending, err := provider.RegisterIssuer(ctx, newPending(), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = provider.DeleteIssuer(ctx, org.ID.UInt64(), pending.ID.UInt64())
+	})
+
+	_, err = provider.DeletePendingIssuer(ctx, org.ID.UInt64()+1, pending.ID.UInt64())
+	assert.ErrorContains(t, err, "record not found", "another org's issuer is not found")
+	_, err = provider.GetIssuer(ctx, pending.ID.UInt64())
+	require.NoError(t, err, "the issuer of the org is kept")
+
+	deleted, err := provider.DeletePendingIssuer(ctx, org.ID.UInt64(), pending.ID.UInt64())
+	require.NoError(t, err)
+	assert.Equal(t, pending.ID.UInt64(), deleted.ID.UInt64())
+	assert.Equal(t, pending.KeyID, deleted.KeyID, "the row returns the key to destroy")
+	assert.Equal(t, pb.IssuerStatus_Pending, deleted.Status)
+	_, err = provider.GetIssuer(ctx, pending.ID.UInt64())
+	assert.ErrorContains(t, err, "record not found")
+	_, err = provider.DeletePendingIssuer(ctx, org.ID.UInt64(), pending.ID.UInt64())
+	assert.ErrorContains(t, err, "record not found: issuer: "+pending.ID.String())
+
+	// the label and the key identifier are free again
+	again, err := provider.RegisterIssuer(ctx, newPending(), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = provider.DeleteIssuer(ctx, org.ID.UInt64(), again.ID.UInt64())
+	})
+	assert.NotEqual(t, pending.ID.UInt64(), again.ID.UInt64())
+
+	// an issuer that was activated is never deleted this way
+	act := *again
+	act.SetCertificate(sub.Cert, testutils.CertPEM(sub.Cert), sub.ChainPEM(), testutils.CertPEM(root.Cert))
+	active, err := provider.ActivateIssuer(ctx, &act)
+	require.NoError(t, err)
+	_, err = provider.DeletePendingIssuer(ctx, org.ID.UInt64(), active.ID.UInt64())
+	assert.ErrorContains(t, err, "record not found: issuer: "+active.ID.String())
+	kept, err := provider.GetIssuer(ctx, active.ID.UInt64())
+	require.NoError(t, err)
+	assert.Equal(t, pb.IssuerStatus_Active, kept.Status)
 }
 
 // Test_Issuer_RootAnchor covers the anchor of a root issuer: it is written

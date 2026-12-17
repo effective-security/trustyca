@@ -196,14 +196,13 @@ func crlStateCursor(last *model.CrlState) string {
 	return query.EncodeCursor(last.ID)
 }
 
-// DeleteCrl deletes the current CRL of the issuer with the key identifier in
-// the exact org scope (a zero orgID is the platform) and returns the number
-// of deleted rows
+// DeleteCrl deletes the current CRL of the issuer with the key identifier
+// in the org and returns the number of deleted rows
 func (p *Provider) DeleteCrl(ctx context.Context, orgID uint64, ikid string) (int64, error) {
 	q, name := query.DeleteCrl()
 	defer DbMeasureQuerySince(name, time.Now())
 
-	res, err := p.ExecContext(ctx, q, query.OrgArg(orgID), ikid)
+	res, err := p.ExecContext(ctx, q, orgID, ikid)
 	if err != nil {
 		return 0, errors.WithStack(err)
 	}

@@ -17,11 +17,11 @@ const (
 	MaxLenForSha256 = 64
 )
 
-// validateTenancy checks the tenancy of a CA row: a platform row has neither
-// org nor project, an org row has an org only, and a project row has both.
-func validateTenancy(orgID, projectID xdb.ID) error {
-	if !projectID.IsZero() && orgID.IsZero() {
-		return errors.New("invalid org ID: a project scope requires an org")
+// validateTenancy checks the tenancy of a CA row: every row has an org; a
+// zero project is the org scope.
+func validateTenancy(orgID xdb.ID) error {
+	if orgID.IsZero() {
+		return errors.New("invalid org ID: required")
 	}
 	return nil
 }

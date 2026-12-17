@@ -2,13 +2,10 @@ package appcontainer
 
 import (
 	"context"
-	"crypto/x509"
-	"database/sql"
-	"encoding/pem"
 	"os"
 	"path"
 	"path/filepath"
-	"sync"
+	"slices"
 	"testing"
 
 	"github.com/effective-security/porto/pkg/cache"
@@ -24,8 +21,6 @@ import (
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/guid"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xpki/v2/authority"
-	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"github.com/stretchr/testify/assert"
@@ -34,6 +29,9 @@ import (
 )
 
 const projFolder = "../../"
+
+// startProfile is a profile label no new org has
+const startProfile = "server"
 
 func TestNewContainerFactory(t *testing.T) {
 	output := path.Join(os.TempDir(), "tests", "trustyca", guid.MustCreate())
@@ -75,8 +73,8 @@ func TestNewContainerFactory(t *testing.T) {
 }
 
 // devContainer builds the container of the dev configuration over the
-// local stack. The seed the platform issuers in the dev DB are wrapped
-// under must be the one of every process that uses that DB.
+// local stack. The seed the software keys in the dev DB are wrapped under
+// must be the one of every process that uses that DB.
 func devContainer(t *testing.T) *dig.Container {
 	t.Helper()
 	testutils.SetDataProtectionSeed(t)
@@ -117,118 +115,55 @@ func TestAppContainer(t *testing.T) {
 		_ *oauth2client.Provider,
 		registry *ca.Registry,
 	) {
-		// the platform issuers of ca.bootstrap_config are mirrored into
-		// the DB when the registry is provided
+		// the registry is provided with no issuer: orgs register them
 		require.NotNil(t, registry)
 	})
 	require.NoError(t, err)
 }
 
-// TestBootstrap_ConcurrentStart bootstraps one new platform issuer from
-// several goroutines at once over the dev DB, as the service instances and
-// the test packages do against a fresh DB: every bootstrap succeeds, and
-// the issuer is registered once
-func TestBootstrap_ConcurrentStart(t *testing.T) {
+// TestRegistry_StartsEmpty builds the registry of the dev configuration: a
+// deployment starts with no issuer, and the registry registers none. It
+// resolves nothing without an org, and nothing for an org that registered
+// no profile: the first issuer of a deployment is the root an org registers
+func TestRegistry_StartsEmpty(t *testing.T) {
 	container := devContainer(t)
 	var registry *ca.Registry
-	var caDb db.CaDb
-	require.NoError(t, container.Invoke(func(r *ca.Registry, c db.CaDb) {
-		registry, caDb = r, c
+	var provider db.Provider
+	require.NoError(t, container.Invoke(func(r *ca.Registry, p db.Provider) {
+		registry, provider = r, p
 	}))
 	ctx := context.Background()
+	assert.Equal(t, 0, registry.Len(), "no issuer is loaded when the service starts")
 
-	label := "race_" + guid.MustCreate()[:12]
-	root := testutils.NewTestCA(t, "Race Root "+label, nil)
-	dir := t.TempDir()
-	der, err := x509.MarshalECPrivateKey(root.Key)
+	_, err := registry.Resolve(ctx, &ca.ResolveRequest{Profile: startProfile})
+	assert.ErrorIs(t, err, db.ErrOrgRequired, "every issuer belongs to an org")
+
+	ownerID := provider.NextID()
+	login := &model.Login{
+		ID:         ownerID,
+		ExternalID: ownerID.String(),
+		Name:       "Start Owner",
+		Email:      ownerID.String() + "@example.com",
+		Provider:   pb.IDP_Github,
+	}
+	_, owner, err := provider.LoginUser(ctx, login)
 	require.NoError(t, err)
-	certPath := filepath.Join(dir, "root.pem")
-	keyPath := filepath.Join(dir, "root.key")
-	require.NoError(t, os.WriteFile(certPath, []byte(testutils.CertPEM(root.Cert)), 0600))
-	require.NoError(t, os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), 0600))
-	cfg := &authority.Config{
-		Authority: &authority.CAConfig{
-			Issuers: []authority.IssuerConfig{{
-				Label:    label,
-				CertFile: certPath,
-				KeyFile:  keyPath,
-			}},
-		},
-	}
-	skid := certutil.GetSubjectKeyID(root.Cert)
-	t.Cleanup(func() {
-		if row, err := caDb.FindIssuer(ctx, 0, 0, label); err == nil {
-			_, _ = caDb.DeleteIssuer(ctx, 0, row.ID.UInt64())
-		}
-		if roots, err := caDb.ListRoots(ctx, &query.ListRootsRequest{Platform: true, Limit: 500}); err == nil {
-			for _, r := range roots.Rows {
-				if r.Skid == skid {
-					_, _ = caDb.DeleteRoot(ctx, 0, r.ID.UInt64())
-				}
-			}
-		}
-	})
-
-	const starters = 4
-	var start sync.WaitGroup
-	start.Add(1)
-	results := make([]*ca.BootstrapResult, starters)
-	errs := make([]error, starters)
-	var done sync.WaitGroup
-	for i := range starters {
-		done.Add(1)
-		go func() {
-			defer done.Done()
-			start.Wait()
-			results[i], errs[i] = registry.Bootstrap(ctx, caDb, cfg)
-		}()
-	}
-	start.Done()
-	done.Wait()
-
-	registered := 0
-	for i := range starters {
-		require.NoError(t, errs[i], "bootstrap %d", i)
-		registered += results[i].Issuers
-	}
-	assert.Equal(t, 1, registered, "one bootstrap registered the issuer, the others continued with its row")
-	list, err := caDb.ListIssuers(ctx, &query.ListIssuersRequest{Platform: true, Label: label, Limit: 10})
+	t.Cleanup(func() { _, _ = provider.DeleteUserByEmail(ctx, login.Email) })
+	org, err := provider.RegisterOrg(ctx, &model.Org{Name: "Start Org " + ownerID.String()}, owner.ID.UInt64())
 	require.NoError(t, err)
-	require.Len(t, list.Rows, 1)
-	assert.Equal(t, skid, list.Rows[0].Skid)
-	assert.Equal(t, pb.IssuerStatus_Active, list.Rows[0].Status)
+	t.Cleanup(func() { _, _ = provider.DeleteOrg(ctx, org.ID.UInt64()) })
 
-	// the lost race itself, whatever the goroutines did: a lookup that
-	// misses the row makes the insert hit the driver's unique violation,
-	// and the bootstrap continues with the row
-	missed := &missedLookup{CaDb: caDb, label: label, misses: 1}
-	res, err := registry.Bootstrap(ctx, missed, cfg)
+	_, err = registry.Resolve(ctx, &ca.ResolveRequest{OrgID: org.ID, Profile: startProfile})
+	assert.ErrorIs(t, err, ca.ErrProfileNotFound, "a new org has no profile and no issuer")
+	_, err = registry.FindIssuer(ctx, org.ID, xdb.ID(0), "root")
+	assert.ErrorIs(t, err, ca.ErrIssuerNotFound)
+	issuers, err := provider.ListIssuers(ctx, &query.ListIssuersRequest{OrgID: org.ID.UInt64(), Limit: 10})
 	require.NoError(t, err)
-	assert.Equal(t, &ca.BootstrapResult{Roots: 1}, res, "nothing registered or updated: the row is the issuer, whose anchor is registered again")
-	assert.Equal(t, 1, missed.inserts, "the insert was attempted")
-	assert.Equal(t, 0, missed.misses, "the miss was consumed")
-}
-
-// missedLookup is a CaDb whose first lookups of the label by scope miss,
-// as the lookup of an instance that loses the insert race does
-type missedLookup struct {
-	db.CaDb
-	label   string
-	misses  int
-	inserts int
-}
-
-func (m *missedLookup) FindIssuer(ctx context.Context, orgID, projectID uint64, label string) (*model.Issuer, error) {
-	if label == m.label && m.misses > 0 {
-		m.misses--
-		return nil, xdb.CheckNotFoundError(sql.ErrNoRows, "issuer", label)
-	}
-	return m.CaDb.FindIssuer(ctx, orgID, projectID, label)
-}
-
-func (m *missedLookup) RegisterIssuer(ctx context.Context, row *model.Issuer, anchor *model.RootCertificate) (*model.Issuer, error) {
-	m.inserts++
-	return m.CaDb.RegisterIssuer(ctx, row, anchor)
+	assert.Empty(t, issuers.Rows)
+	roots, err := provider.ListRoots(ctx, &query.ListRootsRequest{OrgID: org.ID.UInt64(), Limit: 10})
+	require.NoError(t, err)
+	assert.Empty(t, roots.Rows)
+	assert.Equal(t, 0, registry.Len())
 }
 
 // TestProvideCA_SoftwareKeys covers the production guard of the issuer
@@ -238,21 +173,218 @@ func TestProvideCA_SoftwareKeys(t *testing.T) {
 		Service: config.Service{Environment: config.EnvironmentProd},
 		CA:      config.CA{AllowSoftwareKeys: true},
 	}
-	_, err := provideCA(cfg, nil, nil, nil)
+	_, err := provideCA(cfg, nil, nil)
 	require.EqualError(t, err, "ca.allow_software_keys is not allowed in the prod environment: issuer keys must live in a crypto provider")
 
-	// without a bootstrap, the registry is built with the keys disabled
+	// without them, the registry is built with the keys disabled
+	// and no key provider
 	cfg.CA.AllowSoftwareKeys = false
-	registry, err := provideCA(cfg, nil, nil, nil)
+	registry, err := provideCA(cfg, nil, nil)
 	require.NoError(t, err)
+	assert.Empty(t, registry.Keys().KeyProviders())
 	_, _, err = registry.Keys().ImportKey(context.Background(), "", []byte("key"), "label", nil)
 	assert.ErrorIs(t, err, ca.ErrSoftwareKeysDisabled)
 
-	// a development environment allows them
+	// a development environment allows them, and has the software provider
 	cfg.Service.Environment = "dev"
 	cfg.CA.AllowSoftwareKeys = true
-	registry, err = provideCA(cfg, nil, nil, nil)
+	registry, err = provideCA(cfg, nil, nil)
 	require.NoError(t, err)
+	providers := registry.Keys().KeyProviders()
+	require.Len(t, providers, 1)
+	assert.Equal(t, ca.SoftwareKeyProvider, providers[0].Name)
+	assert.Equal(t, pb.KeyProviderKind_Software, providers[0].Kind())
 	_, _, err = registry.Keys().ImportKey(context.Background(), "", []byte("key"), "label", nil)
 	assert.NotErrorIs(t, err, ca.ErrSoftwareKeysDisabled, "refused for another reason: %v", err)
+}
+
+// TestProvideCA_ProfileCatalog covers the profile catalog of a
+// configuration: the registry has its templates, and a folder that is
+// missing or has a template that does not validate refuses the start
+func TestProvideCA_ProfileCatalog(t *testing.T) {
+	cfg := &config.Configuration{}
+	registry, err := provideCA(cfg, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 0, registry.Catalog().Len(), "a deployment without a catalog")
+
+	dir := t.TempDir()
+	cfg.CA.ProfileCatalog = dir
+	_, err = provideCA(cfg, nil, nil)
+	require.Error(t, err)
+	assert.Equal(t, "ca.profile_catalog: "+dir+": no profile files in "+dir, err.Error())
+
+	const profile = "description: TLS server certificate\nexpiry: 2160h\nusages:\n  - signing\n  - server auth\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "server.yaml"), []byte(profile), 0600))
+	registry, err = provideCA(cfg, nil, nil)
+	require.NoError(t, err)
+	templates := registry.Catalog().Templates()
+	require.Len(t, templates, 1)
+	assert.Equal(t, "server", templates[0].Label)
+	assert.Equal(t, "TLS server certificate", templates[0].Description)
+	assert.Empty(t, templates[0].IssuerLabel)
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "broken.yaml"), []byte("expiry: 1h\n"), 0600))
+	_, err = provideCA(cfg, nil, nil)
+	require.Error(t, err)
+	assert.Equal(t, "ca.profile_catalog: "+dir+": profile broken: invalid profile: no usages specified", err.Error())
+
+	// the catalog of the dev configuration
+	cfg.CA.ProfileCatalog = "../../etc/dev/profiles"
+	registry, err = provideCA(cfg, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 15, registry.Catalog().Len())
+}
+
+// kmsConfig writes the token configuration of a KMS provider that is never
+// called: a provider is loaded without a connection
+func kmsConfig(t *testing.T, model string) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), model+".yaml")
+	cfg := "---\nmanufacturer: AWSKMS\nmodel: " + model + "\nattributes: Endpoint=http://localhost:1,Region=us-west-2\n"
+	require.NoError(t, os.WriteFile(file, []byte(cfg), 0600))
+	return file
+}
+
+// TestLoadKeyProviders covers the key providers of the authorities of a
+// configuration: their order, their limits and what refuses a start
+func TestLoadKeyProviders(t *testing.T) {
+	// the AWS SDK of the providers needs credentials to load
+	t.Setenv("AWS_ACCESS_KEY_ID", "notused")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "notused")
+	t.Setenv("AWS_DEFAULT_REGION", "us-west-2")
+
+	org := xdb.NewID(77)
+	cfg := &config.Configuration{
+		CA: config.CA{
+			AllowSoftwareKeys: true,
+			KeyProviders: []config.KeyProvider{
+				{
+					Name:        "issuing",
+					Description: "online tiers",
+					Config:      kmsConfig(t, "issuing"),
+					Types:       []string{"Issuing", "Shaken"},
+				},
+				{
+					Name:   "root",
+					Config: kmsConfig(t, "root"),
+					Types:  []string{"Root", "Intermediate"},
+					Orgs:   []string{org.String()},
+				},
+			},
+		},
+	}
+	providers, err := loadKeyProviders(cfg)
+	require.NoError(t, err)
+	require.Len(t, providers, 3)
+	assert.Equal(t, &pb.KeyProvider{
+		Name:        "issuing",
+		Description: "online tiers",
+		Kind:        pb.KeyProviderKind_KMS,
+		Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Issuing, pb.AuthorityType_Shaken},
+	}, providers[0].Pb())
+	assert.Equal(t, "root", providers[1].Name)
+	assert.Equal(t, []uint64{org.UInt64()}, providers[1].Orgs)
+	assert.Equal(t, "root", providers[1].Provider.Model())
+	// the software provider is the last choice
+	assert.Equal(t, ca.SoftwareKeyProvider, providers[2].Name)
+	assert.Equal(t, pb.KeyProviderKind_Software, providers[2].Kind())
+	assert.Empty(t, providers[2].Types)
+
+	registry, err := provideCA(cfg, nil, nil)
+	require.NoError(t, err)
+	keys := registry.Keys()
+	p, err := keys.Provider("", org, pb.AuthorityType_Root)
+	require.NoError(t, err)
+	assert.Equal(t, "root", p.Name)
+	p, err = keys.Provider("", xdb.NewID(78), pb.AuthorityType_Root)
+	require.NoError(t, err)
+	assert.Equal(t, ca.SoftwareKeyProvider, p.Name, "the provider of another org is not offered")
+
+	// without software keys there is no software provider
+	cfg.CA.AllowSoftwareKeys = false
+	providers, err = loadKeyProviders(cfg)
+	require.NoError(t, err)
+	assert.Len(t, providers, 2)
+
+	for _, tc := range []struct {
+		name   string
+		change func(c *config.CA)
+		exp    string
+	}{
+		{
+			name:   "no config",
+			change: func(c *config.CA) { c.KeyProviders[0].Config = "" },
+			exp:    "ca.key_providers: issuing has no config",
+		},
+		{
+			name:   "missing file",
+			change: func(c *config.CA) { c.KeyProviders[1].Config = "/nonexistent/kms.yaml" },
+			exp:    "ca.key_providers: unable to load root",
+		},
+		{
+			name:   "no name",
+			change: func(c *config.CA) { c.KeyProviders[0].Name = "" },
+			exp:    "ca.key_providers: key provider name is required",
+		},
+		{
+			name:   "type",
+			change: func(c *config.CA) { c.KeyProviders[0].Types = []string{"Leaf"} },
+			exp:    "ca.key_providers: key provider issuing: invalid authority type: Leaf",
+		},
+		{
+			name:   "org",
+			change: func(c *config.CA) { c.KeyProviders[1].Orgs = []string{"acme"} },
+			exp:    "ca.key_providers: key provider root: invalid org ID: acme",
+		},
+		{
+			name:   "duplicate name",
+			change: func(c *config.CA) { c.KeyProviders[1].Name = "issuing" },
+			exp:    "ca.key_providers: duplicate key provider name: issuing",
+		},
+		{
+			name:   "same provider twice",
+			change: func(c *config.CA) { c.KeyProviders[1].Config = c.KeyProviders[0].Config },
+			exp:    "ca.key_providers: key providers issuing and root are the same crypto provider: AWSKMS/issuing",
+		},
+		{
+			name:   "software name taken",
+			change: func(c *config.CA) { c.AllowSoftwareKeys = true; c.KeyProviders[0].Name = ca.SoftwareKeyProvider },
+			exp:    "ca.key_providers: duplicate key provider name: inmem",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bad := &config.Configuration{CA: cfg.CA}
+			bad.CA.KeyProviders = slices.Clone(cfg.CA.KeyProviders)
+			tc.change(&bad.CA)
+			_, err := provideCA(bad, nil, nil)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.exp)
+		})
+	}
+}
+
+// TestProvideCrypto covers the crypto providers of the service itself: a
+// configuration without them loads none, and the token provider of a seed
+// needs none
+func TestProvideCrypto(t *testing.T) {
+	crypto, err := provideCrypto(&config.Configuration{})
+	require.NoError(t, err)
+	assert.Nil(t, crypto)
+
+	_, err = provideCrypto(&config.Configuration{
+		CryptoProv: config.CryptoProv{Providers: []string{"inmem"}},
+	})
+	assert.EqualError(t, err, "crypto_provider.default is required with crypto_provider.providers")
+
+	crypto, err = provideCrypto(&config.Configuration{
+		CryptoProv: config.CryptoProv{Default: "inmem"},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, crypto)
+	assert.Equal(t, "inmem", crypto.Default().Manufacturer())
+
+	_, err = provideCrypto(&config.Configuration{
+		CryptoProv: config.CryptoProv{Default: "/nonexistent/kms.yaml"},
+	})
+	assert.Error(t, err)
 }

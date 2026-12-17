@@ -1,6 +1,9 @@
 ---
-# Override applied on top of trustyca-config.yaml when the service runs in the
-# integration test stack (tests/integration/docker-compose.tester.yml).
+# Override applied on top of trustyca-config.yaml when the service runs as
+# the online instance of the integration test stack
+# (tests/integration/docker-compose.tester.yml): a web pod (the wfe and aia
+# listeners) and a signing pod (the backend listener) with this one file.
+# The offline instance has trustyca-config.citest-offline.yaml.
 #
 # It is merged into the base configuration key by key, so only what differs
 # inside the container is listed here:
@@ -9,9 +12,10 @@
 #     and mounts its own throw-away PKI on ${HOME}/.trustyca/certs;
 #   - the other containers are reached by their compose network aliases
 #     (redis.local.trustyca.io, kms.local.trustyca.io, sql), not by
-#     localhost. The service itself is api.local.trustyca.io, a host under
-#     the dev cookie domain, so the cookie session of the console is tested
-#     with the cookie and CORS settings of the base file.
+#     localhost. The web pod is api.local.trustyca.io, a host under the dev
+#     cookie domain, so the cookie session of the console is tested with
+#     the cookie and CORS settings of the base file, and the signing pod is
+#     ca.local.trustyca.io.
 
 log_levels:
   - repo: "*"
@@ -42,10 +46,15 @@ cache:
     client_tls:
       cert: ${HOME}/.trustyca/certs/trustyca_client.pem
       key: ${HOME}/.trustyca/certs/trustyca_client.key
-      trusted_ca: ${HOME}/.trustyca/certs/trustyca_root.pem
+      trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
 
-crypto_provider:
-  default: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.citest.yaml
+ca:
+  # the stack has one KMS emulator, for the keys of every authority type;
+  # the list replaces the one of the base file
+  key_providers:
+    - name: kms
+      description: KMS emulator of the integration test stack
+      config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.citest.yaml
 
 servers:
   wfe:
@@ -65,3 +74,28 @@ servers:
     identity_map:
       jwt_dpop:
         roles: *operators
+
+# the service clients of the web pod dial the signing pod: the CA calls of
+# the tenants as trustyca-peer, the OCSP requests as trustyca-aia. The list
+# replaces the one of the base file; the signing pod does not use it.
+clients:
+  - name: ca
+    client_tls:
+      cert: ${HOME}/.trustyca/certs/trustyca_peer.pem
+      key: ${HOME}/.trustyca/certs/trustyca_peer.key
+      trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
+    server_url:
+      backend: https://ca.local.trustyca.io:8881
+    dial_timeout: 30s
+    dial_keep_alive_time: 300s
+    dial_keep_alive_timeout: 30s
+  - name: aia
+    client_tls:
+      cert: ${HOME}/.trustyca/certs/trustyca_aia.pem
+      key: ${HOME}/.trustyca/certs/trustyca_aia.key
+      trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
+    server_url:
+      backend: https://ca.local.trustyca.io:8881
+    dial_timeout: 30s
+    dial_keep_alive_time: 300s
+    dial_keep_alive_timeout: 30s

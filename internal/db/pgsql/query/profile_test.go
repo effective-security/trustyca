@@ -37,10 +37,10 @@ FROM trustyca.certificate_profile
 WHERE org_id = $1 AND project_id = $2 AND label = $3`,
 		},
 		{
-			query.FindProfile, []any{&query.FindProfileRequest{Label: "peer"}},
+			query.FindProfile, []any{&query.FindProfileRequest{OrgID: 1, Label: "peer"}},
 			`SELECT ` + schema.CertificateProfileTableInfo.AllColumns() + ` 
 FROM trustyca.certificate_profile 
-WHERE org_id IS NULL AND project_id IS NULL AND label = $1`,
+WHERE org_id = $1 AND project_id IS NULL AND label = $2`,
 		},
 		{
 			query.ListProfiles, []any{&query.ListProfilesRequest{OrgID: 1, Scope: pb.Scope_Org, IssuerLabel: "L2_CA", Status: pb.ItemStatus_Active, Limit: 10}},

@@ -821,9 +821,12 @@ func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest)
 	}
 
 	key := fmt.Sprintf("/auth/otc/%s", req.Code)
-	var data []byte
+	// read as the string it was stored as: the memory cache of a
+	// deployment without Redis encodes a value by its type, and a string
+	// does not come back as bytes
+	var data string
 	err := s.cache.Get(ctx, key, &data)
-	if err != nil || len(data) == 0 {
+	if err != nil || data == "" {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "invalid otc")
 	}
 	err = s.cache.Delete(ctx, key)
@@ -832,7 +835,7 @@ func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest)
 	}
 
 	var protectedToken OTCState
-	err = dataprotection.UnprotectObject(ctx, s.dataprotection, string(data), &protectedToken)
+	err = dataprotection.UnprotectObject(ctx, s.dataprotection, data, &protectedToken)
 	if err != nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "invalid otc")
 	}

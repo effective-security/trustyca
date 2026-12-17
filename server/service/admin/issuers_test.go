@@ -37,17 +37,18 @@ func TestService_ListIssuers(t *testing.T) {
 			},
 			{
 				ID:     xdb.NewID(1),
-				Label:  "trusty.l1",
+				OrgID:  xdb.NewID(101),
+				Label:  "l1",
 				Type:   pb.AuthorityType_Intermediate,
 				Status: pb.IssuerStatus_Active,
-				Config: []byte(`{"AllowedProfiles":["tenant_ca"]}`),
+				Config: []byte(`{"AllowedProfiles":["issuing_ca"]}`),
 			},
 		},
 		HasNextPage: true,
 		Cursor:      "next",
 	}
 
-	// every org and the platform
+	// every org
 	caDb.EXPECT().ListIssuers(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error) {
 		assert.Equal(t, &query.ListIssuersRequest{AllOrgs: true, Status: pb.IssuerStatus_Active, Limit: 10}, req)
 		return rows, nil
@@ -56,17 +57,17 @@ func TestService_ListIssuers(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, res.Issuers, 2)
 	assert.Equal(t, "100", res.Issuers[0].OrgID)
-	assert.Empty(t, res.Issuers[1].OrgID, "a platform issuer has no org")
-	assert.Equal(t, []string{"tenant_ca"}, res.Issuers[1].Config.AllowedProfiles)
+	assert.Equal(t, "101", res.Issuers[1].OrgID, "the issuers of every org")
+	assert.Equal(t, []string{"issuing_ca"}, res.Issuers[1].Config.AllowedProfiles)
 	require.NotNil(t, res.NextPage)
 	assert.Equal(t, "next", res.NextPage.Cursor)
 
-	// the platform only, by label
+	// every org, by label
 	caDb.EXPECT().ListIssuers(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error) {
-		assert.Equal(t, &query.ListIssuersRequest{Platform: true, Label: "trusty.l1", Limit: 1}, req)
+		assert.Equal(t, &query.ListIssuersRequest{AllOrgs: true, Label: "l1", Limit: 1}, req)
 		return &model.IssuerResult{Rows: rows.Rows[1:]}, nil
 	})
-	res, err = svc.ListIssuers(ctx, &privpb.ListAllIssuersRequest{Platform: true, Label: "trusty.l1", Limit: 1})
+	res, err = svc.ListIssuers(ctx, &privpb.ListAllIssuersRequest{Label: "l1", Limit: 1})
 	require.NoError(t, err)
 	require.Len(t, res.Issuers, 1)
 	assert.Nil(t, res.NextPage)
@@ -76,13 +77,12 @@ func TestService_ListIssuers(t *testing.T) {
 	caDb.EXPECT().ListIssuers(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error) {
 		assert.Equal(t, uint64(100), req.OrgID)
 		assert.Equal(t, uint64(201), req.ProjectID)
-		assert.False(t, req.Platform)
-		assert.False(t, req.AllOrgs, "the platform flag is ignored with an org")
+		assert.False(t, req.AllOrgs, "a list of an org is not a list of every org")
 		assert.Equal(t, pb.AuthorityType_Issuing, req.Type)
 		assert.Equal(t, uint64(2), req.Cursor.LastID())
 		return &model.IssuerResult{Rows: rows.Rows[:1]}, nil
 	})
-	res, err = svc.ListIssuers(ctx, &privpb.ListAllIssuersRequest{OrgID: "100", ProjectID: "201", Platform: true, Type: pb.AuthorityType_Issuing, Cursor: cursor})
+	res, err = svc.ListIssuers(ctx, &privpb.ListAllIssuersRequest{OrgID: "100", ProjectID: "201", Type: pb.AuthorityType_Issuing, Cursor: cursor})
 	require.NoError(t, err)
 	require.Len(t, res.Issuers, 1)
 

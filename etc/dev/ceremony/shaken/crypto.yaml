@@ -1,0 +1,8 @@
+# The provider of the key of the STIR/SHAKEN root: AWS KMS on the emulator
+# `kms2` of the local stack (make start-localstack), the provider `root` of
+# ca.key_providers (../../kms/aws-dev-kms2.yaml). The emulator does not
+# check the credentials, but the SDK asks for some: set AWS_ACCESS_KEY_ID
+# and AWS_SECRET_ACCESS_KEY to any value.
+manufacturer: AWSKMS
+model: trustyroot
+attributes: Endpoint=http://localhost:54552,Region=us-west-2

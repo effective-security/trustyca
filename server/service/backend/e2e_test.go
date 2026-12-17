@@ -9,8 +9,6 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"net"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -51,14 +49,14 @@ const (
 )
 
 // TestService_EndToEnd runs the backend service of the app container over
-// the configured database, with the platform issuer of ca.bootstrap_config,
-// and calls it over gRPC as the RA, which names the org of every request: it
-// registers a root of its own in a new org, signs, reads, lists, relabels
-// and revokes a certificate, checks the revocation status through OCSP,
-// publishes and reads the CRL of the root, and asks the bootstrap issuer
-// for the status of a certificate it issued outside the service. The data
-// protection seed is the environment's, as for every process that uses the
-// dev DB: the platform issuer in it is wrapped under that seed.
+// the configured database, which starts with no issuer, and calls it over
+// gRPC as the RA, which names the org of every request: it registers a root
+// in a new org, signs, reads, lists, relabels and revokes a certificate,
+// checks the revocation status through OCSP, publishes and reads the CRL of
+// the root, and asks for the status of a certificate of a CA the service
+// does not have. The data protection seed is the environment's, as for
+// every process that uses the dev DB: the software keys in it are wrapped
+// under that seed.
 func TestService_EndToEnd(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	ctx := context.Background()
@@ -101,17 +99,14 @@ func TestService_EndToEnd(t *testing.T) {
 	t.Cleanup(func() { _, _ = provider.DeleteOrg(ctx, org.ID.UInt64()) })
 	orgID := org.ID.String()
 
-	// the bootstrap issuer answers for the certificates it issued: the dev
-	// client certificate was issued outside the service, so it is unknown
-	clientCert := readCert(t, "trustyca_client.pem")
-	l2Cert := readCert(t, "trustyca_l2_ca.pem")
-	ocspReq, err := ocsp.CreateRequest(clientCert, l2Cert, nil)
+	// the service answers for its issuers only: a CA made outside it is
+	// no issuer of the service, whatever certificate is asked about
+	outsideRoot := testutils.NewTestCA(t, "E2E Outside Root", nil)
+	outsideCA := testutils.NewTestCA(t, "E2E Outside CA", outsideRoot)
+	ocspReq, err := ocsp.CreateRequest(outsideCA.Cert, outsideRoot.Cert, nil)
 	require.NoError(t, err)
-	ocspRes, err := client.SignOCSP(ctx, &pb.OCSPRequest{Der: ocspReq})
-	require.NoError(t, err)
-	parsed, err := ocsp.ParseResponseForCert(ocspRes.Der, clientCert, l2Cert)
-	require.NoError(t, err)
-	assert.Equal(t, ocsp.Unknown, parsed.Status, "the bootstrap issuer never registered the dev client certificate")
+	_, err = client.SignOCSP(ctx, &pb.OCSPRequest{Der: ocspReq})
+	requireStatus(t, err, codes.NotFound, "issuer not found")
 
 	// a root of the org and the profiles it serves
 	rootProfile, err := client.RegisterProfile(ctx, &privpb.RegisterProfileRequest{
@@ -243,9 +238,9 @@ func TestService_EndToEnd(t *testing.T) {
 	// the status is good before the revocation
 	ocspReq, err = ocsp.CreateRequest(x509Cert, rootCert, nil)
 	require.NoError(t, err)
-	ocspRes, err = client.SignOCSP(ctx, &pb.OCSPRequest{Der: ocspReq})
+	ocspRes, err := client.SignOCSP(ctx, &pb.OCSPRequest{Der: ocspReq})
 	require.NoError(t, err)
-	parsed, err = ocsp.ParseResponseForCert(ocspRes.Der, x509Cert, rootCert)
+	parsed, err := ocsp.ParseResponseForCert(ocspRes.Der, x509Cert, rootCert)
 	require.NoError(t, err)
 	assert.Equal(t, ocsp.Good, parsed.Status)
 
@@ -318,8 +313,8 @@ func TestService_EndToEnd(t *testing.T) {
 	require.Len(t, published.Crls, 1, "every issuer of the org")
 	assert.Equal(t, "2", published.Crls[0].Number)
 	assert.Equal(t, root.SKID, published.Crls[0].IKID)
-	_, err = client.PublishCrls(ctx, &privpb.PublishCrlsRequest{OrgID: orgID, IKID: certutil.GetSubjectKeyID(l2Cert)})
-	requireStatus(t, err, codes.NotFound, "issuer not found", "the platform issuer is not the org's")
+	_, err = client.PublishCrls(ctx, &privpb.PublishCrlsRequest{OrgID: orgID, IKID: certutil.GetSubjectKeyID(outsideRoot.Cert)})
+	requireStatus(t, err, codes.NotFound, "issuer not found", "a CA the org does not have")
 }
 
 // grpcClient serves the backend over an in-memory gRPC connection, as the
@@ -351,16 +346,6 @@ func requireStatus(t *testing.T, err error, code codes.Code, msg string, msgAndA
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, code, st.Code(), msgAndArgs...)
 	assert.Equal(t, msg, st.Message(), msgAndArgs...)
-}
-
-// readCert reads a certificate of the dev PKI from the home directory
-func readCert(t *testing.T, name string) *x509.Certificate {
-	t.Helper()
-	home, err := os.UserHomeDir()
-	require.NoError(t, err)
-	crt, err := certutil.LoadFromPEM(filepath.Join(home, ".trustyca", "certs", name))
-	require.NoError(t, err)
-	return crt
 }
 
 // newCSR returns the PEM encoding of a certificate request for a new key

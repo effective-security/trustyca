@@ -1,6 +1,10 @@
 package model_test
 
 import (
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/pem"
 	"testing"
 	"time"
 
@@ -30,6 +34,79 @@ func validIssuer(t *testing.T) (*model.Issuer, *testutils.TestCA) {
 	return m, ca
 }
 
+// TestSignsCRL covers the CAs that sign CRLs: the certificate has the
+// cRLSign key usage, or no key usage extension at all
+func TestNormalizeDigest(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in  string
+		exp string
+	}{
+		{"", ""},
+		{"ab12", "ab12"},
+		{"AB12", "ab12"},
+		{"AB:12:cd", "ab12cd"},
+		{" ab 12\tcd\r\n", "ab12cd"},
+		{"sha256:ab", "sha256ab"},
+	} {
+		assert.Equal(t, tc.exp, model.NormalizeDigest(tc.in), tc.in)
+	}
+}
+
+func TestRequestSha256(t *testing.T) {
+	t.Parallel()
+	der := []byte("the DER of a request")
+	reqPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der}))
+	sum := sha256.Sum256(der)
+	exp := hex.EncodeToString(sum[:])
+
+	assert.Equal(t, exp, model.RequestSha256(reqPEM))
+	assert.Equal(t, exp, model.RequestSha256("\n"+reqPEM+"\n"), "the text around the request is not part of it")
+	assert.Empty(t, model.RequestSha256(""), "an issuer with its certificate has no request")
+	assert.Empty(t, model.RequestSha256("junk"))
+
+	// the issuer shows the digest of its request while it is Pending
+	pending := &model.Issuer{Status: pb.IssuerStatus_Pending, CsrPem: reqPEM}
+	res, err := pending.Pb()
+	require.NoError(t, err)
+	assert.Equal(t, reqPEM, res.Csr)
+	assert.Equal(t, exp, res.CsrSha256)
+	active, err := (&model.Issuer{Status: pb.IssuerStatus_Active}).Pb()
+	require.NoError(t, err)
+	assert.Empty(t, active.CsrSha256)
+}
+
+func TestSignsCRL(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		usage x509.KeyUsage
+		exp   bool
+	}{
+		{"cert and crl sign", x509.KeyUsageCertSign | x509.KeyUsageCRLSign, true},
+		{"crl sign", x509.KeyUsageCRLSign, true},
+		{"no key usage extension", 0, true},
+		{"cert sign", x509.KeyUsageCertSign, false},
+		{"cert sign and digital signature", x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, false},
+	} {
+		crt := &x509.Certificate{KeyUsage: tc.usage}
+		assert.Equal(t, tc.exp, model.SignsCRL(crt), tc.name)
+	}
+
+	// the column follows the certificate of the issuer: a CA whose
+	// certificate has no cRLSign key usage publishes no CRL
+	m, ca := validIssuer(t)
+	require.True(t, m.CrlSign)
+	noCrl := *ca.Cert
+	noCrl.KeyUsage = x509.KeyUsageCertSign
+	m.SetCertificate(&noCrl, m.Pem, m.ChainPem, m.RootPem)
+	assert.False(t, m.CrlSign)
+	res, err := m.Pb()
+	require.NoError(t, err)
+	assert.False(t, res.CrlSign)
+	assert.False(t, new(model.Issuer).CrlSign, "a Pending issuer has no certificate")
+}
+
 func Test_Issuer_Validate(t *testing.T) {
 	t.Parallel()
 
@@ -43,13 +120,17 @@ func Test_Issuer_Validate(t *testing.T) {
 	assert.Equal(t, certutil.SHA256Hex(ca.Cert.Raw), m.Sha256)
 	assert.Equal(t, ca.Cert.NotAfter.Truncate(time.Millisecond).UnixMilli(), m.NotAfter.UnixMilli())
 	assert.Equal(t, testutils.CertPEM(ca.Parent.Cert), m.ChainPem)
+	assert.True(t, m.CrlSign, "the certificate has the cRLSign key usage")
+	res, err := m.Pb()
+	require.NoError(t, err)
+	assert.True(t, res.CrlSign)
 
 	tcases := []struct {
 		name string
 		mod  func(m *model.Issuer)
 		err  string
 	}{
-		{"project without org", func(m *model.Issuer) { m.OrgID = xdb.ID(0) }, "invalid org ID: a project scope requires an org"},
+		{"no org", func(m *model.Issuer) { m.OrgID = xdb.ID(0) }, "invalid org ID: required"},
 		{"label", func(m *model.Issuer) { m.Label = "" }, "invalid label: required"},
 		{"label length", func(m *model.Issuer) { m.Label = string(make([]byte, 65)) }, "invalid label length: 65"},
 		{"type", func(m *model.Issuer) { m.Type = pb.AuthorityType_Unknown }, "invalid issuer type"},
@@ -86,10 +167,42 @@ func Test_Issuer_Validate(t *testing.T) {
 		CsrPem:      "-----BEGIN CERTIFICATE REQUEST-----",
 	}
 	require.NoError(t, pending.Validate())
-	// a platform issuer has no org
-	m.OrgID = xdb.ID(0)
+
+	// an upstream CA is a certificate only: the deployment has no key of it
+	external := func() *model.Issuer {
+		m, _ := validIssuer(t)
+		m.Status = pb.IssuerStatus_External
+		m.KeyProvider = ""
+		m.KeyID = ""
+		m.KeyProtected = ""
+		return m
+	}
+	require.NoError(t, external().Validate())
+	const noKey = "invalid key: an upstream CA has no key in the deployment"
+	for _, tc := range []struct {
+		name string
+		mod  func(m *model.Issuer)
+		err  string
+	}{
+		{"key provider", func(m *model.Issuer) { m.KeyProvider = "inmem" }, noKey},
+		{"key id", func(m *model.Issuer) { m.KeyID = "trustyca/1/0/l1" }, noKey},
+		{"wrapped key", func(m *model.Issuer) { m.KeyProtected = "wrapped" }, noKey},
+		{"skid", func(m *model.Issuer) { m.Skid = "" }, "invalid skid: required"},
+		{"pem", func(m *model.Issuer) { m.Pem = "" }, "invalid pem: required"},
+		{"sha256", func(m *model.Issuer) { m.Sha256 = "" }, "invalid sha256 length"},
+	} {
+		t.Run("external "+tc.name, func(t *testing.T) {
+			m := external()
+			tc.mod(m)
+			assert.EqualError(t, m.Validate(), tc.err)
+		})
+	}
+
+	// an org-wide issuer has no project; one without an org is not valid
 	m.ProjectID = xdb.ID(0)
 	require.NoError(t, m.Validate())
+	m.OrgID = xdb.ID(0)
+	require.EqualError(t, m.Validate(), "invalid org ID: required")
 }
 
 func Test_Issuer_Config_Pb(t *testing.T) {

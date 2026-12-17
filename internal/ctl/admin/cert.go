@@ -8,7 +8,7 @@ import (
 
 // CertCmd is the base command of the certificates
 type CertCmd struct {
-	List   CertListCmd   `cmd:"" help:"list the certificates of every org, of the platform or of an org"`
+	List   CertListCmd   `cmd:"" help:"list the certificates of every org, or of an org"`
 	Get    CertGetCmd    `cmd:"" help:"get a certificate of an org by ID, key identifier, thumbprint or issuer and serial"`
 	Revoke CertRevokeCmd `cmd:"" help:"revoke a certificate of an org"`
 }
@@ -16,9 +16,8 @@ type CertCmd struct {
 // CertListCmd lists certificates across orgs, the support view of
 // privpb.Admin
 type CertListCmd struct {
-	Org            string `help:"the ID of the org; empty lists every org and the platform"`
+	Org            string `help:"the ID of the org; empty lists every org"`
 	Project        string `help:"the ID of the project, with --org"`
-	Platform       bool   `help:"the platform certificates only"`
 	IKID           string `name:"ikid" help:"the key identifier of the issuer to filter by"`
 	Profile        string `help:"the profile label to filter by"`
 	Status         string `help:"the status to filter by: Active|Expired|Revoked"`
@@ -39,7 +38,6 @@ func (a *CertListCmd) Run(app App) error {
 	res, err := client.ListCertificates(app.Context(), &privpb.ListAllCertificatesRequest{
 		OrgID:          a.Org,
 		ProjectID:      a.Project,
-		Platform:       a.Platform,
 		IKID:           a.IKID,
 		Profile:        a.Profile,
 		Status:         status,

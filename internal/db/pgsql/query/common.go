@@ -49,12 +49,12 @@ func DeleteRowByID(args ...any) (string, string) {
 }
 
 // DeleteRowByOrgAndID returns SQL query to delete a row of a CA table by its
-// exact org scope and ID: the first argument is the table info, the query
-// arguments are the org ID (NULL for the platform, see OrgArg) and the row ID
+// org and ID: the first argument is the table info, the query arguments are
+// the org ID and the row ID
 func DeleteRowByOrgAndID(args ...any) (string, string) {
 	ti := args[0].(*tschema.TableInfo)
 	key := "DeleteRowByOrgAndID" + ti.Name
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
-		return ti.DeleteFrom().Where(orgIDColumn + " IS NOT DISTINCT FROM $1").Where("id = $2")
+		return ti.DeleteFrom().Where(orgIDColumn + " = $1").Where("id = $2")
 	})
 }

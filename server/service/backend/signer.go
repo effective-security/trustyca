@@ -47,7 +47,10 @@ var signRequestErrorMarkers = []string{
 
 // SignCertificate signs a certificate request with the issuer of the
 // profile, resolved in the scope of the request (DESIGN.md section 6), and
-// records the certificate with its issue event in one transaction.
+// records the certificate with its issue event in one transaction. It signs
+// end-entity certificates only: a CA profile is refused, since the
+// certificate of a CA is signed by SignIssuerCertificate, which an Admin
+// calls and an API key does not.
 func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertificateRequest) (*pb.CertificateResponse, error) {
 	if req == nil || len(req.Request) == 0 {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -79,6 +82,10 @@ func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertifica
 	res, err := s.resolve(ctx, orgID, projectID, req.Profile, req.IssuerLabel)
 	if err != nil {
 		return nil, err
+	}
+	if res.Profile.CAConstraint.IsCA {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument,
+			"profile %q is a CA profile: the certificate of a CA is signed with SignIssuerCertificate", req.Profile)
 	}
 	issuer := res.Issuer
 
@@ -113,10 +120,7 @@ func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertifica
 		metricskey.CAFailSignCert.IncrCounter(1, issuer.Label(), req.Profile, orgID.String())
 
 		if isSignRequestError(err) {
-			// the authority names the profile by the name the registry
-			// registered it under; the caller knows its label
-			msg := strings.ReplaceAll(err.Error(), res.ProfileName, req.Profile)
-			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "failed to sign certificate: %s", msg)
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "failed to sign certificate: %s", callerProfile(err, res, req.Profile))
 		}
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to sign certificate")
 	}
@@ -304,6 +308,13 @@ func (s *Service) ocspIssuer(ctx context.Context, ocspReq *ocsp.Request) (*autho
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 	}
 	return issuer, nil
+}
+
+// callerProfile returns the message of a signing error with the profile as
+// the caller knows it: the authority names the profile by the name the
+// registry registered it under, the caller by its label
+func callerProfile(err error, res *core.Resolution, label string) string {
+	return strings.ReplaceAll(err.Error(), res.ProfileName, label)
 }
 
 // requestPEM returns the PEM encoding of the certificate request

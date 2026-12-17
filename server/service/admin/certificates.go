@@ -11,14 +11,13 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
-// ListCertificates lists the certificates of the org the request names, of
-// the platform, or of every org and the platform, newest first, for
-// support staff
+// ListCertificates lists the certificates of the org the request names,
+// or of every org, newest first, for support staff
 func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListAllCertificatesRequest) (*pb.CertificatesResponse, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
 	}
-	scope, err := parseListScope(ctx, req.OrgID, req.ProjectID, req.Platform)
+	scope, err := parseListScope(ctx, req.OrgID, req.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -41,14 +40,12 @@ func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListAllCerti
 		case err == nil:
 			scope.allOrgs = false
 			scope.orgID = issuer.OrgID.UInt64()
-			scope.platform = issuer.OrgID.IsZero()
 		case !xdb.IsNotFoundError(err):
 			return nil, httperror.WrapWithCtx(ctx, err, "unable to find issuer")
 		}
 	}
 	res, err := s.ca.ListCertificates(ctx, &query.ListCertificatesRequest{
 		OrgID:          scope.orgID,
-		Platform:       scope.platform,
 		AllOrgs:        scope.allOrgs,
 		ProjectID:      scope.projectID,
 		IKID:           req.IKID,

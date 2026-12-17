@@ -118,7 +118,7 @@ func Test_Certificate(t *testing.T) {
 	in30h := now.Add(30 * time.Hour)
 	assert.Equal(t, []uint64{c2.ID.UInt64()}, ids(&query.ListCertificatesRequest{OrgID: orgID, ExpiringBefore: &in2h}))
 	assert.Equal(t, []uint64{c2.ID.UInt64(), c1.ID.UInt64()}, ids(&query.ListCertificatesRequest{OrgID: orgID, ExpiringBefore: &in30h}))
-	assert.NotContains(t, ids(&query.ListCertificatesRequest{Platform: true}), c1.ID.UInt64(), "tenant rows are not platform rows")
+	assert.Empty(t, ids(&query.ListCertificatesRequest{OrgID: orgID + 1}), "the list of an org has no row of another org")
 	assert.Equal(t, []uint64{c3.ID.UInt64(), c2.ID.UInt64(), c1.ID.UInt64()}, ids(&query.ListCertificatesRequest{OrgID: orgID, ProjectIDs: []uint64{project.ID.UInt64()}}), "the org-wide rows and those of the visible projects")
 	assert.Equal(t, []uint64{c2.ID.UInt64()}, ids(&query.ListCertificatesRequest{OrgID: orgID, ProjectIDs: []uint64{}}), "the org-wide rows only")
 
@@ -387,13 +387,42 @@ func Test_Certificate_RegisterWithEvent(t *testing.T) {
 	_, err = provider.GetCertificateBySha256(ctx, m.Sha256)
 	assert.ErrorContains(t, err, "record not found", "the certificate insert was rolled back")
 
-	c, err := provider.RegisterCertificate(ctx, m, &model.Event{
+	evt := &model.Event{
 		OrgID:     org.ID,
 		ProjectID: project.ID,
 		Type:      pb.EventType_CertificateIssued,
 		Title:     "certificate issued",
 		Email:     "ra@example.com",
+	}
+	// A lost claim rolls back the certificate and its issue event.
+	var rolledBackID uint64
+	err = provider.WithAuthorityTx(ctx, org.ID.UInt64(), false, func(tx db.AuthorityTx) error {
+		issued, err := tx.RegisterCertificate(ctx, m, evt)
+		if err != nil {
+			return err
+		}
+		rolledBackID = issued.ID.UInt64()
+		_, err = tx.CompleteCeremony(ctx, &query.CompleteCeremonyRequest{
+			ID:          provider.NextID().UInt64(),
+			OrgID:       org.ID.UInt64(),
+			RefID:       rolledBackID,
+			Status:      pb.CeremonyStatus_Executed,
+			LockedUntil: xdb.UTC(now),
+		})
+		return err
 	})
+	require.ErrorIs(t, err, db.ErrCeremonyState)
+	_, err = provider.GetCertificateBySha256(ctx, m.Sha256)
+	require.True(t, xdb.IsNotFoundError(err))
+	rolledBack, err := provider.ListEvents(ctx, &query.ListEventsRequest{
+		OrgID:       org.ID.UInt64(),
+		ReferenceID: rolledBackID,
+		Limit:       1,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, rolledBack.Rows)
+
+	c, err := provider.RegisterCertificate(ctx, m, evt)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, _ = provider.DeleteCertificate(ctx, org.ID.UInt64(), c.ID.UInt64())
@@ -517,7 +546,7 @@ func Test_Certificate_Expiry_Revoked(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = tx.Close() }()
 	forUpdate, _ := query.GetCertificateForUpdate()
-	_, err = xdb.QueryRow[model.Certificate](ctx, tx, forUpdate, crt.ID, query.OrgArg(org.ID.UInt64()))
+	_, err = xdb.QueryRow[model.Certificate](ctx, tx, forUpdate, crt.ID, org.ID.UInt64())
 	require.NoError(t, err)
 
 	// the expiry statement selects the certificate and waits for the row

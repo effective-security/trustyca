@@ -1,9 +1,11 @@
 package ctlsuite
 
 import (
+	"context"
 	"net"
 	"os"
 	"path"
+	"sync"
 
 	"github.com/alecthomas/kong"
 	"github.com/effective-security/trustyca/api/pb"
@@ -14,6 +16,7 @@ import (
 	privmockpb "github.com/effective-security/trustyca/privpb/mockpb"
 	xctl "github.com/effective-security/x/ctl"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 )
 
 // TestSuiteGrpc provider test suite for RPC
@@ -25,6 +28,30 @@ type TestSuiteGrpc struct {
 	MockBackend privmockpb.MockBackendServer
 	MockAdmin   privmockpb.MockAdminServer
 	RPCServer   *grpc.Server
+
+	lock     sync.Mutex
+	requests []proto.Message
+}
+
+// LastRequest returns the request of the last call the mock services
+// received, or nil: what a command sent
+func (s *TestSuiteGrpc) LastRequest() proto.Message {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	if len(s.requests) == 0 {
+		return nil
+	}
+	return s.requests[len(s.requests)-1]
+}
+
+// record keeps the request of every call the mock services receive
+func (s *TestSuiteGrpc) record(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+	if m, ok := req.(proto.Message); ok {
+		s.lock.Lock()
+		s.requests = append(s.requests, m)
+		s.lock.Unlock()
+	}
+	return handler(ctx, req)
 }
 
 // SetupSuite called once to setup
@@ -83,7 +110,7 @@ func (s *TestSuiteGrpc) TearDownTest() {
 
 // SetupMockGRPC for testing
 func (s *TestSuiteGrpc) SetupMockGRPC() *grpc.Server {
-	serv := grpc.NewServer()
+	serv := grpc.NewServer(grpc.UnaryInterceptor(s.record))
 	pb.RegisterAuthServer(serv, &s.MockAuth)
 	pb.RegisterStatusServer(serv, &s.MockStatus)
 	pb.RegisterOrgsServer(serv, &s.MockOrgs)

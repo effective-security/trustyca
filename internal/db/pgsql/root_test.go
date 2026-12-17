@@ -20,7 +20,7 @@ func Test_Root(t *testing.T) {
 	root := testutils.NewTestCA(t, "Trust Anchor", nil)
 	pem := testutils.CertPEM(root.Cert)
 
-	_, err := provider.RegisterRoot(ctx, &model.RootCertificate{})
+	_, err := provider.RegisterRoot(ctx, &model.RootCertificate{OrgID: orgA.ID})
 	assert.EqualError(t, err, "invalid skid: required")
 
 	ra, err := provider.RegisterRoot(ctx, model.NewRootCertificate(root.Cert, orgA.ID, pb.Trust_Private, pem))
@@ -43,17 +43,18 @@ func Test_Root(t *testing.T) {
 	// the same certificate in another scope conflicts
 	_, err = provider.RegisterRoot(ctx, model.NewRootCertificate(root.Cert, orgB.ID, pb.Trust_Private, pem))
 	assert.ErrorIs(t, err, db.ErrRootConflict)
+	// every trust anchor belongs to an org
 	_, err = provider.RegisterRoot(ctx, model.NewRootCertificate(root.Cert, xdb.ID(0), pb.Trust_Private, pem))
-	assert.ErrorIs(t, err, db.ErrRootConflict)
+	assert.EqualError(t, err, "invalid org ID: required")
 
-	// platform root
-	platform := testutils.NewTestCA(t, "Platform Root", nil)
-	pr, err := provider.RegisterRoot(ctx, model.NewRootCertificate(platform.Cert, xdb.ID(0), pb.Trust_Any, testutils.CertPEM(platform.Cert)))
+	// a root of org B
+	other := testutils.NewTestCA(t, "Other Anchor", nil)
+	pr, err := provider.RegisterRoot(ctx, model.NewRootCertificate(other.Cert, orgB.ID, pb.Trust_Any, testutils.CertPEM(other.Cert)))
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = provider.DeleteRoot(ctx, 0, pr.ID.UInt64())
+		_, _ = provider.DeleteRoot(ctx, orgB.ID.UInt64(), pr.ID.UInt64())
 	})
-	assert.True(t, pr.OrgID.IsZero())
+	assert.Equal(t, orgB.ID.UInt64(), pr.OrgID.UInt64())
 
 	// a second root of org A
 	second := testutils.NewTestCA(t, "Second Anchor", nil)
@@ -79,16 +80,8 @@ func Test_Root(t *testing.T) {
 
 	list, err = provider.ListRoots(ctx, &query.ListRootsRequest{OrgID: orgB.ID.UInt64(), Limit: 10})
 	require.NoError(t, err)
-	assert.Empty(t, list.Rows)
-
-	list, err = provider.ListRoots(ctx, &query.ListRootsRequest{Platform: true, Limit: 500})
-	require.NoError(t, err)
-	var platformIDs []uint64
-	for _, r := range list.Rows {
-		assert.True(t, r.OrgID.IsZero())
-		platformIDs = append(platformIDs, r.ID.UInt64())
-	}
-	assert.Contains(t, platformIDs, pr.ID.UInt64())
+	require.Len(t, list.Rows, 1, "the list of an org has no row of another org")
+	assert.Equal(t, pr.ID.UInt64(), list.Rows[0].ID.UInt64())
 
 	_, err = provider.ListRoots(ctx, &query.ListRootsRequest{Limit: 10})
 	assert.ErrorIs(t, err, db.ErrOrgScopeRequired)

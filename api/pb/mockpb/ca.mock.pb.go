@@ -53,7 +53,9 @@ func (m *MockCAServer) next() proto.Message {
 // The private key is generated in the configured crypto provider and
 // never leaves it. The certificate is signed by the parent issuer,
 // self-signed for Root type, or, when no parent is available, the issuer
-// is created in Pending status with a CSR to be signed externally.
+// is created in Pending status with a CSR to be signed externally. A
+// label that starts with upstream- is refused: the External issuers
+// have these.
 
 func (m *MockCAServer) RegisterIssuer(ctx context.Context, req *pb.RegisterIssuerRequest) (*pb.Issuer, error) {
 	if m.Err != nil {
@@ -63,7 +65,8 @@ func (m *MockCAServer) RegisterIssuer(ctx context.Context, req *pb.RegisterIssue
 }
 
 // UpdateIssuer updates the runtime configuration or status of an issuer.
-// Status transitions: Active -> Archived -> Destroyed.
+// Status transitions: Active -> Archived -> Destroyed. An External
+// issuer keeps its status and has one setting, CrlRenewal.
 
 func (m *MockCAServer) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	if m.Err != nil {
@@ -74,7 +77,10 @@ func (m *MockCAServer) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerReq
 
 // ImportIssuer registers an issuer from an existing certificate and key.
 // The key is either referenced by a crypto provider URI or provided as
-// PEM and stored protected. Used for bring-your-own-CA.
+// PEM and stored protected. Used for bring-your-own-CA. The CAs above it
+// whose keys are not in the deployment become External issuers of the
+// org, as with ActivateIssuer, and the chain ends on a self-signed root
+// as there.
 
 func (m *MockCAServer) ImportIssuer(ctx context.Context, req *pb.ImportIssuerRequest) (*pb.Issuer, error) {
 	if m.Err != nil {
@@ -84,13 +90,63 @@ func (m *MockCAServer) ImportIssuer(ctx context.Context, req *pb.ImportIssuerReq
 }
 
 // ActivateIssuer sets the externally signed certificate for a Pending
-// issuer and activates it.
+// issuer and activates it. The chain is verified up to its root, which
+// must be a self-signed CA certificate. Each CA of the verified chain
+// whose key is not in the deployment becomes an External issuer of the
+// org, org-wide,
+// unless the org has it: the deployment then serves its certificate, and
+// its CRL once ImportCrl has taken one. The deployment keeps one
+// certificate for a key identifier, so a chain with another certificate
+// for the key identifier of a registered upstream CA is refused.
 
 func (m *MockCAServer) ActivateIssuer(ctx context.Context, req *pb.ActivateIssuerRequest) (*pb.Issuer, error) {
 	if m.Err != nil {
 		return nil, m.Err
 	}
 	return m.next().(*pb.Issuer), nil
+}
+
+// SignIssuerCertificate signs the certificate of a subordinate CA whose
+// key is outside the scope, with a CA profile of an issuer of the org:
+// the signing step between two tiers. The request comes from the Pending
+// issuer of another org, project or instance (RegisterIssuer without a
+// parent), or from an offline tool; the answer is what ActivateIssuer
+// takes there. It is the only method that signs with a CA profile for a
+// key outside the scope: SignCertificate refuses one. The certificate is
+// recorded in the scope of the signing issuer, so it is listed there and
+// RevokeCertificate puts it on the CRL of the signing issuer.
+
+func (m *MockCAServer) SignIssuerCertificate(ctx context.Context, req *pb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.IssuerCertificateResponse), nil
+}
+
+// DeleteIssuer removes a Pending issuer: its key is destroyed in its
+// provider and its label is free again. An issuer that was ever Active
+// is never deleted: it is archived, then destroyed (UpdateIssuer). It
+// also removes an External issuer that no issuer of the org is under any
+// more; another org under the same upstream CA keeps its own, and the
+// CRL with it.
+
+func (m *MockCAServer) DeleteIssuer(ctx context.Context, req *pb.DeleteIssuerRequest) (*emptypb.Empty, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*emptypb.Empty), nil
+}
+
+// GetKeyProviders returns the key providers the org can keep the keys
+// of its issuers in, in the order of preference of the server: the first
+// one that takes the authority type is used when a RegisterIssuerRequest
+// names none. A provider the org may not use is not returned.
+
+func (m *MockCAServer) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.KeyProvidersResponse), nil
 }
 
 // GetIssuer returns the issuer by ID, label or IKID
@@ -140,6 +196,18 @@ func (m *MockCAServer) RegisterProfile(ctx context.Context, req *pb.RegisterProf
 	return m.next().(*pb.CertProfile), nil
 }
 
+// GetProfileTemplates returns the profile catalog of the server: the
+// templates an org copies its profiles from with
+// RegisterProfileRequest.Template. A template signs nothing and belongs
+// to no org.
+
+func (m *MockCAServer) GetProfileTemplates(ctx context.Context, req *pb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ProfileTemplatesResponse), nil
+}
+
 // GetProfile returns the profile by ID or label
 
 func (m *MockCAServer) GetProfile(ctx context.Context, req *pb.GetProfileRequest) (*pb.CertProfile, error) {
@@ -167,7 +235,9 @@ func (m *MockCAServer) DeleteProfile(ctx context.Context, req *pb.DeleteProfileR
 	return m.next().(*emptypb.Empty), nil
 }
 
-// SignCertificate signs a certificate request with the profile's issuer
+// SignCertificate signs a certificate request with the profile's issuer.
+// It signs end-entity certificates only: a CA profile is refused, since a
+// CA certificate is signed with SignIssuerCertificate.
 
 func (m *MockCAServer) SignCertificate(ctx context.Context, req *pb.SignCertificateRequest) (*pb.CertificateResponse, error) {
 	if m.Err != nil {
@@ -244,6 +314,21 @@ func (m *MockCAServer) PublishCrls(ctx context.Context, req *pb.PublishCrlsReque
 	return m.next().(*pb.CrlsResponse), nil
 }
 
+// ImportCrl stores the CRL of an upstream CA of the org (an External
+// issuer), which the tier that has the key signed and somebody carried
+// over as a file: the deployment then serves it at the CRL address of
+// the certificates that CA signed. The CRL must be a complete CRL signed
+// by that CA, still valid, and newer than the stored one, with a higher
+// number. An API key restricted to a project imports none: an upstream
+// CA is org-wide.
+
+func (m *MockCAServer) ImportCrl(ctx context.Context, req *pb.ImportCrlRequest) (*pb.CrlResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.CrlResponse), nil
+}
+
 // SignOCSP signs an OCSP response; the AIA OCSP responder calls
 // Backend.SignOCSP.
 
@@ -252,6 +337,108 @@ func (m *MockCAServer) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.O
 		return nil, m.Err
 	}
 	return m.next().(*pb.OCSPResponse), nil
+}
+
+// GetPolicy returns the approval policy that applies to a scope: the
+// policy of the project when it has one, else the policy of the org,
+// else the default of one approval.
+
+func (m *MockCAServer) GetPolicy(ctx context.Context, req *pb.GetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ApprovalPolicy), nil
+}
+
+// SetPolicy sets the approval policy of the org, or of a project. It is
+// itself under the policy it changes: where that policy asks for two or
+// more approvals the call is refused, and the change is the operation
+// of a ceremony. A number of approvals above the members who can
+// approve at the scope is refused, so that an org cannot lock itself
+// out.
+
+func (m *MockCAServer) SetPolicy(ctx context.Context, req *pb.SetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ApprovalPolicy), nil
+}
+
+// CreateCeremony checks an operation on an issuer without running it,
+// freezes the request under a digest and asks for the approvals the
+// policy of its scope requires. The one who asks is the first approver:
+// with a policy of one approval the ceremony is Approved at once. No key
+// is made and nothing is signed before ExecuteCeremony.
+
+func (m *MockCAServer) CreateCeremony(ctx context.Context, req *pb.CreateCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// ApproveCeremony records the approval of the caller for the request
+// under the digest the caller was shown. A person counts once: the one
+// who asked does not approve again. The ceremony is Approved when it has
+// the number of approvals its policy required when it was created.
+
+func (m *MockCAServer) ApproveCeremony(ctx context.Context, req *pb.ApproveCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// RejectCeremony records the refusal of the caller and ends a Pending
+// ceremony.
+
+func (m *MockCAServer) RejectCeremony(ctx context.Context, req *pb.RejectCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// CancelCeremony withdraws a ceremony that was not executed.
+
+func (m *MockCAServer) CancelCeremony(ctx context.Context, req *pb.CancelCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// ExecuteCeremony runs the frozen request of an Approved ceremony, not
+// a new one, and returns what it made. Of two calls at once one runs. A
+// ceremony whose operation failed keeps its approvals and can be
+// executed again.
+
+func (m *MockCAServer) ExecuteCeremony(ctx context.Context, req *pb.ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ExecuteCeremonyResponse), nil
+}
+
+// GetCeremony returns a ceremony with its frozen request, its preview
+// and its approvals: the record of the ceremony.
+
+func (m *MockCAServer) GetCeremony(ctx context.Context, req *pb.GetCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// ListCeremonies returns the ceremonies of the org, newest first; a
+// project limits the result to its own. The rows carry no request:
+// GetCeremony returns it.
+
+func (m *MockCAServer) ListCeremonies(ctx context.Context, req *pb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.CeremoniesResponse), nil
 }
 
 // GetSummary returns the counts of the tenant's dashboard: the issuers

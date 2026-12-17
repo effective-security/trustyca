@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/protobuf/proto"
 )
 
 // storeProfile is the RegisterProfile expectation that stores the row after
@@ -129,7 +130,6 @@ func TestService_GetProfile(t *testing.T) {
 	svc := tca.service()
 	ctx := testCtx("42", "1")
 	org2Peer := tca.addProfile(xdb.NewID(2), xdb.ID(0), peerProfileDef(testProfile, testIssuerLabel, "1h"))
-	platform := tca.addProfile(xdb.ID(0), xdb.ID(0), peerProfileDef("platform", "PROOT", "1h"))
 
 	_, err := svc.GetProfile(ctx, nil)
 	assert.EqualError(t, err, "bad_request: missing request")
@@ -150,8 +150,6 @@ func TestService_GetProfile(t *testing.T) {
 	assert.EqualError(t, err, "not_found: profile not found")
 	_, err = svc.GetProfile(ctx, &privpb.GetProfileRequest{ID: org2Peer.ID.String()})
 	assert.EqualError(t, err, "not_found: profile not found", "a profile of another org")
-	_, err = svc.GetProfile(ctx, &privpb.GetProfileRequest{ID: platform.ID.String()})
-	assert.EqualError(t, err, "not_found: profile not found", "a platform profile")
 
 	res, err = svc.GetProfile(ctx, &privpb.GetProfileRequest{Label: testProfile, ProjectID: "201"})
 	require.NoError(t, err)
@@ -393,4 +391,187 @@ func TestService_DeleteProfile(t *testing.T) {
 	tca.cadb.EXPECT().DeleteProfile(gomock.Any(), uint64(1), other.ID.UInt64()).Return(int64(0), errors.New("db down"))
 	_, err = svc.DeleteProfile(ctx, &privpb.DeleteProfileRequest{ID: other.ID.String()})
 	assert.EqualError(t, err, "unexpected: failed to delete profile")
+}
+
+// withCatalog gives the CA of the tests the profile catalog of a deployment
+func (tca *testCA) withCatalog(t testing.TB, templates ...*pb.CertProfile) {
+	t.Helper()
+	catalog, err := core.NewCatalog(templates)
+	require.NoError(t, err)
+	tca.registry = core.NewRegistry(tca.cadb, tca.keys, core.Options{Catalog: catalog})
+}
+
+// serverTemplate is a template that names no issuer: its copy names one
+func serverTemplate() *pb.CertProfile {
+	return &pb.CertProfile{
+		Label:             "server",
+		Description:       "TLS server certificate",
+		Expiry:            "2160h",
+		Backdate:          "30m",
+		Usages:            []string{"signing", "server auth"},
+		AllowedExtensions: []string{"2.5.29.17"},
+	}
+}
+
+func TestService_GetProfileTemplates(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	tca := newTestCA(t, ctrl)
+	ctx := testCtx("42", "1")
+
+	// a deployment without a catalog has no templates, not an error
+	res, err := tca.service().GetProfileTemplates(ctx, &privpb.GetProfileTemplatesRequest{})
+	require.NoError(t, err)
+	assert.Empty(t, res.Templates)
+	assert.NotNil(t, res.Templates)
+
+	tca.withCatalog(t, serverTemplate(), ocspProfileDef("ocsp"))
+	svc := tca.service()
+	_, err = svc.GetProfileTemplates(ctx, nil)
+	assert.EqualError(t, err, "bad_request: missing request")
+	_, err = tca.noCA().GetProfileTemplates(ctx, &privpb.GetProfileTemplatesRequest{})
+	assert.EqualError(t, err, "unavailable: CA is not configured")
+	_, err = svc.GetProfileTemplates(testCtx("42", ""), &privpb.GetProfileTemplatesRequest{})
+	assert.EqualError(t, err, "forbidden: org not selected")
+	_, err = svc.GetProfileTemplates(ctx, &privpb.GetProfileTemplatesRequest{OrgID: "2"})
+	assert.EqualError(t, err, "forbidden: org mismatch")
+
+	// the templates in the order of their names, with nothing of a row
+	res, err = svc.GetProfileTemplates(ctx, &privpb.GetProfileTemplatesRequest{})
+	require.NoError(t, err)
+	require.Len(t, res.Templates, 2)
+	assert.True(t, proto.Equal(ocspProfileDef("ocsp"), res.Templates[0]), "%v", res.Templates[0])
+	assert.True(t, proto.Equal(serverTemplate(), res.Templates[1]), "%v", res.Templates[1])
+	// the answer is the caller's: the catalog is not changed through it
+	res.Templates[1].Usages[0] = "changed"
+	again, err := svc.GetProfileTemplates(ctx, &privpb.GetProfileTemplatesRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"signing", "server auth"}, again.Templates[1].Usages)
+
+	// a service caller names the org
+	tca.orgsdb.EXPECT().GetOrg(gomock.Any(), uint64(2)).Return(&model.Org{ID: xdb.NewID(2), Status: pb.ItemStatus_Active}, nil)
+	res, err = svc.GetProfileTemplates(serviceCtx("trustyca-admin"), &privpb.GetProfileTemplatesRequest{OrgID: "2"})
+	require.NoError(t, err)
+	assert.Len(t, res.Templates, 2)
+
+	// every member of the org reads the catalog
+	authorizer := newFakeAuthorizer()
+	err = authctx.CheckAccess(testCtx(projectViewerUser, "1"), authorizer, &privpb.GetProfileTemplatesRequest{}, pb.CA_GetProfileTemplates_FullMethodName)
+	require.NoError(t, err)
+}
+
+// TestService_RegisterProfile_Template covers the copy of a template of
+// the profile catalog: the template with the fields the request sets,
+// stored as a profile of the org that the catalog does not change
+func TestService_RegisterProfile_Template(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	tca := newTestCA(t, ctrl)
+	tca.withCatalog(t, serverTemplate(), ocspProfileDef("ocsp"))
+	svc := tca.service()
+	ctx := testCtx("42", "1")
+
+	_, err := svc.RegisterProfile(ctx, &privpb.RegisterProfileRequest{Template: "nope"})
+	assert.EqualError(t, err, "bad_request: profile template not found: nope")
+	_, err = tca.noCA().RegisterProfile(ctx, &privpb.RegisterProfileRequest{Template: "server"})
+	assert.EqualError(t, err, "unavailable: CA is not configured")
+	// a template that names no issuer needs one from the request
+	_, err = svc.RegisterProfile(ctx, &privpb.RegisterProfileRequest{Template: "server"})
+	assert.EqualError(t, err, "bad_request: missing issuer label")
+	_, err = svc.RegisterProfile(ctx, &privpb.RegisterProfileRequest{
+		Template: "server",
+		Profile:  &pb.CertProfile{IssuerLabel: testIssuerLabel, Expiry: "soon"},
+	})
+	assert.ErrorContains(t, err, "bad_request: ", "the copy is validated as any profile")
+	_, err = svc.RegisterProfile(testCtx("42", ""), &privpb.RegisterProfileRequest{Template: "ocsp"})
+	assert.EqualError(t, err, "forbidden: org not selected")
+
+	// the copy without changes: named after the template, with its issuer
+	storeProfile(tca, func(m *model.CertificateProfile) {
+		assert.Equal(t, uint64(1), m.OrgID.UInt64())
+		assert.Equal(t, uint64(0), m.ProjectID.UInt64())
+		assert.Equal(t, "ocsp", m.Label)
+		assert.Equal(t, model.AnyIssuerLabel, m.IssuerLabel)
+	})
+	res, err := svc.RegisterProfile(ctx, &privpb.RegisterProfileRequest{Template: " ocsp "})
+	require.NoError(t, err)
+	exp := ocspProfileDef("ocsp")
+	exp.ID = res.ID
+	exp.OrgID = "1"
+	exp.Template = "ocsp"
+	exp.Status = pb.ItemStatus_Active
+	exp.CreatedAt = res.CreatedAt
+	exp.UpdatedAt = res.UpdatedAt
+	assert.True(t, proto.Equal(exp, res), "%v", res)
+	evt := tca.events.last(pb.EventType_ProfileRegistered)
+	require.NotNil(t, evt)
+	assert.Equal(t, `profile "ocsp" registered for issuer "*" from template "ocsp"`, evt.Description.String())
+
+	// the copy with the label, the issuer and the expiry of the request, in
+	// a project; what a caller says of a row or of a template is not taken
+	storeProfile(tca, func(m *model.CertificateProfile) {
+		assert.Equal(t, uint64(201), m.ProjectID.UInt64())
+		assert.Equal(t, "web", m.Label)
+		assert.Equal(t, testIssuerLabel, m.IssuerLabel)
+	})
+	res, err = svc.RegisterProfile(ctx, &privpb.RegisterProfileRequest{
+		ProjectID: "201",
+		Template:  "server",
+		Profile: &pb.CertProfile{
+			ID:          "999",
+			OrgID:       "2",
+			Label:       "web",
+			IssuerLabel: testIssuerLabel,
+			Expiry:      "720h",
+			Template:    "ocsp",
+		},
+	})
+	require.NoError(t, err)
+	assert.NotEqual(t, "999", res.ID)
+	assert.Equal(t, "1", res.OrgID)
+	assert.Equal(t, "201", res.ProjectID)
+	assert.Equal(t, "web", res.Label)
+	assert.Equal(t, testIssuerLabel, res.IssuerLabel)
+	assert.Equal(t, "server", res.Template)
+	assert.Equal(t, "720h", res.Expiry)
+	assert.Equal(t, "30m", res.Backdate, "what the request does not set is the template's")
+	assert.Equal(t, "TLS server certificate", res.Description)
+	assert.Equal(t, []string{"signing", "server auth"}, res.Usages)
+	assert.Equal(t, []string{"2.5.29.17"}, res.AllowedExtensions)
+	evt = tca.events.last(pb.EventType_ProfileRegistered)
+	require.NotNil(t, evt)
+	assert.Equal(t, `profile "web" registered for issuer "L2_CA" from template "server"`, evt.Description.String())
+
+	// the copy is a profile of the project: the issuer signs with it, and
+	// the catalog signs nothing: a template that was not copied is not a
+	// profile
+	resolved, err := tca.registry.Resolve(tca.ctx, &core.ResolveRequest{OrgID: testOrgID(), ProjectID: testProject.ID, Profile: "web"})
+	require.NoError(t, err)
+	assert.Equal(t, res.ID, resolved.ProfileRow.ID.String())
+	_, err = tca.registry.Resolve(tca.ctx, &core.ResolveRequest{OrgID: testOrgID(), ProjectID: testProject.ID, Profile: "server"})
+	assert.ErrorIs(t, err, core.ErrProfileNotFound)
+
+	// a change of the catalog does not touch the copy
+	changed := serverTemplate()
+	changed.Expiry = "1h"
+	changed.Usages = []string{"signing"}
+	tca.withCatalog(t, changed)
+	got, err := tca.service().GetProfile(ctx, &privpb.GetProfileRequest{ID: res.ID})
+	require.NoError(t, err)
+	assert.Equal(t, "720h", got.Expiry)
+	assert.Equal(t, []string{"signing", "server auth"}, got.Usages)
+	assert.Equal(t, "server", got.Template)
+
+	// a profile registered whole names no template, whatever it says
+	storeProfile(tca, nil)
+	def := peerProfileDef("whole", testIssuerLabel, "24h")
+	def.Template = "server"
+	res, err = svc.RegisterProfile(ctx, &privpb.RegisterProfileRequest{Profile: def})
+	require.NoError(t, err)
+	assert.Empty(t, res.Template)
+	evt = tca.events.last(pb.EventType_ProfileRegistered)
+	require.NotNil(t, evt)
+	assert.Equal(t, `profile "whole" registered for issuer "L2_CA"`, evt.Description.String())
 }

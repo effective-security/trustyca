@@ -50,14 +50,16 @@ type Options struct {
 	// Size is the number of issuers kept in memory; the least recently used
 	// is evicted first. Zero is DefaultCacheSize.
 	Size int
+	// Catalog is the profile catalog of the deployment; nil is an empty one
+	Catalog *Catalog
 }
 
 // Registry resolves the issuer and the profile that serve a tenant request
 // and keeps the built authority issuers in memory.
 //
 // Every lookup names its tenant scope: a label resolves in the project, then
-// in the org, never in the platform or in another org (DESIGN.md section 6),
-// and the DB finds rows by exact scope. The built issuers are cached by row
+// in the org, never in another org (DESIGN.md section 6), and the DB finds
+// rows by exact scope; a lookup without an org finds nothing. The built issuers are cached by row
 // ID, which is unique across orgs, so equal labels of different orgs or
 // projects never collide; the resolutions of a scope and label are cached
 // under the requested scope. Both caches are bounded by size and TTL, and a
@@ -69,6 +71,8 @@ type Options struct {
 type Registry struct {
 	db   db.CaReadonlyDb
 	keys *Keys
+	// catalog is the profile catalog of the deployment; it does not change
+	catalog *Catalog
 
 	// issuers caches the built issuers by row ID
 	issuers *expirable.LRU[uint64, *issuerEntry]
@@ -132,6 +136,7 @@ func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry {
 	return &Registry{
 		db:           caDb,
 		keys:         keys,
+		catalog:      opts.Catalog,
 		issuers:      expirable.NewLRU[uint64, *issuerEntry](size, nil, ttl),
 		issuerLabels: expirable.NewLRU[scopeKey, *model.Issuer](size*labelCacheFactor, nil, ttl),
 		profiles:     expirable.NewLRU[scopeKey, *model.CertificateProfile](size*labelCacheFactor, nil, ttl),
@@ -141,6 +146,14 @@ func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry {
 // Keys returns the key management of the registry
 func (r *Registry) Keys() *Keys {
 	return r.keys
+}
+
+// Catalog returns the profile catalog of the deployment: the templates the
+// orgs copy their profiles from. The registry resolves no template: a
+// request signs with a profile of its org only. A registry without a
+// catalog returns nil, which is an empty catalog.
+func (r *Registry) Catalog() *Catalog {
+	return r.catalog
 }
 
 // Resolve returns the issuer and the profile of a sign request: the profile

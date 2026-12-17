@@ -4,8 +4,8 @@ SHA := $(shell git rev-parse HEAD)
 
 # the data protection seed of every process that uses the dev database: the
 # environment's seed when it sets one (the server started from a shell or the
-# IDE inherits it), testseed otherwise (CI). A platform issuer key wrapped
-# under another seed fails the start: see README.md, Troubleshooting.
+# IDE inherits it), testseed otherwise (CI). A software issuer key wrapped
+# under another seed cannot be loaded: see README.md, Troubleshooting.
 ifeq ($(strip $(TRUSTYCA_DP_SEED)),)
 TRUSTYCA_DP_SEED := testseed
 endif
@@ -109,66 +109,83 @@ commit_version:
 	echo "*** committing version"
 	git add .; git commit -m "Updated version"
 
-trusty_root:
-	echo "*** extracting trusty root CA"
-	mkdir -p ${PROJ_DATA_DIR}/certs
-	tar -xzvf $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.key.tar.gz -C $(PROJ_ROOT)/etc/dev/certs/root/
-	cp $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.pem ${PROJ_DATA_DIR}/certs/trustyca_root.pem
+# INFRA_DIR has the infrastructure PKI of a development deployment: the
+# checked-in root, the CSR profiles and the CA configuration of each CA
+# (etc/dev/infra/README.md). It secures the listeners, the service clients,
+# Redis and PostgreSQL, and is no authority of the service: `dev-ca` makes
+# one of those.
+INFRA_DIR := $(PROJ_ROOT)/etc/dev/infra
+INFRA_ROOT := $(INFRA_DIR)/root/trusty_infra_root
 
-gen_test_root:
-	echo "*** generating test root CA"
+infra_root:
+	echo "*** extracting the root of the infrastructure PKI"
 	mkdir -p ${PROJ_DATA_DIR}/certs
+	tar -xzvf $(INFRA_ROOT).key.tar.gz -C $(INFRA_DIR)/root/
+	cp $(INFRA_ROOT).pem ${PROJ_DATA_DIR}/certs/trusty_infra_root.pem
+
+# gen_test_root makes the checked-in root again, with a new key: every
+# certificate of `gen_test_certs` and of the integration tests is issued
+# under it, so commit the new files together
+gen_test_root:
+	echo "*** generating the root of the infrastructure PKI"
 	$(PROJ_ROOT)/.project/gen_certs.sh \
 		--hsm-config inmem \
-		--ca-config $(PROJ_ROOT)/etc/dev/certs/ca-config.bootstrap.yaml \
-		--output-dir $(PROJ_ROOT)/etc/dev/certs/root \
-		--csr-dir $(PROJ_ROOT)/etc/dev/certs/csr_profile \
-		--csr-prefix trustyca_ \
-		--out-prefix trustyca_ \
-		--key-label test_root_ \
-		--root-ca $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.pem \
-		--root-ca-key $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.key \
-		--root
-	cd $(PROJ_ROOT)/etc/dev/certs/root && tar -cvzf trustyca_root.key.tar.gz trustyca_root.key
+		--root-ca-config $(INFRA_DIR)/ca-config.infra_root.yaml \
+		--output-dir $(INFRA_DIR)/root \
+		--csr-dir $(INFRA_DIR)/csr \
+		--key-label test_ \
+		--root --force
+	cd $(INFRA_DIR)/root && tar -cvzf trusty_infra_root.key.tar.gz trusty_infra_root.key
 
-# TEST_CERTS_SAN is added to the server, peer and infra certificates on top
+# TEST_CERTS_SAN is added to the server, peer and store certificates on top
 # of localhost and the host name (gen_certs.sh --san replaces the san list
 # of the CSR profiles): api.local.trustyca.io is the wfe under the dev cookie
 # domain, the API host of the console in cookie mode (README.md, Web UI
 # sessions). The integration test stack issues its own (tests/integration).
 #
-# The default key of the CSR profiles is ML-DSA. `--infra` adds the ECDSA
-# P-384 Infra CA and trustyca_infra, the TLS certificate of Redis and
+# The default key of the CSR profiles is ML-DSA. `--ec-ca --store` add the
+# ECDSA P-384 CA and trustyca_store, the TLS certificate of Redis and
 # PostgreSQL, which cannot be issued by an ML-DSA CA while the Go clients
 # leave ML-DSA out of signature_algorithms_cert (gen_certs.sh).
 TEST_CERTS_SAN ?= 127.0.0.1,api.local.trustyca.io
 
-gen_test_certs: trusty_root
+gen_test_certs: infra_root
 	echo "*** Running gen_test_certs"
-	echo "*** generating test CAs"
+	echo "*** generating the infrastructure PKI"
 	$(PROJ_ROOT)/.project/gen_certs.sh \
 		--hsm-config inmem \
-		--ca-config $(PROJ_ROOT)/etc/dev/certs/ca-config.bootstrap.yaml \
+		--root-ca-config $(INFRA_DIR)/ca-config.infra_root.yaml \
+		--ca-config $(INFRA_DIR)/ca-config.infra_ca.yaml \
 		--output-dir ${PROJ_DATA_DIR}/certs \
-		--csr-dir $(PROJ_ROOT)/etc/dev/certs/csr_profile \
+		--csr-dir $(INFRA_DIR)/csr \
 		--csr-prefix trustyca_ \
 		--out-prefix trustyca_ \
 		--key-label test_ \
 		--san $(TEST_CERTS_SAN) \
-		--root-ca $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.pem \
-		--root-ca-key $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.key \
-		--ca1 --ca2  --bundle --server --peer --client --ra --aia --infra --force
+		--root-ca $(INFRA_ROOT).pem \
+		--root-ca-key $(INFRA_ROOT).key \
+		--ca --ec-ca --bundle --server --peer --client --ra --aia --store --force
+
+# dev-ca makes the authority of the local instance in the service itself:
+# the orgs dev-root (the root and the L1 CA, in a project each) and dev (the
+# issuing CA and its profiles), with the files of each signing step in
+# ~/.trustyca/dev-ca. The service is running, and the caller is signed in
+# as an operator with a DPoP key (README.md, Certification Authority). A
+# second run continues the first (.project/dev_ca.sh).
+dev-ca:
+	echo "*** making the development authority"
+	$(PROJ_ROOT)/.project/dev_ca.sh
 
 start-localstack:
 	echo "*** starting localstack"
-	# Redis and PostgreSQL serve TLS with the ECDSA trustyca_infra certificate
+	# Redis and PostgreSQL serve TLS with the ECDSA trustyca_store certificate
 	# of `gen_test_certs`; re-create their folders with it. The files are
 	# world readable, since the servers run as users of their containers.
-	@[ -f ${PROJ_DATA_DIR}/certs/trustyca_infra.key ] || { echo "*** ${PROJ_DATA_DIR}/certs/trustyca_infra.key not found: run 'make gen_test_certs', or add it to an existing dev PKI with '.project/gen_certs.sh --infra' (README.md, Local stack)"; exit 1; }
+	@[ -f ${PROJ_DATA_DIR}/certs/trustyca_store.key ] || { echo "*** ${PROJ_DATA_DIR}/certs/trustyca_store.key not found: run 'make gen_test_certs' (README.md, Local stack)"; exit 1; }
 	rm -rf ${PROJ_DATA_DIR}/redis ${PROJ_DATA_DIR}/pg
 	mkdir -p ${PROJ_DATA_DIR}/redis ${PROJ_DATA_DIR}/pg
-	cp $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.pem ${PROJ_DATA_DIR}/certs/trustyca_infra.pem ${PROJ_DATA_DIR}/certs/trustyca_infra.key ${PROJ_DATA_DIR}/redis
-	cp $(PROJ_ROOT)/etc/dev/certs/root/trustyca_root.pem ${PROJ_DATA_DIR}/certs/trustyca_infra.pem ${PROJ_DATA_DIR}/certs/trustyca_infra.key ${PROJ_DATA_DIR}/pg
+	cp $(INFRA_ROOT).pem ${PROJ_DATA_DIR}/certs/trustyca_store.pem ${PROJ_DATA_DIR}/certs/trustyca_store.key ${PROJ_DATA_DIR}/redis
+	cp $(INFRA_ROOT).pem ${PROJ_DATA_DIR}/certs/trustyca_store.pem ${PROJ_DATA_DIR}/certs/trustyca_store.key ${PROJ_DATA_DIR}/pg
 	chmod 644 ${PROJ_DATA_DIR}/redis/* ${PROJ_DATA_DIR}/pg/*
 	#
 	PROJ_DATA_DIR=$(PROJ_DATA_DIR) docker compose -f docker-compose.trustyca.yml -p trustyca up -d --force-recreate --remove-orphans
@@ -194,10 +211,11 @@ create-kms-key:
 
 # SQL_CONN_TLS is the TLS part of the dev connection string that start-sql
 # writes: PostgreSQL admits TLS 1.3 only (sql/trustycadb/start_tls.sh), the
-# client verifies its certificate against the dev root, and presents the
-# ML-DSA client certificate. The password authenticates (pg_hba.conf); the
-# server does not require the certificate, it refuses one of another root.
-SQL_CONN_TLS ?= sslmode=verify-full&ssl_min_protocol_version=TLSv1.3&sslrootcert=$(PROJ_DATA_DIR)/certs/trustyca_root.pem&sslcert=$(PROJ_DATA_DIR)/certs/trustyca_client.pem&sslkey=$(PROJ_DATA_DIR)/certs/trustyca_client.key
+# client verifies its certificate against the root of the infrastructure
+# PKI, and presents the ML-DSA client certificate. The password
+# authenticates (pg_hba.conf); the server does not require the certificate,
+# it refuses one of another root.
+SQL_CONN_TLS ?= sslmode=verify-full&ssl_min_protocol_version=TLSv1.3&sslrootcert=$(PROJ_DATA_DIR)/certs/trusty_infra_root.pem&sslcert=$(PROJ_DATA_DIR)/certs/trustyca_client.pem&sslkey=$(PROJ_DATA_DIR)/certs/trustyca_client.key
 
 start-sql:
 	echo "*** creating SQL tables "

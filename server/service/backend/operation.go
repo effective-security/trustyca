@@ -1,0 +1,938 @@
+package backend
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"strings"
+
+	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/xhttp/httperror"
+	"github.com/effective-security/trustyca/api/pb"
+	core "github.com/effective-security/trustyca/internal/ca"
+	"github.com/effective-security/trustyca/internal/ca/pbconv"
+	"github.com/effective-security/trustyca/internal/db"
+	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/internal/events"
+	"github.com/effective-security/trustyca/internal/metricskey"
+	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/xdb"
+	"github.com/effective-security/xlog"
+	"github.com/effective-security/xpki/v2/certutil"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/proto"
+)
+
+const (
+	// reservedLabelMsg refuses a label of an issuer of an org that starts
+	// as the labels of the rows of upstream CAs do
+	reservedLabelMsg = "invalid label: the prefix " + core.UpstreamLabelPrefix + " is reserved for upstream CAs"
+	// upstreamConfigMsg refuses the settings of an issuer on the row of an
+	// upstream CA
+	upstreamConfigMsg = "invalid config: an upstream CA has one setting, CrlRenewal"
+)
+
+// operation is a request on an authority that passed every check that
+// changes nothing: the request of a direct call, or the frozen request of a
+// ceremony. The same checks prepare it for a direct call, when a ceremony
+// is created and again when it is executed, as the caller of that moment,
+// so a ceremony runs nothing its executor could not ask for and nothing
+// the state no longer allows.
+type operation interface {
+	// scope returns the org and the project whose approval policy the
+	// operation is under: the scope of the issuer it makes, acts on or
+	// signs with
+	scope() (orgID, projectID xdb.ID)
+	// label names the operation in a list of ceremonies
+	label() string
+	// preview returns what the operation would sign or install, for the
+	// people who approve it; nothing is made and nothing is signed
+	preview(ctx context.Context) (*pb.CeremonyPreview, error)
+	// run performs the operation
+	run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error)
+}
+
+// operationResult is what an operation made or changed
+type operationResult struct {
+	// afterCommit publishes changes only after the operation and its result are durable.
+	afterCommit func()
+	// refID is the issuer, the certificate record or the policy
+	refID xdb.ID
+	// issuer of an operation on an issuer
+	issuer *pb.Issuer
+	// issuerCertificate of a signing step
+	issuerCertificate *pb.IssuerCertificateResponse
+	// policy of a policy change
+	policy *pb.ApprovalPolicy
+}
+
+// direct runs an operation its caller asked for directly: the policy of
+// its scope must let one person act, else a ceremony is required
+func (s *Service) direct(ctx context.Context, op operation) (*operationResult, error) {
+	res, _, err := s.runOperation(ctx, op, nil, 0, "")
+	return res, err
+}
+
+// runOperation commits the mutation and its result together. A failed
+// completion (including a lost lease) rolls back every database write.
+func (s *Service) runOperation(ctx context.Context, op operation, claim *model.Ceremony, approved uint32, email string) (*operationResult, *model.Ceremony, error) {
+	orgID, _ := op.scope()
+	_, changePolicy := op.(*setPolicyOp)
+	var res *operationResult
+	var done *model.Ceremony
+	var opErr error
+	err := s.db.WithAuthorityTx(ctx, orgID.UInt64(), changePolicy, func(tx db.AuthorityTx) error {
+		opErr = checkPolicy(ctx, tx, op, approved)
+		if opErr != nil {
+			return opErr
+		}
+		res, opErr = op.run(ctx, tx)
+		if opErr != nil || claim == nil {
+			return opErr
+		}
+		var err error
+		done, err = tx.CompleteCeremony(ctx, &query.CompleteCeremonyRequest{
+			ID:          claim.ID.UInt64(),
+			OrgID:       claim.OrgID.UInt64(),
+			Status:      pb.CeremonyStatus_Executed,
+			RefID:       res.refID.UInt64(),
+			ExecutedBy:  email,
+			LockedUntil: claim.LockedUntil,
+		})
+		return err
+	})
+	if err != nil {
+		if opErr != nil {
+			return nil, nil, opErr
+		}
+		if errors.Is(err, db.ErrCeremonyState) {
+			return nil, nil, preconditionFailed(ctx, "the ceremony claim is no longer current")
+		}
+		return nil, nil, httperror.WrapWithCtx(ctx, err, "failed to commit authority operation")
+	}
+	res.afterCommit()
+	return res, done, nil
+}
+
+// registerIssuerOp is a checked RegisterIssuer request
+type registerIssuerOp struct {
+	s   *Service
+	req *core.IssuerRequest
+	// keyProvider is the name of the provider the key is made in
+	keyProvider string
+	// profileLabel is the CA profile that signs: of the root itself, or of
+	// the parent
+	profileLabel string
+	// profile of a root
+	profile *authorityProfile
+	// parent of an issuer a parent of the scope signs
+	parent *core.Resolution
+}
+
+// prepareRegisterIssuer checks a RegisterIssuer request: its fields, its
+// scope, the key provider, the parent and the CA profile, and that the
+// label is free in the scope, so that no key is made for an issuer that
+// cannot be registered
+func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.RegisterIssuerRequest) (*registerIssuerOp, error) {
+	if req == nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
+	}
+	err := s.requireCA(ctx)
+	if err != nil {
+		return nil, err
+	}
+	label := strings.TrimSpace(req.Label)
+	if label == "" {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing label")
+	}
+	if len(label) > model.MaxLenForLabel {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid label length")
+	}
+	if strings.HasPrefix(label, core.UpstreamLabelPrefix) {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, reservedLabelMsg)
+	}
+	if req.Type == pb.AuthorityType_Unknown {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing type")
+	}
+	if req.Type == pb.AuthorityType_Root && req.ParentID != "" {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "a Root issuer is self-signed: parent ID is not allowed")
+	}
+	if req.Subject == nil || (req.Subject.CommonName == "" && len(req.Subject.Names) == 0) {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing subject")
+	}
+	if _, _, err := core.KeySpec(req.KeySpec); err != nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "%s", err.Error())
+	}
+	if _, err := pbconv.IssuerConfigFromPb(label, req.Config); err != nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid config: %s", err.Error())
+	}
+	if err := core.CheckOCSPSigner(req.Config); err != nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid config: %s", err.Error())
+	}
+	extensions, err := pbconv.ExtensionsFromPb(req.Extensions)
+	if err != nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "%s", err.Error())
+	}
+
+	orgID, err := s.scope.Org(ctx, req.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	projectID, err := s.scope.Project(ctx, orgID, req.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	prov, err := s.registry.Keys().Provider(req.KeyProvider, orgID, req.Type)
+	if err != nil {
+		return nil, s.keyProviderError(ctx, err, req.KeyProvider, req.Type)
+	}
+
+	op := &registerIssuerOp{
+		s: s,
+		req: &core.IssuerRequest{
+			OrgID:      orgID,
+			ProjectID:  projectID,
+			Label:      label,
+			Type:       req.Type,
+			Subject:    subjectOf(req.Subject),
+			SAN:        req.SAN,
+			Extensions: extensions,
+			KeySpec:    req.KeySpec,
+			Provider:   prov.Provider,
+			Config:     req.Config,
+		},
+		keyProvider:  prov.Name,
+		profileLabel: req.Profile,
+	}
+	switch {
+	case req.ParentID != "":
+		if req.Profile == "" {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing profile")
+		}
+		op.parent, err = s.parentIssuer(ctx, orgID, projectID, req.ParentID, req.Profile)
+		if err != nil {
+			return nil, err
+		}
+	case req.Type == pb.AuthorityType_Root:
+		if req.Profile == "" {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing profile")
+		}
+		op.profile, err = s.caProfile(ctx, orgID, projectID, req.Profile)
+		if err != nil {
+			return nil, err
+		}
+	}
+	err = s.labelIsFree(ctx, orgID, projectID, label)
+	if err != nil {
+		return nil, err
+	}
+	return op, nil
+}
+
+// labelIsFree refuses the label of a new issuer that an issuer of the scope
+// already has: the unique constraint would refuse the row after its key
+// was made
+func (s *Service) labelIsFree(ctx context.Context, orgID, projectID xdb.ID, label string) error {
+	_, err := s.db.FindIssuer(ctx, orgID.UInt64(), projectID.UInt64(), label)
+	if err == nil {
+		return httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "issuer label is already registered: %s", label)
+	}
+	if !xdb.IsNotFoundError(err) {
+		return httperror.WrapWithCtx(ctx, err, "unable to find issuer")
+	}
+	return nil
+}
+
+func (op *registerIssuerOp) scope() (xdb.ID, xdb.ID) {
+	return op.req.OrgID, op.req.ProjectID
+}
+
+func (op *registerIssuerOp) label() string {
+	return op.req.Label
+}
+
+// preview builds the certificate of a root, or of an issuer a parent of the
+// scope signs, without a key and without a signature; a Pending issuer has
+// no certificate yet, so its preview is its subject and its key
+func (op *registerIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, error) {
+	var p *pb.CeremonyPreview
+	switch {
+	case op.parent != nil:
+		crt, err := core.PreviewSignedIssuer(ctx, op.req, op.parent)
+		if err != nil {
+			return nil, op.s.issuerError(ctx, err)
+		}
+		p = core.CertificatePreview(crt)
+		p.SignerID = op.parent.Row.ID.String()
+		p.SignerLabel = op.parent.Row.Label
+		p.Profile = op.profileLabel
+	case op.req.Type == pb.AuthorityType_Root:
+		crt, err := core.PreviewRootIssuer(op.req, op.profileLabel, op.profile)
+		if err != nil {
+			return nil, op.s.issuerError(ctx, err)
+		}
+		p = core.CertificatePreview(crt)
+		p.Profile = op.profileLabel
+	default:
+		algo, size, err := core.KeySpec(op.req.KeySpec)
+		if err != nil {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "%s", err.Error())
+		}
+		subject := op.req.Subject.Name()
+		p = &pb.CeremonyPreview{
+			Subject:      subject.String(),
+			IsCA:         true,
+			PathLen:      -1,
+			KeyAlgorithm: algo + " " + strconv.Itoa(size),
+		}
+	}
+	p.IssuerLabel = op.req.Label
+	p.KeyProvider = op.keyProvider
+	return p, nil
+}
+
+// run makes the key in the key provider, with the certificate of a root or
+// of an issuer its parent signs, or the request of a Pending issuer, and
+// registers the issuer
+func (op *registerIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error) {
+	s := op.s
+	keys := s.registry.Keys()
+	var row *model.Issuer
+	var err error
+	switch {
+	case op.parent != nil:
+		row, err = keys.NewSignedIssuer(ctx, op.req, op.parent)
+	case op.req.Type == pb.AuthorityType_Root:
+		row, err = keys.NewRootIssuer(ctx, op.req, op.profileLabel, op.profile)
+	default:
+		row, err = keys.NewPendingIssuer(ctx, op.req)
+	}
+	if err != nil {
+		return nil, s.issuerError(ctx, err)
+	}
+
+	registered, err := registerIssuer(ctx, tx, row)
+	if err != nil {
+		return nil, err
+	}
+	return issuerResult(ctx, registered, func() {
+		s.registry.InvalidateIssuer(registered)
+		logger.ContextKV(ctx, xlog.NOTICE,
+			"status", "issuer_registered",
+			"issuer_id", registered.ID.UnderscoreString(),
+			"org_id", registered.OrgID.UnderscoreString(),
+			"project_id", registered.ProjectID.UnderscoreString(),
+			"issuer", registered.Label,
+			"type", registered.Type.String(),
+			"issuer_status", registered.Status.String(),
+			"skid", registered.Skid,
+			"key_provider", registered.KeyProvider)
+		events.New(ctx, EventSource, pb.EventType_IssuerRegistered, "Issuer registered").
+			Org(registered.OrgID).
+			Project(registered.ProjectID).
+			Reference(registered.ID).
+			Description("issuer %q registered with status %s", registered.Label, registered.Status.String()).
+			Emit(s.orgs)
+	})
+}
+
+// issuerResult returns the result of an operation on an issuer
+func issuerResult(ctx context.Context, row *model.Issuer, afterCommit func()) (*operationResult, error) {
+	issuer, err := issuerPb(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	return &operationResult{
+		refID:       row.ID,
+		issuer:      issuer,
+		afterCommit: afterCommit,
+	}, nil
+}
+
+// importIssuerOp is a checked ImportIssuer request: the row of the issuer,
+// with its certificate chain verified and its key found in its provider,
+// and the rows of the CAs above it
+type importIssuerOp struct {
+	s        *Service
+	row      *model.Issuer
+	upstream []*model.Issuer
+}
+
+// prepareImportIssuer checks an ImportIssuer request: its fields, its
+// scope, that the chain verifies and that the key is the one of the
+// certificate, in a provider that admits the org, and that the label is
+// free
+func (s *Service) prepareImportIssuer(ctx context.Context, req *privpb.ImportIssuerRequest) (*importIssuerOp, error) {
+	if req == nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
+	}
+	err := s.requireCA(ctx)
+	if err != nil {
+		return nil, err
+	}
+	label := strings.TrimSpace(req.Label)
+	if label == "" {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing label")
+	}
+	if len(label) > model.MaxLenForLabel {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid label length")
+	}
+	if strings.HasPrefix(label, core.UpstreamLabelPrefix) {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, reservedLabelMsg)
+	}
+	if req.Type == pb.AuthorityType_Unknown {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing type")
+	}
+	if req.Certificate == "" {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing certificate")
+	}
+	if (req.KeyURI == "") == (req.KeyPem == "") {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "either key URI or key PEM is required")
+	}
+	orgID, err := s.scope.Org(ctx, req.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	projectID, err := s.scope.Project(ctx, orgID, req.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+
+	row, err := s.registry.Keys().ImportIssuer(ctx, &core.ImportRequest{
+		OrgID:         orgID,
+		ProjectID:     projectID,
+		Label:         label,
+		Type:          req.Type,
+		Certificate:   req.Certificate,
+		Intermediates: req.Intermediates,
+		Root:          req.Root,
+		KeyURI:        req.KeyURI,
+		KeyPEM:        req.KeyPem,
+		Config:        req.Config,
+	})
+	if err != nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "failed to import issuer: %s", err.Error())
+	}
+	err = s.labelIsFree(ctx, orgID, projectID, label)
+	if err != nil {
+		return nil, err
+	}
+	upstream, err := upstreamIssuers(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	return &importIssuerOp{
+		s:        s,
+		row:      row,
+		upstream: upstream,
+	}, nil
+}
+
+func (op *importIssuerOp) scope() (xdb.ID, xdb.ID) {
+	return op.row.OrgID, op.row.ProjectID
+}
+
+func (op *importIssuerOp) label() string {
+	return op.row.Label
+}
+
+// preview shows the certificate the import installs
+func (op *importIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, error) {
+	p, err := issuerCertificatePreview(ctx, op.row)
+	if err != nil {
+		return nil, err
+	}
+	p.IssuerLabel = op.row.Label
+	p.KeyProvider = op.row.KeyProvider
+	return p, nil
+}
+
+// run registers the imported issuer
+func (op *importIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error) {
+	s := op.s
+	registered, err := registerIssuer(ctx, tx, op.row)
+	if err != nil {
+		return nil, err
+	}
+	upstream, err := registerUpstream(ctx, tx, op.upstream)
+	if err != nil {
+		return nil, err
+	}
+	return issuerResult(ctx, registered, func() {
+		s.registry.InvalidateIssuer(registered)
+		s.upstreamRegistered(ctx, registered, upstream)
+		logger.ContextKV(ctx, xlog.NOTICE,
+			"status", "issuer_imported",
+			"issuer_id", registered.ID.UnderscoreString(),
+			"org_id", registered.OrgID.UnderscoreString(),
+			"project_id", registered.ProjectID.UnderscoreString(),
+			"issuer", registered.Label,
+			"type", registered.Type.String(),
+			"skid", registered.Skid,
+			"key_provider", registered.KeyProvider)
+		events.New(ctx, EventSource, pb.EventType_IssuerRegistered, "Issuer imported").
+			Org(registered.OrgID).
+			Project(registered.ProjectID).
+			Reference(registered.ID).
+			Description("issuer %q imported", registered.Label).
+			Emit(s.orgs)
+	})
+}
+
+// issuerCertificatePreview returns the preview of the certificate of an
+// issuer row with its digest
+func issuerCertificatePreview(ctx context.Context, row *model.Issuer) (*pb.CeremonyPreview, error) {
+	crt, err := certutil.ParseFromPEM([]byte(row.Pem))
+	if err != nil {
+		return nil, httperror.WrapWithCtx(ctx, err, "invalid issuer certificate")
+	}
+	p := core.CertificatePreview(crt)
+	p.Sha256 = core.CertificateSha256(crt)
+	return p, nil
+}
+
+// activateIssuerOp is a checked ActivateIssuer request: the Pending issuer
+// and its row with the certificate, which is for its key and whose chain
+// verifies
+type activateIssuerOp struct {
+	s         *Service
+	row       *model.Issuer
+	activated *model.Issuer
+	// upstream are the rows of the CAs above the issuer
+	upstream []*model.Issuer
+}
+
+// prepareActivateIssuer checks an ActivateIssuer request: the issuer is a
+// Pending one of the scope the caller may activate, and the certificate is
+// for its key, with a chain that verifies
+func (s *Service) prepareActivateIssuer(ctx context.Context, req *privpb.ActivateIssuerRequest) (*activateIssuerOp, error) {
+	if req == nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
+	}
+	err := s.requireCA(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Certificate == "" {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing certificate")
+	}
+	orgID, err := s.scope.Org(ctx, req.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	projectID, err := s.scope.RequestProject(ctx, orgID, req.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	row, err := s.scope.Issuer(ctx, orgID, projectID, req.ID, pb.CA_ActivateIssuer_FullMethodName)
+	if err != nil {
+		return nil, err
+	}
+	if row.Status != pb.IssuerStatus_Pending {
+		return nil, preconditionFailed(ctx, "issuer is not pending")
+	}
+	activated, err := s.registry.Keys().ActivatedIssuer(ctx, row, req.Certificate, req.Intermediates, req.Root)
+	if err != nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "failed to activate issuer: %s", err.Error())
+	}
+	upstream, err := upstreamIssuers(ctx, activated)
+	if err != nil {
+		return nil, err
+	}
+	return &activateIssuerOp{
+		s:         s,
+		row:       row,
+		activated: activated,
+		upstream:  upstream,
+	}, nil
+}
+
+func (op *activateIssuerOp) scope() (xdb.ID, xdb.ID) {
+	return op.row.OrgID, op.row.ProjectID
+}
+
+func (op *activateIssuerOp) label() string {
+	return op.row.Label
+}
+
+// preview shows the certificate the activation installs
+func (op *activateIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, error) {
+	p, err := issuerCertificatePreview(ctx, op.activated)
+	if err != nil {
+		return nil, err
+	}
+	p.IssuerID = op.row.ID.String()
+	p.IssuerLabel = op.row.Label
+	p.KeyProvider = op.row.KeyProvider
+	return p, nil
+}
+
+// run sets the certificate of the Pending issuer and makes it Active
+func (op *activateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error) {
+	s := op.s
+	res, err := tx.ActivateIssuer(ctx, op.activated)
+	if err != nil {
+		switch {
+		case xdb.IsNotFoundError(err):
+			return nil, preconditionFailed(ctx, "issuer is not pending")
+		case db.IsUniqueViolation(err, db.UniqueIssuerSkid):
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "issuer key is already registered")
+		case errors.Is(err, db.ErrIssuerKeyConflict):
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, issuerKeyUpstreamMsg)
+		}
+		return nil, httperror.WrapWithCtx(ctx, err, "failed to activate issuer")
+	}
+	upstream, err := registerUpstream(ctx, tx, op.upstream)
+	if err != nil {
+		return nil, err
+	}
+	return issuerResult(ctx, res, func() {
+		s.registry.InvalidateIssuer(res)
+		s.upstreamRegistered(ctx, res, upstream)
+		logger.ContextKV(ctx, xlog.NOTICE,
+			"status", "issuer_activated",
+			"issuer_id", res.ID.UnderscoreString(),
+			"org_id", res.OrgID.UnderscoreString(),
+			"issuer", res.Label,
+			"skid", res.Skid)
+		events.New(ctx, EventSource, pb.EventType_IssuerActivated, "Issuer activated").
+			Org(res.OrgID).
+			Project(res.ProjectID).
+			Reference(res.ID).
+			Description("issuer %q activated", res.Label).
+			Emit(s.orgs)
+	})
+}
+
+// updateIssuerOp is a checked UpdateIssuer request: the issuer and the
+// change of its settings or of its lifecycle status
+type updateIssuerOp struct {
+	s      *Service
+	row    *model.Issuer
+	update *query.UpdateIssuerRequest
+}
+
+// prepareUpdateIssuer checks an UpdateIssuer request: the issuer is one of
+// the scope the caller may change, the status follows its lifecycle and
+// the settings are valid
+func (s *Service) prepareUpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*updateIssuerOp, error) {
+	if req == nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
+	}
+	err := s.requireCA(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Config == nil && req.Status == pb.IssuerStatus_Unknown {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "nothing to update")
+	}
+	orgID, err := s.scope.Org(ctx, req.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	projectID, err := s.scope.RequestProject(ctx, orgID, req.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	row, err := s.scope.Issuer(ctx, orgID, projectID, req.ID, pb.CA_UpdateIssuer_FullMethodName)
+	if err != nil {
+		return nil, err
+	}
+	update := &query.UpdateIssuerRequest{
+		ID:    row.ID.UInt64(),
+		OrgID: orgID.UInt64(),
+	}
+	if req.Status != pb.IssuerStatus_Unknown {
+		if issuerTransitions[row.Status] != req.Status {
+			return nil, preconditionFailed(ctx, "issuer status %s cannot change to %s", row.Status.String(), req.Status.String())
+		}
+		update.Status = req.Status
+	}
+	if req.Config != nil {
+		// the settings of an upstream CA are answered to every org under
+		// it (CIS), and it signs nothing here: the addresses of an issuer
+		// and its profiles are not settings of such a row
+		if row.Status == pb.IssuerStatus_External && !upstreamConfig(req.Config) {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, upstreamConfigMsg)
+		}
+		_, err := pbconv.IssuerConfigFromPb(row.Label, req.Config)
+		if err != nil {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid config: %s", err.Error())
+		}
+		if err := core.CheckOCSPSigner(req.Config); err != nil {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid config: %s", err.Error())
+		}
+		j, err := model.MarshalJSONValue(req.Config)
+		if err != nil {
+			return nil, httperror.WrapWithCtx(ctx, err, "invalid config")
+		}
+		update.Config = json.RawMessage(j)
+	}
+	return &updateIssuerOp{
+		s:      s,
+		row:    row,
+		update: update,
+	}, nil
+}
+
+// upstreamConfig reports whether the settings are those an upstream CA
+// has: how long before the next update its CRL is due, and nothing else
+func upstreamConfig(cfg *pb.IssuerConfig) bool {
+	return proto.Equal(cfg, &pb.IssuerConfig{
+		CrlRenewal: cfg.GetCrlRenewal(),
+	})
+}
+
+// destroys reports the change that is under the approval policy: the
+// destruction of the key
+func (op *updateIssuerOp) destroys() bool {
+	return op.update.Status == pb.IssuerStatus_Destroyed
+}
+
+func (op *updateIssuerOp) scope() (xdb.ID, xdb.ID) {
+	return op.row.OrgID, op.row.ProjectID
+}
+
+func (op *updateIssuerOp) label() string {
+	return op.row.Label
+}
+
+// preview shows the certificate of the issuer the operation acts on
+func (op *updateIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, error) {
+	p, err := issuerCertificatePreview(ctx, op.row)
+	if err != nil {
+		return nil, err
+	}
+	p.IssuerID = op.row.ID.String()
+	p.IssuerLabel = op.row.Label
+	p.KeyProvider = op.row.KeyProvider
+	return p, nil
+}
+
+// run changes the issuer; Destroyed removes its key from the provider
+func (op *updateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error) {
+	s := op.s
+	updated, err := tx.UpdateIssuer(ctx, op.update)
+	if err != nil {
+		if xdb.IsNotFoundError(err) {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
+		}
+		return nil, httperror.WrapWithCtx(ctx, err, "failed to update issuer")
+	}
+	return issuerResult(ctx, updated, func() {
+		if op.destroys() {
+			err := s.registry.Keys().Destroy(ctx, op.row)
+			if err != nil {
+				// the row no longer references a usable issuer; the key of the
+				// provider is removed by the operator
+				logger.ContextKV(ctx, xlog.ERROR,
+					"reason", "destroy_key",
+					"issuer_id", op.row.ID.UnderscoreString(),
+					"key_provider", op.row.KeyProvider,
+					"err", err.Error())
+			}
+		}
+		s.registry.InvalidateIssuer(updated)
+		logger.ContextKV(ctx, xlog.NOTICE,
+			"status", "issuer_updated",
+			"issuer_id", updated.ID.UnderscoreString(),
+			"org_id", updated.OrgID.UnderscoreString(),
+			"issuer", updated.Label,
+			"issuer_status", updated.Status.String())
+		events.New(ctx, EventSource, pb.EventType_IssuerUpdated, "Issuer updated").
+			Org(updated.OrgID).
+			Project(updated.ProjectID).
+			Reference(updated.ID).
+			Description("issuer %q updated: status %s", updated.Label, updated.Status.String()).
+			Emit(s.orgs)
+	})
+}
+
+// signIssuerCertificateOp is a checked SignIssuerCertificate request: the
+// signing issuer with its CA profile, and the request of the subordinate
+type signIssuerCertificateOp struct {
+	s *Service
+	// row is the signing issuer
+	row *model.Issuer
+	// res is the signing issuer resolved with the CA profile
+	res *core.Resolution
+	// profile is the label of the CA profile, as the caller knows it
+	profile string
+	// certLabel is the label of the certificate record
+	certLabel string
+	sub       *core.SubordinateRequest
+}
+
+// prepareSignIssuerCertificate checks a SignIssuerCertificate request: the
+// signing issuer is an Active one of the scope the caller may sign with,
+// and the CA profile is bound to it. The request of the subordinate is
+// checked by its preview and by the signature.
+func (s *Service) prepareSignIssuerCertificate(ctx context.Context, req *privpb.SignIssuerCertificateRequest) (*signIssuerCertificateOp, error) {
+	if req == nil || req.Request == "" {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
+	}
+	if req.IssuerID == "" {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing issuer ID")
+	}
+	if req.Profile == "" {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing profile")
+	}
+	if len(req.Label) > model.MaxLenForName {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid label length")
+	}
+	err := s.requireCA(ctx)
+	if err != nil {
+		return nil, err
+	}
+	notAfter, err := parseTime(ctx, req.NotAfter, "NotAfter")
+	if err != nil {
+		return nil, err
+	}
+
+	orgID, err := s.scope.Org(ctx, req.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	projectID, err := s.scope.RequestProject(ctx, orgID, req.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	row, err := s.scope.Issuer(ctx, orgID, projectID, req.IssuerID, pb.CA_SignIssuerCertificate_FullMethodName)
+	if err != nil {
+		return nil, err
+	}
+	if row.Status != pb.IssuerStatus_Active {
+		return nil, preconditionFailed(ctx, "issuer is not active")
+	}
+	// the profile is resolved in the scope of the signing issuer, which a
+	// request that names no project does not give
+	res, err := s.resolve(ctx, row.OrgID, row.ProjectID, req.Profile, row.Label)
+	if err != nil {
+		return nil, err
+	}
+	if res.Row.ID.UInt64() != row.ID.UInt64() {
+		// the label of the issuer is unique in its scope
+		logger.ContextKV(ctx, xlog.ERROR,
+			"reason", "issuer_mismatch",
+			"issuer_id", row.ID.UnderscoreString(),
+			"issuer", row.Label,
+			"profile", req.Profile)
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "unable to load issuer")
+	}
+	return &signIssuerCertificateOp{
+		s:         s,
+		row:       row,
+		res:       res,
+		profile:   req.Profile,
+		certLabel: req.Label,
+		sub: &core.SubordinateRequest{
+			Request:  req.Request,
+			Sha256:   req.RequestSha256,
+			NotAfter: notAfter,
+		},
+	}, nil
+}
+
+func (op *signIssuerCertificateOp) scope() (xdb.ID, xdb.ID) {
+	return op.row.OrgID, op.row.ProjectID
+}
+
+func (op *signIssuerCertificateOp) label() string {
+	return op.row.Label
+}
+
+// preview builds the certificate the signing issuer would sign for the
+// request, without a signature, after the checks of the signature
+func (op *signIssuerCertificateOp) preview(ctx context.Context) (*pb.CeremonyPreview, error) {
+	crt, cr, err := core.PreviewSubordinate(op.res, op.sub)
+	if err != nil {
+		return nil, op.signError(ctx, err)
+	}
+	p := core.CertificatePreview(crt)
+	p.SignerID = op.row.ID.String()
+	p.SignerLabel = op.row.Label
+	p.Profile = op.profile
+	p.RequestSha256 = cr.Sha256
+	return p, nil
+}
+
+// signError maps a failure to sign, or to preview, the certificate of a
+// subordinate: an error the request causes is the client's
+func (op *signIssuerCertificateOp) signError(ctx context.Context, err error) error {
+	logger.ContextKV(ctx, xlog.WARNING,
+		"reason", "sign_issuer_certificate",
+		"issuer_id", op.row.ID.UnderscoreString(),
+		"issuer", op.row.Label,
+		"profile", op.profile,
+		"err", err.Error())
+	switch {
+	case errors.Is(err, core.ErrRequestDigest):
+		return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument,
+			"the SHA-256 of the request does not match: it is not the request the subordinate CA made")
+	case errors.Is(err, core.ErrInvalidIssuerRequest), isSignRequestError(err):
+		return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument,
+			"failed to sign issuer certificate: %s", callerProfile(err, op.res, op.profile))
+	}
+	return httperror.WrapWithCtx(ctx, err, "failed to sign issuer certificate")
+}
+
+// run signs the certificate of the subordinate and records it with its
+// issue event, in one transaction, in the scope of the signing issuer
+func (op *signIssuerCertificateOp) run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error) {
+	row := op.row
+	issuer := op.res.Issuer
+	orgID := row.OrgID
+
+	sub, err := core.SignSubordinate(ctx, op.res, op.sub)
+	if err != nil {
+		metricskey.CAFailSignCert.IncrCounter(1, issuer.Label(), op.profile, orgID.String())
+		return nil, op.signError(ctx, err)
+	}
+
+	mcert := model.NewCertificate(sub.Certificate, row.OrgID, row.ProjectID, op.profile, sub.Pem, issuer.PEM(), op.certLabel, nil, nil)
+	evt := events.New(ctx, EventSource, pb.EventType_CertificateIssued, "Issuer certificate issued").
+		Org(orgID).
+		Project(row.ProjectID).
+		Description("certificate of the subordinate CA %q issued by %q with profile %q for the request %s",
+			mcert.Subject, issuer.Label(), op.profile, sub.RequestSha256)
+
+	registered, err := tx.RegisterCertificate(ctx, mcert, evt.Model())
+	if err != nil {
+		logger.ContextKV(ctx, xlog.ERROR,
+			"reason", "register_certificate",
+			"issuer_id", row.ID.UnderscoreString(),
+			"issuer", issuer.Label(),
+			"sha256", mcert.Sha256,
+			"err", err.Error())
+		if db.IsUniqueViolation(err, db.UniqueCertificatePrefix) {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "certificate is already registered")
+		}
+		return nil, httperror.WrapWithCtx(ctx, err, "failed to register certificate")
+	}
+
+	return &operationResult{
+		afterCommit: func() {
+			metricskey.CACertIssued.IncrCounter(1, issuer.Label(), op.profile, orgID.String())
+			logger.ContextKV(ctx, xlog.NOTICE,
+				"status", "issuer_certificate_signed",
+				"id", registered.ID.UnderscoreString(),
+				"org_id", registered.OrgID.UnderscoreString(),
+				"project_id", registered.ProjectID.UnderscoreString(),
+				"issuer_id", row.ID.UnderscoreString(),
+				"issuer", issuer.Label(),
+				"profile", registered.Profile,
+				"subject", registered.Subject,
+				"sha256", registered.Sha256,
+				"request_sha256", sub.RequestSha256,
+			)
+		},
+		refID: registered.ID,
+		issuerCertificate: &pb.IssuerCertificateResponse{
+			Certificate:   registered.Pb(),
+			Intermediates: sub.Intermediates,
+			Root:          sub.Root,
+			RequestSha256: sub.RequestSha256,
+		},
+	}, nil
+}

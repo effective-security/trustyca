@@ -20,6 +20,7 @@ import (
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/crypto11"
 	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/accesstoken"
@@ -46,7 +47,7 @@ type ProvideDiscoveryFn func() (discovery.Discovery, error)
 type ProvideSchedulerFn func() (tasks.Scheduler, error)
 
 // ProvideJwtFn defines JWT provider
-type ProvideJwtFn func(cfg *config.Configuration, dp dataprotection.Provider, cache cache.Provider) (jwt.Parser, jwt.Signer, error)
+type ProvideJwtFn func(cfg *config.Configuration, dp dataprotection.Provider, cache cache.Provider, crypto *cryptoprov.Crypto) (jwt.Parser, jwt.Signer, error)
 
 // ProvideDbFn defines DB provider
 type ProvideDbFn func(cfg *config.Configuration) (db.Provider, db.OrgsDb, db.OrgsReadonlyDb, db.CaDb, db.CaReadonlyDb, error)
@@ -63,11 +64,13 @@ type ProvideAuthorizerFn func(trustycaDb db.OrgsDb) authctx.Authorizer
 // ProvideOAuth2ClientsFn defines OAuth2 clients provider
 type ProvideOAuth2ClientsFn func(cfg *config.Configuration) (*oauth2client.Provider, error)
 
-// ProvideCryptoFn defines Crypto provider
+// ProvideCryptoFn defines the provider of the crypto providers of the
+// service itself (crypto_provider); nil when the configuration has none
 type ProvideCryptoFn func(cfg *config.Configuration) (*cryptoprov.Crypto, error)
 
-// ProvideCAFn defines the provider of the CA issuer registry
-type ProvideCAFn func(cfg *config.Configuration, crypto *cryptoprov.Crypto, dp dataprotection.Provider, caDb db.CaDb) (*ca.Registry, error)
+// ProvideCAFn defines the provider of the CA issuer registry, with the key
+// providers of the authorities (ca.key_providers)
+type ProvideCAFn func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) (*ca.Registry, error)
 
 // CloseRegistrator provides interface to release resources on close
 type CloseRegistrator interface {
@@ -235,12 +238,15 @@ func provideDiscovery() (discovery.Discovery, error) {
 // provideJwt returns the token parser and signer. A revoked token (Auth.RevokeToken,
 // the sign-out of a bearer or cookie session) is refused at once by the
 // process that revoked it, and by the others once they reload the revoked
-// IDs from the cache, within the snapshot TTL of porto/pkg/revocation.
-func provideJwt(cfg *config.Configuration, dp dataprotection.Provider, cache cache.Provider) (jwt.Parser, jwt.Signer, error) {
+// IDs from the cache, within the snapshot TTL of porto/pkg/revocation. The
+// crypto providers of the service (crypto_provider) hold the signing key
+// when the provider configuration names one by its URI; they are nil when
+// none is configured.
+func provideJwt(cfg *config.Configuration, dp dataprotection.Provider, cache cache.Provider, crypto *cryptoprov.Crypto) (jwt.Parser, jwt.Signer, error) {
 	var provider jwt.Provider
 	var err error
 	if cfg.Auth.JWT != "" {
-		provider, err = jwt.LoadProvider(context.Background(), cfg.Auth.JWT, nil)
+		provider, err = jwt.LoadProvider(context.Background(), cfg.Auth.JWT, crypto)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -330,63 +336,137 @@ func provideCache(cfg *config.Configuration, closer CloseRegistrator) (p cache.P
 	return
 }
 
+// devKMSMarker is in the name of the token configurations of the KMS
+// emulators of the local stack, which take any credentials
+const devKMSMarker = "aws-dev-kms"
+
+// softwareProviderDescription describes the software provider to the admins
+// of an org
+const softwareProviderDescription = "Software keys, stored wrapped in the database: for development only"
+
+// setDevKMSEnv gives the AWS SDK the credentials the KMS emulators of the
+// local stack ignore, when a token configuration is one of theirs and the
+// environment has none
+func setDevKMSEnv(location string) {
+	if strings.Contains(location, devKMSMarker) && os.Getenv("AWS_ACCESS_KEY_ID") == "" {
+		os.Setenv("AWS_ACCESS_KEY_ID", "notusedbyemulator")
+		os.Setenv("AWS_SECRET_ACCESS_KEY", "notusedbyemulator")
+		os.Setenv("AWS_DEFAULT_REGION", "us-west-2")
+	}
+}
+
+// registerPKCS11 registers the PKCS#11 loader for the manufacturers; one
+// that is registered already is kept
+func registerPKCS11(manufacturers []string) {
+	for _, m := range manufacturers {
+		_ = cryptoprov.Register(m, crypto11.LoadProvider)
+	}
+}
+
+// provideCrypto returns the crypto providers of the service itself
+// (crypto_provider), or nil when the configuration names none. The keys of
+// the issuers are in the key providers of the authorities, which provideCA
+// loads.
 func provideCrypto(cfg *config.Configuration) (*cryptoprov.Crypto, error) {
 	logger.KV(xlog.TRACE,
 		"default", cfg.CryptoProv.Default,
 		"providers", cfg.CryptoProv.Providers)
 
-	for _, m := range cfg.CryptoProv.PKCS11Manufacturers {
-		_ = cryptoprov.Register(m, crypto11.LoadProvider)
+	registerPKCS11(cfg.CryptoProv.PKCS11Manufacturers)
+	if cfg.CryptoProv.Default == "" {
+		if len(cfg.CryptoProv.Providers) > 0 {
+			return nil, errors.New("crypto_provider.default is required with crypto_provider.providers")
+		}
+		return nil, nil
 	}
-
-	if strings.Contains(cfg.CryptoProv.Default, "aws-dev-kms") && os.Getenv("AWS_ACCESS_KEY_ID") == "" {
-		os.Setenv("AWS_ACCESS_KEY_ID", "notusedbyemulator")
-		os.Setenv("AWS_SECRET_ACCESS_KEY", "notusedbyemulator")
-		os.Setenv("AWS_DEFAULT_REGION", "us-west-2")
+	setDevKMSEnv(cfg.CryptoProv.Default)
+	for _, location := range cfg.CryptoProv.Providers {
+		setDevKMSEnv(location)
 	}
 
 	crypto, err := cryptoprov.Load(cfg.CryptoProv.Default, cfg.CryptoProv.Providers)
 	if err != nil {
-		//logger.KV(xlog.ERROR, "default", cfg.CryptoProv.Default, "providers", cfg.CryptoProv.Providers, "err", err)
 		return nil, err
 	}
 	return crypto, nil
 }
 
+// loadKeyProviders loads the key providers of the authorities
+// (ca.key_providers) in the order of the configuration, and adds the
+// software provider last when ca.allow_software_keys allows keys that no
+// provider holds. A provider that does not load fails the start: an issuer
+// whose key is there would fail at its first request instead.
+func loadKeyProviders(cfg *config.Configuration) ([]*ca.KeyProvider, error) {
+	registerPKCS11(cfg.CA.PKCS11Manufacturers)
+	providers := make([]*ca.KeyProvider, 0, len(cfg.CA.KeyProviders)+1)
+	for _, kc := range cfg.CA.KeyProviders {
+		if kc.Config == "" {
+			return nil, errors.Errorf("ca.key_providers: %s has no config", kc.Name)
+		}
+		setDevKMSEnv(kc.Config)
+		prov, err := cryptoprov.LoadProvider(kc.Config)
+		if err != nil {
+			return nil, errors.WithMessagef(err, "ca.key_providers: unable to load %s", kc.Name)
+		}
+		kp, err := ca.NewKeyProvider(kc.Name, kc.Description, prov, kc.Types, kc.Orgs)
+		if err != nil {
+			return nil, errors.WithMessage(err, "ca.key_providers")
+		}
+		providers = append(providers, kp)
+		logger.KV(xlog.NOTICE,
+			"status", "key_provider_loaded",
+			"key_provider", kp.Name,
+			"kind", kp.Kind().String(),
+			"types", kc.Types,
+			"orgs", len(kp.Orgs))
+	}
+	if cfg.CA.AllowSoftwareKeys {
+		kp, err := ca.NewKeyProvider(ca.SoftwareKeyProvider, softwareProviderDescription, inmemcrypto.NewProvider(), nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		providers = append(providers, kp)
+	}
+	return providers, nil
+}
+
 // provideCA gives the CA service its issuer registry over the CA tables,
-// the crypto providers and the data protection provider, and mirrors the
-// platform issuers and profiles of `ca.bootstrap_config` into the platform
-// rows first. The bootstrap loads every enabled platform issuer: one whose
-// key does not load or whose delegated OCSP profile does not bind fails the
-// start.
-func provideCA(cfg *config.Configuration, crypto *cryptoprov.Crypto, dp dataprotection.Provider, caDb db.CaDb) (*ca.Registry, error) {
+// the key providers of the authorities, the data protection provider and
+// the profile catalog of `ca.profile_catalog` (a template that does not
+// validate fails the start). It registers nothing: a deployment starts with
+// no issuer, trust anchor or profile, and the orgs make theirs. Only what
+// needs the registry builds it (the
+// backend service, the crl_renewal task), so a process without them loads
+// no key provider of the authorities.
+func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) (*ca.Registry, error) {
 	if cfg.CA.AllowSoftwareKeys && cfg.Service.Environment == config.EnvironmentProd {
 		return nil, errors.New("ca.allow_software_keys is not allowed in the prod environment: issuer keys must live in a crypto provider")
 	}
-	keys := ca.NewKeys(crypto, dp)
+	providers, err := loadKeyProviders(cfg)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := ca.NewKeys(providers, dp)
+	if err != nil {
+		return nil, errors.WithMessage(err, "ca.key_providers")
+	}
 	if !cfg.CA.AllowSoftwareKeys {
 		keys.DisableSoftwareKeys()
 	}
-	registry := ca.NewRegistry(caDb, keys, ca.Options{
-		TTL:  cfg.CA.IssuerCacheTTL,
-		Size: cfg.CA.IssuerCacheSize,
-	})
-	if path := cfg.CA.BootstrapConfig; path != "" {
-		acfg, err := ca.LoadBootstrapConfig(path)
+	var catalog *ca.Catalog
+	if dir := cfg.CA.ProfileCatalog; dir != "" {
+		catalog, err = ca.LoadCatalog(dir)
 		if err != nil {
-			return nil, errors.WithMessagef(err, "failed to load CA bootstrap config: %s", path)
+			return nil, errors.WithMessagef(err, "ca.profile_catalog: %s", dir)
 		}
-		res, err := registry.Bootstrap(context.Background(), caDb, acfg)
-		if err != nil {
-			return nil, errors.WithMessage(err, "failed to bootstrap CA")
-		}
-		logger.KV(xlog.INFO,
-			"status", "ca_bootstrapped",
-			"issuers", res.Issuers,
-			"updated", res.Updated,
-			"archived", res.Archived,
-			"roots", res.Roots,
-			"profiles", res.Profiles)
+		logger.KV(xlog.NOTICE,
+			"status", "profile_catalog_loaded",
+			"templates", catalog.Len())
 	}
+	registry := ca.NewRegistry(caDb, keys, ca.Options{
+		TTL:     cfg.CA.IssuerCacheTTL,
+		Size:    cfg.CA.IssuerCacheSize,
+		Catalog: catalog,
+	})
 	return registry, nil
 }

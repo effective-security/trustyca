@@ -12,12 +12,30 @@ import (
 )
 
 const (
+	Display_ApprovalDecision_Unknown           = "Unknown"
+	Display_ApprovalDecision_Approved          = "Approved"
+	Display_ApprovalDecision_Rejected          = "Rejected"
 	Display_AuthorityType_Unknown              = "Unknown"
 	Display_AuthorityType_Root                 = "Root"
 	Display_AuthorityType_Intermediate         = "Intermediate"
 	Display_AuthorityType_Issuing              = "Issuing"
 	Display_AuthorityType_Shaken               = "Shaken"
 	Display_AuthorityType_ShakenDelegated      = "Shaken Delegated"
+	Display_CeremonyStatus_Unknown             = "Unknown"
+	Display_CeremonyStatus_Pending             = "Pending"
+	Display_CeremonyStatus_Approved            = "Approved"
+	Display_CeremonyStatus_Rejected            = "Rejected"
+	Display_CeremonyStatus_Canceled            = "Canceled"
+	Display_CeremonyStatus_Expired             = "Expired"
+	Display_CeremonyStatus_Executed            = "Executed"
+	Display_CeremonyStatus_Failed              = "Failed"
+	Display_CeremonyType_Unknown               = "Unknown"
+	Display_CeremonyType_IssuerKey             = "Issuer Key"
+	Display_CeremonyType_IssuerCertificate     = "Issuer Certificate"
+	Display_CeremonyType_IssuerActivation      = "Issuer Activation"
+	Display_CeremonyType_IssuerImport          = "Issuer Import"
+	Display_CeremonyType_IssuerDestruction     = "Issuer Destruction"
+	Display_CeremonyType_PolicyChange          = "Policy Change"
 	Display_CertificateStatus_Unknown          = "Unknown"
 	Display_CertificateStatus_Active           = "Active"
 	Display_CertificateStatus_Expired          = "Expired"
@@ -62,6 +80,14 @@ const (
 	Display_EventType_CertificateRevoked       = "Certificate Revoked"
 	Display_EventType_CrlPublished             = "Crl Published"
 	Display_EventType_RootRegistered           = "Root Registered"
+	Display_EventType_IssuerDeleted            = "Issuer Deleted"
+	Display_EventType_CeremonyCreated          = "Ceremony Created"
+	Display_EventType_CeremonyApproved         = "Ceremony Approved"
+	Display_EventType_CeremonyRejected         = "Ceremony Rejected"
+	Display_EventType_CeremonyExecuted         = "Ceremony Executed"
+	Display_EventType_CeremonyCanceled         = "Ceremony Canceled"
+	Display_EventType_PolicyChanged            = "Policy Changed"
+	Display_EventType_CrlImported              = "Crl Imported"
 	Display_IDP_Undefined                      = "undefined"
 	Display_IDP_Google                         = "google"
 	Display_IDP_Github                         = "github"
@@ -72,10 +98,15 @@ const (
 	Display_IssuerStatus_Active                = "Active"
 	Display_IssuerStatus_Archived              = "Archived"
 	Display_IssuerStatus_Destroyed             = "Destroyed"
+	Display_IssuerStatus_External              = "External"
 	Display_ItemStatus_Unknown                 = "Unknown"
 	Display_ItemStatus_Inactive                = "Inactive"
 	Display_ItemStatus_Active                  = "Active"
 	Display_ItemStatus_Invalid                 = "Invalid"
+	Display_KeyProviderKind_Unknown            = "Unknown"
+	Display_KeyProviderKind_KMS                = "KMS"
+	Display_KeyProviderKind_PKCS11             = "PKCS#11"
+	Display_KeyProviderKind_Software           = "Software"
 	Display_ReasonCode_Unspecified             = "Unspecified"
 	Display_ReasonCode_KeyCompromise           = "Key Compromise"
 	Display_ReasonCode_CACompromise            = "CA Compromise"
@@ -107,18 +138,206 @@ const (
 )
 
 var EnumNameTypes = map[string]reflect.Type{
+	"pb.ApprovalDecision.Enum":  reflect.TypeOf(ApprovalDecision_Enum(0)),
 	"pb.AuthorityType.Enum":     reflect.TypeOf(AuthorityType_Enum(0)),
+	"pb.CeremonyStatus.Enum":    reflect.TypeOf(CeremonyStatus_Enum(0)),
+	"pb.CeremonyType.Enum":      reflect.TypeOf(CeremonyType_Enum(0)),
 	"pb.CertificateStatus.Enum": reflect.TypeOf(CertificateStatus_Enum(0)),
 	"pb.EncodingFormat.Enum":    reflect.TypeOf(EncodingFormat_Enum(0)),
 	"pb.EventType.Enum":         reflect.TypeOf(EventType_Enum(0)),
 	"pb.IDP.Enum":               reflect.TypeOf(IDP_Enum(0)),
 	"pb.IssuerStatus.Enum":      reflect.TypeOf(IssuerStatus_Enum(0)),
 	"pb.ItemStatus.Enum":        reflect.TypeOf(ItemStatus_Enum(0)),
+	"pb.KeyProviderKind.Enum":   reflect.TypeOf(KeyProviderKind_Enum(0)),
 	"pb.ReasonCode.Enum":        reflect.TypeOf(ReasonCode_Enum(0)),
 	"pb.Role.Enum":              reflect.TypeOf(Role_Enum(0)),
 	"pb.RoleSource.Enum":        reflect.TypeOf(RoleSource_Enum(0)),
 	"pb.Scope.Enum":             reflect.TypeOf(Scope_Enum(0)),
 	"pb.Trust.Enum":             reflect.TypeOf(Trust_Enum(0)),
+}
+
+//
+// ApprovalDecision_Enum
+//
+
+type ApprovalDecision_EnumSlice []ApprovalDecision_Enum
+
+const ApprovalDecision_Enum_SupportedNamesHelp = "Unknown,Approved,Rejected"
+
+// ValuesMap returns a map of enum values
+func (s ApprovalDecision_Enum) ValuesMap() map[string]int32 {
+	return ApprovalDecision_Enum_value
+}
+
+// NamesMap returns map of enum names
+func (s ApprovalDecision_Enum) NamesMap() map[int32]string {
+	return ApprovalDecision_Enum_name
+}
+
+// DisplayNamesMap returns a map of enum display names
+func (s ApprovalDecision_Enum) DisplayNamesMap() map[int32]string {
+	return ApprovalDecision_Enum_displayName
+}
+
+// SupportedNames returns string of supported Enum name concatenated by ","
+func (s ApprovalDecision_Enum) SupportedNames() string {
+	return enum.SupportedNames[ApprovalDecision_Enum]()
+}
+
+// ValueNames returns list of Enum value names
+func (s ApprovalDecision_Enum) ValueNames() []string {
+	return enum.FlagNames(s)
+}
+
+// ValueString returns string of Enum value names concatenated by ","
+func (s ApprovalDecision_Enum) ValueString() string {
+	return strings.Join(s.ValueNames(), ",")
+}
+
+// Flags returns list of Enum values
+func (s ApprovalDecision_Enum) Flags() []ApprovalDecision_Enum {
+	return enum.Flags(s)
+}
+
+// FlagsInt returns list of Enum values as int32
+func (s ApprovalDecision_Enum) FlagsInt() []int32 {
+	return enum.FlagsInt(s)
+}
+
+// UnmarshalYAML unmarshals Enum from YAML
+func (s *ApprovalDecision_Enum) UnmarshalYAML(unmarshal func(any) error) error {
+	// Try to unmarshal as an integer
+	var valInt int32
+	if err := unmarshal(&valInt); err == nil {
+		*s = ApprovalDecision_Enum(valInt)
+		return nil
+	}
+
+	// Try to unmarshal as a string
+	var valStr string
+	if err := unmarshal(&valStr); err == nil {
+		*s = enum.Parse[ApprovalDecision_Enum](valStr)
+		return nil
+	}
+
+	// If both attempts fail, set to default
+	*s = 0
+	return nil
+}
+
+// UnmarshalJSON unmarshals Enum from JSON
+func (s *ApprovalDecision_Enum) UnmarshalJSON(b []byte) error {
+	var val any
+	if err := json.Unmarshal(b, &val); err != nil {
+		return err
+	}
+	*s = ApprovalDecision_Enum(0).Parse(val)
+	return nil
+}
+
+// DisplayNames returns display names of Enum bitflag value
+func (s ApprovalDecision_Enum) DisplayNames() []string {
+	flags := enum.Flags(s)
+	count := len(flags)
+	if count == 0 {
+		return []string{s.String()}
+	}
+	if count == 1 {
+		return []string{ApprovalDecision_Enum_DisplayName[flags[0]]}
+	}
+	var names []string
+	for _, flag := range flags {
+		names = append(names, ApprovalDecision_Enum_DisplayName[flag])
+	}
+	return names
+}
+
+// DisplayName returns display name of Enum value
+func (s ApprovalDecision_Enum) DisplayName() string {
+	if val, ok := ApprovalDecision_Enum_DisplayName[s]; ok {
+		return val
+	}
+	return s.String()
+}
+
+// Meta returns Enum meta information
+func (s ApprovalDecision_Enum) Meta() *api.EnumMeta {
+	return ApprovalDecision_Enum_Meta[s]
+}
+
+// Describe returns Enum meta information for all values
+func (s ApprovalDecision_Enum) Describe() map[ApprovalDecision_Enum]*api.EnumMeta {
+	return ApprovalDecision_Enum_Meta
+}
+
+// GetDescription returns Enum description
+func (s ApprovalDecision_Enum) GetDescription() *api.EnumDescription {
+	return ApprovalDecision_Enum_EnumDescription
+}
+
+// Parse returns Enum value parsed from val
+func (_ ApprovalDecision_Enum) Parse(val any) ApprovalDecision_Enum {
+	return ApprovalDecision_Enum_EnumDescription.ParseEnum[ApprovalDecision_Enum](val)
+}
+
+var ApprovalDecision_Enum_Name = map[ApprovalDecision_Enum]string{
+	ApprovalDecision_Unknown:  "Unknown",
+	ApprovalDecision_Approved: "Approved",
+	ApprovalDecision_Rejected: "Rejected",
+}
+
+var ApprovalDecision_Enum_Value = map[string]ApprovalDecision_Enum{
+	"Unknown":  ApprovalDecision_Unknown,
+	"Approved": ApprovalDecision_Approved,
+	"Rejected": ApprovalDecision_Rejected,
+}
+
+var ApprovalDecision_Enum_DisplayName = map[ApprovalDecision_Enum]string{
+	ApprovalDecision_Unknown:  Display_ApprovalDecision_Unknown,
+	ApprovalDecision_Approved: Display_ApprovalDecision_Approved,
+	ApprovalDecision_Rejected: Display_ApprovalDecision_Rejected,
+}
+
+var ApprovalDecision_Enum_displayName = map[int32]string{
+	0: Display_ApprovalDecision_Unknown,
+	1: Display_ApprovalDecision_Approved,
+	2: Display_ApprovalDecision_Rejected,
+}
+
+var ApprovalDecision_Enum_EnumDescription = &api.EnumDescription{
+	Name:      "ApprovalDecision_Enum",
+	FullName:  "pb.ApprovalDecision.Enum",
+	IsBitmask: false,
+	Enums: []*api.EnumMeta{
+		{
+			Value:         0,
+			Name:          "Unknown",
+			FullName:      "pb.ApprovalDecision.Unknown",
+			Display:       Display_ApprovalDecision_Unknown,
+			Documentation: `Unknown indicates that the decision is unknown`,
+		},
+		{
+			Value:         1,
+			Name:          "Approved",
+			FullName:      "pb.ApprovalDecision.Approved",
+			Display:       Display_ApprovalDecision_Approved,
+			Documentation: `Approved indicates that the person approved the frozen request`,
+		},
+		{
+			Value:         2,
+			Name:          "Rejected",
+			FullName:      "pb.ApprovalDecision.Rejected",
+			Display:       Display_ApprovalDecision_Rejected,
+			Documentation: `Rejected indicates that the person refused it`,
+		},
+	},
+	Documentation: `ApprovalDecision defines what a person decided about a ceremony`,
+}
+
+var ApprovalDecision_Enum_Meta = map[ApprovalDecision_Enum]*api.EnumMeta{
+	ApprovalDecision_Unknown:  ApprovalDecision_Enum_EnumDescription.Enums[0],
+	ApprovalDecision_Approved: ApprovalDecision_Enum_EnumDescription.Enums[1],
+	ApprovalDecision_Rejected: ApprovalDecision_Enum_EnumDescription.Enums[2],
 }
 
 //
@@ -340,6 +559,493 @@ var AuthorityType_Enum_Meta = map[AuthorityType_Enum]*api.EnumMeta{
 	AuthorityType_Issuing:         AuthorityType_Enum_EnumDescription.Enums[3],
 	AuthorityType_Shaken:          AuthorityType_Enum_EnumDescription.Enums[4],
 	AuthorityType_ShakenDelegated: AuthorityType_Enum_EnumDescription.Enums[5],
+}
+
+//
+// CeremonyStatus_Enum
+//
+
+type CeremonyStatus_EnumSlice []CeremonyStatus_Enum
+
+const CeremonyStatus_Enum_SupportedNamesHelp = "Unknown,Pending,Approved,Rejected,Canceled,Expired,Executed,Failed"
+
+// ValuesMap returns a map of enum values
+func (s CeremonyStatus_Enum) ValuesMap() map[string]int32 {
+	return CeremonyStatus_Enum_value
+}
+
+// NamesMap returns map of enum names
+func (s CeremonyStatus_Enum) NamesMap() map[int32]string {
+	return CeremonyStatus_Enum_name
+}
+
+// DisplayNamesMap returns a map of enum display names
+func (s CeremonyStatus_Enum) DisplayNamesMap() map[int32]string {
+	return CeremonyStatus_Enum_displayName
+}
+
+// SupportedNames returns string of supported Enum name concatenated by ","
+func (s CeremonyStatus_Enum) SupportedNames() string {
+	return enum.SupportedNames[CeremonyStatus_Enum]()
+}
+
+// ValueNames returns list of Enum value names
+func (s CeremonyStatus_Enum) ValueNames() []string {
+	return enum.FlagNames(s)
+}
+
+// ValueString returns string of Enum value names concatenated by ","
+func (s CeremonyStatus_Enum) ValueString() string {
+	return strings.Join(s.ValueNames(), ",")
+}
+
+// Flags returns list of Enum values
+func (s CeremonyStatus_Enum) Flags() []CeremonyStatus_Enum {
+	return enum.Flags(s)
+}
+
+// FlagsInt returns list of Enum values as int32
+func (s CeremonyStatus_Enum) FlagsInt() []int32 {
+	return enum.FlagsInt(s)
+}
+
+// UnmarshalYAML unmarshals Enum from YAML
+func (s *CeremonyStatus_Enum) UnmarshalYAML(unmarshal func(any) error) error {
+	// Try to unmarshal as an integer
+	var valInt int32
+	if err := unmarshal(&valInt); err == nil {
+		*s = CeremonyStatus_Enum(valInt)
+		return nil
+	}
+
+	// Try to unmarshal as a string
+	var valStr string
+	if err := unmarshal(&valStr); err == nil {
+		*s = enum.Parse[CeremonyStatus_Enum](valStr)
+		return nil
+	}
+
+	// If both attempts fail, set to default
+	*s = 0
+	return nil
+}
+
+// UnmarshalJSON unmarshals Enum from JSON
+func (s *CeremonyStatus_Enum) UnmarshalJSON(b []byte) error {
+	var val any
+	if err := json.Unmarshal(b, &val); err != nil {
+		return err
+	}
+	*s = CeremonyStatus_Enum(0).Parse(val)
+	return nil
+}
+
+// DisplayNames returns display names of Enum bitflag value
+func (s CeremonyStatus_Enum) DisplayNames() []string {
+	flags := enum.Flags(s)
+	count := len(flags)
+	if count == 0 {
+		return []string{s.String()}
+	}
+	if count == 1 {
+		return []string{CeremonyStatus_Enum_DisplayName[flags[0]]}
+	}
+	var names []string
+	for _, flag := range flags {
+		names = append(names, CeremonyStatus_Enum_DisplayName[flag])
+	}
+	return names
+}
+
+// DisplayName returns display name of Enum value
+func (s CeremonyStatus_Enum) DisplayName() string {
+	if val, ok := CeremonyStatus_Enum_DisplayName[s]; ok {
+		return val
+	}
+	return s.String()
+}
+
+// Meta returns Enum meta information
+func (s CeremonyStatus_Enum) Meta() *api.EnumMeta {
+	return CeremonyStatus_Enum_Meta[s]
+}
+
+// Describe returns Enum meta information for all values
+func (s CeremonyStatus_Enum) Describe() map[CeremonyStatus_Enum]*api.EnumMeta {
+	return CeremonyStatus_Enum_Meta
+}
+
+// GetDescription returns Enum description
+func (s CeremonyStatus_Enum) GetDescription() *api.EnumDescription {
+	return CeremonyStatus_Enum_EnumDescription
+}
+
+// Parse returns Enum value parsed from val
+func (_ CeremonyStatus_Enum) Parse(val any) CeremonyStatus_Enum {
+	return CeremonyStatus_Enum_EnumDescription.ParseEnum[CeremonyStatus_Enum](val)
+}
+
+var CeremonyStatus_Enum_Name = map[CeremonyStatus_Enum]string{
+	CeremonyStatus_Unknown:  "Unknown",
+	CeremonyStatus_Pending:  "Pending",
+	CeremonyStatus_Approved: "Approved",
+	CeremonyStatus_Rejected: "Rejected",
+	CeremonyStatus_Canceled: "Canceled",
+	CeremonyStatus_Expired:  "Expired",
+	CeremonyStatus_Executed: "Executed",
+	CeremonyStatus_Failed:   "Failed",
+}
+
+var CeremonyStatus_Enum_Value = map[string]CeremonyStatus_Enum{
+	"Unknown":  CeremonyStatus_Unknown,
+	"Pending":  CeremonyStatus_Pending,
+	"Approved": CeremonyStatus_Approved,
+	"Rejected": CeremonyStatus_Rejected,
+	"Canceled": CeremonyStatus_Canceled,
+	"Expired":  CeremonyStatus_Expired,
+	"Executed": CeremonyStatus_Executed,
+	"Failed":   CeremonyStatus_Failed,
+}
+
+var CeremonyStatus_Enum_DisplayName = map[CeremonyStatus_Enum]string{
+	CeremonyStatus_Unknown:  Display_CeremonyStatus_Unknown,
+	CeremonyStatus_Pending:  Display_CeremonyStatus_Pending,
+	CeremonyStatus_Approved: Display_CeremonyStatus_Approved,
+	CeremonyStatus_Rejected: Display_CeremonyStatus_Rejected,
+	CeremonyStatus_Canceled: Display_CeremonyStatus_Canceled,
+	CeremonyStatus_Expired:  Display_CeremonyStatus_Expired,
+	CeremonyStatus_Executed: Display_CeremonyStatus_Executed,
+	CeremonyStatus_Failed:   Display_CeremonyStatus_Failed,
+}
+
+var CeremonyStatus_Enum_displayName = map[int32]string{
+	0: Display_CeremonyStatus_Unknown,
+	1: Display_CeremonyStatus_Pending,
+	2: Display_CeremonyStatus_Approved,
+	3: Display_CeremonyStatus_Rejected,
+	4: Display_CeremonyStatus_Canceled,
+	5: Display_CeremonyStatus_Expired,
+	6: Display_CeremonyStatus_Executed,
+	7: Display_CeremonyStatus_Failed,
+}
+
+var CeremonyStatus_Enum_EnumDescription = &api.EnumDescription{
+	Name:      "CeremonyStatus_Enum",
+	FullName:  "pb.CeremonyStatus.Enum",
+	IsBitmask: false,
+	Enums: []*api.EnumMeta{
+		{
+			Value:         0,
+			Name:          "Unknown",
+			FullName:      "pb.CeremonyStatus.Unknown",
+			Display:       Display_CeremonyStatus_Unknown,
+			Documentation: `Unknown indicates that the status is unknown`,
+		},
+		{
+			Value:         1,
+			Name:          "Pending",
+			FullName:      "pb.CeremonyStatus.Pending",
+			Display:       Display_CeremonyStatus_Pending,
+			Documentation: `Pending indicates that the ceremony waits for approvals`,
+		},
+		{
+			Value:    2,
+			Name:     "Approved",
+			FullName: "pb.CeremonyStatus.Approved",
+			Display:  Display_CeremonyStatus_Approved,
+			Documentation: `Approved indicates that the ceremony has the approvals its policy
+requires and can be executed`,
+		},
+		{
+			Value:         3,
+			Name:          "Rejected",
+			FullName:      "pb.CeremonyStatus.Rejected",
+			Display:       Display_CeremonyStatus_Rejected,
+			Documentation: `Rejected indicates that an approver refused the ceremony`,
+		},
+		{
+			Value:         4,
+			Name:          "Canceled",
+			FullName:      "pb.CeremonyStatus.Canceled",
+			Display:       Display_CeremonyStatus_Canceled,
+			Documentation: `Canceled indicates that an Admin withdrew the ceremony`,
+		},
+		{
+			Value:    5,
+			Name:     "Expired",
+			FullName: "pb.CeremonyStatus.Expired",
+			Display:  Display_CeremonyStatus_Expired,
+			Documentation: `Expired indicates that the ceremony was not executed in the time
+its policy gives; it refuses every move`,
+		},
+		{
+			Value:         6,
+			Name:          "Executed",
+			FullName:      "pb.CeremonyStatus.Executed",
+			Display:       Display_CeremonyStatus_Executed,
+			Documentation: `Executed indicates that the operation ran`,
+		},
+		{
+			Value:    7,
+			Name:     "Failed",
+			FullName: "pb.CeremonyStatus.Failed",
+			Display:  Display_CeremonyStatus_Failed,
+			Documentation: `Failed indicates that the operation failed; the ceremony keeps its
+approvals and can be executed again`,
+		},
+	},
+	Documentation: `CeremonyStatus defines where a ceremony is between its request and
+its execution`,
+}
+
+var CeremonyStatus_Enum_Meta = map[CeremonyStatus_Enum]*api.EnumMeta{
+	CeremonyStatus_Unknown:  CeremonyStatus_Enum_EnumDescription.Enums[0],
+	CeremonyStatus_Pending:  CeremonyStatus_Enum_EnumDescription.Enums[1],
+	CeremonyStatus_Approved: CeremonyStatus_Enum_EnumDescription.Enums[2],
+	CeremonyStatus_Rejected: CeremonyStatus_Enum_EnumDescription.Enums[3],
+	CeremonyStatus_Canceled: CeremonyStatus_Enum_EnumDescription.Enums[4],
+	CeremonyStatus_Expired:  CeremonyStatus_Enum_EnumDescription.Enums[5],
+	CeremonyStatus_Executed: CeremonyStatus_Enum_EnumDescription.Enums[6],
+	CeremonyStatus_Failed:   CeremonyStatus_Enum_EnumDescription.Enums[7],
+}
+
+//
+// CeremonyType_Enum
+//
+
+type CeremonyType_EnumSlice []CeremonyType_Enum
+
+const CeremonyType_Enum_SupportedNamesHelp = "Unknown,IssuerKey,IssuerCertificate,IssuerActivation,IssuerImport,IssuerDestruction,PolicyChange"
+
+// ValuesMap returns a map of enum values
+func (s CeremonyType_Enum) ValuesMap() map[string]int32 {
+	return CeremonyType_Enum_value
+}
+
+// NamesMap returns map of enum names
+func (s CeremonyType_Enum) NamesMap() map[int32]string {
+	return CeremonyType_Enum_name
+}
+
+// DisplayNamesMap returns a map of enum display names
+func (s CeremonyType_Enum) DisplayNamesMap() map[int32]string {
+	return CeremonyType_Enum_displayName
+}
+
+// SupportedNames returns string of supported Enum name concatenated by ","
+func (s CeremonyType_Enum) SupportedNames() string {
+	return enum.SupportedNames[CeremonyType_Enum]()
+}
+
+// ValueNames returns list of Enum value names
+func (s CeremonyType_Enum) ValueNames() []string {
+	return enum.FlagNames(s)
+}
+
+// ValueString returns string of Enum value names concatenated by ","
+func (s CeremonyType_Enum) ValueString() string {
+	return strings.Join(s.ValueNames(), ",")
+}
+
+// Flags returns list of Enum values
+func (s CeremonyType_Enum) Flags() []CeremonyType_Enum {
+	return enum.Flags(s)
+}
+
+// FlagsInt returns list of Enum values as int32
+func (s CeremonyType_Enum) FlagsInt() []int32 {
+	return enum.FlagsInt(s)
+}
+
+// UnmarshalYAML unmarshals Enum from YAML
+func (s *CeremonyType_Enum) UnmarshalYAML(unmarshal func(any) error) error {
+	// Try to unmarshal as an integer
+	var valInt int32
+	if err := unmarshal(&valInt); err == nil {
+		*s = CeremonyType_Enum(valInt)
+		return nil
+	}
+
+	// Try to unmarshal as a string
+	var valStr string
+	if err := unmarshal(&valStr); err == nil {
+		*s = enum.Parse[CeremonyType_Enum](valStr)
+		return nil
+	}
+
+	// If both attempts fail, set to default
+	*s = 0
+	return nil
+}
+
+// UnmarshalJSON unmarshals Enum from JSON
+func (s *CeremonyType_Enum) UnmarshalJSON(b []byte) error {
+	var val any
+	if err := json.Unmarshal(b, &val); err != nil {
+		return err
+	}
+	*s = CeremonyType_Enum(0).Parse(val)
+	return nil
+}
+
+// DisplayNames returns display names of Enum bitflag value
+func (s CeremonyType_Enum) DisplayNames() []string {
+	flags := enum.Flags(s)
+	count := len(flags)
+	if count == 0 {
+		return []string{s.String()}
+	}
+	if count == 1 {
+		return []string{CeremonyType_Enum_DisplayName[flags[0]]}
+	}
+	var names []string
+	for _, flag := range flags {
+		names = append(names, CeremonyType_Enum_DisplayName[flag])
+	}
+	return names
+}
+
+// DisplayName returns display name of Enum value
+func (s CeremonyType_Enum) DisplayName() string {
+	if val, ok := CeremonyType_Enum_DisplayName[s]; ok {
+		return val
+	}
+	return s.String()
+}
+
+// Meta returns Enum meta information
+func (s CeremonyType_Enum) Meta() *api.EnumMeta {
+	return CeremonyType_Enum_Meta[s]
+}
+
+// Describe returns Enum meta information for all values
+func (s CeremonyType_Enum) Describe() map[CeremonyType_Enum]*api.EnumMeta {
+	return CeremonyType_Enum_Meta
+}
+
+// GetDescription returns Enum description
+func (s CeremonyType_Enum) GetDescription() *api.EnumDescription {
+	return CeremonyType_Enum_EnumDescription
+}
+
+// Parse returns Enum value parsed from val
+func (_ CeremonyType_Enum) Parse(val any) CeremonyType_Enum {
+	return CeremonyType_Enum_EnumDescription.ParseEnum[CeremonyType_Enum](val)
+}
+
+var CeremonyType_Enum_Name = map[CeremonyType_Enum]string{
+	CeremonyType_Unknown:           "Unknown",
+	CeremonyType_IssuerKey:         "IssuerKey",
+	CeremonyType_IssuerCertificate: "IssuerCertificate",
+	CeremonyType_IssuerActivation:  "IssuerActivation",
+	CeremonyType_IssuerImport:      "IssuerImport",
+	CeremonyType_IssuerDestruction: "IssuerDestruction",
+	CeremonyType_PolicyChange:      "PolicyChange",
+}
+
+var CeremonyType_Enum_Value = map[string]CeremonyType_Enum{
+	"Unknown":           CeremonyType_Unknown,
+	"IssuerKey":         CeremonyType_IssuerKey,
+	"IssuerCertificate": CeremonyType_IssuerCertificate,
+	"IssuerActivation":  CeremonyType_IssuerActivation,
+	"IssuerImport":      CeremonyType_IssuerImport,
+	"IssuerDestruction": CeremonyType_IssuerDestruction,
+	"PolicyChange":      CeremonyType_PolicyChange,
+}
+
+var CeremonyType_Enum_DisplayName = map[CeremonyType_Enum]string{
+	CeremonyType_Unknown:           Display_CeremonyType_Unknown,
+	CeremonyType_IssuerKey:         Display_CeremonyType_IssuerKey,
+	CeremonyType_IssuerCertificate: Display_CeremonyType_IssuerCertificate,
+	CeremonyType_IssuerActivation:  Display_CeremonyType_IssuerActivation,
+	CeremonyType_IssuerImport:      Display_CeremonyType_IssuerImport,
+	CeremonyType_IssuerDestruction: Display_CeremonyType_IssuerDestruction,
+	CeremonyType_PolicyChange:      Display_CeremonyType_PolicyChange,
+}
+
+var CeremonyType_Enum_displayName = map[int32]string{
+	0: Display_CeremonyType_Unknown,
+	1: Display_CeremonyType_IssuerKey,
+	2: Display_CeremonyType_IssuerCertificate,
+	3: Display_CeremonyType_IssuerActivation,
+	4: Display_CeremonyType_IssuerImport,
+	5: Display_CeremonyType_IssuerDestruction,
+	6: Display_CeremonyType_PolicyChange,
+}
+
+var CeremonyType_Enum_EnumDescription = &api.EnumDescription{
+	Name:      "CeremonyType_Enum",
+	FullName:  "pb.CeremonyType.Enum",
+	IsBitmask: false,
+	Enums: []*api.EnumMeta{
+		{
+			Value:         0,
+			Name:          "Unknown",
+			FullName:      "pb.CeremonyType.Unknown",
+			Display:       Display_CeremonyType_Unknown,
+			Documentation: `Unknown indicates that the type is unknown`,
+		},
+		{
+			Value:    1,
+			Name:     "IssuerKey",
+			FullName: "pb.CeremonyType.IssuerKey",
+			Display:  Display_CeremonyType_IssuerKey,
+			Documentation: `IssuerKey makes the key of an issuer (RegisterIssuer): a root, the
+request of a Pending issuer, or an issuer signed by a parent of
+the same scope`,
+		},
+		{
+			Value:    2,
+			Name:     "IssuerCertificate",
+			FullName: "pb.CeremonyType.IssuerCertificate",
+			Display:  Display_CeremonyType_IssuerCertificate,
+			Documentation: `IssuerCertificate signs the request of a subordinate CA of another
+scope (SignIssuerCertificate)`,
+		},
+		{
+			Value:    3,
+			Name:     "IssuerActivation",
+			FullName: "pb.CeremonyType.IssuerActivation",
+			Display:  Display_CeremonyType_IssuerActivation,
+			Documentation: `IssuerActivation gives a Pending issuer its certificate
+(ActivateIssuer)`,
+		},
+		{
+			Value:    4,
+			Name:     "IssuerImport",
+			FullName: "pb.CeremonyType.IssuerImport",
+			Display:  Display_CeremonyType_IssuerImport,
+			Documentation: `IssuerImport registers an issuer from a certificate and the URI
+of its key in a key provider (ImportIssuer)`,
+		},
+		{
+			Value:    5,
+			Name:     "IssuerDestruction",
+			FullName: "pb.CeremonyType.IssuerDestruction",
+			Display:  Display_CeremonyType_IssuerDestruction,
+			Documentation: `IssuerDestruction destroys the key of an Archived issuer
+(UpdateIssuer to Destroyed)`,
+		},
+		{
+			Value:         6,
+			Name:          "PolicyChange",
+			FullName:      "pb.CeremonyType.PolicyChange",
+			Display:       Display_CeremonyType_PolicyChange,
+			Documentation: `PolicyChange changes the approval policy (SetPolicy)`,
+		},
+	},
+	Documentation: `CeremonyType defines the operation a ceremony wraps: one step in the
+life of an authority, or a change of the policy itself`,
+}
+
+var CeremonyType_Enum_Meta = map[CeremonyType_Enum]*api.EnumMeta{
+	CeremonyType_Unknown:           CeremonyType_Enum_EnumDescription.Enums[0],
+	CeremonyType_IssuerKey:         CeremonyType_Enum_EnumDescription.Enums[1],
+	CeremonyType_IssuerCertificate: CeremonyType_Enum_EnumDescription.Enums[2],
+	CeremonyType_IssuerActivation:  CeremonyType_Enum_EnumDescription.Enums[3],
+	CeremonyType_IssuerImport:      CeremonyType_Enum_EnumDescription.Enums[4],
+	CeremonyType_IssuerDestruction: CeremonyType_Enum_EnumDescription.Enums[5],
+	CeremonyType_PolicyChange:      CeremonyType_Enum_EnumDescription.Enums[6],
 }
 
 //
@@ -727,7 +1433,7 @@ var EncodingFormat_Enum_Meta = map[EncodingFormat_Enum]*api.EnumMeta{
 
 type EventType_EnumSlice []EventType_Enum
 
-const EventType_Enum_SupportedNamesHelp = "Unknown,OrgCreated,OrgUpdated,OrgDeleted,OrgMemberAdded,OrgMemberRemoved,OrgMemberRoleChanged,OrgMemberInvited,OrgMemberAccepted,ProjectCreated,ProjectUpdated,ProjectDeleted,ProjectMemberAdded,ProjectMemberRemoved,ProjectMemberRoleChanged,ProjectMemberInvited,ProjectMemberAccepted,UserSignup,UserSignedOut,UserSignedIn,UserDisabled,UserEnabled,TokenRevoked,APIKeyCreated,APIKeyDeleted,APIKeyLogin,OrganizationDisabled,OrganizationEnabled,IssuerRegistered,IssuerActivated,IssuerUpdated,ProfileRegistered,ProfileDeleted,CertificateIssued,CertificateRevoked,CrlPublished,RootRegistered"
+const EventType_Enum_SupportedNamesHelp = "Unknown,OrgCreated,OrgUpdated,OrgDeleted,OrgMemberAdded,OrgMemberRemoved,OrgMemberRoleChanged,OrgMemberInvited,OrgMemberAccepted,ProjectCreated,ProjectUpdated,ProjectDeleted,ProjectMemberAdded,ProjectMemberRemoved,ProjectMemberRoleChanged,ProjectMemberInvited,ProjectMemberAccepted,UserSignup,UserSignedOut,UserSignedIn,UserDisabled,UserEnabled,TokenRevoked,APIKeyCreated,APIKeyDeleted,APIKeyLogin,OrganizationDisabled,OrganizationEnabled,IssuerRegistered,IssuerActivated,IssuerUpdated,ProfileRegistered,ProfileDeleted,CertificateIssued,CertificateRevoked,CrlPublished,RootRegistered,IssuerDeleted,CeremonyCreated,CeremonyApproved,CeremonyRejected,CeremonyExecuted,CeremonyCanceled,PolicyChanged,CrlImported"
 
 // ValuesMap returns a map of enum values
 func (s EventType_Enum) ValuesMap() map[string]int32 {
@@ -883,6 +1589,14 @@ var EventType_Enum_Name = map[EventType_Enum]string{
 	EventType_CertificateRevoked:       "CertificateRevoked",
 	EventType_CrlPublished:             "CrlPublished",
 	EventType_RootRegistered:           "RootRegistered",
+	EventType_IssuerDeleted:            "IssuerDeleted",
+	EventType_CeremonyCreated:          "CeremonyCreated",
+	EventType_CeremonyApproved:         "CeremonyApproved",
+	EventType_CeremonyRejected:         "CeremonyRejected",
+	EventType_CeremonyExecuted:         "CeremonyExecuted",
+	EventType_CeremonyCanceled:         "CeremonyCanceled",
+	EventType_PolicyChanged:            "PolicyChanged",
+	EventType_CrlImported:              "CrlImported",
 }
 
 var EventType_Enum_Value = map[string]EventType_Enum{
@@ -923,6 +1637,14 @@ var EventType_Enum_Value = map[string]EventType_Enum{
 	"CertificateRevoked":       EventType_CertificateRevoked,
 	"CrlPublished":             EventType_CrlPublished,
 	"RootRegistered":           EventType_RootRegistered,
+	"IssuerDeleted":            EventType_IssuerDeleted,
+	"CeremonyCreated":          EventType_CeremonyCreated,
+	"CeremonyApproved":         EventType_CeremonyApproved,
+	"CeremonyRejected":         EventType_CeremonyRejected,
+	"CeremonyExecuted":         EventType_CeremonyExecuted,
+	"CeremonyCanceled":         EventType_CeremonyCanceled,
+	"PolicyChanged":            EventType_PolicyChanged,
+	"CrlImported":              EventType_CrlImported,
 }
 
 var EventType_Enum_DisplayName = map[EventType_Enum]string{
@@ -963,6 +1685,14 @@ var EventType_Enum_DisplayName = map[EventType_Enum]string{
 	EventType_CertificateRevoked:       Display_EventType_CertificateRevoked,
 	EventType_CrlPublished:             Display_EventType_CrlPublished,
 	EventType_RootRegistered:           Display_EventType_RootRegistered,
+	EventType_IssuerDeleted:            Display_EventType_IssuerDeleted,
+	EventType_CeremonyCreated:          Display_EventType_CeremonyCreated,
+	EventType_CeremonyApproved:         Display_EventType_CeremonyApproved,
+	EventType_CeremonyRejected:         Display_EventType_CeremonyRejected,
+	EventType_CeremonyExecuted:         Display_EventType_CeremonyExecuted,
+	EventType_CeremonyCanceled:         Display_EventType_CeremonyCanceled,
+	EventType_PolicyChanged:            Display_EventType_PolicyChanged,
+	EventType_CrlImported:              Display_EventType_CrlImported,
 }
 
 var EventType_Enum_displayName = map[int32]string{
@@ -1003,6 +1733,14 @@ var EventType_Enum_displayName = map[int32]string{
 	106: Display_EventType_CertificateRevoked,
 	107: Display_EventType_CrlPublished,
 	108: Display_EventType_RootRegistered,
+	109: Display_EventType_IssuerDeleted,
+	110: Display_EventType_CeremonyCreated,
+	111: Display_EventType_CeremonyApproved,
+	112: Display_EventType_CeremonyRejected,
+	113: Display_EventType_CeremonyExecuted,
+	114: Display_EventType_CeremonyCanceled,
+	115: Display_EventType_PolicyChanged,
+	116: Display_EventType_CrlImported,
 }
 
 var EventType_Enum_EnumDescription = &api.EnumDescription{
@@ -1281,6 +2019,67 @@ or replaced`,
 			Display:       Display_EventType_RootRegistered,
 			Documentation: `RootRegistered indicates that a trust anchor was registered`,
 		},
+		{
+			Value:    109,
+			Name:     "IssuerDeleted",
+			FullName: "pb.EventType.IssuerDeleted",
+			Display:  Display_EventType_IssuerDeleted,
+			Documentation: `IssuerDeleted indicates that a Pending issuer was removed and its
+key destroyed, or that the record of an upstream CA was removed`,
+		},
+		{
+			Value:    110,
+			Name:     "CeremonyCreated",
+			FullName: "pb.EventType.CeremonyCreated",
+			Display:  Display_EventType_CeremonyCreated,
+			Documentation: `CeremonyCreated indicates that a ceremony was created, which is
+also the approval of the one who asked for it`,
+		},
+		{
+			Value:         111,
+			Name:          "CeremonyApproved",
+			FullName:      "pb.EventType.CeremonyApproved",
+			Display:       Display_EventType_CeremonyApproved,
+			Documentation: `CeremonyApproved indicates that a person approved a ceremony`,
+		},
+		{
+			Value:         112,
+			Name:          "CeremonyRejected",
+			FullName:      "pb.EventType.CeremonyRejected",
+			Display:       Display_EventType_CeremonyRejected,
+			Documentation: `CeremonyRejected indicates that a person rejected a ceremony`,
+		},
+		{
+			Value:    113,
+			Name:     "CeremonyExecuted",
+			FullName: "pb.EventType.CeremonyExecuted",
+			Display:  Display_EventType_CeremonyExecuted,
+			Documentation: `CeremonyExecuted indicates that the operation of an approved
+ceremony ran, or failed`,
+		},
+		{
+			Value:         114,
+			Name:          "CeremonyCanceled",
+			FullName:      "pb.EventType.CeremonyCanceled",
+			Display:       Display_EventType_CeremonyCanceled,
+			Documentation: `CeremonyCanceled indicates that a ceremony was canceled`,
+		},
+		{
+			Value:    115,
+			Name:     "PolicyChanged",
+			FullName: "pb.EventType.PolicyChanged",
+			Display:  Display_EventType_PolicyChanged,
+			Documentation: `PolicyChanged indicates that the approval policy of an org or of a
+project changed`,
+		},
+		{
+			Value:    116,
+			Name:     "CrlImported",
+			FullName: "pb.EventType.CrlImported",
+			Display:  Display_EventType_CrlImported,
+			Documentation: `CrlImported indicates that the CRL of an upstream CA, signed by
+the tier that has its key, was imported`,
+		},
 	},
 	Documentation: `EventType defines event types`,
 }
@@ -1323,6 +2122,14 @@ var EventType_Enum_Meta = map[EventType_Enum]*api.EnumMeta{
 	EventType_CertificateRevoked:       EventType_Enum_EnumDescription.Enums[34],
 	EventType_CrlPublished:             EventType_Enum_EnumDescription.Enums[35],
 	EventType_RootRegistered:           EventType_Enum_EnumDescription.Enums[36],
+	EventType_IssuerDeleted:            EventType_Enum_EnumDescription.Enums[37],
+	EventType_CeremonyCreated:          EventType_Enum_EnumDescription.Enums[38],
+	EventType_CeremonyApproved:         EventType_Enum_EnumDescription.Enums[39],
+	EventType_CeremonyRejected:         EventType_Enum_EnumDescription.Enums[40],
+	EventType_CeremonyExecuted:         EventType_Enum_EnumDescription.Enums[41],
+	EventType_CeremonyCanceled:         EventType_Enum_EnumDescription.Enums[42],
+	EventType_PolicyChanged:            EventType_Enum_EnumDescription.Enums[43],
+	EventType_CrlImported:              EventType_Enum_EnumDescription.Enums[44],
 }
 
 //
@@ -1538,7 +2345,7 @@ var IDP_Enum_Meta = map[IDP_Enum]*api.EnumMeta{
 
 type IssuerStatus_EnumSlice []IssuerStatus_Enum
 
-const IssuerStatus_Enum_SupportedNamesHelp = "Unknown,Pending,Active,Archived,Destroyed"
+const IssuerStatus_Enum_SupportedNamesHelp = "Unknown,Pending,Active,Archived,Destroyed,External"
 
 // ValuesMap returns a map of enum values
 func (s IssuerStatus_Enum) ValuesMap() map[string]int32 {
@@ -1662,6 +2469,7 @@ var IssuerStatus_Enum_Name = map[IssuerStatus_Enum]string{
 	IssuerStatus_Active:    "Active",
 	IssuerStatus_Archived:  "Archived",
 	IssuerStatus_Destroyed: "Destroyed",
+	IssuerStatus_External:  "External",
 }
 
 var IssuerStatus_Enum_Value = map[string]IssuerStatus_Enum{
@@ -1670,6 +2478,7 @@ var IssuerStatus_Enum_Value = map[string]IssuerStatus_Enum{
 	"Active":    IssuerStatus_Active,
 	"Archived":  IssuerStatus_Archived,
 	"Destroyed": IssuerStatus_Destroyed,
+	"External":  IssuerStatus_External,
 }
 
 var IssuerStatus_Enum_DisplayName = map[IssuerStatus_Enum]string{
@@ -1678,6 +2487,7 @@ var IssuerStatus_Enum_DisplayName = map[IssuerStatus_Enum]string{
 	IssuerStatus_Active:    Display_IssuerStatus_Active,
 	IssuerStatus_Archived:  Display_IssuerStatus_Archived,
 	IssuerStatus_Destroyed: Display_IssuerStatus_Destroyed,
+	IssuerStatus_External:  Display_IssuerStatus_External,
 }
 
 var IssuerStatus_Enum_displayName = map[int32]string{
@@ -1686,6 +2496,7 @@ var IssuerStatus_Enum_displayName = map[int32]string{
 	2: Display_IssuerStatus_Active,
 	3: Display_IssuerStatus_Archived,
 	4: Display_IssuerStatus_Destroyed,
+	5: Display_IssuerStatus_External,
 }
 
 var IssuerStatus_Enum_EnumDescription = &api.EnumDescription{
@@ -1731,6 +2542,17 @@ but still serves CRL and OCSP for the issued ones`,
 			Documentation: `Destroyed indicates that the private key is destroyed;
 CRL and OCSP are no longer produced`,
 		},
+		{
+			Value:    5,
+			Name:     "External",
+			FullName: "pb.IssuerStatus.External",
+			Display:  Display_IssuerStatus_External,
+			Documentation: `External indicates an upstream CA of the org: a CA above one of
+its issuers whose key is not in this deployment, as an offline
+root. The row is the certificate only. It signs nothing; the
+deployment serves its certificate and the CRL that ImportCrl takes
+from the tier that has the key`,
+		},
 	},
 	Documentation: `IssuerStatus defines lifecycle status of an issuer`,
 }
@@ -1741,6 +2563,7 @@ var IssuerStatus_Enum_Meta = map[IssuerStatus_Enum]*api.EnumMeta{
 	IssuerStatus_Active:    IssuerStatus_Enum_EnumDescription.Enums[2],
 	IssuerStatus_Archived:  IssuerStatus_Enum_EnumDescription.Enums[3],
 	IssuerStatus_Destroyed: IssuerStatus_Enum_EnumDescription.Enums[4],
+	IssuerStatus_External:  IssuerStatus_Enum_EnumDescription.Enums[5],
 }
 
 //
@@ -1938,6 +2761,203 @@ var ItemStatus_Enum_Meta = map[ItemStatus_Enum]*api.EnumMeta{
 	ItemStatus_Inactive: ItemStatus_Enum_EnumDescription.Enums[1],
 	ItemStatus_Active:   ItemStatus_Enum_EnumDescription.Enums[2],
 	ItemStatus_Invalid:  ItemStatus_Enum_EnumDescription.Enums[3],
+}
+
+//
+// KeyProviderKind_Enum
+//
+
+type KeyProviderKind_EnumSlice []KeyProviderKind_Enum
+
+const KeyProviderKind_Enum_SupportedNamesHelp = "Unknown,KMS,PKCS11,Software"
+
+// ValuesMap returns a map of enum values
+func (s KeyProviderKind_Enum) ValuesMap() map[string]int32 {
+	return KeyProviderKind_Enum_value
+}
+
+// NamesMap returns map of enum names
+func (s KeyProviderKind_Enum) NamesMap() map[int32]string {
+	return KeyProviderKind_Enum_name
+}
+
+// DisplayNamesMap returns a map of enum display names
+func (s KeyProviderKind_Enum) DisplayNamesMap() map[int32]string {
+	return KeyProviderKind_Enum_displayName
+}
+
+// SupportedNames returns string of supported Enum name concatenated by ","
+func (s KeyProviderKind_Enum) SupportedNames() string {
+	return enum.SupportedNames[KeyProviderKind_Enum]()
+}
+
+// ValueNames returns list of Enum value names
+func (s KeyProviderKind_Enum) ValueNames() []string {
+	return enum.FlagNames(s)
+}
+
+// ValueString returns string of Enum value names concatenated by ","
+func (s KeyProviderKind_Enum) ValueString() string {
+	return strings.Join(s.ValueNames(), ",")
+}
+
+// Flags returns list of Enum values
+func (s KeyProviderKind_Enum) Flags() []KeyProviderKind_Enum {
+	return enum.Flags(s)
+}
+
+// FlagsInt returns list of Enum values as int32
+func (s KeyProviderKind_Enum) FlagsInt() []int32 {
+	return enum.FlagsInt(s)
+}
+
+// UnmarshalYAML unmarshals Enum from YAML
+func (s *KeyProviderKind_Enum) UnmarshalYAML(unmarshal func(any) error) error {
+	// Try to unmarshal as an integer
+	var valInt int32
+	if err := unmarshal(&valInt); err == nil {
+		*s = KeyProviderKind_Enum(valInt)
+		return nil
+	}
+
+	// Try to unmarshal as a string
+	var valStr string
+	if err := unmarshal(&valStr); err == nil {
+		*s = enum.Parse[KeyProviderKind_Enum](valStr)
+		return nil
+	}
+
+	// If both attempts fail, set to default
+	*s = 0
+	return nil
+}
+
+// UnmarshalJSON unmarshals Enum from JSON
+func (s *KeyProviderKind_Enum) UnmarshalJSON(b []byte) error {
+	var val any
+	if err := json.Unmarshal(b, &val); err != nil {
+		return err
+	}
+	*s = KeyProviderKind_Enum(0).Parse(val)
+	return nil
+}
+
+// DisplayNames returns display names of Enum bitflag value
+func (s KeyProviderKind_Enum) DisplayNames() []string {
+	flags := enum.Flags(s)
+	count := len(flags)
+	if count == 0 {
+		return []string{s.String()}
+	}
+	if count == 1 {
+		return []string{KeyProviderKind_Enum_DisplayName[flags[0]]}
+	}
+	var names []string
+	for _, flag := range flags {
+		names = append(names, KeyProviderKind_Enum_DisplayName[flag])
+	}
+	return names
+}
+
+// DisplayName returns display name of Enum value
+func (s KeyProviderKind_Enum) DisplayName() string {
+	if val, ok := KeyProviderKind_Enum_DisplayName[s]; ok {
+		return val
+	}
+	return s.String()
+}
+
+// Meta returns Enum meta information
+func (s KeyProviderKind_Enum) Meta() *api.EnumMeta {
+	return KeyProviderKind_Enum_Meta[s]
+}
+
+// Describe returns Enum meta information for all values
+func (s KeyProviderKind_Enum) Describe() map[KeyProviderKind_Enum]*api.EnumMeta {
+	return KeyProviderKind_Enum_Meta
+}
+
+// GetDescription returns Enum description
+func (s KeyProviderKind_Enum) GetDescription() *api.EnumDescription {
+	return KeyProviderKind_Enum_EnumDescription
+}
+
+// Parse returns Enum value parsed from val
+func (_ KeyProviderKind_Enum) Parse(val any) KeyProviderKind_Enum {
+	return KeyProviderKind_Enum_EnumDescription.ParseEnum[KeyProviderKind_Enum](val)
+}
+
+var KeyProviderKind_Enum_Name = map[KeyProviderKind_Enum]string{
+	KeyProviderKind_Unknown:  "Unknown",
+	KeyProviderKind_KMS:      "KMS",
+	KeyProviderKind_PKCS11:   "PKCS11",
+	KeyProviderKind_Software: "Software",
+}
+
+var KeyProviderKind_Enum_Value = map[string]KeyProviderKind_Enum{
+	"Unknown":  KeyProviderKind_Unknown,
+	"KMS":      KeyProviderKind_KMS,
+	"PKCS11":   KeyProviderKind_PKCS11,
+	"Software": KeyProviderKind_Software,
+}
+
+var KeyProviderKind_Enum_DisplayName = map[KeyProviderKind_Enum]string{
+	KeyProviderKind_Unknown:  Display_KeyProviderKind_Unknown,
+	KeyProviderKind_KMS:      Display_KeyProviderKind_KMS,
+	KeyProviderKind_PKCS11:   Display_KeyProviderKind_PKCS11,
+	KeyProviderKind_Software: Display_KeyProviderKind_Software,
+}
+
+var KeyProviderKind_Enum_displayName = map[int32]string{
+	0: Display_KeyProviderKind_Unknown,
+	1: Display_KeyProviderKind_KMS,
+	2: Display_KeyProviderKind_PKCS11,
+	3: Display_KeyProviderKind_Software,
+}
+
+var KeyProviderKind_Enum_EnumDescription = &api.EnumDescription{
+	Name:      "KeyProviderKind_Enum",
+	FullName:  "pb.KeyProviderKind.Enum",
+	IsBitmask: false,
+	Enums: []*api.EnumMeta{
+		{
+			Value:         0,
+			Name:          "Unknown",
+			FullName:      "pb.KeyProviderKind.Unknown",
+			Display:       Display_KeyProviderKind_Unknown,
+			Documentation: `Unknown indicates that the kind is unknown`,
+		},
+		{
+			Value:         1,
+			Name:          "KMS",
+			FullName:      "pb.KeyProviderKind.KMS",
+			Display:       Display_KeyProviderKind_KMS,
+			Documentation: `KMS indicates a cloud key management service`,
+		},
+		{
+			Value:         2,
+			Name:          "PKCS11",
+			FullName:      "pb.KeyProviderKind.PKCS11",
+			Display:       Display_KeyProviderKind_PKCS11,
+			Documentation: `PKCS11 indicates a PKCS#11 token: an HSM`,
+		},
+		{
+			Value:    3,
+			Name:     "Software",
+			FullName: "pb.KeyProviderKind.Software",
+			Display:  Display_KeyProviderKind_Software,
+			Documentation: `Software indicates keys that no provider holds: they are stored
+wrapped in the database, for development only`,
+		},
+	},
+	Documentation: `KeyProviderKind defines the kind of a key provider of the authorities`,
+}
+
+var KeyProviderKind_Enum_Meta = map[KeyProviderKind_Enum]*api.EnumMeta{
+	KeyProviderKind_Unknown:  KeyProviderKind_Enum_EnumDescription.Enums[0],
+	KeyProviderKind_KMS:      KeyProviderKind_Enum_EnumDescription.Enums[1],
+	KeyProviderKind_PKCS11:   KeyProviderKind_Enum_EnumDescription.Enums[2],
+	KeyProviderKind_Software: KeyProviderKind_Enum_EnumDescription.Enums[3],
 }
 
 //

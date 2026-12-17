@@ -92,6 +92,37 @@ func (m *MockBackendServer) UpdateIssuer(ctx context.Context, req *privpb.Update
 	return m.next().(*pb.Issuer), nil
 }
 
+// SignIssuerCertificate signs the certificate of a subordinate CA whose
+// key is outside the scope with a CA profile of an issuer of the org
+// (CA.SignIssuerCertificate)
+
+func (m *MockBackendServer) SignIssuerCertificate(ctx context.Context, req *privpb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.IssuerCertificateResponse), nil
+}
+
+// DeleteIssuer removes a Pending issuer and destroys its key, or an
+// External issuer that no issuer of the org is under (CA.DeleteIssuer)
+
+func (m *MockBackendServer) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequest) (*emptypb.Empty, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*emptypb.Empty), nil
+}
+
+// GetKeyProviders returns the key providers the org can keep the keys
+// of its issuers in (CA.GetKeyProviders)
+
+func (m *MockBackendServer) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.KeyProvidersResponse), nil
+}
+
 // GetIssuer returns an issuer of the org by ID, label or IKID
 // (CA.GetIssuer)
 
@@ -121,8 +152,7 @@ func (m *MockBackendServer) RegisterRoot(ctx context.Context, req *privpb.Regist
 	return m.next().(*pb.RootCertificate), nil
 }
 
-// ListRoots returns the trust anchors of the org, or of the
-// platform (CA.ListRoots)
+// ListRoots returns the trust anchors of the org (CA.ListRoots)
 
 func (m *MockBackendServer) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error) {
 	if m.Err != nil {
@@ -139,6 +169,16 @@ func (m *MockBackendServer) RegisterProfile(ctx context.Context, req *privpb.Reg
 		return nil, m.Err
 	}
 	return m.next().(*pb.CertProfile), nil
+}
+
+// GetProfileTemplates returns the profile catalog of the server
+// (CA.GetProfileTemplates)
+
+func (m *MockBackendServer) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ProfileTemplatesResponse), nil
 }
 
 // GetProfile returns a profile of the org by ID or label (CA.GetProfile)
@@ -246,6 +286,16 @@ func (m *MockBackendServer) PublishCrls(ctx context.Context, req *privpb.Publish
 	return m.next().(*pb.CrlsResponse), nil
 }
 
+// ImportCrl stores the CRL of an upstream CA of the org, signed by the
+// tier that has its key (CA.ImportCrl)
+
+func (m *MockBackendServer) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (*pb.CrlResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.CrlResponse), nil
+}
+
 // SignOCSP signs the OCSP response of a DER request; the request
 // names the issuer by its key hash, so it carries no tenant (CA.SignOCSP)
 
@@ -264,4 +314,92 @@ func (m *MockBackendServer) GetSummary(ctx context.Context, req *privpb.GetSumma
 		return nil, m.Err
 	}
 	return m.next().(*pb.SummaryResponse), nil
+}
+
+// GetPolicy returns the approval policy that applies to a scope
+// (CA.GetPolicy)
+
+func (m *MockBackendServer) GetPolicy(ctx context.Context, req *privpb.GetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ApprovalPolicy), nil
+}
+
+// SetPolicy sets the approval policy of the org or of a project, where
+// the current policy asks for one approval (CA.SetPolicy)
+
+func (m *MockBackendServer) SetPolicy(ctx context.Context, req *privpb.SetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ApprovalPolicy), nil
+}
+
+// CreateCeremony checks and freezes an operation and asks for its
+// approvals; the caller is the first approver (CA.CreateCeremony)
+
+func (m *MockBackendServer) CreateCeremony(ctx context.Context, req *privpb.CreateCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// ApproveCeremony records the approval of the caller
+// (CA.ApproveCeremony)
+
+func (m *MockBackendServer) ApproveCeremony(ctx context.Context, req *privpb.ApproveCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// RejectCeremony records the refusal of the caller and ends the
+// ceremony (CA.RejectCeremony)
+
+func (m *MockBackendServer) RejectCeremony(ctx context.Context, req *privpb.RejectCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// CancelCeremony withdraws a ceremony that was not executed
+// (CA.CancelCeremony)
+
+func (m *MockBackendServer) CancelCeremony(ctx context.Context, req *privpb.CancelCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// ExecuteCeremony runs the frozen request of an Approved ceremony
+// (CA.ExecuteCeremony)
+
+func (m *MockBackendServer) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ExecuteCeremonyResponse), nil
+}
+
+// GetCeremony returns a ceremony with its record (CA.GetCeremony)
+
+func (m *MockBackendServer) GetCeremony(ctx context.Context, req *privpb.GetCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+
+func (m *MockBackendServer) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.CeremoniesResponse), nil
 }

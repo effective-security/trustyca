@@ -12,16 +12,27 @@ choice. Source symbols are stable references; line numbers are omitted.
 
 ## Index
 
-| ID    | Package / location                                                                                                                | Title                                                                               | Type        | Severity | Status         |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------- | -------- | -------------- |
-| F-011 | internal/ca: Registry.FindProfile, FindIssuer                                                                                     | Failed resolutions are not cached, so an unknown label costs DB lookups per request | performance | LOW      | Needs Decision |
-| F-012 | server/service/backend: GetIssuer, model.Issuer.Pb                                                                                | `pb.Issuer.Profiles` is never populated                                             | api         | LOW      | Needs Decision |
-| F-013 | internal/ca: Keys.Destroy; server/service/backend: UpdateIssuer                                                                   | Destroying an issuer whose provider key cannot be removed only logs                 | correctness | LOW      | Needs Decision |
-| F-031 | etc/dev/trustyca-config.yaml: backend identity_map.tls                                                                            | The `trustyca-client` role of the backend has no rule                               | config      | LOW      | Needs Decision |
-| F-032 | internal/db/pgsql: ListMemberships; server/service/orgs: GetMembers, findMember, checkLastOwner; internal/authctx: getMemberships | The membership reads are capped at the default page (500 rows) without a next page  | correctness | LOW      | Accepted       |
-| F-033 | xdb schema/postgres.go: postgresQueryIndexes; internal/db/schema/schema.gen.go, internal/db/README.md                             | The index column order of the generated schema comments is not stable               | tooling     | LOW      | Open           |
-| F-039 | tests/integration/docker-compose.tester.yml: TRUSTYCA_SQL_CONN                                                                    | The integration test stack connects to PostgreSQL without a client certificate      | test gap    | LOW      | Needs Decision |
-| F-040 | .project/gen_certs.sh --infra; etc/dev/certs/csr_profile/trustyca_infra*.yaml                                                     | The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA                    | config      | LOW      | Open           |
+| ID    | Package / location                                                                                                                | Title                                                                                   | Type        | Severity | Status           |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------- | -------- | ---------------- |
+| F-011 | internal/ca: Registry.FindProfile, FindIssuer                                                                                     | Failed resolutions are not cached, so an unknown label costs DB lookups per request     | performance | LOW      | Needs Decision   |
+| F-012 | server/service/backend: GetIssuer, model.Issuer.Pb                                                                                | `pb.Issuer.Profiles` is never populated                                                 | api         | LOW      | Needs Decision   |
+| F-013 | internal/ca: Keys.Destroy; server/service/backend: UpdateIssuer                                                                   | Destroying an issuer whose provider key cannot be removed only logs                     | correctness | LOW      | Needs Decision   |
+| F-031 | etc/dev/trustyca-config.yaml: backend identity_map.tls                                                                            | The `trustyca-client` role of the backend has no rule                                   | config      | LOW      | Needs Decision   |
+| F-032 | internal/db/pgsql: ListMemberships; server/service/orgs: GetMembers, findMember, checkLastOwner; internal/authctx: getMemberships | The membership reads are capped at the default page (500 rows) without a next page      | correctness | LOW      | Accepted         |
+| F-033 | xdb schema/postgres.go: postgresQueryIndexes; internal/db/schema/schema.gen.go, internal/db/README.md                             | The index column order of the generated schema comments is not stable                   | tooling     | LOW      | Open             |
+| F-039 | tests/integration/docker-compose.tester.yml: TRUSTYCA_SQL_CONN                                                                    | The integration test stack connects to PostgreSQL without a client certificate          | test gap    | LOW      | Needs Decision   |
+| F-040 | .project/gen_certs.sh --infra; etc/dev/certs/csr_profile/trustyca_infra\*.yaml                                                    | The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA                        | config      | LOW      | Open             |
+| F-041 | internal/ctl, gRPC error mapping                                                                                                  | The CTL reports a precondition refusal as `bad_request`                                 | api         | LOW      | Open             |
+| F-042 | server/service/backend, registerIssuerOp                                                                                          | Apply the stricter parent and child policies to one-call issuance                       | correctness | HIGH     | Fixed locally    |
+| F-043 | server/service/backend, ExecuteCeremony                                                                                           | Keep the effective signing inputs consistent with the approved preview                  | correctness | HIGH     | Fixed locally    |
+| F-044 | server/service/backend and internal/db/pgsql, CompleteCeremony                                                                    | Make ceremony retries return the original issuance result                               | correctness | HIGH     | DB check pending |
+| F-045 | server/service/backend and internal/db/pgsql, SetPolicy                                                                           | Serialize concurrent changes to the applicable policy                                   | correctness | MEDIUM   | DB check pending |
+| F-046 | .project/dev_ca.sh, signed_tier                                                                                                   | Propagate activation errors and resume with existing signed files                       | correctness | MEDIUM   | Fixed locally    |
+| F-047 | api/cli/command and internal/ctl/admin, certificate output                                                                        | Reserve distinct destinations before issuance and report the issued ID on write failure | correctness | MEDIUM   | Fixed locally    |
+| F-048 | server/app, Test_Authz_CAMethods                                                                                                  | Reconcile the WFE identity map, test expectations and codemap                           | test gap    | MEDIUM   | Fixed locally    |
+| F-049 | api/pb, TestPrintPb                                                                                                               | Stabilize ordering of template examples and compare the fixture by default              | test gap    | LOW      | Fixed locally    |
+| F-050 | internal/ca, CrlPublisher.PublishCrl                                                                                              | Check CRL signing eligibility before the current CRL lookup                             | correctness | LOW      | Fixed locally    |
+| F-051 | internal/ca, KeyIDDerived                                                                                                         | The 60-bit form of a key identifier binds an issuer to its key weakly                   | security    | LOW      | Needs Decision   |
 
 ## Details
 
@@ -212,3 +223,62 @@ connects to the same server. The key exchange is already hybrid
 lists ML-DSA in `signature_algorithms_cert`, issue `trustyca_infra` from the
 Level 2 CA with an ML-DSA key, drop `--infra` and the Infra CA, and update the
 "Dev PKI" note of `Documentation/codemap.md`.
+
+### F-041: The CTL reports a precondition refusal as `bad_request`
+
+A refusal the service returns with `preconditionFailed` (gRPC
+`FailedPrecondition`, HTTP 409 `conflict`) reaches the operator of
+`trustycactl` as `bad_request: ...`: the gRPC client of the CTL maps the
+status code back through the pinned porto, which has no `conflict` for
+`FailedPrecondition` (the mapping AGENTS.md → Errors warns about on the
+server side). Seen with `ca issuer delete` on an Active issuer
+(`bad_request: issuer is not pending: ...`) and it holds for every other
+precondition (`ca issuer archive` of a Pending issuer, the last Owner). The
+message is right and the exit code is an error either way; only the code
+word differs from what the REST API documents. `TestCA_EndToEnd` asserts
+the message, not the code word. Fix in porto's client-side mapping, or map
+the status in `internal/ctl` before printing.
+
+### F-051: The 60-bit form of a key identifier binds an issuer to its key weakly
+
+`core.KeyIDDerived` accepts the second method of RFC 5280 section 4.2.1.2:
+`0100` and the least significant 60 bits of the SHA-1 of the key. The
+deployment has one certificate and one CRL for a key identifier, so the
+rule that an identifier is derived from the key is what keeps an org from
+taking the identifier of a CA of another org (`ImportIssuer`,
+`ActivatedIssuer`, `UpstreamIssuers`). For a CA that uses the 60-bit form,
+a key with the same identifier costs about 2^60 key derivations, which is
+far below the other forms (160 bits or more). What it would buy is the AIA
+and CRL addresses of that one CA, not a signature. Few CAs use this form.
+Decide whether to refuse it (such an upstream CA then gets no row, and an
+issuer with it is not imported) or to keep it for compatibility.
+
+### F-052: The number of the last CRL of an upstream CA goes with its last row
+
+The deployment keeps the CRL of an upstream CA, and its number, on the rows
+orgs have of that CA (`crl.issuer_id` cascades, `issuer.crl_number`). When
+the last org removes its row (`DeleteUpstreamIssuer`), nothing of the CA is
+left. An org that later comes under the same CA starts from zero, and
+`ImportCrl` then takes any CRL the CA signed that is still valid (a
+`nextUpdate` in the future), an older one included: a CRL from before a
+revocation is served again until a newer one is imported. It needs an Admin
+or a Security member of an org under the CA, a CRL that has not expired (a
+root or an L1 signs CRLs valid for months) and the moment when no org has a
+row. Fix: keep the high-water mark by key identifier in a table of its own
+(skid, crl_number, this_update), written by `ImportCrl` and never deleted,
+and checked by it. ROADMAP RM-012 has the open item.
+
+### F-053: One certificate and one CRL per key identifier, not per key
+
+`RegisterUpstreamIssuers` and `ImportCrl` key on the subject key identifier.
+`KeyIDDerived` accepts several derivations (SHA-1, the 60-bit form, SHA-256
+whole or cut, SHA-384/512 cut, of the key bits or of the
+SubjectPublicKeyInfo), so two certificates of one CA key with identifiers of
+two methods are two upstream CAs: two rows, two CRL streams, and a CRL is
+attached to the one whose identifier its authority key identifier names. A
+CA that is re-issued with another identifier method (seen when a CA moves
+from SHA-1 to an RFC 7093 method) therefore looks like a new CA, and the
+"another certificate for the key of an upstream CA is refused" rule does not
+catch it. No org gains anything of another org by it. Fix, if wanted: a
+column with the SHA-256 of the SubjectPublicKeyInfo and the rule on it.
+ROADMAP RM-012 has the open item.

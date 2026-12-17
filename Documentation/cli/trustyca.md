@@ -61,12 +61,17 @@ Commands:
   cert get                        get a certificate by ID, key identifier,
                                   thumbprint or issuer and serial
   cert status                     get the revocation status of a certificate
+  cert sign                       sign a certificate request with a profile of
+                                  the selected org
+  cert revoke                     revoke a certificate of the selected org
   issuer get                      get the certificate chain and URLs of an
                                   issuer by key identifier
   crl get                         get the current CRL of an issuer by key
                                   identifier
-  root list                       list the trust anchors of the platform,
-                                  or of an org
+  crl import                      import the CRL of an upstream CA of the
+                                  selected org, signed by the tier that has its
+                                  key
+  root list                       list the trust anchors of an org
   version                         print remote server version
 
 Run "trustyca <command> --help" for more information on a command.

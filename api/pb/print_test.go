@@ -13,6 +13,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/x/format"
 	"github.com/effective-security/x/print"
+	"github.com/stretchr/testify/require"
 )
 
 func TestPrintPb(t *testing.T) {
@@ -26,19 +27,16 @@ func TestPrintPb(t *testing.T) {
 	}{}
 
 	t.Cleanup(func() {
-		sort.Slice(results, func(i, j int) bool {
+		sort.SliceStable(results, func(i, j int) bool {
 			return results[i].name < results[j].name
 		})
-		_ = os.Mkdir("testdata", 0755)
-		f, _ := os.Create(filepath.Join("testdata", "print.txt"))
+		var got bytes.Buffer
 		for _, r := range results {
-			_, _ = f.WriteString("\n- ")
-			_, _ = f.WriteString(r.name)
-			_, _ = f.WriteString(":\n\n")
-			_, _ = f.WriteString(r.out)
-			_, _ = f.WriteString("\n")
+			got.WriteString("\n- " + r.name + ":\n\n" + r.out + "\n")
 		}
-		_ = f.Close()
+		want, err := os.ReadFile(filepath.Join("testdata", "print.txt"))
+		require.NoError(t, err)
+		require.Equal(t, string(want), got.String())
 	})
 
 	capturePrint := func(val any) {
@@ -114,6 +112,75 @@ func TestPrintPb(t *testing.T) {
 			},
 		}
 		capturePrint(callerStatusResponse)
+	})
+
+	t.Run("KeyProvidersResponse", func(t *testing.T) {
+		t.Parallel()
+		capturePrint(&pb.KeyProvidersResponse{
+			Providers: []*pb.KeyProvider{
+				{
+					Name:        "root",
+					Description: "HSM of the root and intermediate authorities",
+					Kind:        pb.KeyProviderKind_PKCS11,
+					Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate},
+				},
+				{
+					Name:        "issuing",
+					Description: "KMS of the issuing authorities",
+					Kind:        pb.KeyProviderKind_KMS,
+					Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Issuing, pb.AuthorityType_ShakenDelegated},
+				},
+				{
+					Name: "inmem",
+					Kind: pb.KeyProviderKind_Software,
+				},
+			},
+		})
+	})
+
+	t.Run("ProfileTemplatesResponse", func(t *testing.T) {
+		t.Parallel()
+		capturePrint(&pb.ProfileTemplatesResponse{
+			Templates: []*pb.CertProfile{
+				{
+					Label:       "l1_ca",
+					Description: "L1 CA, signs issuing CAs only",
+					Usages:      []string{"cert sign", "crl sign"},
+					Expiry:      "87600h0m0s",
+					CAConstraint: &pb.CAConstraint{
+						IsCA:       true,
+						MaxPathLen: 1,
+					},
+				},
+				{
+					Label:       "ocsp",
+					IssuerLabel: "*",
+					Description: "Delegated OCSP responder certificate",
+					Usages:      []string{"digital signature", "ocsp signing"},
+					Expiry:      "168h0m0s",
+				},
+			},
+		})
+		capturePrint(&pb.ProfileTemplatesResponse{})
+	})
+
+	t.Run("CertProfile", func(t *testing.T) {
+		t.Parallel()
+		// the copy of a template names it
+		capturePrint(&pb.CertProfile{
+			ID:                "20",
+			OrgID:             "5",
+			Label:             "web",
+			IssuerLabel:       "issuing",
+			Description:       "TLS server certificate",
+			Template:          "server",
+			Usages:            []string{"signing", "server auth"},
+			Expiry:            "2160h",
+			Backdate:          "30m",
+			AllowedExtensions: []string{"2.5.29.17"},
+			Status:            pb.ItemStatus_Active,
+			CreatedAt:         "2026-01-01T00:00:00Z",
+		})
 	})
 
 	t.Run("SummaryResponse", func(t *testing.T) {
@@ -279,6 +346,111 @@ func TestPrintPb(t *testing.T) {
 			},
 		}
 		capturePrint(userTokenResponse)
+	})
+
+	t.Run("Ceremony", func(t *testing.T) {
+		t.Parallel()
+		const digest = "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f"
+		// a signing step that waits for its second approval
+		pending := &pb.Ceremony{
+			ID:          "60",
+			OrgID:       "5",
+			ProjectID:   "7",
+			Type:        pb.CeremonyType_IssuerCertificate,
+			Status:      pb.CeremonyStatus_Pending,
+			Label:       "l1",
+			Description: "the issuing CA of the dev org",
+			Digest:      digest,
+			Required:    2,
+			Approvals: []*pb.CeremonyApproval{
+				{
+					Principal: "user:42",
+					Email:     "admin@example.com",
+					Decision:  pb.ApprovalDecision_Approved,
+					Digest:    digest,
+					CreatedAt: "2026-03-01T10:00:00Z",
+				},
+			},
+			RequestedBy: "42",
+			Requester:   "admin@example.com",
+			Preview: &pb.CeremonyPreview{
+				Subject:            "CN=Corp Issuing CA",
+				Issuer:             "CN=Corp L1 CA",
+				NotBefore:          "2026-03-01T09:30:00Z",
+				NotAfter:           "2031-03-01T10:00:00Z",
+				KeyUsages:          []string{"cert sign", "crl sign"},
+				IsCA:               true,
+				IssuerURLs:         []string{"http://aia.example.com/v1/cert/0a1b"},
+				CrlURLs:            []string{"http://aia.example.com/v1/crl/0a1b"},
+				KeyAlgorithm:       "ECDSA 256",
+				SignatureAlgorithm: "ECDSA-SHA384",
+				SignerID:           "10",
+				SignerLabel:        "l1",
+				Profile:            "issuing_ca",
+				RequestSha256:      "5e9d11a0",
+			},
+			Request:   `{"OrgID":"5","ProjectID":"7","IssuerID":"10","Profile":"issuing_ca"}`,
+			ExpiresAt: "2026-03-08T10:00:00Z",
+			CreatedAt: "2026-03-01T10:00:00Z",
+			UpdatedAt: "2026-03-01T10:00:00Z",
+		}
+		capturePrint(pending)
+
+		// a ceremony whose execution failed, without a certificate to show
+		failed := &pb.Ceremony{
+			ID:       "61",
+			OrgID:    "5",
+			Type:     pb.CeremonyType_PolicyChange,
+			Status:   pb.CeremonyStatus_Failed,
+			Label:    "approval policy",
+			Digest:   digest,
+			Required: 2,
+			Approvals: []*pb.CeremonyApproval{
+				{Principal: "user:42", Email: "owner@example.com", Decision: pb.ApprovalDecision_Approved},
+				{Principal: "user:44", Email: "security@example.com", Decision: pb.ApprovalDecision_Approved, Comment: "agreed"},
+				{Principal: "user:45", Email: "admin@example.com", Decision: pb.ApprovalDecision_Rejected},
+			},
+			Requester:  "owner@example.com",
+			Preview:    &pb.CeremonyPreview{},
+			Error:      "the policy asks for 4 approvals and 3 members can approve at the scope",
+			ExecutedAt: "2026-03-02T10:00:00Z",
+			ExecutedBy: "owner@example.com",
+			ExpiresAt:  "2026-03-08T10:00:00Z",
+			CreatedAt:  "2026-03-01T10:00:00Z",
+			UpdatedAt:  "2026-03-02T10:00:00Z",
+		}
+		capturePrint(&pb.CeremoniesResponse{
+			Ceremonies: []*pb.Ceremony{failed, pending},
+			NextPage:   &pb.NextPage{Cursor: "next-cursor"},
+		})
+
+		// an activation shows the digest of the certificate it installs
+		capturePrint(&pb.CeremonyPreview{
+			Subject:     "CN=Corp Issuing CA",
+			IsCA:        true,
+			PathLen:     0,
+			IssuerID:    "11",
+			IssuerLabel: "issuing",
+			KeyProvider: "issuing",
+			Sha256:      "ab12cd34",
+		})
+
+		policy := &pb.ApprovalPolicy{
+			OrgID:       "5",
+			ProjectID:   "7",
+			Approvals:   2,
+			CeremonyTTL: "168h0m0s",
+			UpdatedAt:   "2026-03-01T00:00:00Z",
+		}
+		capturePrint(policy)
+		capturePrint(&pb.ExecuteCeremonyResponse{
+			Ceremony: failed,
+			Policy: &pb.ApprovalPolicy{
+				OrgID:       "5",
+				Approvals:   1,
+				CeremonyTTL: "168h0m0s",
+			},
+		})
 	})
 
 	t.Run("APIKey", func(t *testing.T) {

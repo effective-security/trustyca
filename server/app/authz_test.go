@@ -24,6 +24,7 @@ import (
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/stretchr/testify/assert"
@@ -43,6 +44,7 @@ var backendRoles = []string{"trustyca-ra", "trustyca-aia", "trustyca-admin", "tr
 // operatorRole is the role of the operators, a DPoP token on the wfe and on
 // the backend
 const operatorRole = "trustyca-admin"
+const adminURI = "spiffe://trustyca/admin"
 
 // aiaMethods are the only methods of the backend the AIA identity may call:
 // it forwards OCSP requests
@@ -58,7 +60,7 @@ var aiaMethods = map[string]bool{
 // admin and the peer, every other identity is refused, the public CA is not
 // served, and a path without a rule is refused to everyone. The wfe serves
 // the CA and the CIS to any
-// authenticated role and refuses a guest; it maps no TLS identity, serves
+// authenticated role and refuses a guest; it maps the admin SPIFFE URI, serves
 // neither the backend nor the Admin API, and its Admin rule admits the
 // admin only. The wfe keeps the root path public for the UI, so a path
 // without a rule is open there at this layer and relies on the access
@@ -122,12 +124,13 @@ func Test_Authz_CAMethods(t *testing.T) {
 		assert.True(t, allowed(t, backend.Authz, identity.GuestRoleName, path), "backend %s", path)
 	}
 
-	// the wfe: users and API keys; no service role is mapped there, and it
+	// the wfe accepts users, API keys and the mapped administrator. It
 	// serves the CA, which forwards every call to the backend, and the CIS to
 	// authenticated callers of any role
 	require.NotNil(t, wfe.IdentityMap)
-	assert.False(t, wfe.IdentityMap.TLS.Enabled, "the wfe maps no TLS identity")
-	assert.Empty(t, wfe.IdentityMap.TLS.Roles)
+	assert.True(t, wfe.IdentityMap.TLS.Enabled)
+	assert.Equal(t, "user", wfe.IdentityMap.TLS.DefaultAuthenticatedRole)
+	assert.Equal(t, map[string][]string{operatorRole: {adminURI}}, wfe.IdentityMap.TLS.Roles)
 	require.NotNil(t, wfe.ServerTLS)
 	assert.False(t, wfe.ServerTLS.GetClientCertAuth(), "browsers connect without a client certificate")
 	assert.Contains(t, wfe.Services, "ca")
@@ -239,23 +242,49 @@ func Test_Identity_Backend(t *testing.T) {
 	assert.False(t, allowedFor(t, backend.Authz, user.Role(), method))
 	assert.Equal(t, identity.GuestRoleName, call(t, "Bearer operator").Role())
 
-	certificate := func(t *testing.T, spiffe string) identity.Identity {
+	certificate := func(t *testing.T, uri string) identity.Identity {
 		t.Helper()
-		u, err := url.Parse(spiffe)
-		require.NoError(t, err)
-		crt := &x509.Certificate{URIs: []*url.URL{u}, Subject: pkix.Name{CommonName: "test"}}
-		ctx := peer.NewContext(context.Background(), &peer.Peer{
-			AuthInfo: credentials.TLSInfo{State: tls.ConnectionState{PeerCertificates: []*x509.Certificate{crt}}},
-		})
-		id, err := prov.IdentityFromContext(ctx, method)
+		id, err := prov.IdentityFromContext(certificateContext(t, uri), method)
 		require.NoError(t, err)
 		return id
 	}
-	admin := certificate(t, "spiffe://trustyca/admin")
+	admin := certificate(t, adminURI)
 	assert.Equal(t, idm.TLS.DefaultAuthenticatedRole, admin.Role())
 	assert.False(t, allowedFor(t, backend.Authz, admin.Role(), method))
 	assert.Equal(t, "trustyca-ra", certificate(t, "spiffe://trustyca/ra").Role())
 	assert.Equal(t, authctx.PeerRoleName, certificate(t, "spiffe://trustyca/peer").Role())
+}
+
+func certificateContext(t *testing.T, spiffe string) context.Context {
+	t.Helper()
+	u, err := url.Parse(spiffe)
+	require.NoError(t, err)
+	crt := &x509.Certificate{URIs: []*url.URL{u}, Subject: pkix.Name{CommonName: "test"}}
+	return peer.NewContext(context.Background(), &peer.Peer{
+		AuthInfo: credentials.TLSInfo{State: tls.ConnectionState{PeerCertificates: []*x509.Certificate{crt}}},
+	})
+}
+
+func Test_Identity_WFE(t *testing.T) {
+	wfe := devConfig(t).HTTPServers[config.WFEServerName]
+	require.NotNil(t, wfe)
+	prov, err := roles.New(wfe.IdentityMap, tokenParser{})
+	require.NoError(t, err)
+	for _, test := range []struct {
+		name string
+		ctx  context.Context
+		role string
+	}{
+		{"admin", certificateContext(t, adminURI), operatorRole},
+		{"unrelated", certificateContext(t, "spiffe://trustyca/ra"), "user"},
+		{"browser", context.Background(), identity.GuestRoleName},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			id, err := prov.IdentityFromContext(test.ctx, pb.CA_ListRoots_FullMethodName)
+			require.NoError(t, err)
+			assert.Equal(t, test.role, id.Role())
+		})
+	}
 }
 
 // tokenParser returns the claims of a token by its value, as a jwt.Parser
@@ -281,13 +310,23 @@ func (tokenParser) GetRevocation() jwt.Revocation { return nil }
 // SetRevocation ignores the checker
 func (tokenParser) SetRevocation(jwt.Revocation) {}
 
+// Listener rules do not depend on the test machine's network interfaces.
+type listenerNode struct{}
+
+func (listenerNode) HostName() string { return "authz-test" }
+func (listenerNode) NodeName() string { return "authz-test" }
+func (listenerNode) LocalIP() string  { return "127.0.0.1" }
+
 // devConfig loads etc/dev/trustyca-config.yaml
 func devConfig(t *testing.T) *config.Configuration {
 	t.Helper()
 	cfgPath, err := filepath.Abs(projFolder + "etc/dev/" + config.ConfigFileName)
 	require.NoError(t, err)
 	cfg := new(config.Configuration)
-	require.NoError(t, config.LoadForHostName(cfgPath, "", cfg))
+	factory, err := configloader.NewFactory(listenerNode{}, nil, "TRUSTYCA_")
+	require.NoError(t, err)
+	_, err = factory.LoadForHostName(cfgPath, listenerNode{}.HostName(), cfg)
+	require.NoError(t, err)
 	return cfg
 }
 

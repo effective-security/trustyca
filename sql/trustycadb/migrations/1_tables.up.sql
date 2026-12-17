@@ -337,7 +337,9 @@ CREATE INDEX IF NOT EXISTS idx_event_org_ref_id
 -- CA DATA PLANE
 --
 -- Tenancy: every CA table carries (org_id, project_id).
---   org_id  IS NULL -> platform scope (the service's own bootstrap issuers)
+--   org_id is NOT NULL: every row belongs to an org. There is no platform
+--   row; what a deployment shares with every org is its profile catalog,
+--   which is files.
 --   project_id IS NULL -> org scope row, governed by org-wide permissions
 -- Unique keys that include tenancy columns use NULLS NOT DISTINCT so that a
 -- label is unique within its scope.
@@ -352,7 +354,7 @@ CREATE INDEX IF NOT EXISTS idx_event_org_ref_id
 CREATE TABLE IF NOT EXISTS trustyca.root_certificate
 (
     id BIGINT NOT NULL,
-    org_id BIGINT NULL,
+    org_id BIGINT NOT NULL,
     skid VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
     not_before TIMESTAMP(3) WITH TIME ZONE NOT NULL,
     not_after TIMESTAMP(3) WITH TIME ZONE NOT NULL,
@@ -389,11 +391,23 @@ CREATE INDEX IF NOT EXISTS idx_root_certificate_notafter
 -- config is JSON of the issuer runtime settings (AIA/CRL/OCSP URLs and timings,
 -- allowed profiles), see pb.IssuerConfig.
 -- crl_number is the monotonic CRL number, bumped with every published CRL.
+-- crl_sign says that the issuer signs CRLs: its certificate has the cRLSign
+-- key usage, or no key usage extension. An issuer without it publishes no
+-- CRL: another party does (the policy administrator of a STIR/SHAKEN
+-- authority). It is set with the certificate, FALSE while Pending.
+-- status 5 (External) is an upstream CA of the org: a CA above one of its
+-- issuers whose key is not in the deployment. The row is the certificate
+-- only: key_provider and key_id are empty, and crl_number is the number of
+-- the CRL that was imported last.
+-- skid is unique among the issuers that have a key here, and an org has one
+-- External row for a skid. Orgs under the same upstream CA have a row each,
+-- with the same certificate: the service refuses another certificate for a
+-- registered skid, and adds no External row for a skid that has a key here.
 --
 CREATE TABLE IF NOT EXISTS trustyca.issuer
 (
     id BIGINT NOT NULL,
-    org_id BIGINT NULL,
+    org_id BIGINT NOT NULL,
     project_id BIGINT NULL,
     label VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
     type INTEGER NOT NULL,
@@ -416,15 +430,31 @@ CREATE TABLE IF NOT EXISTS trustyca.issuer
     key_protected TEXT COLLATE pg_catalog."default" NULL,
     config JSONB NOT NULL DEFAULT '{}',
     crl_number BIGINT NOT NULL DEFAULT 0,
+    crl_sign BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT issuer_pkey PRIMARY KEY (id),
-    CONSTRAINT unique_issuer_org_project_label UNIQUE NULLS NOT DISTINCT (org_id, project_id, label),
-    CONSTRAINT unique_issuer_skid UNIQUE (skid)
+    CONSTRAINT unique_issuer_org_project_label UNIQUE NULLS NOT DISTINCT (org_id, project_id, label)
 );
 
 ALTER TABLE trustyca.issuer
     OWNER TO trustyca;
+
+CREATE UNIQUE INDEX IF NOT EXISTS unique_issuer_skid
+    ON trustyca.issuer USING btree
+    (skid COLLATE pg_catalog."default")
+    WHERE status <> 5;
+
+CREATE UNIQUE INDEX IF NOT EXISTS unique_issuer_upstream
+    ON trustyca.issuer USING btree
+    (org_id, skid COLLATE pg_catalog."default")
+    WHERE status = 5;
+
+-- the lookups by key identifier name no status: the AIA routes find the
+-- certificate of any issuer, a key here or not
+CREATE INDEX IF NOT EXISTS idx_issuer_skid
+    ON trustyca.issuer USING btree
+    (skid COLLATE pg_catalog."default");
 
 CREATE INDEX IF NOT EXISTS idx_issuer_org_project_status
     ON trustyca.issuer USING btree
@@ -441,8 +471,8 @@ CREATE INDEX IF NOT EXISTS idx_issuer_notafter
 --
 -- Certificate profiles
 --
--- config is JSON of pb.CertProfile (same shape as the YAML profiles in
--- etc/dev/ca-config.*.yaml). issuer_label binds the profile to an issuer of
+-- config is JSON of pb.CertProfile (same shape as the YAML templates of the
+-- profile catalog, etc/dev/profiles). issuer_label binds the profile to an issuer of
 -- the same org; '*' allows any issuer that lists the profile in
 -- config.allowed_profiles.
 -- Resolution at sign time: (org, project, label) -> (org, 0, label).
@@ -450,7 +480,7 @@ CREATE INDEX IF NOT EXISTS idx_issuer_notafter
 CREATE TABLE IF NOT EXISTS trustyca.certificate_profile
 (
     id BIGINT NOT NULL,
-    org_id BIGINT NULL,
+    org_id BIGINT NOT NULL,
     project_id BIGINT NULL,
     label VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
     issuer_label VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
@@ -480,7 +510,7 @@ CREATE INDEX IF NOT EXISTS idx_certificate_profile_org_issuer
 CREATE TABLE IF NOT EXISTS trustyca.certificate
 (
     id BIGINT NOT NULL,
-    org_id BIGINT NULL,
+    org_id BIGINT NOT NULL,
     project_id BIGINT NULL,
     skid VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
     ikid VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
@@ -558,7 +588,7 @@ CREATE INDEX IF NOT EXISTS idx_certificate_notafter
 CREATE TABLE IF NOT EXISTS trustyca.revoked
 (
     id BIGINT NOT NULL,
-    org_id BIGINT NULL,
+    org_id BIGINT NOT NULL,
     project_id BIGINT NULL,
     certificate_id BIGINT NOT NULL REFERENCES trustyca.certificate ON DELETE CASCADE,
     ikid VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
@@ -630,7 +660,7 @@ JOIN trustyca.certificate c ON c.id = r.certificate_id;
 CREATE TABLE IF NOT EXISTS trustyca.crl
 (
     id BIGINT NOT NULL,
-    org_id BIGINT NULL,
+    org_id BIGINT NOT NULL,
     project_id BIGINT NULL,
     issuer_id BIGINT NOT NULL REFERENCES trustyca.issuer ON DELETE CASCADE,
     ikid VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
@@ -651,5 +681,109 @@ ALTER TABLE trustyca.crl
 CREATE INDEX IF NOT EXISTS idx_crl_next_update
     ON trustyca.crl USING btree
     (next_update);
+
+--
+-- Approval policy (dual control of the ceremonies)
+-- project_id IS NULL: the policy of the org, which applies to the org-wide
+-- authorities and to the projects that set none.
+-- approvals is the number of different people who approve a ceremony; the
+-- one who asks is one of them. ceremony_ttl is in seconds.
+-- A scope without a row has the default policy: one approval.
+--
+CREATE TABLE IF NOT EXISTS trustyca.ca_policy
+(
+    id BIGINT NOT NULL,
+    org_id BIGINT NOT NULL REFERENCES trustyca.org ON DELETE CASCADE,
+    project_id BIGINT NULL,
+    approvals INTEGER NOT NULL,
+    ceremony_ttl BIGINT NOT NULL,
+    created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT ca_policy_pkey PRIMARY KEY (id),
+    CONSTRAINT unique_ca_policy_org_project UNIQUE NULLS NOT DISTINCT (org_id, project_id),
+    CONSTRAINT fk_ca_policy_project FOREIGN KEY (org_id, project_id)
+        REFERENCES trustyca.project (org_id, id) ON DELETE CASCADE,
+    CONSTRAINT check_ca_policy_approvals CHECK (approvals >= 1),
+    CONSTRAINT check_ca_policy_ceremony_ttl CHECK (ceremony_ttl > 0)
+);
+
+ALTER TABLE trustyca.ca_policy
+    OWNER TO trustyca;
+
+--
+-- Ceremonies: one operation on an authority with its approvals and its
+-- record. It is a record, like a certificate: no key to org or project.
+-- request is the frozen request as it was encoded (protobuf), and digest the
+-- SHA-256 of those bytes in hex: what is approved is what is executed. It is
+-- BYTEA, not JSONB, which rewrites the text and would change the digest.
+-- required is the number of approvals the policy asked for at creation.
+-- A row past expires_at that was not executed is Expired: the status column
+-- is not rewritten, every move checks the time.
+-- locked_until is the lease of the execution that runs: only one call
+-- executes a ceremony, and a lease that lapsed (a process that died) lets
+-- it be executed again.
+-- ref_id is what the execution made or changed: an issuer, or the
+-- certificate record of a signing step.
+--
+CREATE TABLE IF NOT EXISTS trustyca.ceremony
+(
+    id BIGINT NOT NULL,
+    org_id BIGINT NOT NULL,
+    project_id BIGINT NULL,
+    type INTEGER NOT NULL,
+    status INTEGER NOT NULL,
+    label VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
+    description VARCHAR(1024) COLLATE pg_catalog."default" NOT NULL DEFAULT '',
+    request BYTEA NOT NULL,
+    digest VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
+    preview JSONB NOT NULL DEFAULT '{}',
+    required INTEGER NOT NULL,
+    requested_by BIGINT NOT NULL,
+    requester VARCHAR(160) COLLATE pg_catalog."default" NOT NULL DEFAULT '',
+    ref_id BIGINT NULL,
+    error VARCHAR(1024) COLLATE pg_catalog."default" NOT NULL DEFAULT '',
+    expires_at TIMESTAMP(3) WITH TIME ZONE NOT NULL,
+    locked_until TIMESTAMP(3) WITH TIME ZONE NULL,
+    executed_at TIMESTAMP(3) WITH TIME ZONE NULL,
+    executed_by VARCHAR(160) COLLATE pg_catalog."default" NOT NULL DEFAULT '',
+    created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT ceremony_pkey PRIMARY KEY (id)
+);
+
+ALTER TABLE trustyca.ceremony
+    OWNER TO trustyca;
+
+CREATE INDEX IF NOT EXISTS idx_ceremony_org_id
+    ON trustyca.ceremony USING btree
+    (org_id, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_ceremony_org_project_id
+    ON trustyca.ceremony USING btree
+    (org_id, project_id, id DESC);
+
+--
+-- Decisions about a ceremony: one row per person, never changed.
+-- principal is who decided, by identity ("user:{id}"), so that a person
+-- counts once; email is the one of that time, for the record.
+-- digest is the digest of the request the person decided about.
+--
+CREATE TABLE IF NOT EXISTS trustyca.ceremony_approval
+(
+    id BIGINT NOT NULL,
+    ceremony_id BIGINT NOT NULL REFERENCES trustyca.ceremony ON DELETE CASCADE,
+    org_id BIGINT NOT NULL,
+    principal VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
+    email VARCHAR(160) COLLATE pg_catalog."default" NOT NULL DEFAULT '',
+    decision INTEGER NOT NULL,
+    comment VARCHAR(1024) COLLATE pg_catalog."default" NOT NULL DEFAULT '',
+    digest VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
+    created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT ceremony_approval_pkey PRIMARY KEY (id),
+    CONSTRAINT unique_ceremony_approval_principal UNIQUE (ceremony_id, principal)
+);
+
+ALTER TABLE trustyca.ceremony_approval
+    OWNER TO trustyca;
 
 COMMIT;

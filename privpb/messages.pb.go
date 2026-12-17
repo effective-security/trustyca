@@ -24,6 +24,67 @@ rpc Bar(google.protobuf.Empty) returns (google.protobuf.Empty);
 	Fields: []*api.FieldMeta{},
 }
 
+var ApprovalPolicy_MessageDescription = &api.MessageDescription{
+	Name:     "ApprovalPolicy",
+	Display:  "Approval Policy",
+	FullName: "pb.ApprovalPolicy",
+	Documentation: `ApprovalPolicy is the dual control of an org, or of a project: how many
+different people approve a ceremony before the service runs it. It is a
+control of the service and leaves a record; it does not replace the
+quorum of an HSM or the witnesses of a key ceremony.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "pb.ApprovalPolicy.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `OrgID of the org`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "pb.ApprovalPolicy.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the project the policy is set for; empty for the policy
+of the org, which applies to the projects that set none`,
+		},
+		{
+			Name:          "Approvals",
+			FullName:      "pb.ApprovalPolicy.Approvals",
+			Type:          "uint32",
+			SearchType:    "integer",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Approvals is the number of different people who must approve a
+ceremony. The one who asks is one of them: 2 is the one who asks and
+one other person. With 1 an Admin acts alone.`,
+		},
+		{
+			Name:          "CeremonyTTL",
+			FullName:      "pb.ApprovalPolicy.CeremonyTTL",
+			Display:       "Ceremony TTL",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `CeremonyTTL is how long a ceremony waits for its approvals and its
+execution, as a duration: 168h is seven days`,
+		},
+		{
+			Name:          "UpdatedAt",
+			FullName:      "pb.ApprovalPolicy.UpdatedAt",
+			Display:       "Updated At",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `UpdatedAt is the time the policy was set, in RFC3339 format; empty
+for the default policy, which nobody set`,
+		},
+	},
+}
+
 var CAConstraint_MessageDescription = &api.MessageDescription{
 	Name:     "CAConstraint",
 	Display:  "CA Constraint",
@@ -95,6 +156,492 @@ var CSRAllowedFields_MessageDescription = &api.MessageDescription{
 	},
 }
 
+var CeremoniesResponse_MessageDescription = &api.MessageDescription{
+	Name:          "CeremoniesResponse",
+	Display:       "Ceremonies Response",
+	FullName:      "pb.CeremoniesResponse",
+	Documentation: `CeremoniesResponse returns list of ceremonies, without their requests`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:       "Ceremonies",
+			FullName:   "pb.CeremoniesResponse.Ceremonies",
+			Type:       "[]struct",
+			StructName: "pb.Ceremony",
+			SearchType: "flat_object",
+		},
+		{
+			Name:       "NextPage",
+			FullName:   "pb.CeremoniesResponse.NextPage",
+			Display:    "Next Page",
+			Type:       "struct",
+			StructName: "pb.NextPage",
+			SearchType: "flat_object",
+			Documentation: `NextPage specifies pagination information, if there are more pages to
+fetch. If there are no more pages to fetch, NextPage will be empty.`,
+		},
+	},
+}
+
+var Ceremony_MessageDescription = &api.MessageDescription{
+	Name:     "Ceremony",
+	FullName: "pb.Ceremony",
+	Documentation: `Ceremony is one operation on an authority with its approvals and its
+record: the request as it was frozen, its digest, what it would make,
+who approved it, who ran it and what it made.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "ID",
+			FullName:      "pb.Ceremony.ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ID of the ceremony`,
+		},
+		{
+			Name:          "OrgID",
+			FullName:      "pb.Ceremony.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `OrgID of the org`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "pb.Ceremony.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the project of the operation; empty for the org scope`,
+		},
+		{
+			Name:            "Type",
+			FullName:        "pb.Ceremony.Type",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.CeremonyType_Enum_EnumDescription,
+			Documentation:   `Type of the operation`,
+		},
+		{
+			Name:            "Status",
+			FullName:        "pb.Ceremony.Status",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.CeremonyStatus_Enum_EnumDescription,
+			Documentation: `Status of the ceremony. A ceremony past ExpiresAt that was not
+executed is Expired.`,
+		},
+		{
+			Name:          "Label",
+			FullName:      "pb.Ceremony.Label",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Label names the ceremony in lists`,
+		},
+		{
+			Name:          "Description",
+			FullName:      "pb.Ceremony.Description",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Description says why the operation is asked for`,
+		},
+		{
+			Name:          "Digest",
+			FullName:      "pb.Ceremony.Digest",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Digest is the SHA-256 of the frozen request in hex: what an approver
+approves, and what is executed`,
+		},
+		{
+			Name:          "Required",
+			FullName:      "pb.Ceremony.Required",
+			Type:          "uint32",
+			SearchType:    "integer",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Required is the number of approvals the policy asked for when the
+ceremony was created`,
+		},
+		{
+			Name:       "Approvals",
+			FullName:   "pb.Ceremony.Approvals",
+			Type:       "[]struct",
+			StructName: "pb.CeremonyApproval",
+			SearchType: "flat_object",
+			Documentation: `Approvals are the decisions, oldest first; the first one is the one
+who asked`,
+		},
+		{
+			Name:          "RequestedBy",
+			FullName:      "pb.Ceremony.RequestedBy",
+			Display:       "Requested By",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `RequestedBy is the ID of the user who asked`,
+		},
+		{
+			Name:          "Requester",
+			FullName:      "pb.Ceremony.Requester",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Requester is the email of the user who asked`,
+		},
+		{
+			Name:          "Preview",
+			FullName:      "pb.Ceremony.Preview",
+			Type:          "struct",
+			StructName:    "pb.CeremonyPreview",
+			SearchType:    "flat_object",
+			Documentation: `Preview is what the operation would sign or install`,
+		},
+		{
+			Name:          "RefID",
+			FullName:      "pb.Ceremony.RefID",
+			Display:       "Ref ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `RefID is the ID of what the execution made or changed: the issuer, or
+the certificate record of a signing step`,
+		},
+		{
+			Name:          "Error",
+			FullName:      "pb.Ceremony.Error",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Error is why the last execution failed`,
+		},
+		{
+			Name:          "ExpiresAt",
+			FullName:      "pb.Ceremony.ExpiresAt",
+			Display:       "Expires At",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ExpiresAt is when the ceremony stops waiting, in RFC3339 format`,
+		},
+		{
+			Name:          "ExecutedAt",
+			FullName:      "pb.Ceremony.ExecutedAt",
+			Display:       "Executed At",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ExecutedAt is the time of the last execution, in RFC3339 format`,
+		},
+		{
+			Name:          "ExecutedBy",
+			FullName:      "pb.Ceremony.ExecutedBy",
+			Display:       "Executed By",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ExecutedBy is the email of the user who executed it`,
+		},
+		{
+			Name:          "CreatedAt",
+			FullName:      "pb.Ceremony.CreatedAt",
+			Display:       "Created At",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `CreatedAt is the time the ceremony was created, in RFC3339 format`,
+		},
+		{
+			Name:          "UpdatedAt",
+			FullName:      "pb.Ceremony.UpdatedAt",
+			Display:       "Updated At",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `UpdatedAt is the time of its last move, in RFC3339 format`,
+		},
+		{
+			Name:          "Request",
+			FullName:      "pb.Ceremony.Request",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Request is the frozen request as JSON, in the form of the request of
+the operation: RegisterIssuerRequest for IssuerKey,
+SignIssuerCertificateRequest for IssuerCertificate,
+ActivateIssuerRequest for IssuerActivation, ImportIssuerRequest for
+IssuerImport, UpdateIssuerRequest for IssuerDestruction and
+SetPolicyRequest for PolicyChange. It is a view for the reviewer:
+what is approved and executed is the stored encoding the Digest is
+of. Lists leave it empty.`,
+		},
+	},
+}
+
+var CeremonyApproval_MessageDescription = &api.MessageDescription{
+	Name:     "CeremonyApproval",
+	Display:  "Ceremony Approval",
+	FullName: "pb.CeremonyApproval",
+	Documentation: `CeremonyApproval is the decision of one person about a ceremony. It is
+recorded once and never changed.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "Principal",
+			FullName:      "pb.CeremonyApproval.Principal",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Principal is who decided, by identity: a person counts once`,
+		},
+		{
+			Name:          "Email",
+			FullName:      "pb.CeremonyApproval.Email",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Email of the person at the time of the decision`,
+		},
+		{
+			Name:            "Decision",
+			FullName:        "pb.CeremonyApproval.Decision",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.ApprovalDecision_Enum_EnumDescription,
+			Documentation:   `Decision of the person`,
+		},
+		{
+			Name:          "Comment",
+			FullName:      "pb.CeremonyApproval.Comment",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Comment the person left`,
+		},
+		{
+			Name:          "Digest",
+			FullName:      "pb.CeremonyApproval.Digest",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Digest of the frozen request the person decided about`,
+		},
+		{
+			Name:          "CreatedAt",
+			FullName:      "pb.CeremonyApproval.CreatedAt",
+			Display:       "Created At",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `CreatedAt is the time of the decision, in RFC3339 format`,
+		},
+	},
+}
+
+var CeremonyPreview_MessageDescription = &api.MessageDescription{
+	Name:     "CeremonyPreview",
+	Display:  "Ceremony Preview",
+	FullName: "pb.CeremonyPreview",
+	Documentation: `CeremonyPreview is what a reviewer needs to see of the certificate a
+ceremony would sign or install, and of the issuer it acts on. For a
+root and for a signing step it comes from the certificate the issuer
+would sign, built without a signature; for an activation or an import,
+from the certificate of the request.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "Subject",
+			FullName:      "pb.CeremonyPreview.Subject",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Subject of the certificate`,
+		},
+		{
+			Name:          "Issuer",
+			FullName:      "pb.CeremonyPreview.Issuer",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Issuer is the subject of the certificate that signs it`,
+		},
+		{
+			Name:          "NotBefore",
+			FullName:      "pb.CeremonyPreview.NotBefore",
+			Display:       "Not Before",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `NotBefore of the certificate, in RFC3339 format. For a certificate
+that is not signed yet it is the validity at the time of the request:
+the signature sets it again.`,
+		},
+		{
+			Name:          "NotAfter",
+			FullName:      "pb.CeremonyPreview.NotAfter",
+			Display:       "Not After",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `NotAfter of the certificate, in RFC3339 format`,
+		},
+		{
+			Name:          "KeyUsages",
+			FullName:      "pb.CeremonyPreview.KeyUsages",
+			Display:       "Key Usages",
+			Type:          "[]string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `KeyUsages of the certificate`,
+		},
+		{
+			Name:          "IsCA",
+			FullName:      "pb.CeremonyPreview.IsCA",
+			Display:       "Is CA",
+			Type:          "bool",
+			SearchType:    "boolean",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `IsCA says that the certificate is a CA certificate`,
+		},
+		{
+			Name:          "PathLen",
+			FullName:      "pb.CeremonyPreview.PathLen",
+			Display:       "Path Len",
+			Type:          "int32",
+			SearchType:    "integer",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `PathLen is the path length constraint of a CA certificate; -1 for
+none`,
+		},
+		{
+			Name:          "IssuerURLs",
+			FullName:      "pb.CeremonyPreview.IssuerURLs",
+			Display:       "Issuer URLs",
+			Type:          "[]string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `IssuerURLs are the addresses of the certificate of the issuer (AIA)`,
+		},
+		{
+			Name:          "OcspURLs",
+			FullName:      "pb.CeremonyPreview.OcspURLs",
+			Display:       "Ocsp URLs",
+			Type:          "[]string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `OcspURLs are the addresses of the OCSP responder (AIA)`,
+		},
+		{
+			Name:          "CrlURLs",
+			FullName:      "pb.CeremonyPreview.CrlURLs",
+			Display:       "Crl URLs",
+			Type:          "[]string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `CrlURLs are the CRL distribution points`,
+		},
+		{
+			Name:          "KeyAlgorithm",
+			FullName:      "pb.CeremonyPreview.KeyAlgorithm",
+			Display:       "Key Algorithm",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `KeyAlgorithm of the key of the certificate, with its size`,
+		},
+		{
+			Name:          "SignatureAlgorithm",
+			FullName:      "pb.CeremonyPreview.SignatureAlgorithm",
+			Display:       "Signature Algorithm",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `SignatureAlgorithm the certificate is signed with`,
+		},
+		{
+			Name:          "IssuerID",
+			FullName:      "pb.CeremonyPreview.IssuerID",
+			Display:       "Issuer ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `IssuerID of the issuer the ceremony acts on: the one it activates or
+destroys. Empty for an issuer the ceremony makes or imports, and for
+a signing step, whose subordinate is outside the scope.`,
+		},
+		{
+			Name:          "IssuerLabel",
+			FullName:      "pb.CeremonyPreview.IssuerLabel",
+			Display:       "Issuer Label",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `IssuerLabel of the issuer the ceremony makes, imports or acts on`,
+		},
+		{
+			Name:          "Profile",
+			FullName:      "pb.CeremonyPreview.Profile",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Profile is the label of the CA profile that signs`,
+		},
+		{
+			Name:          "KeyProvider",
+			FullName:      "pb.CeremonyPreview.KeyProvider",
+			Display:       "Key Provider",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `KeyProvider is the name of the key provider the key is made in, or
+the one that holds it`,
+		},
+		{
+			Name:          "RequestSha256",
+			FullName:      "pb.CeremonyPreview.RequestSha256",
+			Display:       "Request Sha 256",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `RequestSha256 is the SHA-256 of the DER of the PKCS#10 request a
+signing step signs, in hex`,
+		},
+		{
+			Name:          "Sha256",
+			FullName:      "pb.CeremonyPreview.Sha256",
+			Display:       "Sha 256",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Sha256 is the SHA-256 of the DER of the certificate an activation or
+an import installs, or of the issuer a destruction ends, in hex`,
+		},
+		{
+			Name:          "SignerID",
+			FullName:      "pb.CeremonyPreview.SignerID",
+			Display:       "Signer ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `SignerID of the issuer that signs: the signing issuer of a signing
+step, or the parent of an issuer made with its certificate`,
+		},
+		{
+			Name:          "SignerLabel",
+			FullName:      "pb.CeremonyPreview.SignerLabel",
+			Display:       "Signer Label",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `SignerLabel of the issuer that signs`,
+		},
+	},
+}
+
 var CertProfile_MessageDescription = &api.MessageDescription{
 	Name:     "CertProfile",
 	Display:  "Cert Profile",
@@ -108,7 +655,8 @@ The shape matches the YAML profiles in ca-config files.`,
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `ID of the profile; empty for profiles loaded from files`,
+			Documentation: `ID of the profile; empty for profiles loaded from files and for the
+templates of the profile catalog`,
 		},
 		{
 			Name:          "OrgID",
@@ -117,7 +665,8 @@ The shape matches the YAML profiles in ca-config files.`,
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `OrgID of the owning org; empty for platform profiles`,
+			Documentation: `OrgID of the owning org; empty for the templates of the profile
+catalog`,
 		},
 		{
 			Name:          "ProjectID",
@@ -316,6 +865,17 @@ through the API are not subject to validation through this mechanism.`,
 requests the profile signs: rsa, ecdsa, ed25519, ml-dsa (case-insensitive).
 Empty allows every algorithm the CA can sign for. It lets a profile
 issue only post-quantum, or only classical, certificates.`,
+		},
+		{
+			Name:          "Template",
+			FullName:      "pb.CertProfile.Template",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Template is the name of the template of the profile catalog the
+profile was copied from; empty for a profile registered whole. The
+server sets it: a later change of the catalog does not change the
+profile.`,
 		},
 		{
 			Name:            "Status",
@@ -836,6 +1396,51 @@ var CrlsResponse_MessageDescription = &api.MessageDescription{
 	},
 }
 
+var ExecuteCeremonyResponse_MessageDescription = &api.MessageDescription{
+	Name:     "ExecuteCeremonyResponse",
+	Display:  "Execute Ceremony Response",
+	FullName: "pb.ExecuteCeremonyResponse",
+	Documentation: `ExecuteCeremonyResponse returns the executed ceremony with what its
+operation made: one of the results, by the type of the ceremony`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "Ceremony",
+			FullName:      "pb.ExecuteCeremonyResponse.Ceremony",
+			Type:          "struct",
+			StructName:    "pb.Ceremony",
+			SearchType:    "flat_object",
+			Documentation: `Ceremony after its execution`,
+		},
+		{
+			Name:       "Issuer",
+			FullName:   "pb.ExecuteCeremonyResponse.Issuer",
+			Type:       "struct",
+			StructName: "pb.Issuer",
+			SearchType: "flat_object",
+			Documentation: `Issuer is the issuer an IssuerKey, IssuerActivation, IssuerImport or
+IssuerDestruction ceremony made or changed`,
+		},
+		{
+			Name:       "IssuerCertificate",
+			FullName:   "pb.ExecuteCeremonyResponse.IssuerCertificate",
+			Display:    "Issuer Certificate",
+			Type:       "struct",
+			StructName: "pb.IssuerCertificateResponse",
+			SearchType: "flat_object",
+			Documentation: `IssuerCertificate is the certificate an IssuerCertificate ceremony
+signed, with the chain the subordinate tier activates its issuer with`,
+		},
+		{
+			Name:          "Policy",
+			FullName:      "pb.ExecuteCeremonyResponse.Policy",
+			Type:          "struct",
+			StructName:    "pb.ApprovalPolicy",
+			SearchType:    "flat_object",
+			Documentation: `Policy is the policy a PolicyChange ceremony set`,
+		},
+	},
+}
+
 var ExpiryBucket_MessageDescription = &api.MessageDescription{
 	Name:     "ExpiryBucket",
 	Display:  "Expiry Bucket",
@@ -883,7 +1488,7 @@ Private key material is never returned.`,
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `OrgID of the owning org; empty for platform issuers`,
+			Documentation: `OrgID of the owning org`,
 		},
 		{
 			Name:          "ProjectID",
@@ -1031,6 +1636,18 @@ externally signed issuers`,
 			Documentation: `Csr provides the PEM encoded CSR while the issuer is Pending`,
 		},
 		{
+			Name:          "CsrSha256",
+			FullName:      "pb.Issuer.CsrSha256",
+			Display:       "Csr Sha 256",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `CsrSha256 is the SHA-256 of the DER of the CSR in hex, while the
+issuer is Pending: the digest the people of the tier read out to the
+tier that signs the request, which gives it to SignIssuerCertificate
+as RequestSha256`,
+		},
+		{
 			Name:          "KeyProvider",
 			FullName:      "pb.Issuer.KeyProvider",
 			Display:       "Key Provider",
@@ -1065,6 +1682,19 @@ externally signed issuers`,
 			Documentation: `CrlNumber is the last published CRL number`,
 		},
 		{
+			Name:          "CrlSign",
+			FullName:      "pb.Issuer.CrlSign",
+			Display:       "Crl Sign",
+			Type:          "bool",
+			SearchType:    "boolean",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `CrlSign says that the issuer signs its CRLs: its certificate has the
+cRLSign key usage. An issuer without it publishes no CRL, because
+another party does: the policy administrator of a STIR/SHAKEN
+authority publishes the one CRL its certificates name. False for a
+Pending issuer, which has no certificate yet.`,
+		},
+		{
 			Name:          "CreatedAt",
 			FullName:      "pb.Issuer.CreatedAt",
 			Display:       "Created At",
@@ -1085,6 +1715,54 @@ externally signed issuers`,
 	},
 }
 
+var IssuerCertificateResponse_MessageDescription = &api.MessageDescription{
+	Name:     "IssuerCertificateResponse",
+	Display:  "Issuer Certificate Response",
+	FullName: "pb.IssuerCertificateResponse",
+	Documentation: `IssuerCertificateResponse returns the certificate of a subordinate CA
+with what ActivateIssuer takes with it: the chain and the root`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:       "Certificate",
+			FullName:   "pb.IssuerCertificateResponse.Certificate",
+			Type:       "struct",
+			StructName: "pb.Certificate",
+			SearchType: "flat_object",
+			Documentation: `Certificate is the record of the certificate in the scope of the
+signing issuer; its Pem is the certificate of the subordinate CA and
+its Sha256 the digest the people of the subordinate tier compare`,
+		},
+		{
+			Name:          "Intermediates",
+			FullName:      "pb.IssuerCertificateResponse.Intermediates",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Intermediates are the CA certificates between the certificate and the
+root in PEM format: the signing issuer and what is above it; empty
+when the signing issuer is the root`,
+		},
+		{
+			Name:          "Root",
+			FullName:      "pb.IssuerCertificateResponse.Root",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Root is the root certificate of the chain in PEM format`,
+		},
+		{
+			Name:          "RequestSha256",
+			FullName:      "pb.IssuerCertificateResponse.RequestSha256",
+			Display:       "Request Sha 256",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `RequestSha256 is the SHA-256 of the DER of the request that was
+signed, in hex`,
+		},
+	},
+}
+
 var IssuerConfig_MessageDescription = &api.MessageDescription{
 	Name:     "IssuerConfig",
 	Display:  "Issuer Config",
@@ -1092,9 +1770,7 @@ var IssuerConfig_MessageDescription = &api.MessageDescription{
 	Documentation: `IssuerConfig provides runtime settings of an issuer.
 The shape matches the 'issuers[].aia' section of ca-config files.
 The URL templates name the issuer with ':ISSUER_ID', which is replaced
-with the issuer's SKID. The API also accepts '${ISSUER_ID}'; a ca-config
-file cannot use it, since its loader expands '${...}' as an environment
-variable, and the bootstrap refuses such a file.`,
+with the issuer's SKID. The API also accepts '${ISSUER_ID}'.`,
 	Fields: []*api.FieldMeta{
 		{
 			Name:          "AiaURL",
@@ -1263,6 +1939,69 @@ fetch. If there are no more pages to fetch, NextPage will be empty.`,
 	},
 }
 
+var KeyProvider_MessageDescription = &api.MessageDescription{
+	Name:     "KeyProvider",
+	Display:  "Key Provider",
+	FullName: "pb.KeyProvider",
+	Documentation: `KeyProvider describes a key provider of the authorities that an org can
+keep the keys of its issuers in. Nothing of its configuration is returned.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "Name",
+			FullName:      "pb.KeyProvider.Name",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Name of the provider: the KeyProvider of a RegisterIssuerRequest and
+of an Issuer`,
+		},
+		{
+			Name:          "Description",
+			FullName:      "pb.KeyProvider.Description",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Description of the provider, as the operator wrote it`,
+		},
+		{
+			Name:            "Kind",
+			FullName:        "pb.KeyProvider.Kind",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.KeyProviderKind_Enum_EnumDescription,
+			Documentation:   `Kind of the provider`,
+		},
+		{
+			Name:            "Types",
+			FullName:        "pb.KeyProvider.Types",
+			Type:            "[]int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.AuthorityType_Enum_EnumDescription,
+			Documentation: `Types lists the authority types whose keys the provider takes; empty
+when it takes every type`,
+		},
+	},
+}
+
+var KeyProvidersResponse_MessageDescription = &api.MessageDescription{
+	Name:          "KeyProvidersResponse",
+	Display:       "Key Providers Response",
+	FullName:      "pb.KeyProvidersResponse",
+	Documentation: `KeyProvidersResponse returns key providers, in the order of preference`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "Providers",
+			FullName:      "pb.KeyProvidersResponse.Providers",
+			Type:          "[]struct",
+			StructName:    "pb.KeyProvider",
+			SearchType:    "flat_object",
+			Documentation: `Providers the org can use`,
+		},
+	},
+}
+
 var KeySpec_MessageDescription = &api.MessageDescription{
 	Name:     "KeySpec",
 	Display:  "Key Spec",
@@ -1419,6 +2158,25 @@ var OrgsResponse_MessageDescription = &api.MessageDescription{
 			SearchType: "flat_object",
 			Documentation: `NextPage specifies pagination information, if there are more pages to
 fetch. If there are no more pages to fetch, NextPage will be empty.`,
+		},
+	},
+}
+
+var ProfileTemplatesResponse_MessageDescription = &api.MessageDescription{
+	Name:     "ProfileTemplatesResponse",
+	Display:  "Profile Templates Response",
+	FullName: "pb.ProfileTemplatesResponse",
+	Documentation: `ProfileTemplatesResponse returns the templates of the profile catalog, in
+the order of their labels. A template has no ID, OrgID or ProjectID; its
+Label is its name.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "Templates",
+			FullName:      "pb.ProfileTemplatesResponse.Templates",
+			Type:          "[]struct",
+			StructName:    "pb.CertProfile",
+			SearchType:    "flat_object",
+			Documentation: `Templates of the catalog`,
 		},
 	},
 }
@@ -1653,7 +2411,7 @@ var RootCertificate_MessageDescription = &api.MessageDescription{
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `OrgID of the owning org; empty for platform roots`,
+			Documentation: `OrgID of the owning org`,
 		},
 		{
 			Name:          "SKID",
@@ -1994,6 +2752,257 @@ that scope; the issuer must belong to it.`,
 	},
 }
 
+var ApproveCeremonyRequest_MessageDescription = &api.MessageDescription{
+	Name:     "ApproveCeremonyRequest",
+	Display:  "Approve Ceremony Request",
+	FullName: "privpb.ApproveCeremonyRequest",
+	Documentation: `ApproveCeremonyRequest specifies the approval of the caller
+with the org named explicitly: the request of Backend.ApproveCeremony`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.ApproveCeremonyRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ID",
+			FullName:      "privpb.ApproveCeremonyRequest.ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `ID of the ceremony`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "privpb.ApproveCeremonyRequest.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the project of the ceremony. A caller whose role is
+granted in the project only must name it, since the request is
+authorized at that scope; the ceremony must belong to it.`,
+		},
+		{
+			Name:          "Digest",
+			FullName:      "privpb.ApproveCeremonyRequest.Digest",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `Digest of the frozen request, as the caller was shown it: an
+approval of something else than what is stored is refused`,
+		},
+		{
+			Name:          "Comment",
+			FullName:      "privpb.ApproveCeremonyRequest.Comment",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Max:           1024,
+			Documentation: `Comment for the record`,
+		},
+	},
+}
+
+var CancelCeremonyRequest_MessageDescription = &api.MessageDescription{
+	Name:     "CancelCeremonyRequest",
+	Display:  "Cancel Ceremony Request",
+	FullName: "privpb.CancelCeremonyRequest",
+	Documentation: `CancelCeremonyRequest specifies a ceremony to withdraw
+with the org named explicitly: the request of Backend.CancelCeremony`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.CancelCeremonyRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ID",
+			FullName:      "privpb.CancelCeremonyRequest.ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `ID of the ceremony`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "privpb.CancelCeremonyRequest.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the project of the ceremony; see ApproveCeremonyRequest`,
+		},
+	},
+}
+
+var CreateCeremonyRequest_MessageDescription = &api.MessageDescription{
+	Name:     "CreateCeremonyRequest",
+	Display:  "Create Ceremony Request",
+	FullName: "privpb.CreateCeremonyRequest",
+	Documentation: `CreateCeremonyRequest specifies the operation of a ceremony with the org
+named explicitly: the request of Backend.CreateCeremony. The org of an
+operation is always the OrgID of this request: the OrgID inside an
+operation is ignored and replaced by it.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.CreateCeremonyRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "privpb.CreateCeremonyRequest.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the project of the operation; empty for the org scope. A
+caller whose role is granted in the project only must name it, since
+the request is authorized at that scope. An operation that names a
+project names the same one.`,
+		},
+		{
+			Name:          "Label",
+			FullName:      "privpb.CreateCeremonyRequest.Label",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Max:           64,
+			Documentation: `Label names the ceremony in lists; empty takes one from the operation`,
+		},
+		{
+			Name:          "Description",
+			FullName:      "privpb.CreateCeremonyRequest.Description",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Max:           1024,
+			Documentation: `Description says why the operation is asked for`,
+		},
+		{
+			Name:       "IssuerKey",
+			FullName:   "privpb.CreateCeremonyRequest.IssuerKey",
+			Display:    "Issuer Key",
+			Type:       "struct",
+			StructName: "privpb.RegisterIssuerRequest",
+			SearchType: "flat_object",
+			Documentation: `IssuerKey makes the key of an issuer: a root, the request of a
+Pending issuer, or an issuer signed by a parent of the same scope`,
+		},
+		{
+			Name:       "IssuerCertificate",
+			FullName:   "privpb.CreateCeremonyRequest.IssuerCertificate",
+			Display:    "Issuer Certificate",
+			Type:       "struct",
+			StructName: "privpb.SignIssuerCertificateRequest",
+			SearchType: "flat_object",
+			Documentation: `IssuerCertificate signs the request of a subordinate CA of another
+scope`,
+		},
+		{
+			Name:          "IssuerActivation",
+			FullName:      "privpb.CreateCeremonyRequest.IssuerActivation",
+			Display:       "Issuer Activation",
+			Type:          "struct",
+			StructName:    "privpb.ActivateIssuerRequest",
+			SearchType:    "flat_object",
+			Documentation: `IssuerActivation gives a Pending issuer its certificate`,
+		},
+		{
+			Name:       "IssuerImport",
+			FullName:   "privpb.CreateCeremonyRequest.IssuerImport",
+			Display:    "Issuer Import",
+			Type:       "struct",
+			StructName: "privpb.ImportIssuerRequest",
+			SearchType: "flat_object",
+			Documentation: `IssuerImport registers an issuer from a certificate and the URI of
+its key. A PEM key is refused: a ceremony never stores a private key.`,
+		},
+		{
+			Name:       "IssuerDestruction",
+			FullName:   "privpb.CreateCeremonyRequest.IssuerDestruction",
+			Display:    "Issuer Destruction",
+			Type:       "struct",
+			StructName: "privpb.UpdateIssuerRequest",
+			SearchType: "flat_object",
+			Documentation: `IssuerDestruction destroys the key of an Archived issuer: its Status
+is Destroyed, and it carries no Config`,
+		},
+		{
+			Name:          "PolicyChange",
+			FullName:      "privpb.CreateCeremonyRequest.PolicyChange",
+			Display:       "Policy Change",
+			Type:          "struct",
+			StructName:    "privpb.SetPolicyRequest",
+			SearchType:    "flat_object",
+			Documentation: `PolicyChange changes the approval policy; the caller is an Owner`,
+		},
+	},
+}
+
+var DeleteIssuerRequest_MessageDescription = &api.MessageDescription{
+	Name:     "DeleteIssuerRequest",
+	Display:  "Delete Issuer Request",
+	FullName: "privpb.DeleteIssuerRequest",
+	Documentation: `DeleteIssuerRequest specifies a Pending or an External issuer to remove,
+with the org named explicitly: the request of Backend.DeleteIssuer`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.DeleteIssuerRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ID",
+			FullName:      "privpb.DeleteIssuerRequest.ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `ID of the Pending or External issuer`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "privpb.DeleteIssuerRequest.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the issuer's project. A caller whose role is granted
+in the project only must name it, since the request is authorized at
+that scope; the issuer must belong to it.`,
+		},
+	},
+}
+
 var DeleteProfileRequest_MessageDescription = &api.MessageDescription{
 	Name:     "DeleteProfileRequest",
 	Display:  "Delete Profile Request",
@@ -2031,6 +3040,84 @@ service forwards, or the org a service identity names`,
 			Documentation: `ProjectID of the profile's project. A caller whose role is granted
 in the project only must name it, since the request is authorized at
 that scope; the profile must belong to it.`,
+		},
+	},
+}
+
+var ExecuteCeremonyRequest_MessageDescription = &api.MessageDescription{
+	Name:     "ExecuteCeremonyRequest",
+	Display:  "Execute Ceremony Request",
+	FullName: "privpb.ExecuteCeremonyRequest",
+	Documentation: `ExecuteCeremonyRequest specifies an Approved ceremony to run
+with the org named explicitly: the request of Backend.ExecuteCeremony`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.ExecuteCeremonyRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ID",
+			FullName:      "privpb.ExecuteCeremonyRequest.ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `ID of the ceremony`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "privpb.ExecuteCeremonyRequest.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the project of the ceremony; see ApproveCeremonyRequest`,
+		},
+	},
+}
+
+var GetCeremonyRequest_MessageDescription = &api.MessageDescription{
+	Name:     "GetCeremonyRequest",
+	Display:  "Get Ceremony Request",
+	FullName: "privpb.GetCeremonyRequest",
+	Documentation: `GetCeremonyRequest specifies a ceremony
+with the org named explicitly: the request of Backend.GetCeremony`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.GetCeremonyRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ID",
+			FullName:      "privpb.GetCeremonyRequest.ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `ID of the ceremony`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "privpb.GetCeremonyRequest.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the project of the ceremony; see ApproveCeremonyRequest`,
 		},
 	},
 }
@@ -2181,6 +3268,76 @@ service forwards, or the org a service identity names`,
 	},
 }
 
+var GetKeyProvidersRequest_MessageDescription = &api.MessageDescription{
+	Name:     "GetKeyProvidersRequest",
+	Display:  "Get Key Providers Request",
+	FullName: "privpb.GetKeyProvidersRequest",
+	Documentation: `GetKeyProvidersRequest specifies which key providers to return
+with the org named explicitly: the request of Backend.GetKeyProviders`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.GetKeyProvidersRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "privpb.GetKeyProvidersRequest.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the project the caller administers; empty for the org`,
+		},
+		{
+			Name:            "Type",
+			FullName:        "privpb.GetKeyProvidersRequest.Type",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.AuthorityType_Enum_EnumDescription,
+			Documentation: `Type limits the result to the providers that take the keys of the
+authority type; Unknown returns all`,
+		},
+	},
+}
+
+var GetPolicyRequest_MessageDescription = &api.MessageDescription{
+	Name:     "GetPolicyRequest",
+	Display:  "Get Policy Request",
+	FullName: "privpb.GetPolicyRequest",
+	Documentation: `GetPolicyRequest specifies the scope whose policy is returned
+with the org named explicitly: the request of Backend.GetPolicy`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.GetPolicyRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "privpb.GetPolicyRequest.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the project; empty for the policy of the org`,
+		},
+	},
+}
+
 var GetProfileRequest_MessageDescription = &api.MessageDescription{
 	Name:     "GetProfileRequest",
 	Display:  "Get Profile Request",
@@ -2229,6 +3386,27 @@ service forwards, or the org a service identity names`,
 	},
 }
 
+var GetProfileTemplatesRequest_MessageDescription = &api.MessageDescription{
+	Name:     "GetProfileTemplatesRequest",
+	Display:  "Get Profile Templates Request",
+	FullName: "privpb.GetProfileTemplatesRequest",
+	Documentation: `GetProfileTemplatesRequest specifies a request for the profile catalog
+with the org named explicitly: the request of Backend.GetProfileTemplates`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.GetProfileTemplatesRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the org of the caller: the org of the token of the caller
+the CA service forwards, or the org a service identity names`,
+		},
+	},
+}
+
 var GetSummaryRequest_MessageDescription = &api.MessageDescription{
 	Name:     "GetSummaryRequest",
 	Display:  "Get Summary Request",
@@ -2256,6 +3434,37 @@ service forwards, or the org a service identity names`,
 			SearchOptions: api.SearchOption_Sortable,
 			Documentation: `ProjectID limits the summary to the project; empty summarizes the
 org-wide rows and the projects the caller may read`,
+		},
+	},
+}
+
+var ImportCrlRequest_MessageDescription = &api.MessageDescription{
+	Name:     "ImportCrlRequest",
+	Display:  "Import Crl Request",
+	FullName: "privpb.ImportCrlRequest",
+	Documentation: `ImportCrlRequest carries the CRL of an upstream CA
+with the org named explicitly: the request of Backend.ImportCrl`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.ImportCrlRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the org that has the upstream CA: the org of the token of
+the caller the CA service forwards, or the org a service identity
+names`,
+		},
+		{
+			Name:          "Crl",
+			FullName:      "privpb.ImportCrlRequest.Crl",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `Crl is the PEM encoded CRL, one "X509 CRL" block`,
 		},
 	},
 }
@@ -2398,16 +3607,7 @@ page, the Cursor of the previous NextPage the page after it`,
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
 			Documentation: `OrgID limits the result to the org. Empty lists the certificates of
-every org and of the platform, or of the platform only with Platform.`,
-		},
-		{
-			Name:          "Platform",
-			FullName:      "privpb.ListAllCertificatesRequest.Platform",
-			Type:          "bool",
-			SearchType:    "boolean",
-			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `Platform limits the result to the platform certificates (no org) when
-OrgID is empty`,
+every org.`,
 		},
 		{
 			Name:          "ProjectID",
@@ -2488,16 +3688,7 @@ page, the Cursor of the previous NextPage the page after it`,
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
 			Documentation: `OrgID limits the result to the org. Empty lists the issuers of every
-org and of the platform, or of the platform only with Platform.`,
-		},
-		{
-			Name:          "Platform",
-			FullName:      "privpb.ListAllIssuersRequest.Platform",
-			Type:          "bool",
-			SearchType:    "boolean",
-			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `Platform limits the result to the platform issuers (no org) when
-OrgID is empty`,
+org.`,
 		},
 		{
 			Name:          "ProjectID",
@@ -2552,6 +3743,75 @@ the list covers`,
 			Documentation: `IKIDs limits the result to the issuers with the key identifiers (the
 SKID of the issuer, the IKID of the certificates it issued), at most
 500`,
+		},
+	},
+}
+
+var ListCeremoniesRequest_MessageDescription = &api.MessageDescription{
+	Name:     "ListCeremoniesRequest",
+	Display:  "List Ceremonies Request",
+	FullName: "privpb.ListCeremoniesRequest",
+	Documentation: `ListCeremoniesRequest specifies a paginated list of ceremonies
+with the org named explicitly: the request of Backend.ListCeremonies`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.ListCeremoniesRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "privpb.ListCeremoniesRequest.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID filters by project; empty returns the ceremonies of the org
+scope and of every project the caller can read`,
+		},
+		{
+			Name:            "Status",
+			FullName:        "privpb.ListCeremoniesRequest.Status",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.CeremonyStatus_Enum_EnumDescription,
+			Documentation: `Status filters by status; Unknown returns all. Expired returns the
+ceremonies that stopped waiting, and Pending, Approved and Failed
+only those that still wait.`,
+		},
+		{
+			Name:            "Type",
+			FullName:        "privpb.ListCeremoniesRequest.Type",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.CeremonyType_Enum_EnumDescription,
+			Documentation:   `Type filters by the operation; Unknown returns all`,
+		},
+		{
+			Name:          "Limit",
+			FullName:      "privpb.ListCeremoniesRequest.Limit",
+			Type:          "uint32",
+			SearchType:    "integer",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Limit specifies maximum number of records to return: 500 by default
+and at most`,
+		},
+		{
+			Name:          "Cursor",
+			FullName:      "privpb.ListCeremoniesRequest.Cursor",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Cursor continues the listing: empty or "initial" returns the first
+page, the Cursor of the previous NextPage the page after it`,
 		},
 	},
 }
@@ -2955,8 +4215,8 @@ with the org named explicitly: the request of Backend.ListRoots`,
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `OrgID of the org; empty lists the platform anchors, for a service
-identity only`,
+			Required:      true,
+			Documentation: `OrgID of the org`,
 		},
 		{
 			Name:          "Limit",
@@ -2993,8 +4253,8 @@ with the org named explicitly: the request of Backend.PublishCrls`,
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `OrgID of the org; empty publishes for every org and the platform,
-for a service identity only`,
+			Documentation: `OrgID of the org; empty publishes for every org, for a service
+identity only`,
 		},
 		{
 			Name:          "ProjectID",
@@ -3100,7 +4360,8 @@ service forwards, or the org a service identity names`,
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `KeyProvider selects the crypto provider; empty for the server default`,
+			Documentation: `KeyProvider names the key provider, as GetKeyProviders lists it;
+empty for the first one that takes the Type`,
 		},
 		{
 			Name:          "ParentID",
@@ -3109,8 +4370,10 @@ service forwards, or the org a service identity names`,
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `ParentID specifies the signing issuer. It must belong to the same org,
-or be a platform issuer that allows the Profile.
+			Documentation: `ParentID specifies the signing issuer, when its key is in the same
+scope: an issuer of the org, org-wide or of the same project. A
+parent of another project, org or instance signs the request of a
+Pending issuer instead (SignIssuerCertificate).
 Empty for Root type, or to create a Pending issuer with a CSR.`,
 		},
 		{
@@ -3182,9 +4445,18 @@ service forwards, or the org a service identity names`,
 			Type:       "struct",
 			StructName: "pb.CertProfile",
 			SearchType: "flat_object",
-			Required:   true,
 			Documentation: `Profile provides the profile definition.
-Profile.Label and Profile.IssuerLabel are required.`,
+Profile.Label and Profile.IssuerLabel are required.
+With a Template the Profile is optional.`,
+		},
+		{
+			Name:          "Template",
+			FullName:      "privpb.RegisterProfileRequest.Template",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Template names a template of the profile catalog to copy; the fields
+the Profile sets replace those of the template`,
 		},
 	},
 }
@@ -3224,6 +4496,54 @@ service forwards, or the org a service identity names`,
 			SearchOptions:   api.SearchOption_Sortable,
 			EnumDescription: pb.Trust_Enum_EnumDescription,
 			Documentation:   `Trust scope`,
+		},
+	},
+}
+
+var RejectCeremonyRequest_MessageDescription = &api.MessageDescription{
+	Name:     "RejectCeremonyRequest",
+	Display:  "Reject Ceremony Request",
+	FullName: "privpb.RejectCeremonyRequest",
+	Documentation: `RejectCeremonyRequest specifies the refusal of the caller
+with the org named explicitly: the request of Backend.RejectCeremony`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.RejectCeremonyRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ID",
+			FullName:      "privpb.RejectCeremonyRequest.ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `ID of the ceremony`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "privpb.RejectCeremonyRequest.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the project of the ceremony; see ApproveCeremonyRequest`,
+		},
+		{
+			Name:          "Comment",
+			FullName:      "privpb.RejectCeremonyRequest.Comment",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Max:           1024,
+			Documentation: `Comment says why, for the record`,
 		},
 	},
 }
@@ -3304,6 +4624,58 @@ certificate from hold instead of revoking it`,
 			Documentation: `ProjectID of the certificate's project. A caller whose role is granted
 in the project only must name it, since the request is authorized at
 that scope; the certificate must belong to it.`,
+		},
+	},
+}
+
+var SetPolicyRequest_MessageDescription = &api.MessageDescription{
+	Name:     "SetPolicyRequest",
+	Display:  "Set Policy Request",
+	FullName: "privpb.SetPolicyRequest",
+	Documentation: `SetPolicyRequest specifies the approval policy of the org or of a project
+with the org named explicitly: the request of Backend.SetPolicy`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.SetPolicyRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "privpb.SetPolicyRequest.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the project; empty for the policy of the org`,
+		},
+		{
+			Name:          "Approvals",
+			FullName:      "privpb.SetPolicyRequest.Approvals",
+			Type:          "uint32",
+			SearchType:    "integer",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `Approvals is the number of different people who must approve a
+ceremony, from 1 to the number of members who can approve at the
+scope`,
+		},
+		{
+			Name:          "CeremonyTTL",
+			FullName:      "privpb.SetPolicyRequest.CeremonyTTL",
+			Display:       "Ceremony TTL",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `CeremonyTTL is how long a ceremony waits for its approvals and its
+execution, as a duration from 1h to 2160h; empty keeps the current
+one`,
 		},
 	},
 }
@@ -3463,6 +4835,100 @@ var SignCertificateRequest_MetadataEntry_MessageDescription = &api.MessageDescri
 	},
 }
 
+var SignIssuerCertificateRequest_MessageDescription = &api.MessageDescription{
+	Name:     "SignIssuerCertificateRequest",
+	Display:  "Sign Issuer Certificate Request",
+	FullName: "privpb.SignIssuerCertificateRequest",
+	Documentation: `SignIssuerCertificateRequest specifies the request of a subordinate CA
+and the issuer and CA profile that sign it, with the org named
+explicitly: the request of Backend.SignIssuerCertificate`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.SignIssuerCertificateRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ProjectID",
+			FullName:      "privpb.SignIssuerCertificateRequest.ProjectID",
+			Display:       "Project ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ProjectID of the project of the signing issuer; empty for an org-wide
+one. A caller whose role is granted in the project only must name it,
+since the request is authorized at that scope.`,
+		},
+		{
+			Name:          "IssuerID",
+			FullName:      "privpb.SignIssuerCertificateRequest.IssuerID",
+			Display:       "Issuer ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `IssuerID of the signing issuer: Active, of the scope`,
+		},
+		{
+			Name:          "Profile",
+			FullName:      "privpb.SignIssuerCertificateRequest.Profile",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `Profile is the label of a CA profile bound to the signing issuer,
+resolved in its scope`,
+		},
+		{
+			Name:          "Request",
+			FullName:      "privpb.SignIssuerCertificateRequest.Request",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `Request is the PKCS#10 request of the subordinate CA in PEM format,
+signed by its own key. The subject and the names of the certificate
+come from it, within what the profile allows.`,
+		},
+		{
+			Name:          "RequestSha256",
+			FullName:      "privpb.SignIssuerCertificateRequest.RequestSha256",
+			Display:       "Request Sha 256",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `RequestSha256 is the SHA-256 of the DER of the request in hex, as the
+people of the subordinate tier gave it; optional. The request is
+refused when its digest differs.`,
+		},
+		{
+			Name:          "NotAfter",
+			FullName:      "privpb.SignIssuerCertificateRequest.NotAfter",
+			Display:       "Not After",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `NotAfter shortens the validity of the profile, in RFC3339 format;
+optional. A certificate never outlives the issuer that signs it.`,
+		},
+		{
+			Name:          "Label",
+			FullName:      "privpb.SignIssuerCertificateRequest.Label",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Max:           260,
+			Documentation: `Label of the certificate record, for search and display`,
+		},
+	},
+}
+
 var UpdateCertificateLabelRequest_MessageDescription = &api.MessageDescription{
 	Name:     "UpdateCertificateLabelRequest",
 	Display:  "Update Certificate Label Request",
@@ -3610,8 +5076,13 @@ var (
 	initMessageDescriptionOnce sync.Once
 	messageDescriptions        = map[string]*api.MessageDescription{
 		"google.protobuf.Empty":                              Empty_MessageDescription,
+		"pb.ApprovalPolicy":                                  ApprovalPolicy_MessageDescription,
 		"pb.CAConstraint":                                    CAConstraint_MessageDescription,
 		"pb.CSRAllowedFields":                                CSRAllowedFields_MessageDescription,
+		"pb.CeremoniesResponse":                              CeremoniesResponse_MessageDescription,
+		"pb.Ceremony":                                        Ceremony_MessageDescription,
+		"pb.CeremonyApproval":                                CeremonyApproval_MessageDescription,
+		"pb.CeremonyPreview":                                 CeremonyPreview_MessageDescription,
 		"pb.CertProfile":                                     CertProfile_MessageDescription,
 		"pb.Certificate":                                     Certificate_MessageDescription,
 		"pb.Certificate.MetadataEntry":                       Certificate_MetadataEntry_MessageDescription,
@@ -3624,18 +5095,23 @@ var (
 		"pb.CrlCounts":                                       CrlCounts_MessageDescription,
 		"pb.CrlResponse":                                     CrlResponse_MessageDescription,
 		"pb.CrlsResponse":                                    CrlsResponse_MessageDescription,
+		"pb.ExecuteCeremonyResponse":                         ExecuteCeremonyResponse_MessageDescription,
 		"pb.ExpiryBucket":                                    ExpiryBucket_MessageDescription,
 		"pb.Issuer":                                          Issuer_MessageDescription,
+		"pb.IssuerCertificateResponse":                       IssuerCertificateResponse_MessageDescription,
 		"pb.IssuerConfig":                                    IssuerConfig_MessageDescription,
 		"pb.IssuerSerial":                                    IssuerSerial_MessageDescription,
 		"pb.IssuerStatusCount":                               IssuerStatusCount_MessageDescription,
 		"pb.IssuersResponse":                                 IssuersResponse_MessageDescription,
+		"pb.KeyProvider":                                     KeyProvider_MessageDescription,
+		"pb.KeyProvidersResponse":                            KeyProvidersResponse_MessageDescription,
 		"pb.KeySpec":                                         KeySpec_MessageDescription,
 		"pb.NextPage":                                        NextPage_MessageDescription,
 		"pb.OCSPRequest":                                     OCSPRequest_MessageDescription,
 		"pb.OCSPResponse":                                    OCSPResponse_MessageDescription,
 		"pb.Org":                                             Org_MessageDescription,
 		"pb.OrgsResponse":                                    OrgsResponse_MessageDescription,
+		"pb.ProfileTemplatesResponse":                        ProfileTemplatesResponse_MessageDescription,
 		"pb.ProfilesResponse":                                ProfilesResponse_MessageDescription,
 		"pb.Project":                                         Project_MessageDescription,
 		"pb.ProjectsResponse":                                ProjectsResponse_MessageDescription,
@@ -3649,15 +5125,26 @@ var (
 		"pb.X509Name":                                        X509Name_MessageDescription,
 		"pb.X509Subject":                                     X509Subject_MessageDescription,
 		"privpb.ActivateIssuerRequest":                       ActivateIssuerRequest_MessageDescription,
+		"privpb.ApproveCeremonyRequest":                      ApproveCeremonyRequest_MessageDescription,
+		"privpb.CancelCeremonyRequest":                       CancelCeremonyRequest_MessageDescription,
+		"privpb.CreateCeremonyRequest":                       CreateCeremonyRequest_MessageDescription,
+		"privpb.DeleteIssuerRequest":                         DeleteIssuerRequest_MessageDescription,
 		"privpb.DeleteProfileRequest":                        DeleteProfileRequest_MessageDescription,
+		"privpb.ExecuteCeremonyRequest":                      ExecuteCeremonyRequest_MessageDescription,
+		"privpb.GetCeremonyRequest":                          GetCeremonyRequest_MessageDescription,
 		"privpb.GetCertificateRequest":                       GetCertificateRequest_MessageDescription,
 		"privpb.GetCrlRequest":                               GetCrlRequest_MessageDescription,
 		"privpb.GetIssuerRequest":                            GetIssuerRequest_MessageDescription,
+		"privpb.GetKeyProvidersRequest":                      GetKeyProvidersRequest_MessageDescription,
+		"privpb.GetPolicyRequest":                            GetPolicyRequest_MessageDescription,
 		"privpb.GetProfileRequest":                           GetProfileRequest_MessageDescription,
+		"privpb.GetProfileTemplatesRequest":                  GetProfileTemplatesRequest_MessageDescription,
 		"privpb.GetSummaryRequest":                           GetSummaryRequest_MessageDescription,
+		"privpb.ImportCrlRequest":                            ImportCrlRequest_MessageDescription,
 		"privpb.ImportIssuerRequest":                         ImportIssuerRequest_MessageDescription,
 		"privpb.ListAllCertificatesRequest":                  ListAllCertificatesRequest_MessageDescription,
 		"privpb.ListAllIssuersRequest":                       ListAllIssuersRequest_MessageDescription,
+		"privpb.ListCeremoniesRequest":                       ListCeremoniesRequest_MessageDescription,
 		"privpb.ListCertificatesRequest":                     ListCertificatesRequest_MessageDescription,
 		"privpb.ListIssuersRequest":                          ListIssuersRequest_MessageDescription,
 		"privpb.ListOrgsRequest":                             ListOrgsRequest_MessageDescription,
@@ -3669,9 +5156,12 @@ var (
 		"privpb.RegisterIssuerRequest":                       RegisterIssuerRequest_MessageDescription,
 		"privpb.RegisterProfileRequest":                      RegisterProfileRequest_MessageDescription,
 		"privpb.RegisterRootRequest":                         RegisterRootRequest_MessageDescription,
+		"privpb.RejectCeremonyRequest":                       RejectCeremonyRequest_MessageDescription,
 		"privpb.RevokeCertificateRequest":                    RevokeCertificateRequest_MessageDescription,
+		"privpb.SetPolicyRequest":                            SetPolicyRequest_MessageDescription,
 		"privpb.SignCertificateRequest":                      SignCertificateRequest_MessageDescription,
 		"privpb.SignCertificateRequest.MetadataEntry":        SignCertificateRequest_MetadataEntry_MessageDescription,
+		"privpb.SignIssuerCertificateRequest":                SignIssuerCertificateRequest_MessageDescription,
 		"privpb.UpdateCertificateLabelRequest":               UpdateCertificateLabelRequest_MessageDescription,
 		"privpb.UpdateCertificateLabelRequest.MetadataEntry": UpdateCertificateLabelRequest_MetadataEntry_MessageDescription,
 		"privpb.UpdateIssuerRequest":                         UpdateIssuerRequest_MessageDescription,
@@ -3679,8 +5169,13 @@ var (
 
 	messageAllocators = map[string]MessageAllocator{
 		"google.protobuf.Empty":                              func() any { return new(emptypb.Empty) },
+		"pb.ApprovalPolicy":                                  func() any { return new(pb.ApprovalPolicy) },
 		"pb.CAConstraint":                                    func() any { return new(pb.CAConstraint) },
 		"pb.CSRAllowedFields":                                func() any { return new(pb.CSRAllowedFields) },
+		"pb.CeremoniesResponse":                              func() any { return new(pb.CeremoniesResponse) },
+		"pb.Ceremony":                                        func() any { return new(pb.Ceremony) },
+		"pb.CeremonyApproval":                                func() any { return new(pb.CeremonyApproval) },
+		"pb.CeremonyPreview":                                 func() any { return new(pb.CeremonyPreview) },
 		"pb.CertProfile":                                     func() any { return new(pb.CertProfile) },
 		"pb.Certificate":                                     func() any { return new(pb.Certificate) },
 		"pb.Certificate.MetadataEntry":                       func() any { return make(map[string]string) },
@@ -3693,18 +5188,23 @@ var (
 		"pb.CrlCounts":                                       func() any { return new(pb.CrlCounts) },
 		"pb.CrlResponse":                                     func() any { return new(pb.CrlResponse) },
 		"pb.CrlsResponse":                                    func() any { return new(pb.CrlsResponse) },
+		"pb.ExecuteCeremonyResponse":                         func() any { return new(pb.ExecuteCeremonyResponse) },
 		"pb.ExpiryBucket":                                    func() any { return new(pb.ExpiryBucket) },
 		"pb.Issuer":                                          func() any { return new(pb.Issuer) },
+		"pb.IssuerCertificateResponse":                       func() any { return new(pb.IssuerCertificateResponse) },
 		"pb.IssuerConfig":                                    func() any { return new(pb.IssuerConfig) },
 		"pb.IssuerSerial":                                    func() any { return new(pb.IssuerSerial) },
 		"pb.IssuerStatusCount":                               func() any { return new(pb.IssuerStatusCount) },
 		"pb.IssuersResponse":                                 func() any { return new(pb.IssuersResponse) },
+		"pb.KeyProvider":                                     func() any { return new(pb.KeyProvider) },
+		"pb.KeyProvidersResponse":                            func() any { return new(pb.KeyProvidersResponse) },
 		"pb.KeySpec":                                         func() any { return new(pb.KeySpec) },
 		"pb.NextPage":                                        func() any { return new(pb.NextPage) },
 		"pb.OCSPRequest":                                     func() any { return new(pb.OCSPRequest) },
 		"pb.OCSPResponse":                                    func() any { return new(pb.OCSPResponse) },
 		"pb.Org":                                             func() any { return new(pb.Org) },
 		"pb.OrgsResponse":                                    func() any { return new(pb.OrgsResponse) },
+		"pb.ProfileTemplatesResponse":                        func() any { return new(pb.ProfileTemplatesResponse) },
 		"pb.ProfilesResponse":                                func() any { return new(pb.ProfilesResponse) },
 		"pb.Project":                                         func() any { return new(pb.Project) },
 		"pb.ProjectsResponse":                                func() any { return new(pb.ProjectsResponse) },
@@ -3718,15 +5218,26 @@ var (
 		"pb.X509Name":                                        func() any { return new(pb.X509Name) },
 		"pb.X509Subject":                                     func() any { return new(pb.X509Subject) },
 		"privpb.ActivateIssuerRequest":                       func() any { return new(ActivateIssuerRequest) },
+		"privpb.ApproveCeremonyRequest":                      func() any { return new(ApproveCeremonyRequest) },
+		"privpb.CancelCeremonyRequest":                       func() any { return new(CancelCeremonyRequest) },
+		"privpb.CreateCeremonyRequest":                       func() any { return new(CreateCeremonyRequest) },
+		"privpb.DeleteIssuerRequest":                         func() any { return new(DeleteIssuerRequest) },
 		"privpb.DeleteProfileRequest":                        func() any { return new(DeleteProfileRequest) },
+		"privpb.ExecuteCeremonyRequest":                      func() any { return new(ExecuteCeremonyRequest) },
+		"privpb.GetCeremonyRequest":                          func() any { return new(GetCeremonyRequest) },
 		"privpb.GetCertificateRequest":                       func() any { return new(GetCertificateRequest) },
 		"privpb.GetCrlRequest":                               func() any { return new(GetCrlRequest) },
 		"privpb.GetIssuerRequest":                            func() any { return new(GetIssuerRequest) },
+		"privpb.GetKeyProvidersRequest":                      func() any { return new(GetKeyProvidersRequest) },
+		"privpb.GetPolicyRequest":                            func() any { return new(GetPolicyRequest) },
 		"privpb.GetProfileRequest":                           func() any { return new(GetProfileRequest) },
+		"privpb.GetProfileTemplatesRequest":                  func() any { return new(GetProfileTemplatesRequest) },
 		"privpb.GetSummaryRequest":                           func() any { return new(GetSummaryRequest) },
+		"privpb.ImportCrlRequest":                            func() any { return new(ImportCrlRequest) },
 		"privpb.ImportIssuerRequest":                         func() any { return new(ImportIssuerRequest) },
 		"privpb.ListAllCertificatesRequest":                  func() any { return new(ListAllCertificatesRequest) },
 		"privpb.ListAllIssuersRequest":                       func() any { return new(ListAllIssuersRequest) },
+		"privpb.ListCeremoniesRequest":                       func() any { return new(ListCeremoniesRequest) },
 		"privpb.ListCertificatesRequest":                     func() any { return new(ListCertificatesRequest) },
 		"privpb.ListIssuersRequest":                          func() any { return new(ListIssuersRequest) },
 		"privpb.ListOrgsRequest":                             func() any { return new(ListOrgsRequest) },
@@ -3738,9 +5249,12 @@ var (
 		"privpb.RegisterIssuerRequest":                       func() any { return new(RegisterIssuerRequest) },
 		"privpb.RegisterProfileRequest":                      func() any { return new(RegisterProfileRequest) },
 		"privpb.RegisterRootRequest":                         func() any { return new(RegisterRootRequest) },
+		"privpb.RejectCeremonyRequest":                       func() any { return new(RejectCeremonyRequest) },
 		"privpb.RevokeCertificateRequest":                    func() any { return new(RevokeCertificateRequest) },
+		"privpb.SetPolicyRequest":                            func() any { return new(SetPolicyRequest) },
 		"privpb.SignCertificateRequest":                      func() any { return new(SignCertificateRequest) },
 		"privpb.SignCertificateRequest.MetadataEntry":        func() any { return make(map[string]string) },
+		"privpb.SignIssuerCertificateRequest":                func() any { return new(SignIssuerCertificateRequest) },
 		"privpb.UpdateCertificateLabelRequest":               func() any { return new(UpdateCertificateLabelRequest) },
 		"privpb.UpdateCertificateLabelRequest.MetadataEntry": func() any { return make(map[string]string) },
 		"privpb.UpdateIssuerRequest":                         func() any { return new(UpdateIssuerRequest) },
@@ -3750,8 +5264,26 @@ var (
 func (m *ActivateIssuerRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, ActivateIssuerRequest_MessageDescription)
 }
+func (m *ApproveCeremonyRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, ApproveCeremonyRequest_MessageDescription)
+}
+func (m *CancelCeremonyRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, CancelCeremonyRequest_MessageDescription)
+}
+func (m *CreateCeremonyRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, CreateCeremonyRequest_MessageDescription)
+}
+func (m *DeleteIssuerRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, DeleteIssuerRequest_MessageDescription)
+}
 func (m *DeleteProfileRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, DeleteProfileRequest_MessageDescription)
+}
+func (m *ExecuteCeremonyRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, ExecuteCeremonyRequest_MessageDescription)
+}
+func (m *GetCeremonyRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, GetCeremonyRequest_MessageDescription)
 }
 func (m *GetCertificateRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, GetCertificateRequest_MessageDescription)
@@ -3762,11 +5294,23 @@ func (m *GetCrlRequest) Validate(ctx context.Context) error {
 func (m *GetIssuerRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, GetIssuerRequest_MessageDescription)
 }
+func (m *GetKeyProvidersRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, GetKeyProvidersRequest_MessageDescription)
+}
+func (m *GetPolicyRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, GetPolicyRequest_MessageDescription)
+}
 func (m *GetProfileRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, GetProfileRequest_MessageDescription)
 }
+func (m *GetProfileTemplatesRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, GetProfileTemplatesRequest_MessageDescription)
+}
 func (m *GetSummaryRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, GetSummaryRequest_MessageDescription)
+}
+func (m *ImportCrlRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, ImportCrlRequest_MessageDescription)
 }
 func (m *ImportIssuerRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, ImportIssuerRequest_MessageDescription)
@@ -3776,6 +5320,9 @@ func (m *ListAllCertificatesRequest) Validate(ctx context.Context) error {
 }
 func (m *ListAllIssuersRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, ListAllIssuersRequest_MessageDescription)
+}
+func (m *ListCeremoniesRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, ListCeremoniesRequest_MessageDescription)
 }
 func (m *ListCertificatesRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, ListCertificatesRequest_MessageDescription)
@@ -3810,11 +5357,20 @@ func (m *RegisterProfileRequest) Validate(ctx context.Context) error {
 func (m *RegisterRootRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, RegisterRootRequest_MessageDescription)
 }
+func (m *RejectCeremonyRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, RejectCeremonyRequest_MessageDescription)
+}
 func (m *RevokeCertificateRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, RevokeCertificateRequest_MessageDescription)
 }
+func (m *SetPolicyRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, SetPolicyRequest_MessageDescription)
+}
 func (m *SignCertificateRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, SignCertificateRequest_MessageDescription)
+}
+func (m *SignIssuerCertificateRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, SignIssuerCertificateRequest_MessageDescription)
 }
 func (m *UpdateCertificateLabelRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, UpdateCertificateLabelRequest_MessageDescription)

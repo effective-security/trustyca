@@ -1,7 +1,8 @@
 ---
-# TLS client certificate, bound to the issuing CA of the org at onboarding
+# TLS client certificate: the identity of a caller. Bind the copy to an
+# issuing CA (--issuer).
 description: TLS client certificate
-expiry: 2160h
+expiry: 2160h # 90 days
 backdate: 30m
 usages:
   - signing

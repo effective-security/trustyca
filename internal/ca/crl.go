@@ -43,6 +43,16 @@ var CrlStatuses = []pb.IssuerStatus_Enum{
 	pb.IssuerStatus_Archived,
 }
 
+// CrlStateStatuses are the lifecycle statuses of the issuers whose CRL the
+// deployment serves, which the summary counts by the state of that CRL:
+// the issuers that publish one, and the upstream CAs, whose CRL comes from
+// the tier that has their key (ImportCrl)
+var CrlStateStatuses = []pb.IssuerStatus_Enum{
+	pb.IssuerStatus_Active,
+	pb.IssuerStatus_Archived,
+	pb.IssuerStatus_External,
+}
+
 // CrlPublisher signs and stores the CRLs of the issuers (DESIGN.md section
 // 8). The PublishCrls method of the CA service and the crl_renewal task
 // share it: a CRL is published when the issuer has none, when the current
@@ -73,8 +83,8 @@ func NewCrlPublisher(caDb db.CaDb, registry *Registry) *CrlPublisher {
 type PublishCrlsRequest struct {
 	// OrgID limits the issuers to the org
 	OrgID xdb.ID
-	// AllOrgs selects the issuers of every org and the platform when OrgID
-	// is zero, for the renewal task
+	// AllOrgs selects the issuers of every org when OrgID is zero, for the
+	// renewal task
 	AllOrgs bool
 	// ProjectID limits the issuers to the project
 	ProjectID xdb.ID
@@ -98,9 +108,11 @@ type PublishCrlsResult struct {
 }
 
 // PublishCrls publishes the due CRLs of the Active and Archived issuers of
-// the scope, every CRL when forced. The current CRLs of a page of issuers
-// are read in one query (db.GetCrls), and an issuer whose CRL is not due is
-// skipped from the settings of its row, before its signer is loaded. An
+// the scope, every CRL when forced. An issuer whose certificate has no
+// cRLSign key usage (model.Issuer.CrlSign) publishes none and is skipped.
+// The current CRLs of a page of issuers are read in one query (db.GetCrls),
+// and an issuer whose CRL is not due is skipped from the settings of its
+// row, before its signer is loaded. An
 // issuer that fails does not stop the run: the failure is logged and
 // counted. The error is a failure to list the issuers or to read their
 // CRLs; the CRLs published before it are in the result.
@@ -224,6 +236,17 @@ func CountCrls(states []*model.CrlState, now time.Time) (*CrlCounts, error) {
 // CRL, and records the outcome in the result
 func (p *CrlPublisher) publishOne(ctx context.Context, row *model.Issuer, current *model.Crl, force bool, res *PublishCrlsResult) {
 	id := idString(row.ID)
+	if !row.CrlSign {
+		// its certificate has no cRLSign key usage: another party
+		// publishes the CRL its certificates name
+		logger.ContextKV(ctx, xlog.DEBUG,
+			"status", "crl_skipped",
+			"reason", "no_crl_sign",
+			"issuer_id", id,
+			"issuer", row.Label)
+		res.Skipped++
+		return
+	}
 	if issuerExpired(row, time.Now()) {
 		logger.ContextKV(ctx, xlog.DEBUG,
 			"status", "crl_skipped",
@@ -262,6 +285,9 @@ func (p *CrlPublisher) PublishCrl(ctx context.Context, row *model.Issuer, force 
 	if row.Status != pb.IssuerStatus_Active && row.Status != pb.IssuerStatus_Archived {
 		return nil, false, errors.WithStack(ErrIssuerNotActive)
 	}
+	if !row.CrlSign {
+		return nil, false, errors.WithStack(ErrIssuerNoCRLSign)
+	}
 	current, err := p.currentCrl(ctx, row.Skid)
 	if err != nil {
 		return nil, false, err
@@ -271,7 +297,8 @@ func (p *CrlPublisher) PublishCrl(ctx context.Context, row *model.Issuer, force 
 
 // publish signs and stores the CRL of the issuer row when the current one
 // is due or the publish is forced, and returns the CRL and true; otherwise
-// it returns the current CRL with false. An expired issuer certificate is
+// it returns the current CRL with false. An issuer whose certificate has no
+// cRLSign key usage is ErrIssuerNoCRLSign, an expired issuer certificate
 // ErrIssuerExpired. The renewal period comes from the settings of the row,
 // so the issuer and its key are loaded through the registry only when a
 // CRL is signed. When another publisher stores a CRL of the issuer first,
@@ -279,6 +306,9 @@ func (p *CrlPublisher) PublishCrl(ctx context.Context, row *model.Issuer, force 
 // number, once.
 func (p *CrlPublisher) publish(ctx context.Context, row *model.Issuer, current *model.Crl, force bool) (*model.Crl, bool, error) {
 	now := time.Now().UTC().Truncate(time.Second)
+	if !row.CrlSign {
+		return nil, false, errors.WithStack(ErrIssuerNoCRLSign)
+	}
 	if issuerExpired(row, now) {
 		return nil, false, errors.WithStack(ErrIssuerExpired)
 	}

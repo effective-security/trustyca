@@ -1,0 +1,34 @@
+# The ceremony of the L1 CA of the development authority, for xpkitui: one
+# request session, which makes its key and the certificate request for the
+# root to sign. The L1 CA signs the issuing CAs later, each in a ceremony of
+# its own (../README.md).
+#
+# A plan is a folder: this file and the files it names, with paths relative
+# to it. In production the folder is on the machine of the L1 CA, which has
+# no network, and crypto.yaml names its HSM: the key of the root is on
+# another one.
+version: 1
+name: dev-l1
+description: Key and certificate request of the L1 CA of the development authority of trustyca
+
+# The provider of the key of the L1 CA: the KMS emulator `kms2` of the
+# local stack, the provider `root` of ca.key_providers.
+crypto: crypto.yaml
+
+# What the L1 CA signs later: no entry here uses it. It is in the plan so
+# that it is checked, and in the evidence, with the key it is for.
+ca_config: ca-config.l1.yaml
+
+# The session writes dev_l1_ca.csr and .key (the URI of the key).
+output:
+  prefix: dev_
+
+options:
+  # no CRL, OCSP or AIA request during a session
+  network: false
+
+requests:
+  - id: l1_ca
+    provider: default
+    csr_profile: csr/l1_ca.yaml
+    key_label: dev_l1_ca*

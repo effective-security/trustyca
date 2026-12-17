@@ -1,0 +1,35 @@
+---
+# Delegate end-entity certificate (ATIS-1000092): the key of a customer of
+# a service provider signs the PASSporT of calls from the numbers its
+# TNAuthList (1.3.6.1.5.5.7.1.26) names, which the request carries.
+# Short-lived, so that a number that moves stops being signed for.
+#
+# The copy binds to any delegate intermediate CA of the org that lists it
+# in its allowed profiles. Set the CRL address and CRL issuer of the STI-PA
+# and the OID of its certificate policy below: the values are those of the
+# ATIS example.
+description: STIR/SHAKEN delegate certificate
+issuer_label: "*"
+expiry: 168h # 7 days
+backdate: 30m
+usages:
+  - digital signature
+allowed_key_algorithms:
+  - ecdsa
+policies:
+  - oid: 2.16.840.1.114569.1.1.1 # the SHAKEN certificate policy
+extensions:
+  - id: 2.5.29.31 # CRL distribution points: the CRL of the STI-PA
+    content:
+      - full_name:
+          - uri: https://sti-pa.com/shaken/crl
+        crl_issuer:
+          - dirname: CN=STI-PA CRL,O=STI-PA,C=US
+allowed_extensions:
+  - 1.3.6.1.5.5.7.1.26 # TNAuthList
+allowed_fields:
+  subject: true
+  dns: false
+  ip: false
+  email: false
+  uri: false

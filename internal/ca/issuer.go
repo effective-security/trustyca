@@ -2,7 +2,6 @@ package ca
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto"
 	"crypto/x509"
@@ -23,7 +22,7 @@ import (
 // key to generate and its runtime settings (DESIGN.md section 5.2). The
 // certificate request is built from Subject, SAN and Extensions.
 type IssuerRequest struct {
-	// OrgID is the owning org; zero is the platform
+	// OrgID is the owning org; required
 	OrgID xdb.ID
 	// ProjectID is the owning project; zero is the org scope
 	ProjectID xdb.ID
@@ -45,10 +44,22 @@ type IssuerRequest struct {
 	Config *pb.IssuerConfig
 }
 
+const (
+	// orgRequiredMsg refuses an issuer without an org before its key is
+	// made: every issuer belongs to an org
+	orgRequiredMsg = "org is required"
+	// keyIDNotDerivedMsg refuses the certificate of an issuer that another
+	// party signed with a subject key identifier of its choice
+	keyIDNotDerivedMsg = "the subject key identifier of the certificate is not derived from its key"
+)
+
 // validate checks the fields every shape of issuer needs
 func (q *IssuerRequest) validate() error {
 	if q == nil {
 		return errors.New("issuer request is required")
+	}
+	if q.OrgID.IsZero() {
+		return errors.New(orgRequiredMsg)
 	}
 	if q.Label == "" {
 		return errors.New("label is required")
@@ -101,37 +112,49 @@ func (q *IssuerRequest) row(status pb.IssuerStatus_Enum, ref *KeyRef) (*model.Is
 	return m, nil
 }
 
-// NewRootIssuer generates the key of a self-signed root in the provider and
-// signs its certificate with the CA profile, registered under profileName.
-// The row is Active and its own trust anchor; the caller registers the root
-// certificate.
-func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileName string, profile *authority.CertProfile) (*model.Issuer, error) {
+// rootRequest checks the request of a self-signed root and returns the
+// certificate request, with its key request, and the configuration
+// authority.NewRoot signs it with: what NewRootIssuer makes and what
+// PreviewRootIssuer shows
+func rootRequest(req *IssuerRequest, profileName string, profile *authority.CertProfile) (*csr.CertificateRequest, *authority.Config, error) {
 	err := req.validate()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if req.Type != pb.AuthorityType_Root {
-		return nil, errors.Errorf("a self-signed issuer is of Root type, not %s", req.Type.String())
+		return nil, nil, errors.Errorf("a self-signed issuer is of Root type, not %s", req.Type.String())
 	}
 	if profile == nil || !profile.CAConstraint.IsCA {
-		return nil, errors.Errorf("profile %q is not a CA profile", profileName)
+		return nil, nil, errors.Errorf("profile %q is not a CA profile", profileName)
 	}
 	algo, size, err := KeySpec(req.KeySpec)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	err = CheckOCSPSigner(req.Config)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	keyLabel := req.keyLabel()
 	creq := req.certificateRequest()
-	creq.KeyRequest = csr.NewKeyRequest(req.Provider, keyLabel, algo, size, csr.SigningKey)
+	creq.KeyRequest = csr.NewKeyRequest(req.Provider, req.keyLabel(), algo, size, csr.SigningKey)
 	cfg := &authority.Config{
 		Profiles: map[string]*authority.CertProfile{
 			profileName: profile,
 		},
 	}
+	return creq, cfg, nil
+}
+
+// NewRootIssuer generates the key of a self-signed root in the provider and
+// signs its certificate with the CA profile, registered under profileName.
+// The row is Active and its own trust anchor; the caller registers the root
+// certificate.
+func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileName string, profile *authority.CertProfile) (*model.Issuer, error) {
+	creq, cfg, err := rootRequest(req, profileName, profile)
+	if err != nil {
+		return nil, err
+	}
+	keyLabel := req.keyLabel()
 	certPEM, _, key, err := authority.NewRoot(ctx, profileName, cfg, req.Provider, creq)
 	if err != nil {
 		return nil, errors.WithMessage(err, "unable to create root certificate")
@@ -156,6 +179,48 @@ func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileNam
 	return m, nil
 }
 
+// checkSignedIssuer checks the request of an issuer a parent of its scope
+// signs, before a key is made: what NewSignedIssuer makes and what
+// PreviewSignedIssuer shows
+func checkSignedIssuer(req *IssuerRequest, parent *Resolution) error {
+	err := req.validate()
+	if err != nil {
+		return err
+	}
+	if parent == nil || parent.Issuer == nil || parent.Row == nil || parent.Profile == nil {
+		return errors.New("parent issuer is required")
+	}
+	if !parent.Profile.CAConstraint.IsCA {
+		return errors.Errorf("profile %q is not a CA profile", parent.ProfileRow.Label)
+	}
+	if req.Type == pb.AuthorityType_Root {
+		// a Root is its own trust anchor: a certificate a parent signed must
+		// never be registered as one
+		return errors.New("a Root issuer is self-signed, not signed by a parent")
+	}
+	err = checkPathLength(parent.Issuer.Bundle(), parent.Profile)
+	if err != nil {
+		return err
+	}
+	_, _, err = KeySpec(req.KeySpec)
+	if err != nil {
+		return err
+	}
+	return CheckOCSPSigner(req.Config)
+}
+
+// signedRequest returns the request the parent signs for the PKCS#10
+// request of the issuer
+func (q *IssuerRequest) signedRequest(csrPEM []byte, parent *Resolution) csr.SignRequest {
+	return csr.SignRequest{
+		Request:    string(csrPEM),
+		Profile:    parent.ProfileName,
+		SAN:        q.SAN,
+		Subject:    q.Subject,
+		Extensions: q.Extensions,
+	}
+}
+
 // NewSignedIssuer generates the key of an issuer in the provider and has the
 // parent sign its certificate with the CA profile the parent resolved. The
 // row is Active, with the parent as its parent, the parent and its chain as
@@ -164,26 +229,7 @@ func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileNam
 // subordinate CA with the path length of the profile (checkPathLength), or
 // the certificates the subordinate issues would never verify.
 func (k *Keys) NewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *Resolution) (*model.Issuer, error) {
-	err := req.validate()
-	if err != nil {
-		return nil, err
-	}
-	if parent == nil || parent.Issuer == nil || parent.Row == nil || parent.Profile == nil {
-		return nil, errors.New("parent issuer is required")
-	}
-	if !parent.Profile.CAConstraint.IsCA {
-		return nil, errors.Errorf("profile %q is not a CA profile", parent.ProfileRow.Label)
-	}
-	if req.Type == pb.AuthorityType_Root {
-		// a Root is its own trust anchor: a certificate a parent signed must
-		// never be registered as one
-		return nil, errors.New("a Root issuer is self-signed, not signed by a parent")
-	}
-	err = checkPathLength(parent.Issuer.Bundle(), parent.Profile)
-	if err != nil {
-		return nil, err
-	}
-	err = CheckOCSPSigner(req.Config)
+	err := checkSignedIssuer(req, parent)
 	if err != nil {
 		return nil, err
 	}
@@ -191,13 +237,7 @@ func (k *Keys) NewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *
 	if err != nil {
 		return nil, err
 	}
-	crt, _, err := parent.Issuer.Sign(ctx, csr.SignRequest{
-		Request:    string(csrPEM),
-		Profile:    parent.ProfileName,
-		SAN:        req.SAN,
-		Subject:    req.Subject,
-		Extensions: req.Extensions,
-	})
+	crt, _, err := parent.Issuer.Sign(ctx, req.signedRequest(csrPEM, parent))
 	if err != nil {
 		return nil, errors.WithMessage(err, "unable to sign issuer certificate")
 	}
@@ -212,13 +252,9 @@ func (k *Keys) NewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *
 	if err != nil {
 		return nil, errors.WithMessage(err, "unable to encode issuer certificate")
 	}
-	// the chain holds the CA certificates between the issuer and the root:
-	// the parent and its chain, nothing when the parent is the root
-	chain := parent.Issuer.PEM()
-	if IsSelfSigned(parent.Issuer.Bundle().Cert) {
-		chain = ""
-	}
-	m.SetCertificate(crt, pem, chain, cmp.Or(parent.Row.RootPem, parent.Row.Pem))
+	// the chain holds the CA certificates between the issuer and the root
+	chain, root := parentChain(parent)
+	m.SetCertificate(crt, pem, chain, root)
 	return m, nil
 }
 
@@ -307,7 +343,7 @@ func (k *Keys) NewPendingIssuer(ctx context.Context, req *IssuerRequest) (*model
 // ImportRequest describes an issuer imported with an existing certificate
 // and key: bring your own CA
 type ImportRequest struct {
-	// OrgID is the owning org; zero is the platform
+	// OrgID is the owning org; required
 	OrgID xdb.ID
 	// ProjectID is the owning project; zero is the org scope
 	ProjectID xdb.ID
@@ -332,11 +368,18 @@ type ImportRequest struct {
 
 // ImportIssuer verifies the certificate chain and the key of an imported
 // issuer and returns its Active row; the chain and root columns hold the
-// verified chain. An org imports a provider key of its own scope only
-// (ErrKeyNotInScope)
+// verified chain. An org imports a provider key of its own scope only, from
+// a key provider that admits it and takes the authority type
+// (ErrKeyNotInScope). The subject key identifier of the certificate becomes
+// the key identifier of the issuer, of which the deployment has one: it
+// must be derived from the key (KeyIDDerived), so that a certificate does
+// not take the identifier of the key of another CA.
 func (k *Keys) ImportIssuer(ctx context.Context, req *ImportRequest) (*model.Issuer, error) {
 	if req == nil {
 		return nil, errors.New("import request is required")
+	}
+	if req.OrgID.IsZero() {
+		return nil, errors.New(orgRequiredMsg)
 	}
 	if req.Label == "" {
 		return nil, errors.New("label is required")
@@ -354,12 +397,15 @@ func (k *Keys) ImportIssuer(ctx context.Context, req *ImportRequest) (*model.Iss
 	if req.Type == pb.AuthorityType_Root && !IsSelfSigned(crt) {
 		return nil, errors.New("a Root issuer certificate is self-signed")
 	}
+	if !KeyIDDerived(crt) {
+		return nil, errors.New(keyIDNotDerivedMsg)
+	}
 	err = CheckOCSPSigner(req.Config)
 	if err != nil {
 		return nil, err
 	}
-	if req.KeyURI != "" && !req.OrgID.IsZero() {
-		err = k.checkKeyScope(ctx, req.KeyURI, req.OrgID, req.ProjectID)
+	if req.KeyURI != "" {
+		err = k.checkKeyScope(ctx, req.KeyURI, req.OrgID, req.ProjectID, req.Type)
 		if err != nil {
 			return nil, err
 		}
@@ -389,7 +435,9 @@ func (k *Keys) ImportIssuer(ctx context.Context, req *ImportRequest) (*model.Iss
 
 // ActivatedIssuer returns the copy of a Pending row with the certificate
 // signed outside the CA, after verifying that the certificate is for the
-// key of the issuer and that its chain verifies; the DB activates the row
+// key of the issuer, that its subject key identifier is derived from that
+// key (as ImportIssuer requires) and that its chain verifies; the DB
+// activates the row
 func (k *Keys) ActivatedIssuer(ctx context.Context, row *model.Issuer, certPEM, intermediates, rootPEM string) (*model.Issuer, error) {
 	if row == nil || row.Status != pb.IssuerStatus_Pending {
 		return nil, errors.New("issuer is not pending")
@@ -400,6 +448,9 @@ func (k *Keys) ActivatedIssuer(ctx context.Context, row *model.Issuer, certPEM, 
 	}
 	if !crt.IsCA {
 		return nil, errors.New("certificate is not a CA certificate")
+	}
+	if !KeyIDDerived(crt) {
+		return nil, errors.New(keyIDNotDerivedMsg)
 	}
 	signer, err := k.Signer(ctx, row)
 	if err != nil {
@@ -424,7 +475,8 @@ func (k *Keys) ActivatedIssuer(ctx context.Context, row *model.Issuer, certPEM, 
 	return &m, nil
 }
 
-// IsSelfSigned reports whether the certificate is its own issuer
+// IsSelfSigned reports whether the certificate is its own issuer: a CA
+// certificate whose signature its own key verifies
 func IsSelfSigned(crt *x509.Certificate) bool {
 	return crt.IsCA &&
 		bytes.Equal(crt.RawIssuer, crt.RawSubject) &&
@@ -437,6 +489,14 @@ func IsSelfSigned(crt *x509.Certificate) bool {
 // certificate is its own root. The OCSP settings are not checked here: the
 // registry resolves the delegated OCSP profile when it builds the issuer
 // (CheckOCSPSigner is the check of the caller).
+//
+// The root is the one the caller names, and the verification of a chain
+// takes its root as given: it checks the name and the key of the root, not
+// its signature. So the root must sign itself (ErrRootNotSelfSigned), which
+// only the holder of its key can make it do: a certificate that someone
+// else wrote with the name and the public key of a CA does not pass as the
+// root, and cannot become what the deployment stores and serves for that
+// CA (UpstreamIssuers).
 func setVerifiedCertificate(m *model.Issuer, cfg *pb.IssuerConfig, crt *x509.Certificate, intermediates, rootPEM string, signer crypto.Signer) error {
 	certPEM, err := certutil.EncodeToPEMString(false, crt)
 	if err != nil {
@@ -457,6 +517,9 @@ func setVerifiedCertificate(m *model.Issuer, cfg *pb.IssuerConfig, crt *x509.Cer
 	if !IsSelfSigned(crt) {
 		if bundle.RootCert == nil {
 			return errors.New("invalid certificate chain: no trust root")
+		}
+		if !IsSelfSigned(bundle.RootCert) {
+			return errors.WithStack(ErrRootNotSelfSigned)
 		}
 		root, err = certutil.EncodeToPEMString(false, bundle.RootCert)
 		if err != nil {

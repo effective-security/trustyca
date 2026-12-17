@@ -1,6 +1,7 @@
 # Trusty CA Implementation Plan
 
-Execution plan for [DESIGN.md](design/DESIGN.md). Phases are ordered by dependency;
+Execution plan for [DESIGN.md](design/DESIGN.md) and, from phase 11, for
+[authorities.md](design/authorities.md). Phases are ordered by dependency;
 each phase ends with a green `make build test lint`. A finished phase keeps a
 one-line summary here: its steps, decisions and tests are in the git history
 of this file (`git log -p -- Documentation/PLAN.md`) and in the
@@ -12,15 +13,15 @@ of this file (`git log -p -- Documentation/PLAN.md`) and in the
 | ----- | --------- |
 | 0     | Design artifacts: DESIGN.md, this plan, the tables of `sql/trustycadb/migrations/1_tables.up.sql` with nullable `(org_id, project_id)` tenancy, the protos with `(es.api.allowed_roles)` and `(es.api.scopes)` |
 | 1     | Orgs, projects, memberships, invites, API keys and the authorization layer (`internal/authctx`: roles, grants, scopes, the Authorizer, CheckAccess), DESIGN.md section 3 |
-| 2     | The CA tables in `internal/db` and the CA core library (`internal/ca`: keys, issuer creation, the platform bootstrap) |
+| 2     | The CA tables in `internal/db` and the CA core library (`internal/ca`: keys, issuer creation; its platform bootstrap went in phase 14) |
 | 2a    | Multi-tenant issuer resolution: the issuer registry keyed by row ID with scoped label resolution and its caches (DESIGN.md section 5.1), with the warm and cold resolution benchmark |
 | 3     | The CA gRPC service: issuers, profiles, roots, signing, certificates, revocation and the current CRL, the `trustyca-ra` and `trustyca-aia` identities |
 | 4     | The revocation pipeline: CRL publishing (`internal/ca.CrlPublisher`, `PublishCrls`, the `crl_renewal` task) and the `cert_status` task (expiry and retention) |
 | 5     | The CIS service (`server/service/cis`): the read-only JSON and gRPC API of authenticated callers |
-| 6     | Operator tooling: the `ca` commands of `trustycactl`, `ca org bootstrap`, the `privpb.Admin` support lists, the CIS commands of `trustyca` |
+| 6     | Operator tooling: the `ca` commands of `trustycactl` (`ca org bootstrap` went in phase 14), the `privpb.Admin` support lists, the CIS commands of `trustyca` |
 | 7     | Hardening: the metrics of DESIGN.md section 11, deny by default on the backend listener, the load test of the CA tables (`tests/load`, Documentation/perf/load-certificates.md) |
 | 8     | The AIA listener (`server/service/aia`): the issuer certificate, CRL and OCSP routes of the issued certificates over plain HTTP, the OCSP response cache |
-| 9     | The signing plane (steps 1 to 3, 5 and 6): named service clients, `privpb.Backend` on the backend listener with every CA method and an explicit `OrgID`, `pb.CA` on the wfe as a proxy that takes the org of the token (DESIGN.md sections 2.1 and 2.2); step 4 is open below |
+| 9     | The signing plane (steps 1 to 3, 5 and 6): named service clients, `privpb.Backend` on the backend listener with every CA method and an explicit `OrgID`, `pb.CA` on the wfe as a proxy that takes the org of the token (DESIGN.md sections 2.1 and 2.2); step 4, the two pods in one stack, is phase 17 |
 | 10    | Web UI sessions: the cookie session of the console, the `local` identity provider, token revocation and the container integration tests (section below) |
 
 ## Phase 10: Web UI sessions (done)
@@ -63,16 +64,281 @@ cynos, whose console runs the same porto stack, and brought in line.
    PKCS#11 provider with cgo, so `make docker-build` compiles them in the
    golang image of the Debian release the images run on.
 
+## Phases 11 to 18: authorities owned by orgs
+
+Design: [authorities.md](design/authorities.md), accepted 2026-12-16. Each
+phase rewrites the sections of DESIGN.md, the README and the codemap that it
+makes wrong.
+
+| Phase | Content | Design | Status |
+| ----- | ------- | ------ | ------ |
+| 11    | Key providers of the authorities | Section 6 | Done |
+| 12    | Profile catalog | Section 7 | Done |
+| 13    | The signing step between tiers | Sections 3.3, 4 | Done |
+| 14    | Orgs only: the bootstrap goes | Sections 3.4, 8, 13 | Done |
+| 15    | The infrastructure PKI apart | Sections 3.1, 13.1 | Done |
+| 16    | Ceremonies and the approval policy | Section 5 | Done |
+| 17    | Container suite with two instances | Section 13.3 | Done |
+| 18    | Upstream CAs and their CRLs (ROADMAP RM-012) | Section 9 | Done |
+
+### Phase 11: key providers of the authorities
+
+1. Configuration: `ca.key_providers` (name, description, config, types,
+   orgs) and `ca.pkcs11_manufacturers`; `crypto_provider` keeps the keys of
+   the service and is given to the token provider, and is empty when the
+   service has no key in a provider. The container loads the providers of
+   the authorities only for a process with the backend service or the
+   `crl_renewal` task.
+2. `internal/ca.Keys` resolves a provider by its configured name for an org
+   and an authority type; an empty name is the first provider that admits
+   both. `issuer.key_provider` stores the name. The software provider stays
+   behind `ca.allow_software_keys`.
+3. `GetKeyProviders` on `pb.CA` and `privpb.Backend` (`Admin`), with its
+   CLI command (`trustycactl ca providers`): name, description, kind and
+   types, nothing of the configuration. The set is the configuration's, so
+   it is returned whole.
+4. Development: the providers `issuing` (`kms1`) and `root` (`kms2`); the
+   container stack has one emulator, `kms`, for every type. A PKCS#11
+   provider is a `key_providers` entry whose manufacturer is listed in
+   `ca.pkcs11_manufacturers`.
+5. Tests: a provider that does not take the type or the org is answered as
+   not found; the order of the list; `ImportIssuer` with a key of another
+   scope stays refused; the provider map under the race detector.
+
+### Phase 12: profile catalog
+
+1. `ca.profile_catalog`: a folder with one profile per file, read and
+   validated when the signing pod starts; a template that does not validate
+   stops the start. `etc/dev/profiles` grows into the catalog: `root_ca`,
+   `l1_ca`, `issuing_ca`, `server`, `client`, `peer`, `ocsp`, `code_sign`,
+   `timestamp`, `data_encryption` and the STIR/SHAKEN set. The STIR/SHAKEN
+   templates name the CRL of the policy administrator with its CRL issuer,
+   as a profile extension (`2.5.29.31` with typed content, which `xpki`
+   encodes), and follow ATIS-1000080 clause 6.4.1: a CA made from them has
+   no cRLSign key usage. `issuer.crl_sign` records that with the
+   certificate: such an issuer publishes no CRL, a publishing run skips it
+   and the summary does not count it.
+2. `GetProfileTemplates` (`Viewer,APIKey`, `ca:read`): the catalog is the
+   deployment's and bounded, so it is returned whole.
+3. `RegisterProfileRequest.Template`: the server copies the template, then
+   applies the fields of the request; the copy keeps the name of its
+   template in its `config` (`CertProfile.Template`). A change of the
+   catalog never changes a copy.
+4. CLI: the list of templates, and `--template` on the profile command.
+5. Tests: a copy with and without overrides; an unknown template; a copy
+   that survives a changed catalog; the catalog is not a profile a request
+   can sign with.
+
+### Phase 13: the signing step between tiers
+
+1. `SignIssuerCertificate` on `pb.CA` and `privpb.Backend` (`Admin`, no API
+   key): a CA profile of the signing issuer, the request of a key outside
+   the scope, the path length check of `RegisterIssuer` with a parent, the
+   optional SHA-256 of the request. The certificate and its issue event are
+   one transaction in the scope of the signing issuer; the answer has the
+   certificate, the chain and the root.
+2. `SignCertificate` refuses a CA profile.
+3. `DeleteIssuer` for a `Pending` issuer: the row removed while it is
+   still `Pending`, the key destroyed in its provider, an `IssuerDeleted`
+   event written.
+4. CLI: the request of a `Pending` issuer to a file (`ca issuer request`),
+   the signing step from a request file to certificate, chain and root
+   files (`ca issuer sign`), the activation from those files (`ca issuer
+   activate`), `ca issuer delete`; each prints the digests of section 4.3,
+   which the service computes (`Issuer.CsrSha256`, the answer of the
+   signing step).
+5. Tests: an org signs the request of another org and the other activates;
+   two projects of one org; a request with a wrong digest, a profile that
+   is not a CA profile, a chain without room, a `User` and an API key are
+   refused; a deleted `Pending` issuer frees its label and its key; a
+   certificate does not outlive the issuer that signs it; the certificate
+   of a root has no AIA and no CRL address.
+
+### Phase 14: orgs only
+
+Done.
+
+1. `ca.bootstrap_config`, `internal/ca/bootstrap.go`, the platform parent
+   of `RegisterIssuer`, `trustycactl ca org bootstrap` and `Platform` of
+   the `privpb.Admin` lists are gone. `org_id` of the six CA tables is
+   `NOT NULL`: a lookup by label or a count without an org fails before
+   the database (`query.ErrOrgRequired`), a mutation matches `org_id = ?`,
+   and only the support lists and the tasks name every org. `ListRoots`
+   and `trustycactl ca root list` require an org; the CIS `GetRoots` takes
+   the org of the request or of the caller's token.
+2. No shared fixture was needed: the suites that used `trusty.l1` and
+   `trusty.svc` register the root and the issuing CA of an org of their own
+   through the service, which is also the test of the onboarding.
+3. `make dev-ca` (`.project/dev_ca.sh`): the orgs `dev-root` (the root and
+   the L1 CA, a project each) and `dev` (the issuing CA, org-wide, and its
+   profiles), files between the tiers, against the local service. A second
+   run changes nothing, and a run that stopped continues from the request
+   of a `Pending` issuer.
+4. Files: `etc/dev/ca-config.*.yaml` and `etc/dev/certs/ceremony.yaml` are
+   gone; `etc/dev/ceremony/root`, `l1` and `shaken` have the plans of the
+   offline tiers for `xpkitui`, one folder for each CA, with the
+   configuration of that CA only (`etc/dev/ceremony/README.md`).
+   The CA configuration of the infrastructure PKI moved in phase 15.
+5. Documents: DESIGN.md sections 4, 5.1, 5.2, 6, 9 and 10, the README
+   (onboarding without a bootstrap), the codemap.
+6. Tests: a service that starts with no issuer
+   (`TestRegistry_StartsEmpty`, the first block of `test_operator.sh`); the
+   onboarding of section 8 through the API and through the commands of the
+   operator; the registry without the platform scope under the race
+   detector.
+
+### Phase 15: the infrastructure PKI apart
+
+Done.
+
+1. The names and the layout of section 13.1: `trusty_infra_root`,
+   `trusty_infra_ca`, `trusty_infra_ec_ca`, `trustyca_store`,
+   `etc/dev/infra/` (`root/`, `csr/`, a CA configuration for the root and
+   one for the CAs, a README with the hierarchy). The development root was
+   made again with a subject that says what it is
+   (`Trusty Infra Dev Root CA`), and the root signs both CAs: the PKI has
+   two tiers.
+2. `gen_certs.sh` (`--root`, `--ca`, `--ec-ca`, `--store`,
+   `--root-ca-config`, `--ca-prefix`; a certificate file ends with the
+   certificate of its CA), the `Makefile` (`gen_test_root`,
+   `gen_test_certs`, `start-localstack`, `SQL_CONN_TLS`), the compose
+   files, the configurations, `tests/integration/setup.sh`, the SQL start
+   script, the CLI defaults and the README follow. `etc/dev/certs` is gone.
+3. Tests: `make gen_test_certs`, the local stack, `make test` and
+   `make docker-citest` with the new names; no file or subject of the
+   infrastructure PKI is named by a CA test. The parse tests of the two
+   CLIs keep their configuration in a folder of the test, not in the home
+   of the developer or in `/tmp`, where a file of an earlier run named the
+   old root.
+
+### Phase 16: ceremonies and the approval policy
+
+Done.
+
+1. Tables `ca_policy`, `ceremony`, `ceremony_approval` and their DB methods
+   (reads on the read-only interface, the moves in transactions or as one
+   statement that carries its condition): `DecideCeremony` counts the
+   approvals of a ceremony in a transaction that locks it, `ClaimCeremony`
+   takes the lease of an execution and `CompleteCeremony` ends it.
+   `Expired` is computed from `expires_at`, never stored.
+2. `GetPolicy`, `SetPolicy`, `CreateCeremony`, `ApproveCeremony`,
+   `RejectCeremony`, `CancelCeremony`, `ExecuteCeremony`, `GetCeremony`,
+   `ListCeremonies` on `pb.CA` and `privpb.Backend`, with the roles of
+   section 5.3 and the events of section 5.5. None takes an API key, and
+   only a caller with a user moves a ceremony.
+3. Each method under the policy is a `prepare` that changes nothing and an
+   operation that runs (`server/service/backend/operation.go`), shared by
+   the direct call and the ceremony. The request is frozen as its protobuf
+   bytes with their SHA-256; an execution verifies them, checks the
+   operation again as its caller, and asks for the approvals of the policy
+   now in force as well as of the one the ceremony was created under.
+4. The preview of a root, of an issuer signed by a parent and of a signing
+   step (`internal/ca/preview.go` over `authority.PreviewRoot` and
+   `Issuer.Preview`), stored with the ceremony; the certificate with its
+   SHA-256 for an activation, an import and a destruction.
+5. The direct calls are refused where the policy asks for two or more
+   approvals (section 5.4), for the operator and the RA too.
+6. CLI: `trustycactl ca ceremony list|get|approve|reject|cancel|execute`,
+   `ca policy get|set`, and `--ceremony` on `ca issuer
+   register|import|sign|activate|destroy` and `ca policy set`. `ca ceremony
+   execute` writes the files of a signing step.
+7. Tests: creating a ceremony is the first approval, so a policy of 1 is
+   approved at once; the one who asks counts once; the same person twice
+   counts once; an approval with another digest is refused; concurrent
+   executions, one wins (race detector, over the mock and over the
+   database); an API key and a caller without a user are refused; a policy
+   change is itself under the policy; a number above the possible approvers
+   is refused; a policy raised after the approvals stops the execution;
+   expiry; a failed execution run again; the direct call with one and with
+   two approvals; the tiers of a hierarchy through ceremonies
+   (`TestService_Ceremony_Tier`, `TestService_Ceremony_EndToEnd`).
+
+### Phase 17: container suite with two instances
+
+Done.
+
+1. `tests/integration` runs two instances on two networks that share no
+   container but the test runner: the offline one (every listener, its own
+   database, KMS and secrets, the cache of one process) with the root and
+   the L1 CA, and the online one as a web pod (`--backend-listen-url none`)
+   and a signing pod (`--wfe-listen-url none --aia-listen-url none`) over
+   one database, which is also the two-app test of phase 9 step 4: the four
+   earlier tests run unchanged against the two pods.
+2. `test_tiers.sh` runs the offline instance under a policy of two
+   approvals, with two operators: the root, the L1 CA and the signing step
+   are ceremonies. It carries the request of a tenant's issuing CA from the
+   online instance to the offline one and the certificate, the chain and
+   the root back, as files, signs server certificates through the `wfe`
+   with a tenant token, checks one with `openssl verify` against the root
+   of the offline instance, revokes another, and reads the OCSP answers,
+   the CRL and the issuer certificate at the URLs the certificate carries,
+   from the AIA of the web pod.
+3. The tenant CLI got the two commands the test signs and revokes with,
+   `trustyca cert sign` and `trustyca cert revoke`, on `pb.CA`
+   (`Cli.CAClient`, gRPC only).
+4. Found by the offline instance and fixed: the code exchange of the CLI
+   login failed with `cache.provider: memory`, since the one-time code was
+   stored as a string and read as bytes (`Test_LocalProvider_Code` covers
+   both cache providers).
+
+### Phase 18: upstream CAs and their CRLs
+
+Done.
+
+1. `IssuerStatus.External`: `ActivateIssuer` and `ImportIssuer` add, in
+   their transaction, a row for each CA of the verified chain above the
+   issuer that the org does not have and no issuer of the deployment has
+   the key of (`core.UpstreamIssuers`, `db.RegisterUpstreamIssuers`). The
+   AIA route serves its certificate; it signs nothing, its status does not
+   change, and `DeleteIssuer` removes it once no issuer of the org is under
+   it (`db.DeleteUpstreamIssuer`).
+2. Two orgs under one upstream CA: `UNIQUE (skid)` holds for the issuers
+   that have a key and `UNIQUE (org_id, skid)` for the `External` rows, so
+   each org has a row of its own with the same certificate, and the
+   deployment has one CRL for the key identifier. Another certificate for a
+   registered key identifier is refused, a row is added only for a key
+   identifier that is derived from the key (`core.KeyIDDerived`), which
+   `ImportIssuer` and `ActivateIssuer` now require of the certificate of an
+   issuer too, and a key identifier is that of an issuer with a key or of
+   upstream CAs, never both. A removal moves the CRL to the row of another org, and the last
+   one takes it away.
+3. `ImportCrl` (`Admin,Security,APIKey` with `ca:write`; `core.ParseCrl`,
+   `core.UpstreamCrl`, `db.ImportCrl`): one complete CRL, signed by an
+   `External` issuer of the org, with a higher number than the stored one
+   and a `thisUpdate` that is not earlier. The CRL route serves it, `GetCRL`
+   answers every org under the CA, the summary counts it with a renewal
+   window of 30 days, and the publishing runs skip the row.
+4. The CLIs: `trustycactl ca crl get --out` writes the CRL of an authority
+   to a file, and `trustycactl ca crl import` and `trustyca crl import`
+   bring it in, in PEM or DER (`clioutput.ReadCRL`).
+5. Tests: the certificate and the CRL checks of the core; the queries and
+   the transactions on PostgreSQL (two orgs under one CA, the removal of
+   one, another certificate for a key identifier, the number that only
+   grows); the service with the CA and the AIA over the database
+   (`TestService_Upstream_EndToEnd`); and in the container suite the CRLs
+   of the offline root and L1, carried as files, imported by the tenant and
+   the operator, fetched at the addresses the certificates carry, and
+   checked with `openssl verify -crl_check_all` before and after the
+   offline tier revokes the issuing CA.
+
+### After phase 18
+
+The console, in `trustyca-ui` (its PLAN.md phase 11 and its DESIGN.md
+sections 8.1, 8.3 and 8.7 to 8.10, from section 14 of the design), has the
+pages of these phases: the form that creates a first org and the setup guide,
+the ceremonies with their previews and approvals, the issuer pages on top of
+them with the signing step and the key providers, the profile catalog, the
+approval policy of the org, and the upstream CAs with their CRLs. Its tests
+run against fakes; the flow itself is tested against a server by `make dev-ca`
+and `make docker-citest` here, and by hand in a browser.
+
 ## Open work
 
-1. Two apps in one stack (phase 9 step 4): a web pod (wfe and aia
-   listeners, the `ca` and `aia` clients pointing at the other) and a
-   signing pod (backend), where a tenant token signs, revokes and publishes
-   through the wfe and the AIA answers OCSP through its client. The stack of
-   `tests/integration` can run the service image twice with
-   `--backend-listen-url none` and `--wfe-listen-url none`; the CA flows of
-   the console (onboarding with `trustycactl ca org bootstrap`, signing and
-   revoking through `pb.CA` with a cookie session) belong in it.
+1. The CA flows of the console through `pb.CA` with a cookie session
+   (onboarding, a ceremony approved by two members, signing and revoking
+   over gRPC-Web) in the container suite. Phase 17 runs the web pod and the
+   signing pod apart and a tenant token through the `wfe`; the ceremonies
+   it runs are those of the operators, on the backend listener.
 2. A failed login after the callback has decoded the state answers JSON on
    the API host; answer it on the client's redirect URI with
    `error`/`error_description`, which the console and the CLI listener

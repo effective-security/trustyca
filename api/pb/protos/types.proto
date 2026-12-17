@@ -182,6 +182,27 @@ message EventType {
         CrlPublished = 107;
         // RootRegistered indicates that a trust anchor was registered
         RootRegistered = 108;
+        // IssuerDeleted indicates that a Pending issuer was removed and its
+        // key destroyed, or that the record of an upstream CA was removed
+        IssuerDeleted = 109;
+        // CeremonyCreated indicates that a ceremony was created, which is
+        // also the approval of the one who asked for it
+        CeremonyCreated = 110;
+        // CeremonyApproved indicates that a person approved a ceremony
+        CeremonyApproved = 111;
+        // CeremonyRejected indicates that a person rejected a ceremony
+        CeremonyRejected = 112;
+        // CeremonyExecuted indicates that the operation of an approved
+        // ceremony ran, or failed
+        CeremonyExecuted = 113;
+        // CeremonyCanceled indicates that a ceremony was canceled
+        CeremonyCanceled = 114;
+        // PolicyChanged indicates that the approval policy of an org or of a
+        // project changed
+        PolicyChanged = 115;
+        // CrlImported indicates that the CRL of an upstream CA, signed by
+        // the tier that has its key, was imported
+        CrlImported = 116;
     }
 }
 

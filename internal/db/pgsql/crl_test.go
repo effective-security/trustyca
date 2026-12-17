@@ -129,11 +129,9 @@ func Test_Crl(t *testing.T) {
 	list, err = provider.ListCrls(ctx, &query.ListCrlsRequest{OrgID: org.ID.UInt64(), Scope: pb.Scope_Project, Limit: 10})
 	require.NoError(t, err)
 	assert.Empty(t, list.Rows)
-	list, err = provider.ListCrls(ctx, &query.ListCrlsRequest{Platform: true, Limit: 500})
+	list, err = provider.ListCrls(ctx, &query.ListCrlsRequest{OrgID: org.ID.UInt64() + 1, Limit: 500})
 	require.NoError(t, err)
-	for _, r := range list.Rows {
-		assert.True(t, r.OrgID.IsZero())
-	}
+	assert.Empty(t, list.Rows, "the list of an org has no row of another org")
 	_, err = provider.ListCrls(ctx, &query.ListCrlsRequest{Limit: 10})
 	assert.ErrorIs(t, err, db.ErrOrgScopeRequired)
 

@@ -13,7 +13,12 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/effective-security/trustyca/server/service/backend"
 
@@ -27,6 +32,7 @@ import (
 	"github.com/effective-security/trustyca/internal/ctl/admin"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/trustyca/server/appcontainer"
 	adminsvc "github.com/effective-security/trustyca/server/service/admin"
@@ -41,12 +47,14 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-// The platform intermediate of etc/dev/ca-config.local.yaml that signs the
-// issuing CAs of the orgs, and the CA profile it allows
+// The hierarchy the test onboards: the root of the org and the issuing CA
+// it signs, with the CA profiles of the catalog
 const (
-	e2eParentLabel = "trusty.l1"
-	e2eCAProfile   = "tenant_ca"
+	e2eRootLabel   = "root"
+	e2eRootProfile = "root_ca"
+	e2eCAProfile   = "issuing_ca"
 	e2eIssuerLabel = "issuing"
+	e2eOCSPProfile = "ocsp"
 	// e2eRole is the role of the operator's DPoP token on the backend
 	// listener
 	e2eRole = "trustyca-admin"
@@ -57,11 +65,13 @@ const (
 
 // TestCA_EndToEnd runs the CA and Admin services of the app container over
 // the configured database and drives them with the CTL commands as the
-// trustyca-admin identity: it onboards a new org under the platform
-// intermediate with the dev template profiles, signs a certificate of the
-// new issuing CA through the API, then lists, reads, revokes, publishes and
-// archives through the commands. The data protection seed is the
-// environment's, as for every process that uses the dev DB.
+// trustyca-admin identity. The service starts with no issuer: the test
+// onboards a new org with a root and an issuing CA of its own and profiles
+// copied from the catalog, signs a certificate of the issuing CA through
+// the API, then lists, reads, revokes, publishes and archives through the
+// commands, and runs the ceremony that signs the issuing CA of a second org
+// with files. The data protection seed is the environment's, as for every
+// process that uses the dev DB.
 func TestCA_EndToEnd(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	ctx := context.Background()
@@ -135,95 +145,210 @@ func TestCA_EndToEnd(t *testing.T) {
 	t.Cleanup(func() { _, _ = provider.DeleteOrg(ctx, org.ID.UInt64()) })
 	orgID := org.ID.String()
 
-	// the platform intermediate, through the support list
-	var platform pb.IssuersResponse
-	runJSON(&admin.IssuerListCmd{Platform: true, Label: e2eParentLabel, Status: "Active"}, &platform)
-	require.Len(t, platform.Issuers, 1, "the bootstrap registered %s", e2eParentLabel)
-	parent := platform.Issuers[0]
-	assert.Empty(t, parent.OrgID)
-	assert.Equal(t, pb.AuthorityType_Intermediate, parent.Type)
-	assert.Contains(t, parent.Config.AllowedProfiles, e2eCAProfile)
-
-	// onboard
-	printed := run(&admin.OrgBootstrapCmd{
-		OrgScope:  admin.OrgScope{Org: orgID},
-		Templates: templatesDir,
-		Parent:    e2eParentLabel,
-		Profile:   e2eCAProfile,
-		Label:     e2eIssuerLabel,
-		SubjectFlags: admin.SubjectFlags{
-			CN:           "CTL Org Issuing CA",
-			Organization: "CTL Org",
-		},
-		IssuerSettings: admin.IssuerSettings{
-			CrlURL:      "http://localhost:8880/v1/crl/${ISSUER_ID}",
-			OcspURL:     "http://localhost:8880/v1/ocspi/${ISSUER_ID}",
-			CrlExpiry:   "48h",
-			OcspExpiry:  "1h",
-			OcspProfile: "ocsp",
-		},
-	})
-	assert.Contains(t, printed, "7 profiles registered")
-	issuer, err := client.GetIssuer(ctx, &privpb.GetIssuerRequest{OrgID: orgID, Label: e2eIssuerLabel})
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		// the key is destroyed in its provider through the service, then
-		// the rows are removed; the CRL follows the issuer
-		_, _ = client.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{OrgID: orgID, ID: issuer.ID, Status: pb.IssuerStatus_Archived})
-		_, _ = client.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{OrgID: orgID, ID: issuer.ID, Status: pb.IssuerStatus_Destroyed})
-		_, _ = provider.DeleteIssuer(ctx, org.ID.UInt64(), mustID(t, issuer.ID))
-	})
-	assert.Equal(t, pb.IssuerStatus_Active, issuer.Status)
-	assert.Equal(t, pb.AuthorityType_Issuing, issuer.Type)
-	assert.Equal(t, parent.ID, issuer.ParentID)
-	assert.Equal(t, parent.SKID, issuer.IKID, "signed by the platform intermediate")
-	assert.Equal(t, []string{"ocsp"}, issuer.Config.AllowedProfiles, "the wildcard template")
-	issuerCert, err := certutil.ParseFromPEM([]byte(issuer.Certificate))
-	require.NoError(t, err)
-	parentCert, err := certutil.ParseFromPEM([]byte(parent.Certificate))
-	require.NoError(t, err)
-	require.NoError(t, issuerCert.CheckSignatureFrom(parentCert))
-	assert.True(t, issuerCert.IsCA)
-	assert.Equal(t, 0, issuerCert.MaxPathLen, "the tenant CA signs no subordinate")
-	assert.NotEmpty(t, issuer.Intermediates, "the chain to the root")
-	assert.NotEmpty(t, issuer.Root)
-
+	// a deployment starts with no issuer: a new org has no issuer, no trust
+	// anchor and no profile
+	var issuers pb.IssuersResponse
+	runJSON(&admin.IssuerListCmd{Org: orgID}, &issuers)
+	assert.Empty(t, issuers.Issuers)
+	var roots pb.RootsResponse
+	runJSON(&admin.RootListCmd{Org: orgID}, &roots)
+	assert.Empty(t, roots.Roots)
 	profiles, err := client.ListProfiles(ctx, &privpb.ListProfilesRequest{OrgID: orgID})
 	require.NoError(t, err)
-	require.Len(t, profiles.Profiles, 7)
+	assert.Empty(t, profiles.Profiles)
+	out.Reset()
+	err = (&admin.IssuerGetCmd{OrgScope: admin.OrgScope{Org: orgID}, Label: e2eRootLabel}).Run(cli)
+	assert.EqualError(t, err, "not_found: issuer not found: "+e2eRootLabel)
+
+	// the onboarding. The key providers that take the key of each tier of
+	// the org, in the order of the preference
+	var providers pb.KeyProvidersResponse
+	runJSON(&admin.KeyProvidersCmd{OrgScope: admin.OrgScope{Org: orgID}, Type: "Root"}, &providers)
+	require.NotEmpty(t, providers.Providers)
+	assert.Equal(t, "root", providers.Providers[0].Name)
+	runJSON(&admin.KeyProvidersCmd{OrgScope: admin.OrgScope{Org: orgID}, Type: "Issuing"}, &providers)
+	require.NotEmpty(t, providers.Providers)
+	assert.Equal(t, "issuing", providers.Providers[0].Name)
+
+	// the profiles are copies of the templates of the catalog, bound to the
+	// issuers of the org
+	copyTemplate := func(template, issuerLabel string) *pb.CertProfile {
+		t.Helper()
+		var res pb.CertProfile
+		runJSON(&admin.ProfileRegisterCmd{
+			OrgScope: admin.OrgScope{Org: orgID},
+			Template: template,
+			Issuer:   issuerLabel,
+		}, &res)
+		t.Cleanup(func() { _, _ = provider.DeleteProfile(ctx, org.ID.UInt64(), mustID(t, res.ID)) })
+		assert.Equal(t, template, res.Label)
+		assert.Equal(t, template, res.Template)
+		return &res
+	}
+	removeIssuer := func(orgValue uint64, orgStr, id string) {
+		// the key is destroyed in its provider through the service, then
+		// the rows are removed; the CRL follows the issuer
+		_, _ = client.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{OrgID: orgStr, ID: id, Status: pb.IssuerStatus_Archived})
+		_, _ = client.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{OrgID: orgStr, ID: id, Status: pb.IssuerStatus_Destroyed})
+		_, _ = provider.DeleteIssuer(ctx, orgValue, mustID(t, id))
+	}
+
+	// the root signs itself with a profile that binds to any issuer
+	rootProfile := copyTemplate(e2eRootProfile, "")
+	assert.Equal(t, model.AnyIssuerLabel, rootProfile.IssuerLabel, "as the template")
+	var root pb.Issuer
+	runJSON(&admin.IssuerRegisterCmd{
+		OrgScope:     admin.OrgScope{Org: orgID},
+		Label:        e2eRootLabel,
+		Type:         "Root",
+		SubjectFlags: admin.SubjectFlags{CN: "CTL Org Root CA", Organization: "CTL Org"},
+		Profile:      e2eRootProfile,
+	}, &root)
 	t.Cleanup(func() {
-		for _, p := range profiles.Profiles {
-			_, _ = provider.DeleteProfile(ctx, org.ID.UInt64(), mustID(t, p.ID))
+		removeIssuer(org.ID.UInt64(), orgID, root.ID)
+		anchors, err := client.ListRoots(ctx, &privpb.ListRootsRequest{OrgID: orgID})
+		if err == nil {
+			for _, r := range anchors.Roots {
+				_, _ = provider.DeleteRoot(ctx, org.ID.UInt64(), mustID(t, r.ID))
+			}
 		}
 	})
+	require.Equal(t, pb.IssuerStatus_Active, root.Status)
+	assert.Equal(t, orgID, root.OrgID)
+	assert.Equal(t, pb.AuthorityType_Root, root.Type)
+	assert.Empty(t, root.ParentID)
+	assert.Empty(t, root.IKID, "a self-signed certificate names no issuer key")
+	assert.Equal(t, "root", root.KeyProvider, "the first provider that takes a root")
+	rootCert, err := certutil.ParseFromPEM([]byte(root.Certificate))
+	require.NoError(t, err)
+	// the certificate of a root names no issuer certificate and no CRL
+	assert.Empty(t, rootCert.IssuingCertificateURL)
+	assert.Empty(t, rootCert.CRLDistributionPoints)
+	// its trust anchor is registered with it
+	runJSON(&admin.RootListCmd{Org: orgID}, &roots)
+	require.Len(t, roots.Roots, 1)
+	assert.Equal(t, root.SKID, roots.Roots[0].SKID)
+	assert.Equal(t, orgID, roots.Roots[0].OrgID)
+
+	// the issuing CA: the root signs it in the same org, with the CA profile
+	// bound to the root, and it signs the responder of its OCSP answers
+	// with a profile it allows
+	caProfile := copyTemplate(e2eCAProfile, e2eRootLabel)
+	assert.Equal(t, e2eRootLabel, caProfile.IssuerLabel)
+	ocspProfile := copyTemplate(e2eOCSPProfile, "")
+	assert.Equal(t, model.AnyIssuerLabel, ocspProfile.IssuerLabel)
+	registerIssuing := func() *admin.IssuerRegisterCmd {
+		return &admin.IssuerRegisterCmd{
+			OrgScope: admin.OrgScope{Org: orgID},
+			Label:    e2eIssuerLabel,
+			Type:     "Issuing",
+			SubjectFlags: admin.SubjectFlags{
+				CN:           "CTL Org Issuing CA",
+				Organization: "CTL Org",
+			},
+			Parent:  root.ID,
+			Profile: e2eCAProfile,
+			IssuerSettings: admin.IssuerSettings{
+				CrlURL:          "http://localhost:8880/v1/crl/${ISSUER_ID}",
+				OcspURL:         "http://localhost:8880/v1/ocspi/${ISSUER_ID}",
+				CrlExpiry:       "48h",
+				OcspExpiry:      "1h",
+				OcspProfile:     e2eOCSPProfile,
+				AllowedProfiles: []string{e2eOCSPProfile},
+			},
+		}
+	}
+	var issuer pb.Issuer
+	runJSON(registerIssuing(), &issuer)
+	t.Cleanup(func() { removeIssuer(org.ID.UInt64(), orgID, issuer.ID) })
+	assert.Equal(t, pb.IssuerStatus_Active, issuer.Status)
+	assert.Equal(t, pb.AuthorityType_Issuing, issuer.Type)
+	assert.Equal(t, root.ID, issuer.ParentID)
+	assert.Equal(t, root.SKID, issuer.IKID, "signed by the root of the org")
+	assert.Equal(t, "issuing", issuer.KeyProvider, "the first provider that takes an issuing CA")
+	assert.Equal(t, []string{e2eOCSPProfile}, issuer.Config.AllowedProfiles)
+	issuerCert, err := certutil.ParseFromPEM([]byte(issuer.Certificate))
+	require.NoError(t, err)
+	require.NoError(t, issuerCert.CheckSignatureFrom(rootCert))
+	assert.True(t, issuerCert.IsCA)
+	assert.Equal(t, 0, issuerCert.MaxPathLen, "the issuing CA signs no subordinate")
+	assert.Empty(t, issuer.Intermediates, "the root signed")
+	assert.Equal(t, root.Certificate, issuer.Root)
+	// a second issuer with the label is refused
+	out.Reset()
+	assert.EqualError(t, registerIssuing().Run(cli), "conflict: issuer label is already registered: "+e2eIssuerLabel)
+
+	// the profiles of the certificates the issuing CA signs
+	for _, template := range []string{"server", "client", "peer", "data_encryption"} {
+		leafProfile := copyTemplate(template, e2eIssuerLabel)
+		assert.Equal(t, e2eIssuerLabel, leafProfile.IssuerLabel)
+	}
+	profiles, err = client.ListProfiles(ctx, &privpb.ListProfilesRequest{OrgID: orgID})
+	require.NoError(t, err)
 	byLabel := map[string]string{}
 	for _, p := range profiles.Profiles {
 		byLabel[p.Label] = p.IssuerLabel
 	}
 	assert.Equal(t, map[string]string{
-		"ca_l1":           e2eIssuerLabel,
-		"ca_l2":           e2eIssuerLabel,
 		"client":          e2eIssuerLabel,
 		"data_encryption": e2eIssuerLabel,
-		"ocsp":            model.AnyIssuerLabel,
+		e2eCAProfile:      e2eRootLabel,
+		e2eOCSPProfile:    model.AnyIssuerLabel,
 		"peer":            e2eIssuerLabel,
+		e2eRootProfile:    model.AnyIssuerLabel,
 		"server":          e2eIssuerLabel,
 	}, byLabel)
-	printed = run(&admin.ProfileListCmd{OrgScope: admin.OrgScope{Org: orgID}})
+	printed := run(&admin.ProfileListCmd{OrgScope: admin.OrgScope{Org: orgID}})
 	assert.Contains(t, printed, "server")
 	printed = run(&admin.ProfileGetCmd{OrgScope: admin.OrgScope{Org: orgID}, Label: "ocsp"})
 	assert.Contains(t, printed, "ocsp signing")
 
-	// a second onboarding of the org is refused: the issuer label is taken
+	// the profile catalog of the server (ca.profile_catalog of the dev
+	// configuration): its templates, and the copy of one with the label,
+	// the issuer and the expiry of the flags
+	var templates pb.ProfileTemplatesResponse
+	runJSON(&admin.ProfileTemplatesCmd{Org: orgID}, &templates)
+	require.Len(t, templates.Templates, 15)
+	names := make([]string, 0, len(templates.Templates))
+	for _, tpl := range templates.Templates {
+		names = append(names, tpl.Label)
+		assert.Empty(t, tpl.ID, tpl.Label)
+		assert.Empty(t, tpl.OrgID, tpl.Label)
+	}
+	assert.True(t, slices.IsSorted(names), "in the order of the names: %v", names)
+	assert.Contains(t, names, "code_sign")
+	printed = run(&admin.ProfileTemplatesCmd{Org: orgID})
+	assert.Contains(t, printed, "shaken_delegated_ca")
+	assert.Contains(t, printed, "path length 2")
+
+	var signer pb.CertProfile
+	runJSON(&admin.ProfileRegisterCmd{
+		OrgScope:    admin.OrgScope{Org: orgID},
+		Template:    "code_sign",
+		Label:       "signer",
+		Issuer:      e2eIssuerLabel,
+		Description: "release signing",
+		Expiry:      "720h",
+	}, &signer)
+	t.Cleanup(func() { _, _ = provider.DeleteProfile(ctx, org.ID.UInt64(), mustID(t, signer.ID)) })
+	assert.Equal(t, orgID, signer.OrgID)
+	assert.Equal(t, "signer", signer.Label)
+	assert.Equal(t, e2eIssuerLabel, signer.IssuerLabel)
+	assert.Equal(t, "code_sign", signer.Template)
+	assert.Equal(t, "release signing", signer.Description)
+	assert.Equal(t, "720h", signer.Expiry)
+	assert.Equal(t, []string{"signing", "code signing"}, signer.Usages, "what the flags do not set is the template's")
+	// the copy is stored with the name of its template
+	stored, err := client.GetProfile(ctx, &privpb.GetProfileRequest{OrgID: orgID, Label: "signer"})
+	require.NoError(t, err)
+	assert.Equal(t, signer.ID, stored.ID)
+	assert.Equal(t, "code_sign", stored.Template)
+	printed = run(&admin.ProfileGetCmd{OrgScope: admin.OrgScope{Org: orgID}, Label: "signer"})
+	assert.Regexp(t, `Template\s+│\s+code_sign`, printed)
+	// a template the server does not have
 	out.Reset()
-	err = (&admin.OrgBootstrapCmd{
-		OrgScope:  admin.OrgScope{Org: orgID},
-		Templates: templatesDir,
-		Parent:    parent.ID,
-		Profile:   e2eCAProfile,
-		Label:     e2eIssuerLabel,
-	}).Run(cli)
-	assert.EqualError(t, err, "conflict: issuer label is already registered: "+e2eIssuerLabel)
+	err = (&admin.ProfileRegisterCmd{OrgScope: admin.OrgScope{Org: orgID}, Template: "nope", Issuer: e2eIssuerLabel}).Run(cli)
+	assert.EqualError(t, err, "bad_request: profile template not found: nope")
 
 	// the issuing CA signs with a copied profile
 	csrPEM := newCSR(t, "edge.ctl.example.com")
@@ -290,25 +415,26 @@ func TestCA_EndToEnd(t *testing.T) {
 	require.NoError(t, list.CheckSignatureFrom(issuerCert))
 	require.Len(t, list.RevokedCertificateEntries, 1)
 	assert.Equal(t, leaf.SerialNumber, list.RevokedCertificateEntries[0].SerialNumber)
-	// the due CRLs of every org and the platform, as the renewal task: none
-	// may be due, since the task and the earlier runs published them
-	runJSON(&admin.CrlPublishCmd{}, &crls)
-	for _, c := range crls.Crls {
-		assert.NotEqual(t, issuer.SKID, c.IKID, "the CRL of the org was published just now")
-	}
 
-	// the lists of the org and of the platform
-	var issuers pb.IssuersResponse
+	// Other packages use the same DB and check their first publication.
+	// Only this org's root is due after publishing the issuing CA above.
+	var due pb.CrlsResponse
+	runJSON(&admin.CrlPublishCmd{Org: orgID}, &due)
+	require.Len(t, due.Crls, 1)
+	assert.Equal(t, orgID, due.Crls[0].OrgID)
+	assert.Equal(t, root.SKID, due.Crls[0].IKID)
+
+	// the lists of the org: the support list of the issuers, newest first
 	runJSON(&admin.IssuerListCmd{Org: orgID}, &issuers)
-	require.Len(t, issuers.Issuers, 1)
+	require.Len(t, issuers.Issuers, 2)
 	assert.Equal(t, issuer.ID, issuers.Issuers[0].ID)
+	assert.Equal(t, root.ID, issuers.Issuers[1].ID)
 	runJSON(&admin.IssuerListCmd{Org: orgID, Type: "Root"}, &issuers)
-	assert.Empty(t, issuers.Issuers)
-	var roots pb.RootsResponse
-	runJSON(&admin.RootListCmd{}, &roots)
-	assert.NotEmpty(t, roots.Roots, "the platform anchors")
-	runJSON(&admin.RootListCmd{Org: orgID}, &roots)
-	assert.Empty(t, roots.Roots, "the org has no root of its own")
+	require.Len(t, issuers.Issuers, 1)
+	assert.Equal(t, root.ID, issuers.Issuers[0].ID)
+	runJSON(&admin.IssuerListCmd{Label: e2eIssuerLabel, IDs: []string{issuer.ID}}, &issuers)
+	require.Len(t, issuers.Issuers, 1, "every org, by ID")
+	assert.Equal(t, orgID, issuers.Issuers[0].OrgID)
 
 	// the usages of the templates: a TLS identity only signs, for any key, and
 	// only data_encryption enciphers, for an RSA key
@@ -377,6 +503,210 @@ func TestCA_EndToEnd(t *testing.T) {
 		_, err := sign(tc.profile, tc.key)
 		assert.EqualError(t, err, tc.err, tc.profile)
 	}
+
+	// the ceremony between two tiers that share no key: the root of the org
+	// signs the issuing CA of another org. The request, the certificate,
+	// the chain and the root travel as files, and each step prints the
+	// digest the people of the other tier compare.
+	tenant, err := provider.RegisterOrg(ctx, &model.Org{Name: "CTL Tenant"}, owner.ID.UInt64())
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = provider.DeleteOrg(ctx, tenant.ID.UInt64()) })
+	tenantID := tenant.ID.String()
+
+	// the request step, in the tenant: a key and a request, no certificate
+	var pending pb.Issuer
+	runJSON(&admin.IssuerRegisterCmd{
+		OrgScope:     admin.OrgScope{Org: tenantID},
+		Label:        "tenant-issuing",
+		Type:         "Issuing",
+		SubjectFlags: admin.SubjectFlags{CN: "CTL Tenant Issuing CA", Organization: "CTL Tenant"},
+	}, &pending)
+	t.Cleanup(func() { removeIssuer(tenant.ID.UInt64(), tenantID, pending.ID) })
+	require.Equal(t, pb.IssuerStatus_Pending, pending.Status)
+	require.Len(t, pending.CsrSha256, 64)
+	dir := t.TempDir()
+	requestFile := filepath.Join(dir, "tenant-issuing.csr")
+	printed = run(&admin.IssuerRequestCmd{Org: tenantID, ID: pending.ID, Out: requestFile})
+	assert.Regexp(t, `Request SHA-256\s+│\s+`+pending.CsrSha256, printed)
+	requestPEM, err := os.ReadFile(requestFile)
+	require.NoError(t, err)
+	assert.Equal(t, pending.Csr, string(requestPEM))
+	requestBlock, _ := pem.Decode(requestPEM)
+	require.NotNil(t, requestBlock)
+	assert.Equal(t, certutil.SHA256Hex(requestBlock.Bytes), pending.CsrSha256, "the digest is of the DER of the request")
+	assert.EqualError(t, (&admin.IssuerRequestCmd{Org: tenantID, ID: pending.ID, Out: requestFile}).Run(cli),
+		"file exists and is not replaced: "+requestFile)
+
+	// the signing step, in the org of the root
+	certFile, chainFile, rootFile := filepath.Join(dir, "tenant-issuing.pem"), filepath.Join(dir, "tenant-issuing.chain.pem"), filepath.Join(dir, "tenant-issuing.root.pem")
+	signCmd := func() *admin.IssuerSignCmd {
+		return &admin.IssuerSignCmd{
+			Org:           orgID,
+			Issuer:        root.ID,
+			Profile:       e2eCAProfile,
+			Request:       requestFile,
+			Sha256:        pending.CsrSha256,
+			Label:         "tenant issuing CA",
+			Certificate:   certFile,
+			Intermediates: chainFile,
+			Root:          rootFile,
+		}
+	}
+	wrong := signCmd()
+	wrong.Sha256 = certutil.SHA256Hex([]byte("another request"))
+	assert.EqualError(t, wrong.Run(cli),
+		"bad_request: the SHA-256 of the request does not match: it is not the request the subordinate CA made")
+	notCA := signCmd()
+	notCA.Issuer = issuer.ID
+	notCA.Profile = "server"
+	assert.EqualError(t, notCA.Run(cli),
+		`bad_request: failed to sign issuer certificate: profile "server" is not a CA profile`)
+	// the issuing CA of the org has path length zero: it signs no CA
+	var subProfile pb.CertProfile
+	runJSON(&admin.ProfileRegisterCmd{
+		OrgScope: admin.OrgScope{Org: orgID},
+		Template: e2eCAProfile,
+		Label:    "sub_ca",
+		Issuer:   e2eIssuerLabel,
+	}, &subProfile)
+	t.Cleanup(func() { _, _ = provider.DeleteProfile(ctx, org.ID.UInt64(), mustID(t, subProfile.ID)) })
+	noRoom := signCmd()
+	noRoom.Issuer = issuer.ID
+	noRoom.Profile = "sub_ca"
+	err = noRoom.Run(cli)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "disallows a subordinate CA")
+	otherOrg := signCmd()
+	otherOrg.Org = tenantID
+	assert.EqualError(t, otherOrg.Run(cli), "not_found: issuer not found", "the root of another org signs nothing for this one")
+	_, err = os.Stat(certFile)
+	require.ErrorIs(t, err, os.ErrNotExist, "a refused signing writes no file")
+	// and the method that signs for a User or an API key signs no CA
+	_, err = client.SignCertificate(ctx, &privpb.SignCertificateRequest{
+		OrgID:       orgID,
+		Profile:     e2eCAProfile,
+		IssuerLabel: e2eRootLabel,
+		Request:     requestPEM,
+	})
+	assert.EqualError(t, err, `rpc error: code = InvalidArgument desc = profile "issuing_ca" is a CA profile: the certificate of a CA is signed with SignIssuerCertificate`)
+
+	var answer pb.IssuerCertificateResponse
+	runJSON(signCmd(), &answer)
+	require.NotNil(t, answer.Certificate)
+	t.Cleanup(func() { _, _ = provider.DeleteCertificate(ctx, org.ID.UInt64(), mustID(t, answer.Certificate.ID)) })
+	assert.Equal(t, pending.CsrSha256, answer.RequestSha256)
+	assert.Equal(t, orgID, answer.Certificate.OrgID, "the certificate is a record of the org of the root")
+	assert.Equal(t, e2eCAProfile, answer.Certificate.Profile)
+	assert.Equal(t, "tenant issuing CA", answer.Certificate.Label)
+	assert.Equal(t, root.SKID, answer.Certificate.IKID)
+	assert.Equal(t, pending.SKID, answer.Certificate.SKID)
+	assert.Empty(t, answer.Intermediates, "the root signed")
+	assert.Equal(t, root.Certificate, answer.Root)
+	for file, exp := range map[string]string{
+		certFile:  answer.Certificate.Pem,
+		chainFile: "",
+		rootFile:  root.Certificate,
+	} {
+		written, err := os.ReadFile(file)
+		require.NoError(t, err)
+		assert.Equal(t, strings.TrimSpace(exp), strings.TrimSpace(string(written)), file)
+	}
+	tenantCert, err := certutil.ParseFromPEM([]byte(answer.Certificate.Pem))
+	require.NoError(t, err)
+	require.NoError(t, tenantCert.CheckSignatureFrom(rootCert))
+	assert.True(t, tenantCert.IsCA)
+	assert.True(t, tenantCert.MaxPathLenZero)
+	assert.Equal(t, "CN=CTL Tenant Issuing CA,O=CTL Tenant", tenantCert.Subject.String())
+	assert.False(t, tenantCert.NotAfter.After(rootCert.NotAfter), "a certificate does not outlive the issuer that signs it")
+	// the org of the root lists what its root signed for another tier: the
+	// issuing CA of its own org is an issuer, and no record of this list
+	runJSON(&admin.CertListCmd{Org: orgID, IKID: root.SKID}, &certs)
+	require.Len(t, certs.Certificates, 1)
+	assert.Equal(t, answer.Certificate.ID, certs.Certificates[0].ID)
+	// the signing step made no issuer and changed none
+	stillPending, err := client.GetIssuer(ctx, &privpb.GetIssuerRequest{OrgID: tenantID, ID: pending.ID})
+	require.NoError(t, err)
+	assert.Equal(t, pb.IssuerStatus_Pending, stillPending.Status)
+
+	// the activation step, in the tenant, with the digest the people of the
+	// root read out
+	activate := &admin.IssuerActivateCmd{
+		Org:           tenantID,
+		ID:            pending.ID,
+		Certificate:   certFile,
+		Intermediates: chainFile,
+		Root:          rootFile,
+		Sha256:        certutil.SHA256Hex([]byte("another certificate")),
+	}
+	assert.EqualError(t, activate.Run(cli), "the SHA-256 of the certificate does not match: the file has "+answer.Certificate.Sha256)
+	activate.Sha256 = answer.Certificate.Sha256
+	var activated pb.Issuer
+	runJSON(activate, &activated)
+	assert.Equal(t, pb.IssuerStatus_Active, activated.Status)
+	assert.Equal(t, tenantID, activated.OrgID)
+	assert.Equal(t, answer.Certificate.Sha256, activated.Sha256)
+	assert.Equal(t, root.SKID, activated.IKID)
+	assert.Empty(t, activated.ParentID, "the tiers share no row")
+	assert.Empty(t, activated.Csr)
+	assert.Empty(t, activated.CsrSha256)
+	assert.True(t, activated.CrlSign)
+	// the activated issuer signs for its org
+	tenantProfile, err := client.RegisterProfile(ctx, &privpb.RegisterProfileRequest{
+		OrgID:    tenantID,
+		Template: "server",
+		Profile:  &pb.CertProfile{IssuerLabel: "tenant-issuing"},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = provider.DeleteProfile(ctx, tenant.ID.UInt64(), mustID(t, tenantProfile.ID)) })
+	const tenantCN = "www.tenant.example.com"
+	tenantLeaf, err := client.SignCertificate(ctx, &privpb.SignCertificateRequest{
+		OrgID:   tenantID,
+		Profile: "server",
+		Request: csrFor(t, tenantCN, ecKey),
+		SAN:     []string{tenantCN},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = provider.DeleteCertificate(ctx, tenant.ID.UInt64(), mustID(t, tenantLeaf.Certificate.ID))
+	})
+	leafCert, err := certutil.ParseFromPEM([]byte(tenantLeaf.Certificate.Pem))
+	require.NoError(t, err)
+	tierRoots, tierInters := x509.NewCertPool(), x509.NewCertPool()
+	tierRoots.AddCert(rootCert)
+	tierInters.AddCert(tenantCert)
+	_, err = leafCert.Verify(x509.VerifyOptions{Roots: tierRoots, Intermediates: tierInters, DNSName: tenantCN})
+	require.NoError(t, err, "the chain of the two orgs verifies")
+	// an issuer that was active is never deleted
+	err = (&admin.IssuerDeleteCmd{Org: tenantID, ID: pending.ID}).Run(cli)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "issuer is not pending: an issuer that was active is archived, then destroyed")
+
+	// a request that is given up: the issuer goes with its key, and its
+	// label is free again
+	var givenUp pb.Issuer
+	register := &admin.IssuerRegisterCmd{
+		OrgScope:     admin.OrgScope{Org: tenantID},
+		Label:        "given-up",
+		Type:         "Issuing",
+		SubjectFlags: admin.SubjectFlags{CN: "CTL Given Up CA"},
+	}
+	runJSON(register, &givenUp)
+	t.Cleanup(func() { _, _ = provider.DeleteIssuer(ctx, tenant.ID.UInt64(), mustID(t, givenUp.ID)) })
+	assert.EqualError(t, (&admin.IssuerDeleteCmd{Org: orgID, ID: givenUp.ID}).Run(cli),
+		"not_found: issuer not found", "an issuer of another org")
+	assert.Empty(t, run(&admin.IssuerDeleteCmd{Org: tenantID, ID: givenUp.ID}))
+	_, err = client.GetIssuer(ctx, &privpb.GetIssuerRequest{OrgID: tenantID, ID: givenUp.ID})
+	assert.EqualError(t, err, "rpc error: code = NotFound desc = issuer not found")
+	var again pb.Issuer
+	runJSON(register, &again)
+	assert.NotEqual(t, givenUp.ID, again.ID)
+	assert.NotEqual(t, givenUp.SKID, again.SKID, "a new key")
+	assert.Empty(t, run(&admin.IssuerDeleteCmd{Org: tenantID, ID: again.ID}))
+	// each deletion is recorded; the events are written behind the answer
+	require.Eventually(t, func() bool {
+		deleted, err := provider.ListEvents(ctx, &query.ListEventsRequest{OrgID: tenant.ID.UInt64(), Type: pb.EventType_IssuerDeleted, Limit: 10})
+		return err == nil && len(deleted.Rows) == 2
+	}, 5*time.Second, 50*time.Millisecond)
 
 	// archive and destroy
 	printed = run(&admin.IssuerArchiveCmd{Org: orgID, ID: issuer.ID})

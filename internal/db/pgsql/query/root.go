@@ -16,7 +16,7 @@ func RegisterRoot(args ...any) (string, string) {
 			InsertInto().
 			Clause(`ON CONFLICT ON CONSTRAINT unique_root_certificate_sha256 DO UPDATE SET 
 	trust = EXCLUDED.trust 
-	WHERE root_certificate.org_id IS NOT DISTINCT FROM EXCLUDED.org_id`).
+	WHERE root_certificate.org_id = EXCLUDED.org_id`).
 			Returning(schema.RootCertificateTableInfo.AllColumns())
 		q.NewRow().
 			Set(schema.RootCertificate.ID.Name, nil).
@@ -34,15 +34,11 @@ func RegisterRoot(args ...any) (string, string) {
 }
 
 // ListRootsRequest defines request to list trust anchors, newest first.
-// The request names its org scope: OrgID, Platform or AllOrgs.
+// The request names its org scope: OrgID or AllOrgs.
 type ListRootsRequest struct {
 	// OrgID limits the result to the org
 	OrgID uint64
-	// Platform limits the result to the platform roots (org_id IS NULL)
-	// when OrgID is zero
-	Platform bool
-	// AllOrgs returns the roots of every org and the platform when OrgID is
-	// zero
+	// AllOrgs returns the roots of every org when OrgID is zero
 	AllOrgs bool
 	// Limit specifies maximum number of records to return
 	Limit uint32
@@ -52,13 +48,13 @@ type ListRootsRequest struct {
 
 // Validate returns ErrOrgScopeRequired when the request names no org scope
 func (r *ListRootsRequest) Validate() error {
-	return checkListScope(r.OrgID, r.Platform, r.AllOrgs)
+	return checkListScope(r.OrgID, r.AllOrgs)
 }
 
 // QueryParams returns the query params builder
 func (r *ListRootsRequest) QueryParams() xdb.QueryParams {
 	b := xdb.NewQueryParams("ListRoots")
-	setOrgScope(b, schema.RootCertificate.OrgID.Position, r.OrgID, r.Platform)
+	setOrgScope(b, schema.RootCertificate.OrgID.Position, r.OrgID)
 	setPage(b, r.Limit, r.Cursor)
 	return b
 }

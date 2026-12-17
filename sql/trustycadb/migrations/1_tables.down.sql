@@ -1,6 +1,9 @@
 BEGIN;
 
 -- CA data plane
+DROP TABLE IF EXISTS trustyca.ceremony_approval;
+DROP TABLE IF EXISTS trustyca.ceremony;
+DROP TABLE IF EXISTS trustyca.ca_policy;
 DROP VIEW IF EXISTS trustyca.vw_revoked_certificate;
 
 DROP TABLE IF EXISTS trustyca.crl;

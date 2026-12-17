@@ -63,23 +63,19 @@ func TestRegistry_Resolve_Tenancy(t *testing.T) {
 	assert.ErrorIs(t, err, ca.ErrProfileNotFound)
 
 	// an issuer of another org is not found through a profile that names it
-	f.child(h2.platformRoot, caProfile, org2, xdb.ID(0), "L9", pb.AuthorityType_Issuing, nil)
+	f.child(h2.root, caProfile, org2, xdb.ID(0), "L9", pb.AuthorityType_Issuing, nil)
 	f.profile(org1, xdb.ID(0), peerProfileDef("nine", "L9", "1h"))
 	_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org1, Profile: "nine"})
 	assert.ErrorIs(t, err, ca.ErrIssuerNotFound)
 
-	// platform rows are not visible to tenants
-	f.profile(xdb.ID(0), xdb.ID(0), peerProfileDef("platform-only", issuerLabel, "1h"))
-	_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org1, Profile: "platform-only"})
-	assert.ErrorIs(t, err, ca.ErrProfileNotFound)
-
-	// the platform scope resolves platform rows, for the parents of tenant issuers
-	f.profile(xdb.ID(0), xdb.ID(0), caProfileDef("PCA", "PROOT"))
-	proot := f.root(xdb.ID(0), xdb.ID(0), "PROOT", nil)
-	pres, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{Profile: "PCA", IssuerLabel: "PROOT"})
-	require.NoError(t, err)
-	assert.Equal(t, proot.ID.UInt64(), pres.Row.ID.UInt64())
-	assert.True(t, pres.Profile.CAConstraint.IsCA)
+	// every row belongs to an org: a request without one resolves nothing,
+	// whatever labels the orgs have
+	_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{Profile: peerProfile})
+	require.ErrorIs(t, err, query.ErrOrgRequired)
+	assert.EqualError(t, err, "unable to find profile: org ID is required")
+	_, err = f.registry.FindIssuer(f.ctx, xdb.ID(0), xdb.ID(0), issuerLabel)
+	require.ErrorIs(t, err, query.ErrOrgRequired)
+	assert.EqualError(t, err, "unable to find issuer: org ID is required")
 }
 
 func TestRegistry_Resolve_ProjectScope(t *testing.T) {
@@ -110,7 +106,7 @@ func TestRegistry_Resolve_ProjectScope(t *testing.T) {
 	assert.Equal(t, h.peer.ID.UInt64(), res.ProfileRow.ID.UInt64())
 
 	// a project issuer with the org's label shadows the org issuer in its project only
-	pi := f.child(h.platformRoot, caProfile, org, other, issuerLabel, pb.AuthorityType_Issuing, nil)
+	pi := f.child(h.root, caProfile, org, other, issuerLabel, pb.AuthorityType_Issuing, nil)
 	f.registry.InvalidateIssuer(pi)
 	res, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, ProjectID: other, Profile: peerProfile})
 	require.NoError(t, err)
@@ -149,7 +145,7 @@ func TestRegistry_Resolve_AnyIssuer(t *testing.T) {
 	assert.True(t, res.Profile.OCSPNoCheck)
 
 	// an issuer that does not list the profile does not serve it
-	f.child(h.platformRoot, caProfile, org, xdb.ID(0), "L3", pb.AuthorityType_Issuing, nil)
+	f.child(h.root, caProfile, org, xdb.ID(0), "L3", pb.AuthorityType_Issuing, nil)
 	_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: ocspProfile, IssuerLabel: "L3"})
 	assert.ErrorIs(t, err, ca.ErrProfileNotAllowed)
 
@@ -337,7 +333,7 @@ func TestRegistry_TTLAndSize(t *testing.T) {
 
 	// the issuer cache is bounded by its size
 	for _, label := range []string{"L3", "L4", "L5"} {
-		f.child(h.platformRoot, caProfile, org, xdb.ID(0), label, pb.AuthorityType_Issuing, nil)
+		f.child(h.root, caProfile, org, xdb.ID(0), label, pb.AuthorityType_Issuing, nil)
 		f.profile(org, xdb.ID(0), peerProfileDef("peer-"+label, label, "1h"))
 		_, err := registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: "peer-" + label})
 		require.NoError(t, err)

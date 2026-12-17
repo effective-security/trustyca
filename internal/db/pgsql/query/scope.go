@@ -21,34 +21,30 @@ const (
 	idColumn        = "id"
 )
 
-// orgIsExpr matches the exact org scope of a row: NULL for the platform
-const orgIsExpr = orgIDColumn + " IS NOT DISTINCT FROM ?"
+// orgIsExpr matches the org of a row. Every CA row has an org (org_id is
+// NOT NULL), so a zero org matches no row.
+const orgIsExpr = orgIDColumn + " = ?"
 
 // ErrOrgScopeRequired is returned by a list request that names neither an
-// org, nor the platform, nor every org: a list of CA rows fails closed
-var ErrOrgScopeRequired = errors.New("org scope is required: set OrgID, Platform or AllOrgs")
+// org nor every org: a list of CA rows fails closed
+var ErrOrgScopeRequired = errors.New("org scope is required: set OrgID or AllOrgs")
 
-// ErrOrgRequired is returned by a count request that names no org: the
-// counts of the tenant summary are an org's
+// ErrOrgRequired is returned by a request that names no org where one is
+// required: the counts of the tenant summary are an org's, and a row is
+// found by label in the scope of its org
 var ErrOrgRequired = errors.New("org ID is required")
 
-// checkCountScope fails a count request that names no org
-func checkCountScope(orgID uint64) error {
+// CheckOrg fails a request that names no org
+func CheckOrg(orgID uint64) error {
 	if orgID == 0 {
 		return errors.WithStack(ErrOrgRequired)
 	}
 	return nil
 }
 
-// OrgArg returns the org_id argument of an exact scope: a zero org is the
-// platform's NULL
-func OrgArg(orgID uint64) xdb.ID {
-	return xdb.NewID(orgID)
-}
-
 // checkListScope fails a list request that does not name its org scope
-func checkListScope(orgID uint64, platform, allOrgs bool) error {
-	if orgID == 0 && !platform && !allOrgs {
+func checkListScope(orgID uint64, allOrgs bool) error {
+	if orgID == 0 && !allOrgs {
 		return errors.WithStack(ErrOrgScopeRequired)
 	}
 	return nil
@@ -149,35 +145,30 @@ func whereProjectScope(q xsql.Builder, p xdb.QueryParams, pos uint32) {
 	}
 }
 
-// setOrgScope records the org scope of a CA table, where org_id IS NULL is
-// the platform scope:
+// setOrgScope records the org scope of a CA table:
 // orgID != 0 -> org_id = ?
-// platform   -> org_id IS NULL
-// otherwise  -> no filter, rows of every org and the platform; a list
-// request allows it only with AllOrgs (checkListScope)
-func setOrgScope(b *xdb.QueryParamsBuilder, pos uint32, orgID uint64, platform bool) {
-	switch {
-	case orgID != 0:
+// otherwise  -> no filter, rows of every org; a list request allows it
+// only with AllOrgs (checkListScope), and a count or a find by label
+// requires the org (CheckOrg)
+func setOrgScope(b *xdb.QueryParamsBuilder, pos uint32, orgID uint64) {
+	if orgID != 0 {
 		b.Set(pos, orgID)
-	case platform:
-		addNullColumn(b, orgIDColumn)
 	}
 }
 
 // whereOrgScope adds the org scope predicate recorded by setOrgScope
 func whereOrgScope(q xsql.Builder, p xdb.QueryParams, pos uint32) {
-	if isNullColumn(p, orgIDColumn) {
-		q.Where(orgIDColumn + " IS NULL")
-	} else if p.IsSet(pos) {
+	if p.IsSet(pos) {
 		q.Where(orgIDColumn+" = ?", nil)
 	}
 }
 
-// setTenancy records the exact tenancy of a CA row: a zero orgID is the
-// platform scope (org_id IS NULL) and a zero projectID the org scope
-// (project_id IS NULL)
+// setTenancy records the exact tenancy of a CA row: its org, and a zero
+// projectID for the org scope (project_id IS NULL). The request validates
+// that it names an org (CheckOrg): without one the query has no org
+// predicate.
 func setTenancy(b *xdb.QueryParamsBuilder, orgPos, projectPos uint32, orgID, projectID uint64) {
-	setOrgScope(b, orgPos, orgID, true)
+	setOrgScope(b, orgPos, orgID)
 	setProjectScope(b, projectPos, projectID, pb.Scope_Org)
 }
 

@@ -3,7 +3,7 @@
 
 curl_pub=(curl --silent --show-error --fail --max-time 10 --cacert "$TRUSTYCA_TRUSTED_CA")
 
-info "status endpoints of the wfe are served over TLS the dev root CA signs"
+info "status endpoints of the wfe are served over TLS the root of the infrastructure PKI signs"
 for path in /v1/status/server /v1/status/version /v1/status/node; do
     if "${curl_pub[@]}" -o /dev/null "${TRUSTYCA_URL}${path}"; then
         log "ok: GET ${path}"

@@ -1,9 +1,0 @@
----
-common_name: "Test Trusty Root CA"
-names:
-  - c: US
-    l: WA
-    o: trusty.com
-key:
-  algo: ML-DSA
-  size: 65

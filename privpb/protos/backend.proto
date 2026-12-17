@@ -35,6 +35,18 @@ service Backend {
     // UpdateIssuer updates the runtime configuration or the status of an
     // issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
     rpc UpdateIssuer(UpdateIssuerRequest) returns (pb.Issuer);
+    // SignIssuerCertificate signs the certificate of a subordinate CA whose
+    // key is outside the scope with a CA profile of an issuer of the org
+    // (CA.SignIssuerCertificate)
+    rpc SignIssuerCertificate(SignIssuerCertificateRequest)
+        returns (pb.IssuerCertificateResponse);
+    // DeleteIssuer removes a Pending issuer and destroys its key, or an
+    // External issuer that no issuer of the org is under (CA.DeleteIssuer)
+    rpc DeleteIssuer(DeleteIssuerRequest) returns (google.protobuf.Empty);
+    // GetKeyProviders returns the key providers the org can keep the keys
+    // of its issuers in (CA.GetKeyProviders)
+    rpc GetKeyProviders(GetKeyProvidersRequest)
+        returns (pb.KeyProvidersResponse);
     // GetIssuer returns an issuer of the org by ID, label or IKID
     // (CA.GetIssuer)
     rpc GetIssuer(GetIssuerRequest) returns (pb.Issuer);
@@ -43,12 +55,15 @@ service Backend {
     // RegisterRoot registers an external trust anchor of the org
     // (CA.RegisterRoot)
     rpc RegisterRoot(RegisterRootRequest) returns (pb.RootCertificate);
-    // ListRoots returns the trust anchors of the org, or of the
-    // platform (CA.ListRoots)
+    // ListRoots returns the trust anchors of the org (CA.ListRoots)
     rpc ListRoots(ListRootsRequest) returns (pb.RootsResponse);
     // RegisterProfile creates or replaces a certificate profile, keyed
     // by (OrgID, ProjectID, Label) (CA.RegisterProfile)
     rpc RegisterProfile(RegisterProfileRequest) returns (pb.CertProfile);
+    // GetProfileTemplates returns the profile catalog of the server
+    // (CA.GetProfileTemplates)
+    rpc GetProfileTemplates(GetProfileTemplatesRequest)
+        returns (pb.ProfileTemplatesResponse);
     // GetProfile returns a profile of the org by ID or label (CA.GetProfile)
     rpc GetProfile(GetProfileRequest) returns (pb.CertProfile);
     // ListProfiles returns the profiles of the org (CA.ListProfiles)
@@ -82,12 +97,41 @@ service Backend {
     // PublishCrls signs and publishes the CRL of an issuer, or the due
     // CRLs of the issuers in scope (CA.PublishCrls)
     rpc PublishCrls(PublishCrlsRequest) returns (pb.CrlsResponse);
+    // ImportCrl stores the CRL of an upstream CA of the org, signed by the
+    // tier that has its key (CA.ImportCrl)
+    rpc ImportCrl(ImportCrlRequest) returns (pb.CrlResponse);
     // SignOCSP signs the OCSP response of a DER request; the request
     // names the issuer by its key hash, so it carries no tenant (CA.SignOCSP)
     rpc SignOCSP(pb.OCSPRequest) returns (pb.OCSPResponse);
     // GetSummary returns the counts of the issuers, certificates and CRLs
     // of the org, or of one of its projects (CA.GetSummary)
     rpc GetSummary(GetSummaryRequest) returns (pb.SummaryResponse);
+    // GetPolicy returns the approval policy that applies to a scope
+    // (CA.GetPolicy)
+    rpc GetPolicy(GetPolicyRequest) returns (pb.ApprovalPolicy);
+    // SetPolicy sets the approval policy of the org or of a project, where
+    // the current policy asks for one approval (CA.SetPolicy)
+    rpc SetPolicy(SetPolicyRequest) returns (pb.ApprovalPolicy);
+    // CreateCeremony checks and freezes an operation and asks for its
+    // approvals; the caller is the first approver (CA.CreateCeremony)
+    rpc CreateCeremony(CreateCeremonyRequest) returns (pb.Ceremony);
+    // ApproveCeremony records the approval of the caller
+    // (CA.ApproveCeremony)
+    rpc ApproveCeremony(ApproveCeremonyRequest) returns (pb.Ceremony);
+    // RejectCeremony records the refusal of the caller and ends the
+    // ceremony (CA.RejectCeremony)
+    rpc RejectCeremony(RejectCeremonyRequest) returns (pb.Ceremony);
+    // CancelCeremony withdraws a ceremony that was not executed
+    // (CA.CancelCeremony)
+    rpc CancelCeremony(CancelCeremonyRequest) returns (pb.Ceremony);
+    // ExecuteCeremony runs the frozen request of an Approved ceremony
+    // (CA.ExecuteCeremony)
+    rpc ExecuteCeremony(ExecuteCeremonyRequest)
+        returns (pb.ExecuteCeremonyResponse);
+    // GetCeremony returns a ceremony with its record (CA.GetCeremony)
+    rpc GetCeremony(GetCeremonyRequest) returns (pb.Ceremony);
+    // ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+    rpc ListCeremonies(ListCeremoniesRequest) returns (pb.CeremoniesResponse);
 }
 
 // RegisterIssuerRequest specifies a request to create a new issuer
@@ -109,10 +153,13 @@ message RegisterIssuerRequest {
         [json_name = "Subject", (es.api.required) = true];
     // KeySpec of the key to generate; defaults to ECDSA P-256
     pb.KeySpec KeySpec = 6 [json_name = "KeySpec"];
-    // KeyProvider selects the crypto provider; empty for the server default
+    // KeyProvider names the key provider, as GetKeyProviders lists it;
+    // empty for the first one that takes the Type
     string KeyProvider = 7 [json_name = "KeyProvider"];
-    // ParentID specifies the signing issuer. It must belong to the same org,
-    // or be a platform issuer that allows the Profile.
+    // ParentID specifies the signing issuer, when its key is in the same
+    // scope: an issuer of the org, org-wide or of the same project. A
+    // parent of another project, org or instance signs the request of a
+    // Pending issuer instead (SignIssuerCertificate).
     // Empty for Root type, or to create a Pending issuer with a CSR.
     string ParentID = 8 [json_name = "ParentID"];
     // Profile specifies the CA profile the parent uses to sign the issuer
@@ -124,6 +171,19 @@ message RegisterIssuerRequest {
     repeated string SAN = 11 [json_name = "SAN"];
     // Extensions specifies additional extensions for the issuer certificate
     repeated pb.X509Extension Extensions = 12 [json_name = "Extensions"];
+}
+
+// GetKeyProvidersRequest specifies which key providers to return
+// with the org named explicitly: the request of Backend.GetKeyProviders
+message GetKeyProvidersRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ProjectID of the project the caller administers; empty for the org
+    string ProjectID = 2 [json_name = "ProjectID"];
+    // Type limits the result to the providers that take the keys of the
+    // authority type; Unknown returns all
+    pb.AuthorityType.Enum Type = 3 [json_name = "Type"];
 }
 
 // ImportIssuerRequest specifies a request to import an existing issuer
@@ -257,9 +317,8 @@ message RegisterRootRequest {
 // ListRootsRequest specifies a list of trust anchors
 // with the org named explicitly: the request of Backend.ListRoots
 message ListRootsRequest {
-    // OrgID of the org; empty lists the platform anchors, for a service
-    // identity only
-    string OrgID = 1 [json_name = "OrgID"];
+    // OrgID of the org
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
     // Limit specifies maximum number of records to return: 500 by default
     // and at most
     uint32 Limit = 2 [json_name = "Limit"];
@@ -280,8 +339,19 @@ message RegisterProfileRequest {
     string ProjectID = 2 [json_name = "ProjectID"];
     // Profile provides the profile definition.
     // Profile.Label and Profile.IssuerLabel are required.
-    pb.CertProfile Profile = 3
-        [json_name = "Profile", (es.api.required) = true];
+    // With a Template the Profile is optional.
+    pb.CertProfile Profile = 3 [json_name = "Profile"];
+    // Template names a template of the profile catalog to copy; the fields
+    // the Profile sets replace those of the template
+    string Template = 4 [json_name = "Template"];
+}
+
+// GetProfileTemplatesRequest specifies a request for the profile catalog
+// with the org named explicitly: the request of Backend.GetProfileTemplates
+message GetProfileTemplatesRequest {
+    // OrgID of the org of the caller: the org of the token of the caller
+    // the CA service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
 }
 
 // GetProfileRequest specifies a profile by ID or label
@@ -322,6 +392,51 @@ message ListProfilesRequest {
     // Labels limits the result to the profiles with the labels, in every
     // scope the request covers, at most 500
     repeated string Labels = 8 [json_name = "Labels"];
+}
+
+// SignIssuerCertificateRequest specifies the request of a subordinate CA
+// and the issuer and CA profile that sign it, with the org named
+// explicitly: the request of Backend.SignIssuerCertificate
+message SignIssuerCertificateRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ProjectID of the project of the signing issuer; empty for an org-wide
+    // one. A caller whose role is granted in the project only must name it,
+    // since the request is authorized at that scope.
+    string ProjectID = 2 [json_name = "ProjectID"];
+    // IssuerID of the signing issuer: Active, of the scope
+    string IssuerID = 3 [json_name = "IssuerID", (es.api.required) = true];
+    // Profile is the label of a CA profile bound to the signing issuer,
+    // resolved in its scope
+    string Profile = 4 [json_name = "Profile", (es.api.required) = true];
+    // Request is the PKCS#10 request of the subordinate CA in PEM format,
+    // signed by its own key. The subject and the names of the certificate
+    // come from it, within what the profile allows.
+    string Request = 5 [json_name = "Request", (es.api.required) = true];
+    // RequestSha256 is the SHA-256 of the DER of the request in hex, as the
+    // people of the subordinate tier gave it; optional. The request is
+    // refused when its digest differs.
+    string RequestSha256 = 6 [json_name = "RequestSha256"];
+    // NotAfter shortens the validity of the profile, in RFC3339 format;
+    // optional. A certificate never outlives the issuer that signs it.
+    string NotAfter = 7 [json_name = "NotAfter"];
+    // Label of the certificate record, for search and display
+    string Label = 8 [json_name = "Label", (es.api.max) = 260];
+}
+
+// DeleteIssuerRequest specifies a Pending or an External issuer to remove,
+// with the org named explicitly: the request of Backend.DeleteIssuer
+message DeleteIssuerRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ID of the Pending or External issuer
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // ProjectID of the issuer's project. A caller whose role is granted
+    // in the project only must name it, since the request is authorized at
+    // that scope; the issuer must belong to it.
+    string ProjectID = 3 [json_name = "ProjectID"];
 }
 
 // DeleteProfileRequest deletes a profile
@@ -500,11 +615,22 @@ message GetCrlRequest {
     string IKID = 2 [json_name = "IKID", (es.api.required) = true];
 }
 
+// ImportCrlRequest carries the CRL of an upstream CA
+// with the org named explicitly: the request of Backend.ImportCrl
+message ImportCrlRequest {
+    // OrgID of the org that has the upstream CA: the org of the token of
+    // the caller the CA service forwards, or the org a service identity
+    // names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // Crl is the PEM encoded CRL, one "X509 CRL" block
+    string Crl = 2 [json_name = "Crl", (es.api.required) = true];
+}
+
 // PublishCrlsRequest allows to publish CRLs on demand
 // with the org named explicitly: the request of Backend.PublishCrls
 message PublishCrlsRequest {
-    // OrgID of the org; empty publishes for every org and the platform,
-    // for a service identity only
+    // OrgID of the org; empty publishes for every org, for a service
+    // identity only
     string OrgID = 1 [json_name = "OrgID"];
     // ProjectID limits the scope to the project: the issuer of the IKID
     // must belong to it, and without an IKID the issuers of the project
@@ -527,4 +653,162 @@ message GetSummaryRequest {
     // ProjectID limits the summary to the project; empty summarizes the
     // org-wide rows and the projects the caller may read
     string ProjectID = 2 [json_name = "ProjectID"];
+}
+
+// GetPolicyRequest specifies the scope whose policy is returned
+// with the org named explicitly: the request of Backend.GetPolicy
+message GetPolicyRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ProjectID of the project; empty for the policy of the org
+    string ProjectID = 2 [json_name = "ProjectID"];
+}
+
+// SetPolicyRequest specifies the approval policy of the org or of a project
+// with the org named explicitly: the request of Backend.SetPolicy
+message SetPolicyRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ProjectID of the project; empty for the policy of the org
+    string ProjectID = 2 [json_name = "ProjectID"];
+    // Approvals is the number of different people who must approve a
+    // ceremony, from 1 to the number of members who can approve at the
+    // scope
+    uint32 Approvals = 3 [json_name = "Approvals", (es.api.required) = true];
+    // CeremonyTTL is how long a ceremony waits for its approvals and its
+    // execution, as a duration from 1h to 2160h; empty keeps the current
+    // one
+    string CeremonyTTL = 4 [json_name = "CeremonyTTL"];
+}
+
+// CreateCeremonyRequest specifies the operation of a ceremony with the org
+// named explicitly: the request of Backend.CreateCeremony. The org of an
+// operation is always the OrgID of this request: the OrgID inside an
+// operation is ignored and replaced by it.
+message CreateCeremonyRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ProjectID of the project of the operation; empty for the org scope. A
+    // caller whose role is granted in the project only must name it, since
+    // the request is authorized at that scope. An operation that names a
+    // project names the same one.
+    string ProjectID = 2 [json_name = "ProjectID"];
+    // Label names the ceremony in lists; empty takes one from the operation
+    string Label = 3 [json_name = "Label", (es.api.max) = 64];
+    // Description says why the operation is asked for
+    string Description = 4 [json_name = "Description", (es.api.max) = 1024];
+    // IssuerKey makes the key of an issuer: a root, the request of a
+    // Pending issuer, or an issuer signed by a parent of the same scope
+    RegisterIssuerRequest IssuerKey = 5 [json_name = "IssuerKey"];
+    // IssuerCertificate signs the request of a subordinate CA of another
+    // scope
+    SignIssuerCertificateRequest IssuerCertificate = 6
+        [json_name = "IssuerCertificate"];
+    // IssuerActivation gives a Pending issuer its certificate
+    ActivateIssuerRequest IssuerActivation = 7
+        [json_name = "IssuerActivation"];
+    // IssuerImport registers an issuer from a certificate and the URI of
+    // its key. A PEM key is refused: a ceremony never stores a private key.
+    ImportIssuerRequest IssuerImport = 8 [json_name = "IssuerImport"];
+    // IssuerDestruction destroys the key of an Archived issuer: its Status
+    // is Destroyed, and it carries no Config
+    UpdateIssuerRequest IssuerDestruction = 9
+        [json_name = "IssuerDestruction"];
+    // PolicyChange changes the approval policy; the caller is an Owner
+    SetPolicyRequest PolicyChange = 10 [json_name = "PolicyChange"];
+}
+
+// ApproveCeremonyRequest specifies the approval of the caller
+// with the org named explicitly: the request of Backend.ApproveCeremony
+message ApproveCeremonyRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ID of the ceremony
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // ProjectID of the project of the ceremony. A caller whose role is
+    // granted in the project only must name it, since the request is
+    // authorized at that scope; the ceremony must belong to it.
+    string ProjectID = 3 [json_name = "ProjectID"];
+    // Digest of the frozen request, as the caller was shown it: an
+    // approval of something else than what is stored is refused
+    string Digest = 4 [json_name = "Digest", (es.api.required) = true];
+    // Comment for the record
+    string Comment = 5 [json_name = "Comment", (es.api.max) = 1024];
+}
+
+// RejectCeremonyRequest specifies the refusal of the caller
+// with the org named explicitly: the request of Backend.RejectCeremony
+message RejectCeremonyRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ID of the ceremony
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // ProjectID of the project of the ceremony; see ApproveCeremonyRequest
+    string ProjectID = 3 [json_name = "ProjectID"];
+    // Comment says why, for the record
+    string Comment = 4 [json_name = "Comment", (es.api.max) = 1024];
+}
+
+// CancelCeremonyRequest specifies a ceremony to withdraw
+// with the org named explicitly: the request of Backend.CancelCeremony
+message CancelCeremonyRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ID of the ceremony
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // ProjectID of the project of the ceremony; see ApproveCeremonyRequest
+    string ProjectID = 3 [json_name = "ProjectID"];
+}
+
+// ExecuteCeremonyRequest specifies an Approved ceremony to run
+// with the org named explicitly: the request of Backend.ExecuteCeremony
+message ExecuteCeremonyRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ID of the ceremony
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // ProjectID of the project of the ceremony; see ApproveCeremonyRequest
+    string ProjectID = 3 [json_name = "ProjectID"];
+}
+
+// GetCeremonyRequest specifies a ceremony
+// with the org named explicitly: the request of Backend.GetCeremony
+message GetCeremonyRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ID of the ceremony
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // ProjectID of the project of the ceremony; see ApproveCeremonyRequest
+    string ProjectID = 3 [json_name = "ProjectID"];
+}
+
+// ListCeremoniesRequest specifies a paginated list of ceremonies
+// with the org named explicitly: the request of Backend.ListCeremonies
+message ListCeremoniesRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ProjectID filters by project; empty returns the ceremonies of the org
+    // scope and of every project the caller can read
+    string ProjectID = 2 [json_name = "ProjectID"];
+    // Status filters by status; Unknown returns all. Expired returns the
+    // ceremonies that stopped waiting, and Pending, Approved and Failed
+    // only those that still wait.
+    pb.CeremonyStatus.Enum Status = 3 [json_name = "Status"];
+    // Type filters by the operation; Unknown returns all
+    pb.CeremonyType.Enum Type = 4 [json_name = "Type"];
+    // Limit specifies maximum number of records to return: 500 by default
+    // and at most
+    uint32 Limit = 5 [json_name = "Limit"];
+    // Cursor continues the listing: empty or "initial" returns the first
+    // page, the Cursor of the previous NextPage the page after it
+    string Cursor = 6 [json_name = "Cursor"];
 }

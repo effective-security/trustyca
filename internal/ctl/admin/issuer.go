@@ -3,16 +3,20 @@ package admin
 import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/clioutput"
 	"github.com/effective-security/trustyca/privpb"
 )
 
 // IssuerCmd is the base command of the issuers
 type IssuerCmd struct {
-	List     IssuerListCmd     `cmd:"" help:"list the issuers of every org, of the platform or of an org"`
+	List     IssuerListCmd     `cmd:"" help:"list the issuers of every org, or of an org"`
 	Get      IssuerGetCmd      `cmd:"" help:"get an issuer of an org by ID, label or key identifier"`
 	Register IssuerRegisterCmd `cmd:"" help:"create an issuer: a self-signed root, one signed by a parent, or a pending one with a CSR"`
 	Import   IssuerImportCmd   `cmd:"" help:"import an issuer from its certificate and key"`
-	Activate IssuerActivateCmd `cmd:"" help:"activate a pending issuer with its externally signed certificate"`
+	Request  IssuerRequestCmd  `cmd:"" help:"write the certificate request of a pending issuer to a file, for the tier that signs it"`
+	Sign     IssuerSignCmd     `cmd:"" help:"sign the certificate request of a subordinate CA of another tier with a CA profile of an issuer"`
+	Activate IssuerActivateCmd `cmd:"" help:"activate a pending issuer with the certificate another tier signed for it"`
+	Delete   IssuerDeleteCmd   `cmd:"" help:"remove a pending issuer and destroy its key, or remove an upstream CA no issuer of the org is under"`
 	Archive  IssuerArchiveCmd  `cmd:"" help:"archive an active issuer: it signs nothing new but still serves CRL and OCSP"`
 	Destroy  IssuerDestroyCmd  `cmd:"" help:"destroy the key of an archived issuer"`
 }
@@ -20,11 +24,10 @@ type IssuerCmd struct {
 // IssuerListCmd lists issuers across orgs, the support view of
 // privpb.Admin
 type IssuerListCmd struct {
-	Org       string   `help:"the ID of the org; empty lists every org and the platform"`
+	Org       string   `help:"the ID of the org; empty lists every org"`
 	Project   string   `help:"the ID of the project, with --org"`
-	Platform  bool     `help:"the platform issuers only"`
 	Label     string   `help:"the label to filter by"`
-	Status    string   `help:"the status to filter by: Pending|Active|Archived|Destroyed"`
+	Status    string   `help:"the status to filter by: Pending|Active|Archived|Destroyed|External"`
 	Type      string   `help:"the type to filter by: Root|Intermediate|Issuing|Shaken|ShakenDelegated"`
 	IDs       []string `name:"id" help:"the IDs of the issuers to return"`
 	IKIDs     []string `name:"ikid" help:"the key identifiers of the issuers to return, as their certificates carry them"`
@@ -48,7 +51,6 @@ func (a *IssuerListCmd) Run(app App) error {
 	res, err := client.ListIssuers(app.Context(), &privpb.ListAllIssuersRequest{
 		OrgID:     a.Org,
 		ProjectID: a.Project,
-		Platform:  a.Platform,
 		Label:     a.Label,
 		Status:    status,
 		Type:      typ,
@@ -94,9 +96,10 @@ func (a *IssuerGetCmd) Run(app App) error {
 }
 
 // IssuerRegisterCmd creates an issuer of an org: a self-signed root with a
-// CA profile of the org, an issuer signed by a parent (an issuer of the org,
-// or a platform issuer that allows the profile), or, without a parent, a
-// pending issuer whose CSR is signed outside and activated
+// CA profile of the org, an issuer signed by a parent of the same scope
+// (an issuer of the org, org-wide or of the same project), or, without a
+// parent, a pending issuer whose CSR another tier signs (`ca issuer
+// request`, `sign`, `activate`)
 type IssuerRegisterCmd struct {
 	OrgScope       `embed:""`
 	Label          string `required:"" help:"the label of the issuer, unique in the org and project"`
@@ -107,6 +110,7 @@ type IssuerRegisterCmd struct {
 	Parent         string `help:"the ID of the signing issuer; empty for a root, or for a pending issuer with a CSR"`
 	Profile        string `help:"the CA profile the parent signs with, or a root signs itself with"`
 	IssuerSettings `embed:""`
+	CeremonyFlags  `embed:""`
 }
 
 // Run the command
@@ -122,11 +126,7 @@ func (a *IssuerRegisterCmd) Run(app App) error {
 	if subject == nil {
 		return errors.New("subject is required: --cn")
 	}
-	client, err := app.BackendClient()
-	if err != nil {
-		return err
-	}
-	res, err := client.RegisterIssuer(app.Context(), &privpb.RegisterIssuerRequest{
+	req := &privpb.RegisterIssuerRequest{
 		OrgID:       a.Org,
 		ProjectID:   a.Project,
 		Label:       a.Label,
@@ -138,7 +138,19 @@ func (a *IssuerRegisterCmd) Run(app App) error {
 		Profile:     a.Profile,
 		Config:      a.Config(),
 		SAN:         a.SAN,
-	})
+	}
+	if a.Ceremony {
+		return a.create(app, &privpb.CreateCeremonyRequest{
+			OrgID:     a.Org,
+			ProjectID: a.Project,
+			IssuerKey: req,
+		})
+	}
+	client, err := app.BackendClient()
+	if err != nil {
+		return err
+	}
+	res, err := client.RegisterIssuer(app.Context(), req)
 	if err != nil {
 		return err
 	}
@@ -156,8 +168,9 @@ type IssuerImportCmd struct {
 	Intermediates  string `help:"the PEM file of the intermediate CA certificates"`
 	Root           string `help:"the PEM file of the root CA certificate"`
 	KeyURI         string `name:"key-uri" help:"the URI of the key in a crypto provider, e.g. pkcs11:...; its label there starts with trustyca/{org}/{project}/, with 0 for no project"`
-	KeyFile        string `help:"the PEM file of the private key, stored protected by the service"`
+	KeyFile        string `help:"the PEM file of the private key, stored protected by the service; not with --ceremony, which stores its request"`
 	IssuerSettings `embed:""`
+	CeremonyFlags  `embed:""`
 }
 
 // Run the command
@@ -171,6 +184,9 @@ func (a *IssuerImportCmd) Run(app App) error {
 	}
 	if (a.KeyURI == "") == (a.KeyFile == "") {
 		return errors.New("one of --key-uri and --key-file is required")
+	}
+	if a.Ceremony && a.KeyFile != "" {
+		return errors.New("a ceremony takes no private key: import the key by --key-uri")
 	}
 	cert, err := readPEM(a.Certificate, "certificate")
 	if err != nil {
@@ -188,11 +204,7 @@ func (a *IssuerImportCmd) Run(app App) error {
 	if err != nil {
 		return err
 	}
-	client, err := app.BackendClient()
-	if err != nil {
-		return err
-	}
-	res, err := client.ImportIssuer(app.Context(), &privpb.ImportIssuerRequest{
+	req := &privpb.ImportIssuerRequest{
 		OrgID:         a.Org,
 		ProjectID:     a.Project,
 		Label:         a.Label,
@@ -203,15 +215,175 @@ func (a *IssuerImportCmd) Run(app App) error {
 		KeyURI:        a.KeyURI,
 		KeyPem:        key,
 		Config:        a.Config(),
-	})
+	}
+	if a.Ceremony {
+		return a.create(app, &privpb.CreateCeremonyRequest{
+			OrgID:        a.Org,
+			ProjectID:    a.Project,
+			IssuerImport: req,
+		})
+	}
+	client, err := app.BackendClient()
+	if err != nil {
+		return err
+	}
+	res, err := client.ImportIssuer(app.Context(), req)
 	if err != nil {
 		return err
 	}
 	return app.Print(res)
 }
 
-// IssuerActivateCmd sets the externally signed certificate of a pending
-// issuer and activates it
+// IssuerRequestCmd writes the certificate request of a pending issuer to a
+// file: the request step of a tier. The file goes to the tier that signs
+// it, and the people of this tier read the SHA-256 of the request, which
+// the command prints with the issuer, out to the people of that tier.
+type IssuerRequestCmd struct {
+	Org     string `required:"" help:"the ID of the org"`
+	Project string `help:"the ID of the project the issuer belongs to; empty for any"`
+	ID      string `arg:"" help:"the ID of the pending issuer"`
+	Out     string `required:"" help:"the PEM file to write the certificate request to; a file that exists is not replaced"`
+}
+
+// Run the command
+func (a *IssuerRequestCmd) Run(app App) (err error) {
+	files, err := clioutput.Reserve(a.Out)
+	if err != nil {
+		return err
+	}
+	defer files.Release(&err)
+	client, err := app.BackendClient()
+	if err != nil {
+		return err
+	}
+	res, err := client.GetIssuer(app.Context(), &privpb.GetIssuerRequest{
+		OrgID:     a.Org,
+		ProjectID: a.Project,
+		ID:        a.ID,
+	})
+	if err != nil {
+		return err
+	}
+	if res.Status != pb.IssuerStatus_Pending || res.Csr == "" {
+		return errors.Errorf("issuer %s is not pending: it has no certificate request", res.ID)
+	}
+	if a.Project != "" && res.ProjectID != a.Project {
+		return errors.Errorf("issuer %s is not of the project %s", res.ID, a.Project)
+	}
+	err = files.Write(res.Csr)
+	if err != nil {
+		return err
+	}
+	return app.Print(res)
+}
+
+// SignedFiles are the files a signing step writes for the tier that
+// activates its issuer with them: the certificate, the CA certificates
+// between it and the root, and the root. A file that exists is never
+// replaced.
+type SignedFiles struct {
+	Certificate   string `help:"the PEM file to write the signed certificate to"`
+	Intermediates string `help:"the PEM file to write the CA certificates between the certificate and the root to; it is empty when the root signed"`
+	Root          string `help:"the PEM file to write the root certificate to"`
+}
+
+// named reports that a file is named
+func (f *SignedFiles) named() bool {
+	return f.Certificate != "" || f.Intermediates != "" || f.Root != ""
+}
+
+// reserve requires all three files before the signing step.
+func (f *SignedFiles) reserve() (*clioutput.Files, error) {
+	if f.Certificate == "" || f.Intermediates == "" || f.Root == "" {
+		return nil, errors.New("the files of the signed certificate are required: --certificate, --intermediates and --root")
+	}
+	return clioutput.Reserve(f.Certificate, f.Intermediates, f.Root)
+}
+
+// writeSigned keeps the certificate ID in the error for recovery.
+func writeSigned(files *clioutput.Files, res *pb.IssuerCertificateResponse) error {
+	cert := res.GetCertificate()
+	if cert == nil || cert.Pem == "" {
+		return errors.New("the answer has no certificate")
+	}
+	err := files.Write(cert.Pem, res.Intermediates, res.Root)
+	if err != nil {
+		return errors.Wrapf(err, "certificate %s was issued but could not be saved", cert.ID)
+	}
+	return nil
+}
+
+// IssuerSignCmd signs the certificate request of a subordinate CA whose key
+// is in another tier: the signing step. It writes what the other tier
+// activates its issuer with, the certificate, the CA certificates between
+// it and the root and the root, and prints the SHA-256 of the request and
+// of the certificate for the people of the two tiers to compare. With
+// --ceremony nothing is signed and no file is written: `ca ceremony
+// execute` signs and writes the files once the ceremony is approved.
+type IssuerSignCmd struct {
+	Org           string `required:"" help:"the ID of the org of the signing issuer"`
+	Project       string `help:"the ID of the project of the signing issuer; empty for an org-wide one"`
+	Issuer        string `required:"" help:"the ID of the signing issuer"`
+	Profile       string `required:"" help:"the CA profile of the signing issuer"`
+	Request       string `required:"" help:"the PEM file of the certificate request of the subordinate CA"`
+	Sha256        string `name:"sha256" help:"the SHA-256 of the request as the people of the subordinate tier gave it; the request is refused when it differs"`
+	NotAfter      string `help:"the end of the validity in RFC3339 format, to shorten the one of the profile"`
+	Label         string `help:"the label of the certificate record"`
+	SignedFiles   `embed:""`
+	CeremonyFlags `embed:""`
+}
+
+// Run the command
+func (a *IssuerSignCmd) Run(app App) (err error) {
+	request, err := readPEM(a.Request, "certificate request")
+	if err != nil {
+		return err
+	}
+	req := &privpb.SignIssuerCertificateRequest{
+		OrgID:         a.Org,
+		ProjectID:     a.Project,
+		IssuerID:      a.Issuer,
+		Profile:       a.Profile,
+		Request:       request,
+		RequestSha256: a.Sha256,
+		NotAfter:      a.NotAfter,
+		Label:         a.Label,
+	}
+	if a.Ceremony {
+		if a.named() {
+			return errors.New("a ceremony signs nothing yet: name the files with 'ca ceremony execute'")
+		}
+		return a.create(app, &privpb.CreateCeremonyRequest{
+			OrgID:             a.Org,
+			ProjectID:         a.Project,
+			IssuerCertificate: req,
+		})
+	}
+	files, err := a.reserve()
+	if err != nil {
+		return err
+	}
+	defer files.Release(&err)
+	client, err := app.BackendClient()
+	if err != nil {
+		return err
+	}
+	res, err := client.SignIssuerCertificate(app.Context(), req)
+	if err != nil {
+		return err
+	}
+	if err = writeSigned(files, res); err != nil {
+		if res.GetCertificate() == nil {
+			return err
+		}
+		return errors.Join(err, app.Print(res))
+	}
+	return app.Print(res)
+}
+
+// IssuerActivateCmd sets the certificate another tier signed for a pending
+// issuer and activates it: the activation step. The files are those the
+// signing step wrote.
 type IssuerActivateCmd struct {
 	Org           string `required:"" help:"the ID of the org"`
 	Project       string `help:"the ID of the project the issuer belongs to; empty for any"`
@@ -219,11 +391,17 @@ type IssuerActivateCmd struct {
 	Certificate   string `required:"" help:"the PEM file of the signed issuer certificate"`
 	Intermediates string `help:"the PEM file of the intermediate CA certificates"`
 	Root          string `help:"the PEM file of the root CA certificate"`
+	Sha256        string `name:"sha256" help:"the SHA-256 of the certificate as the people of the signing tier gave it; a file with another certificate is refused"`
+	CeremonyFlags `embed:""`
 }
 
 // Run the command
 func (a *IssuerActivateCmd) Run(app App) error {
 	cert, err := readPEM(a.Certificate, "certificate")
+	if err != nil {
+		return err
+	}
+	err = checkCertificateDigest(cert, a.Sha256)
 	if err != nil {
 		return err
 	}
@@ -235,22 +413,56 @@ func (a *IssuerActivateCmd) Run(app App) error {
 	if err != nil {
 		return err
 	}
-	client, err := app.BackendClient()
-	if err != nil {
-		return err
-	}
-	res, err := client.ActivateIssuer(app.Context(), &privpb.ActivateIssuerRequest{
+	req := &privpb.ActivateIssuerRequest{
 		OrgID:         a.Org,
 		ProjectID:     a.Project,
 		ID:            a.ID,
 		Certificate:   cert,
 		Intermediates: intermediates,
 		Root:          root,
-	})
+	}
+	if a.Ceremony {
+		return a.create(app, &privpb.CreateCeremonyRequest{
+			OrgID:            a.Org,
+			ProjectID:        a.Project,
+			IssuerActivation: req,
+		})
+	}
+	client, err := app.BackendClient()
+	if err != nil {
+		return err
+	}
+	res, err := client.ActivateIssuer(app.Context(), req)
 	if err != nil {
 		return err
 	}
 	return app.Print(res)
+}
+
+// IssuerDeleteCmd removes a pending issuer whose request is given up: its
+// key is destroyed in its provider and its label is free again. An issuer
+// that was ever active is archived and destroyed, never deleted. It also
+// removes an upstream CA of the org (status External), once no issuer of
+// the org is under it: the certificate and the CRL of that CA are then
+// served only while another org is under it.
+type IssuerDeleteCmd struct {
+	Org     string `required:"" help:"the ID of the org"`
+	Project string `help:"the ID of the project the issuer belongs to; empty for any"`
+	ID      string `arg:"" help:"the ID of the pending issuer or of the upstream CA"`
+}
+
+// Run the command
+func (a *IssuerDeleteCmd) Run(app App) error {
+	client, err := app.BackendClient()
+	if err != nil {
+		return err
+	}
+	_, err = client.DeleteIssuer(app.Context(), &privpb.DeleteIssuerRequest{
+		OrgID:     a.Org,
+		ProjectID: a.Project,
+		ID:        a.ID,
+	})
+	return err
 }
 
 // IssuerArchiveCmd archives an active issuer
@@ -268,13 +480,26 @@ func (a *IssuerArchiveCmd) Run(app App) error {
 // IssuerDestroyCmd destroys the key of an archived issuer; its CRL and OCSP
 // are no longer produced
 type IssuerDestroyCmd struct {
-	Org     string `required:"" help:"the ID of the org"`
-	Project string `help:"the ID of the project the issuer belongs to; empty for any"`
-	ID      string `arg:"" help:"the ID of the issuer"`
+	Org           string `required:"" help:"the ID of the org"`
+	Project       string `help:"the ID of the project the issuer belongs to; empty for any"`
+	ID            string `arg:"" help:"the ID of the issuer"`
+	CeremonyFlags `embed:""`
 }
 
 // Run the command
 func (a *IssuerDestroyCmd) Run(app App) error {
+	if a.Ceremony {
+		return a.create(app, &privpb.CreateCeremonyRequest{
+			OrgID:     a.Org,
+			ProjectID: a.Project,
+			IssuerDestruction: &privpb.UpdateIssuerRequest{
+				OrgID:     a.Org,
+				ProjectID: a.Project,
+				ID:        a.ID,
+				Status:    pb.IssuerStatus_Destroyed,
+			},
+		})
+	}
 	return updateIssuerStatus(app, a.Org, a.Project, a.ID, pb.IssuerStatus_Destroyed)
 }
 

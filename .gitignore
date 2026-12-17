@@ -24,13 +24,12 @@ __debug_bin*
 debug
 debug.test
 
-etc/dev/certs/root/*.key
-etc/dev/certs/*.key
-# what xpkitui writes next to the ceremony plan etc/dev/certs/ceremony.yaml:
-# its rehearsal and the folders of its sessions
-etc/dev/certs/rehearsal/
-etc/dev/certs/request-*/
-etc/dev/certs/signing-*/
+etc/dev/infra/root/*.key
+# what xpkitui writes next to a ceremony plan of etc/dev/ceremony: its
+# rehearsal and the folders of its sessions
+etc/dev/ceremony/*/rehearsal/
+etc/dev/ceremony/*/request-*/
+etc/dev/ceremony/*/signing-*/
 
 # the local list of known defects (AGENTS.md): the repository is public
 FINDINGS.md

@@ -42,6 +42,7 @@ func RegisterIssuer(args ...any) (string, string) {
 			Set(schema.Issuer.KeyProtected.Name, nil).
 			Set(schema.Issuer.Config.Name, nil).
 			Set(schema.Issuer.CrlNumber.Name, nil).
+			Set(schema.Issuer.CrlSign.Name, nil).
 			SetExpr(schema.Issuer.CreatedAt.Name, exprNow).
 			SetExpr(schema.Issuer.UpdatedAt.Name, exprNow)
 		return q
@@ -53,8 +54,8 @@ func RegisterIssuer(args ...any) (string, string) {
 // transitions (Pending -> Active -> Archived -> Destroyed): the service does.
 type UpdateIssuerRequest struct {
 	ID uint64
-	// OrgID is the org the issuer belongs to; zero is the platform scope.
-	// An issuer of another scope is not found.
+	// OrgID is the org the issuer belongs to. An issuer of another org is
+	// not found.
 	OrgID uint64
 	// Status changes the lifecycle status when set; Destroyed also clears the
 	// protected key material, because a destroyed issuer holds no key
@@ -75,7 +76,7 @@ func (r *UpdateIssuerRequest) QueryParams() xdb.QueryParams {
 	if len(r.Config) > 0 {
 		b.Set(schema.Issuer.Config.Position, string(r.Config))
 	}
-	b.AddArgs(r.ID, OrgArg(r.OrgID))
+	b.AddArgs(r.ID, r.OrgID)
 	return b
 }
 
@@ -106,7 +107,7 @@ func UpdateIssuer(args ...any) (string, string) {
 // ActivateIssuer returns SQL query to set the certificate of a Pending
 // issuer, clear its CSR and make it Active. The arguments are the certificate
 // columns, the Active status, the issuer ID, the Pending status and the org
-// of the issuer (NULL for the platform).
+// of the issuer.
 func ActivateIssuer(args ...any) (string, string) {
 	const key = "ActivateIssuer"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
@@ -123,9 +124,26 @@ func ActivateIssuer(args ...any) (string, string) {
 			Set(schema.Issuer.Pem.Name, nil).
 			Set(schema.Issuer.ChainPem.Name, nil).
 			Set(schema.Issuer.RootPem.Name, nil).
+			Set(schema.Issuer.CrlSign.Name, nil).
 			SetExpr(schema.Issuer.CsrPem.Name, exprEmptyString).
 			Set(schema.Issuer.Status.Name, nil).
 			SetExpr(schema.Issuer.UpdatedAt.Name, exprNow).
+			Where(schema.Issuer.ID.Name+" = ?", nil).
+			Where(schema.Issuer.Status.Name+" = ?", nil).
+			Where(orgIsExpr, nil).
+			Returning(schema.IssuerTableInfo.AllColumns())
+	})
+}
+
+// DeleteIssuerByStatus returns SQL query to delete an issuer that has a
+// status and to return its row: the status is part of the condition, so a
+// Pending issuer activated in the meantime is kept. The arguments are the
+// issuer ID, the status and the org of the issuer.
+func DeleteIssuerByStatus(args ...any) (string, string) {
+	const key = "DeleteIssuerByStatus"
+	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
+		return schema.IssuerTableInfo.
+			DeleteFrom().
 			Where(schema.Issuer.ID.Name+" = ?", nil).
 			Where(schema.Issuer.Status.Name+" = ?", nil).
 			Where(orgIsExpr, nil).
@@ -151,11 +169,16 @@ func SetIssuerCrlNumber(args ...any) (string, string) {
 }
 
 // FindIssuerRequest specifies an issuer by its exact scope and label:
-// a zero OrgID is the platform scope, a zero ProjectID the org scope
+// the org is required, a zero ProjectID is the org scope
 type FindIssuerRequest struct {
 	OrgID     uint64
 	ProjectID uint64
 	Label     string
+}
+
+// Validate returns ErrOrgRequired when the request names no org
+func (r *FindIssuerRequest) Validate() error {
+	return CheckOrg(r.OrgID)
 }
 
 // QueryParams returns the query params builder
@@ -179,13 +202,17 @@ func FindIssuer(args ...any) (string, string) {
 }
 
 // GetIssuerBySKID returns SQL query to find an issuer by its Subject Key
-// Identifier, which is the IKID of the certificates it issued
+// Identifier, which is the IKID of the certificates it issued. The first
+// row is the answer: the issuer that has the key in the deployment, or else
+// the oldest row of an upstream CA, which every org under it has with the
+// same certificate.
 func GetIssuerBySKID(args ...any) (string, string) {
 	const key = "GetIssuerBySKID"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
 		return schema.IssuerTableInfo.
 			Select().
-			Where(schema.Issuer.Skid.Name+" = ?", nil)
+			Where(schema.Issuer.Skid.Name+" = ?", nil).
+			OrderBy("("+schema.Issuer.Status.Name+" = "+externalStatus+")", schema.Issuer.ID.Name)
 	})
 }
 
@@ -207,13 +234,13 @@ type CountIssuersRequest struct {
 
 // Validate returns ErrOrgRequired when the request names no org
 func (r *CountIssuersRequest) Validate() error {
-	return checkCountScope(r.OrgID)
+	return CheckOrg(r.OrgID)
 }
 
 // QueryParams returns the query params builder
 func (r *CountIssuersRequest) QueryParams() xdb.QueryParams {
 	b := xdb.NewQueryParams("CountIssuers")
-	setOrgScope(b, schema.Issuer.OrgID.Position, r.OrgID, false)
+	setOrgScope(b, schema.Issuer.OrgID.Position, r.OrgID)
 	setProjectScope(b, schema.Issuer.ProjectID.Position, r.ProjectID, pb.Scope_Undefined)
 	setVisibleProjects(b, schema.Issuer.ProjectID.Position, r.ProjectIDs)
 	return b
@@ -234,16 +261,13 @@ func CountIssuers(args ...any) (string, string) {
 }
 
 // ListIssuersRequest defines request to list issuers, newest first.
-// The request names its org scope: OrgID, Platform or AllOrgs; without
+// The request names its org scope: OrgID or AllOrgs; without
 // ProjectID and Scope the issuers of every scope of the org are returned.
 type ListIssuersRequest struct {
 	// OrgID limits the result to the org
 	OrgID uint64
-	// Platform limits the result to the platform issuers (org_id IS NULL)
-	// when OrgID is zero
-	Platform bool
-	// AllOrgs returns the issuers of every org and the platform when OrgID
-	// is zero, for the service's own tasks
+	// AllOrgs returns the issuers of every org when OrgID is zero, for
+	// the service's own tasks
 	AllOrgs bool
 	// ProjectID limits the result to the project
 	ProjectID uint64
@@ -279,13 +303,13 @@ type ListIssuersRequest struct {
 
 // Validate returns ErrOrgScopeRequired when the request names no org scope
 func (r *ListIssuersRequest) Validate() error {
-	return checkListScope(r.OrgID, r.Platform, r.AllOrgs)
+	return checkListScope(r.OrgID, r.AllOrgs)
 }
 
 // QueryParams returns the query params builder
 func (r *ListIssuersRequest) QueryParams() xdb.QueryParams {
 	b := xdb.NewQueryParams("ListIssuers")
-	setOrgScope(b, schema.Issuer.OrgID.Position, r.OrgID, r.Platform)
+	setOrgScope(b, schema.Issuer.OrgID.Position, r.OrgID)
 	setProjectScope(b, schema.Issuer.ProjectID.Position, r.ProjectID, r.Scope)
 	setVisibleProjects(b, schema.Issuer.ProjectID.Position, r.ProjectIDs)
 	if r.ParentID != 0 {

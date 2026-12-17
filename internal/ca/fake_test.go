@@ -19,7 +19,7 @@ import (
 )
 
 // fakeDb is a map-backed CaDb for the issuer, root and profile rows the
-// registry and the bootstrap use; the methods it does not implement panic
+// registry uses; the methods it does not implement panic
 // through the nil embedded interface. It counts the calls per method and
 // can fail every query with Err.
 type fakeDb struct {
@@ -41,13 +41,6 @@ type fakeDb struct {
 	// another publisher stored a CRL of the issuer first: the issuer
 	// number is bumped and db.ErrStaleCrlNumber returned
 	Stale int
-	// Race makes the next RegisterIssuer behave as if another instance
-	// registered the issuer between the caller's lookup and its insert:
-	// the row, changed by RaceEdit when set, is stored and the unique
-	// violation of the label, or of the key when the label differs, is
-	// returned
-	Race     bool
-	RaceEdit func(m *model.Issuer)
 }
 
 func newFakeDb() *fakeDb {
@@ -117,6 +110,9 @@ func (f *fakeDb) FindIssuer(_ context.Context, orgID, projectID uint64, label st
 	if err := f.enter("FindIssuer"); err != nil {
 		return nil, err
 	}
+	if err := query.CheckOrg(orgID); err != nil {
+		return nil, err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, m := range f.issuers {
@@ -163,21 +159,6 @@ func (f *fakeDb) RegisterIssuer(_ context.Context, m *model.Issuer, anchor *mode
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.Race {
-		f.Race = false
-		other := *m
-		if f.RaceEdit != nil {
-			f.RaceEdit(&other)
-		}
-		other.ID = f.id()
-		other.CreatedAt = xdb.UTC(time.Now())
-		other.UpdatedAt = other.CreatedAt
-		f.issuers[other.ID.UInt64()] = &other
-		if other.Label == m.Label {
-			return nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`)
-		}
-		return nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_skid"`)
-	}
 	for _, r := range f.issuers {
 		if sameScope(r.OrgID, r.ProjectID, m.OrgID.UInt64(), m.ProjectID.UInt64()) && r.Label == m.Label {
 			return nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`)
@@ -295,6 +276,9 @@ func (f *fakeDb) FindProfile(_ context.Context, orgID, projectID uint64, label s
 	if err := f.enter("FindProfile"); err != nil {
 		return nil, err
 	}
+	if err := query.CheckOrg(orgID); err != nil {
+		return nil, err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, m := range f.profiles {
@@ -390,7 +374,6 @@ func (f *fakeDb) ListIssuers(_ context.Context, req *query.ListIssuersRequest) (
 	for _, m := range f.issuers {
 		switch {
 		case req.OrgID != 0 && m.OrgID.UInt64() != req.OrgID:
-		case req.Platform && !m.OrgID.IsZero():
 		case req.ProjectID != 0 && m.ProjectID.UInt64() != req.ProjectID:
 		case req.ProjectID == 0 && req.ProjectIDs != nil && !m.ProjectID.IsZero() && !slices.Contains(req.ProjectIDs, m.ProjectID.UInt64()):
 		case req.Status != pb.IssuerStatus_Unknown && m.Status != req.Status:

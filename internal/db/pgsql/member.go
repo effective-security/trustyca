@@ -96,3 +96,22 @@ func (p *Provider) DeleteMember(ctx context.Context, r *query.DeleteMemberReques
 	}
 	return res.RowsAffected()
 }
+
+// CountMembers counts the different users with one of the roles at a scope
+// of an org: org-wide and, with a project, in the project
+func (p *Provider) CountMembers(ctx context.Context, req *query.CountMembersRequest) (uint32, error) {
+	err := xdb.Validate(req)
+	if err != nil {
+		return 0, err
+	}
+	qp := req.QueryParams()
+	q, name := query.CountMembers(qp)
+	defer DbMeasureQuerySince(name, time.Now())
+
+	var count uint32
+	err = p.QueryRowContext(ctx, q, qp.Args()...).Scan(&count)
+	if err != nil {
+		return 0, errors.WithStack(err)
+	}
+	return count, nil
+}

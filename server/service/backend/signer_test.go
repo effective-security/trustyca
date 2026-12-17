@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/x509"
+	"encoding/base64"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/csr"
+	"github.com/effective-security/xpki/v2/oid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -238,6 +240,63 @@ func TestService_SignCertificate(t *testing.T) {
 	cadb.EXPECT().RegisterCertificate(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, errors.New("db down"))
 	_, err = svc.SignCertificate(ctx, &privpb.SignCertificateRequest{Profile: testProfile, Request: csrPEM})
 	assert.EqualError(t, err, "unexpected: failed to register certificate")
+}
+
+// TestService_SignCertificate_BasicConstraints asks for the certificate of a
+// CA with a raw basic constraints extension, which the authority puts over
+// the CA constraint of the profile. The profile allows any extension, as
+// the code_sign and timestamp templates do.
+func TestService_SignCertificate_BasicConstraints(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	tca := newTestCA(t, ctrl)
+	svc := tca.service()
+	ctx := testCtx("42", "1")
+	_, csrPEM := newCSR(t, "peer.example.com")
+
+	open := peerProfileDef("open", testIssuerLabel, "1h")
+	open.AllowedExtensions = nil
+	tca.addProfile(testOrgID(), xdb.ID(0), open)
+
+	der, err := oid.BasicConstraints{IsCA: true}.MarshalDER()
+	require.NoError(t, err)
+	isCA := []*pb.X509Extension{{
+		ID:       oid.ExtensionBasicConstraints.String(),
+		Critical: true,
+		Value:    "base64:" + base64.StdEncoding.EncodeToString(der),
+	}}
+
+	// no RegisterCertificate is expected: nothing is signed
+	_, err = svc.SignCertificate(ctx, &privpb.SignCertificateRequest{Request: csrPEM, Profile: "open", Extensions: isCA})
+	assert.EqualError(t, err, "bad_request: extension 2.5.29.19 is not allowed: the CA constraint of the profile sets the basic constraints")
+
+	// a profile row that has the extension, whatever wrote it, does not sign
+	raw := peerProfileDef("raw", testIssuerLabel, "1h")
+	raw.Extensions = isCA
+	tca.addProfile(testOrgID(), xdb.ID(0), raw)
+	_, err = svc.SignCertificate(ctx, &privpb.SignCertificateRequest{Request: csrPEM, Profile: "raw"})
+	assert.EqualError(t, err, "unexpected: unable to load issuer")
+	// and the API does not register one
+	_, err = svc.RegisterProfile(ctx, &privpb.RegisterProfileRequest{Profile: raw})
+	assert.EqualError(t, err, "bad_request: extension 2.5.29.19 is not allowed: the CA constraint of the profile sets the basic constraints")
+
+	// the certificate of a request without it is of an end entity
+	tca.cadb.EXPECT().RegisterCertificate(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, m *model.Certificate, _ *model.Event) (*model.Certificate, error) {
+			res := *m
+			res.ID = xdb.NewID(780)
+			return &res, nil
+		})
+	res, err := svc.SignCertificate(ctx, &privpb.SignCertificateRequest{Request: csrPEM, Profile: "open"})
+	require.NoError(t, err)
+	crt, err := certutil.ParseFromPEM([]byte(res.Certificate.Pem))
+	require.NoError(t, err)
+	assert.True(t, crt.BasicConstraintsValid)
+	assert.False(t, crt.IsCA)
+	assert.Zero(t, crt.KeyUsage&x509.KeyUsageCertSign)
 }
 
 // TestService_SignCertificate_Concurrent signs with one issuer from many

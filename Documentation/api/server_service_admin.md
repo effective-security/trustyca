@@ -79,22 +79,22 @@ func (s *Service) IsReady() bool
 IsReady indicates that the service is ready to serve its end\-points
 
 <a name="Service.ListCertificates"></a>
-### func \(\*Service\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/certificates.go#L17>)
+### func \(\*Service\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/certificates.go#L16>)
 
 ```go
 func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListAllCertificatesRequest) (*pb.CertificatesResponse, error)
 ```
 
-ListCertificates lists the certificates of the org the request names, of the platform, or of every org and the platform, newest first, for support staff
+ListCertificates lists the certificates of the org the request names, or of every org, newest first, for support staff
 
 <a name="Service.ListIssuers"></a>
-### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/issuers.go#L17>)
+### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/issuers.go#L16>)
 
 ```go
 func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListAllIssuersRequest) (*pb.IssuersResponse, error)
 ```
 
-ListIssuers lists the issuers of the org the request names, of the platform, or of every org and the platform, newest first, for support staff. Private key material is never part of the rows' API view.
+ListIssuers lists the issuers of the org the request names, or of every org, newest first, for support staff. Private key material is never part of the rows' API view.
 
 <a name="Service.ListOrgs"></a>
 ### func \(\*Service\) [ListOrgs](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/orgs.go#L13>)

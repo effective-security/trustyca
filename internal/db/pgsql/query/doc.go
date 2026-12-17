@@ -9,9 +9,10 @@
 //	sql, name := query.ListCertificates(qp)
 //	err := xdb.ExecuteQueryWithCursor(ctx, db, cursorOfRow, &result, sql, qp)
 //
-// Tenancy of the CA tables: a list names its org scope with OrgID, Platform
-// (org_id IS NULL) or AllOrgs; a mutation matches the exact scope with
-// org_id IS NOT DISTINCT FROM the org (OrgArg).
+// Tenancy of the CA tables: every row has an org (org_id is NOT NULL). A
+// list names its org scope with OrgID or AllOrgs; a find by label and a
+// count require the org (CheckOrg); a mutation matches the org of the row
+// with org_id = the org, so a zero org matches nothing.
 //
 // The CA lists order by id DESC, the events and the API keys by
 // (created_at, id) DESC, the orgs and the projects by (name, id) ASC, and page

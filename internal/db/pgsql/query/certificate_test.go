@@ -32,14 +32,14 @@ RETURNING ` + schema.CertificateTableInfo.AllColumns(),
 			query.UpdateCertificate, []any{&query.UpdateCertificateRequest{ID: 1, OrgID: 2, Label: &label, Metadata: map[string]string{}, Locations: []string{}}},
 			`UPDATE trustyca.certificate 
 SET label=$1, metadata=$2, locations=$3 
-WHERE id = $4 AND org_id IS NOT DISTINCT FROM $5 
+WHERE id = $4 AND org_id = $5 
 RETURNING ` + schema.CertificateTableInfo.AllColumns(),
 		},
 		{
 			query.UpdateCertificate, []any{&query.UpdateCertificateRequest{ID: 1, Locations: []string{"https://cis/v1/cert/1"}}},
 			`UPDATE trustyca.certificate 
 SET locations=$1 
-WHERE id = $2 AND org_id IS NOT DISTINCT FROM $3 
+WHERE id = $2 AND org_id = $3 
 RETURNING ` + schema.CertificateTableInfo.AllColumns(),
 		},
 		{
@@ -70,7 +70,7 @@ WHERE id IN (SELECT id FROM trustyca.certificate WHERE not_after < $1 ORDER BY i
 			query.GetCertificateForUpdate, nil,
 			`SELECT ` + schema.CertificateTableInfo.AllColumns() + ` 
 FROM trustyca.certificate 
-WHERE id = $1 AND org_id IS NOT DISTINCT FROM $2 
+WHERE id = $1 AND org_id = $2 
 FOR UPDATE`,
 		},
 		{

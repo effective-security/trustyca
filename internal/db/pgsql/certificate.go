@@ -11,7 +11,6 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/db/schema"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xlog"
 )
 
 // RegisterCertificate inserts the issuance record of a certificate; the
@@ -45,37 +44,23 @@ func (p *Provider) RegisterCertificate(ctx context.Context, m *model.Certificate
 
 	defer DbMeasureSince(time.Now())
 
-	tx, err := p.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	defer func() {
-		err := tx.Close()
+	return withAuthorityWrite(ctx, p, func(tx *Provider) (*model.Certificate, error) {
+		res, err := tx.registerCertificate(ctx, &im)
 		if err != nil {
-			logger.ContextKV(ctx, xlog.ERROR, "reason", "close", "err", err.Error())
+			return nil, err
 		}
-	}()
 
-	txProvider := tx.(*Provider)
-	res, err := txProvider.registerCertificate(ctx, &im)
-	if err != nil {
-		return nil, err
-	}
+		e := *evt
+		if e.ReferenceID.IsZero() {
+			e.ReferenceID = res.ID
+		}
+		_, err = tx.CreateEvent(ctx, &e)
+		if err != nil {
+			return nil, errors.WithMessage(err, "unable to record event")
+		}
 
-	e := *evt
-	if e.ReferenceID.IsZero() {
-		e.ReferenceID = res.ID
-	}
-	_, err = txProvider.CreateEvent(ctx, &e)
-	if err != nil {
-		return nil, errors.WithMessage(err, "unable to record event")
-	}
-
-	err = tx.Commit()
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	return res, nil
+		return res, nil
+	})
 }
 
 // registerCertificate inserts the validated certificate on the receiver,
@@ -155,7 +140,7 @@ func (p *Provider) updateCertificateStatus(ctx context.Context, id xdb.ID, statu
 
 // getCertificateForUpdate returns a certificate by ID and exact org scope,
 // and locks its row for the rest of the transaction
-func (p *Provider) getCertificateForUpdate(ctx context.Context, id uint64, orgID xdb.ID) (*model.Certificate, error) {
+func (p *Provider) getCertificateForUpdate(ctx context.Context, id, orgID uint64) (*model.Certificate, error) {
 	q, name := query.GetCertificateForUpdate()
 	defer DbMeasureQuerySince(name, time.Now())
 
@@ -286,15 +271,14 @@ func certificateCursor(last *model.Certificate) string {
 	return query.EncodeCursor(last.ID)
 }
 
-// DeleteCertificate deletes a certificate of the exact org scope (a zero
-// orgID is the platform) and its revocation, and returns the number of
-// deleted certificates. Certificates are audit records: the retention task
+// DeleteCertificate deletes a certificate of the org and its revocation,
+// and returns the number of deleted certificates. Certificates are audit records: the retention task
 // and operators delete them, the tenant lifecycle does not.
 func (p *Provider) DeleteCertificate(ctx context.Context, orgID, id uint64) (int64, error) {
 	q, name := query.DeleteRowByOrgAndID(&schema.CertificateTableInfo)
 	defer DbMeasureQuerySince(name, time.Now())
 
-	res, err := p.ExecContext(ctx, q, query.OrgArg(orgID), id)
+	res, err := p.ExecContext(ctx, q, orgID, id)
 	if err != nil {
 		return 0, errors.WithStack(err)
 	}

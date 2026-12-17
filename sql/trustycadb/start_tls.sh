@@ -5,7 +5,7 @@
 # (tests/integration/docker-compose.tester.yml): starts PostgreSQL with TLS
 # 1.3 as the only way in.
 #
-# The server certificate is trustyca_infra (.project/gen_certs.sh --infra),
+# The server certificate is trustyca_store (.project/gen_certs.sh --store),
 # mounted with the root CA on PG_TLS_SOURCE. PostgreSQL refuses a private key
 # that its user does not own or that others can read, and a bind-mounted file
 # keeps the owner it has on the host, so the files are copied first.
@@ -20,8 +20,8 @@
 # Environment:
 #   POSTGRES_USER, POSTGRES_PASSWORD
 #                   the superuser and its password, required
-#   PG_TLS_SOURCE   folder with trustyca_infra.pem, trustyca_infra.key and
-#                   trustyca_root.pem, default /trustyca
+#   PG_TLS_SOURCE   folder with trustyca_store.pem, trustyca_store.key and
+#                   trusty_infra_root.pem, default /trustyca
 #   PG_EXTRA_OPTS   more options of the postgres command line, appended
 set -euo pipefail
 
@@ -31,9 +31,9 @@ HBA_FILE="$(dirname "$(readlink -f "$0")")/pg_hba.conf"
 
 install -d -o postgres -g postgres -m 0700 "$TLS_DIR"
 install -o postgres -g postgres -m 0600 \
-    "${TLS_SOURCE}/trustyca_infra.pem" \
-    "${TLS_SOURCE}/trustyca_infra.key" \
-    "${TLS_SOURCE}/trustyca_root.pem" \
+    "${TLS_SOURCE}/trustyca_store.pem" \
+    "${TLS_SOURCE}/trustyca_store.key" \
+    "${TLS_SOURCE}/trusty_infra_root.pem" \
     "$TLS_DIR/"
 
 # pg_hba.conf admits no role without a password. The statement fails for a
@@ -53,9 +53,9 @@ echo "ALTER ROLE \"${POSTGRES_USER//\"/\"\"}\" PASSWORD '${POSTGRES_PASSWORD//\'
 # X25519MLKEM768 is the hybrid post-quantum key exchange the Go clients
 # offer first; the classical groups are for psql and other tools
 PG_EXTRA_OPTS="-c ssl=on \
--c ssl_cert_file=${TLS_DIR}/trustyca_infra.pem \
--c ssl_key_file=${TLS_DIR}/trustyca_infra.key \
--c ssl_ca_file=${TLS_DIR}/trustyca_root.pem \
+-c ssl_cert_file=${TLS_DIR}/trustyca_store.pem \
+-c ssl_key_file=${TLS_DIR}/trustyca_store.key \
+-c ssl_ca_file=${TLS_DIR}/trusty_infra_root.pem \
 -c ssl_min_protocol_version=TLSv1.3 \
 -c ssl_groups=X25519MLKEM768:X25519:prime256v1 \
 -c hba_file=${HBA_FILE} \

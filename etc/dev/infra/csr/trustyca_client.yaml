@@ -1,0 +1,11 @@
+---
+common_name: trustyca-client
+san:
+  - spiffe://trustyca/client
+names:
+  - c: US
+    st: WA
+    o: Tbilicode
+key:
+  algo: ML-DSA
+  size: 44

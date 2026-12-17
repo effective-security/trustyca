@@ -292,8 +292,8 @@ func (s *Service) ListRevokedCertificates(ctx context.Context, req *privpb.ListR
 // when the caller may call the method on it (tenantScope.RowAccess): by ID, by
 // issuer and serial number, by thumbprint, or the newest certificate of a
 // Subject Key Identifier among those the caller may read. A certificate of
-// another org, of the platform, of a project the caller cannot read or,
-// when the selector names a project, of another project is not found.
+// another org, of a project the caller cannot read or, when the selector
+// names a project, of another project is not found.
 func (s *Service) findCertificate(ctx context.Context, orgID xdb.ID, sel *certificateSelector, method string) (*model.Certificate, error) {
 	var row *model.Certificate
 	var err error

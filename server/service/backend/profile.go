@@ -2,12 +2,15 @@ package backend
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/effective-security/trustyca/privpb"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
+	core "github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
@@ -18,15 +21,70 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
+// GetProfileTemplates returns the profile catalog of the deployment
+// (ca.profile_catalog): the templates an org copies its profiles from with
+// RegisterProfile. A template belongs to no org and signs nothing, so the
+// answer is the same for every org, in the order of the template names; it
+// is empty in a deployment without a catalog.
+func (s *Service) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
+	if req == nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
+	}
+	err := s.requireCA(ctx)
+	if err != nil {
+		return nil, err
+	}
+	_, err = s.scope.Org(ctx, req.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	return &pb.ProfileTemplatesResponse{
+		Templates: s.registry.Catalog().Templates(),
+	}, nil
+}
+
+// profileDefinition returns the definition a RegisterProfile request asks
+// for: its Profile, or the copy of the template it names with the fields
+// its Profile sets. Only the server says which template a profile came
+// from.
+func (s *Service) profileDefinition(ctx context.Context, req *privpb.RegisterProfileRequest) (*pb.CertProfile, error) {
+	template := strings.TrimSpace(req.Template)
+	if template == "" {
+		if req.Profile == nil {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing profile")
+		}
+		req.Profile.Template = ""
+		return req.Profile, nil
+	}
+	err := s.requireCA(ctx)
+	if err != nil {
+		return nil, err
+	}
+	def, err := s.registry.Catalog().Profile(template, req.Profile)
+	if err != nil {
+		if errors.Is(err, core.ErrTemplateNotFound) {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "profile template not found: %s", template)
+		}
+		return nil, httperror.WrapWithCtx(ctx, err, "unable to copy profile template")
+	}
+	return def, nil
+}
+
 // RegisterProfile creates a profile of the org or of the project, or
 // replaces the one with the same label in the same scope. The profile is
+// the definition of the request, or the copy of a template of the profile
+// catalog with the fields the request sets; the copy is a row of the org,
+// which a later change of the catalog does not touch. The profile is
 // validated as the authority will sign with it; its issuer label binds it
 // to an issuer of the org, or to any issuer that allows it.
 func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfileRequest) (*pb.CertProfile, error) {
-	if req == nil || req.Profile == nil {
+	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing profile")
 	}
-	def := req.Profile
+	def, err := s.profileDefinition(ctx, req)
+	if err != nil {
+		return nil, err
+	}
 	def.Label = strings.TrimSpace(def.Label)
 	def.IssuerLabel = strings.TrimSpace(def.IssuerLabel)
 	if def.Label == "" {
@@ -68,12 +126,17 @@ func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfi
 		"org_id", res.OrgID.UnderscoreString(),
 		"project_id", res.ProjectID.UnderscoreString(),
 		"profile", res.Label,
-		"issuer", res.IssuerLabel)
+		"issuer", res.IssuerLabel,
+		"template", def.Template)
+	description := fmt.Sprintf("profile %q registered for issuer %q", res.Label, res.IssuerLabel)
+	if def.Template != "" {
+		description += fmt.Sprintf(" from template %q", def.Template)
+	}
 	events.New(ctx, EventSource, pb.EventType_ProfileRegistered, "Profile registered").
 		Org(orgID).
 		Project(projectID).
 		Reference(res.ID).
-		Description("profile %q registered for issuer %q", res.Label, res.IssuerLabel).
+		Description("%s", description).
 		Emit(s.orgs)
 	return profilePb(ctx, res)
 }
