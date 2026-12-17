@@ -127,6 +127,9 @@ info "the key ceremony of the root: asked, approved by another person, executed"
 ceremony=$(register_root --ceremony --description "the root of the CI hierarchy" 2>&1) ||
     fail "the ceremony of the root was not created: ${ceremony}"
 ROOT_CEREMONY=$(jq -r '.ID' <<<"$ceremony")
+across=$(offline_ctl operator --o json ca ceremony list) || fail "ca ceremony list failed"
+assert_eq "$(email_of operator)" "$(jq -r --arg id "$ROOT_CEREMONY" --arg org "$ROOT_ORG" \
+    '.Ceremonies[] | select(.ID == $id and .OrgID == $org) | .Approvals[0].Email' <<<"$across")" "an unfiltered list includes approvals"
 ROOT_DIGEST=$(jq -r '.Digest // empty' <<<"$ceremony")
 assert_eq "$CEREMONY_PENDING" "$(jq -r '.Status' <<<"$ceremony")" "the status of a ceremony that waits"
 assert_eq "64" "${#ROOT_DIGEST}" "the length of the digest of the frozen request"

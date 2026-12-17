@@ -211,7 +211,7 @@ func (s *ceremonyStore) getApprovals(_ context.Context, req *query.GetCeremonyAp
 	defer s.mu.Unlock()
 	var res model.CeremonyApprovalSlice
 	for _, a := range s.approvals {
-		if a.OrgID.UInt64() == req.OrgID && slices.Contains(req.CeremonyIDs, a.CeremonyID.UInt64()) {
+		if (req.AllOrgs || a.OrgID.UInt64() == req.OrgID) && slices.Contains(req.CeremonyIDs, a.CeremonyID.UInt64()) {
 			row := *a
 			res = append(res, &row)
 		}
@@ -232,7 +232,7 @@ func (s *ceremonyStore) list(_ context.Context, req *query.ListCeremoniesRequest
 	var res model.CeremonyResult
 	for _, m := range s.rows {
 		switch {
-		case m.OrgID.UInt64() != req.OrgID:
+		case !req.AllOrgs && m.OrgID.UInt64() != req.OrgID:
 		case req.ProjectID != 0 && m.ProjectID.UInt64() != req.ProjectID:
 		case req.ProjectID == 0 && req.ProjectIDs != nil && !m.ProjectID.IsZero() && !slices.Contains(req.ProjectIDs, m.ProjectID.UInt64()):
 		case req.Status != pb.CeremonyStatus_Unknown && m.StatusAt(now) != req.Status:

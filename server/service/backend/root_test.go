@@ -105,7 +105,7 @@ func TestService_ListRoots(t *testing.T) {
 	assert.Nil(t, res.NextPage)
 
 	// a service caller names the org: every anchor belongs to one
-	svcCaller := serviceCtx("trustyca-admin")
+	svcCaller := serviceCtx("trustyca-ra")
 	next := query.EncodeCursor(xdb.NewID(20))
 	cursor, err := query.ParseCursor(next)
 	require.NoError(t, err)
@@ -118,10 +118,16 @@ func TestService_ListRoots(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, res.Roots)
 
-	// so does the operator: the org its DPoP token selected is not its scope
+	// The operator can list every org, even with another org selected.
 	operator := operatorCtx("2")
-	_, err = svc.ListRoots(operator, &privpb.ListRootsRequest{})
-	assert.EqualError(t, err, "bad_request: org ID is required")
+	tca.cadb.EXPECT().ListRoots(gomock.Any(), &query.ListRootsRequest{
+		AllOrgs: true,
+		Limit:   xdb.DefaultPageSize,
+	}).Return(&model.RootCertificateResult{Rows: []*model.RootCertificate{anchor}}, nil)
+	res, err = svc.ListRoots(operator, &privpb.ListRootsRequest{})
+	require.NoError(t, err)
+	require.Len(t, res.Roots, 1)
+	assert.Equal(t, "1", res.Roots[0].OrgID)
 	tca.orgsdb.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
 	tca.cadb.EXPECT().ListRoots(gomock.Any(), &query.ListRootsRequest{OrgID: 1, Limit: xdb.DefaultPageSize}).
 		Return(&model.RootCertificateResult{}, nil)

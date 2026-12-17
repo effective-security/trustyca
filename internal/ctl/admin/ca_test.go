@@ -446,12 +446,22 @@ func (s *testSuiteGrpc) Test_IssuerArchiveDestroyCmd() {
 	s.runPrinted(func() error { return destroy.Run(s.Ctl) }, &s.MockAdmin.Err)
 }
 
+func (s *testSuiteGrpc) Test_UnfilteredProfileRequests() {
+	s.MockAdmin.SetResponse(&pb.ProfilesResponse{})
+	s.Require().NoError((&admin.ProfileListCmd{}).Run(s.Ctl))
+	s.True(proto.Equal(&privpb.ListProfilesRequest{}, s.LastRequest()))
+
+	s.MockAdmin.SetResponse(&pb.ProfileTemplatesResponse{})
+	s.Require().NoError((&admin.ProfileTemplatesCmd{}).Run(s.Ctl))
+	s.True(proto.Equal(&privpb.GetProfileTemplatesRequest{}, s.LastRequest()))
+}
+
 func (s *testSuiteGrpc) Test_ProfileListCmd() {
 	s.MockAdmin.SetResponse(&pb.ProfilesResponse{
 		Profiles: []*pb.CertProfile{ctlProfile("server", "issuing"), ctlProfile("ocsp", "*")},
 		NextPage: &pb.NextPage{Cursor: "next-profile"},
 	})
-	cmd := &admin.ProfileListCmd{OrgScope: admin.OrgScope{Org: "5"}, Issuer: "issuing", IDs: []string{"20"}, Labels: []string{"peer"}}
+	cmd := &admin.ProfileListCmd{OrgFilter: admin.OrgFilter{Org: "5"}, Issuer: "issuing", IDs: []string{"20"}, Labels: []string{"peer"}}
 	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 }
 
@@ -682,8 +692,8 @@ func (s *testSuiteGrpc) Test_KeyProvidersCmd() {
 		},
 	})
 	cmd := &admin.KeyProvidersCmd{
-		OrgScope: admin.OrgScope{Org: "5", Project: "201"},
-		Type:     "issuing",
+		OrgFilter: admin.OrgFilter{Org: "5", Project: "201"},
+		Type:      "issuing",
 	}
 	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 
@@ -771,7 +781,7 @@ func (s *testSuiteGrpc) Test_CeremonyListCmd() {
 		NextPage:   &pb.NextPage{Cursor: "next-cursor"},
 	})
 	cmd := &admin.CeremonyListCmd{
-		OrgScope:  admin.OrgScope{Org: "5", Project: "7"},
+		OrgFilter: admin.OrgFilter{Org: "5", Project: "7"},
 		Status:    "pending",
 		Type:      "IssuerKey",
 		PageFlags: admin.PageFlags{Limit: 10, Cursor: "c1"},

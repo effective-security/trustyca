@@ -43,8 +43,7 @@ service Backend {
     // DeleteIssuer removes a Pending issuer and destroys its key, or an
     // External issuer that no issuer of the org is under (CA.DeleteIssuer)
     rpc DeleteIssuer(DeleteIssuerRequest) returns (google.protobuf.Empty);
-    // GetKeyProviders returns the key providers the org can keep the keys
-    // of its issuers in (CA.GetKeyProviders)
+    // GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
     rpc GetKeyProviders(GetKeyProvidersRequest)
         returns (pb.KeyProvidersResponse);
     // GetIssuer returns an issuer of the org by ID, label or IKID
@@ -55,18 +54,17 @@ service Backend {
     // RegisterRoot registers an external trust anchor of the org
     // (CA.RegisterRoot)
     rpc RegisterRoot(RegisterRootRequest) returns (pb.RootCertificate);
-    // ListRoots returns the trust anchors of the org (CA.ListRoots)
+    // ListRoots lists trust anchors in scope. Admin may omit OrgID to list all orgs.
     rpc ListRoots(ListRootsRequest) returns (pb.RootsResponse);
     // RegisterProfile creates or replaces a certificate profile, keyed
     // by (OrgID, ProjectID, Label) (CA.RegisterProfile)
     rpc RegisterProfile(RegisterProfileRequest) returns (pb.CertProfile);
-    // GetProfileTemplates returns the profile catalog of the server
-    // (CA.GetProfileTemplates)
+    // GetProfileTemplates returns the shared catalog. Admin may omit OrgID.
     rpc GetProfileTemplates(GetProfileTemplatesRequest)
         returns (pb.ProfileTemplatesResponse);
     // GetProfile returns a profile of the org by ID or label (CA.GetProfile)
     rpc GetProfile(GetProfileRequest) returns (pb.CertProfile);
-    // ListProfiles returns the profiles of the org (CA.ListProfiles)
+    // ListProfiles lists profiles in scope. Admin may omit OrgID to list all orgs.
     rpc ListProfiles(ListProfilesRequest) returns (pb.ProfilesResponse);
     // DeleteProfile deletes a profile of the org (CA.DeleteProfile)
     rpc DeleteProfile(DeleteProfileRequest) returns (google.protobuf.Empty);
@@ -130,7 +128,7 @@ service Backend {
         returns (pb.ExecuteCeremonyResponse);
     // GetCeremony returns a ceremony with its record (CA.GetCeremony)
     rpc GetCeremony(GetCeremonyRequest) returns (pb.Ceremony);
-    // ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+    // ListCeremonies lists ceremonies in scope. Admin may omit OrgID to list all orgs.
     rpc ListCeremonies(ListCeremoniesRequest) returns (pb.CeremoniesResponse);
 }
 
@@ -174,11 +172,9 @@ message RegisterIssuerRequest {
 }
 
 // GetKeyProvidersRequest specifies which key providers to return
-// with the org named explicitly: the request of Backend.GetKeyProviders
 message GetKeyProvidersRequest {
-    // OrgID of the owning org: the org of the token of the caller the CA
-    // service forwards, or the org a service identity names
-    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // OrgID filters by org. Only Admin may omit it to include every org.
+    string OrgID = 1 [json_name = "OrgID"];
     // ProjectID of the project the caller administers; empty for the org
     string ProjectID = 2 [json_name = "ProjectID"];
     // Type limits the result to the providers that take the keys of the
@@ -315,10 +311,9 @@ message RegisterRootRequest {
 }
 
 // ListRootsRequest specifies a list of trust anchors
-// with the org named explicitly: the request of Backend.ListRoots
 message ListRootsRequest {
-    // OrgID of the org
-    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // OrgID filters by org. Only Admin may omit it to include every org.
+    string OrgID = 1 [json_name = "OrgID"];
     // Limit specifies maximum number of records to return: 500 by default
     // and at most
     uint32 Limit = 2 [json_name = "Limit"];
@@ -347,11 +342,9 @@ message RegisterProfileRequest {
 }
 
 // GetProfileTemplatesRequest specifies a request for the profile catalog
-// with the org named explicitly: the request of Backend.GetProfileTemplates
 message GetProfileTemplatesRequest {
-    // OrgID of the org of the caller: the org of the token of the caller
-    // the CA service forwards, or the org a service identity names
-    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // OrgID optionally validates an active org for Admin. The catalog is shared.
+    string OrgID = 1 [json_name = "OrgID"];
 }
 
 // GetProfileRequest specifies a profile by ID or label
@@ -369,11 +362,9 @@ message GetProfileRequest {
 }
 
 // ListProfilesRequest specifies a paginated list of profiles
-// with the org named explicitly: the request of Backend.ListProfiles
 message ListProfilesRequest {
-    // OrgID of the owning org: the org of the token of the caller the CA
-    // service forwards, or the org a service identity names
-    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // OrgID filters by org. Only Admin may omit it to include every org.
+    string OrgID = 1 [json_name = "OrgID"];
     // ProjectID filters by project; empty returns org-wide and all project
     // profiles
     string ProjectID = 2 [json_name = "ProjectID"];
@@ -791,11 +782,9 @@ message GetCeremonyRequest {
 }
 
 // ListCeremoniesRequest specifies a paginated list of ceremonies
-// with the org named explicitly: the request of Backend.ListCeremonies
 message ListCeremoniesRequest {
-    // OrgID of the owning org: the org of the token of the caller the CA
-    // service forwards, or the org a service identity names
-    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // OrgID filters by org. Only Admin may omit it to include every org.
+    string OrgID = 1 [json_name = "OrgID"];
     // ProjectID filters by project; empty returns the ceremonies of the org
     // scope and of every project the caller can read
     string ProjectID = 2 [json_name = "ProjectID"];

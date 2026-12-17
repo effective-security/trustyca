@@ -651,7 +651,7 @@ func (s *Service) GetCeremony(ctx context.Context, req *privpb.GetCeremonyReques
 	return s.ceremonyPb(ctx, row)
 }
 
-// ListCeremonies returns the ceremonies of the org, newest first, with
+// ListCeremonies returns the ceremonies in scope, newest first, with
 // their approvals and without their requests; a project limits the result
 // to its own. Without a project, a member with project grants only lists
 // the org-wide ceremonies and those of its projects.
@@ -659,7 +659,7 @@ func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremonies
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
 	}
-	orgID, err := s.scope.Org(ctx, req.OrgID)
+	orgID, err := s.scope.listOrg(ctx, req.OrgID, req.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -672,6 +672,7 @@ func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremonies
 		return nil, err
 	}
 	q := &query.ListCeremoniesRequest{
+		AllOrgs:   orgID.IsZero(),
 		OrgID:     orgID.UInt64(),
 		ProjectID: projectID.UInt64(),
 		Status:    req.Status,
@@ -690,9 +691,13 @@ func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremonies
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to list ceremonies")
 	}
 	// the decisions of the page are read at once
-	approvals, err := s.approvals(ctx, orgID, res.Rows.IDs()...)
+	approvals, err := s.db.GetCeremonyApprovals(ctx, &query.GetCeremonyApprovalsRequest{
+		OrgID:       q.OrgID,
+		AllOrgs:     q.AllOrgs,
+		CeremonyIDs: res.Rows.IDs(),
+	})
 	if err != nil {
-		return nil, err
+		return nil, httperror.WrapWithCtx(ctx, err, "unable to read the approvals")
 	}
 	byCeremony := approvals.ByCeremony()
 	now := time.Now()

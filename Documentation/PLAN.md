@@ -163,8 +163,9 @@ Done.
    the `privpb.Admin` lists are gone. `org_id` of the six CA tables is
    `NOT NULL`: a lookup by label or a count without an org fails before
    the database (`query.ErrOrgRequired`), a mutation matches `org_id = ?`,
-   and only the support lists and the tasks name every org. `ListRoots`
-   and `trustycactl ca root list` require an org; the CIS `GetRoots` takes
+   and only the support lists and the tasks name every org. Admin's
+   `trustycactl ca root list` is a support list. Tenant `ListRoots` uses
+   the token's org. The CIS `GetRoots` takes
    the org of the request or of the caller's token.
 2. No shared fixture was needed: the suites that used `trusty.l1` and
    `trusty.svc` register the root and the issuing CA of an org of their own

@@ -131,7 +131,7 @@ list or a CRL publish covers) and the actor of the audit events are the
 end user's.
 
 Admin reads the four support lists locally. For CA operations it uses the
-same requests as Backend and preserves the explicit scope. On a remote
+same requests as Backend and preserves the optional org filter. On a remote
 call the `trustyca-admin-proxy` certificate requires a forwarded
 `trustyca-admin` identity and a matching Admin RPC and request type. The
 operator's user ID drives audit events and ceremony approvals. The signing
@@ -1027,13 +1027,12 @@ The CA has two APIs with these methods (section 2.1). `pb.CA` is the API
 of the tenants on the `wfe`: its requests carry an optional `ProjectID`
 and no `OrgID` (field 1 is reserved), since the org is the org of the
 token. `privpb.Backend` (`privpb/protos/backend.proto`) is the API of the
-service identities on the `backend` listener: the RA and Admin name
-the org of every request in `OrgID`, and the `ca` service of the `wfe`
+service identities on the `backend` listener. The RA names the org in
+`OrgID`. Admin may omit it for the lists below. The `ca` service of the `wfe`
 forwards every tenant call there with the org of the token. Its requests
 are the `pb.CA` requests with `OrgID`; `SignOCSP` takes `pb.OCSPRequest`,
 which carries no tenant, and an empty `OrgID` of `GetCRL` and
-`PublishCrls` names any issuer or every org, for a service identity;
-`ListRoots` always names its org. Methods declare
+`PublishCrls` names any issuer or every org, for a service identity. Methods declare
 `allowed_roles` (`Admin` for issuer, root and profile administration,
 `User,APIKey` for signing, `Viewer,APIKey` for reads, `Security` for
 revocation, `Admin,Security,APIKey` for CRL publishing and import, where a project Admin
@@ -1087,10 +1086,14 @@ in `GetCeremony` and the moves, not in the list.
 
 The operator drives the CA with `trustycactl ca issuer|profile|root|cert|crl|ceremony|policy
 ...` through `privpb.Admin` with a DPoP token whose email the WFE maps to
-`trustyca-admin`, naming the org of every request (the org its login
-selected is not its scope);
-`privpb.Admin.ListIssuers` and `ListCertificates` are the support lists
-across orgs (`ca issuer list` and `ca cert list` without `--org`).
+`trustyca-admin`. The operator's login selection does not constrain lists.
+`ListIssuers` and `ListCertificates` run locally. Admin forwards
+`ListProfiles`, `ListRoots` and `ListCeremonies` to Backend, where only
+an operator may omit the org on these methods. All five span orgs unless
+filtered with `--org`. A project filter requires the owning org.
+`GetKeyProviders` without an org lists enabled providers across orgs.
+`GetProfileTemplates` reads the shared catalog. Copying a template or
+setting an approval policy requires the target org.
 
 ### 9.3 CIS (`api/pb/protos/cis.proto`)
 

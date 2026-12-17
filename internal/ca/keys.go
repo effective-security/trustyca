@@ -213,13 +213,23 @@ func (k *Keys) KeyProviders() []*KeyProvider {
 	return slices.Clone(k.providers)
 }
 
+// AvailableProviders lists usable providers across orgs for operator discovery.
+// It does not select a provider for a key operation.
+func (k *Keys) AvailableProviders(typ pb.AuthorityType_Enum) []*KeyProvider {
+	return k.providersFor(typ, nil)
+}
+
 // Providers returns the key providers the org may keep a key of the
 // authority type in, in the order of preference; Unknown asks for every
 // type. A software provider is left out when software keys are disabled.
 func (k *Keys) Providers(orgID xdb.ID, typ pb.AuthorityType_Enum) []*KeyProvider {
+	return k.providersFor(typ, &orgID)
+}
+
+func (k *Keys) providersFor(typ pb.AuthorityType_Enum, orgID *xdb.ID) []*KeyProvider {
 	var list []*KeyProvider
 	for _, p := range k.providers {
-		if p.Admits(orgID, typ) && k.usable(p) {
+		if (orgID == nil || p.AdmitsOrg(*orgID)) && p.TakesType(typ) && k.usable(p) {
 			list = append(list, p)
 		}
 	}

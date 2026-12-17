@@ -331,6 +331,26 @@ func TestService_ListProfiles(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, res.Profiles)
 
+	operator := operatorCtx("2")
+	_, err = svc.ListProfiles(operator, &privpb.ListProfilesRequest{ProjectID: "201"})
+	assert.EqualError(t, err, "bad_request: org ID is required with a project ID")
+	_, err = svc.ListProfiles(serviceCtx("trustyca-ra"), &privpb.ListProfilesRequest{})
+	assert.EqualError(t, err, "bad_request: org ID is required")
+	tca.cadb.EXPECT().ListProfiles(gomock.Any(), &query.ListProfilesRequest{
+		AllOrgs: true,
+		Limit:   5,
+		Cursor:  cursor,
+		Labels:  []string{"peer"},
+	}).Return(&model.CertificateProfileResult{Rows: []*model.CertificateProfile{tca.peer}}, nil)
+	res, err = svc.ListProfiles(operator, &privpb.ListProfilesRequest{
+		Limit:  5,
+		Cursor: next,
+		Labels: []string{"peer"},
+	})
+	require.NoError(t, err)
+	require.Len(t, res.Profiles, 1)
+	assert.Equal(t, "1", res.Profiles[0].OrgID)
+
 	// the profiles of a page of certificates, by ID and by label; the
 	// identifiers are parsed and bounded
 	tca.cadb.EXPECT().ListProfiles(gomock.Any(), &query.ListProfilesRequest{
@@ -350,6 +370,29 @@ func TestService_ListProfiles(t *testing.T) {
 	tca.cadb.EXPECT().ListProfiles(gomock.Any(), gomock.Any()).Return(nil, errors.New("db down"))
 	_, err = svc.ListProfiles(ctx, &privpb.ListProfilesRequest{})
 	assert.EqualError(t, err, "unexpected: failed to list profiles")
+}
+
+func TestOperatorProfileAudit(t *testing.T) {
+	t.Parallel()
+	tca := newTestCA(t, gomock.NewController(t))
+	svc := tca.service()
+	ctx := operatorCtx("2")
+	id := tca.peer.ID
+	_, err := svc.DeleteProfile(ctx, &privpb.DeleteProfileRequest{ID: id.String()})
+	assert.EqualError(t, err, "bad_request: org ID is required")
+	assert.Zero(t, tca.events.count(pb.EventType_ProfileDeleted))
+	tca.orgsdb.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
+	tca.cadb.EXPECT().DeleteProfile(gomock.Any(), uint64(1), id.UInt64()).DoAndReturn(tca.rows.deleteProfile)
+	_, err = svc.DeleteProfile(ctx, &privpb.DeleteProfileRequest{
+		OrgID: "1",
+		ID:    id.String(),
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, tca.events.count(pb.EventType_ProfileDeleted))
+	event := tca.events.last(pb.EventType_ProfileDeleted)
+	assert.Equal(t, "1", event.OrgID.String())
+	assert.Equal(t, id.UInt64(), event.ReferenceID.UInt64())
+	assert.Equal(t, "operator@trustyca.io", event.Email.String())
 }
 
 func TestService_DeleteProfile(t *testing.T) {
@@ -437,10 +480,17 @@ func TestService_GetProfileTemplates(t *testing.T) {
 	_, err = svc.GetProfileTemplates(ctx, &privpb.GetProfileTemplatesRequest{OrgID: "2"})
 	assert.EqualError(t, err, "forbidden: org mismatch")
 
+	_, err = svc.GetProfileTemplates(serviceCtx("trustyca-ra"), &privpb.GetProfileTemplatesRequest{})
+	assert.EqualError(t, err, "bad_request: org ID is required")
+	catalog, err := svc.GetProfileTemplates(operatorCtx("2"), &privpb.GetProfileTemplatesRequest{})
+	require.NoError(t, err)
+	require.Len(t, catalog.Templates, 2)
+
 	// the templates in the order of their names, with nothing of a row
 	res, err = svc.GetProfileTemplates(ctx, &privpb.GetProfileTemplatesRequest{})
 	require.NoError(t, err)
 	require.Len(t, res.Templates, 2)
+	assert.True(t, proto.Equal(res, catalog))
 	assert.True(t, proto.Equal(ocspProfileDef("ocsp"), res.Templates[0]), "%v", res.Templates[0])
 	assert.True(t, proto.Equal(serverTemplate(), res.Templates[1]), "%v", res.Templates[1])
 	// the answer is the caller's: the catalog is not changed through it

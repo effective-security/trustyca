@@ -280,8 +280,7 @@ func (s *postproxyBackendClient) DeleteIssuer(ctx context.Context, req *privpb.D
 	return &res, nil
 }
 
-// GetKeyProviders returns the key providers the org can keep the keys
-// of its issuers in (CA.GetKeyProviders)
+// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 func (s *proxyBackendServer) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -292,8 +291,7 @@ func (s *proxyBackendServer) GetKeyProviders(ctx context.Context, req *privpb.Ge
 	return res, nil
 }
 
-// GetKeyProviders returns the key providers the org can keep the keys
-// of its issuers in (CA.GetKeyProviders)
+// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 func (s *proxyBackendClient) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -304,8 +302,7 @@ func (s *proxyBackendClient) GetKeyProviders(ctx context.Context, req *privpb.Ge
 	return res, nil
 }
 
-// GetKeyProviders returns the key providers the org can keep the keys
-// of its issuers in (CA.GetKeyProviders)
+// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 func (s *postproxyBackendClient) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
 	var res pb.KeyProvidersResponse
 	path := privpb.Backend_GetKeyProviders_FullMethodName
@@ -421,7 +418,7 @@ func (s *postproxyBackendClient) RegisterRoot(ctx context.Context, req *privpb.R
 	return &res, nil
 }
 
-// ListRoots returns the trust anchors of the org (CA.ListRoots)
+// ListRoots lists trust anchors in scope. Admin may omit OrgID to list all orgs.
 func (s *proxyBackendServer) ListRoots(ctx context.Context, req *privpb.ListRootsRequest, opts ...grpc.CallOption) (*pb.RootsResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -432,7 +429,7 @@ func (s *proxyBackendServer) ListRoots(ctx context.Context, req *privpb.ListRoot
 	return res, nil
 }
 
-// ListRoots returns the trust anchors of the org (CA.ListRoots)
+// ListRoots lists trust anchors in scope. Admin may omit OrgID to list all orgs.
 func (s *proxyBackendClient) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -443,7 +440,7 @@ func (s *proxyBackendClient) ListRoots(ctx context.Context, req *privpb.ListRoot
 	return res, nil
 }
 
-// ListRoots returns the trust anchors of the org (CA.ListRoots)
+// ListRoots lists trust anchors in scope. Admin may omit OrgID to list all orgs.
 func (s *postproxyBackendClient) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error) {
 	var res pb.RootsResponse
 	path := privpb.Backend_ListRoots_FullMethodName
@@ -490,8 +487,7 @@ func (s *postproxyBackendClient) RegisterProfile(ctx context.Context, req *privp
 	return &res, nil
 }
 
-// GetProfileTemplates returns the profile catalog of the server
-// (CA.GetProfileTemplates)
+// GetProfileTemplates returns the shared catalog. Admin may omit OrgID.
 func (s *proxyBackendServer) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest, opts ...grpc.CallOption) (*pb.ProfileTemplatesResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -502,8 +498,7 @@ func (s *proxyBackendServer) GetProfileTemplates(ctx context.Context, req *privp
 	return res, nil
 }
 
-// GetProfileTemplates returns the profile catalog of the server
-// (CA.GetProfileTemplates)
+// GetProfileTemplates returns the shared catalog. Admin may omit OrgID.
 func (s *proxyBackendClient) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -514,8 +509,7 @@ func (s *proxyBackendClient) GetProfileTemplates(ctx context.Context, req *privp
 	return res, nil
 }
 
-// GetProfileTemplates returns the profile catalog of the server
-// (CA.GetProfileTemplates)
+// GetProfileTemplates returns the shared catalog. Admin may omit OrgID.
 func (s *postproxyBackendClient) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
 	var res pb.ProfileTemplatesResponse
 	path := privpb.Backend_GetProfileTemplates_FullMethodName
@@ -559,7 +553,7 @@ func (s *postproxyBackendClient) GetProfile(ctx context.Context, req *privpb.Get
 	return &res, nil
 }
 
-// ListProfiles returns the profiles of the org (CA.ListProfiles)
+// ListProfiles lists profiles in scope. Admin may omit OrgID to list all orgs.
 func (s *proxyBackendServer) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest, opts ...grpc.CallOption) (*pb.ProfilesResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -570,7 +564,7 @@ func (s *proxyBackendServer) ListProfiles(ctx context.Context, req *privpb.ListP
 	return res, nil
 }
 
-// ListProfiles returns the profiles of the org (CA.ListProfiles)
+// ListProfiles lists profiles in scope. Admin may omit OrgID to list all orgs.
 func (s *proxyBackendClient) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -581,7 +575,7 @@ func (s *proxyBackendClient) ListProfiles(ctx context.Context, req *privpb.ListP
 	return res, nil
 }
 
-// ListProfiles returns the profiles of the org (CA.ListProfiles)
+// ListProfiles lists profiles in scope. Admin may omit OrgID to list all orgs.
 func (s *postproxyBackendClient) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error) {
 	var res pb.ProfilesResponse
 	path := privpb.Backend_ListProfiles_FullMethodName
@@ -1300,7 +1294,7 @@ func (s *postproxyBackendClient) GetCeremony(ctx context.Context, req *privpb.Ge
 	return &res, nil
 }
 
-// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+// ListCeremonies lists ceremonies in scope. Admin may omit OrgID to list all orgs.
 func (s *proxyBackendServer) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest, opts ...grpc.CallOption) (*pb.CeremoniesResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -1311,7 +1305,7 @@ func (s *proxyBackendServer) ListCeremonies(ctx context.Context, req *privpb.Lis
 	return res, nil
 }
 
-// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+// ListCeremonies lists ceremonies in scope. Admin may omit OrgID to list all orgs.
 func (s *proxyBackendClient) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -1322,7 +1316,7 @@ func (s *proxyBackendClient) ListCeremonies(ctx context.Context, req *privpb.Lis
 	return res, nil
 }
 
-// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+// ListCeremonies lists ceremonies in scope. Admin may omit OrgID to list all orgs.
 func (s *postproxyBackendClient) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
 	var res pb.CeremoniesResponse
 	path := privpb.Backend_ListCeremonies_FullMethodName

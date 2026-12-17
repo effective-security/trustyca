@@ -310,8 +310,19 @@ authorities and the profile catalog, which every org copies its profiles
 from ([authorities.md](Documentation/design/authorities.md)).
 
 `trustycactl ca ...` operates the CA through `privpb.Admin` with the
-DPoP token of an operator; every request names the org, whichever org the
-login selected:
+DPoP token of an operator. Lists span all orgs by default, regardless of
+the org selected at login. Use `--org` to narrow a list. A project filter
+also requires its owning org. The template catalog is shared, so supplying
+`--org` only checks that the org exists and is active. For key providers,
+`--org` filters the list to providers that accept that org.
+
+Use `trustyca` with the customer's authorization for org and project CRUD.
+Operator CA changes such as registering a profile or setting an approval
+policy require an explicit org. Policies belong to an org or project.
+Batch CRL publication can cover all orgs. Backend emits events in the
+affected org, visible with `trustyca event list`. Most are recorded
+asynchronously on a best-effort basis. Certificate issuance records its
+event in the same transaction.
 
     alias trustycactl='bin/trustycactl -s local -r ~/.trustyca/certs/trusty_infra_root.pem --storage ~/.trustyca'
     # once: a DPoP key, and a login bound to it as an operator (the local
@@ -321,9 +332,12 @@ login selected:
     # the issuers and the certificates of every org: none in a new deployment
     trustycactl ca issuer list
     trustycactl ca cert list --limit 20
-    # onboard an org: what it can use
+    trustycactl ca profile list
+    trustycactl ca profile templates
+    trustycactl ca providers
+    # narrow the results to one org
+    trustycactl ca profile list --org $ORG
     trustycactl ca providers --org $ORG
-    trustycactl ca profile templates --org $ORG
     # its root, self-signed with the copy of a template of the catalog
     trustycactl ca profile register --org $ORG --template root_ca
     trustycactl ca issuer register --org $ORG --label root --type Root --cn "Example Root CA" --profile root_ca \

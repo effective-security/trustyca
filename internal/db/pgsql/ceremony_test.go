@@ -257,6 +257,12 @@ func Test_Ceremony(t *testing.T) {
 	assert.ErrorIs(t, err, db.ErrOrgRequired)
 	assert.Empty(t, approvals(org.ID))
 	assert.Empty(t, approvals(otherOrg.ID, c.ID.UInt64()), "the decisions of another org are not returned")
+	pageApprovals, err := provider.GetCeremonyApprovals(ctx, &query.GetCeremonyApprovalsRequest{
+		AllOrgs:     true,
+		CeremonyIDs: []uint64{c.ID.UInt64()},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, approvals(org.ID, c.ID.UInt64()), pageApprovals)
 
 	// the one who asked is the first approver
 	list := approvals(org.ID, c.ID.UInt64())

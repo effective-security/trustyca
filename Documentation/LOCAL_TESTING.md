@@ -35,9 +35,12 @@ bin/trustyca -s local auth login local+denis@tbilicode.com --dpop-key default
 # the issuers and the certificates of every org: none in a new deployment
 trustycactl ca issuer list
 trustycactl ca cert list --limit 20
-# onboard an org: what it can use
+# shared catalog and profiles across orgs
+trustycactl ca profile templates
+trustycactl ca profile list
+# narrow the result to one org before onboarding it
+trustycactl ca profile list --org $ORG
 trustycactl ca providers --org $ORG
-trustycactl ca profile templates --org $ORG
 # its root, self-signed with the copy of a template of the catalog
 trustycactl ca profile register --org $ORG --template root_ca
 trustycactl ca issuer register --org $ORG --label root --type Root --cn "Example Root CA" --profile root_ca \

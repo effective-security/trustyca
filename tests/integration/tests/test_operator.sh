@@ -2,8 +2,8 @@
 # identity is a DPoP token of the wfe whose email the WFE lists under
 # trustyca-admin (operator@trustyca.io, trustyca-config.citest.yaml): no
 # client certificate is the operator, and neither is a bearer token or the
-# DPoP token of another user. Every request names its org, whichever org
-# the login selected. Uses USER1_ORG and the bearer login of user1 from
+# DPoP token of another user. Lists span orgs unless filtered.
+# Uses USER1_ORG and the bearer login of user1 from
 # test_auth.sh.
 
 dpop_login operator || return 1
@@ -18,18 +18,17 @@ assert_ne "$USER1_ORG" "$(trustyca_as operator --o json org get | jq -r '.ID')" 
 roots=$(trustycactl_as operator --o json ca root list --org "$USER1_ORG" 2>&1) ||
     fail "ca root list --org failed: ${roots}"
 assert_eq "0" "$(jq -r '.Roots // [] | length' <<<"$roots")" "anchors of user1's org"
-# every anchor belongs to an org: the list has no other scope
-assert_fails_with "a list of anchors without an org" "--org" \
-    trustycactl_as operator ca root list
+assert_fails_with "a profile mutation needs an explicit org" "--org" \
+    trustycactl_as operator ca profile register --template server
 
 info "the key providers and the profile catalog of the deployment"
 # the one KMS of the stack takes the keys of every authority type
-providers=$(trustycactl_as operator --o json ca providers --org "$USER1_ORG" 2>&1) ||
+providers=$(trustycactl_as operator --o json ca providers 2>&1) ||
     fail "ca providers failed: ${providers}"
 assert_eq "kms" "$(jq -r '.Providers[0].Name // empty' <<<"$providers")" "the key provider of the stack"
 # the catalog is the folder of ca.profile_catalog; a template is no profile
 # of the org until it is copied
-templates=$(trustycactl_as operator --o json ca profile templates --org "$USER1_ORG" 2>&1) ||
+templates=$(trustycactl_as operator --o json ca profile templates 2>&1) ||
     fail "ca profile templates failed: ${templates}"
 assert_eq "issuing_ca" "$(jq -r '[.Templates[].Label] | map(select(. == "issuing_ca")) | first // empty' <<<"$templates")" \
     "the issuing CA template"
@@ -44,10 +43,29 @@ assert_eq "signer" "$(jq -r '.Label' <<<"$copied")" "the label of the copy"
 assert_eq "code_sign" "$(jq -r '.Template' <<<"$copied")" "the template of the copy"
 assert_eq "issuing" "$(jq -r '.IssuerLabel' <<<"$copied")" "the issuer of the copy"
 assert_eq "720h" "$(jq -r '.Expiry' <<<"$copied")" "the expiry of the copy"
+profile_id=$(jq -r '.ID' <<<"$copied")
+all_profiles=$(trustycactl_as operator --o json ca profile list) || fail "ca profile list failed"
+assert_eq "$USER1_ORG" "$(jq -r --arg id "$profile_id" '.Profiles[] | select(.ID == $id) | .OrgID' <<<"$all_profiles")" "unfiltered profiles include another org"
+other_profiles=$(trustycactl_as operator --o json ca profile list --org "$USER1_SECOND_ORG") || fail "filtered profile list failed"
+assert_eq "0" "$(jq -r '.Profiles // [] | length' <<<"$other_profiles")" "the org filter excludes the copy"
 assert_fails_with "a template the server does not have" "profile template not found: nope" \
     trustycactl_as operator ca profile register --org "$USER1_ORG" --template nope --issuer issuing
-trustycactl_as operator ca profile delete --org "$USER1_ORG" "$(jq -r '.ID' <<<"$copied")" >/dev/null ||
+trustycactl_as operator ca profile delete --org "$USER1_ORG" "$profile_id" >/dev/null ||
     fail "ca profile delete failed"
+
+# Events are recorded asynchronously. Check the customer view, including
+# the identity forwarded by Admin to the separate signing pod.
+for event_type in ProfileRegistered ProfileDeleted; do
+    actor=""
+    for attempt in {1..20}; do
+        events=$(trustyca_as user1 --o json event list --type "$event_type") || fail "event list failed"
+        actor=$(jq -r --arg id "$profile_id" --arg org "$USER1_ORG" \
+            '.Events[]? | select(.ReferenceID == $id and .OrgID == $org) | .Email' <<<"$events")
+        [[ -n "$actor" ]] && break
+        sleep 0.25
+    done
+    assert_eq "$(email_of operator)" "$actor" "operator recorded for $event_type in the customer org"
+done
 
 info "a ceremony between two orgs: the request, the certificate and the chain travel as files"
 # the first org of user1 gets a root from the catalog, the second an issuing
@@ -63,6 +81,8 @@ root=$(trustycactl_as operator --o json ca issuer register --org "$USER1_ORG" \
     fail "ca issuer register of the root failed: ${root}"
 ROOT_ID=$(jq -r '.ID' <<<"$root")
 ROOT_SKID=$(jq -r '.SKID' <<<"$root")
+roots=$(trustycactl_as operator --o json ca root list) || fail "ca root list failed"
+assert_eq "$USER1_ORG" "$(jq -r --arg skid "$ROOT_SKID" '.Roots[] | select(.SKID == $skid) | .OrgID' <<<"$roots")" "unfiltered roots include the new anchor"
 assert_not_empty "$(jq -r '.Sha256 // empty' <<<"$root")" "the certificate of the root"
 trustycactl_as operator ca profile register --org "$USER1_ORG" --template issuing_ca --issuer root >/dev/null ||
     fail "the copy of the issuing_ca template failed"

@@ -61,7 +61,7 @@ func (s *Service) RegisterRoot(ctx context.Context, req *privpb.RegisterRootRequ
 	return res.Pb(), nil
 }
 
-// ListRoots returns the trust anchors of the org, newest first
+// ListRoots returns the trust anchors in scope, newest first
 func (s *Service) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -70,14 +70,15 @@ func (s *Service) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (
 	if err != nil {
 		return nil, err
 	}
-	orgID, err := s.scope.Org(ctx, req.OrgID)
+	orgID, err := s.scope.listOrg(ctx, req.OrgID, "")
 	if err != nil {
 		return nil, err
 	}
 	res, err := s.db.ListRoots(ctx, &query.ListRootsRequest{
-		OrgID:  orgID.UInt64(),
-		Limit:  query.Limit(req.Limit),
-		Cursor: cursor,
+		AllOrgs: orgID.IsZero(),
+		OrgID:   orgID.UInt64(),
+		Limit:   query.Limit(req.Limit),
+		Cursor:  cursor,
 	})
 	if err != nil {
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to list roots")

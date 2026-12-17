@@ -3269,11 +3269,10 @@ service forwards, or the org a service identity names`,
 }
 
 var GetKeyProvidersRequest_MessageDescription = &api.MessageDescription{
-	Name:     "GetKeyProvidersRequest",
-	Display:  "Get Key Providers Request",
-	FullName: "privpb.GetKeyProvidersRequest",
-	Documentation: `GetKeyProvidersRequest specifies which key providers to return
-with the org named explicitly: the request of Backend.GetKeyProviders`,
+	Name:          "GetKeyProvidersRequest",
+	Display:       "Get Key Providers Request",
+	FullName:      "privpb.GetKeyProvidersRequest",
+	Documentation: `GetKeyProvidersRequest specifies which key providers to return`,
 	Fields: []*api.FieldMeta{
 		{
 			Name:          "OrgID",
@@ -3282,9 +3281,7 @@ with the org named explicitly: the request of Backend.GetKeyProviders`,
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Required:      true,
-			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
-service forwards, or the org a service identity names`,
+			Documentation: `OrgID filters by org. Only Admin may omit it to include every org.`,
 		},
 		{
 			Name:          "ProjectID",
@@ -3387,11 +3384,10 @@ service forwards, or the org a service identity names`,
 }
 
 var GetProfileTemplatesRequest_MessageDescription = &api.MessageDescription{
-	Name:     "GetProfileTemplatesRequest",
-	Display:  "Get Profile Templates Request",
-	FullName: "privpb.GetProfileTemplatesRequest",
-	Documentation: `GetProfileTemplatesRequest specifies a request for the profile catalog
-with the org named explicitly: the request of Backend.GetProfileTemplates`,
+	Name:          "GetProfileTemplatesRequest",
+	Display:       "Get Profile Templates Request",
+	FullName:      "privpb.GetProfileTemplatesRequest",
+	Documentation: `GetProfileTemplatesRequest specifies a request for the profile catalog`,
 	Fields: []*api.FieldMeta{
 		{
 			Name:          "OrgID",
@@ -3400,9 +3396,7 @@ with the org named explicitly: the request of Backend.GetProfileTemplates`,
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Required:      true,
-			Documentation: `OrgID of the org of the caller: the org of the token of the caller
-the CA service forwards, or the org a service identity names`,
+			Documentation: `OrgID optionally validates an active org for Admin. The catalog is shared.`,
 		},
 	},
 }
@@ -3748,11 +3742,10 @@ SKID of the issuer, the IKID of the certificates it issued), at most
 }
 
 var ListCeremoniesRequest_MessageDescription = &api.MessageDescription{
-	Name:     "ListCeremoniesRequest",
-	Display:  "List Ceremonies Request",
-	FullName: "privpb.ListCeremoniesRequest",
-	Documentation: `ListCeremoniesRequest specifies a paginated list of ceremonies
-with the org named explicitly: the request of Backend.ListCeremonies`,
+	Name:          "ListCeremoniesRequest",
+	Display:       "List Ceremonies Request",
+	FullName:      "privpb.ListCeremoniesRequest",
+	Documentation: `ListCeremoniesRequest specifies a paginated list of ceremonies`,
 	Fields: []*api.FieldMeta{
 		{
 			Name:          "OrgID",
@@ -3761,9 +3754,7 @@ with the org named explicitly: the request of Backend.ListCeremonies`,
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Required:      true,
-			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
-service forwards, or the org a service identity names`,
+			Documentation: `OrgID filters by org. Only Admin may omit it to include every org.`,
 		},
 		{
 			Name:          "ProjectID",
@@ -4024,11 +4015,10 @@ If not specified, all items will be listed.`,
 }
 
 var ListProfilesRequest_MessageDescription = &api.MessageDescription{
-	Name:     "ListProfilesRequest",
-	Display:  "List Profiles Request",
-	FullName: "privpb.ListProfilesRequest",
-	Documentation: `ListProfilesRequest specifies a paginated list of profiles
-with the org named explicitly: the request of Backend.ListProfiles`,
+	Name:          "ListProfilesRequest",
+	Display:       "List Profiles Request",
+	FullName:      "privpb.ListProfilesRequest",
+	Documentation: `ListProfilesRequest specifies a paginated list of profiles`,
 	Fields: []*api.FieldMeta{
 		{
 			Name:          "OrgID",
@@ -4037,9 +4027,7 @@ with the org named explicitly: the request of Backend.ListProfiles`,
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Required:      true,
-			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
-service forwards, or the org a service identity names`,
+			Documentation: `OrgID filters by org. Only Admin may omit it to include every org.`,
 		},
 		{
 			Name:          "ProjectID",
@@ -4202,11 +4190,10 @@ page, the Cursor of the previous NextPage the page after it`,
 }
 
 var ListRootsRequest_MessageDescription = &api.MessageDescription{
-	Name:     "ListRootsRequest",
-	Display:  "List Roots Request",
-	FullName: "privpb.ListRootsRequest",
-	Documentation: `ListRootsRequest specifies a list of trust anchors
-with the org named explicitly: the request of Backend.ListRoots`,
+	Name:          "ListRootsRequest",
+	Display:       "List Roots Request",
+	FullName:      "privpb.ListRootsRequest",
+	Documentation: `ListRootsRequest specifies a list of trust anchors`,
 	Fields: []*api.FieldMeta{
 		{
 			Name:          "OrgID",
@@ -4215,8 +4202,7 @@ with the org named explicitly: the request of Backend.ListRoots`,
 			Type:          "string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Required:      true,
-			Documentation: `OrgID of the org`,
+			Documentation: `OrgID filters by org. Only Admin may omit it to include every org.`,
 		},
 		{
 			Name:          "Limit",
