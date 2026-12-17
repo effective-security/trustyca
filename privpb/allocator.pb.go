@@ -88,6 +88,156 @@ var methods = map[string]*MethodInfo{
 		CliCmd:    "ca cert list",
 	},
 
+	Admin_RegisterIssuer_FullMethodName: {
+		Allocator: func() any { return new(RegisterIssuerRequest) },
+		CliCmd:    "ca issuer register",
+	},
+
+	Admin_ImportIssuer_FullMethodName: {
+		Allocator: func() any { return new(ImportIssuerRequest) },
+		CliCmd:    "ca issuer import",
+	},
+
+	Admin_ActivateIssuer_FullMethodName: {
+		Allocator: func() any { return new(ActivateIssuerRequest) },
+		CliCmd:    "ca issuer activate",
+	},
+
+	Admin_UpdateIssuer_FullMethodName: {
+		Allocator: func() any { return new(UpdateIssuerRequest) },
+		CliCmd:    "ca issuer archive",
+	},
+
+	Admin_SignIssuerCertificate_FullMethodName: {
+		Allocator: func() any { return new(SignIssuerCertificateRequest) },
+		CliCmd:    "ca issuer sign",
+	},
+
+	Admin_DeleteIssuer_FullMethodName: {
+		Allocator: func() any { return new(DeleteIssuerRequest) },
+		CliCmd:    "ca issuer delete",
+	},
+
+	Admin_GetKeyProviders_FullMethodName: {
+		Allocator: func() any { return new(GetKeyProvidersRequest) },
+		CliCmd:    "ca providers",
+	},
+
+	Admin_GetIssuer_FullMethodName: {
+		Allocator: func() any { return new(GetIssuerRequest) },
+		CliCmd:    "ca issuer get",
+	},
+
+	Admin_RegisterRoot_FullMethodName: {
+		Allocator: func() any { return new(RegisterRootRequest) },
+		CliCmd:    "ca root register",
+	},
+
+	Admin_ListRoots_FullMethodName: {
+		Allocator: func() any { return new(ListRootsRequest) },
+		CliCmd:    "ca root list",
+	},
+
+	Admin_RegisterProfile_FullMethodName: {
+		Allocator: func() any { return new(RegisterProfileRequest) },
+		CliCmd:    "ca profile register",
+	},
+
+	Admin_GetProfileTemplates_FullMethodName: {
+		Allocator: func() any { return new(GetProfileTemplatesRequest) },
+		CliCmd:    "ca profile templates",
+	},
+
+	Admin_GetProfile_FullMethodName: {
+		Allocator: func() any { return new(GetProfileRequest) },
+		CliCmd:    "ca profile get",
+	},
+
+	Admin_ListProfiles_FullMethodName: {
+		Allocator: func() any { return new(ListProfilesRequest) },
+		CliCmd:    "ca profile list",
+	},
+
+	Admin_DeleteProfile_FullMethodName: {
+		Allocator: func() any { return new(DeleteProfileRequest) },
+		CliCmd:    "ca profile delete",
+	},
+
+	Admin_GetCertificate_FullMethodName: {
+		Allocator: func() any { return new(GetCertificateRequest) },
+		CliCmd:    "ca cert get",
+	},
+
+	Admin_RevokeCertificate_FullMethodName: {
+		Allocator: func() any { return new(RevokeCertificateRequest) },
+		CliCmd:    "ca cert revoke",
+	},
+
+	Admin_GetCRL_FullMethodName: {
+		Allocator: func() any { return new(GetCrlRequest) },
+		CliCmd:    "ca crl get",
+	},
+
+	Admin_PublishCrls_FullMethodName: {
+		Allocator: func() any { return new(PublishCrlsRequest) },
+		CliCmd:    "ca crl publish",
+	},
+
+	Admin_ImportCrl_FullMethodName: {
+		Allocator: func() any { return new(ImportCrlRequest) },
+		CliCmd:    "ca crl import",
+	},
+
+	Admin_GetSummary_FullMethodName: {
+		Allocator: func() any { return new(GetSummaryRequest) },
+		CliCmd:    "ca summary",
+	},
+
+	Admin_GetPolicy_FullMethodName: {
+		Allocator: func() any { return new(GetPolicyRequest) },
+		CliCmd:    "ca policy get",
+	},
+
+	Admin_SetPolicy_FullMethodName: {
+		Allocator: func() any { return new(SetPolicyRequest) },
+		CliCmd:    "ca policy set",
+	},
+
+	Admin_CreateCeremony_FullMethodName: {
+		Allocator: func() any { return new(CreateCeremonyRequest) },
+		CliCmd:    "ca issuer register --ceremony",
+	},
+
+	Admin_ApproveCeremony_FullMethodName: {
+		Allocator: func() any { return new(ApproveCeremonyRequest) },
+		CliCmd:    "ca ceremony approve",
+	},
+
+	Admin_RejectCeremony_FullMethodName: {
+		Allocator: func() any { return new(RejectCeremonyRequest) },
+		CliCmd:    "ca ceremony reject",
+	},
+
+	Admin_CancelCeremony_FullMethodName: {
+		Allocator: func() any { return new(CancelCeremonyRequest) },
+		CliCmd:    "ca ceremony cancel",
+	},
+
+	Admin_ExecuteCeremony_FullMethodName: {
+		Allocator: func() any { return new(ExecuteCeremonyRequest) },
+		CliCmd:    "ca ceremony execute",
+	},
+
+	Admin_GetCeremony_FullMethodName: {
+		Allocator: func() any { return new(GetCeremonyRequest) },
+		CliCmd:    "ca ceremony get",
+	},
+
+	Admin_ListCeremonies_FullMethodName: {
+		Allocator: func() any { return new(ListCeremoniesRequest) },
+		CliCmd:    "ca ceremony list",
+	},
+
 	Backend_RegisterIssuer_FullMethodName: {
 		Allocator: func() any { return new(RegisterIssuerRequest) },
 	},

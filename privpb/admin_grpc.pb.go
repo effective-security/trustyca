@@ -13,6 +13,7 @@ import (
 	grpc "google.golang.org/grpc"
 	codes "google.golang.org/grpc/codes"
 	status "google.golang.org/grpc/status"
+	emptypb "google.golang.org/protobuf/types/known/emptypb"
 )
 
 // This is a compile-time assertion to ensure that this generated file
@@ -21,54 +22,53 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Admin_ListOrgs_FullMethodName         = "/privpb.Admin/ListOrgs"
-	Admin_ListProjects_FullMethodName     = "/privpb.Admin/ListProjects"
-	Admin_ListIssuers_FullMethodName      = "/privpb.Admin/ListIssuers"
-	Admin_ListCertificates_FullMethodName = "/privpb.Admin/ListCertificates"
+	Admin_ListOrgs_FullMethodName              = "/privpb.Admin/ListOrgs"
+	Admin_ListProjects_FullMethodName          = "/privpb.Admin/ListProjects"
+	Admin_ListIssuers_FullMethodName           = "/privpb.Admin/ListIssuers"
+	Admin_ListCertificates_FullMethodName      = "/privpb.Admin/ListCertificates"
+	Admin_RegisterIssuer_FullMethodName        = "/privpb.Admin/RegisterIssuer"
+	Admin_ImportIssuer_FullMethodName          = "/privpb.Admin/ImportIssuer"
+	Admin_ActivateIssuer_FullMethodName        = "/privpb.Admin/ActivateIssuer"
+	Admin_UpdateIssuer_FullMethodName          = "/privpb.Admin/UpdateIssuer"
+	Admin_SignIssuerCertificate_FullMethodName = "/privpb.Admin/SignIssuerCertificate"
+	Admin_DeleteIssuer_FullMethodName          = "/privpb.Admin/DeleteIssuer"
+	Admin_GetKeyProviders_FullMethodName       = "/privpb.Admin/GetKeyProviders"
+	Admin_GetIssuer_FullMethodName             = "/privpb.Admin/GetIssuer"
+	Admin_RegisterRoot_FullMethodName          = "/privpb.Admin/RegisterRoot"
+	Admin_ListRoots_FullMethodName             = "/privpb.Admin/ListRoots"
+	Admin_RegisterProfile_FullMethodName       = "/privpb.Admin/RegisterProfile"
+	Admin_GetProfileTemplates_FullMethodName   = "/privpb.Admin/GetProfileTemplates"
+	Admin_GetProfile_FullMethodName            = "/privpb.Admin/GetProfile"
+	Admin_ListProfiles_FullMethodName          = "/privpb.Admin/ListProfiles"
+	Admin_DeleteProfile_FullMethodName         = "/privpb.Admin/DeleteProfile"
+	Admin_GetCertificate_FullMethodName        = "/privpb.Admin/GetCertificate"
+	Admin_RevokeCertificate_FullMethodName     = "/privpb.Admin/RevokeCertificate"
+	Admin_GetCRL_FullMethodName                = "/privpb.Admin/GetCRL"
+	Admin_PublishCrls_FullMethodName           = "/privpb.Admin/PublishCrls"
+	Admin_ImportCrl_FullMethodName             = "/privpb.Admin/ImportCrl"
+	Admin_GetSummary_FullMethodName            = "/privpb.Admin/GetSummary"
+	Admin_GetPolicy_FullMethodName             = "/privpb.Admin/GetPolicy"
+	Admin_SetPolicy_FullMethodName             = "/privpb.Admin/SetPolicy"
+	Admin_CreateCeremony_FullMethodName        = "/privpb.Admin/CreateCeremony"
+	Admin_ApproveCeremony_FullMethodName       = "/privpb.Admin/ApproveCeremony"
+	Admin_RejectCeremony_FullMethodName        = "/privpb.Admin/RejectCeremony"
+	Admin_CancelCeremony_FullMethodName        = "/privpb.Admin/CancelCeremony"
+	Admin_ExecuteCeremony_FullMethodName       = "/privpb.Admin/ExecuteCeremony"
+	Admin_GetCeremony_FullMethodName           = "/privpb.Admin/GetCeremony"
+	Admin_ListCeremonies_FullMethodName        = "/privpb.Admin/ListCeremonies"
 )
 
 // AdminClient is the client API for Admin service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Admin serves operators on the WFE or a dedicated administration listener.
+// Support lists read across orgs locally. The other methods forward the
+// explicit org and operator identity to Backend over gRPC.
 type AdminClient interface {
 	// ListOrgs lists orgs
 	ListOrgs(ctx context.Context, in *ListOrgsRequest, opts ...grpc.CallOption) (*pb.OrgsResponse, error)
-	//
-	//// GetOrg returns an org with its budget
-	//rpc GetOrg(GetOrgRequest) returns (pb.Org) {
-	//option (google.api.http) = {
-	//post: "/privpb.Admin/GetOrganization",
-	//body: "*"
-	//};
-	//option (es.api.cli_cmd) = "org get";
-	//}
-	//// CreateOrg creates an org owned by an existing user
-	//rpc CreateOrg(CreateOrgRequest)
-	//returns (pb.Organization) {
-	//option (google.api.http) = {
-	//post: "/privpb.Admin/CreateOrganization",
-	//body: "*"
-	//};
-	//option (es.api.cli_cmd) = "org create";
-	//}
-	//// UpdateOrg updates an org
-	//rpc UpdateOrg(UpdateOrgRequest)
-	//returns (pb.Organization) {
-	//option (google.api.http) = {
-	//post: "/privpb.Admin/UpdateOrganization",
-	//body: "*"
-	//};
-	//option (es.api.cli_cmd) = "org update";
-	//}
-	//// DeleteOrg deletes an org that has no projects
-	//rpc DeleteOrg(DeleteOrgRequest)
-	//returns (google.protobuf.Empty) {
-	//option (google.api.http) = {
-	//post: "/privpb.Admin/DeleteOrganization",
-	//body: "*"
-	//};
-	//option (es.api.cli_cmd) = "org delete";
-	//}
+	// ListProjects lists projects for support staff.
 	ListProjects(ctx context.Context, in *ListProjectsRequest, opts ...grpc.CallOption) (*pb.ProjectsResponse, error)
 	// ListIssuers lists the issuers of every org, or of one, newest first,
 	// for support staff; the tenant view of an org is CA.ListIssuers.
@@ -78,6 +78,91 @@ type AdminClient interface {
 	// newest first, for support staff; the tenant view of an org is
 	// CA.ListCertificates
 	ListCertificates(ctx context.Context, in *ListAllCertificatesRequest, opts ...grpc.CallOption) (*pb.CertificatesResponse, error)
+	// RegisterIssuer creates an issuer of the org: the key is generated in
+	// the crypto provider, and the certificate is self-signed for a Root,
+	// signed by the parent, or left Pending with a CSR (CA.RegisterIssuer)
+	RegisterIssuer(ctx context.Context, in *RegisterIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
+	// ImportIssuer registers an issuer from an existing certificate and a
+	// key URI of a crypto provider or a PEM key stored protected
+	// (CA.ImportIssuer)
+	ImportIssuer(ctx context.Context, in *ImportIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
+	// ActivateIssuer sets the externally signed certificate of a Pending
+	// issuer, which must be for the issuer's key (CA.ActivateIssuer)
+	ActivateIssuer(ctx context.Context, in *ActivateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
+	// UpdateIssuer updates the runtime configuration or the status of an
+	// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+	UpdateIssuer(ctx context.Context, in *UpdateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
+	// SignIssuerCertificate signs the certificate of a subordinate CA whose
+	// key is outside the scope with a CA profile of an issuer of the org
+	// (CA.SignIssuerCertificate)
+	SignIssuerCertificate(ctx context.Context, in *SignIssuerCertificateRequest, opts ...grpc.CallOption) (*pb.IssuerCertificateResponse, error)
+	// DeleteIssuer removes a Pending issuer and destroys its key, or an
+	// External issuer that no issuer of the org is under (CA.DeleteIssuer)
+	DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// GetKeyProviders returns the key providers the org can keep the keys
+	// of its issuers in (CA.GetKeyProviders)
+	GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error)
+	// GetIssuer returns an issuer of the org by ID, label or IKID
+	// (CA.GetIssuer)
+	GetIssuer(ctx context.Context, in *GetIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
+	// RegisterRoot registers an external trust anchor of the org
+	// (CA.RegisterRoot)
+	RegisterRoot(ctx context.Context, in *RegisterRootRequest, opts ...grpc.CallOption) (*pb.RootCertificate, error)
+	// ListRoots returns the trust anchors of the org (CA.ListRoots)
+	ListRoots(ctx context.Context, in *ListRootsRequest, opts ...grpc.CallOption) (*pb.RootsResponse, error)
+	// RegisterProfile creates or replaces a certificate profile, keyed
+	// by (OrgID, ProjectID, Label) (CA.RegisterProfile)
+	RegisterProfile(ctx context.Context, in *RegisterProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error)
+	// GetProfileTemplates returns the profile catalog of the server
+	// (CA.GetProfileTemplates)
+	GetProfileTemplates(ctx context.Context, in *GetProfileTemplatesRequest, opts ...grpc.CallOption) (*pb.ProfileTemplatesResponse, error)
+	// GetProfile returns a profile of the org by ID or label (CA.GetProfile)
+	GetProfile(ctx context.Context, in *GetProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error)
+	// ListProfiles returns the profiles of the org (CA.ListProfiles)
+	ListProfiles(ctx context.Context, in *ListProfilesRequest, opts ...grpc.CallOption) (*pb.ProfilesResponse, error)
+	// DeleteProfile deletes a profile of the org (CA.DeleteProfile)
+	DeleteProfile(ctx context.Context, in *DeleteProfileRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// GetCertificate returns a certificate of the org by ID, SKID,
+	// Sha256 or issuer and serial number (CA.GetCertificate)
+	GetCertificate(ctx context.Context, in *GetCertificateRequest, opts ...grpc.CallOption) (*pb.CertificateResponse, error)
+	// RevokeCertificate revokes a certificate of the org (CA.RevokeCertificate)
+	RevokeCertificate(ctx context.Context, in *RevokeCertificateRequest, opts ...grpc.CallOption) (*pb.RevokedCertificateResponse, error)
+	// GetCRL returns the current CRL of an issuer (CA.GetCRL)
+	GetCRL(ctx context.Context, in *GetCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error)
+	// PublishCrls signs and publishes the CRL of an issuer, or the due
+	// CRLs of the issuers in scope (CA.PublishCrls)
+	PublishCrls(ctx context.Context, in *PublishCrlsRequest, opts ...grpc.CallOption) (*pb.CrlsResponse, error)
+	// ImportCrl stores the CRL of an upstream CA of the org, signed by the
+	// tier that has its key (CA.ImportCrl)
+	ImportCrl(ctx context.Context, in *ImportCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error)
+	// GetSummary returns the counts of the issuers, certificates and CRLs
+	// of the org, or of one of its projects (CA.GetSummary)
+	GetSummary(ctx context.Context, in *GetSummaryRequest, opts ...grpc.CallOption) (*pb.SummaryResponse, error)
+	// GetPolicy returns the approval policy that applies to a scope
+	// (CA.GetPolicy)
+	GetPolicy(ctx context.Context, in *GetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error)
+	// SetPolicy sets the approval policy of the org or of a project, where
+	// the current policy asks for one approval (CA.SetPolicy)
+	SetPolicy(ctx context.Context, in *SetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error)
+	// CreateCeremony checks and freezes an operation and asks for its
+	// approvals; the caller is the first approver (CA.CreateCeremony)
+	CreateCeremony(ctx context.Context, in *CreateCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+	// ApproveCeremony records the approval of the caller
+	// (CA.ApproveCeremony)
+	ApproveCeremony(ctx context.Context, in *ApproveCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+	// RejectCeremony records the refusal of the caller and ends the
+	// ceremony (CA.RejectCeremony)
+	RejectCeremony(ctx context.Context, in *RejectCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+	// CancelCeremony withdraws a ceremony that was not executed
+	// (CA.CancelCeremony)
+	CancelCeremony(ctx context.Context, in *CancelCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+	// ExecuteCeremony runs the frozen request of an Approved ceremony
+	// (CA.ExecuteCeremony)
+	ExecuteCeremony(ctx context.Context, in *ExecuteCeremonyRequest, opts ...grpc.CallOption) (*pb.ExecuteCeremonyResponse, error)
+	// GetCeremony returns a ceremony with its record (CA.GetCeremony)
+	GetCeremony(ctx context.Context, in *GetCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+	// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+	ListCeremonies(ctx context.Context, in *ListCeremoniesRequest, opts ...grpc.CallOption) (*pb.CeremoniesResponse, error)
 }
 
 type adminClient struct {
@@ -128,48 +213,317 @@ func (c *adminClient) ListCertificates(ctx context.Context, in *ListAllCertifica
 	return out, nil
 }
 
+func (c *adminClient) RegisterIssuer(ctx context.Context, in *RegisterIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Issuer)
+	err := c.cc.Invoke(ctx, Admin_RegisterIssuer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ImportIssuer(ctx context.Context, in *ImportIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Issuer)
+	err := c.cc.Invoke(ctx, Admin_ImportIssuer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ActivateIssuer(ctx context.Context, in *ActivateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Issuer)
+	err := c.cc.Invoke(ctx, Admin_ActivateIssuer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) UpdateIssuer(ctx context.Context, in *UpdateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Issuer)
+	err := c.cc.Invoke(ctx, Admin_UpdateIssuer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) SignIssuerCertificate(ctx context.Context, in *SignIssuerCertificateRequest, opts ...grpc.CallOption) (*pb.IssuerCertificateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.IssuerCertificateResponse)
+	err := c.cc.Invoke(ctx, Admin_SignIssuerCertificate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, Admin_DeleteIssuer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.KeyProvidersResponse)
+	err := c.cc.Invoke(ctx, Admin_GetKeyProviders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetIssuer(ctx context.Context, in *GetIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Issuer)
+	err := c.cc.Invoke(ctx, Admin_GetIssuer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) RegisterRoot(ctx context.Context, in *RegisterRootRequest, opts ...grpc.CallOption) (*pb.RootCertificate, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.RootCertificate)
+	err := c.cc.Invoke(ctx, Admin_RegisterRoot_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ListRoots(ctx context.Context, in *ListRootsRequest, opts ...grpc.CallOption) (*pb.RootsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.RootsResponse)
+	err := c.cc.Invoke(ctx, Admin_ListRoots_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) RegisterProfile(ctx context.Context, in *RegisterProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.CertProfile)
+	err := c.cc.Invoke(ctx, Admin_RegisterProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetProfileTemplates(ctx context.Context, in *GetProfileTemplatesRequest, opts ...grpc.CallOption) (*pb.ProfileTemplatesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.ProfileTemplatesResponse)
+	err := c.cc.Invoke(ctx, Admin_GetProfileTemplates_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetProfile(ctx context.Context, in *GetProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.CertProfile)
+	err := c.cc.Invoke(ctx, Admin_GetProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ListProfiles(ctx context.Context, in *ListProfilesRequest, opts ...grpc.CallOption) (*pb.ProfilesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.ProfilesResponse)
+	err := c.cc.Invoke(ctx, Admin_ListProfiles_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) DeleteProfile(ctx context.Context, in *DeleteProfileRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, Admin_DeleteProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetCertificate(ctx context.Context, in *GetCertificateRequest, opts ...grpc.CallOption) (*pb.CertificateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.CertificateResponse)
+	err := c.cc.Invoke(ctx, Admin_GetCertificate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) RevokeCertificate(ctx context.Context, in *RevokeCertificateRequest, opts ...grpc.CallOption) (*pb.RevokedCertificateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.RevokedCertificateResponse)
+	err := c.cc.Invoke(ctx, Admin_RevokeCertificate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetCRL(ctx context.Context, in *GetCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.CrlResponse)
+	err := c.cc.Invoke(ctx, Admin_GetCRL_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) PublishCrls(ctx context.Context, in *PublishCrlsRequest, opts ...grpc.CallOption) (*pb.CrlsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.CrlsResponse)
+	err := c.cc.Invoke(ctx, Admin_PublishCrls_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ImportCrl(ctx context.Context, in *ImportCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.CrlResponse)
+	err := c.cc.Invoke(ctx, Admin_ImportCrl_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetSummary(ctx context.Context, in *GetSummaryRequest, opts ...grpc.CallOption) (*pb.SummaryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.SummaryResponse)
+	err := c.cc.Invoke(ctx, Admin_GetSummary_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetPolicy(ctx context.Context, in *GetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.ApprovalPolicy)
+	err := c.cc.Invoke(ctx, Admin_GetPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) SetPolicy(ctx context.Context, in *SetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.ApprovalPolicy)
+	err := c.cc.Invoke(ctx, Admin_SetPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) CreateCeremony(ctx context.Context, in *CreateCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Ceremony)
+	err := c.cc.Invoke(ctx, Admin_CreateCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ApproveCeremony(ctx context.Context, in *ApproveCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Ceremony)
+	err := c.cc.Invoke(ctx, Admin_ApproveCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) RejectCeremony(ctx context.Context, in *RejectCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Ceremony)
+	err := c.cc.Invoke(ctx, Admin_RejectCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) CancelCeremony(ctx context.Context, in *CancelCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Ceremony)
+	err := c.cc.Invoke(ctx, Admin_CancelCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ExecuteCeremony(ctx context.Context, in *ExecuteCeremonyRequest, opts ...grpc.CallOption) (*pb.ExecuteCeremonyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.ExecuteCeremonyResponse)
+	err := c.cc.Invoke(ctx, Admin_ExecuteCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetCeremony(ctx context.Context, in *GetCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.Ceremony)
+	err := c.cc.Invoke(ctx, Admin_GetCeremony_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ListCeremonies(ctx context.Context, in *ListCeremoniesRequest, opts ...grpc.CallOption) (*pb.CeremoniesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.CeremoniesResponse)
+	err := c.cc.Invoke(ctx, Admin_ListCeremonies_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AdminServer is the server API for Admin service.
 // All implementations should embed UnimplementedAdminServer
 // for forward compatibility.
+//
+// Admin serves operators on the WFE or a dedicated administration listener.
+// Support lists read across orgs locally. The other methods forward the
+// explicit org and operator identity to Backend over gRPC.
 type AdminServer interface {
 	// ListOrgs lists orgs
 	ListOrgs(context.Context, *ListOrgsRequest) (*pb.OrgsResponse, error)
-	//
-	//// GetOrg returns an org with its budget
-	//rpc GetOrg(GetOrgRequest) returns (pb.Org) {
-	//option (google.api.http) = {
-	//post: "/privpb.Admin/GetOrganization",
-	//body: "*"
-	//};
-	//option (es.api.cli_cmd) = "org get";
-	//}
-	//// CreateOrg creates an org owned by an existing user
-	//rpc CreateOrg(CreateOrgRequest)
-	//returns (pb.Organization) {
-	//option (google.api.http) = {
-	//post: "/privpb.Admin/CreateOrganization",
-	//body: "*"
-	//};
-	//option (es.api.cli_cmd) = "org create";
-	//}
-	//// UpdateOrg updates an org
-	//rpc UpdateOrg(UpdateOrgRequest)
-	//returns (pb.Organization) {
-	//option (google.api.http) = {
-	//post: "/privpb.Admin/UpdateOrganization",
-	//body: "*"
-	//};
-	//option (es.api.cli_cmd) = "org update";
-	//}
-	//// DeleteOrg deletes an org that has no projects
-	//rpc DeleteOrg(DeleteOrgRequest)
-	//returns (google.protobuf.Empty) {
-	//option (google.api.http) = {
-	//post: "/privpb.Admin/DeleteOrganization",
-	//body: "*"
-	//};
-	//option (es.api.cli_cmd) = "org delete";
-	//}
+	// ListProjects lists projects for support staff.
 	ListProjects(context.Context, *ListProjectsRequest) (*pb.ProjectsResponse, error)
 	// ListIssuers lists the issuers of every org, or of one, newest first,
 	// for support staff; the tenant view of an org is CA.ListIssuers.
@@ -179,6 +533,91 @@ type AdminServer interface {
 	// newest first, for support staff; the tenant view of an org is
 	// CA.ListCertificates
 	ListCertificates(context.Context, *ListAllCertificatesRequest) (*pb.CertificatesResponse, error)
+	// RegisterIssuer creates an issuer of the org: the key is generated in
+	// the crypto provider, and the certificate is self-signed for a Root,
+	// signed by the parent, or left Pending with a CSR (CA.RegisterIssuer)
+	RegisterIssuer(context.Context, *RegisterIssuerRequest) (*pb.Issuer, error)
+	// ImportIssuer registers an issuer from an existing certificate and a
+	// key URI of a crypto provider or a PEM key stored protected
+	// (CA.ImportIssuer)
+	ImportIssuer(context.Context, *ImportIssuerRequest) (*pb.Issuer, error)
+	// ActivateIssuer sets the externally signed certificate of a Pending
+	// issuer, which must be for the issuer's key (CA.ActivateIssuer)
+	ActivateIssuer(context.Context, *ActivateIssuerRequest) (*pb.Issuer, error)
+	// UpdateIssuer updates the runtime configuration or the status of an
+	// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+	UpdateIssuer(context.Context, *UpdateIssuerRequest) (*pb.Issuer, error)
+	// SignIssuerCertificate signs the certificate of a subordinate CA whose
+	// key is outside the scope with a CA profile of an issuer of the org
+	// (CA.SignIssuerCertificate)
+	SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error)
+	// DeleteIssuer removes a Pending issuer and destroys its key, or an
+	// External issuer that no issuer of the org is under (CA.DeleteIssuer)
+	DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
+	// GetKeyProviders returns the key providers the org can keep the keys
+	// of its issuers in (CA.GetKeyProviders)
+	GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
+	// GetIssuer returns an issuer of the org by ID, label or IKID
+	// (CA.GetIssuer)
+	GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error)
+	// RegisterRoot registers an external trust anchor of the org
+	// (CA.RegisterRoot)
+	RegisterRoot(context.Context, *RegisterRootRequest) (*pb.RootCertificate, error)
+	// ListRoots returns the trust anchors of the org (CA.ListRoots)
+	ListRoots(context.Context, *ListRootsRequest) (*pb.RootsResponse, error)
+	// RegisterProfile creates or replaces a certificate profile, keyed
+	// by (OrgID, ProjectID, Label) (CA.RegisterProfile)
+	RegisterProfile(context.Context, *RegisterProfileRequest) (*pb.CertProfile, error)
+	// GetProfileTemplates returns the profile catalog of the server
+	// (CA.GetProfileTemplates)
+	GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error)
+	// GetProfile returns a profile of the org by ID or label (CA.GetProfile)
+	GetProfile(context.Context, *GetProfileRequest) (*pb.CertProfile, error)
+	// ListProfiles returns the profiles of the org (CA.ListProfiles)
+	ListProfiles(context.Context, *ListProfilesRequest) (*pb.ProfilesResponse, error)
+	// DeleteProfile deletes a profile of the org (CA.DeleteProfile)
+	DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error)
+	// GetCertificate returns a certificate of the org by ID, SKID,
+	// Sha256 or issuer and serial number (CA.GetCertificate)
+	GetCertificate(context.Context, *GetCertificateRequest) (*pb.CertificateResponse, error)
+	// RevokeCertificate revokes a certificate of the org (CA.RevokeCertificate)
+	RevokeCertificate(context.Context, *RevokeCertificateRequest) (*pb.RevokedCertificateResponse, error)
+	// GetCRL returns the current CRL of an issuer (CA.GetCRL)
+	GetCRL(context.Context, *GetCrlRequest) (*pb.CrlResponse, error)
+	// PublishCrls signs and publishes the CRL of an issuer, or the due
+	// CRLs of the issuers in scope (CA.PublishCrls)
+	PublishCrls(context.Context, *PublishCrlsRequest) (*pb.CrlsResponse, error)
+	// ImportCrl stores the CRL of an upstream CA of the org, signed by the
+	// tier that has its key (CA.ImportCrl)
+	ImportCrl(context.Context, *ImportCrlRequest) (*pb.CrlResponse, error)
+	// GetSummary returns the counts of the issuers, certificates and CRLs
+	// of the org, or of one of its projects (CA.GetSummary)
+	GetSummary(context.Context, *GetSummaryRequest) (*pb.SummaryResponse, error)
+	// GetPolicy returns the approval policy that applies to a scope
+	// (CA.GetPolicy)
+	GetPolicy(context.Context, *GetPolicyRequest) (*pb.ApprovalPolicy, error)
+	// SetPolicy sets the approval policy of the org or of a project, where
+	// the current policy asks for one approval (CA.SetPolicy)
+	SetPolicy(context.Context, *SetPolicyRequest) (*pb.ApprovalPolicy, error)
+	// CreateCeremony checks and freezes an operation and asks for its
+	// approvals; the caller is the first approver (CA.CreateCeremony)
+	CreateCeremony(context.Context, *CreateCeremonyRequest) (*pb.Ceremony, error)
+	// ApproveCeremony records the approval of the caller
+	// (CA.ApproveCeremony)
+	ApproveCeremony(context.Context, *ApproveCeremonyRequest) (*pb.Ceremony, error)
+	// RejectCeremony records the refusal of the caller and ends the
+	// ceremony (CA.RejectCeremony)
+	RejectCeremony(context.Context, *RejectCeremonyRequest) (*pb.Ceremony, error)
+	// CancelCeremony withdraws a ceremony that was not executed
+	// (CA.CancelCeremony)
+	CancelCeremony(context.Context, *CancelCeremonyRequest) (*pb.Ceremony, error)
+	// ExecuteCeremony runs the frozen request of an Approved ceremony
+	// (CA.ExecuteCeremony)
+	ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error)
+	// GetCeremony returns a ceremony with its record (CA.GetCeremony)
+	GetCeremony(context.Context, *GetCeremonyRequest) (*pb.Ceremony, error)
+	// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+	ListCeremonies(context.Context, *ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
 }
 
 // UnimplementedAdminServer should be embedded to have
@@ -199,6 +638,96 @@ func (UnimplementedAdminServer) ListIssuers(context.Context, *ListAllIssuersRequ
 }
 func (UnimplementedAdminServer) ListCertificates(context.Context, *ListAllCertificatesRequest) (*pb.CertificatesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListCertificates not implemented")
+}
+func (UnimplementedAdminServer) RegisterIssuer(context.Context, *RegisterIssuerRequest) (*pb.Issuer, error) {
+	return nil, status.Error(codes.Unimplemented, "method RegisterIssuer not implemented")
+}
+func (UnimplementedAdminServer) ImportIssuer(context.Context, *ImportIssuerRequest) (*pb.Issuer, error) {
+	return nil, status.Error(codes.Unimplemented, "method ImportIssuer not implemented")
+}
+func (UnimplementedAdminServer) ActivateIssuer(context.Context, *ActivateIssuerRequest) (*pb.Issuer, error) {
+	return nil, status.Error(codes.Unimplemented, "method ActivateIssuer not implemented")
+}
+func (UnimplementedAdminServer) UpdateIssuer(context.Context, *UpdateIssuerRequest) (*pb.Issuer, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateIssuer not implemented")
+}
+func (UnimplementedAdminServer) SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SignIssuerCertificate not implemented")
+}
+func (UnimplementedAdminServer) DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteIssuer not implemented")
+}
+func (UnimplementedAdminServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetKeyProviders not implemented")
+}
+func (UnimplementedAdminServer) GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetIssuer not implemented")
+}
+func (UnimplementedAdminServer) RegisterRoot(context.Context, *RegisterRootRequest) (*pb.RootCertificate, error) {
+	return nil, status.Error(codes.Unimplemented, "method RegisterRoot not implemented")
+}
+func (UnimplementedAdminServer) ListRoots(context.Context, *ListRootsRequest) (*pb.RootsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListRoots not implemented")
+}
+func (UnimplementedAdminServer) RegisterProfile(context.Context, *RegisterProfileRequest) (*pb.CertProfile, error) {
+	return nil, status.Error(codes.Unimplemented, "method RegisterProfile not implemented")
+}
+func (UnimplementedAdminServer) GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetProfileTemplates not implemented")
+}
+func (UnimplementedAdminServer) GetProfile(context.Context, *GetProfileRequest) (*pb.CertProfile, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetProfile not implemented")
+}
+func (UnimplementedAdminServer) ListProfiles(context.Context, *ListProfilesRequest) (*pb.ProfilesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListProfiles not implemented")
+}
+func (UnimplementedAdminServer) DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteProfile not implemented")
+}
+func (UnimplementedAdminServer) GetCertificate(context.Context, *GetCertificateRequest) (*pb.CertificateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetCertificate not implemented")
+}
+func (UnimplementedAdminServer) RevokeCertificate(context.Context, *RevokeCertificateRequest) (*pb.RevokedCertificateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RevokeCertificate not implemented")
+}
+func (UnimplementedAdminServer) GetCRL(context.Context, *GetCrlRequest) (*pb.CrlResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetCRL not implemented")
+}
+func (UnimplementedAdminServer) PublishCrls(context.Context, *PublishCrlsRequest) (*pb.CrlsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PublishCrls not implemented")
+}
+func (UnimplementedAdminServer) ImportCrl(context.Context, *ImportCrlRequest) (*pb.CrlResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ImportCrl not implemented")
+}
+func (UnimplementedAdminServer) GetSummary(context.Context, *GetSummaryRequest) (*pb.SummaryResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSummary not implemented")
+}
+func (UnimplementedAdminServer) GetPolicy(context.Context, *GetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPolicy not implemented")
+}
+func (UnimplementedAdminServer) SetPolicy(context.Context, *SetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPolicy not implemented")
+}
+func (UnimplementedAdminServer) CreateCeremony(context.Context, *CreateCeremonyRequest) (*pb.Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateCeremony not implemented")
+}
+func (UnimplementedAdminServer) ApproveCeremony(context.Context, *ApproveCeremonyRequest) (*pb.Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApproveCeremony not implemented")
+}
+func (UnimplementedAdminServer) RejectCeremony(context.Context, *RejectCeremonyRequest) (*pb.Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method RejectCeremony not implemented")
+}
+func (UnimplementedAdminServer) CancelCeremony(context.Context, *CancelCeremonyRequest) (*pb.Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method CancelCeremony not implemented")
+}
+func (UnimplementedAdminServer) ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExecuteCeremony not implemented")
+}
+func (UnimplementedAdminServer) GetCeremony(context.Context, *GetCeremonyRequest) (*pb.Ceremony, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetCeremony not implemented")
+}
+func (UnimplementedAdminServer) ListCeremonies(context.Context, *ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListCeremonies not implemented")
 }
 func (UnimplementedAdminServer) testEmbeddedByValue() {}
 
@@ -292,6 +821,546 @@ func _Admin_ListCertificates_Handler(srv any, ctx context.Context, dec func(any)
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Admin_RegisterIssuer_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(RegisterIssuerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).RegisterIssuer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_RegisterIssuer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).RegisterIssuer(ctx, req.(*RegisterIssuerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ImportIssuer_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ImportIssuerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ImportIssuer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ImportIssuer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).ImportIssuer(ctx, req.(*ImportIssuerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ActivateIssuer_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ActivateIssuerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ActivateIssuer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ActivateIssuer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).ActivateIssuer(ctx, req.(*ActivateIssuerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_UpdateIssuer_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(UpdateIssuerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).UpdateIssuer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_UpdateIssuer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).UpdateIssuer(ctx, req.(*UpdateIssuerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_SignIssuerCertificate_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(SignIssuerCertificateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).SignIssuerCertificate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_SignIssuerCertificate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).SignIssuerCertificate(ctx, req.(*SignIssuerCertificateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_DeleteIssuer_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(DeleteIssuerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).DeleteIssuer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_DeleteIssuer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).DeleteIssuer(ctx, req.(*DeleteIssuerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetKeyProviders_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetKeyProvidersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetKeyProviders(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetKeyProviders_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).GetKeyProviders(ctx, req.(*GetKeyProvidersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetIssuer_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetIssuerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetIssuer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetIssuer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).GetIssuer(ctx, req.(*GetIssuerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_RegisterRoot_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(RegisterRootRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).RegisterRoot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_RegisterRoot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).RegisterRoot(ctx, req.(*RegisterRootRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ListRoots_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ListRootsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ListRoots(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ListRoots_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).ListRoots(ctx, req.(*ListRootsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_RegisterProfile_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(RegisterProfileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).RegisterProfile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_RegisterProfile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).RegisterProfile(ctx, req.(*RegisterProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetProfileTemplates_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetProfileTemplatesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetProfileTemplates(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetProfileTemplates_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).GetProfileTemplates(ctx, req.(*GetProfileTemplatesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetProfile_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetProfileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetProfile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetProfile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).GetProfile(ctx, req.(*GetProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ListProfiles_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ListProfilesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ListProfiles(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ListProfiles_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).ListProfiles(ctx, req.(*ListProfilesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_DeleteProfile_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(DeleteProfileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).DeleteProfile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_DeleteProfile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).DeleteProfile(ctx, req.(*DeleteProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetCertificate_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetCertificateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetCertificate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetCertificate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).GetCertificate(ctx, req.(*GetCertificateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_RevokeCertificate_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(RevokeCertificateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).RevokeCertificate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_RevokeCertificate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).RevokeCertificate(ctx, req.(*RevokeCertificateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetCRL_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetCrlRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetCRL(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetCRL_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).GetCRL(ctx, req.(*GetCrlRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_PublishCrls_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(PublishCrlsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).PublishCrls(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_PublishCrls_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).PublishCrls(ctx, req.(*PublishCrlsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ImportCrl_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ImportCrlRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ImportCrl(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ImportCrl_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).ImportCrl(ctx, req.(*ImportCrlRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetSummary_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetSummaryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetSummary(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetSummary_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).GetSummary(ctx, req.(*GetSummaryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetPolicy_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).GetPolicy(ctx, req.(*GetPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_SetPolicy_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(SetPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).SetPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_SetPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).SetPolicy(ctx, req.(*SetPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_CreateCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(CreateCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).CreateCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_CreateCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).CreateCeremony(ctx, req.(*CreateCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ApproveCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ApproveCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ApproveCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ApproveCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).ApproveCeremony(ctx, req.(*ApproveCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_RejectCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(RejectCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).RejectCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_RejectCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).RejectCeremony(ctx, req.(*RejectCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_CancelCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(CancelCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).CancelCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_CancelCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).CancelCeremony(ctx, req.(*CancelCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ExecuteCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ExecuteCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ExecuteCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ExecuteCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).ExecuteCeremony(ctx, req.(*ExecuteCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetCeremony_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetCeremonyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetCeremony(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetCeremony_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).GetCeremony(ctx, req.(*GetCeremonyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ListCeremonies_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(ListCeremoniesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ListCeremonies(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ListCeremonies_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).ListCeremonies(ctx, req.(*ListCeremoniesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Admin_ServiceDesc is the grpc.ServiceDesc for Admin service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -314,6 +1383,126 @@ var Admin_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListCertificates",
 			Handler:    _Admin_ListCertificates_Handler,
+		},
+		{
+			MethodName: "RegisterIssuer",
+			Handler:    _Admin_RegisterIssuer_Handler,
+		},
+		{
+			MethodName: "ImportIssuer",
+			Handler:    _Admin_ImportIssuer_Handler,
+		},
+		{
+			MethodName: "ActivateIssuer",
+			Handler:    _Admin_ActivateIssuer_Handler,
+		},
+		{
+			MethodName: "UpdateIssuer",
+			Handler:    _Admin_UpdateIssuer_Handler,
+		},
+		{
+			MethodName: "SignIssuerCertificate",
+			Handler:    _Admin_SignIssuerCertificate_Handler,
+		},
+		{
+			MethodName: "DeleteIssuer",
+			Handler:    _Admin_DeleteIssuer_Handler,
+		},
+		{
+			MethodName: "GetKeyProviders",
+			Handler:    _Admin_GetKeyProviders_Handler,
+		},
+		{
+			MethodName: "GetIssuer",
+			Handler:    _Admin_GetIssuer_Handler,
+		},
+		{
+			MethodName: "RegisterRoot",
+			Handler:    _Admin_RegisterRoot_Handler,
+		},
+		{
+			MethodName: "ListRoots",
+			Handler:    _Admin_ListRoots_Handler,
+		},
+		{
+			MethodName: "RegisterProfile",
+			Handler:    _Admin_RegisterProfile_Handler,
+		},
+		{
+			MethodName: "GetProfileTemplates",
+			Handler:    _Admin_GetProfileTemplates_Handler,
+		},
+		{
+			MethodName: "GetProfile",
+			Handler:    _Admin_GetProfile_Handler,
+		},
+		{
+			MethodName: "ListProfiles",
+			Handler:    _Admin_ListProfiles_Handler,
+		},
+		{
+			MethodName: "DeleteProfile",
+			Handler:    _Admin_DeleteProfile_Handler,
+		},
+		{
+			MethodName: "GetCertificate",
+			Handler:    _Admin_GetCertificate_Handler,
+		},
+		{
+			MethodName: "RevokeCertificate",
+			Handler:    _Admin_RevokeCertificate_Handler,
+		},
+		{
+			MethodName: "GetCRL",
+			Handler:    _Admin_GetCRL_Handler,
+		},
+		{
+			MethodName: "PublishCrls",
+			Handler:    _Admin_PublishCrls_Handler,
+		},
+		{
+			MethodName: "ImportCrl",
+			Handler:    _Admin_ImportCrl_Handler,
+		},
+		{
+			MethodName: "GetSummary",
+			Handler:    _Admin_GetSummary_Handler,
+		},
+		{
+			MethodName: "GetPolicy",
+			Handler:    _Admin_GetPolicy_Handler,
+		},
+		{
+			MethodName: "SetPolicy",
+			Handler:    _Admin_SetPolicy_Handler,
+		},
+		{
+			MethodName: "CreateCeremony",
+			Handler:    _Admin_CreateCeremony_Handler,
+		},
+		{
+			MethodName: "ApproveCeremony",
+			Handler:    _Admin_ApproveCeremony_Handler,
+		},
+		{
+			MethodName: "RejectCeremony",
+			Handler:    _Admin_RejectCeremony_Handler,
+		},
+		{
+			MethodName: "CancelCeremony",
+			Handler:    _Admin_CancelCeremony_Handler,
+		},
+		{
+			MethodName: "ExecuteCeremony",
+			Handler:    _Admin_ExecuteCeremony_Handler,
+		},
+		{
+			MethodName: "GetCeremony",
+			Handler:    _Admin_GetCeremony_Handler,
+		},
+		{
+			MethodName: "ListCeremonies",
+			Handler:    _Admin_ListCeremonies_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

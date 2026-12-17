@@ -2,15 +2,13 @@ package ca
 
 import (
 	"context"
-	"net/http"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/privpb"
-	"github.com/effective-security/xlog"
-	"google.golang.org/grpc/codes"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -156,15 +154,7 @@ func (s *Service) ImportCrl(ctx context.Context, req *pb.ImportCrlRequest) (*pb.
 // SignOCSP signs an OCSP response (Backend.SignOCSP); the request names the
 // issuer by its key hash and carries no tenant, so it is sent as is
 func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPResponse, error) {
-	be, err := s.backendServer(ctx)
-	if err != nil {
-		return nil, err
-	}
-	res, err := be.SignOCSP(ctx, req)
-	if err != nil {
-		return nil, forwardedError(err)
-	}
-	return res, nil
+	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.SignOCSP)
 }
 
 // GetSummary returns the counts of the org's dashboard (Backend.GetSummary)
@@ -237,22 +227,15 @@ func forward[Req proto.Message, PReq interface {
 	proto.Message
 }, T any, Res any](ctx context.Context, s *Service, req Req, method func(privpb.BackendServer, context.Context, PReq) (Res, error)) (Res, error) {
 	var zero Res
-	be, err := s.backendServer(ctx)
-	if err != nil {
-		return zero, err
-	}
 	var preq PReq
+	var err error
 	if req.ProtoReflect().IsValid() {
 		preq, err = counterpart[PReq](req, authctx.FromContext(ctx).OrgID().String())
 		if err != nil {
 			return zero, httperror.WrapWithCtx(ctx, err, "unable to forward the request")
 		}
 	}
-	res, err := method(be, ctx, preq)
-	if err != nil {
-		return zero, forwardedError(err)
-	}
-	return res, nil
+	return shared.Forward(ctx, s.backend, preq, method)
 }
 
 // counterpart returns the privpb request with the fields of the public
@@ -278,34 +261,4 @@ func counterpart[PReq interface {
 	m.Set(fd, protoreflect.ValueOfString(orgID))
 	m.SetUnknown(nil)
 	return preq, nil
-}
-
-// backendServer returns the backend; without a locator the CA is not
-// configured, and a backend that cannot be reached is not available
-func (s *Service) backendServer(ctx context.Context) (privpb.BackendServer, error) {
-	if s.backend == nil {
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.Unavailable, "CA is not configured")
-	}
-	be, err := s.backend.Backend()
-	if err != nil {
-		logger.ContextKV(ctx, xlog.ERROR,
-			"reason", "backend",
-			"err", err.Error())
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.Unavailable, "CA is not available")
-	}
-	return be, nil
-}
-
-// forwardedError restores the HTTP status of a refusal that the state of
-// the org or the issuer causes when it comes back from a remote backend:
-// the CA answers every FailedPrecondition with preconditionFailed (HTTP 409
-// conflict), while porto gives a converted gRPC FailedPrecondition the HTTP
-// status of its own table (400 bad_request)
-func forwardedError(err error) error {
-	var e *httperror.Error
-	if errors.As(err, &e) && e.RPCStatus == codes.FailedPrecondition {
-		e.HTTPStatus = http.StatusConflict
-		e.Code = httperror.CodeConflict
-	}
-	return err
 }

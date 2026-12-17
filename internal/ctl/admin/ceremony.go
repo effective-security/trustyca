@@ -32,7 +32,7 @@ type CeremonyFlags struct {
 // the ceremony, with the digest its approvers compare
 func (f *CeremonyFlags) create(app App, req *privpb.CreateCeremonyRequest) error {
 	req.Description = f.Description
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -61,7 +61,7 @@ func (a *CeremonyListCmd) Run(app App) error {
 	if err != nil {
 		return err
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -94,7 +94,7 @@ type CeremonyGetCmd struct {
 
 // Run the command
 func (a *CeremonyGetCmd) Run(app App) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ type CeremonyApproveCmd struct {
 
 // Run the command
 func (a *CeremonyApproveCmd) Run(app App) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -147,7 +147,7 @@ type CeremonyRejectCmd struct {
 
 // Run the command
 func (a *CeremonyRejectCmd) Run(app App) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -170,7 +170,7 @@ type CeremonyCancelCmd struct {
 
 // Run the command
 func (a *CeremonyCancelCmd) Run(app App) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -196,7 +196,7 @@ type CeremonyExecuteCmd struct {
 
 // Run the command
 func (a *CeremonyExecuteCmd) Run(app App) (err error) {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -251,7 +251,7 @@ type PolicyGetCmd struct {
 
 // Run the command
 func (a *PolicyGetCmd) Run(app App) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -293,7 +293,7 @@ func (a *PolicySetCmd) Run(app App) error {
 			PolicyChange: req,
 		})
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}

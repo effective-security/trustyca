@@ -20,14 +20,13 @@
 # The caller is an operator: a DPoP login whose email the configuration
 # lists under trustyca-admin (README.md, Certification Authority):
 #
-#   bin/trustycactl --storage ~/.trustyca dpop-key gen operator
+#   bin/trustycactl -s local --storage ~/.trustyca dpop-key gen default
 #   bin/trustyca -s https://localhost:8880 auth login local+<email> --dpop-key default
 #
 # The run leaves the org `dev` selected in the stored login.
 #
 # Environment:
 #   TRUSTYCA_URL          the wfe listener           (https://localhost:8880)
-#   TRUSTYCA_BACKEND_URL  the backend listener       (https://localhost:8881)
 #   TRUSTYCA_AIA_URL      the AIA listener, in the certificates
 #                                                    (http://localhost:8888)
 #   TRUSTYCA_STORAGE      the storage of the login   (~/.trustyca)
@@ -42,7 +41,6 @@ set -euo pipefail
 PROJ_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null 2>&1 && pwd)"
 
 WFE_URL="${TRUSTYCA_URL:-https://localhost:8880}"
-BACKEND_URL="${TRUSTYCA_BACKEND_URL:-https://localhost:8881}"
 AIA_URL="${TRUSTYCA_AIA_URL:-http://localhost:8888}"
 STORAGE="${TRUSTYCA_STORAGE:-${HOME}/.trustyca}"
 TRUSTED_CA="${TRUSTYCA_TRUSTED_CA:-${HOME}/.trustyca/certs/trusty_infra_root.pem}"
@@ -74,10 +72,9 @@ die() {
     exit 1
 }
 
-# cli runs the tenant CLI on the wfe listener, ctl the operator CLI on the
-# backend listener, both with the stored login
+# Both CLIs use the WFE and the stored login.
 cli() { "$TRUSTYCA" -s "$WFE_URL" -r "$TRUSTED_CA" --storage "$STORAGE" "$@"; }
-ctl() { "$TRUSTYCACTL" -s "$BACKEND_URL" -r "$TRUSTED_CA" --storage "$STORAGE" "$@"; }
+ctl() { "$TRUSTYCACTL" -s "$WFE_URL" -r "$TRUSTED_CA" --storage "$STORAGE" "$@"; }
 
 # scope <org> <project> prints the scope flags of a CA command
 scope() {
@@ -221,7 +218,7 @@ for tool in jq "$TRUSTYCA" "$TRUSTYCACTL"; do
     command -v "$tool" >/dev/null 2>&1 || die "${tool} not found: run 'make build', and install jq"
 done
 ctl ca issuer list --limit 1 >/dev/null 2>&1 ||
-    die "the operator CLI is refused on ${BACKEND_URL}: start the service, and sign in as an operator with a DPoP key (README.md, Certification Authority)"
+    die "the operator CLI is refused on ${WFE_URL}: start the service, and sign in as an operator with a DPoP key (README.md, Certification Authority)"
 mkdir -p "$OUT_DIR"
 chmod 0700 "$OUT_DIR"
 

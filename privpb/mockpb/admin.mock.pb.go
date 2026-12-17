@@ -9,6 +9,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/privpb"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 // MockAdminServer for testing
@@ -58,42 +59,7 @@ func (m *MockAdminServer) ListOrgs(ctx context.Context, req *privpb.ListOrgsRequ
 	return m.next().(*pb.OrgsResponse), nil
 }
 
-//
-//// GetOrg returns an org with its budget
-//rpc GetOrg(GetOrgRequest) returns (pb.Org) {
-//option (google.api.http) = {
-//post: "/privpb.Admin/GetOrganization",
-//body: "*"
-//};
-//option (es.api.cli_cmd) = "org get";
-//}
-//// CreateOrg creates an org owned by an existing user
-//rpc CreateOrg(CreateOrgRequest)
-//returns (pb.Organization) {
-//option (google.api.http) = {
-//post: "/privpb.Admin/CreateOrganization",
-//body: "*"
-//};
-//option (es.api.cli_cmd) = "org create";
-//}
-//// UpdateOrg updates an org
-//rpc UpdateOrg(UpdateOrgRequest)
-//returns (pb.Organization) {
-//option (google.api.http) = {
-//post: "/privpb.Admin/UpdateOrganization",
-//body: "*"
-//};
-//option (es.api.cli_cmd) = "org update";
-//}
-//// DeleteOrg deletes an org that has no projects
-//rpc DeleteOrg(DeleteOrgRequest)
-//returns (google.protobuf.Empty) {
-//option (google.api.http) = {
-//post: "/privpb.Admin/DeleteOrganization",
-//body: "*"
-//};
-//option (es.api.cli_cmd) = "org delete";
-//}
+// ListProjects lists projects for support staff.
 
 func (m *MockAdminServer) ListProjects(ctx context.Context, req *privpb.ListProjectsRequest) (*pb.ProjectsResponse, error) {
 	if m.Err != nil {
@@ -122,4 +88,299 @@ func (m *MockAdminServer) ListCertificates(ctx context.Context, req *privpb.List
 		return nil, m.Err
 	}
 	return m.next().(*pb.CertificatesResponse), nil
+}
+
+// RegisterIssuer creates an issuer of the org: the key is generated in
+// the crypto provider, and the certificate is self-signed for a Root,
+// signed by the parent, or left Pending with a CSR (CA.RegisterIssuer)
+
+func (m *MockAdminServer) RegisterIssuer(ctx context.Context, req *privpb.RegisterIssuerRequest) (*pb.Issuer, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Issuer), nil
+}
+
+// ImportIssuer registers an issuer from an existing certificate and a
+// key URI of a crypto provider or a PEM key stored protected
+// (CA.ImportIssuer)
+
+func (m *MockAdminServer) ImportIssuer(ctx context.Context, req *privpb.ImportIssuerRequest) (*pb.Issuer, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Issuer), nil
+}
+
+// ActivateIssuer sets the externally signed certificate of a Pending
+// issuer, which must be for the issuer's key (CA.ActivateIssuer)
+
+func (m *MockAdminServer) ActivateIssuer(ctx context.Context, req *privpb.ActivateIssuerRequest) (*pb.Issuer, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Issuer), nil
+}
+
+// UpdateIssuer updates the runtime configuration or the status of an
+// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+
+func (m *MockAdminServer) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Issuer), nil
+}
+
+// SignIssuerCertificate signs the certificate of a subordinate CA whose
+// key is outside the scope with a CA profile of an issuer of the org
+// (CA.SignIssuerCertificate)
+
+func (m *MockAdminServer) SignIssuerCertificate(ctx context.Context, req *privpb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.IssuerCertificateResponse), nil
+}
+
+// DeleteIssuer removes a Pending issuer and destroys its key, or an
+// External issuer that no issuer of the org is under (CA.DeleteIssuer)
+
+func (m *MockAdminServer) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequest) (*emptypb.Empty, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*emptypb.Empty), nil
+}
+
+// GetKeyProviders returns the key providers the org can keep the keys
+// of its issuers in (CA.GetKeyProviders)
+
+func (m *MockAdminServer) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.KeyProvidersResponse), nil
+}
+
+// GetIssuer returns an issuer of the org by ID, label or IKID
+// (CA.GetIssuer)
+
+func (m *MockAdminServer) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (*pb.Issuer, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Issuer), nil
+}
+
+// RegisterRoot registers an external trust anchor of the org
+// (CA.RegisterRoot)
+
+func (m *MockAdminServer) RegisterRoot(ctx context.Context, req *privpb.RegisterRootRequest) (*pb.RootCertificate, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.RootCertificate), nil
+}
+
+// ListRoots returns the trust anchors of the org (CA.ListRoots)
+
+func (m *MockAdminServer) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.RootsResponse), nil
+}
+
+// RegisterProfile creates or replaces a certificate profile, keyed
+// by (OrgID, ProjectID, Label) (CA.RegisterProfile)
+
+func (m *MockAdminServer) RegisterProfile(ctx context.Context, req *privpb.RegisterProfileRequest) (*pb.CertProfile, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.CertProfile), nil
+}
+
+// GetProfileTemplates returns the profile catalog of the server
+// (CA.GetProfileTemplates)
+
+func (m *MockAdminServer) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ProfileTemplatesResponse), nil
+}
+
+// GetProfile returns a profile of the org by ID or label (CA.GetProfile)
+
+func (m *MockAdminServer) GetProfile(ctx context.Context, req *privpb.GetProfileRequest) (*pb.CertProfile, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.CertProfile), nil
+}
+
+// ListProfiles returns the profiles of the org (CA.ListProfiles)
+
+func (m *MockAdminServer) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ProfilesResponse), nil
+}
+
+// DeleteProfile deletes a profile of the org (CA.DeleteProfile)
+
+func (m *MockAdminServer) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRequest) (*emptypb.Empty, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*emptypb.Empty), nil
+}
+
+// GetCertificate returns a certificate of the org by ID, SKID,
+// Sha256 or issuer and serial number (CA.GetCertificate)
+
+func (m *MockAdminServer) GetCertificate(ctx context.Context, req *privpb.GetCertificateRequest) (*pb.CertificateResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.CertificateResponse), nil
+}
+
+// RevokeCertificate revokes a certificate of the org (CA.RevokeCertificate)
+
+func (m *MockAdminServer) RevokeCertificate(ctx context.Context, req *privpb.RevokeCertificateRequest) (*pb.RevokedCertificateResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.RevokedCertificateResponse), nil
+}
+
+// GetCRL returns the current CRL of an issuer (CA.GetCRL)
+
+func (m *MockAdminServer) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.CrlResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.CrlResponse), nil
+}
+
+// PublishCrls signs and publishes the CRL of an issuer, or the due
+// CRLs of the issuers in scope (CA.PublishCrls)
+
+func (m *MockAdminServer) PublishCrls(ctx context.Context, req *privpb.PublishCrlsRequest) (*pb.CrlsResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.CrlsResponse), nil
+}
+
+// ImportCrl stores the CRL of an upstream CA of the org, signed by the
+// tier that has its key (CA.ImportCrl)
+
+func (m *MockAdminServer) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (*pb.CrlResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.CrlResponse), nil
+}
+
+// GetSummary returns the counts of the issuers, certificates and CRLs
+// of the org, or of one of its projects (CA.GetSummary)
+
+func (m *MockAdminServer) GetSummary(ctx context.Context, req *privpb.GetSummaryRequest) (*pb.SummaryResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.SummaryResponse), nil
+}
+
+// GetPolicy returns the approval policy that applies to a scope
+// (CA.GetPolicy)
+
+func (m *MockAdminServer) GetPolicy(ctx context.Context, req *privpb.GetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ApprovalPolicy), nil
+}
+
+// SetPolicy sets the approval policy of the org or of a project, where
+// the current policy asks for one approval (CA.SetPolicy)
+
+func (m *MockAdminServer) SetPolicy(ctx context.Context, req *privpb.SetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ApprovalPolicy), nil
+}
+
+// CreateCeremony checks and freezes an operation and asks for its
+// approvals; the caller is the first approver (CA.CreateCeremony)
+
+func (m *MockAdminServer) CreateCeremony(ctx context.Context, req *privpb.CreateCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// ApproveCeremony records the approval of the caller
+// (CA.ApproveCeremony)
+
+func (m *MockAdminServer) ApproveCeremony(ctx context.Context, req *privpb.ApproveCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// RejectCeremony records the refusal of the caller and ends the
+// ceremony (CA.RejectCeremony)
+
+func (m *MockAdminServer) RejectCeremony(ctx context.Context, req *privpb.RejectCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// CancelCeremony withdraws a ceremony that was not executed
+// (CA.CancelCeremony)
+
+func (m *MockAdminServer) CancelCeremony(ctx context.Context, req *privpb.CancelCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// ExecuteCeremony runs the frozen request of an Approved ceremony
+// (CA.ExecuteCeremony)
+
+func (m *MockAdminServer) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ExecuteCeremonyResponse), nil
+}
+
+// GetCeremony returns a ceremony with its record (CA.GetCeremony)
+
+func (m *MockAdminServer) GetCeremony(ctx context.Context, req *privpb.GetCeremonyRequest) (*pb.Ceremony, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.Ceremony), nil
+}
+
+// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+
+func (m *MockAdminServer) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.CeremoniesResponse), nil
 }

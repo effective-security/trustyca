@@ -49,11 +49,13 @@ const (
     // backend service forwards the calls of its tenants with: the identity
     // of the WFE (trustyca-peer)
     ClientNameCA = "ca"
+    // ClientNameAdmin forwards operator calls to the signing service.
+    ClientNameAdmin = "admin"
 )
 ```
 
 <a name="Config"></a>
-## type [Config](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L38-L64>)
+## type [Config](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L40-L66>)
 
 Config specifies a named service client: the certificate it presents and the URLs of the listeners it dials. A process holds one client per identity it calls other listeners with \(DESIGN.md section 2.2\).
 
@@ -88,7 +90,7 @@ type Config struct {
 ```
 
 <a name="Factory"></a>
-## type [Factory](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L69-L84>)
+## type [Factory](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L71-L86>)
 
 Factory creates the gRPC clients of the services: every method dials the listener named server with the TLS identity and settings of the named client, and returns the closer of the connection
 
@@ -112,7 +114,7 @@ type Factory interface {
 ```
 
 <a name="NewFactory"></a>
-### func [NewFactory](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L135>)
+### func [NewFactory](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L137>)
 
 ```go
 func NewFactory(cfgs []Config, ops ...Option) (Factory, error)
@@ -168,7 +170,7 @@ func (c *HTTPStatusClient) Version(ctx context.Context) (*pb.ServerVersion, erro
 Version returns ServerVersion
 
 <a name="Option"></a>
-## type [Option](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L87-L89>)
+## type [Option](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L89-L91>)
 
 Option configures how we set up the client
 
@@ -179,7 +181,7 @@ type Option struct {
 ```
 
 <a name="WithAgent"></a>
-### func [WithAgent](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L122>)
+### func [WithAgent](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L124>)
 
 ```go
 func WithAgent(agent string) Option
@@ -188,7 +190,7 @@ func WithAgent(agent string) Option
 WithAgent option to provide client Agent
 
 <a name="WithCallerIdentity"></a>
-### func [WithCallerIdentity](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L115>)
+### func [WithCallerIdentity](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L117>)
 
 ```go
 func WithCallerIdentity(callerIdentity credentials.CallerIdentity) Option
@@ -197,7 +199,7 @@ func WithCallerIdentity(callerIdentity credentials.CallerIdentity) Option
 WithCallerIdentity option to provide CallerIdentity
 
 <a name="WithTLS"></a>
-### func [WithTLS](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L108>)
+### func [WithTLS](<https://github.com/effective-security/trustyca/blob/main/api/client/factory.go#L110>)
 
 ```go
 func WithTLS(tlsCfg *tls.Config) Option

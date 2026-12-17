@@ -25,7 +25,7 @@ set -e
 #   --server                - specifies if server TLS certificate and key should be generated
 #   --client                - specifies if client certificate and key should be generated
 #   --jobs                  - specifies if jobs certificate and key should be generated
-#   --peer                  - specifies if peer certificate and key should be generated
+#   --peer                  - specifies if peer and admin service certificates and keys should be generated
 #   --ra                    - specifies if the RA service certificate (spiffe://trustyca/ra) should be generated
 #   --aia                   - specifies if the AIA service certificate (spiffe://trustyca/aia) should be generated
 #   --bundle                - specifies if the bundle of the CAs under the root should be created
@@ -269,7 +269,7 @@ fi
 if [[ "$CA" == "YES" && ("$FORCE" == "YES" || ! -f ${INFRA_CA}.key) ]]; then
     gen_ca ca
     # the certificates of the previous CA no longer chain
-    for name in server client jobs peer ra aia; do
+    for name in server client jobs peer admin ra aia; do
         rm -f ${OUT_DIR}/${OUT_PREFIX}${name}.key
     done
 fi
@@ -310,6 +310,7 @@ if [[ "$JOBS" == "YES" ]]; then
 fi
 
 if [[ "$PEERS" == "YES" ]]; then
+    gen_cert admin client ${INFRA_CA} spiffe://trustyca/admin-proxy
     gen_cert peer peer ${INFRA_CA} localhost,${SAN},${HOSTNAME},spiffe://trustyca/peer
 fi
 

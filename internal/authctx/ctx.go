@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 var logger = xlog.NewPackageLogger("github.com/effective-security/trustyca/internal", "authctx")
@@ -259,9 +260,14 @@ const trustycaContextGRPCHeaderName = "x-trustyca-context"
 
 // PeerRoleName is the role of a trustyca instance that calls the backend
 // listener for its callers: the CA service of the WFE forwards every call of
-// its tenants with the context of the end user (DESIGN.md section 2.1). It
-// is the only role whose forwarded context the backend accepts.
+// its tenants with the context of the end user (DESIGN.md section 2.1).
 const PeerRoleName = "trustyca-peer"
+
+// AdminProxyRoleName authenticates the Admin service forwarding an operator.
+const AdminProxyRoleName = "trustyca-admin-proxy"
+
+// AdminRoleName identifies an operator authorized by the Admin listener.
+const AdminRoleName = "trustyca-admin"
 
 // The methods of the backend service are the pb.CA methods of the same
 // name, which declare the roles and scopes a forwarded caller needs
@@ -273,7 +279,8 @@ var (
 // NewAuthUnaryBackendInterceptor returns grpc.UnaryServerInterceptor that
 // sets the TrustyCtx of a call of the backend listener. A caller acts as the
 // identity the listener authenticated, so that a service caller over mTLS
-// (RA, AIA, the operator) acts under its own role. The WFE (PeerRoleName)
+// (RA or AIA) acts under its own role. AdminProxyRoleName requires a
+// forwarded operator context. The WFE (PeerRoleName)
 // forwards the calls of its callers with their context in the
 // x-trustyca-context metadata: the call then runs as that caller, after
 // CheckAccess authorizes it again for the method, a method of the backend
@@ -286,11 +293,16 @@ func NewAuthUnaryBackendInterceptor(authorizer Authorizer) grpc.UnaryServerInter
 		idn := identity.FromContext(ctx)
 		md, _ := metadata.FromIncomingContext(ctx)
 		forwarded := md.Get(trustycaContextGRPCHeaderName)
+		peerRole := idn.Identity().Role()
+		name, backendCall := strings.CutPrefix(info.FullMethod, backendMethodPrefix)
+		adminProxy := peerRole == AdminProxyRoleName && backendCall
+		if adminProxy && len(forwarded) != 1 {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.Unauthenticated, "operator context required")
+		}
 		if len(forwarded) == 0 {
 			return handler(NewTrustyCtx(ctx, idn), req)
 		}
-		peerRole := idn.Identity().Role()
-		if peerRole != PeerRoleName {
+		if peerRole != PeerRoleName && !adminProxy {
 			logger.ContextKV(ctx, xlog.WARNING,
 				"reason", "forwarded_context_ignored",
 				"action", info.FullMethod,
@@ -306,6 +318,15 @@ func NewAuthUnaryBackendInterceptor(authorizer Authorizer) grpc.UnaryServerInter
 				"action", info.FullMethod,
 				"err", err.Error())
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.Unauthenticated, "invalid forwarded context")
+		}
+		if adminProxy {
+			// Support lists share names with tenant methods but use different requests.
+			method := protoreflect.Name(name)
+			admin := privpb.File_admin_proto.Services().ByName("Admin").Methods().ByName(method)
+			backend := privpb.File_backend_proto.Services().ByName("Backend").Methods().ByName(method)
+			if ss.AppRole != AdminRoleName || admin == nil || backend == nil || admin.Input() != backend.Input() {
+				return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "operator call denied")
+			}
 		}
 		rctx := &trustycactx{
 			appRole:    ss.AppRole,
@@ -330,7 +351,7 @@ func NewAuthUnaryBackendInterceptor(authorizer Authorizer) grpc.UnaryServerInter
 		)
 
 		action := info.FullMethod
-		if name, ok := strings.CutPrefix(action, backendMethodPrefix); ok {
+		if backendCall {
 			action = caMethodPrefix + name
 		}
 		err = CheckAccess(ctx, authorizer, req, action)

@@ -17,13 +17,13 @@ import (
 
 type outputApp struct {
 	admin.App
-	client  mockpb.MockBackendServer
+	client  mockpb.MockAdminServer
 	printed any
 }
 
-func (a *outputApp) Context() context.Context                     { return context.Background() }
-func (a *outputApp) BackendClient() (privpb.BackendServer, error) { return &a.client, nil }
-func (a *outputApp) Print(v any) error                            { a.printed = v; return nil }
+func (a *outputApp) Context() context.Context                 { return context.Background() }
+func (a *outputApp) AdminClient() (privpb.AdminServer, error) { return &a.client, nil }
+func (a *outputApp) Print(v any) error                        { a.printed = v; return nil }
 
 func TestIssuerOutputReservations(t *testing.T) {
 	t.Parallel()

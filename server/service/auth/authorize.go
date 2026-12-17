@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"net/http"
 	"strings"
 	"time"
@@ -11,7 +12,6 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/x/slices"
 	"github.com/effective-security/x/urlutil"
-	"github.com/effective-security/x/values"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"golang.org/x/oauth2"
@@ -44,7 +44,7 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 		resetAuthCookie(w, ccfg)
 
 		qs := r.URL.Query()
-		clientID := values.StringsCoalesce(urlutil.GetValue(qs, "client_id"), allowedClientID)
+		clientID := cmp.Or(urlutil.GetValue(qs, "client_id"), allowedClientID)
 		// TODO: config
 		if clientID != allowedClientID {
 			marshal.WriteJSON(w, r, httperror.InvalidRequest("unsupported client ID: %s", clientID))
@@ -52,15 +52,15 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 		}
 
 		idpuserEmail := strings.ToLower(urlutil.GetValue(qs, "idpuser.email"))
-		loginHint := values.StringsCoalesce(urlutil.GetValue(qs, "login_hint"), idpuserEmail)
+		loginHint := cmp.Or(urlutil.GetValue(qs, "login_hint"), idpuserEmail)
 
-		provFromParams := values.StringsCoalesce(urlutil.GetValue(qs, "provider"), urlutil.GetValue(qs, "idp"))
+		provFromParams := cmp.Or(urlutil.GetValue(qs, "provider"), urlutil.GetValue(qs, "idp"))
 		req := &Request{
 			ClientID:     clientID,
 			DeviceID:     urlutil.GetValue(qs, "device_id"),
-			ResponseMode: values.StringsCoalesce(urlutil.GetValue(qs, "response_mode"), "query"),
-			ResponseType: values.StringsCoalesce(urlutil.GetValue(qs, "response_type"), pb.OAuthResponseTypeCode), // Default, otc
-			Scope:        values.StringsCoalesce(urlutil.GetValue(qs, "scope"), "openid email profile"),
+			ResponseMode: cmp.Or(urlutil.GetValue(qs, "response_mode"), "query"),
+			ResponseType: cmp.Or(urlutil.GetValue(qs, "response_type"), pb.OAuthResponseTypeCode), // Default, otc
+			Scope:        cmp.Or(urlutil.GetValue(qs, "scope"), "openid email profile"),
 			RedirectURI:  urlutil.GetValue(qs, "redirect_uri"),
 			Provider:     pb.IDPFromString(provFromParams),
 			Nonce:        urlutil.GetValue(qs, "nonce"),
@@ -98,7 +98,7 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 
 		if req.ResponseType == pb.OAuthResponseTypeCode {
 			codecall = urlutil.GetValue(qs, "code_challenge")
-			codecallMethod = values.StringsCoalesce(urlutil.GetValue(qs, "code_challenge_method"), "S256")
+			codecallMethod = cmp.Or(urlutil.GetValue(qs, "code_challenge_method"), "S256")
 			if codecall != "" && codecallMethod != "S256" {
 				marshal.WriteJSON(w, r, httperror.InvalidRequest("unsupported code_challenge_method: %s", codecallMethod))
 				return
@@ -162,7 +162,7 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 
 		provConfig := prov.Config()
 
-		aud := values.StringsCoalesce(
+		aud := cmp.Or(
 			urlutil.GetValue(qs, "audience"),
 			s.getAudience(dpopScope),
 		)

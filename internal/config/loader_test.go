@@ -52,7 +52,7 @@ func TestLoadConfig(t *testing.T) {
 		clients[cl.Name] = cl
 	}
 	require.Len(t, clients, len(c.Clients), "client names are unique")
-	for _, name := range []string{client.ClientNameCA, client.ClientNameAIA} {
+	for _, name := range []string{client.ClientNameCA, client.ClientNameAIA, client.ClientNameAdmin} {
 		cl, ok := clients[name]
 		require.True(t, ok, "client %s", name)
 		testDirAbs("Clients."+name+".ClientTLS.TrustedCAFile", cl.ClientTLS.TrustedCAFile)
@@ -266,7 +266,7 @@ func TestLoadCitestOverride(t *testing.T) {
 	assert.NotEmpty(t, ccfg.CSRF)
 
 	// the operator of the tests replaces the operators of the dev
-	// configuration on both listeners, and the rest of the DPoP map is kept
+	// configuration on the WFE, and the rest of the DPoP map is kept
 	backend := c.HTTPServers[BackendServerName]
 	require.NotNil(t, backend)
 	operators := map[string][]string{"trustyca-admin": {"operator@trustyca.io"}}
@@ -274,13 +274,14 @@ func TestLoadCitestOverride(t *testing.T) {
 
 	// the service clients of the web pod dial the signing pod, each with
 	// the certificate of its own identity
-	require.Len(t, c.Clients, 2)
+	require.Len(t, c.Clients, 3)
 	for i, exp := range []struct {
 		name string
 		cert string
 	}{
 		{"ca", "/.trustyca/certs/trustyca_peer.pem"},
 		{"aia", "/.trustyca/certs/trustyca_aia.pem"},
+		{"admin", "/.trustyca/certs/trustyca_admin.pem"},
 	} {
 		cl := c.Clients[i]
 		assert.Equal(t, exp.name, cl.Name)
@@ -288,9 +289,8 @@ func TestLoadCitestOverride(t *testing.T) {
 		require.NotNil(t, cl.ClientTLS, exp.name)
 		assert.True(t, strings.HasSuffix(cl.ClientTLS.CertFile, exp.cert), cl.ClientTLS.CertFile)
 	}
-	assert.Equal(t, operators, backend.IdentityMap.DPoP.Roles)
-	assert.True(t, backend.IdentityMap.DPoP.Enabled)
-	assert.Equal(t, wfe.IdentityMap.DPoP, backend.IdentityMap.DPoP)
+	assert.False(t, backend.IdentityMap.DPoP.Enabled)
+	assert.Equal(t, []string{"https://0.0.0.0:8881"}, backend.ListenURLs)
 	assert.Equal(t, 15*time.Second, backend.Timeout.Request)
 }
 
@@ -329,7 +329,7 @@ func TestLoadCitestOfflineOverride(t *testing.T) {
 	assert.False(t, c.CA.AllowSoftwareKeys)
 	assert.DirExists(t, c.CA.ProfileCatalog)
 
-	// the two operators of the instance, on both listeners
+	// only the WFE maps operator logins
 	operators := map[string][]string{"trustyca-admin": {"operator@trustyca.io", "operator2@trustyca.io"}}
 	for _, name := range []string{WFEServerName, BackendServerName} {
 		srv := c.HTTPServers[name]
@@ -337,6 +337,10 @@ func TestLoadCitestOfflineOverride(t *testing.T) {
 		// every listener runs in the one process
 		assert.False(t, srv.Disabled, name)
 		assert.Equal(t, 15*time.Second, srv.Timeout.Request, name)
-		assert.Equal(t, operators, srv.IdentityMap.DPoP.Roles, name)
+		if name == WFEServerName {
+			assert.Equal(t, operators, srv.IdentityMap.DPoP.Roles, name)
+		} else {
+			assert.False(t, srv.IdentityMap.DPoP.Enabled)
+		}
 	}
 }

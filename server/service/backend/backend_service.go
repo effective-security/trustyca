@@ -25,10 +25,9 @@ var logger = xlog.NewPackageLogger("github.com/effective-security/trustyca/serve
 // profiles are resolved from the DB through the issuer registry of
 // internal/ca, which caches the built issuers per row, and CRLs are signed
 // by its publisher, which the crl_renewal task shares. A method runs as its
-// caller: the CA service of the same process passes its caller's context,
+// caller: CA and Admin pass the caller context in process,
 // the backend listener builds the context of a caller the WFE forwards
-// (authctx.NewAuthUnaryBackendInterceptor), and a service identity (the RA,
-// the operator, the AIA) acts as itself.
+// (authctx.NewAuthUnaryBackendInterceptor), and RA and AIA act as themselves.
 type Service struct {
 	server    gserver.GServer
 	scope     *tenantScope

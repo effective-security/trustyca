@@ -1,6 +1,7 @@
 package pgsql
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -10,7 +11,6 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/db/schema"
-	"github.com/effective-security/x/values"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 )
@@ -24,7 +24,7 @@ func (p *Provider) LoginUser(ctx context.Context, m *model.Login) (*model.Login,
 
 	login := m
 	login.Email = strings.ToLower(login.Email)
-	login.Name = values.StringsCoalesce(login.Name, login.Email)
+	login.Name = cmp.Or(login.Name, login.Email)
 
 	err := xdb.Validate(login)
 	if err != nil {

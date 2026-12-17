@@ -202,16 +202,16 @@ func (s *testSuiteGrpc) Test_IssuerListCmd() {
 }
 
 func (s *testSuiteGrpc) Test_IssuerGetCmd() {
-	s.MockBackend.SetResponse(ctlIssuer())
+	s.MockAdmin.SetResponse(ctlIssuer())
 	cmd := &admin.IssuerGetCmd{OrgScope: admin.OrgScope{Org: "5"}, ID: "10"}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	// a pending issuer prints its CSR
 	pending := ctlIssuer()
 	pending.Status = pb.IssuerStatus_Pending
 	pending.Certificate = ""
 	pending.Csr = "-----BEGIN CERTIFICATE REQUEST-----\nMIIBcsr\n-----END CERTIFICATE REQUEST-----\n"
-	s.MockBackend.SetResponse(pending)
+	s.MockAdmin.SetResponse(pending)
 	s.Out.Reset()
 	s.Require().NoError((&admin.IssuerGetCmd{OrgScope: admin.OrgScope{Org: "5"}, Label: "issuing"}).Run(s.Ctl))
 	s.CapturePrint()
@@ -220,7 +220,7 @@ func (s *testSuiteGrpc) Test_IssuerGetCmd() {
 }
 
 func (s *testSuiteGrpc) Test_IssuerRegisterCmd() {
-	s.MockBackend.SetResponse(ctlIssuer())
+	s.MockAdmin.SetResponse(ctlIssuer())
 	cmd := &admin.IssuerRegisterCmd{
 		OrgScope:     admin.OrgScope{Org: "5"},
 		Label:        "issuing",
@@ -234,7 +234,7 @@ func (s *testSuiteGrpc) Test_IssuerRegisterCmd() {
 			AllowedProfiles: []string{"ocsp"},
 		},
 	}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	s.EqualError((&admin.IssuerRegisterCmd{Label: "root", Type: "Nope"}).Run(s.Ctl), "invalid type: Nope")
 	s.EqualError((&admin.IssuerRegisterCmd{Label: "root"}).Run(s.Ctl), "type is required")
@@ -242,7 +242,7 @@ func (s *testSuiteGrpc) Test_IssuerRegisterCmd() {
 }
 
 func (s *testSuiteGrpc) Test_IssuerImportCmd() {
-	s.MockBackend.SetResponse(ctlIssuer())
+	s.MockAdmin.SetResponse(ctlIssuer())
 	cert := s.tempPEM("issuer.pem")
 	key := s.tempPEM("issuer.key")
 	cmd := &admin.IssuerImportCmd{
@@ -252,7 +252,7 @@ func (s *testSuiteGrpc) Test_IssuerImportCmd() {
 		Certificate: cert,
 		KeyFile:     key,
 	}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	cmd.KeyURI = "pkcs11:id=1"
 	s.EqualError(cmd.Run(s.Ctl), "one of --key-uri and --key-file is required")
@@ -264,9 +264,9 @@ func (s *testSuiteGrpc) Test_IssuerImportCmd() {
 }
 
 func (s *testSuiteGrpc) Test_IssuerActivateCmd() {
-	s.MockBackend.SetResponse(ctlIssuer())
+	s.MockAdmin.SetResponse(ctlIssuer())
 	cmd := &admin.IssuerActivateCmd{Org: "5", Project: "7", ID: "10", Certificate: s.tempPEM("signed.pem"), Root: s.tempPEM("root.pem")}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	cmd.Certificate = filepath.Join(s.T().TempDir(), "missing.pem")
 	s.ErrorContains(cmd.Run(s.Ctl), "unable to read the certificate")
@@ -306,14 +306,14 @@ func ctlPendingIssuer() *pb.Issuer {
 }
 
 func (s *testSuiteGrpc) Test_IssuerRequestCmd() {
-	s.MockBackend.SetResponse(ctlPendingIssuer())
+	s.MockAdmin.SetResponse(ctlPendingIssuer())
 	var out string
 	// a file that exists is never replaced: every run writes its own
 	run := func() error {
 		out = filepath.Join(s.T().TempDir(), "issuing.csr")
 		return (&admin.IssuerRequestCmd{Org: "5", Project: "7", ID: "11", Out: out}).Run(s.Ctl)
 	}
-	s.runPrinted(run, &s.MockBackend.Err)
+	s.runPrinted(run, &s.MockAdmin.Err)
 	_, err := os.Stat(out)
 	s.ErrorIs(err, os.ErrNotExist, "a request that failed writes no file")
 
@@ -332,9 +332,9 @@ func (s *testSuiteGrpc) Test_IssuerRequestCmd() {
 
 	// an issuer that has its certificate has no request to take anywhere
 	cmd.Out = filepath.Join(s.T().TempDir(), "active.csr")
-	s.MockBackend.SetResponse(ctlIssuer())
+	s.MockAdmin.SetResponse(ctlIssuer())
 	s.EqualError(cmd.Run(s.Ctl), "issuer 10 is not pending: it has no certificate request")
-	s.MockBackend.SetResponse(ctlPendingIssuer())
+	s.MockAdmin.SetResponse(ctlPendingIssuer())
 	cmd.Project = "8"
 	s.EqualError(cmd.Run(s.Ctl), "issuer 11 is not of the project 8")
 	_, err = os.Stat(cmd.Out)
@@ -348,7 +348,7 @@ func (s *testSuiteGrpc) Test_IssuerSignCmd() {
 		Root:          testRootPEM,
 		RequestSha256: "5e9d11a0",
 	}
-	s.MockBackend.SetResponse(answer)
+	s.MockAdmin.SetResponse(answer)
 	request := filepath.Join(s.T().TempDir(), "issuing.csr")
 	s.Require().NoError(os.WriteFile(request, []byte(testCSR), 0600))
 	var cmd *admin.IssuerSignCmd
@@ -371,7 +371,7 @@ func (s *testSuiteGrpc) Test_IssuerSignCmd() {
 		}
 		return cmd.Run(s.Ctl)
 	}
-	s.runPrinted(run, &s.MockBackend.Err)
+	s.runPrinted(run, &s.MockAdmin.Err)
 	_, err := os.Stat(cmd.Certificate)
 	s.ErrorIs(err, os.ErrNotExist, "a signing that failed writes no file")
 
@@ -409,68 +409,68 @@ func (s *testSuiteGrpc) Test_IssuerSignCmd() {
 	// the root signed: nothing is between the certificate and the root, and
 	// the file of the activation is empty
 	answer.Intermediates = ""
-	s.MockBackend.SetResponse(answer)
+	s.MockAdmin.SetResponse(answer)
 	s.Require().NoError(run())
 	written, err := os.ReadFile(cmd.Intermediates)
 	s.Require().NoError(err)
 	s.Empty(written)
 
-	s.MockBackend.SetResponse(&pb.IssuerCertificateResponse{})
+	s.MockAdmin.SetResponse(&pb.IssuerCertificateResponse{})
 	s.EqualError(run(), "the answer has no certificate")
 	cmd.Request = filepath.Join(s.T().TempDir(), "missing.csr")
 	s.ErrorContains(cmd.Run(s.Ctl), "unable to read the certificate request")
 }
 
 func (s *testSuiteGrpc) Test_IssuerDeleteCmd() {
-	s.MockBackend.SetResponse(&emptypb.Empty{})
+	s.MockAdmin.SetResponse(&emptypb.Empty{})
 	cmd := &admin.IssuerDeleteCmd{Org: "5", Project: "7", ID: "11"}
 	s.Require().NoError(cmd.Run(s.Ctl))
 	s.Empty(s.Out.String())
 
-	s.MockBackend.Err = errors.New("something happened")
-	defer func() { s.MockBackend.Err = nil }()
+	s.MockAdmin.Err = errors.New("something happened")
+	defer func() { s.MockAdmin.Err = nil }()
 	s.EqualError(cmd.Run(s.Ctl), "unexpected: something happened")
 }
 
 func (s *testSuiteGrpc) Test_IssuerArchiveDestroyCmd() {
 	archived := ctlIssuer()
 	archived.Status = pb.IssuerStatus_Archived
-	s.MockBackend.SetResponse(archived)
+	s.MockAdmin.SetResponse(archived)
 	cmd := &admin.IssuerArchiveCmd{Org: "5", Project: "7", ID: "10"}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	destroyed := ctlIssuer()
 	destroyed.Status = pb.IssuerStatus_Destroyed
-	s.MockBackend.SetResponse(destroyed)
+	s.MockAdmin.SetResponse(destroyed)
 	destroy := &admin.IssuerDestroyCmd{Org: "5", ID: "10"}
-	s.runPrinted(func() error { return destroy.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return destroy.Run(s.Ctl) }, &s.MockAdmin.Err)
 }
 
 func (s *testSuiteGrpc) Test_ProfileListCmd() {
-	s.MockBackend.SetResponse(&pb.ProfilesResponse{
+	s.MockAdmin.SetResponse(&pb.ProfilesResponse{
 		Profiles: []*pb.CertProfile{ctlProfile("server", "issuing"), ctlProfile("ocsp", "*")},
 		NextPage: &pb.NextPage{Cursor: "next-profile"},
 	})
 	cmd := &admin.ProfileListCmd{OrgScope: admin.OrgScope{Org: "5"}, Issuer: "issuing", IDs: []string{"20"}, Labels: []string{"peer"}}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 }
 
 func (s *testSuiteGrpc) Test_ProfileGetCmd() {
-	s.MockBackend.SetResponse(ctlProfile("server", "issuing"))
+	s.MockAdmin.SetResponse(ctlProfile("server", "issuing"))
 	cmd := &admin.ProfileGetCmd{OrgScope: admin.OrgScope{Org: "5"}, Label: "server"}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	s.EqualError((&admin.ProfileGetCmd{OrgScope: admin.OrgScope{Org: "5"}}).Run(s.Ctl), "profile ID or label is required")
 }
 
 func (s *testSuiteGrpc) Test_ProfileRegisterCmd() {
-	s.MockBackend.SetResponse(ctlProfile("server", "issuing"))
+	s.MockAdmin.SetResponse(ctlProfile("server", "issuing"))
 	cmd := &admin.ProfileRegisterCmd{
 		OrgScope: admin.OrgScope{Org: "5"},
 		File:     filepath.Join(templatesDir, "server.yaml"),
 		Issuer:   "issuing",
 	}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	// the template binds to no issuer
 	cmd.Issuer = ""
@@ -484,7 +484,7 @@ func (s *testSuiteGrpc) Test_ProfileRegisterCmd() {
 	// the copy of a template of the catalog of the server
 	copied := ctlProfile("web", "issuing")
 	copied.Template = "server"
-	s.MockBackend.SetResponse(copied)
+	s.MockAdmin.SetResponse(copied)
 	fromTemplate := &admin.ProfileRegisterCmd{
 		OrgScope: admin.OrgScope{Org: "5", Project: "201"},
 		Template: "server",
@@ -492,9 +492,9 @@ func (s *testSuiteGrpc) Test_ProfileRegisterCmd() {
 		Issuer:   "issuing",
 		Expiry:   "2160h",
 	}
-	s.runPrinted(func() error { return fromTemplate.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return fromTemplate.Run(s.Ctl) }, &s.MockAdmin.Err)
 	// the OCSP template binds to any issuer
-	s.MockBackend.SetResponse(ctlProfile("ocsp", "*"))
+	s.MockAdmin.SetResponse(ctlProfile("ocsp", "*"))
 	s.Require().NoError((&admin.ProfileRegisterCmd{OrgScope: admin.OrgScope{Org: "5"}, File: filepath.Join(templatesDir, "ocsp.yaml")}).Run(s.Ctl))
 
 	s.ErrorContains((&admin.ProfileRegisterCmd{File: filepath.Join(s.T().TempDir(), "missing.yaml")}).Run(s.Ctl), "unable to read profile missing")
@@ -504,7 +504,7 @@ func (s *testSuiteGrpc) Test_ProfileRegisterCmd() {
 }
 
 func (s *testSuiteGrpc) Test_ProfileTemplatesCmd() {
-	s.MockBackend.SetResponse(&pb.ProfileTemplatesResponse{
+	s.MockAdmin.SetResponse(&pb.ProfileTemplatesResponse{
 		Templates: []*pb.CertProfile{
 			{
 				Label:       "issuing_ca",
@@ -526,17 +526,17 @@ func (s *testSuiteGrpc) Test_ProfileTemplatesCmd() {
 		},
 	})
 	cmd := &admin.ProfileTemplatesCmd{Org: "5"}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 }
 
 func (s *testSuiteGrpc) Test_ProfileDeleteCmd() {
-	s.MockBackend.SetResponse(&emptypb.Empty{})
+	s.MockAdmin.SetResponse(&emptypb.Empty{})
 	cmd := &admin.ProfileDeleteCmd{Org: "5", Project: "7", ID: "20"}
 	s.Require().NoError(cmd.Run(s.Ctl))
 	s.Empty(s.Out.String())
 
-	s.MockBackend.Err = errors.New("something happened")
-	defer func() { s.MockBackend.Err = nil }()
+	s.MockAdmin.Err = errors.New("something happened")
+	defer func() { s.MockAdmin.Err = nil }()
 	s.EqualError(cmd.Run(s.Ctl), "unexpected: something happened")
 }
 
@@ -552,13 +552,13 @@ func (s *testSuiteGrpc) Test_RootCmds() {
 		Pem:       testPEM,
 		CreatedAt: "2026-01-01T00:00:00Z",
 	}
-	s.MockBackend.SetResponse(&pb.RootsResponse{Roots: []*pb.RootCertificate{root}})
+	s.MockAdmin.SetResponse(&pb.RootsResponse{Roots: []*pb.RootCertificate{root}})
 	list := &admin.RootListCmd{}
-	s.runPrinted(func() error { return list.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return list.Run(s.Ctl) }, &s.MockAdmin.Err)
 
-	s.MockBackend.SetResponse(root)
+	s.MockAdmin.SetResponse(root)
 	register := &admin.RootRegisterCmd{Org: "5", Certificate: s.tempPEM("root.pem"), Trust: "Private"}
-	s.runPrinted(func() error { return register.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return register.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	register.Trust = "Nope"
 	s.EqualError(register.Run(s.Ctl), "invalid trust: Nope")
@@ -576,23 +576,23 @@ func (s *testSuiteGrpc) Test_CertListCmd() {
 }
 
 func (s *testSuiteGrpc) Test_CertGetCmd() {
-	s.MockBackend.SetResponse(&pb.CertificateResponse{Certificate: ctlCertificate()})
+	s.MockAdmin.SetResponse(&pb.CertificateResponse{Certificate: ctlCertificate()})
 	cmd := &admin.CertGetCmd{Org: "5", CertSelector: admin.CertSelector{IKID: "0a1b2c", Serial: "98765"}}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	s.EqualError((&admin.CertGetCmd{Org: "5"}).Run(s.Ctl), "certificate ID, --skid, --sha256 or --ikid with --serial is required")
 	s.EqualError((&admin.CertGetCmd{Org: "5", CertSelector: admin.CertSelector{IKID: "0a1b2c"}}).Run(s.Ctl), "--ikid and --serial are used together")
 }
 
 func (s *testSuiteGrpc) Test_CertRevokeCmd() {
-	s.MockBackend.SetResponse(&pb.RevokedCertificateResponse{Revoked: &pb.RevokedCertificate{
+	s.MockAdmin.SetResponse(&pb.RevokedCertificateResponse{Revoked: &pb.RevokedCertificate{
 		Certificate: ctlCertificate(),
 		RevokedAt:   "2026-02-01T00:00:00Z",
 		Reason:      pb.ReasonCode_KeyCompromise,
 		ReasonText:  "leaked",
 	}})
 	cmd := &admin.CertRevokeCmd{OrgScope: admin.OrgScope{Org: "5"}, CertSelector: admin.CertSelector{ID: "30"}, Reason: "KeyCompromise", ReasonText: "leaked"}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	s.Require().NoError((&admin.CertRevokeCmd{OrgScope: admin.OrgScope{Org: "5"}, CertSelector: admin.CertSelector{ID: "30"}, Reason: "Unspecified"}).Run(s.Ctl))
 	s.EqualError((&admin.CertRevokeCmd{OrgScope: admin.OrgScope{Org: "5"}, CertSelector: admin.CertSelector{ID: "30"}, Reason: "Nope"}).Run(s.Ctl), "invalid reason: Nope")
@@ -601,17 +601,17 @@ func (s *testSuiteGrpc) Test_CertRevokeCmd() {
 }
 
 func (s *testSuiteGrpc) Test_CrlCmds() {
-	s.MockBackend.SetResponse(&pb.CrlResponse{Crl: ctlCrl()})
+	s.MockAdmin.SetResponse(&pb.CrlResponse{Crl: ctlCrl()})
 	get := &admin.CrlGetCmd{Org: "5", IKID: "0a1b2c"}
-	s.runPrinted(func() error { return get.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return get.Run(s.Ctl) }, &s.MockAdmin.Err)
 
-	s.MockBackend.SetResponse(&pb.CrlsResponse{Crls: []*pb.Crl{ctlCrl()}})
+	s.MockAdmin.SetResponse(&pb.CrlsResponse{Crls: []*pb.Crl{ctlCrl()}})
 	publish := &admin.CrlPublishCmd{Org: "5", IKID: "0a1b2c", Force: true}
-	s.runPrinted(func() error { return publish.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return publish.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	// the CRL is written for another tier to import; a file is never
 	// replaced, and none is left by a failed call
-	s.MockBackend.SetResponse(&pb.CrlResponse{Crl: ctlCrl()})
+	s.MockAdmin.SetResponse(&pb.CrlResponse{Crl: ctlCrl()})
 	dir := s.T().TempDir()
 	out := filepath.Join(dir, "issuing.crl.pem")
 	get.Out = out
@@ -620,11 +620,11 @@ func (s *testSuiteGrpc) Test_CrlCmds() {
 	s.Require().NoError(err)
 	s.Equal(ctlCrl().Pem, string(written))
 	s.EqualError(get.Run(s.Ctl), "file exists and is not replaced: "+out)
-	s.MockBackend.Err = httperror.NewGrpc(codes.NotFound, "CRL not found")
+	s.MockAdmin.Err = httperror.NewGrpc(codes.NotFound, "CRL not found")
 	get.Out = filepath.Join(dir, "missing.crl.pem")
 	s.EqualError(get.Run(s.Ctl), "not_found: CRL not found")
 	s.NoFileExists(get.Out)
-	s.MockBackend.Err = nil
+	s.MockAdmin.Err = nil
 }
 
 func (s *testSuiteGrpc) Test_CrlImportCmd() {
@@ -638,9 +638,9 @@ func (s *testSuiteGrpc) Test_CrlImportCmd() {
 
 	imported := ctlCrl()
 	imported.Issuer = "CN=Corp Offline L1"
-	s.MockBackend.SetResponse(&pb.CrlResponse{Crl: imported})
+	s.MockAdmin.SetResponse(&pb.CrlResponse{Crl: imported})
 	cmd := &admin.CrlImportCmd{Org: "5", File: pemFile}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 	s.True(proto.Equal(&privpb.ImportCrlRequest{
 		OrgID: "5",
 		Crl:   strings.TrimSpace(crlPEM),
@@ -667,7 +667,7 @@ func (s *testSuiteGrpc) Test_CrlImportCmd() {
 }
 
 func (s *testSuiteGrpc) Test_KeyProvidersCmd() {
-	s.MockBackend.SetResponse(&pb.KeyProvidersResponse{
+	s.MockAdmin.SetResponse(&pb.KeyProvidersResponse{
 		Providers: []*pb.KeyProvider{
 			{
 				Name:        "issuing",
@@ -685,16 +685,16 @@ func (s *testSuiteGrpc) Test_KeyProvidersCmd() {
 		OrgScope: admin.OrgScope{Org: "5", Project: "201"},
 		Type:     "issuing",
 	}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	cmd.Type = "Leaf"
 	s.EqualError(cmd.Run(s.Ctl), "invalid type: Leaf")
 }
 
 func (s *testSuiteGrpc) Test_SummaryCmd() {
-	s.MockBackend.SetResponse(ctlSummary())
+	s.MockAdmin.SetResponse(ctlSummary())
 	cmd := &admin.SummaryCmd{OrgScope: admin.OrgScope{Org: "5", Project: "201"}}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 }
 
 // ctlCeremony is a ceremony that waits for its second approval
@@ -766,7 +766,7 @@ func (s *testSuiteGrpc) Test_CeremonyListCmd() {
 	failed.ProjectID = "7"
 	failed.Status = pb.CeremonyStatus_Failed
 	failed.Type = pb.CeremonyType_IssuerActivation
-	s.MockBackend.SetResponse(&pb.CeremoniesResponse{
+	s.MockAdmin.SetResponse(&pb.CeremoniesResponse{
 		Ceremonies: []*pb.Ceremony{failed, ctlCeremony()},
 		NextPage:   &pb.NextPage{Cursor: "next-cursor"},
 	})
@@ -776,7 +776,7 @@ func (s *testSuiteGrpc) Test_CeremonyListCmd() {
 		Type:      "IssuerKey",
 		PageFlags: admin.PageFlags{Limit: 10, Cursor: "c1"},
 	}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 	s.Require().NoError(cmd.Run(s.Ctl))
 	s.True(proto.Equal(&privpb.ListCeremoniesRequest{
 		OrgID:     "5",
@@ -795,9 +795,9 @@ func (s *testSuiteGrpc) Test_CeremonyDecisionCmds() {
 	ref := admin.CeremonyRef{Org: "5", Project: "7", ID: "60"}
 
 	// the record an approver reads: the preview, the approvals, the request
-	s.MockBackend.SetResponse(ctlCeremony())
+	s.MockAdmin.SetResponse(ctlCeremony())
 	get := &admin.CeremonyGetCmd{CeremonyRef: ref}
-	s.runPrinted(func() error { return get.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return get.Run(s.Ctl) }, &s.MockAdmin.Err)
 	s.Require().NoError(get.Run(s.Ctl))
 	s.True(proto.Equal(&privpb.GetCeremonyRequest{OrgID: "5", ProjectID: "7", ID: "60"}, s.LastRequest()), s.LastRequest())
 	s.Contains(s.Out.String(), "1 of 2")
@@ -806,9 +806,9 @@ func (s *testSuiteGrpc) Test_CeremonyDecisionCmds() {
 	approved := ctlCeremony()
 	approved.Status = pb.CeremonyStatus_Approved
 	approved.Approvals = ctlExecutedCeremony(pb.CeremonyType_IssuerKey, "").Approvals
-	s.MockBackend.SetResponse(approved)
+	s.MockAdmin.SetResponse(approved)
 	approve := &admin.CeremonyApproveCmd{CeremonyRef: ref, Digest: approved.Digest, Comment: "compared on a call"}
-	s.runPrinted(func() error { return approve.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return approve.Run(s.Ctl) }, &s.MockAdmin.Err)
 	s.Require().NoError(approve.Run(s.Ctl))
 	s.True(proto.Equal(&privpb.ApproveCeremonyRequest{
 		OrgID:     "5",
@@ -820,9 +820,9 @@ func (s *testSuiteGrpc) Test_CeremonyDecisionCmds() {
 
 	rejected := ctlCeremony()
 	rejected.Status = pb.CeremonyStatus_Rejected
-	s.MockBackend.SetResponse(rejected)
+	s.MockAdmin.SetResponse(rejected)
 	reject := &admin.CeremonyRejectCmd{CeremonyRef: ref, Comment: "not the subject we agreed"}
-	s.runPrinted(func() error { return reject.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return reject.Run(s.Ctl) }, &s.MockAdmin.Err)
 	s.Require().NoError(reject.Run(s.Ctl))
 	s.True(proto.Equal(&privpb.RejectCeremonyRequest{
 		OrgID:     "5",
@@ -833,9 +833,9 @@ func (s *testSuiteGrpc) Test_CeremonyDecisionCmds() {
 
 	canceled := ctlCeremony()
 	canceled.Status = pb.CeremonyStatus_Canceled
-	s.MockBackend.SetResponse(canceled)
+	s.MockAdmin.SetResponse(canceled)
 	cancel := &admin.CeremonyCancelCmd{CeremonyRef: ref}
-	s.runPrinted(func() error { return cancel.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cancel.Run(s.Ctl) }, &s.MockAdmin.Err)
 	s.Require().NoError(cancel.Run(s.Ctl))
 	s.True(proto.Equal(&privpb.CancelCeremonyRequest{OrgID: "5", ProjectID: "7", ID: "60"}, s.LastRequest()), s.LastRequest())
 }
@@ -844,17 +844,17 @@ func (s *testSuiteGrpc) Test_CeremonyExecuteCmd() {
 	ref := admin.CeremonyRef{Org: "5", ID: "60"}
 
 	// a ceremony that made an issuer
-	s.MockBackend.SetResponse(&pb.ExecuteCeremonyResponse{
+	s.MockAdmin.SetResponse(&pb.ExecuteCeremonyResponse{
 		Ceremony: ctlExecutedCeremony(pb.CeremonyType_IssuerKey, "10"),
 		Issuer:   ctlIssuer(),
 	})
 	cmd := &admin.CeremonyExecuteCmd{CeremonyRef: ref}
-	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 	s.Require().NoError(cmd.Run(s.Ctl))
 	s.True(proto.Equal(&privpb.ExecuteCeremonyRequest{OrgID: "5", ID: "60"}, s.LastRequest()), s.LastRequest())
 
 	// a ceremony that changed the policy
-	s.MockBackend.SetResponse(&pb.ExecuteCeremonyResponse{
+	s.MockAdmin.SetResponse(&pb.ExecuteCeremonyResponse{
 		Ceremony: ctlExecutedCeremony(pb.CeremonyType_PolicyChange, "70"),
 		Policy:   ctlPolicy(),
 	})
@@ -878,7 +878,7 @@ func (s *testSuiteGrpc) Test_CeremonyExecuteCmd() {
 
 	// a ceremony that signs nothing writes no file, and is not run
 	sign := &admin.CeremonyExecuteCmd{CeremonyRef: ref, SignedFiles: files}
-	s.MockBackend.SetResponse(ctlCeremony())
+	s.MockAdmin.SetResponse(ctlCeremony())
 	s.EqualError(sign.Run(s.Ctl), "ceremony 60 signs no certificate of a subordinate CA: it writes no file")
 	s.IsType(&privpb.GetCeremonyRequest{}, s.LastRequest(), "the ceremony was not executed")
 
@@ -886,7 +886,7 @@ func (s *testSuiteGrpc) Test_CeremonyExecuteCmd() {
 	signing := ctlCeremony()
 	signing.Type = pb.CeremonyType_IssuerCertificate
 	signing.Status = pb.CeremonyStatus_Approved
-	s.MockBackend.SetResponses([]proto.Message{
+	s.MockAdmin.SetResponses([]proto.Message{
 		signing,
 		&pb.ExecuteCeremonyResponse{
 			Ceremony: ctlExecutedCeremony(pb.CeremonyType_IssuerCertificate, "30"),
@@ -921,7 +921,7 @@ func (s *testSuiteGrpc) Test_CeremonyExecuteCmd() {
 			Root:          filepath.Join(dir, "issuing.root.pem"),
 		},
 	}
-	s.MockBackend.SetResponses([]proto.Message{
+	s.MockAdmin.SetResponses([]proto.Message{
 		signing,
 		&pb.ExecuteCeremonyResponse{Ceremony: ctlExecutedCeremony(pb.CeremonyType_IssuerCertificate, "30")},
 	})
@@ -940,9 +940,9 @@ func ctlPolicy() *pb.ApprovalPolicy {
 }
 
 func (s *testSuiteGrpc) Test_PolicyCmds() {
-	s.MockBackend.SetResponse(ctlPolicy())
+	s.MockAdmin.SetResponse(ctlPolicy())
 	get := &admin.PolicyGetCmd{OrgScope: admin.OrgScope{Org: "5", Project: "7"}}
-	s.runPrinted(func() error { return get.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return get.Run(s.Ctl) }, &s.MockAdmin.Err)
 	s.Require().NoError(get.Run(s.Ctl))
 	s.True(proto.Equal(&privpb.GetPolicyRequest{OrgID: "5", ProjectID: "7"}, s.LastRequest()), s.LastRequest())
 
@@ -950,9 +950,9 @@ func (s *testSuiteGrpc) Test_PolicyCmds() {
 	project := ctlPolicy()
 	project.ProjectID = "7"
 	project.Approvals = 3
-	s.MockBackend.SetResponse(project)
+	s.MockAdmin.SetResponse(project)
 	set := &admin.PolicySetCmd{OrgScope: admin.OrgScope{Org: "5", Project: "7"}, Approvals: 3, TTL: "48h"}
-	s.runPrinted(func() error { return set.Run(s.Ctl) }, &s.MockBackend.Err)
+	s.runPrinted(func() error { return set.Run(s.Ctl) }, &s.MockAdmin.Err)
 	s.Require().NoError(set.Run(s.Ctl))
 	want := &privpb.SetPolicyRequest{OrgID: "5", ProjectID: "7", Approvals: 3, CeremonyTTL: "48h"}
 	s.True(proto.Equal(want, s.LastRequest()), s.LastRequest())
@@ -965,7 +965,7 @@ func (s *testSuiteGrpc) Test_PolicyCmds() {
 	change.Label = "approval policy"
 	change.Preview = &pb.CeremonyPreview{}
 	change.Request = `{"OrgID":"5","ProjectID":"7","Approvals":3,"CeremonyTTL":"48h"}`
-	s.MockBackend.SetResponse(change)
+	s.MockAdmin.SetResponse(change)
 	set.CeremonyFlags = admin.CeremonyFlags{Ceremony: true, Description: "three people for the root project"}
 	s.Out.Reset()
 	s.Require().NoError(set.Run(s.Ctl))
@@ -982,7 +982,7 @@ func (s *testSuiteGrpc) Test_PolicyCmds() {
 // operations on an authority: the request the command would run is the
 // operation of a ceremony, and nothing runs
 func (s *testSuiteGrpc) Test_IssuerCeremonyFlags() {
-	s.MockBackend.SetResponse(ctlCeremony())
+	s.MockAdmin.SetResponse(ctlCeremony())
 	flags := admin.CeremonyFlags{Ceremony: true, Description: "why"}
 	created := func() *privpb.CreateCeremonyRequest {
 		s.T().Helper()
@@ -1091,7 +1091,7 @@ func (s *testSuiteGrpc) Test_IssuerCeremonyFlags() {
 		Status: pb.IssuerStatus_Destroyed,
 	}, req.IssuerDestruction), req.IssuerDestruction)
 
-	s.MockBackend.Err = errors.New("something happened")
-	defer func() { s.MockBackend.Err = nil }()
+	s.MockAdmin.Err = errors.New("something happened")
+	defer func() { s.MockAdmin.Err = nil }()
 	s.EqualError(destroy.Run(s.Ctl), "unexpected: something happened")
 }

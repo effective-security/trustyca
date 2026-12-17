@@ -3,67 +3,25 @@ package privpb;
 
 option go_package = "github.com/effective-security/trustyca/privpb";
 
-import "google/api/annotations.proto";
 import "google/protobuf/empty.proto";
 import "es/api/annotations.proto";
 import "types.proto";
 import "orgs.proto";
 import "pkix.proto";
 import "ca.proto";
+import "backend.proto";
 
+// Admin serves operators on the WFE or a dedicated administration listener.
+// Support lists read across orgs locally. The other methods forward the
+// explicit org and operator identity to Backend over gRPC.
 service Admin {
     // ListOrgs lists orgs
     rpc ListOrgs(ListOrgsRequest) returns (pb.OrgsResponse) {
-        option (google.api.http) = {
-            post: "/privpb.Admin/ListOrgs",
-            body: "*"
-        };
         option (es.api.cli_cmd) = "org list";
     }
 
-    // TODO
-    /*
-    // GetOrg returns an org with its budget
-    rpc GetOrg(GetOrgRequest) returns (pb.Org) {
-        option (google.api.http) = {
-            post: "/privpb.Admin/GetOrganization",
-            body: "*"
-        };
-        option (es.api.cli_cmd) = "org get";
-    }
-    // CreateOrg creates an org owned by an existing user
-    rpc CreateOrg(CreateOrgRequest)
-        returns (pb.Organization) {
-        option (google.api.http) = {
-            post: "/privpb.Admin/CreateOrganization",
-            body: "*"
-        };
-        option (es.api.cli_cmd) = "org create";
-    }
-    // UpdateOrg updates an org
-    rpc UpdateOrg(UpdateOrgRequest)
-        returns (pb.Organization) {
-        option (google.api.http) = {
-            post: "/privpb.Admin/UpdateOrganization",
-            body: "*"
-        };
-        option (es.api.cli_cmd) = "org update";
-    }
-    // DeleteOrg deletes an org that has no projects
-    rpc DeleteOrg(DeleteOrgRequest)
-        returns (google.protobuf.Empty) {
-        option (google.api.http) = {
-            post: "/privpb.Admin/DeleteOrganization",
-            body: "*"
-        };
-        option (es.api.cli_cmd) = "org delete";
-    }
-*/
+    // ListProjects lists projects for support staff.
     rpc ListProjects(ListProjectsRequest) returns (pb.ProjectsResponse) {
-        option (google.api.http) = {
-            post: "/privpb.Admin/ListProjects",
-            body: "*"
-        };
         option (es.api.cli_cmd) = "project list";
     }
 
@@ -71,10 +29,6 @@ service Admin {
     // for support staff; the tenant view of an org is CA.ListIssuers.
     // Private key material is never returned.
     rpc ListIssuers(ListAllIssuersRequest) returns (pb.IssuersResponse) {
-        option (google.api.http) = {
-            post: "/privpb.Admin/ListIssuers",
-            body: "*"
-        };
         option (es.api.cli_cmd) = "ca issuer list";
     }
 
@@ -83,11 +37,187 @@ service Admin {
     // CA.ListCertificates
     rpc ListCertificates(ListAllCertificatesRequest)
         returns (pb.CertificatesResponse) {
-        option (google.api.http) = {
-            post: "/privpb.Admin/ListCertificates",
-            body: "*"
-        };
         option (es.api.cli_cmd) = "ca cert list";
+    }
+
+    // RegisterIssuer creates an issuer of the org: the key is generated in
+    // the crypto provider, and the certificate is self-signed for a Root,
+    // signed by the parent, or left Pending with a CSR (CA.RegisterIssuer)
+    rpc RegisterIssuer(RegisterIssuerRequest) returns (pb.Issuer) {
+        option (es.api.cli_cmd) = "ca issuer register";
+    }
+
+    // ImportIssuer registers an issuer from an existing certificate and a
+    // key URI of a crypto provider or a PEM key stored protected
+    // (CA.ImportIssuer)
+    rpc ImportIssuer(ImportIssuerRequest) returns (pb.Issuer) {
+        option (es.api.cli_cmd) = "ca issuer import";
+    }
+
+    // ActivateIssuer sets the externally signed certificate of a Pending
+    // issuer, which must be for the issuer's key (CA.ActivateIssuer)
+    rpc ActivateIssuer(ActivateIssuerRequest) returns (pb.Issuer) {
+        option (es.api.cli_cmd) = "ca issuer activate";
+    }
+
+    // UpdateIssuer updates the runtime configuration or the status of an
+    // issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+    rpc UpdateIssuer(UpdateIssuerRequest) returns (pb.Issuer) {
+        option (es.api.cli_cmd) = "ca issuer archive";
+    }
+
+    // SignIssuerCertificate signs the certificate of a subordinate CA whose
+    // key is outside the scope with a CA profile of an issuer of the org
+    // (CA.SignIssuerCertificate)
+    rpc SignIssuerCertificate(SignIssuerCertificateRequest)
+        returns (pb.IssuerCertificateResponse) {
+        option (es.api.cli_cmd) = "ca issuer sign";
+    }
+
+    // DeleteIssuer removes a Pending issuer and destroys its key, or an
+    // External issuer that no issuer of the org is under (CA.DeleteIssuer)
+    rpc DeleteIssuer(DeleteIssuerRequest) returns (google.protobuf.Empty) {
+        option (es.api.cli_cmd) = "ca issuer delete";
+    }
+
+    // GetKeyProviders returns the key providers the org can keep the keys
+    // of its issuers in (CA.GetKeyProviders)
+    rpc GetKeyProviders(GetKeyProvidersRequest)
+        returns (pb.KeyProvidersResponse) {
+        option (es.api.cli_cmd) = "ca providers";
+    }
+
+    // GetIssuer returns an issuer of the org by ID, label or IKID
+    // (CA.GetIssuer)
+    rpc GetIssuer(GetIssuerRequest) returns (pb.Issuer) {
+        option (es.api.cli_cmd) = "ca issuer get";
+    }
+
+    // RegisterRoot registers an external trust anchor of the org
+    // (CA.RegisterRoot)
+    rpc RegisterRoot(RegisterRootRequest) returns (pb.RootCertificate) {
+        option (es.api.cli_cmd) = "ca root register";
+    }
+
+    // ListRoots returns the trust anchors of the org (CA.ListRoots)
+    rpc ListRoots(ListRootsRequest) returns (pb.RootsResponse) {
+        option (es.api.cli_cmd) = "ca root list";
+    }
+
+    // RegisterProfile creates or replaces a certificate profile, keyed
+    // by (OrgID, ProjectID, Label) (CA.RegisterProfile)
+    rpc RegisterProfile(RegisterProfileRequest) returns (pb.CertProfile) {
+        option (es.api.cli_cmd) = "ca profile register";
+    }
+
+    // GetProfileTemplates returns the profile catalog of the server
+    // (CA.GetProfileTemplates)
+    rpc GetProfileTemplates(GetProfileTemplatesRequest)
+        returns (pb.ProfileTemplatesResponse) {
+        option (es.api.cli_cmd) = "ca profile templates";
+    }
+
+    // GetProfile returns a profile of the org by ID or label (CA.GetProfile)
+    rpc GetProfile(GetProfileRequest) returns (pb.CertProfile) {
+        option (es.api.cli_cmd) = "ca profile get";
+    }
+
+    // ListProfiles returns the profiles of the org (CA.ListProfiles)
+    rpc ListProfiles(ListProfilesRequest) returns (pb.ProfilesResponse) {
+        option (es.api.cli_cmd) = "ca profile list";
+    }
+
+    // DeleteProfile deletes a profile of the org (CA.DeleteProfile)
+    rpc DeleteProfile(DeleteProfileRequest) returns (google.protobuf.Empty) {
+        option (es.api.cli_cmd) = "ca profile delete";
+    }
+
+    // GetCertificate returns a certificate of the org by ID, SKID,
+    // Sha256 or issuer and serial number (CA.GetCertificate)
+    rpc GetCertificate(GetCertificateRequest) returns (pb.CertificateResponse) {
+        option (es.api.cli_cmd) = "ca cert get";
+    }
+
+    // RevokeCertificate revokes a certificate of the org (CA.RevokeCertificate)
+    rpc RevokeCertificate(RevokeCertificateRequest)
+        returns (pb.RevokedCertificateResponse) {
+        option (es.api.cli_cmd) = "ca cert revoke";
+    }
+
+    // GetCRL returns the current CRL of an issuer (CA.GetCRL)
+    rpc GetCRL(GetCrlRequest) returns (pb.CrlResponse) {
+        option (es.api.cli_cmd) = "ca crl get";
+    }
+
+    // PublishCrls signs and publishes the CRL of an issuer, or the due
+    // CRLs of the issuers in scope (CA.PublishCrls)
+    rpc PublishCrls(PublishCrlsRequest) returns (pb.CrlsResponse) {
+        option (es.api.cli_cmd) = "ca crl publish";
+    }
+
+    // ImportCrl stores the CRL of an upstream CA of the org, signed by the
+    // tier that has its key (CA.ImportCrl)
+    rpc ImportCrl(ImportCrlRequest) returns (pb.CrlResponse) {
+        option (es.api.cli_cmd) = "ca crl import";
+    }
+
+    // GetSummary returns the counts of the issuers, certificates and CRLs
+    // of the org, or of one of its projects (CA.GetSummary)
+    rpc GetSummary(GetSummaryRequest) returns (pb.SummaryResponse) {
+        option (es.api.cli_cmd) = "ca summary";
+    }
+
+    // GetPolicy returns the approval policy that applies to a scope
+    // (CA.GetPolicy)
+    rpc GetPolicy(GetPolicyRequest) returns (pb.ApprovalPolicy) {
+        option (es.api.cli_cmd) = "ca policy get";
+    }
+
+    // SetPolicy sets the approval policy of the org or of a project, where
+    // the current policy asks for one approval (CA.SetPolicy)
+    rpc SetPolicy(SetPolicyRequest) returns (pb.ApprovalPolicy) {
+        option (es.api.cli_cmd) = "ca policy set";
+    }
+
+    // CreateCeremony checks and freezes an operation and asks for its
+    // approvals; the caller is the first approver (CA.CreateCeremony)
+    rpc CreateCeremony(CreateCeremonyRequest) returns (pb.Ceremony) {
+        option (es.api.cli_cmd) = "ca issuer register --ceremony";
+    }
+
+    // ApproveCeremony records the approval of the caller
+    // (CA.ApproveCeremony)
+    rpc ApproveCeremony(ApproveCeremonyRequest) returns (pb.Ceremony) {
+        option (es.api.cli_cmd) = "ca ceremony approve";
+    }
+
+    // RejectCeremony records the refusal of the caller and ends the
+    // ceremony (CA.RejectCeremony)
+    rpc RejectCeremony(RejectCeremonyRequest) returns (pb.Ceremony) {
+        option (es.api.cli_cmd) = "ca ceremony reject";
+    }
+
+    // CancelCeremony withdraws a ceremony that was not executed
+    // (CA.CancelCeremony)
+    rpc CancelCeremony(CancelCeremonyRequest) returns (pb.Ceremony) {
+        option (es.api.cli_cmd) = "ca ceremony cancel";
+    }
+
+    // ExecuteCeremony runs the frozen request of an Approved ceremony
+    // (CA.ExecuteCeremony)
+    rpc ExecuteCeremony(ExecuteCeremonyRequest)
+        returns (pb.ExecuteCeremonyResponse) {
+        option (es.api.cli_cmd) = "ca ceremony execute";
+    }
+
+    // GetCeremony returns a ceremony with its record (CA.GetCeremony)
+    rpc GetCeremony(GetCeremonyRequest) returns (pb.Ceremony) {
+        option (es.api.cli_cmd) = "ca ceremony get";
+    }
+
+    // ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+    rpc ListCeremonies(ListCeremoniesRequest) returns (pb.CeremoniesResponse) {
+        option (es.api.cli_cmd) = "ca ceremony list";
     }
 }
 

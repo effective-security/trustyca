@@ -272,24 +272,29 @@ AIA routes with `:ISSUER_ID` or `${ISSUER_ID}` for the key identifier.
 ## Certification Authority
 
 The CA manages the issuers, profiles, trust anchors, certificates,
-revocations and CRLs of every org, and has two APIs with the same methods.
-The tenants (the Web UI, the CLI, API keys) call `pb.CA` on the `wfe`
-listener with their token, and their requests carry no org: it is the org
-of the token. The Registration Authority (`trustyca-ra`) and the operator
-(`trustyca-admin`) call `privpb.Backend` on the `backend` listener and name
-the org of every request. The RA is a TLS client certificate mapped by
-`identity_map.tls` of the listener (`make gen_test_certs` creates
-`trustyca_ra`); the operator is a DPoP token of the `wfe` whose email
-`identity_map.jwt_dpop.roles` lists under `trustyca-admin` (the backend
-maps the `jwt_dpop` of the wfe), and no certificate maps to it: client
-certificates are for the calls between services. The `backend` service holds
-the issuer keys and is never exposed to the internet: the `ca` service of
-the `wfe` forwards every call to it with the org of the token, in process
-or with the `ca` service client of the `clients` section (the
-`trustyca-peer` identity), and the backend authorizes the forwarded caller
-again. A pod runs the listeners of its role (DESIGN.md sections 2.1 and
-2.2): a web pod without the `backend` listener loads no key provider of the
-authorities.
+revocations and CRLs of every org. Both CLIs default to the WFE
+(`-s local`, or `-s https://localhost:8880`). An explicit `-s` takes
+precedence over `TRUSTYCA_SERVER`.
+
+- Tenants use `pb.CA`. The WFE takes the org from their token.
+- Operators use `privpb.Admin`. The WFE maps the email of a DPoP login
+  through `identity_map.jwt_dpop.roles.trustyca-admin`. Support lists can
+  span orgs. Other CA commands pass the requested scope to Backend.
+- The private `backend` listener serves `privpb.Backend` to services with
+  mapped TLS certificates. Only status, health and metrics allow anonymous
+  probes. Keep this listener on the internal network.
+
+The CA and Admin services call Backend in process when available. On a
+separate web pod they use the `ca` and `admin` mTLS clients. The signing
+pod holds the issuer keys and loads the profile catalog. Run
+`make gen_test_certs` when updating an older development PKI to provision
+the Admin service certificate. Keep service keys out of CLI configuration.
+
+For a separate operator endpoint, move `admin` from `servers.wfe.services`
+to a listener named `servers.admin`. Configure its TLS settings, operator
+DPoP identity map and `/privpb.Admin:trustyca-admin` authorization rule.
+Use `--admin-listen-url` to override that listener's address and point
+CTL at it with `-s`. Login still uses the WFE and the same token storage.
 
 A tenant signs and revokes with the `trustyca` CLI and the token of its
 login, or of an API key with the `certs:issue` scope, in the org of that
@@ -304,15 +309,15 @@ The `ca` section of the configuration has the key providers of the
 authorities and the profile catalog, which every org copies its profiles
 from ([authorities.md](Documentation/design/authorities.md)).
 
-`trustycactl ca ...` operates the CA through `privpb.Backend` with the
+`trustycactl ca ...` operates the CA through `privpb.Admin` with the
 DPoP token of an operator; every request names the org, whichever org the
 login selected:
 
-    alias trustycactl='bin/trustycactl -s https://localhost:8881 -r ~/.trustyca/certs/trusty_infra_root.pem --storage ~/.trustyca'
+    alias trustycactl='bin/trustycactl -s local -r ~/.trustyca/certs/trusty_infra_root.pem --storage ~/.trustyca'
     # once: a DPoP key, and a login bound to it as an operator (the local
     # provider signs local+denis@tbilicode.com in as denis@tbilicode.com)
-    trustycactl dpop-key gen default
-    bin/trustyca -s https://localhost:8880 auth login local+denis@tbilicode.com --dpop-key default
+    trustycactl -s local dpop-key gen default
+    bin/trustyca -s local auth login local+denis@tbilicode.com --dpop-key default
     # the issuers and the certificates of every org: none in a new deployment
     trustycactl ca issuer list
     trustycactl ca cert list --limit 20

@@ -11,7 +11,6 @@ TRUSTYCA_BACKEND_URL="${TRUSTYCA_BACKEND_URL:-https://ca.local.trustyca.io:8881}
 TRUSTYCA_AIA_URL="${TRUSTYCA_AIA_URL:-http://api.local.trustyca.io:8888}"
 # the offline instance, see on_offline
 TRUSTYCA_OFFLINE_URL="${TRUSTYCA_OFFLINE_URL:-https://offline.local.trustyca.io:8880}"
-TRUSTYCA_OFFLINE_BACKEND_URL="${TRUSTYCA_OFFLINE_BACKEND_URL:-https://offline.local.trustyca.io:8881}"
 TRUSTYCA_TRUSTED_CA="${TRUSTYCA_TRUSTED_CA:-/opt/trustyca/certs/trusty_infra_root.pem}"
 TRUSTYCA_WORKDIR="${TRUSTYCA_WORKDIR:-/tmp/trustyca}"
 # The CLI's default is 6s, and it is the gRPC dial timeout as well as the
@@ -23,7 +22,7 @@ CONSOLE_ORIGIN="${CONSOLE_ORIGIN:-https://app.local.trustyca.io:4200}"
 # the landing page of the console, in auth.allowed_redirect_domains
 CONSOLE_REDIRECT="${CONSOLE_ORIGIN}/auth/authenticated"
 export TRUSTYCA_URL TRUSTYCA_BACKEND_URL TRUSTYCA_AIA_URL TRUSTYCA_TRUSTED_CA \
-    TRUSTYCA_OFFLINE_URL TRUSTYCA_OFFLINE_BACKEND_URL \
+    TRUSTYCA_OFFLINE_URL \
     TRUSTYCA_WORKDIR TRUSTYCA_CLI_TIMEOUT CONSOLE_ORIGIN CONSOLE_REDIRECT
 
 # every user has its own token storage and cookie jar, see login() and
@@ -173,13 +172,13 @@ login() {
 
 xdg_open_log() { echo "${TRUSTYCA_WORKDIR}/xdg-open.log"; }
 
-# trustycactl_as <user> <args...> runs the operator CLI on the backend
+# trustycactl_as <user> <args...> runs the operator CLI on the WFE
 # listener with that user's token storage and DPoP keys, and no client
 # certificate.
 trustycactl_as() {
     local user="$1"; shift
     TRUSTYCA_STORAGE="${TRUSTYCA_USERS_DIR}/${user}" TRUSTYCA_AUTH_TOKEN="" \
-        trustycactl -s "$TRUSTYCA_BACKEND_URL" -r "$TRUSTYCA_TRUSTED_CA" \
+        trustycactl -s "$TRUSTYCA_URL" -r "$TRUSTYCA_TRUSTED_CA" \
         --timeout "$TRUSTYCA_CLI_TIMEOUT" "$@"
 }
 
@@ -214,7 +213,6 @@ org_of() {
 # instances share no user, no token and no key.
 on_offline() {
     TRUSTYCA_URL="$TRUSTYCA_OFFLINE_URL" \
-        TRUSTYCA_BACKEND_URL="$TRUSTYCA_OFFLINE_BACKEND_URL" \
         TRUSTYCA_USERS_DIR="${TRUSTYCA_WORKDIR}/offline/users" \
         "$@"
 }

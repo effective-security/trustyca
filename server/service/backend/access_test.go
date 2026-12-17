@@ -24,7 +24,7 @@ func caMethods() []string {
 
 // TestService_EveryMethod_Access runs the access check of the interceptor
 // on every method of the CA: each declares its roles and scopes, the
-// trusted service identities of the backend listener (RA, CIS, admin) pass
+// trusted callers (RA, AIA, operators forwarded by Admin) pass
 // with any request, and a guest or a user without an org does not
 func TestService_EveryMethod_Access(t *testing.T) {
 	t.Parallel()

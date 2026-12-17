@@ -224,12 +224,13 @@ servers:
       # accept but not require client certificate
       client_cert_auth: false
     services:
-      - status
+      - admin
       - auth
-      - orgs
       - ca
-      - ui
       - cis
+      - orgs
+      - status
+      - ui
     timeout:
       request: 3s
     cors: &cors
@@ -310,9 +311,7 @@ servers:
       log_allowed: true
       # specifies to log denied access
       log_denied: true
-    # configuration for the Identity mappers: users and API keys only. The
-    # wfe maps no TLS client certificate, so that no service role
-    # (trustyca-*) is reachable on the listener of the internet
+    # Operator DPoP tokens and development certificates are mapped here.
     identity_map:
       debug_logs: false
       strict: true
@@ -343,10 +342,7 @@ servers:
         subject_claim: sub
         tenant_claim: org
         role_claim: email
-      # the DPoP tokens of the wfe, which the backend maps too: the
-      # operators are the trustyca-admin role of both listeners, and no
-      # client certificate maps to it
-      jwt_dpop: &jwt_dpop
+      jwt_dpop:
         enabled: true
         issuer: https://localhost:8880
         audience: https://localhost:8880
@@ -360,24 +356,21 @@ servers:
             - denis@effectivesecurity.pt
       tls:
         enabled: true
+        # if not mapped to a role, the default role is user
         default_authenticated_role: user
         roles:
           trustyca-admin:
             - spiffe://trustyca/admin
 
-  # the signing plane (DESIGN.md section 2.1): the backend service holds the
-  # issuer keys and is the CA of the service identities: the RA and the
-  # operator call it with the org of every request, the WFE forwards the CA
-  # calls of its tenants, the AIA its OCSP requests. The services
-  # authenticate with mTLS, the operator with a DPoP token.
+  # Private signing plane. Only mapped TLS service identities may call Backend.
   backend:
     description: Backend service
     disabled: false
     listen_urls:
-      - https://0.0.0.0:8881
+      - https://127.0.0.1:8881
     server_tls:
-      cert: ${HOME}/.trustyca/certs/trustyca_peer.pem
-      key: ${HOME}/.trustyca/certs/trustyca_peer.key
+      cert: ${HOME}/.trustyca/certs/trustyca_server.pem
+      key: ${HOME}/.trustyca/certs/trustyca_server.key
       trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
       # a client certificate is verified when given; the authz rules below
       # admit a mapped service role only, and the status routes stay open
@@ -385,7 +378,6 @@ servers:
       client_cert_auth: false
     services:
       - status
-      - admin
       - backend
     timeout:
       request: 3s
@@ -397,7 +389,6 @@ servers:
       # without a rule is refused to every identity; the status routes are
       # the only public ones
       allow_any:
-        - /favicon.ico
         - /v1/status
         - /metrics
         - /healthz
@@ -406,13 +397,12 @@ servers:
       allow_any_role:
       # allow the specified roles access to this path and its children, in format: ${path}:${role},${role}
       allow:
-        - /privpb.Admin:trustyca-admin,trustyca-peer
         # the CA of the service identities: the WFE forwards the calls of its
         # callers, the RA signs and reads for its tenants, the admin operates
         # it, and the AIA forwards OCSP requests only. A deeper path replaces
         # the roles of /privpb.Backend, so the OCSP method lists all four.
-        - /privpb.Backend:trustyca-peer,trustyca-ra,trustyca-admin
-        - /privpb.Backend/SignOCSP:trustyca-aia,trustyca-peer,trustyca-ra,trustyca-admin
+        - /privpb.Backend:trustyca-peer,trustyca-ra,trustyca-admin-proxy
+        - /privpb.Backend/SignOCSP:trustyca-aia,trustyca-peer,trustyca-ra,trustyca-admin-proxy
       # specifies to log allowed access to Any role
       log_allowed_any: true
       # specifies to log allowed access
@@ -423,22 +413,19 @@ servers:
     identity_map:
       debug_logs: false
       strict: true
-      # the operator: a DPoP token of the wfe whose email is listed under
-      # trustyca-admin; any other token is the default role, which the authz
-      # rules above refuse. Bearer tokens are not mapped.
-      jwt_dpop: *jwt_dpop
       # the TLS client certificate is the identity of a service caller; the
       # mapping is off unless enabled, and a caller is then a guest. A
-      # certificate is a service identity only: none maps to trustyca-admin
+      # certificate is a service identity only: operators authenticate at the WFE
       tls:
         enabled: true
+        # if not mapped to a role, the default role is user
         default_authenticated_role: user
         roles:
           # the WFE, which forwards the key operations of its callers
           trustyca-peer:
             - spiffe://trustyca/peer
-          trustyca-client:
-            - spiffe://trustyca/client
+          trustyca-admin-proxy:
+            - spiffe://trustyca/admin-proxy
           # the service identities of the CA API (DESIGN.md section 10): the
           # Registration Authority and the Authority Information Access service
           trustyca-ra:
@@ -467,6 +454,18 @@ clients:
     client_tls:
       cert: ${HOME}/.trustyca/certs/trustyca_aia.pem
       key: ${HOME}/.trustyca/certs/trustyca_aia.key
+      trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
+    server_url:
+      backend: https://localhost:8881
+    dial_timeout: 30s
+    dial_keep_alive_time: 300s
+    dial_keep_alive_timeout: 30s
+  # the Admin service forwards Admin requests to the backend when the backend service
+  # does not run in its process: using the operator context
+  - name: admin
+    client_tls:
+      cert: ${HOME}/.trustyca/certs/trustyca_admin.pem
+      key: ${HOME}/.trustyca/certs/trustyca_admin.key
       trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
     server_url:
       backend: https://localhost:8881

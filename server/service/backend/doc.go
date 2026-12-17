@@ -8,10 +8,10 @@
 // The CA service of the tenants (server/service/ca) forwards every call
 // here with the org of the caller's token and the caller's context: in
 // process when both run in one process, else over gRPC, where the backend
-// interceptor authorizes the forwarded caller again. The RA and the
-// operator call it directly and name the org of every request; the AIA
-// calls SignOCSP. A method runs as its caller and checks the tenant scope
-// of the request and of the rows it reaches (tenantScope).
+// interceptor authorizes the forwarded caller again. Admin forwards operator
+// requests with their explicit scope and the identity of the person.
+// The RA calls directly with an explicit org. AIA calls SignOCSP.
+// A method runs as its caller and checks the tenant scope of the request and of the rows it reaches (tenantScope).
 //
 // The service is built by its Factory from the app container; a test calls
 // it directly:

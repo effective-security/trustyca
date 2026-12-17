@@ -44,7 +44,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ocsp"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 // The hierarchy the test onboards: the root of the org and the issuing CA
@@ -55,8 +54,7 @@ const (
 	e2eCAProfile   = "issuing_ca"
 	e2eIssuerLabel = "issuing"
 	e2eOCSPProfile = "ocsp"
-	// e2eRole is the role of the operator's DPoP token on the backend
-	// listener
+	// e2eRole is the role of the operator's DPoP token on the WFE
 	e2eRole = "trustyca-admin"
 	// e2eTokenOrg is the org the operator's login selected, which is not the
 	// scope of its requests: every command names the org
@@ -96,13 +94,13 @@ func TestCA_EndToEnd(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(server.Close)
-	addr := backendServer(t, server.Service(backend.ServiceName).(privpb.BackendServer), server.Service(adminsvc.ServiceName).(privpb.AdminServer))
+	addr := operatorServer(t, server.Service(adminsvc.ServiceName).(privpb.AdminServer))
 
-	// the API client the test verifies with
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.Close() })
-	client := privpb.NewBackendClient(conn)
+	// Verify the resulting rows and issue test leaves directly in process,
+	// outside the listener used by CTL.
+	signing := server.Service(backend.ServiceName).(privpb.BackendServer)
+	ra := identity.NewIdentity("trustyca-ra", "spiffe://trustyca/ra", "", nil, "", "", identity.MethodCertificate)
+	serviceCtx := authctx.NewTrustyCtx(ctx, identity.NewRequestContext(ra, "/test"))
 
 	// the CTL
 	var out bytes.Buffer
@@ -153,7 +151,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	var roots pb.RootsResponse
 	runJSON(&admin.RootListCmd{Org: orgID}, &roots)
 	assert.Empty(t, roots.Roots)
-	profiles, err := client.ListProfiles(ctx, &privpb.ListProfilesRequest{OrgID: orgID})
+	profiles, err := signing.ListProfiles(serviceCtx, &privpb.ListProfilesRequest{OrgID: orgID})
 	require.NoError(t, err)
 	assert.Empty(t, profiles.Profiles)
 	out.Reset()
@@ -188,8 +186,8 @@ func TestCA_EndToEnd(t *testing.T) {
 	removeIssuer := func(orgValue uint64, orgStr, id string) {
 		// the key is destroyed in its provider through the service, then
 		// the rows are removed; the CRL follows the issuer
-		_, _ = client.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{OrgID: orgStr, ID: id, Status: pb.IssuerStatus_Archived})
-		_, _ = client.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{OrgID: orgStr, ID: id, Status: pb.IssuerStatus_Destroyed})
+		_, _ = signing.UpdateIssuer(serviceCtx, &privpb.UpdateIssuerRequest{OrgID: orgStr, ID: id, Status: pb.IssuerStatus_Archived})
+		_, _ = signing.UpdateIssuer(serviceCtx, &privpb.UpdateIssuerRequest{OrgID: orgStr, ID: id, Status: pb.IssuerStatus_Destroyed})
 		_, _ = provider.DeleteIssuer(ctx, orgValue, mustID(t, id))
 	}
 
@@ -206,7 +204,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	}, &root)
 	t.Cleanup(func() {
 		removeIssuer(org.ID.UInt64(), orgID, root.ID)
-		anchors, err := client.ListRoots(ctx, &privpb.ListRootsRequest{OrgID: orgID})
+		anchors, err := signing.ListRoots(serviceCtx, &privpb.ListRootsRequest{OrgID: orgID})
 		if err == nil {
 			for _, r := range anchors.Roots {
 				_, _ = provider.DeleteRoot(ctx, org.ID.UInt64(), mustID(t, r.ID))
@@ -283,7 +281,7 @@ func TestCA_EndToEnd(t *testing.T) {
 		leafProfile := copyTemplate(template, e2eIssuerLabel)
 		assert.Equal(t, e2eIssuerLabel, leafProfile.IssuerLabel)
 	}
-	profiles, err = client.ListProfiles(ctx, &privpb.ListProfilesRequest{OrgID: orgID})
+	profiles, err = signing.ListProfiles(serviceCtx, &privpb.ListProfilesRequest{OrgID: orgID})
 	require.NoError(t, err)
 	byLabel := map[string]string{}
 	for _, p := range profiles.Profiles {
@@ -339,7 +337,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	assert.Equal(t, "720h", signer.Expiry)
 	assert.Equal(t, []string{"signing", "code signing"}, signer.Usages, "what the flags do not set is the template's")
 	// the copy is stored with the name of its template
-	stored, err := client.GetProfile(ctx, &privpb.GetProfileRequest{OrgID: orgID, Label: "signer"})
+	stored, err := signing.GetProfile(serviceCtx, &privpb.GetProfileRequest{OrgID: orgID, Label: "signer"})
 	require.NoError(t, err)
 	assert.Equal(t, signer.ID, stored.ID)
 	assert.Equal(t, "code_sign", stored.Template)
@@ -352,7 +350,7 @@ func TestCA_EndToEnd(t *testing.T) {
 
 	// the issuing CA signs with a copied profile
 	csrPEM := newCSR(t, "edge.ctl.example.com")
-	signed, err := client.SignCertificate(ctx, &privpb.SignCertificateRequest{
+	signed, err := signing.SignCertificate(serviceCtx, &privpb.SignCertificateRequest{
 		OrgID:   orgID,
 		Profile: "server",
 		Request: csrPEM,
@@ -388,7 +386,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	// the delegated OCSP responder of the org answers for the revocation
 	ocspReq, err := ocsp.CreateRequest(leaf, issuerCert, nil)
 	require.NoError(t, err)
-	ocspRes, err := client.SignOCSP(ctx, &pb.OCSPRequest{Der: ocspReq})
+	ocspRes, err := signing.SignOCSP(serviceCtx, &pb.OCSPRequest{Der: ocspReq})
 	require.NoError(t, err)
 	parsed, err := ocsp.ParseResponseForCert(ocspRes.Der, leaf, issuerCert)
 	require.NoError(t, err)
@@ -446,7 +444,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	sign := func(profile string, key any) (*pb.CertificateResponse, error) {
 		const cn = "usages.ctl.example.com"
-		return client.SignCertificate(ctx, &privpb.SignCertificateRequest{
+		return signing.SignCertificate(serviceCtx, &privpb.SignCertificateRequest{
 			OrgID:   orgID,
 			Profile: profile,
 			Request: csrFor(t, cn, key),
@@ -478,7 +476,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	}
 	// a profile that enciphers refuses a key that cannot, as a request error;
 	// without allowed_key_algorithms, xpki refuses the ML-DSA key by its usage
-	encipher, err := client.RegisterProfile(ctx, &privpb.RegisterProfileRequest{
+	encipher, err := signing.RegisterProfile(serviceCtx, &privpb.RegisterProfileRequest{
 		OrgID: orgID,
 		Profile: &pb.CertProfile{
 			Label:       "encipher_any",
@@ -495,9 +493,9 @@ func TestCA_EndToEnd(t *testing.T) {
 		key     any
 		err     string
 	}{
-		{"data_encryption", ecKey, "rpc error: code = InvalidArgument desc = failed to sign certificate: public key algorithm ECDSA is not allowed by profile data_encryption"},
-		{"data_encryption", mldsaKey, "rpc error: code = InvalidArgument desc = failed to sign certificate: public key algorithm ML-DSA is not allowed by profile data_encryption"},
-		{"encipher_any", mldsaKey, "rpc error: code = InvalidArgument desc = failed to sign certificate: profile encipher_any: key usage not allowed for an ML-DSA key: key encipherment"},
+		{"data_encryption", ecKey, "bad_request: failed to sign certificate: public key algorithm ECDSA is not allowed by profile data_encryption"},
+		{"data_encryption", mldsaKey, "bad_request: failed to sign certificate: public key algorithm ML-DSA is not allowed by profile data_encryption"},
+		{"encipher_any", mldsaKey, "bad_request: failed to sign certificate: profile encipher_any: key usage not allowed for an ML-DSA key: key encipherment"},
 	}
 	for _, tc := range refused {
 		_, err := sign(tc.profile, tc.key)
@@ -582,13 +580,13 @@ func TestCA_EndToEnd(t *testing.T) {
 	_, err = os.Stat(certFile)
 	require.ErrorIs(t, err, os.ErrNotExist, "a refused signing writes no file")
 	// and the method that signs for a User or an API key signs no CA
-	_, err = client.SignCertificate(ctx, &privpb.SignCertificateRequest{
+	_, err = signing.SignCertificate(serviceCtx, &privpb.SignCertificateRequest{
 		OrgID:       orgID,
 		Profile:     e2eCAProfile,
 		IssuerLabel: e2eRootLabel,
 		Request:     requestPEM,
 	})
-	assert.EqualError(t, err, `rpc error: code = InvalidArgument desc = profile "issuing_ca" is a CA profile: the certificate of a CA is signed with SignIssuerCertificate`)
+	assert.EqualError(t, err, `bad_request: profile "issuing_ca" is a CA profile: the certificate of a CA is signed with SignIssuerCertificate`)
 
 	var answer pb.IssuerCertificateResponse
 	runJSON(signCmd(), &answer)
@@ -624,7 +622,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	require.Len(t, certs.Certificates, 1)
 	assert.Equal(t, answer.Certificate.ID, certs.Certificates[0].ID)
 	// the signing step made no issuer and changed none
-	stillPending, err := client.GetIssuer(ctx, &privpb.GetIssuerRequest{OrgID: tenantID, ID: pending.ID})
+	stillPending, err := signing.GetIssuer(serviceCtx, &privpb.GetIssuerRequest{OrgID: tenantID, ID: pending.ID})
 	require.NoError(t, err)
 	assert.Equal(t, pb.IssuerStatus_Pending, stillPending.Status)
 
@@ -651,7 +649,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	assert.Empty(t, activated.CsrSha256)
 	assert.True(t, activated.CrlSign)
 	// the activated issuer signs for its org
-	tenantProfile, err := client.RegisterProfile(ctx, &privpb.RegisterProfileRequest{
+	tenantProfile, err := signing.RegisterProfile(serviceCtx, &privpb.RegisterProfileRequest{
 		OrgID:    tenantID,
 		Template: "server",
 		Profile:  &pb.CertProfile{IssuerLabel: "tenant-issuing"},
@@ -659,7 +657,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = provider.DeleteProfile(ctx, tenant.ID.UInt64(), mustID(t, tenantProfile.ID)) })
 	const tenantCN = "www.tenant.example.com"
-	tenantLeaf, err := client.SignCertificate(ctx, &privpb.SignCertificateRequest{
+	tenantLeaf, err := signing.SignCertificate(serviceCtx, &privpb.SignCertificateRequest{
 		OrgID:   tenantID,
 		Profile: "server",
 		Request: csrFor(t, tenantCN, ecKey),
@@ -695,8 +693,8 @@ func TestCA_EndToEnd(t *testing.T) {
 	assert.EqualError(t, (&admin.IssuerDeleteCmd{Org: orgID, ID: givenUp.ID}).Run(cli),
 		"not_found: issuer not found", "an issuer of another org")
 	assert.Empty(t, run(&admin.IssuerDeleteCmd{Org: tenantID, ID: givenUp.ID}))
-	_, err = client.GetIssuer(ctx, &privpb.GetIssuerRequest{OrgID: tenantID, ID: givenUp.ID})
-	assert.EqualError(t, err, "rpc error: code = NotFound desc = issuer not found")
+	_, err = signing.GetIssuer(serviceCtx, &privpb.GetIssuerRequest{OrgID: tenantID, ID: givenUp.ID})
+	assert.EqualError(t, err, "not_found: issuer not found")
 	var again pb.Issuer
 	runJSON(register, &again)
 	assert.NotEqual(t, givenUp.ID, again.ID)
@@ -713,15 +711,13 @@ func TestCA_EndToEnd(t *testing.T) {
 	assert.Contains(t, printed, "Archived")
 	printed = run(&admin.IssuerDestroyCmd{Org: orgID, ID: issuer.ID})
 	assert.Contains(t, printed, "Destroyed")
-	got, err := client.GetIssuer(ctx, &privpb.GetIssuerRequest{OrgID: orgID, ID: issuer.ID})
+	got, err := signing.GetIssuer(serviceCtx, &privpb.GetIssuerRequest{OrgID: orgID, ID: issuer.ID})
 	require.NoError(t, err)
 	assert.Equal(t, pb.IssuerStatus_Destroyed, got.Status)
 }
 
-// backendServer serves the backend and Admin services on a TCP listener whose
-// interceptor sets the trustyca-admin identity of every call, as the
-// backend listener maps the operator's DPoP token
-func backendServer(t *testing.T, be privpb.BackendServer, adm privpb.AdminServer) string {
+// operatorServer exposes only Admin to CTL with the operator identity.
+func operatorServer(t *testing.T, adm privpb.AdminServer) string {
 	t.Helper()
 	lis, err := net.Listen("tcp", "localhost:0")
 	require.NoError(t, err)
@@ -735,7 +731,6 @@ func backendServer(t *testing.T, be privpb.BackendServer, adm privpb.AdminServer
 			uid := identity.NewIdentity(e2eRole, "7", e2eTokenOrg, claims, "tok", "DPoP", identity.MethodDPoP)
 			return handler(authctx.NewTrustyCtx(ctx, identity.NewRequestContext(uid, info.FullMethod)), req)
 		}))
-	privpb.RegisterBackendServer(srv, be)
 	privpb.RegisterAdminServer(srv, adm)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)

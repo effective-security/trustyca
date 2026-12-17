@@ -2,6 +2,7 @@ package clisuite
 
 import (
 	"bytes"
+	"cmp"
 	"net/url"
 	"os"
 	"path"
@@ -16,7 +17,6 @@ import (
 	"github.com/effective-security/trustyca/api/version"
 	"github.com/effective-security/trustyca/tests/testutils"
 	xctl "github.com/effective-security/x/ctl"
-	"github.com/effective-security/x/values"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -49,7 +49,7 @@ type TestSuite struct {
 func (s *TestSuite) CapturePrint() {
 	s.lock.Lock()
 	defer s.lock.Unlock()
-	ext := values.StringsCoalesce(s.Ctl.O, "txt")
+	ext := cmp.Or(s.Ctl.O, "txt")
 	out := s.Out.String()
 	if host := serverHost(s.Ctl.Server); host != "" {
 		out = strings.ReplaceAll(out, host, serverPlaceholder)

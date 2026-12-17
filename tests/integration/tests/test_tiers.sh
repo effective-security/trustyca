@@ -39,14 +39,14 @@ ISSUER_EXTERNAL=5
 on_offline dpop_login operator || return 1
 on_offline dpop_login operator2 || return 1
 
-# offline_ctl <operator> <args...> is trustycactl on the backend of the
+# offline_ctl <operator> <args...> is trustycactl on the WFE of the
 # offline instance
 offline_ctl() { on_offline trustycactl_as "$@"; }
 
 info "the two instances share no secret: a token of one is no token of the other"
 assert_fails_with "the token of the online operator on the offline instance" "unauthorized" \
     env TRUSTYCA_STORAGE="${TRUSTYCA_USERS_DIR}/operator" TRUSTYCA_AUTH_TOKEN="" \
-    trustycactl -s "$TRUSTYCA_OFFLINE_BACKEND_URL" -r "$TRUSTYCA_TRUSTED_CA" \
+    trustycactl -s "$TRUSTYCA_OFFLINE_URL" -r "$TRUSTYCA_TRUSTED_CA" \
     --timeout "$TRUSTYCA_CLI_TIMEOUT" ca issuer list
 
 info "the offline instance starts with no issuer"

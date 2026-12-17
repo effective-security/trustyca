@@ -218,8 +218,6 @@ func TestClients(t *testing.T) {
 	assert.NoError(t, err)
 	_, err = cl.Cli.AdminClient()
 	assert.NoError(t, err)
-	_, err = cl.Cli.BackendClient()
-	assert.NoError(t, err)
 	_, err = cl.Cli.CAClient()
 	assert.NoError(t, err)
 	_, err = cl.Cli.StatusClient()
@@ -236,8 +234,6 @@ func TestClients(t *testing.T) {
 	assert.NoError(t, err)
 	_, err = cl.Cli.AdminClient()
 	assert.EqualError(t, err, "admin endpoint is allowed only over gRPC")
-	_, err = cl.Cli.BackendClient()
-	assert.EqualError(t, err, "CA endpoint is allowed only over gRPC")
 	_, err = cl.Cli.CAClient()
 	assert.EqualError(t, err, "CA endpoint is allowed only over gRPC")
 	_, err = cl.Cli.StatusClient()
@@ -297,3 +293,13 @@ func mustNew(t *testing.T, cli any, options ...kong.Option) *kong.Kong {
 // 	_, err = ci.GetCallerIdentity(ctx)
 // 	assert.EqualError(t, err, "sts failed")
 // }
+
+func TestDefaultEndpoint(t *testing.T) {
+	var c Cli
+	t.Setenv("TRUSTYCA_SERVER", "")
+	assert.Equal(t, "https://localhost:8880", c.endpoint())
+	t.Setenv("TRUSTYCA_SERVER", "https://wfe.example.com")
+	assert.Equal(t, "https://wfe.example.com", c.endpoint())
+	c.Server = "local"
+	assert.Equal(t, "https://localhost:8880", c.endpoint())
+}

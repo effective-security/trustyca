@@ -35,15 +35,10 @@ import (
 	"google.golang.org/grpc/peer"
 )
 
-// The roles the backend listener maps (identity_map of
-// etc/dev/trustyca-config.yaml): the service identities of client
-// certificates, the operator of a DPoP token, and the default role of any
-// other certificate or token
-var backendRoles = []string{"trustyca-ra", "trustyca-aia", "trustyca-admin", "trustyca-peer", "trustyca-client", "user", identity.GuestRoleName}
+// Check service, operator and unprivileged identities on both listeners.
+var backendRoles = []string{authctx.AdminProxyRoleName, "trustyca-ra", "trustyca-aia", "trustyca-admin", "trustyca-peer", "trustyca-client", "user", identity.GuestRoleName}
 
-// operatorRole is the role of the operators, a DPoP token on the wfe and on
-// the backend
-const operatorRole = "trustyca-admin"
+const operatorRole = authctx.AdminRoleName
 const adminURI = "spiffe://trustyca/admin"
 
 // aiaMethods are the only methods of the backend the AIA identity may call:
@@ -52,21 +47,7 @@ var aiaMethods = map[string]bool{
 	privpb.Backend_SignOCSP_FullMethodName: true,
 }
 
-// Test_Authz_CAMethods checks the role matrix of the dev configuration
-// for every method of the CA, the backend and the Admin services, as the
-// authorization interceptor of each listener evaluates it. On the backend
-// the WFE (the peer), the RA and the admin reach every method of the
-// backend service and the AIA its SignOCSP only, the Admin API is for the
-// admin and the peer, every other identity is refused, the public CA is not
-// served, and a path without a rule is refused to everyone. The wfe serves
-// the CA and the CIS to any
-// authenticated role and refuses a guest; it maps the admin SPIFFE URI, serves
-// neither the backend nor the Admin API, and its Admin rule admits the
-// admin only. The wfe keeps the root path public for the UI, so a path
-// without a rule is open there at this layer and relies on the access
-// check of the method. The aia listener is public and denies by default:
-// its routes and the status routes are open to a guest, everything else is
-// refused.
+// Test_Authz_CAMethods checks every RPC against the listener role matrix.
 func Test_Authz_CAMethods(t *testing.T) {
 	cfg := devConfig(t)
 	backend := cfg.HTTPServers[config.BackendServerName]
@@ -87,11 +68,13 @@ func Test_Authz_CAMethods(t *testing.T) {
 
 	allowed := allowedFor
 
-	// the backend: service identities over mTLS, the operator by DPoP
+	// the backend authenticates service identities over mTLS
 	// (Test_Identity_Backend)
-	assert.ElementsMatch(t, []string{"status", "admin", "backend"}, backend.Services)
+	assert.ElementsMatch(t, []string{"status", "backend"}, backend.Services)
 	require.NotNil(t, backend.IdentityMap)
 	assert.True(t, backend.IdentityMap.TLS.Enabled)
+	require.NotNil(t, backend.ServerTLS)
+	assert.False(t, backend.ServerTLS.GetClientCertAuth(), "allow anonymous probes")
 	// the public CA takes the org of a token, which a service identity has
 	// not: the backend does not serve it, and has no rule for it
 	for _, method := range caMethods {
@@ -101,15 +84,14 @@ func Test_Authz_CAMethods(t *testing.T) {
 	}
 	for _, method := range backendMethods {
 		for _, role := range backendRoles {
-			want := role == "trustyca-peer" || role == "trustyca-ra" || role == "trustyca-admin" ||
+			want := role == "trustyca-peer" || role == "trustyca-ra" || role == authctx.AdminProxyRoleName ||
 				(role == "trustyca-aia" && aiaMethods[method])
 			assert.Equal(t, want, allowed(t, backend.Authz, role, method), "backend %s for %s", method, role)
 		}
 	}
 	for _, method := range adminMethods {
 		for _, role := range backendRoles {
-			want := role == "trustyca-admin" || role == "trustyca-peer"
-			assert.Equal(t, want, allowed(t, backend.Authz, role, method), "backend %s for %s", method, role)
+			assert.False(t, allowed(t, backend.Authz, role, method), "backend %s for %s", method, role)
 			assert.Equal(t, role == "trustyca-admin", allowed(t, wfe.Authz, role, method), "wfe %s for %s", method, role)
 		}
 	}
@@ -120,7 +102,7 @@ func Test_Authz_CAMethods(t *testing.T) {
 			assert.False(t, allowed(t, backend.Authz, role, path), "backend %s for %s", path, role)
 		}
 	}
-	for _, path := range []string{pb.PathForStatusVersion, pb.Status_Version_FullMethodName, "/healthz"} {
+	for _, path := range []string{pb.PathForStatusVersion, pb.Status_Version_FullMethodName, "/healthz", "/metrics"} {
 		assert.True(t, allowed(t, backend.Authz, identity.GuestRoleName, path), "backend %s", path)
 	}
 
@@ -136,7 +118,7 @@ func Test_Authz_CAMethods(t *testing.T) {
 	assert.Contains(t, wfe.Services, "ca")
 	assert.Contains(t, wfe.Services, "cis")
 	assert.NotContains(t, wfe.Services, "backend")
-	assert.NotContains(t, wfe.Services, "admin")
+	assert.Contains(t, wfe.Services, "admin")
 	assert.NotContains(t, wfe.Services, "aia")
 	for _, method := range append(slices.Clone(cisMethods), caMethods...) {
 		assert.False(t, allowed(t, wfe.Authz, identity.GuestRoleName, method), "wfe %s for a guest", method)
@@ -174,30 +156,22 @@ func Test_Authz_CAMethods(t *testing.T) {
 	}
 }
 
-// Test_Identity_Backend checks the identity map of the backend listener of
-// the dev configuration with the identity provider porto builds from it:
-// the operator is a DPoP token of the wfe whose email the map lists as
-// trustyca-admin, and no client certificate is, the certificate the operator
-// was once given included; another DPoP token and another certificate are
-// the default role, which the authz rules refuse, a bearer token is a
-// guest, and a service certificate is its service role.
+// Test_Identity_Backend checks that only the WFE maps operator tokens.
 func Test_Identity_Backend(t *testing.T) {
 	cfg := devConfig(t)
 	backend := cfg.HTTPServers[config.BackendServerName]
 	require.NotNil(t, backend)
 	wfe := cfg.HTTPServers[config.WFEServerName]
 	require.NotNil(t, wfe)
-	idm := backend.IdentityMap
+	require.NotNil(t, backend.IdentityMap)
+	assert.False(t, backend.IdentityMap.DPoP.Enabled)
+	assert.False(t, backend.IdentityMap.JWT.Enabled)
+	assert.NotContains(t, backend.IdentityMap.TLS.Roles, operatorRole)
+	idm := wfe.IdentityMap
 	require.NotNil(t, idm)
-	require.NotNil(t, wfe.IdentityMap)
-
 	assert.True(t, idm.DPoP.Enabled)
-	assert.False(t, idm.JWT.Enabled, "bearer tokens are not mapped")
-	assert.Equal(t, wfe.IdentityMap.DPoP, idm.DPoP, "the tokens and the operators of the wfe")
-	assert.Len(t, idm.DPoP.Roles, 1, "the operators are the only role of a token")
 	admins := idm.DPoP.Roles[operatorRole]
 	require.NotEmpty(t, admins)
-	assert.NotContains(t, idm.TLS.Roles, operatorRole, "no client certificate is the operator")
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
@@ -213,21 +187,24 @@ func Test_Identity_Backend(t *testing.T) {
 			"cnf":   map[string]any{"jkt": signer.JWKThumbprint()},
 		}
 	}
+	bearer := claims(admins[0])
+	delete(bearer, "cnf")
 	prov, err := roles.New(idm, tokenParser{
+		"bearer":   bearer,
 		"operator": claims(admins[0]),
 		"user":     claims("user1@trustyca.io"),
 	})
 	require.NoError(t, err)
 
-	method := privpb.Backend_ListRoots_FullMethodName
+	method := privpb.Admin_ListRoots_FullMethodName
 	call := func(t *testing.T, authorization string) identity.Identity {
 		t.Helper()
-		proof, err := signer.Sign(context.Background(), http.MethodPost, &url.URL{Scheme: "https", Host: "localhost:8881", Path: method}, nil)
+		proof, err := signer.Sign(context.Background(), http.MethodPost, &url.URL{Scheme: "https", Host: "localhost:8880", Path: method}, nil)
 		require.NoError(t, err)
 		md := metadata.Pairs(
 			tcredentials.TokenFieldNameGRPC, authorization,
 			header.DPoP, proof,
-			header.Authority, "localhost:8881",
+			header.Authority, "localhost:8880",
 		)
 		id, err := prov.IdentityFromContext(metadata.NewIncomingContext(context.Background(), md), method)
 		require.NoError(t, err)
@@ -236,11 +213,14 @@ func Test_Identity_Backend(t *testing.T) {
 	operator := call(t, header.DPoP+" operator")
 	assert.Equal(t, operatorRole, operator.Role())
 	assert.Equal(t, "42", operator.Tenant(), "the org of the login, which is not the scope of the operator")
-	assert.True(t, allowedFor(t, backend.Authz, operator.Role(), method))
+	assert.True(t, allowedFor(t, wfe.Authz, operator.Role(), method))
 	user := call(t, header.DPoP+" user")
 	assert.Equal(t, idm.DPoP.DefaultAuthenticatedRole, user.Role())
-	assert.False(t, allowedFor(t, backend.Authz, user.Role(), method))
-	assert.Equal(t, identity.GuestRoleName, call(t, "Bearer operator").Role())
+	assert.False(t, allowedFor(t, wfe.Authz, user.Role(), method))
+	assert.Equal(t, "user", call(t, "Bearer bearer").Role())
+	prov, err = roles.New(backend.IdentityMap, tokenParser{})
+	require.NoError(t, err)
+	method = privpb.Backend_ListRoots_FullMethodName
 
 	certificate := func(t *testing.T, uri string) identity.Identity {
 		t.Helper()
@@ -248,8 +228,9 @@ func Test_Identity_Backend(t *testing.T) {
 		require.NoError(t, err)
 		return id
 	}
+	assert.Equal(t, authctx.AdminProxyRoleName, certificate(t, "spiffe://trustyca/admin-proxy").Role())
 	admin := certificate(t, adminURI)
-	assert.Equal(t, idm.TLS.DefaultAuthenticatedRole, admin.Role())
+	assert.Equal(t, backend.IdentityMap.TLS.DefaultAuthenticatedRole, admin.Role())
 	assert.False(t, allowedFor(t, backend.Authz, admin.Role(), method))
 	assert.Equal(t, "trustyca-ra", certificate(t, "spiffe://trustyca/ra").Role())
 	assert.Equal(t, authctx.PeerRoleName, certificate(t, "spiffe://trustyca/peer").Role())

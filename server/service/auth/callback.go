@@ -761,8 +761,8 @@ func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oaut
 	u := &pb.UserInfo{
 		Email:         strings.ToLower(res.String("email")),
 		EmailVerified: res.Bool("email_verified"),
-		ID:            values.StringsCoalesce(res.String("login"), res.String("sub"), res.String("id")),
-		Name:          values.StringsCoalesce(res.String("name"), res.String("given_name"), res.String("login")),
+		ID:            cmp.Or(res.String("login"), res.String("sub"), res.String("id")),
+		Name:          cmp.Or(res.String("name"), res.String("given_name"), res.String("login")),
 	}
 
 	if idpType == pb.IDP_Github && u.Email == "" {

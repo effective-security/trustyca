@@ -14,9 +14,11 @@ const (
 	// WFEServerName is the listener of users and API keys: the Web Front
 	// End, with the token APIs, the CIS and the CA management
 	WFEServerName = "wfe"
+	// AdminServerName identifies an optional separate operator listener.
+	AdminServerName = "admin"
 	// BackendServerName is the listener of the service identities over
-	// mTLS: the signing plane (the backend service), the CA of the RA and
-	// the operator, and the Admin API (DESIGN.md section 2.1)
+	// mTLS: the signing plane (the backend service), the CA of the RA, Admin
+	// and the WFE (DESIGN.md section 2.1)
 	BackendServerName = "backend"
 	// AIAServerName is the plain HTTP listener of the Authority Information
 	// Access service: the AIA, CRL and OCSP routes of the issued certificates

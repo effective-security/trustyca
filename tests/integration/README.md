@@ -32,7 +32,7 @@ cache of a `make build`: `make docker-build` compiles the binaries in a
 | `test_status.sh`  | the status routes of the three listeners, a guest caller, the `local` provider of a `local+` address      |
 | `test_auth.sh`    | the bearer session of the CLI: login, the default org, the org switch, sign-out with token revocation    |
 | `test_cookies.sh` | the cookie session of the console: CORS, the cookies of the login, CSRF over gRPC-Web and REST, the org switch that replaces the cookies (`POST /v1/auth/org`), sign-out |
-| `test_operator.sh` | the operator on the backend listener: `trustycactl ca` with a DPoP login of `operator@trustyca.io` (the `jwt_dpop` roles of `trustyca-config.citest.yaml`), the org each request names; a deployment that starts with no issuer, the key providers and the profile catalog, and the ceremony between two orgs with its files (request, signing step, activation); the DPoP token of another user, a bearer token and a client certificate are refused |
+| `test_operator.sh` | the operator on the WFE through Admin: `trustycactl ca` with a DPoP login of `operator@trustyca.io` (the `jwt_dpop` roles of `trustyca-config.citest.yaml`), the org each request names; a deployment that starts with no issuer, the key providers and the profile catalog, and the ceremony between two orgs with its files (request, signing step, activation); the DPoP token of another user, a bearer token and a client certificate are refused |
 
 | `test_tiers.sh`   | a hierarchy over the two instances: the root and the L1 CA on the offline one, each made by a ceremony that one operator asks for and the other approves by its digest (policy of two approvals: the direct call, a second approval of the same person, another digest, an execution before the approvals and a rejected ceremony are refused); the request of a tenant's issuing CA carried to the offline instance as a file, signed there by a ceremony of the L1 CA, and the certificate, chain and root carried back to activate it; then a tenant signs and revokes through the wfe of the web pod with `trustyca cert sign` and `cert revoke`, `openssl verify` checks the certificate to the root of the offline instance, and the AIA of the web pod answers OCSP (good, revoked) and serves the CRL and the issuer certificate at the URLs the certificate carries |
 
@@ -50,7 +50,7 @@ network does ([authorities.md](../../Documentation/design/authorities.md)):
 
 | Instance | Containers | Network | Holds |
 | -------- | ---------- | ------- | ----- |
-| online | `trustyca`, the web pod: the `wfe` and `aia` listeners (`--backend-listen-url=none`), `api.local.trustyca.io` | `citest` | no issuer key: its `ca` and `aia` service clients dial the signing pod |
+| online | `trustyca`, the web pod: the `wfe` and `aia` listeners (`--backend-listen-url=none`), `api.local.trustyca.io` | `citest` | no issuer key: its `ca`, `admin` and `aia` service clients dial the signing pod |
 | | `trustyca-ca`, the signing pod: the `backend` listener (`--wfe-listen-url=none --aia-listen-url=none`), `ca.local.trustyca.io` | `citest` | the key provider `kms` and the issuers of the tenants |
 | | `sql`, `redis`, `kms` | `citest` | one database and one cache for the two pods |
 | offline | `trustyca-offline`: every listener in one process, `offline.local.trustyca.io` | `offline` | the root and the L1 CA, in the key provider `offline`, which takes the keys of the `Root` and `Intermediate` types only; no software key |
@@ -172,11 +172,9 @@ docker compose -f tests/integration/docker-compose.tester.yml -p trustyca-ci log
 The test scripts are bind-mounted, so editing a `test_*.sh` and re-running the
 command above needs no rebuild. Changing Go code does: `make docker docker-tester`.
 
-While the stack is up the service is also published on the host, on ports
-that deliberately differ from the dev ones so a dev server can run beside it:
-`https://localhost:18880` (wfe), `:18881` (backend), `http://localhost:18888`
-(aia) of the online instance, and `https://localhost:28880` (wfe), `:28881`
-(backend) of the offline one.
+The online instance publishes the WFE at `https://localhost:18880` and
+AIA at `http://localhost:18888`. The offline WFE uses `https://localhost:28880`.
+Both CLIs use the corresponding WFE. Backend ports stay inside Compose.
 
 ## Adding a test
 

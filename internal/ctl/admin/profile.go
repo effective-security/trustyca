@@ -27,7 +27,7 @@ type ProfileTemplatesCmd struct {
 
 // Run the command
 func (a *ProfileTemplatesCmd) Run(app App) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -51,7 +51,7 @@ type ProfileListCmd struct {
 
 // Run the command
 func (a *ProfileListCmd) Run(app App) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func (a *ProfileGetCmd) Run(app App) error {
 	if a.ID == "" && a.Label == "" {
 		return errors.New("profile ID or label is required")
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -147,7 +147,7 @@ func (a *ProfileRegisterCmd) Run(app App) error {
 	default:
 		return errors.New("the profile file or the template is required: --file or --template")
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ type ProfileDeleteCmd struct {
 
 // Run the command
 func (a *ProfileDeleteCmd) Run(app App) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}

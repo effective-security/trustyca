@@ -30,7 +30,7 @@ func (a *CrlGetCmd) Run(app App) (err error) {
 		}
 		defer files.Release(&err)
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ type CrlPublishCmd struct {
 
 // Run the command
 func (a *CrlPublishCmd) Run(app App) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -94,7 +94,7 @@ func (a *CrlImportCmd) Run(app App) error {
 	if err != nil {
 		return err
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}

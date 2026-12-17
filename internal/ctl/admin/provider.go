@@ -18,7 +18,7 @@ func (a *KeyProvidersCmd) Run(app App) error {
 	if err != nil {
 		return err
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
