@@ -12,6 +12,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/privpb"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 type proxyAdminServer struct {
@@ -87,41 +88,7 @@ func (s *postproxyAdminClient) ListOrgs(ctx context.Context, req *privpb.ListOrg
 	return &res, nil
 }
 
-// // GetOrg returns an org with its budget
-// rpc GetOrg(GetOrgRequest) returns (pb.Org) {
-// option (google.api.http) = {
-// post: "/privpb.Admin/GetOrganization",
-// body: "*"
-// };
-// option (es.api.cli_cmd) = "org get";
-// }
-// // CreateOrg creates an org owned by an existing user
-// rpc CreateOrg(CreateOrgRequest)
-// returns (pb.Organization) {
-// option (google.api.http) = {
-// post: "/privpb.Admin/CreateOrganization",
-// body: "*"
-// };
-// option (es.api.cli_cmd) = "org create";
-// }
-// // UpdateOrg updates an org
-// rpc UpdateOrg(UpdateOrgRequest)
-// returns (pb.Organization) {
-// option (google.api.http) = {
-// post: "/privpb.Admin/UpdateOrganization",
-// body: "*"
-// };
-// option (es.api.cli_cmd) = "org update";
-// }
-// // DeleteOrg deletes an org that has no projects
-// rpc DeleteOrg(DeleteOrgRequest)
-// returns (google.protobuf.Empty) {
-// option (google.api.http) = {
-// post: "/privpb.Admin/DeleteOrganization",
-// body: "*"
-// };
-// option (es.api.cli_cmd) = "org delete";
-// }
+// ListProjects lists projects for support staff.
 func (s *proxyAdminServer) ListProjects(ctx context.Context, req *privpb.ListProjectsRequest, opts ...grpc.CallOption) (*pb.ProjectsResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -132,41 +99,7 @@ func (s *proxyAdminServer) ListProjects(ctx context.Context, req *privpb.ListPro
 	return res, nil
 }
 
-// // GetOrg returns an org with its budget
-// rpc GetOrg(GetOrgRequest) returns (pb.Org) {
-// option (google.api.http) = {
-// post: "/privpb.Admin/GetOrganization",
-// body: "*"
-// };
-// option (es.api.cli_cmd) = "org get";
-// }
-// // CreateOrg creates an org owned by an existing user
-// rpc CreateOrg(CreateOrgRequest)
-// returns (pb.Organization) {
-// option (google.api.http) = {
-// post: "/privpb.Admin/CreateOrganization",
-// body: "*"
-// };
-// option (es.api.cli_cmd) = "org create";
-// }
-// // UpdateOrg updates an org
-// rpc UpdateOrg(UpdateOrgRequest)
-// returns (pb.Organization) {
-// option (google.api.http) = {
-// post: "/privpb.Admin/UpdateOrganization",
-// body: "*"
-// };
-// option (es.api.cli_cmd) = "org update";
-// }
-// // DeleteOrg deletes an org that has no projects
-// rpc DeleteOrg(DeleteOrgRequest)
-// returns (google.protobuf.Empty) {
-// option (google.api.http) = {
-// post: "/privpb.Admin/DeleteOrganization",
-// body: "*"
-// };
-// option (es.api.cli_cmd) = "org delete";
-// }
+// ListProjects lists projects for support staff.
 func (s *proxyAdminClient) ListProjects(ctx context.Context, req *privpb.ListProjectsRequest) (*pb.ProjectsResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -177,41 +110,7 @@ func (s *proxyAdminClient) ListProjects(ctx context.Context, req *privpb.ListPro
 	return res, nil
 }
 
-// // GetOrg returns an org with its budget
-// rpc GetOrg(GetOrgRequest) returns (pb.Org) {
-// option (google.api.http) = {
-// post: "/privpb.Admin/GetOrganization",
-// body: "*"
-// };
-// option (es.api.cli_cmd) = "org get";
-// }
-// // CreateOrg creates an org owned by an existing user
-// rpc CreateOrg(CreateOrgRequest)
-// returns (pb.Organization) {
-// option (google.api.http) = {
-// post: "/privpb.Admin/CreateOrganization",
-// body: "*"
-// };
-// option (es.api.cli_cmd) = "org create";
-// }
-// // UpdateOrg updates an org
-// rpc UpdateOrg(UpdateOrgRequest)
-// returns (pb.Organization) {
-// option (google.api.http) = {
-// post: "/privpb.Admin/UpdateOrganization",
-// body: "*"
-// };
-// option (es.api.cli_cmd) = "org update";
-// }
-// // DeleteOrg deletes an org that has no projects
-// rpc DeleteOrg(DeleteOrgRequest)
-// returns (google.protobuf.Empty) {
-// option (google.api.http) = {
-// post: "/privpb.Admin/DeleteOrganization",
-// body: "*"
-// };
-// option (es.api.cli_cmd) = "org delete";
-// }
+// ListProjects lists projects for support staff.
 func (s *postproxyAdminClient) ListProjects(ctx context.Context, req *privpb.ListProjectsRequest) (*pb.ProjectsResponse, error) {
 	var res pb.ProjectsResponse
 	path := privpb.Admin_ListProjects_FullMethodName
@@ -293,6 +192,1071 @@ func (s *proxyAdminClient) ListCertificates(ctx context.Context, req *privpb.Lis
 func (s *postproxyAdminClient) ListCertificates(ctx context.Context, req *privpb.ListAllCertificatesRequest) (*pb.CertificatesResponse, error) {
 	var res pb.CertificatesResponse
 	path := privpb.Admin_ListCertificates_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// RegisterIssuer creates an issuer of the org: the key is generated in
+// the crypto provider, and the certificate is self-signed for a Root,
+// signed by the parent, or left Pending with a CSR (CA.RegisterIssuer)
+func (s *proxyAdminServer) RegisterIssuer(ctx context.Context, req *privpb.RegisterIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.RegisterIssuer(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RegisterIssuer creates an issuer of the org: the key is generated in
+// the crypto provider, and the certificate is self-signed for a Root,
+// signed by the parent, or left Pending with a CSR (CA.RegisterIssuer)
+func (s *proxyAdminClient) RegisterIssuer(ctx context.Context, req *privpb.RegisterIssuerRequest) (*pb.Issuer, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.RegisterIssuer(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RegisterIssuer creates an issuer of the org: the key is generated in
+// the crypto provider, and the certificate is self-signed for a Root,
+// signed by the parent, or left Pending with a CSR (CA.RegisterIssuer)
+func (s *postproxyAdminClient) RegisterIssuer(ctx context.Context, req *privpb.RegisterIssuerRequest) (*pb.Issuer, error) {
+	var res pb.Issuer
+	path := privpb.Admin_RegisterIssuer_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// ImportIssuer registers an issuer from an existing certificate and a
+// key URI of a crypto provider or a PEM key stored protected
+// (CA.ImportIssuer)
+func (s *proxyAdminServer) ImportIssuer(ctx context.Context, req *privpb.ImportIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.ImportIssuer(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ImportIssuer registers an issuer from an existing certificate and a
+// key URI of a crypto provider or a PEM key stored protected
+// (CA.ImportIssuer)
+func (s *proxyAdminClient) ImportIssuer(ctx context.Context, req *privpb.ImportIssuerRequest) (*pb.Issuer, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.ImportIssuer(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ImportIssuer registers an issuer from an existing certificate and a
+// key URI of a crypto provider or a PEM key stored protected
+// (CA.ImportIssuer)
+func (s *postproxyAdminClient) ImportIssuer(ctx context.Context, req *privpb.ImportIssuerRequest) (*pb.Issuer, error) {
+	var res pb.Issuer
+	path := privpb.Admin_ImportIssuer_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// ActivateIssuer sets the externally signed certificate of a Pending
+// issuer, which must be for the issuer's key (CA.ActivateIssuer)
+func (s *proxyAdminServer) ActivateIssuer(ctx context.Context, req *privpb.ActivateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.ActivateIssuer(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ActivateIssuer sets the externally signed certificate of a Pending
+// issuer, which must be for the issuer's key (CA.ActivateIssuer)
+func (s *proxyAdminClient) ActivateIssuer(ctx context.Context, req *privpb.ActivateIssuerRequest) (*pb.Issuer, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.ActivateIssuer(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ActivateIssuer sets the externally signed certificate of a Pending
+// issuer, which must be for the issuer's key (CA.ActivateIssuer)
+func (s *postproxyAdminClient) ActivateIssuer(ctx context.Context, req *privpb.ActivateIssuerRequest) (*pb.Issuer, error) {
+	var res pb.Issuer
+	path := privpb.Admin_ActivateIssuer_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// UpdateIssuer updates the runtime configuration or the status of an
+// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+func (s *proxyAdminServer) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.UpdateIssuer(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// UpdateIssuer updates the runtime configuration or the status of an
+// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+func (s *proxyAdminClient) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.UpdateIssuer(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// UpdateIssuer updates the runtime configuration or the status of an
+// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+func (s *postproxyAdminClient) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
+	var res pb.Issuer
+	path := privpb.Admin_UpdateIssuer_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// SignIssuerCertificate signs the certificate of a subordinate CA whose
+// key is outside the scope with a CA profile of an issuer of the org
+// (CA.SignIssuerCertificate)
+func (s *proxyAdminServer) SignIssuerCertificate(ctx context.Context, req *privpb.SignIssuerCertificateRequest, opts ...grpc.CallOption) (*pb.IssuerCertificateResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.SignIssuerCertificate(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// SignIssuerCertificate signs the certificate of a subordinate CA whose
+// key is outside the scope with a CA profile of an issuer of the org
+// (CA.SignIssuerCertificate)
+func (s *proxyAdminClient) SignIssuerCertificate(ctx context.Context, req *privpb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.SignIssuerCertificate(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// SignIssuerCertificate signs the certificate of a subordinate CA whose
+// key is outside the scope with a CA profile of an issuer of the org
+// (CA.SignIssuerCertificate)
+func (s *postproxyAdminClient) SignIssuerCertificate(ctx context.Context, req *privpb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
+	var res pb.IssuerCertificateResponse
+	path := privpb.Admin_SignIssuerCertificate_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// DeleteIssuer removes a Pending issuer and destroys its key, or an
+// External issuer that no issuer of the org is under (CA.DeleteIssuer)
+func (s *proxyAdminServer) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.DeleteIssuer(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// DeleteIssuer removes a Pending issuer and destroys its key, or an
+// External issuer that no issuer of the org is under (CA.DeleteIssuer)
+func (s *proxyAdminClient) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequest) (*emptypb.Empty, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.DeleteIssuer(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// DeleteIssuer removes a Pending issuer and destroys its key, or an
+// External issuer that no issuer of the org is under (CA.DeleteIssuer)
+func (s *postproxyAdminClient) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequest) (*emptypb.Empty, error) {
+	var res emptypb.Empty
+	path := privpb.Admin_DeleteIssuer_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetKeyProviders returns the key providers the org can keep the keys
+// of its issuers in (CA.GetKeyProviders)
+func (s *proxyAdminServer) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetKeyProviders(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetKeyProviders returns the key providers the org can keep the keys
+// of its issuers in (CA.GetKeyProviders)
+func (s *proxyAdminClient) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetKeyProviders(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetKeyProviders returns the key providers the org can keep the keys
+// of its issuers in (CA.GetKeyProviders)
+func (s *postproxyAdminClient) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
+	var res pb.KeyProvidersResponse
+	path := privpb.Admin_GetKeyProviders_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetIssuer returns an issuer of the org by ID, label or IKID
+// (CA.GetIssuer)
+func (s *proxyAdminServer) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetIssuer(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetIssuer returns an issuer of the org by ID, label or IKID
+// (CA.GetIssuer)
+func (s *proxyAdminClient) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (*pb.Issuer, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetIssuer(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetIssuer returns an issuer of the org by ID, label or IKID
+// (CA.GetIssuer)
+func (s *postproxyAdminClient) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (*pb.Issuer, error) {
+	var res pb.Issuer
+	path := privpb.Admin_GetIssuer_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// RegisterRoot registers an external trust anchor of the org
+// (CA.RegisterRoot)
+func (s *proxyAdminServer) RegisterRoot(ctx context.Context, req *privpb.RegisterRootRequest, opts ...grpc.CallOption) (*pb.RootCertificate, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.RegisterRoot(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RegisterRoot registers an external trust anchor of the org
+// (CA.RegisterRoot)
+func (s *proxyAdminClient) RegisterRoot(ctx context.Context, req *privpb.RegisterRootRequest) (*pb.RootCertificate, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.RegisterRoot(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RegisterRoot registers an external trust anchor of the org
+// (CA.RegisterRoot)
+func (s *postproxyAdminClient) RegisterRoot(ctx context.Context, req *privpb.RegisterRootRequest) (*pb.RootCertificate, error) {
+	var res pb.RootCertificate
+	path := privpb.Admin_RegisterRoot_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// ListRoots returns the trust anchors of the org (CA.ListRoots)
+func (s *proxyAdminServer) ListRoots(ctx context.Context, req *privpb.ListRootsRequest, opts ...grpc.CallOption) (*pb.RootsResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.ListRoots(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ListRoots returns the trust anchors of the org (CA.ListRoots)
+func (s *proxyAdminClient) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.ListRoots(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ListRoots returns the trust anchors of the org (CA.ListRoots)
+func (s *postproxyAdminClient) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error) {
+	var res pb.RootsResponse
+	path := privpb.Admin_ListRoots_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// RegisterProfile creates or replaces a certificate profile, keyed
+// by (OrgID, ProjectID, Label) (CA.RegisterProfile)
+func (s *proxyAdminServer) RegisterProfile(ctx context.Context, req *privpb.RegisterProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.RegisterProfile(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RegisterProfile creates or replaces a certificate profile, keyed
+// by (OrgID, ProjectID, Label) (CA.RegisterProfile)
+func (s *proxyAdminClient) RegisterProfile(ctx context.Context, req *privpb.RegisterProfileRequest) (*pb.CertProfile, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.RegisterProfile(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RegisterProfile creates or replaces a certificate profile, keyed
+// by (OrgID, ProjectID, Label) (CA.RegisterProfile)
+func (s *postproxyAdminClient) RegisterProfile(ctx context.Context, req *privpb.RegisterProfileRequest) (*pb.CertProfile, error) {
+	var res pb.CertProfile
+	path := privpb.Admin_RegisterProfile_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetProfileTemplates returns the profile catalog of the server
+// (CA.GetProfileTemplates)
+func (s *proxyAdminServer) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest, opts ...grpc.CallOption) (*pb.ProfileTemplatesResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetProfileTemplates(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetProfileTemplates returns the profile catalog of the server
+// (CA.GetProfileTemplates)
+func (s *proxyAdminClient) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetProfileTemplates(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetProfileTemplates returns the profile catalog of the server
+// (CA.GetProfileTemplates)
+func (s *postproxyAdminClient) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error) {
+	var res pb.ProfileTemplatesResponse
+	path := privpb.Admin_GetProfileTemplates_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetProfile returns a profile of the org by ID or label (CA.GetProfile)
+func (s *proxyAdminServer) GetProfile(ctx context.Context, req *privpb.GetProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetProfile(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetProfile returns a profile of the org by ID or label (CA.GetProfile)
+func (s *proxyAdminClient) GetProfile(ctx context.Context, req *privpb.GetProfileRequest) (*pb.CertProfile, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetProfile(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetProfile returns a profile of the org by ID or label (CA.GetProfile)
+func (s *postproxyAdminClient) GetProfile(ctx context.Context, req *privpb.GetProfileRequest) (*pb.CertProfile, error) {
+	var res pb.CertProfile
+	path := privpb.Admin_GetProfile_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// ListProfiles returns the profiles of the org (CA.ListProfiles)
+func (s *proxyAdminServer) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest, opts ...grpc.CallOption) (*pb.ProfilesResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.ListProfiles(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ListProfiles returns the profiles of the org (CA.ListProfiles)
+func (s *proxyAdminClient) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.ListProfiles(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ListProfiles returns the profiles of the org (CA.ListProfiles)
+func (s *postproxyAdminClient) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error) {
+	var res pb.ProfilesResponse
+	path := privpb.Admin_ListProfiles_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// DeleteProfile deletes a profile of the org (CA.DeleteProfile)
+func (s *proxyAdminServer) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.DeleteProfile(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// DeleteProfile deletes a profile of the org (CA.DeleteProfile)
+func (s *proxyAdminClient) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRequest) (*emptypb.Empty, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.DeleteProfile(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// DeleteProfile deletes a profile of the org (CA.DeleteProfile)
+func (s *postproxyAdminClient) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRequest) (*emptypb.Empty, error) {
+	var res emptypb.Empty
+	path := privpb.Admin_DeleteProfile_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetCertificate returns a certificate of the org by ID, SKID,
+// Sha256 or issuer and serial number (CA.GetCertificate)
+func (s *proxyAdminServer) GetCertificate(ctx context.Context, req *privpb.GetCertificateRequest, opts ...grpc.CallOption) (*pb.CertificateResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetCertificate(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetCertificate returns a certificate of the org by ID, SKID,
+// Sha256 or issuer and serial number (CA.GetCertificate)
+func (s *proxyAdminClient) GetCertificate(ctx context.Context, req *privpb.GetCertificateRequest) (*pb.CertificateResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetCertificate(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetCertificate returns a certificate of the org by ID, SKID,
+// Sha256 or issuer and serial number (CA.GetCertificate)
+func (s *postproxyAdminClient) GetCertificate(ctx context.Context, req *privpb.GetCertificateRequest) (*pb.CertificateResponse, error) {
+	var res pb.CertificateResponse
+	path := privpb.Admin_GetCertificate_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// RevokeCertificate revokes a certificate of the org (CA.RevokeCertificate)
+func (s *proxyAdminServer) RevokeCertificate(ctx context.Context, req *privpb.RevokeCertificateRequest, opts ...grpc.CallOption) (*pb.RevokedCertificateResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.RevokeCertificate(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RevokeCertificate revokes a certificate of the org (CA.RevokeCertificate)
+func (s *proxyAdminClient) RevokeCertificate(ctx context.Context, req *privpb.RevokeCertificateRequest) (*pb.RevokedCertificateResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.RevokeCertificate(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RevokeCertificate revokes a certificate of the org (CA.RevokeCertificate)
+func (s *postproxyAdminClient) RevokeCertificate(ctx context.Context, req *privpb.RevokeCertificateRequest) (*pb.RevokedCertificateResponse, error) {
+	var res pb.RevokedCertificateResponse
+	path := privpb.Admin_RevokeCertificate_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetCRL returns the current CRL of an issuer (CA.GetCRL)
+func (s *proxyAdminServer) GetCRL(ctx context.Context, req *privpb.GetCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetCRL(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetCRL returns the current CRL of an issuer (CA.GetCRL)
+func (s *proxyAdminClient) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.CrlResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetCRL(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetCRL returns the current CRL of an issuer (CA.GetCRL)
+func (s *postproxyAdminClient) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.CrlResponse, error) {
+	var res pb.CrlResponse
+	path := privpb.Admin_GetCRL_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// PublishCrls signs and publishes the CRL of an issuer, or the due
+// CRLs of the issuers in scope (CA.PublishCrls)
+func (s *proxyAdminServer) PublishCrls(ctx context.Context, req *privpb.PublishCrlsRequest, opts ...grpc.CallOption) (*pb.CrlsResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.PublishCrls(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// PublishCrls signs and publishes the CRL of an issuer, or the due
+// CRLs of the issuers in scope (CA.PublishCrls)
+func (s *proxyAdminClient) PublishCrls(ctx context.Context, req *privpb.PublishCrlsRequest) (*pb.CrlsResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.PublishCrls(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// PublishCrls signs and publishes the CRL of an issuer, or the due
+// CRLs of the issuers in scope (CA.PublishCrls)
+func (s *postproxyAdminClient) PublishCrls(ctx context.Context, req *privpb.PublishCrlsRequest) (*pb.CrlsResponse, error) {
+	var res pb.CrlsResponse
+	path := privpb.Admin_PublishCrls_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// ImportCrl stores the CRL of an upstream CA of the org, signed by the
+// tier that has its key (CA.ImportCrl)
+func (s *proxyAdminServer) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.ImportCrl(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ImportCrl stores the CRL of an upstream CA of the org, signed by the
+// tier that has its key (CA.ImportCrl)
+func (s *proxyAdminClient) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (*pb.CrlResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.ImportCrl(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ImportCrl stores the CRL of an upstream CA of the org, signed by the
+// tier that has its key (CA.ImportCrl)
+func (s *postproxyAdminClient) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (*pb.CrlResponse, error) {
+	var res pb.CrlResponse
+	path := privpb.Admin_ImportCrl_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetSummary returns the counts of the issuers, certificates and CRLs
+// of the org, or of one of its projects (CA.GetSummary)
+func (s *proxyAdminServer) GetSummary(ctx context.Context, req *privpb.GetSummaryRequest, opts ...grpc.CallOption) (*pb.SummaryResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetSummary(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetSummary returns the counts of the issuers, certificates and CRLs
+// of the org, or of one of its projects (CA.GetSummary)
+func (s *proxyAdminClient) GetSummary(ctx context.Context, req *privpb.GetSummaryRequest) (*pb.SummaryResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetSummary(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetSummary returns the counts of the issuers, certificates and CRLs
+// of the org, or of one of its projects (CA.GetSummary)
+func (s *postproxyAdminClient) GetSummary(ctx context.Context, req *privpb.GetSummaryRequest) (*pb.SummaryResponse, error) {
+	var res pb.SummaryResponse
+	path := privpb.Admin_GetSummary_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetPolicy returns the approval policy that applies to a scope
+// (CA.GetPolicy)
+func (s *proxyAdminServer) GetPolicy(ctx context.Context, req *privpb.GetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetPolicy(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetPolicy returns the approval policy that applies to a scope
+// (CA.GetPolicy)
+func (s *proxyAdminClient) GetPolicy(ctx context.Context, req *privpb.GetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetPolicy(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetPolicy returns the approval policy that applies to a scope
+// (CA.GetPolicy)
+func (s *postproxyAdminClient) GetPolicy(ctx context.Context, req *privpb.GetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	var res pb.ApprovalPolicy
+	path := privpb.Admin_GetPolicy_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// SetPolicy sets the approval policy of the org or of a project, where
+// the current policy asks for one approval (CA.SetPolicy)
+func (s *proxyAdminServer) SetPolicy(ctx context.Context, req *privpb.SetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.SetPolicy(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// SetPolicy sets the approval policy of the org or of a project, where
+// the current policy asks for one approval (CA.SetPolicy)
+func (s *proxyAdminClient) SetPolicy(ctx context.Context, req *privpb.SetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.SetPolicy(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// SetPolicy sets the approval policy of the org or of a project, where
+// the current policy asks for one approval (CA.SetPolicy)
+func (s *postproxyAdminClient) SetPolicy(ctx context.Context, req *privpb.SetPolicyRequest) (*pb.ApprovalPolicy, error) {
+	var res pb.ApprovalPolicy
+	path := privpb.Admin_SetPolicy_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// CreateCeremony checks and freezes an operation and asks for its
+// approvals; the caller is the first approver (CA.CreateCeremony)
+func (s *proxyAdminServer) CreateCeremony(ctx context.Context, req *privpb.CreateCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.CreateCeremony(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// CreateCeremony checks and freezes an operation and asks for its
+// approvals; the caller is the first approver (CA.CreateCeremony)
+func (s *proxyAdminClient) CreateCeremony(ctx context.Context, req *privpb.CreateCeremonyRequest) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.CreateCeremony(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// CreateCeremony checks and freezes an operation and asks for its
+// approvals; the caller is the first approver (CA.CreateCeremony)
+func (s *postproxyAdminClient) CreateCeremony(ctx context.Context, req *privpb.CreateCeremonyRequest) (*pb.Ceremony, error) {
+	var res pb.Ceremony
+	path := privpb.Admin_CreateCeremony_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// ApproveCeremony records the approval of the caller
+// (CA.ApproveCeremony)
+func (s *proxyAdminServer) ApproveCeremony(ctx context.Context, req *privpb.ApproveCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.ApproveCeremony(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ApproveCeremony records the approval of the caller
+// (CA.ApproveCeremony)
+func (s *proxyAdminClient) ApproveCeremony(ctx context.Context, req *privpb.ApproveCeremonyRequest) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.ApproveCeremony(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ApproveCeremony records the approval of the caller
+// (CA.ApproveCeremony)
+func (s *postproxyAdminClient) ApproveCeremony(ctx context.Context, req *privpb.ApproveCeremonyRequest) (*pb.Ceremony, error) {
+	var res pb.Ceremony
+	path := privpb.Admin_ApproveCeremony_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// RejectCeremony records the refusal of the caller and ends the
+// ceremony (CA.RejectCeremony)
+func (s *proxyAdminServer) RejectCeremony(ctx context.Context, req *privpb.RejectCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.RejectCeremony(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RejectCeremony records the refusal of the caller and ends the
+// ceremony (CA.RejectCeremony)
+func (s *proxyAdminClient) RejectCeremony(ctx context.Context, req *privpb.RejectCeremonyRequest) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.RejectCeremony(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RejectCeremony records the refusal of the caller and ends the
+// ceremony (CA.RejectCeremony)
+func (s *postproxyAdminClient) RejectCeremony(ctx context.Context, req *privpb.RejectCeremonyRequest) (*pb.Ceremony, error) {
+	var res pb.Ceremony
+	path := privpb.Admin_RejectCeremony_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// CancelCeremony withdraws a ceremony that was not executed
+// (CA.CancelCeremony)
+func (s *proxyAdminServer) CancelCeremony(ctx context.Context, req *privpb.CancelCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.CancelCeremony(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// CancelCeremony withdraws a ceremony that was not executed
+// (CA.CancelCeremony)
+func (s *proxyAdminClient) CancelCeremony(ctx context.Context, req *privpb.CancelCeremonyRequest) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.CancelCeremony(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// CancelCeremony withdraws a ceremony that was not executed
+// (CA.CancelCeremony)
+func (s *postproxyAdminClient) CancelCeremony(ctx context.Context, req *privpb.CancelCeremonyRequest) (*pb.Ceremony, error) {
+	var res pb.Ceremony
+	path := privpb.Admin_CancelCeremony_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// ExecuteCeremony runs the frozen request of an Approved ceremony
+// (CA.ExecuteCeremony)
+func (s *proxyAdminServer) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremonyRequest, opts ...grpc.CallOption) (*pb.ExecuteCeremonyResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.ExecuteCeremony(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ExecuteCeremony runs the frozen request of an Approved ceremony
+// (CA.ExecuteCeremony)
+func (s *proxyAdminClient) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.ExecuteCeremony(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ExecuteCeremony runs the frozen request of an Approved ceremony
+// (CA.ExecuteCeremony)
+func (s *postproxyAdminClient) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error) {
+	var res pb.ExecuteCeremonyResponse
+	path := privpb.Admin_ExecuteCeremony_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetCeremony returns a ceremony with its record (CA.GetCeremony)
+func (s *proxyAdminServer) GetCeremony(ctx context.Context, req *privpb.GetCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetCeremony(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetCeremony returns a ceremony with its record (CA.GetCeremony)
+func (s *proxyAdminClient) GetCeremony(ctx context.Context, req *privpb.GetCeremonyRequest) (*pb.Ceremony, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetCeremony(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetCeremony returns a ceremony with its record (CA.GetCeremony)
+func (s *postproxyAdminClient) GetCeremony(ctx context.Context, req *privpb.GetCeremonyRequest) (*pb.Ceremony, error) {
+	var res pb.Ceremony
+	path := privpb.Admin_GetCeremony_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+func (s *proxyAdminServer) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest, opts ...grpc.CallOption) (*pb.CeremoniesResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.ListCeremonies(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+func (s *proxyAdminClient) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.ListCeremonies(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+func (s *postproxyAdminClient) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error) {
+	var res pb.CeremoniesResponse
+	path := privpb.Admin_ListCeremonies_FullMethodName
 	_, _, err := s.client.Post(ctx, path, req, &res)
 	if err != nil {
 		return nil, err

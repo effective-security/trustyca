@@ -20,7 +20,7 @@ type RootListCmd struct {
 
 // Run the command
 func (a *RootListCmd) Run(app App) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -54,7 +54,7 @@ func (a *RootRegisterCmd) Run(app App) error {
 	if err != nil {
 		return err
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}

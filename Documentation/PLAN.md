@@ -338,7 +338,7 @@ and `make docker-citest` here, and by hand in a browser.
    (onboarding, a ceremony approved by two members, signing and revoking
    over gRPC-Web) in the container suite. Phase 17 runs the web pod and the
    signing pod apart and a tenant token through the `wfe`; the ceremonies
-   it runs are those of the operators, on the backend listener.
+   it runs are those of the operators through Admin on the WFE.
 2. A failed login after the callback has decoded the state answers JSON on
    the API host; answer it on the client's redirect URI with
    `error`/`error_description`, which the console and the CLI listener

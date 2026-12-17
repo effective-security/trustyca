@@ -1,12 +1,12 @@
 package testutils
 
 import (
+	"cmp"
 	"fmt"
 	"reflect"
 	"strings"
 	"time"
 
-	"github.com/effective-security/x/values"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 )
@@ -30,7 +30,7 @@ func PopulateObject(obj any, attr string) {
 		switch sf.Type.Kind() {
 		case reflect.String:
 			tagValue := sf.Tag.Get(attr)
-			fieldName := fmt.Sprintf("%s-%d", values.StringsCoalesce(fieldNameFromTag(tagValue), sf.Name), i+1)
+			fieldName := fmt.Sprintf("%s-%d", cmp.Or(fieldNameFromTag(tagValue), sf.Name), i+1)
 			vf.SetString(fieldName)
 		case reflect.Bool:
 			vf.SetBool(true)

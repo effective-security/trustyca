@@ -6,6 +6,8 @@
 import "github.com/effective-security/trustyca/internal/ctl"
 ```
 
+Package ctl configures trustycactl and its public and Admin API clients.
+
 ## Index
 
 - [Variables](<#variables>)
@@ -13,7 +15,6 @@ import "github.com/effective-security/trustyca/internal/ctl"
   - [func \(c \*Cli\) AdminClient\(\) \(privpb.AdminServer, error\)](<#Cli.AdminClient>)
   - [func \(c \*Cli\) AfterApply\(app \*kong.Kong, vars kong.Vars\) error](<#Cli.AfterApply>)
   - [func \(c \*Cli\) AuthClient\(skipAuth bool\) \(pb.AuthServer, error\)](<#Cli.AuthClient>)
-  - [func \(c \*Cli\) BackendClient\(\) \(privpb.BackendServer, error\)](<#Cli.BackendClient>)
   - [func \(c \*Cli\) CAClient\(\) \(pb.CAServer, error\)](<#Cli.CAClient>)
   - [func \(c \*Cli\) CISClient\(\) \(pb.CISServer, error\)](<#Cli.CISClient>)
   - [func \(c \*Cli\) Context\(\) context.Context](<#Cli.Context>)
@@ -75,7 +76,7 @@ type Cli struct {
 ```
 
 <a name="Cli.AdminClient"></a>
-### func \(\*Cli\) [AdminClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L530>)
+### func \(\*Cli\) [AdminClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L491>)
 
 ```go
 func (c *Cli) AdminClient() (privpb.AdminServer, error)
@@ -93,7 +94,7 @@ func (c *Cli) AfterApply(app *kong.Kong, vars kong.Vars) error
 AfterApply hook loads config. It sets the process\-wide log formatter, log level and time format, so two CLIs must not be parsed concurrently in one process.
 
 <a name="Cli.AuthClient"></a>
-### func \(\*Cli\) [AuthClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L451>)
+### func \(\*Cli\) [AuthClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L427>)
 
 ```go
 func (c *Cli) AuthClient(skipAuth bool) (pb.AuthServer, error)
@@ -101,26 +102,17 @@ func (c *Cli) AuthClient(skipAuth bool) (pb.AuthServer, error)
 
 AuthClient returns Auth client from connection
 
-<a name="Cli.BackendClient"></a>
-### func \(\*Cli\) [BackendClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L518>)
-
-```go
-func (c *Cli) BackendClient() (privpb.BackendServer, error)
-```
-
-BackendClient returns the CA client of the connection: the CA of the service identities \(privpb.Backend\), which names the org of every request. It is served by the backend listener over gRPC only, to the operator's DPoP token \(the trustyca\-admin role of its email\).
-
 <a name="Cli.CAClient"></a>
-### func \(\*Cli\) [CAClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L503>)
+### func \(\*Cli\) [CAClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L479>)
 
 ```go
 func (c *Cli) CAClient() (pb.CAServer, error)
 ```
 
-CAClient returns the client of the CA of the tenants \(pb.CA\), which the wfe listener serves over gRPC only: the commands shared with the tenant CLI call it with the token of the login, in the org of that token. The operator's own commands use BackendClient.
+CAClient returns the client of the CA of the tenants \(pb.CA\), which the wfe listener serves over gRPC only: the commands shared with the tenant CLI call it with the token of the login, in the org of that token. The operator's own commands use AdminClient.
 
 <a name="Cli.CISClient"></a>
-### func \(\*Cli\) [CISClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L484>)
+### func \(\*Cli\) [CISClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L460>)
 
 ```go
 func (c *Cli) CISClient() (pb.CISServer, error)
@@ -147,7 +139,7 @@ func (c *Cli) ErrWriter() io.Writer
 ErrWriter returns a writer for control output
 
 <a name="Cli.HTTPClient"></a>
-### func \(\*Cli\) [HTTPClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L358>)
+### func \(\*Cli\) [HTTPClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L348>)
 
 ```go
 func (c *Cli) HTTPClient(skipAuth bool) (*retriable.Client, error)
@@ -165,7 +157,7 @@ func (c *Cli) IsJSON() bool
 IsJSON returns true if the output format us JSON
 
 <a name="Cli.OrgsClient"></a>
-### func \(\*Cli\) [OrgsClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L467>)
+### func \(\*Cli\) [OrgsClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L443>)
 
 ```go
 func (c *Cli) OrgsClient() (pb.OrgsServer, error)
@@ -174,7 +166,7 @@ func (c *Cli) OrgsClient() (pb.OrgsServer, error)
 OrgsClient returns Orgs client from connection
 
 <a name="Cli.Print"></a>
-### func \(\*Cli\) [Print](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L542>)
+### func \(\*Cli\) [Print](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L503>)
 
 ```go
 func (c *Cli) Print(value any) error
@@ -183,7 +175,7 @@ func (c *Cli) Print(value any) error
 Print response to out
 
 <a name="Cli.RPCClient"></a>
-### func \(\*Cli\) [RPCClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L255>)
+### func \(\*Cli\) [RPCClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L259>)
 
 ```go
 func (c *Cli) RPCClient(skipAuth bool) (*rpcclient.Client, error)
@@ -201,7 +193,7 @@ func (c *Cli) Reader() io.Reader
 Reader is the source to read from, typically set to os.Stdin
 
 <a name="Cli.Resolve"></a>
-### func \(\*Cli\) [Resolve](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L547>)
+### func \(\*Cli\) [Resolve](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L508>)
 
 ```go
 func (c *Cli) Resolve(val string) (string, error)
@@ -210,7 +202,7 @@ func (c *Cli) Resolve(val string) (string, error)
 
 
 <a name="Cli.StatusClient"></a>
-### func \(\*Cli\) [StatusClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L435>)
+### func \(\*Cli\) [StatusClient](<https://github.com/effective-security/trustyca/blob/main/internal/ctl/ctl.go#L411>)
 
 ```go
 func (c *Cli) StatusClient() (pb.StatusServer, error)

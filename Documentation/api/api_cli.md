@@ -84,7 +84,7 @@ func (c *Cli) AfterApply(app *kong.Kong, vars kong.Vars) error
 AfterApply hook loads config. It sets the process\-wide log formatter, log level and time format, so two CLIs must not be parsed concurrently in one process.
 
 <a name="Cli.AuthClient"></a>
-### func \(\*Cli\) [AuthClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L432>)
+### func \(\*Cli\) [AuthClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L430>)
 
 ```go
 func (c *Cli) AuthClient(skipAuth bool) (pb.AuthServer, error)
@@ -93,7 +93,7 @@ func (c *Cli) AuthClient(skipAuth bool) (pb.AuthServer, error)
 AuthClient returns AuthClient client from connection
 
 <a name="Cli.CAClient"></a>
-### func \(\*Cli\) [CAClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L420>)
+### func \(\*Cli\) [CAClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L418>)
 
 ```go
 func (c *Cli) CAClient() (pb.CAServer, error)
@@ -102,7 +102,7 @@ func (c *Cli) CAClient() (pb.CAServer, error)
 CAClient returns the client of the CA of the tenants \(pb.CA on the wfe\): the token of the login is sent with every request, and the org of a request is the org of that token. The CA has no JSON routes, so it is served over gRPC only.
 
 <a name="Cli.CISClient"></a>
-### func \(\*Cli\) [CISClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L401>)
+### func \(\*Cli\) [CISClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L399>)
 
 ```go
 func (c *Cli) CISClient() (pb.CISServer, error)
@@ -129,7 +129,7 @@ func (c *Cli) ErrWriter() io.Writer
 ErrWriter returns a writer for control output
 
 <a name="Cli.HTTPClient"></a>
-### func \(\*Cli\) [HTTPClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L301>)
+### func \(\*Cli\) [HTTPClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L302>)
 
 ```go
 func (c *Cli) HTTPClient(skipAuth bool) (*retriable.Client, error)
@@ -147,7 +147,7 @@ func (c *Cli) IsJSON() bool
 IsJSON returns true if the output format us JSON
 
 <a name="Cli.OrgsClient"></a>
-### func \(\*Cli\) [OrgsClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L383>)
+### func \(\*Cli\) [OrgsClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L381>)
 
 ```go
 func (c *Cli) OrgsClient() (pb.OrgsServer, error)
@@ -156,7 +156,7 @@ func (c *Cli) OrgsClient() (pb.OrgsServer, error)
 OrgsClient returns Orgs client from connection
 
 <a name="Cli.Print"></a>
-### func \(\*Cli\) [Print](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L449>)
+### func \(\*Cli\) [Print](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L447>)
 
 ```go
 func (c *Cli) Print(value any) error
@@ -165,7 +165,7 @@ func (c *Cli) Print(value any) error
 Print response to out
 
 <a name="Cli.RPCClient"></a>
-### func \(\*Cli\) [RPCClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L216>)
+### func \(\*Cli\) [RPCClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L220>)
 
 ```go
 func (c *Cli) RPCClient(skipAuth bool) (*rpcclient.Client, error)
@@ -183,7 +183,7 @@ func (c *Cli) Reader() io.Reader
 Reader is the source to read from, typically set to os.Stdin
 
 <a name="Cli.StatusClient"></a>
-### func \(\*Cli\) [StatusClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L367>)
+### func \(\*Cli\) [StatusClient](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L365>)
 
 ```go
 func (c *Cli) StatusClient() (pb.StatusServer, error)
@@ -192,7 +192,7 @@ func (c *Cli) StatusClient() (pb.StatusServer, error)
 StatusClient returns StatusClient client from connection
 
 <a name="Cli.StringPrompt"></a>
-### func \(\*Cli\) [StringPrompt](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L454>)
+### func \(\*Cli\) [StringPrompt](<https://github.com/effective-security/trustyca/blob/main/api/cli/cli.go#L452>)
 
 ```go
 func (c *Cli) StringPrompt(label string) string

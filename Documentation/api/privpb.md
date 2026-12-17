@@ -6,6 +6,8 @@
 import "github.com/effective-security/trustyca/privpb"
 ```
 
+Package privpb defines the operator Admin API and the internal Backend API.
+
 ## Index
 
 - [Constants](<#constants>)
@@ -557,10 +559,40 @@ import "github.com/effective-security/trustyca/privpb"
   - [func \(msg \*SignIssuerCertificateRequest\) UnmarshalJSON\(b \[\]byte\) error](<#SignIssuerCertificateRequest.UnmarshalJSON>)
   - [func \(m \*SignIssuerCertificateRequest\) Validate\(ctx context.Context\) error](<#SignIssuerCertificateRequest.Validate>)
 - [type UnimplementedAdminServer](<#UnimplementedAdminServer>)
+  - [func \(UnimplementedAdminServer\) ActivateIssuer\(context.Context, \*ActivateIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedAdminServer.ActivateIssuer>)
+  - [func \(UnimplementedAdminServer\) ApproveCeremony\(context.Context, \*ApproveCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedAdminServer.ApproveCeremony>)
+  - [func \(UnimplementedAdminServer\) CancelCeremony\(context.Context, \*CancelCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedAdminServer.CancelCeremony>)
+  - [func \(UnimplementedAdminServer\) CreateCeremony\(context.Context, \*CreateCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedAdminServer.CreateCeremony>)
+  - [func \(UnimplementedAdminServer\) DeleteIssuer\(context.Context, \*DeleteIssuerRequest\) \(\*emptypb.Empty, error\)](<#UnimplementedAdminServer.DeleteIssuer>)
+  - [func \(UnimplementedAdminServer\) DeleteProfile\(context.Context, \*DeleteProfileRequest\) \(\*emptypb.Empty, error\)](<#UnimplementedAdminServer.DeleteProfile>)
+  - [func \(UnimplementedAdminServer\) ExecuteCeremony\(context.Context, \*ExecuteCeremonyRequest\) \(\*pb.ExecuteCeremonyResponse, error\)](<#UnimplementedAdminServer.ExecuteCeremony>)
+  - [func \(UnimplementedAdminServer\) GetCRL\(context.Context, \*GetCrlRequest\) \(\*pb.CrlResponse, error\)](<#UnimplementedAdminServer.GetCRL>)
+  - [func \(UnimplementedAdminServer\) GetCeremony\(context.Context, \*GetCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedAdminServer.GetCeremony>)
+  - [func \(UnimplementedAdminServer\) GetCertificate\(context.Context, \*GetCertificateRequest\) \(\*pb.CertificateResponse, error\)](<#UnimplementedAdminServer.GetCertificate>)
+  - [func \(UnimplementedAdminServer\) GetIssuer\(context.Context, \*GetIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedAdminServer.GetIssuer>)
+  - [func \(UnimplementedAdminServer\) GetKeyProviders\(context.Context, \*GetKeyProvidersRequest\) \(\*pb.KeyProvidersResponse, error\)](<#UnimplementedAdminServer.GetKeyProviders>)
+  - [func \(UnimplementedAdminServer\) GetPolicy\(context.Context, \*GetPolicyRequest\) \(\*pb.ApprovalPolicy, error\)](<#UnimplementedAdminServer.GetPolicy>)
+  - [func \(UnimplementedAdminServer\) GetProfile\(context.Context, \*GetProfileRequest\) \(\*pb.CertProfile, error\)](<#UnimplementedAdminServer.GetProfile>)
+  - [func \(UnimplementedAdminServer\) GetProfileTemplates\(context.Context, \*GetProfileTemplatesRequest\) \(\*pb.ProfileTemplatesResponse, error\)](<#UnimplementedAdminServer.GetProfileTemplates>)
+  - [func \(UnimplementedAdminServer\) GetSummary\(context.Context, \*GetSummaryRequest\) \(\*pb.SummaryResponse, error\)](<#UnimplementedAdminServer.GetSummary>)
+  - [func \(UnimplementedAdminServer\) ImportCrl\(context.Context, \*ImportCrlRequest\) \(\*pb.CrlResponse, error\)](<#UnimplementedAdminServer.ImportCrl>)
+  - [func \(UnimplementedAdminServer\) ImportIssuer\(context.Context, \*ImportIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedAdminServer.ImportIssuer>)
+  - [func \(UnimplementedAdminServer\) ListCeremonies\(context.Context, \*ListCeremoniesRequest\) \(\*pb.CeremoniesResponse, error\)](<#UnimplementedAdminServer.ListCeremonies>)
   - [func \(UnimplementedAdminServer\) ListCertificates\(context.Context, \*ListAllCertificatesRequest\) \(\*pb.CertificatesResponse, error\)](<#UnimplementedAdminServer.ListCertificates>)
   - [func \(UnimplementedAdminServer\) ListIssuers\(context.Context, \*ListAllIssuersRequest\) \(\*pb.IssuersResponse, error\)](<#UnimplementedAdminServer.ListIssuers>)
   - [func \(UnimplementedAdminServer\) ListOrgs\(context.Context, \*ListOrgsRequest\) \(\*pb.OrgsResponse, error\)](<#UnimplementedAdminServer.ListOrgs>)
+  - [func \(UnimplementedAdminServer\) ListProfiles\(context.Context, \*ListProfilesRequest\) \(\*pb.ProfilesResponse, error\)](<#UnimplementedAdminServer.ListProfiles>)
   - [func \(UnimplementedAdminServer\) ListProjects\(context.Context, \*ListProjectsRequest\) \(\*pb.ProjectsResponse, error\)](<#UnimplementedAdminServer.ListProjects>)
+  - [func \(UnimplementedAdminServer\) ListRoots\(context.Context, \*ListRootsRequest\) \(\*pb.RootsResponse, error\)](<#UnimplementedAdminServer.ListRoots>)
+  - [func \(UnimplementedAdminServer\) PublishCrls\(context.Context, \*PublishCrlsRequest\) \(\*pb.CrlsResponse, error\)](<#UnimplementedAdminServer.PublishCrls>)
+  - [func \(UnimplementedAdminServer\) RegisterIssuer\(context.Context, \*RegisterIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedAdminServer.RegisterIssuer>)
+  - [func \(UnimplementedAdminServer\) RegisterProfile\(context.Context, \*RegisterProfileRequest\) \(\*pb.CertProfile, error\)](<#UnimplementedAdminServer.RegisterProfile>)
+  - [func \(UnimplementedAdminServer\) RegisterRoot\(context.Context, \*RegisterRootRequest\) \(\*pb.RootCertificate, error\)](<#UnimplementedAdminServer.RegisterRoot>)
+  - [func \(UnimplementedAdminServer\) RejectCeremony\(context.Context, \*RejectCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedAdminServer.RejectCeremony>)
+  - [func \(UnimplementedAdminServer\) RevokeCertificate\(context.Context, \*RevokeCertificateRequest\) \(\*pb.RevokedCertificateResponse, error\)](<#UnimplementedAdminServer.RevokeCertificate>)
+  - [func \(UnimplementedAdminServer\) SetPolicy\(context.Context, \*SetPolicyRequest\) \(\*pb.ApprovalPolicy, error\)](<#UnimplementedAdminServer.SetPolicy>)
+  - [func \(UnimplementedAdminServer\) SignIssuerCertificate\(context.Context, \*SignIssuerCertificateRequest\) \(\*pb.IssuerCertificateResponse, error\)](<#UnimplementedAdminServer.SignIssuerCertificate>)
+  - [func \(UnimplementedAdminServer\) UpdateIssuer\(context.Context, \*UpdateIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedAdminServer.UpdateIssuer>)
 - [type UnimplementedBackendServer](<#UnimplementedBackendServer>)
   - [func \(UnimplementedBackendServer\) ActivateIssuer\(context.Context, \*ActivateIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedBackendServer.ActivateIssuer>)
   - [func \(UnimplementedBackendServer\) ApproveCeremony\(context.Context, \*ApproveCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedBackendServer.ApproveCeremony>)
@@ -636,10 +668,40 @@ import "github.com/effective-security/trustyca/privpb"
 
 ```go
 const (
-    Admin_ListOrgs_FullMethodName         = "/privpb.Admin/ListOrgs"
-    Admin_ListProjects_FullMethodName     = "/privpb.Admin/ListProjects"
-    Admin_ListIssuers_FullMethodName      = "/privpb.Admin/ListIssuers"
-    Admin_ListCertificates_FullMethodName = "/privpb.Admin/ListCertificates"
+    Admin_ListOrgs_FullMethodName              = "/privpb.Admin/ListOrgs"
+    Admin_ListProjects_FullMethodName          = "/privpb.Admin/ListProjects"
+    Admin_ListIssuers_FullMethodName           = "/privpb.Admin/ListIssuers"
+    Admin_ListCertificates_FullMethodName      = "/privpb.Admin/ListCertificates"
+    Admin_RegisterIssuer_FullMethodName        = "/privpb.Admin/RegisterIssuer"
+    Admin_ImportIssuer_FullMethodName          = "/privpb.Admin/ImportIssuer"
+    Admin_ActivateIssuer_FullMethodName        = "/privpb.Admin/ActivateIssuer"
+    Admin_UpdateIssuer_FullMethodName          = "/privpb.Admin/UpdateIssuer"
+    Admin_SignIssuerCertificate_FullMethodName = "/privpb.Admin/SignIssuerCertificate"
+    Admin_DeleteIssuer_FullMethodName          = "/privpb.Admin/DeleteIssuer"
+    Admin_GetKeyProviders_FullMethodName       = "/privpb.Admin/GetKeyProviders"
+    Admin_GetIssuer_FullMethodName             = "/privpb.Admin/GetIssuer"
+    Admin_RegisterRoot_FullMethodName          = "/privpb.Admin/RegisterRoot"
+    Admin_ListRoots_FullMethodName             = "/privpb.Admin/ListRoots"
+    Admin_RegisterProfile_FullMethodName       = "/privpb.Admin/RegisterProfile"
+    Admin_GetProfileTemplates_FullMethodName   = "/privpb.Admin/GetProfileTemplates"
+    Admin_GetProfile_FullMethodName            = "/privpb.Admin/GetProfile"
+    Admin_ListProfiles_FullMethodName          = "/privpb.Admin/ListProfiles"
+    Admin_DeleteProfile_FullMethodName         = "/privpb.Admin/DeleteProfile"
+    Admin_GetCertificate_FullMethodName        = "/privpb.Admin/GetCertificate"
+    Admin_RevokeCertificate_FullMethodName     = "/privpb.Admin/RevokeCertificate"
+    Admin_GetCRL_FullMethodName                = "/privpb.Admin/GetCRL"
+    Admin_PublishCrls_FullMethodName           = "/privpb.Admin/PublishCrls"
+    Admin_ImportCrl_FullMethodName             = "/privpb.Admin/ImportCrl"
+    Admin_GetSummary_FullMethodName            = "/privpb.Admin/GetSummary"
+    Admin_GetPolicy_FullMethodName             = "/privpb.Admin/GetPolicy"
+    Admin_SetPolicy_FullMethodName             = "/privpb.Admin/SetPolicy"
+    Admin_CreateCeremony_FullMethodName        = "/privpb.Admin/CreateCeremony"
+    Admin_ApproveCeremony_FullMethodName       = "/privpb.Admin/ApproveCeremony"
+    Admin_RejectCeremony_FullMethodName        = "/privpb.Admin/RejectCeremony"
+    Admin_CancelCeremony_FullMethodName        = "/privpb.Admin/CancelCeremony"
+    Admin_ExecuteCeremony_FullMethodName       = "/privpb.Admin/ExecuteCeremony"
+    Admin_GetCeremony_FullMethodName           = "/privpb.Admin/GetCeremony"
+    Admin_ListCeremonies_FullMethodName        = "/privpb.Admin/ListCeremonies"
 )
 ```
 
@@ -781,6 +843,126 @@ var Admin_ServiceDesc = grpc.ServiceDesc{
         {
             MethodName: "ListCertificates",
             Handler:    _Admin_ListCertificates_Handler,
+        },
+        {
+            MethodName: "RegisterIssuer",
+            Handler:    _Admin_RegisterIssuer_Handler,
+        },
+        {
+            MethodName: "ImportIssuer",
+            Handler:    _Admin_ImportIssuer_Handler,
+        },
+        {
+            MethodName: "ActivateIssuer",
+            Handler:    _Admin_ActivateIssuer_Handler,
+        },
+        {
+            MethodName: "UpdateIssuer",
+            Handler:    _Admin_UpdateIssuer_Handler,
+        },
+        {
+            MethodName: "SignIssuerCertificate",
+            Handler:    _Admin_SignIssuerCertificate_Handler,
+        },
+        {
+            MethodName: "DeleteIssuer",
+            Handler:    _Admin_DeleteIssuer_Handler,
+        },
+        {
+            MethodName: "GetKeyProviders",
+            Handler:    _Admin_GetKeyProviders_Handler,
+        },
+        {
+            MethodName: "GetIssuer",
+            Handler:    _Admin_GetIssuer_Handler,
+        },
+        {
+            MethodName: "RegisterRoot",
+            Handler:    _Admin_RegisterRoot_Handler,
+        },
+        {
+            MethodName: "ListRoots",
+            Handler:    _Admin_ListRoots_Handler,
+        },
+        {
+            MethodName: "RegisterProfile",
+            Handler:    _Admin_RegisterProfile_Handler,
+        },
+        {
+            MethodName: "GetProfileTemplates",
+            Handler:    _Admin_GetProfileTemplates_Handler,
+        },
+        {
+            MethodName: "GetProfile",
+            Handler:    _Admin_GetProfile_Handler,
+        },
+        {
+            MethodName: "ListProfiles",
+            Handler:    _Admin_ListProfiles_Handler,
+        },
+        {
+            MethodName: "DeleteProfile",
+            Handler:    _Admin_DeleteProfile_Handler,
+        },
+        {
+            MethodName: "GetCertificate",
+            Handler:    _Admin_GetCertificate_Handler,
+        },
+        {
+            MethodName: "RevokeCertificate",
+            Handler:    _Admin_RevokeCertificate_Handler,
+        },
+        {
+            MethodName: "GetCRL",
+            Handler:    _Admin_GetCRL_Handler,
+        },
+        {
+            MethodName: "PublishCrls",
+            Handler:    _Admin_PublishCrls_Handler,
+        },
+        {
+            MethodName: "ImportCrl",
+            Handler:    _Admin_ImportCrl_Handler,
+        },
+        {
+            MethodName: "GetSummary",
+            Handler:    _Admin_GetSummary_Handler,
+        },
+        {
+            MethodName: "GetPolicy",
+            Handler:    _Admin_GetPolicy_Handler,
+        },
+        {
+            MethodName: "SetPolicy",
+            Handler:    _Admin_SetPolicy_Handler,
+        },
+        {
+            MethodName: "CreateCeremony",
+            Handler:    _Admin_CreateCeremony_Handler,
+        },
+        {
+            MethodName: "ApproveCeremony",
+            Handler:    _Admin_ApproveCeremony_Handler,
+        },
+        {
+            MethodName: "RejectCeremony",
+            Handler:    _Admin_RejectCeremony_Handler,
+        },
+        {
+            MethodName: "CancelCeremony",
+            Handler:    _Admin_CancelCeremony_Handler,
+        },
+        {
+            MethodName: "ExecuteCeremony",
+            Handler:    _Admin_ExecuteCeremony_Handler,
+        },
+        {
+            MethodName: "GetCeremony",
+            Handler:    _Admin_GetCeremony_Handler,
+        },
+        {
+            MethodName: "ListCeremonies",
+            Handler:    _Admin_ListCeremonies_Handler,
         },
     },
     Streams:  []grpc.StreamDesc{},
@@ -6393,7 +6575,7 @@ func MarshalJSON(v any) ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="RegisterAdminServer"></a>
-## func [RegisterAdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L212>)
+## func [RegisterAdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L741>)
 
 ```go
 func RegisterAdminServer(s grpc.ServiceRegistrar, srv AdminServer)
@@ -6564,52 +6746,19 @@ func (m *ActivateIssuerRequest) Validate(ctx context.Context) error
 
 
 <a name="AdminClient"></a>
-## type [AdminClient](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L33-L81>)
+## type [AdminClient](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L68-L166>)
 
 AdminClient is the client API for Admin service.
 
 For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 
+Admin serves operators on the WFE or a dedicated administration listener. Support lists read across orgs locally. The other methods forward the explicit org and operator identity to Backend over gRPC.
+
 ```go
 type AdminClient interface {
     // ListOrgs lists orgs
     ListOrgs(ctx context.Context, in *ListOrgsRequest, opts ...grpc.CallOption) (*pb.OrgsResponse, error)
-    //
-    //// GetOrg returns an org with its budget
-    //rpc GetOrg(GetOrgRequest) returns (pb.Org) {
-    //option (google.api.http) = {
-    //post: "/privpb.Admin/GetOrganization",
-    //body: "*"
-    //};
-    //option (es.api.cli_cmd) = "org get";
-    //}
-    //// CreateOrg creates an org owned by an existing user
-    //rpc CreateOrg(CreateOrgRequest)
-    //returns (pb.Organization) {
-    //option (google.api.http) = {
-    //post: "/privpb.Admin/CreateOrganization",
-    //body: "*"
-    //};
-    //option (es.api.cli_cmd) = "org create";
-    //}
-    //// UpdateOrg updates an org
-    //rpc UpdateOrg(UpdateOrgRequest)
-    //returns (pb.Organization) {
-    //option (google.api.http) = {
-    //post: "/privpb.Admin/UpdateOrganization",
-    //body: "*"
-    //};
-    //option (es.api.cli_cmd) = "org update";
-    //}
-    //// DeleteOrg deletes an org that has no projects
-    //rpc DeleteOrg(DeleteOrgRequest)
-    //returns (google.protobuf.Empty) {
-    //option (google.api.http) = {
-    //post: "/privpb.Admin/DeleteOrganization",
-    //body: "*"
-    //};
-    //option (es.api.cli_cmd) = "org delete";
-    //}
+    // ListProjects lists projects for support staff.
     ListProjects(ctx context.Context, in *ListProjectsRequest, opts ...grpc.CallOption) (*pb.ProjectsResponse, error)
     // ListIssuers lists the issuers of every org, or of one, newest first,
     // for support staff; the tenant view of an org is CA.ListIssuers.
@@ -6619,11 +6768,96 @@ type AdminClient interface {
     // newest first, for support staff; the tenant view of an org is
     // CA.ListCertificates
     ListCertificates(ctx context.Context, in *ListAllCertificatesRequest, opts ...grpc.CallOption) (*pb.CertificatesResponse, error)
+    // RegisterIssuer creates an issuer of the org: the key is generated in
+    // the crypto provider, and the certificate is self-signed for a Root,
+    // signed by the parent, or left Pending with a CSR (CA.RegisterIssuer)
+    RegisterIssuer(ctx context.Context, in *RegisterIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
+    // ImportIssuer registers an issuer from an existing certificate and a
+    // key URI of a crypto provider or a PEM key stored protected
+    // (CA.ImportIssuer)
+    ImportIssuer(ctx context.Context, in *ImportIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
+    // ActivateIssuer sets the externally signed certificate of a Pending
+    // issuer, which must be for the issuer's key (CA.ActivateIssuer)
+    ActivateIssuer(ctx context.Context, in *ActivateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
+    // UpdateIssuer updates the runtime configuration or the status of an
+    // issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+    UpdateIssuer(ctx context.Context, in *UpdateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
+    // SignIssuerCertificate signs the certificate of a subordinate CA whose
+    // key is outside the scope with a CA profile of an issuer of the org
+    // (CA.SignIssuerCertificate)
+    SignIssuerCertificate(ctx context.Context, in *SignIssuerCertificateRequest, opts ...grpc.CallOption) (*pb.IssuerCertificateResponse, error)
+    // DeleteIssuer removes a Pending issuer and destroys its key, or an
+    // External issuer that no issuer of the org is under (CA.DeleteIssuer)
+    DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+    // GetKeyProviders returns the key providers the org can keep the keys
+    // of its issuers in (CA.GetKeyProviders)
+    GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error)
+    // GetIssuer returns an issuer of the org by ID, label or IKID
+    // (CA.GetIssuer)
+    GetIssuer(ctx context.Context, in *GetIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
+    // RegisterRoot registers an external trust anchor of the org
+    // (CA.RegisterRoot)
+    RegisterRoot(ctx context.Context, in *RegisterRootRequest, opts ...grpc.CallOption) (*pb.RootCertificate, error)
+    // ListRoots returns the trust anchors of the org (CA.ListRoots)
+    ListRoots(ctx context.Context, in *ListRootsRequest, opts ...grpc.CallOption) (*pb.RootsResponse, error)
+    // RegisterProfile creates or replaces a certificate profile, keyed
+    // by (OrgID, ProjectID, Label) (CA.RegisterProfile)
+    RegisterProfile(ctx context.Context, in *RegisterProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error)
+    // GetProfileTemplates returns the profile catalog of the server
+    // (CA.GetProfileTemplates)
+    GetProfileTemplates(ctx context.Context, in *GetProfileTemplatesRequest, opts ...grpc.CallOption) (*pb.ProfileTemplatesResponse, error)
+    // GetProfile returns a profile of the org by ID or label (CA.GetProfile)
+    GetProfile(ctx context.Context, in *GetProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error)
+    // ListProfiles returns the profiles of the org (CA.ListProfiles)
+    ListProfiles(ctx context.Context, in *ListProfilesRequest, opts ...grpc.CallOption) (*pb.ProfilesResponse, error)
+    // DeleteProfile deletes a profile of the org (CA.DeleteProfile)
+    DeleteProfile(ctx context.Context, in *DeleteProfileRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+    // GetCertificate returns a certificate of the org by ID, SKID,
+    // Sha256 or issuer and serial number (CA.GetCertificate)
+    GetCertificate(ctx context.Context, in *GetCertificateRequest, opts ...grpc.CallOption) (*pb.CertificateResponse, error)
+    // RevokeCertificate revokes a certificate of the org (CA.RevokeCertificate)
+    RevokeCertificate(ctx context.Context, in *RevokeCertificateRequest, opts ...grpc.CallOption) (*pb.RevokedCertificateResponse, error)
+    // GetCRL returns the current CRL of an issuer (CA.GetCRL)
+    GetCRL(ctx context.Context, in *GetCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error)
+    // PublishCrls signs and publishes the CRL of an issuer, or the due
+    // CRLs of the issuers in scope (CA.PublishCrls)
+    PublishCrls(ctx context.Context, in *PublishCrlsRequest, opts ...grpc.CallOption) (*pb.CrlsResponse, error)
+    // ImportCrl stores the CRL of an upstream CA of the org, signed by the
+    // tier that has its key (CA.ImportCrl)
+    ImportCrl(ctx context.Context, in *ImportCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error)
+    // GetSummary returns the counts of the issuers, certificates and CRLs
+    // of the org, or of one of its projects (CA.GetSummary)
+    GetSummary(ctx context.Context, in *GetSummaryRequest, opts ...grpc.CallOption) (*pb.SummaryResponse, error)
+    // GetPolicy returns the approval policy that applies to a scope
+    // (CA.GetPolicy)
+    GetPolicy(ctx context.Context, in *GetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error)
+    // SetPolicy sets the approval policy of the org or of a project, where
+    // the current policy asks for one approval (CA.SetPolicy)
+    SetPolicy(ctx context.Context, in *SetPolicyRequest, opts ...grpc.CallOption) (*pb.ApprovalPolicy, error)
+    // CreateCeremony checks and freezes an operation and asks for its
+    // approvals; the caller is the first approver (CA.CreateCeremony)
+    CreateCeremony(ctx context.Context, in *CreateCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+    // ApproveCeremony records the approval of the caller
+    // (CA.ApproveCeremony)
+    ApproveCeremony(ctx context.Context, in *ApproveCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+    // RejectCeremony records the refusal of the caller and ends the
+    // ceremony (CA.RejectCeremony)
+    RejectCeremony(ctx context.Context, in *RejectCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+    // CancelCeremony withdraws a ceremony that was not executed
+    // (CA.CancelCeremony)
+    CancelCeremony(ctx context.Context, in *CancelCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+    // ExecuteCeremony runs the frozen request of an Approved ceremony
+    // (CA.ExecuteCeremony)
+    ExecuteCeremony(ctx context.Context, in *ExecuteCeremonyRequest, opts ...grpc.CallOption) (*pb.ExecuteCeremonyResponse, error)
+    // GetCeremony returns a ceremony with its record (CA.GetCeremony)
+    GetCeremony(ctx context.Context, in *GetCeremonyRequest, opts ...grpc.CallOption) (*pb.Ceremony, error)
+    // ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+    ListCeremonies(ctx context.Context, in *ListCeremoniesRequest, opts ...grpc.CallOption) (*pb.CeremoniesResponse, error)
 }
 ```
 
 <a name="NewAdminClient"></a>
-### func [NewAdminClient](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L87>)
+### func [NewAdminClient](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L172>)
 
 ```go
 func NewAdminClient(cc grpc.ClientConnInterface) AdminClient
@@ -6632,50 +6866,17 @@ func NewAdminClient(cc grpc.ClientConnInterface) AdminClient
 
 
 <a name="AdminServer"></a>
-## type [AdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L134-L182>)
+## type [AdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L523-L621>)
 
 AdminServer is the server API for Admin service. All implementations should embed UnimplementedAdminServer for forward compatibility.
+
+Admin serves operators on the WFE or a dedicated administration listener. Support lists read across orgs locally. The other methods forward the explicit org and operator identity to Backend over gRPC.
 
 ```go
 type AdminServer interface {
     // ListOrgs lists orgs
     ListOrgs(context.Context, *ListOrgsRequest) (*pb.OrgsResponse, error)
-    //
-    //// GetOrg returns an org with its budget
-    //rpc GetOrg(GetOrgRequest) returns (pb.Org) {
-    //option (google.api.http) = {
-    //post: "/privpb.Admin/GetOrganization",
-    //body: "*"
-    //};
-    //option (es.api.cli_cmd) = "org get";
-    //}
-    //// CreateOrg creates an org owned by an existing user
-    //rpc CreateOrg(CreateOrgRequest)
-    //returns (pb.Organization) {
-    //option (google.api.http) = {
-    //post: "/privpb.Admin/CreateOrganization",
-    //body: "*"
-    //};
-    //option (es.api.cli_cmd) = "org create";
-    //}
-    //// UpdateOrg updates an org
-    //rpc UpdateOrg(UpdateOrgRequest)
-    //returns (pb.Organization) {
-    //option (google.api.http) = {
-    //post: "/privpb.Admin/UpdateOrganization",
-    //body: "*"
-    //};
-    //option (es.api.cli_cmd) = "org update";
-    //}
-    //// DeleteOrg deletes an org that has no projects
-    //rpc DeleteOrg(DeleteOrgRequest)
-    //returns (google.protobuf.Empty) {
-    //option (google.api.http) = {
-    //post: "/privpb.Admin/DeleteOrganization",
-    //body: "*"
-    //};
-    //option (es.api.cli_cmd) = "org delete";
-    //}
+    // ListProjects lists projects for support staff.
     ListProjects(context.Context, *ListProjectsRequest) (*pb.ProjectsResponse, error)
     // ListIssuers lists the issuers of every org, or of one, newest first,
     // for support staff; the tenant view of an org is CA.ListIssuers.
@@ -6685,6 +6886,91 @@ type AdminServer interface {
     // newest first, for support staff; the tenant view of an org is
     // CA.ListCertificates
     ListCertificates(context.Context, *ListAllCertificatesRequest) (*pb.CertificatesResponse, error)
+    // RegisterIssuer creates an issuer of the org: the key is generated in
+    // the crypto provider, and the certificate is self-signed for a Root,
+    // signed by the parent, or left Pending with a CSR (CA.RegisterIssuer)
+    RegisterIssuer(context.Context, *RegisterIssuerRequest) (*pb.Issuer, error)
+    // ImportIssuer registers an issuer from an existing certificate and a
+    // key URI of a crypto provider or a PEM key stored protected
+    // (CA.ImportIssuer)
+    ImportIssuer(context.Context, *ImportIssuerRequest) (*pb.Issuer, error)
+    // ActivateIssuer sets the externally signed certificate of a Pending
+    // issuer, which must be for the issuer's key (CA.ActivateIssuer)
+    ActivateIssuer(context.Context, *ActivateIssuerRequest) (*pb.Issuer, error)
+    // UpdateIssuer updates the runtime configuration or the status of an
+    // issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+    UpdateIssuer(context.Context, *UpdateIssuerRequest) (*pb.Issuer, error)
+    // SignIssuerCertificate signs the certificate of a subordinate CA whose
+    // key is outside the scope with a CA profile of an issuer of the org
+    // (CA.SignIssuerCertificate)
+    SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error)
+    // DeleteIssuer removes a Pending issuer and destroys its key, or an
+    // External issuer that no issuer of the org is under (CA.DeleteIssuer)
+    DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
+    // GetKeyProviders returns the key providers the org can keep the keys
+    // of its issuers in (CA.GetKeyProviders)
+    GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
+    // GetIssuer returns an issuer of the org by ID, label or IKID
+    // (CA.GetIssuer)
+    GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error)
+    // RegisterRoot registers an external trust anchor of the org
+    // (CA.RegisterRoot)
+    RegisterRoot(context.Context, *RegisterRootRequest) (*pb.RootCertificate, error)
+    // ListRoots returns the trust anchors of the org (CA.ListRoots)
+    ListRoots(context.Context, *ListRootsRequest) (*pb.RootsResponse, error)
+    // RegisterProfile creates or replaces a certificate profile, keyed
+    // by (OrgID, ProjectID, Label) (CA.RegisterProfile)
+    RegisterProfile(context.Context, *RegisterProfileRequest) (*pb.CertProfile, error)
+    // GetProfileTemplates returns the profile catalog of the server
+    // (CA.GetProfileTemplates)
+    GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error)
+    // GetProfile returns a profile of the org by ID or label (CA.GetProfile)
+    GetProfile(context.Context, *GetProfileRequest) (*pb.CertProfile, error)
+    // ListProfiles returns the profiles of the org (CA.ListProfiles)
+    ListProfiles(context.Context, *ListProfilesRequest) (*pb.ProfilesResponse, error)
+    // DeleteProfile deletes a profile of the org (CA.DeleteProfile)
+    DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error)
+    // GetCertificate returns a certificate of the org by ID, SKID,
+    // Sha256 or issuer and serial number (CA.GetCertificate)
+    GetCertificate(context.Context, *GetCertificateRequest) (*pb.CertificateResponse, error)
+    // RevokeCertificate revokes a certificate of the org (CA.RevokeCertificate)
+    RevokeCertificate(context.Context, *RevokeCertificateRequest) (*pb.RevokedCertificateResponse, error)
+    // GetCRL returns the current CRL of an issuer (CA.GetCRL)
+    GetCRL(context.Context, *GetCrlRequest) (*pb.CrlResponse, error)
+    // PublishCrls signs and publishes the CRL of an issuer, or the due
+    // CRLs of the issuers in scope (CA.PublishCrls)
+    PublishCrls(context.Context, *PublishCrlsRequest) (*pb.CrlsResponse, error)
+    // ImportCrl stores the CRL of an upstream CA of the org, signed by the
+    // tier that has its key (CA.ImportCrl)
+    ImportCrl(context.Context, *ImportCrlRequest) (*pb.CrlResponse, error)
+    // GetSummary returns the counts of the issuers, certificates and CRLs
+    // of the org, or of one of its projects (CA.GetSummary)
+    GetSummary(context.Context, *GetSummaryRequest) (*pb.SummaryResponse, error)
+    // GetPolicy returns the approval policy that applies to a scope
+    // (CA.GetPolicy)
+    GetPolicy(context.Context, *GetPolicyRequest) (*pb.ApprovalPolicy, error)
+    // SetPolicy sets the approval policy of the org or of a project, where
+    // the current policy asks for one approval (CA.SetPolicy)
+    SetPolicy(context.Context, *SetPolicyRequest) (*pb.ApprovalPolicy, error)
+    // CreateCeremony checks and freezes an operation and asks for its
+    // approvals; the caller is the first approver (CA.CreateCeremony)
+    CreateCeremony(context.Context, *CreateCeremonyRequest) (*pb.Ceremony, error)
+    // ApproveCeremony records the approval of the caller
+    // (CA.ApproveCeremony)
+    ApproveCeremony(context.Context, *ApproveCeremonyRequest) (*pb.Ceremony, error)
+    // RejectCeremony records the refusal of the caller and ends the
+    // ceremony (CA.RejectCeremony)
+    RejectCeremony(context.Context, *RejectCeremonyRequest) (*pb.Ceremony, error)
+    // CancelCeremony withdraws a ceremony that was not executed
+    // (CA.CancelCeremony)
+    CancelCeremony(context.Context, *CancelCeremonyRequest) (*pb.Ceremony, error)
+    // ExecuteCeremony runs the frozen request of an Approved ceremony
+    // (CA.ExecuteCeremony)
+    ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error)
+    // GetCeremony returns a ceremony with its record (CA.GetCeremony)
+    GetCeremony(context.Context, *GetCeremonyRequest) (*pb.Ceremony, error)
+    // ListCeremonies returns the ceremonies of the org (CA.ListCeremonies)
+    ListCeremonies(context.Context, *ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
 }
 ```
 
@@ -6838,7 +7124,7 @@ BackendClient is the client API for Backend service.
 
 For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 
-Backend is the CA of the service identities and the signing plane \(DESIGN.md section 2.1\): every method of pb.CA, with the org of a request named explicitly. It holds the issuer keys and is served over gRPC only, by the backend listener, to service identities over mTLS: the CA service of a WFE forwards the calls of its callers with their context and the org of their token \(trustyca\-peer\), the RA and the operator name the org of every request \(trustyca\-ra, trustyca\-admin\), and the AIA forwards OCSP requests \(trustyca\-aia\). A method behaves as the pb.CA method of the same name: the backend authorizes a forwarded caller again with the roles and scopes of that method. The requests are copies of the pb.CA requests with OrgID: the field numbers of the other fields are the same, since the CA service converts a public request into its copy.
+Backend is the CA of the service identities and the signing plane \(DESIGN.md section 2.1\): every method of pb.CA, with the org of a request named explicitly. It holds the issuer keys and is served over gRPC only, by the backend listener, to service identities over mTLS: the CA service of a WFE forwards the calls of its callers with their context and the org of their token \(trustyca\-peer\), the RA and Admin service name the org of every request \(trustyca\-ra, trustyca\-admin\-proxy\), and the AIA forwards OCSP requests \(trustyca\-aia\). A method behaves as the pb.CA method of the same name: the backend authorizes a forwarded caller again with the roles and scopes of that method. The requests are copies of the pb.CA requests with OrgID: the field numbers of the other fields are the same, since the CA service converts a public request into its copy.
 
 ```go
 type BackendClient interface {
@@ -6961,7 +7247,7 @@ func NewBackendClient(cc grpc.ClientConnInterface) BackendClient
 
 BackendServer is the server API for Backend service. All implementations should embed UnimplementedBackendServer for forward compatibility.
 
-Backend is the CA of the service identities and the signing plane \(DESIGN.md section 2.1\): every method of pb.CA, with the org of a request named explicitly. It holds the issuer keys and is served over gRPC only, by the backend listener, to service identities over mTLS: the CA service of a WFE forwards the calls of its callers with their context and the org of their token \(trustyca\-peer\), the RA and the operator name the org of every request \(trustyca\-ra, trustyca\-admin\), and the AIA forwards OCSP requests \(trustyca\-aia\). A method behaves as the pb.CA method of the same name: the backend authorizes a forwarded caller again with the roles and scopes of that method. The requests are copies of the pb.CA requests with OrgID: the field numbers of the other fields are the same, since the CA service converts a public request into its copy.
+Backend is the CA of the service identities and the signing plane \(DESIGN.md section 2.1\): every method of pb.CA, with the org of a request named explicitly. It holds the issuer keys and is served over gRPC only, by the backend listener, to service identities over mTLS: the CA service of a WFE forwards the calls of its callers with their context and the org of their token \(trustyca\-peer\), the RA and Admin service name the org of every request \(trustyca\-ra, trustyca\-admin\-proxy\), and the AIA forwards OCSP requests \(trustyca\-aia\). A method behaves as the pb.CA method of the same name: the backend authorizes a forwarded caller again with the roles and scopes of that method. The requests are copies of the pb.CA requests with OrgID: the field numbers of the other fields are the same, since the CA service converts a public request into its copy.
 
 ```go
 type BackendServer interface {
@@ -9127,7 +9413,7 @@ func (m *ImportIssuerRequest) Validate(ctx context.Context) error
 
 
 <a name="ListAllCertificatesRequest"></a>
-## type [ListAllCertificatesRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L298-L322>)
+## type [ListAllCertificatesRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L297-L321>)
 
 ListAllCertificatesRequest specifies a paginated list of certificates across orgs, newest first
 
@@ -9159,7 +9445,7 @@ type ListAllCertificatesRequest struct {
 ```
 
 <a name="ListAllCertificatesRequest.Descriptor"></a>
-### func \(\*ListAllCertificatesRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L350>)
+### func \(\*ListAllCertificatesRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L349>)
 
 ```go
 func (*ListAllCertificatesRequest) Descriptor() ([]byte, []int)
@@ -9168,7 +9454,7 @@ func (*ListAllCertificatesRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ListAllCertificatesRequest.ProtoReflect.Descriptor instead.
 
 <a name="ListAllCertificatesRequest.GetCursor"></a>
-### func \(\*ListAllCertificatesRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L361>)
+### func \(\*ListAllCertificatesRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L360>)
 
 ```go
 func (x *ListAllCertificatesRequest) GetCursor() string
@@ -9177,7 +9463,7 @@ func (x *ListAllCertificatesRequest) GetCursor() string
 
 
 <a name="ListAllCertificatesRequest.GetExpiringBefore"></a>
-### func \(\*ListAllCertificatesRequest\) [GetExpiringBefore](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L403>)
+### func \(\*ListAllCertificatesRequest\) [GetExpiringBefore](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L402>)
 
 ```go
 func (x *ListAllCertificatesRequest) GetExpiringBefore() string
@@ -9186,7 +9472,7 @@ func (x *ListAllCertificatesRequest) GetExpiringBefore() string
 
 
 <a name="ListAllCertificatesRequest.GetIKID"></a>
-### func \(\*ListAllCertificatesRequest\) [GetIKID](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L382>)
+### func \(\*ListAllCertificatesRequest\) [GetIKID](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L381>)
 
 ```go
 func (x *ListAllCertificatesRequest) GetIKID() string
@@ -9195,7 +9481,7 @@ func (x *ListAllCertificatesRequest) GetIKID() string
 
 
 <a name="ListAllCertificatesRequest.GetLimit"></a>
-### func \(\*ListAllCertificatesRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L354>)
+### func \(\*ListAllCertificatesRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L353>)
 
 ```go
 func (x *ListAllCertificatesRequest) GetLimit() uint32
@@ -9204,7 +9490,7 @@ func (x *ListAllCertificatesRequest) GetLimit() uint32
 
 
 <a name="ListAllCertificatesRequest.GetOrgID"></a>
-### func \(\*ListAllCertificatesRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L368>)
+### func \(\*ListAllCertificatesRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L367>)
 
 ```go
 func (x *ListAllCertificatesRequest) GetOrgID() string
@@ -9213,7 +9499,7 @@ func (x *ListAllCertificatesRequest) GetOrgID() string
 
 
 <a name="ListAllCertificatesRequest.GetProfile"></a>
-### func \(\*ListAllCertificatesRequest\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L389>)
+### func \(\*ListAllCertificatesRequest\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L388>)
 
 ```go
 func (x *ListAllCertificatesRequest) GetProfile() string
@@ -9222,7 +9508,7 @@ func (x *ListAllCertificatesRequest) GetProfile() string
 
 
 <a name="ListAllCertificatesRequest.GetProjectID"></a>
-### func \(\*ListAllCertificatesRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L375>)
+### func \(\*ListAllCertificatesRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L374>)
 
 ```go
 func (x *ListAllCertificatesRequest) GetProjectID() string
@@ -9231,7 +9517,7 @@ func (x *ListAllCertificatesRequest) GetProjectID() string
 
 
 <a name="ListAllCertificatesRequest.GetStatus"></a>
-### func \(\*ListAllCertificatesRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L396>)
+### func \(\*ListAllCertificatesRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L395>)
 
 ```go
 func (x *ListAllCertificatesRequest) GetStatus() pb.CertificateStatus_Enum
@@ -9249,7 +9535,7 @@ func (msg *ListAllCertificatesRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ListAllCertificatesRequest.ProtoMessage"></a>
-### func \(\*ListAllCertificatesRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L335>)
+### func \(\*ListAllCertificatesRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L334>)
 
 ```go
 func (*ListAllCertificatesRequest) ProtoMessage()
@@ -9258,7 +9544,7 @@ func (*ListAllCertificatesRequest) ProtoMessage()
 
 
 <a name="ListAllCertificatesRequest.ProtoReflect"></a>
-### func \(\*ListAllCertificatesRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L337>)
+### func \(\*ListAllCertificatesRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L336>)
 
 ```go
 func (x *ListAllCertificatesRequest) ProtoReflect() protoreflect.Message
@@ -9267,7 +9553,7 @@ func (x *ListAllCertificatesRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ListAllCertificatesRequest.Reset"></a>
-### func \(\*ListAllCertificatesRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L324>)
+### func \(\*ListAllCertificatesRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L323>)
 
 ```go
 func (x *ListAllCertificatesRequest) Reset()
@@ -9276,7 +9562,7 @@ func (x *ListAllCertificatesRequest) Reset()
 
 
 <a name="ListAllCertificatesRequest.String"></a>
-### func \(\*ListAllCertificatesRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L331>)
+### func \(\*ListAllCertificatesRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L330>)
 
 ```go
 func (x *ListAllCertificatesRequest) String() string
@@ -9303,7 +9589,7 @@ func (m *ListAllCertificatesRequest) Validate(ctx context.Context) error
 
 
 <a name="ListAllIssuersRequest"></a>
-## type [ListAllIssuersRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L173-L201>)
+## type [ListAllIssuersRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L172-L200>)
 
 ListAllIssuersRequest specifies a paginated list of issuers across orgs
 
@@ -9339,7 +9625,7 @@ type ListAllIssuersRequest struct {
 ```
 
 <a name="ListAllIssuersRequest.Descriptor"></a>
-### func \(\*ListAllIssuersRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L229>)
+### func \(\*ListAllIssuersRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L228>)
 
 ```go
 func (*ListAllIssuersRequest) Descriptor() ([]byte, []int)
@@ -9348,7 +9634,7 @@ func (*ListAllIssuersRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ListAllIssuersRequest.ProtoReflect.Descriptor instead.
 
 <a name="ListAllIssuersRequest.GetCursor"></a>
-### func \(\*ListAllIssuersRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L240>)
+### func \(\*ListAllIssuersRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L239>)
 
 ```go
 func (x *ListAllIssuersRequest) GetCursor() string
@@ -9357,7 +9643,7 @@ func (x *ListAllIssuersRequest) GetCursor() string
 
 
 <a name="ListAllIssuersRequest.GetIDs"></a>
-### func \(\*ListAllIssuersRequest\) [GetIDs](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L282>)
+### func \(\*ListAllIssuersRequest\) [GetIDs](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L281>)
 
 ```go
 func (x *ListAllIssuersRequest) GetIDs() []string
@@ -9366,7 +9652,7 @@ func (x *ListAllIssuersRequest) GetIDs() []string
 
 
 <a name="ListAllIssuersRequest.GetIKIDs"></a>
-### func \(\*ListAllIssuersRequest\) [GetIKIDs](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L289>)
+### func \(\*ListAllIssuersRequest\) [GetIKIDs](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L288>)
 
 ```go
 func (x *ListAllIssuersRequest) GetIKIDs() []string
@@ -9375,7 +9661,7 @@ func (x *ListAllIssuersRequest) GetIKIDs() []string
 
 
 <a name="ListAllIssuersRequest.GetLabel"></a>
-### func \(\*ListAllIssuersRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L261>)
+### func \(\*ListAllIssuersRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L260>)
 
 ```go
 func (x *ListAllIssuersRequest) GetLabel() string
@@ -9384,7 +9670,7 @@ func (x *ListAllIssuersRequest) GetLabel() string
 
 
 <a name="ListAllIssuersRequest.GetLimit"></a>
-### func \(\*ListAllIssuersRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L233>)
+### func \(\*ListAllIssuersRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L232>)
 
 ```go
 func (x *ListAllIssuersRequest) GetLimit() uint32
@@ -9393,7 +9679,7 @@ func (x *ListAllIssuersRequest) GetLimit() uint32
 
 
 <a name="ListAllIssuersRequest.GetOrgID"></a>
-### func \(\*ListAllIssuersRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L247>)
+### func \(\*ListAllIssuersRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L246>)
 
 ```go
 func (x *ListAllIssuersRequest) GetOrgID() string
@@ -9402,7 +9688,7 @@ func (x *ListAllIssuersRequest) GetOrgID() string
 
 
 <a name="ListAllIssuersRequest.GetProjectID"></a>
-### func \(\*ListAllIssuersRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L254>)
+### func \(\*ListAllIssuersRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L253>)
 
 ```go
 func (x *ListAllIssuersRequest) GetProjectID() string
@@ -9411,7 +9697,7 @@ func (x *ListAllIssuersRequest) GetProjectID() string
 
 
 <a name="ListAllIssuersRequest.GetStatus"></a>
-### func \(\*ListAllIssuersRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L268>)
+### func \(\*ListAllIssuersRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L267>)
 
 ```go
 func (x *ListAllIssuersRequest) GetStatus() pb.IssuerStatus_Enum
@@ -9420,7 +9706,7 @@ func (x *ListAllIssuersRequest) GetStatus() pb.IssuerStatus_Enum
 
 
 <a name="ListAllIssuersRequest.GetType"></a>
-### func \(\*ListAllIssuersRequest\) [GetType](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L275>)
+### func \(\*ListAllIssuersRequest\) [GetType](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L274>)
 
 ```go
 func (x *ListAllIssuersRequest) GetType() pb.AuthorityType_Enum
@@ -9438,7 +9724,7 @@ func (msg *ListAllIssuersRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ListAllIssuersRequest.ProtoMessage"></a>
-### func \(\*ListAllIssuersRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L214>)
+### func \(\*ListAllIssuersRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L213>)
 
 ```go
 func (*ListAllIssuersRequest) ProtoMessage()
@@ -9447,7 +9733,7 @@ func (*ListAllIssuersRequest) ProtoMessage()
 
 
 <a name="ListAllIssuersRequest.ProtoReflect"></a>
-### func \(\*ListAllIssuersRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L216>)
+### func \(\*ListAllIssuersRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L215>)
 
 ```go
 func (x *ListAllIssuersRequest) ProtoReflect() protoreflect.Message
@@ -9456,7 +9742,7 @@ func (x *ListAllIssuersRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ListAllIssuersRequest.Reset"></a>
-### func \(\*ListAllIssuersRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L203>)
+### func \(\*ListAllIssuersRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L202>)
 
 ```go
 func (x *ListAllIssuersRequest) Reset()
@@ -9465,7 +9751,7 @@ func (x *ListAllIssuersRequest) Reset()
 
 
 <a name="ListAllIssuersRequest.String"></a>
-### func \(\*ListAllIssuersRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L210>)
+### func \(\*ListAllIssuersRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L209>)
 
 ```go
 func (x *ListAllIssuersRequest) String() string
@@ -10003,7 +10289,7 @@ func (m *ListIssuersRequest) Validate(ctx context.Context) error
 
 
 <a name="ListOrgsRequest"></a>
-## type [ListOrgsRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L30-L43>)
+## type [ListOrgsRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L29-L42>)
 
 ListOrgsRequest specifies list orgs request
 
@@ -10024,7 +10310,7 @@ type ListOrgsRequest struct {
 ```
 
 <a name="ListOrgsRequest.Descriptor"></a>
-### func \(\*ListOrgsRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L71>)
+### func \(\*ListOrgsRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L70>)
 
 ```go
 func (*ListOrgsRequest) Descriptor() ([]byte, []int)
@@ -10033,7 +10319,7 @@ func (*ListOrgsRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ListOrgsRequest.ProtoReflect.Descriptor instead.
 
 <a name="ListOrgsRequest.GetCursor"></a>
-### func \(\*ListOrgsRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L82>)
+### func \(\*ListOrgsRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L81>)
 
 ```go
 func (x *ListOrgsRequest) GetCursor() string
@@ -10042,7 +10328,7 @@ func (x *ListOrgsRequest) GetCursor() string
 
 
 <a name="ListOrgsRequest.GetLimit"></a>
-### func \(\*ListOrgsRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L75>)
+### func \(\*ListOrgsRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L74>)
 
 ```go
 func (x *ListOrgsRequest) GetLimit() uint32
@@ -10051,7 +10337,7 @@ func (x *ListOrgsRequest) GetLimit() uint32
 
 
 <a name="ListOrgsRequest.GetStatus"></a>
-### func \(\*ListOrgsRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L89>)
+### func \(\*ListOrgsRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L88>)
 
 ```go
 func (x *ListOrgsRequest) GetStatus() pb.ItemStatus_Enum
@@ -10069,7 +10355,7 @@ func (msg *ListOrgsRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ListOrgsRequest.ProtoMessage"></a>
-### func \(\*ListOrgsRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L56>)
+### func \(\*ListOrgsRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L55>)
 
 ```go
 func (*ListOrgsRequest) ProtoMessage()
@@ -10078,7 +10364,7 @@ func (*ListOrgsRequest) ProtoMessage()
 
 
 <a name="ListOrgsRequest.ProtoReflect"></a>
-### func \(\*ListOrgsRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L58>)
+### func \(\*ListOrgsRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L57>)
 
 ```go
 func (x *ListOrgsRequest) ProtoReflect() protoreflect.Message
@@ -10087,7 +10373,7 @@ func (x *ListOrgsRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ListOrgsRequest.Reset"></a>
-### func \(\*ListOrgsRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L45>)
+### func \(\*ListOrgsRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L44>)
 
 ```go
 func (x *ListOrgsRequest) Reset()
@@ -10096,7 +10382,7 @@ func (x *ListOrgsRequest) Reset()
 
 
 <a name="ListOrgsRequest.String"></a>
-### func \(\*ListOrgsRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L52>)
+### func \(\*ListOrgsRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L51>)
 
 ```go
 func (x *ListOrgsRequest) String() string
@@ -10289,7 +10575,7 @@ func (m *ListProfilesRequest) Validate(ctx context.Context) error
 
 
 <a name="ListProjectsRequest"></a>
-## type [ListProjectsRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L97-L112>)
+## type [ListProjectsRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L96-L111>)
 
 ListProjectsRequest specifies list projects request
 
@@ -10312,7 +10598,7 @@ type ListProjectsRequest struct {
 ```
 
 <a name="ListProjectsRequest.Descriptor"></a>
-### func \(\*ListProjectsRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L140>)
+### func \(\*ListProjectsRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L139>)
 
 ```go
 func (*ListProjectsRequest) Descriptor() ([]byte, []int)
@@ -10321,7 +10607,7 @@ func (*ListProjectsRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ListProjectsRequest.ProtoReflect.Descriptor instead.
 
 <a name="ListProjectsRequest.GetCursor"></a>
-### func \(\*ListProjectsRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L151>)
+### func \(\*ListProjectsRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L150>)
 
 ```go
 func (x *ListProjectsRequest) GetCursor() string
@@ -10330,7 +10616,7 @@ func (x *ListProjectsRequest) GetCursor() string
 
 
 <a name="ListProjectsRequest.GetLimit"></a>
-### func \(\*ListProjectsRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L144>)
+### func \(\*ListProjectsRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L143>)
 
 ```go
 func (x *ListProjectsRequest) GetLimit() uint32
@@ -10339,7 +10625,7 @@ func (x *ListProjectsRequest) GetLimit() uint32
 
 
 <a name="ListProjectsRequest.GetOrgID"></a>
-### func \(\*ListProjectsRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L165>)
+### func \(\*ListProjectsRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L164>)
 
 ```go
 func (x *ListProjectsRequest) GetOrgID() string
@@ -10348,7 +10634,7 @@ func (x *ListProjectsRequest) GetOrgID() string
 
 
 <a name="ListProjectsRequest.GetStatus"></a>
-### func \(\*ListProjectsRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L158>)
+### func \(\*ListProjectsRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L157>)
 
 ```go
 func (x *ListProjectsRequest) GetStatus() pb.ItemStatus_Enum
@@ -10366,7 +10652,7 @@ func (msg *ListProjectsRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ListProjectsRequest.ProtoMessage"></a>
-### func \(\*ListProjectsRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L125>)
+### func \(\*ListProjectsRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L124>)
 
 ```go
 func (*ListProjectsRequest) ProtoMessage()
@@ -10375,7 +10661,7 @@ func (*ListProjectsRequest) ProtoMessage()
 
 
 <a name="ListProjectsRequest.ProtoReflect"></a>
-### func \(\*ListProjectsRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L127>)
+### func \(\*ListProjectsRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L126>)
 
 ```go
 func (x *ListProjectsRequest) ProtoReflect() protoreflect.Message
@@ -10384,7 +10670,7 @@ func (x *ListProjectsRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ListProjectsRequest.Reset"></a>
-### func \(\*ListProjectsRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L114>)
+### func \(\*ListProjectsRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L113>)
 
 ```go
 func (x *ListProjectsRequest) Reset()
@@ -10393,7 +10679,7 @@ func (x *ListProjectsRequest) Reset()
 
 
 <a name="ListProjectsRequest.String"></a>
-### func \(\*ListProjectsRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L121>)
+### func \(\*ListProjectsRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/admin.pb.go#L120>)
 
 ```go
 func (x *ListProjectsRequest) String() string
@@ -12179,7 +12465,7 @@ func (m *SignIssuerCertificateRequest) Validate(ctx context.Context) error
 
 
 <a name="UnimplementedAdminServer"></a>
-## type [UnimplementedAdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L189>)
+## type [UnimplementedAdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L628>)
 
 UnimplementedAdminServer should be embedded to have forward compatible implementations.
 
@@ -12189,8 +12475,179 @@ NOTE: this should be embedded by value instead of pointer to avoid a nil pointer
 type UnimplementedAdminServer struct{}
 ```
 
+<a name="UnimplementedAdminServer.ActivateIssuer"></a>
+### func \(UnimplementedAdminServer\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L648>)
+
+```go
+func (UnimplementedAdminServer) ActivateIssuer(context.Context, *ActivateIssuerRequest) (*pb.Issuer, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.ApproveCeremony"></a>
+### func \(UnimplementedAdminServer\) [ApproveCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L714>)
+
+```go
+func (UnimplementedAdminServer) ApproveCeremony(context.Context, *ApproveCeremonyRequest) (*pb.Ceremony, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.CancelCeremony"></a>
+### func \(UnimplementedAdminServer\) [CancelCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L720>)
+
+```go
+func (UnimplementedAdminServer) CancelCeremony(context.Context, *CancelCeremonyRequest) (*pb.Ceremony, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.CreateCeremony"></a>
+### func \(UnimplementedAdminServer\) [CreateCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L711>)
+
+```go
+func (UnimplementedAdminServer) CreateCeremony(context.Context, *CreateCeremonyRequest) (*pb.Ceremony, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.DeleteIssuer"></a>
+### func \(UnimplementedAdminServer\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L657>)
+
+```go
+func (UnimplementedAdminServer) DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.DeleteProfile"></a>
+### func \(UnimplementedAdminServer\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L684>)
+
+```go
+func (UnimplementedAdminServer) DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.ExecuteCeremony"></a>
+### func \(UnimplementedAdminServer\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L723>)
+
+```go
+func (UnimplementedAdminServer) ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.GetCRL"></a>
+### func \(UnimplementedAdminServer\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L693>)
+
+```go
+func (UnimplementedAdminServer) GetCRL(context.Context, *GetCrlRequest) (*pb.CrlResponse, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.GetCeremony"></a>
+### func \(UnimplementedAdminServer\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L726>)
+
+```go
+func (UnimplementedAdminServer) GetCeremony(context.Context, *GetCeremonyRequest) (*pb.Ceremony, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.GetCertificate"></a>
+### func \(UnimplementedAdminServer\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L687>)
+
+```go
+func (UnimplementedAdminServer) GetCertificate(context.Context, *GetCertificateRequest) (*pb.CertificateResponse, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.GetIssuer"></a>
+### func \(UnimplementedAdminServer\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L663>)
+
+```go
+func (UnimplementedAdminServer) GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.GetKeyProviders"></a>
+### func \(UnimplementedAdminServer\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L660>)
+
+```go
+func (UnimplementedAdminServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.GetPolicy"></a>
+### func \(UnimplementedAdminServer\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L705>)
+
+```go
+func (UnimplementedAdminServer) GetPolicy(context.Context, *GetPolicyRequest) (*pb.ApprovalPolicy, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.GetProfile"></a>
+### func \(UnimplementedAdminServer\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L678>)
+
+```go
+func (UnimplementedAdminServer) GetProfile(context.Context, *GetProfileRequest) (*pb.CertProfile, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.GetProfileTemplates"></a>
+### func \(UnimplementedAdminServer\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L675>)
+
+```go
+func (UnimplementedAdminServer) GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.GetSummary"></a>
+### func \(UnimplementedAdminServer\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L702>)
+
+```go
+func (UnimplementedAdminServer) GetSummary(context.Context, *GetSummaryRequest) (*pb.SummaryResponse, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.ImportCrl"></a>
+### func \(UnimplementedAdminServer\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L699>)
+
+```go
+func (UnimplementedAdminServer) ImportCrl(context.Context, *ImportCrlRequest) (*pb.CrlResponse, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.ImportIssuer"></a>
+### func \(UnimplementedAdminServer\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L645>)
+
+```go
+func (UnimplementedAdminServer) ImportIssuer(context.Context, *ImportIssuerRequest) (*pb.Issuer, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.ListCeremonies"></a>
+### func \(UnimplementedAdminServer\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L729>)
+
+```go
+func (UnimplementedAdminServer) ListCeremonies(context.Context, *ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
+```
+
+
+
 <a name="UnimplementedAdminServer.ListCertificates"></a>
-### func \(UnimplementedAdminServer\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L200>)
+### func \(UnimplementedAdminServer\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L639>)
 
 ```go
 func (UnimplementedAdminServer) ListCertificates(context.Context, *ListAllCertificatesRequest) (*pb.CertificatesResponse, error)
@@ -12199,7 +12656,7 @@ func (UnimplementedAdminServer) ListCertificates(context.Context, *ListAllCertif
 
 
 <a name="UnimplementedAdminServer.ListIssuers"></a>
-### func \(UnimplementedAdminServer\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L197>)
+### func \(UnimplementedAdminServer\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L636>)
 
 ```go
 func (UnimplementedAdminServer) ListIssuers(context.Context, *ListAllIssuersRequest) (*pb.IssuersResponse, error)
@@ -12208,7 +12665,7 @@ func (UnimplementedAdminServer) ListIssuers(context.Context, *ListAllIssuersRequ
 
 
 <a name="UnimplementedAdminServer.ListOrgs"></a>
-### func \(UnimplementedAdminServer\) [ListOrgs](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L191>)
+### func \(UnimplementedAdminServer\) [ListOrgs](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L630>)
 
 ```go
 func (UnimplementedAdminServer) ListOrgs(context.Context, *ListOrgsRequest) (*pb.OrgsResponse, error)
@@ -12216,11 +12673,110 @@ func (UnimplementedAdminServer) ListOrgs(context.Context, *ListOrgsRequest) (*pb
 
 
 
+<a name="UnimplementedAdminServer.ListProfiles"></a>
+### func \(UnimplementedAdminServer\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L681>)
+
+```go
+func (UnimplementedAdminServer) ListProfiles(context.Context, *ListProfilesRequest) (*pb.ProfilesResponse, error)
+```
+
+
+
 <a name="UnimplementedAdminServer.ListProjects"></a>
-### func \(UnimplementedAdminServer\) [ListProjects](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L194>)
+### func \(UnimplementedAdminServer\) [ListProjects](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L633>)
 
 ```go
 func (UnimplementedAdminServer) ListProjects(context.Context, *ListProjectsRequest) (*pb.ProjectsResponse, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.ListRoots"></a>
+### func \(UnimplementedAdminServer\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L669>)
+
+```go
+func (UnimplementedAdminServer) ListRoots(context.Context, *ListRootsRequest) (*pb.RootsResponse, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.PublishCrls"></a>
+### func \(UnimplementedAdminServer\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L696>)
+
+```go
+func (UnimplementedAdminServer) PublishCrls(context.Context, *PublishCrlsRequest) (*pb.CrlsResponse, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.RegisterIssuer"></a>
+### func \(UnimplementedAdminServer\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L642>)
+
+```go
+func (UnimplementedAdminServer) RegisterIssuer(context.Context, *RegisterIssuerRequest) (*pb.Issuer, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.RegisterProfile"></a>
+### func \(UnimplementedAdminServer\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L672>)
+
+```go
+func (UnimplementedAdminServer) RegisterProfile(context.Context, *RegisterProfileRequest) (*pb.CertProfile, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.RegisterRoot"></a>
+### func \(UnimplementedAdminServer\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L666>)
+
+```go
+func (UnimplementedAdminServer) RegisterRoot(context.Context, *RegisterRootRequest) (*pb.RootCertificate, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.RejectCeremony"></a>
+### func \(UnimplementedAdminServer\) [RejectCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L717>)
+
+```go
+func (UnimplementedAdminServer) RejectCeremony(context.Context, *RejectCeremonyRequest) (*pb.Ceremony, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.RevokeCertificate"></a>
+### func \(UnimplementedAdminServer\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L690>)
+
+```go
+func (UnimplementedAdminServer) RevokeCertificate(context.Context, *RevokeCertificateRequest) (*pb.RevokedCertificateResponse, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.SetPolicy"></a>
+### func \(UnimplementedAdminServer\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L708>)
+
+```go
+func (UnimplementedAdminServer) SetPolicy(context.Context, *SetPolicyRequest) (*pb.ApprovalPolicy, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.SignIssuerCertificate"></a>
+### func \(UnimplementedAdminServer\) [SignIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L654>)
+
+```go
+func (UnimplementedAdminServer) SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.UpdateIssuer"></a>
+### func \(UnimplementedAdminServer\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L651>)
+
+```go
+func (UnimplementedAdminServer) UpdateIssuer(context.Context, *UpdateIssuerRequest) (*pb.Issuer, error)
 ```
 
 
@@ -12561,7 +13117,7 @@ func (UnimplementedBackendServer) UpdateIssuer(context.Context, *UpdateIssuerReq
 
 
 <a name="UnsafeAdminServer"></a>
-## type [UnsafeAdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L208-L210>)
+## type [UnsafeAdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L737-L739>)
 
 UnsafeAdminServer may be embedded to opt out of forward compatibility for this service. Use of this interface is not recommended, as added methods to AdminServer will result in compilation errors.
 

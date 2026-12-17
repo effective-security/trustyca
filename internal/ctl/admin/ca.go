@@ -11,13 +11,8 @@ import (
 	"github.com/effective-security/xpki/v2/certutil"
 )
 
-// CACmd is the base command of the Certification Authority operations: the
-// issuers, profiles, trust anchors, certificates and CRLs of an org through
-// pb.CA and the support lists across orgs through privpb.Admin. A
-// deployment starts with no issuer: an org gets its authority with these
-// commands, one for each step. The CA API is served by the backend
-// listener and authorizes the trustyca-admin identity of the operator's
-// DPoP token, which names the org of every request.
+// CACmd manages authorities through Admin. Operators name the target org
+// explicitly and may list issuers and certificates across orgs.
 type CACmd struct {
 	Issuer    IssuerCmd       `cmd:"" help:"issuer commands"`
 	Ceremony  CeremonyCmd     `cmd:"" help:"ceremony commands: the approvals of an operation on an authority"`

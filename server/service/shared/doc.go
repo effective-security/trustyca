@@ -1,7 +1,7 @@
 // Package shared contains the helpers that several services use.
 //
 // BackendLocator returns the backend service (privpb.Backend) that the CA
-// service forwards every call to and the AIA its OCSP requests: the one of
+// and Admin services forward requests to and the AIA its OCSP requests: the one of
 // the same process when porto discovery has a privpb.BackendServer, else a
 // client of the backend listener created on the first call with the named
 // service client.

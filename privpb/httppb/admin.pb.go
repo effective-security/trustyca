@@ -62,6 +62,96 @@ func GetAdminHTTPHandler(s privpb.AdminServer, withAccessCheck privpb.CheckAcces
 		case privpb.Admin_ListCertificates_FullMethodName:
 			res, err = s.ListCertificates(ctx, req.(*privpb.ListAllCertificatesRequest))
 
+		case privpb.Admin_RegisterIssuer_FullMethodName:
+			res, err = s.RegisterIssuer(ctx, req.(*privpb.RegisterIssuerRequest))
+
+		case privpb.Admin_ImportIssuer_FullMethodName:
+			res, err = s.ImportIssuer(ctx, req.(*privpb.ImportIssuerRequest))
+
+		case privpb.Admin_ActivateIssuer_FullMethodName:
+			res, err = s.ActivateIssuer(ctx, req.(*privpb.ActivateIssuerRequest))
+
+		case privpb.Admin_UpdateIssuer_FullMethodName:
+			res, err = s.UpdateIssuer(ctx, req.(*privpb.UpdateIssuerRequest))
+
+		case privpb.Admin_SignIssuerCertificate_FullMethodName:
+			res, err = s.SignIssuerCertificate(ctx, req.(*privpb.SignIssuerCertificateRequest))
+
+		case privpb.Admin_DeleteIssuer_FullMethodName:
+			res, err = s.DeleteIssuer(ctx, req.(*privpb.DeleteIssuerRequest))
+
+		case privpb.Admin_GetKeyProviders_FullMethodName:
+			res, err = s.GetKeyProviders(ctx, req.(*privpb.GetKeyProvidersRequest))
+
+		case privpb.Admin_GetIssuer_FullMethodName:
+			res, err = s.GetIssuer(ctx, req.(*privpb.GetIssuerRequest))
+
+		case privpb.Admin_RegisterRoot_FullMethodName:
+			res, err = s.RegisterRoot(ctx, req.(*privpb.RegisterRootRequest))
+
+		case privpb.Admin_ListRoots_FullMethodName:
+			res, err = s.ListRoots(ctx, req.(*privpb.ListRootsRequest))
+
+		case privpb.Admin_RegisterProfile_FullMethodName:
+			res, err = s.RegisterProfile(ctx, req.(*privpb.RegisterProfileRequest))
+
+		case privpb.Admin_GetProfileTemplates_FullMethodName:
+			res, err = s.GetProfileTemplates(ctx, req.(*privpb.GetProfileTemplatesRequest))
+
+		case privpb.Admin_GetProfile_FullMethodName:
+			res, err = s.GetProfile(ctx, req.(*privpb.GetProfileRequest))
+
+		case privpb.Admin_ListProfiles_FullMethodName:
+			res, err = s.ListProfiles(ctx, req.(*privpb.ListProfilesRequest))
+
+		case privpb.Admin_DeleteProfile_FullMethodName:
+			res, err = s.DeleteProfile(ctx, req.(*privpb.DeleteProfileRequest))
+
+		case privpb.Admin_GetCertificate_FullMethodName:
+			res, err = s.GetCertificate(ctx, req.(*privpb.GetCertificateRequest))
+
+		case privpb.Admin_RevokeCertificate_FullMethodName:
+			res, err = s.RevokeCertificate(ctx, req.(*privpb.RevokeCertificateRequest))
+
+		case privpb.Admin_GetCRL_FullMethodName:
+			res, err = s.GetCRL(ctx, req.(*privpb.GetCrlRequest))
+
+		case privpb.Admin_PublishCrls_FullMethodName:
+			res, err = s.PublishCrls(ctx, req.(*privpb.PublishCrlsRequest))
+
+		case privpb.Admin_ImportCrl_FullMethodName:
+			res, err = s.ImportCrl(ctx, req.(*privpb.ImportCrlRequest))
+
+		case privpb.Admin_GetSummary_FullMethodName:
+			res, err = s.GetSummary(ctx, req.(*privpb.GetSummaryRequest))
+
+		case privpb.Admin_GetPolicy_FullMethodName:
+			res, err = s.GetPolicy(ctx, req.(*privpb.GetPolicyRequest))
+
+		case privpb.Admin_SetPolicy_FullMethodName:
+			res, err = s.SetPolicy(ctx, req.(*privpb.SetPolicyRequest))
+
+		case privpb.Admin_CreateCeremony_FullMethodName:
+			res, err = s.CreateCeremony(ctx, req.(*privpb.CreateCeremonyRequest))
+
+		case privpb.Admin_ApproveCeremony_FullMethodName:
+			res, err = s.ApproveCeremony(ctx, req.(*privpb.ApproveCeremonyRequest))
+
+		case privpb.Admin_RejectCeremony_FullMethodName:
+			res, err = s.RejectCeremony(ctx, req.(*privpb.RejectCeremonyRequest))
+
+		case privpb.Admin_CancelCeremony_FullMethodName:
+			res, err = s.CancelCeremony(ctx, req.(*privpb.CancelCeremonyRequest))
+
+		case privpb.Admin_ExecuteCeremony_FullMethodName:
+			res, err = s.ExecuteCeremony(ctx, req.(*privpb.ExecuteCeremonyRequest))
+
+		case privpb.Admin_GetCeremony_FullMethodName:
+			res, err = s.GetCeremony(ctx, req.(*privpb.GetCeremonyRequest))
+
+		case privpb.Admin_ListCeremonies_FullMethodName:
+			res, err = s.ListCeremonies(ctx, req.(*privpb.ListCeremoniesRequest))
+
 		default:
 			err = httperror.Malformed("invalid action: %s", action)
 		}

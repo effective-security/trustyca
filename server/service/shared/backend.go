@@ -10,7 +10,7 @@ import (
 	"github.com/effective-security/trustyca/privpb"
 )
 
-// BackendLocator returns the backend the CA service forwards every call
+// BackendLocator returns the backend the CA and Admin services forward requests
 // to, and the AIA its OCSP requests (DESIGN.md section 2.1): the backend
 // service of the same process when discovery has one, else a client of the
 // backend listener dialed with the named service client. The lookup runs on the

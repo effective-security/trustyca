@@ -30,6 +30,8 @@ const (
 	// backend service forwards the calls of its tenants with: the identity
 	// of the WFE (trustyca-peer)
 	ClientNameCA = "ca"
+	// ClientNameAdmin forwards operator calls to the signing service.
+	ClientNameAdmin = "admin"
 )
 
 // Config specifies a named service client: the certificate it presents and

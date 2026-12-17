@@ -150,9 +150,7 @@ func (c *Cli) AfterApply(app *kong.Kong, vars kong.Vars) error {
 		return errors.Errorf("--cert-key option specified without --cert")
 	}
 
-	if c.Server != "" && ServerAlias[c.Server] != "" {
-		c.Server = ServerAlias[c.Server]
-	}
+	c.Server = c.endpoint()
 	format.DefaultTimePrintFormat = c.TimeFormat
 	pb.RegisterPrintOnce()
 	return nil
@@ -251,23 +249,23 @@ func (c *Cli) ensureConfigFile() (string, error) {
 	return fn, nil
 }
 
+// endpoint resolves explicit addresses and aliases before falling back to the local WFE.
+func (c *Cli) endpoint() string {
+	server := cmp.Or(c.Server, os.Getenv("TRUSTYCA_SERVER"), "local")
+	return cmp.Or(ServerAlias[server], server)
+}
+
 // RPCClient returns gRPC client
 func (c *Cli) RPCClient(skipAuth bool) (*rpcclient.Client, error) {
 	if c.rpcClient != nil {
 		return c.rpcClient, nil
 	}
 
-	host := cmp.Or(c.Server, os.Getenv("TRUSTYCA_SERVER"))
-	if host == "" {
-		return nil, errors.New("no server specified. Use -s flag or TRUSTYCA_SERVER env var")
-	}
-	if ServerAlias[host] != "" {
-		host = ServerAlias[host]
-	}
+	host := c.endpoint()
 
 	var err error
 
-	// a host the config file does not list, such as the backend listener,
+	// a host the config file does not list, such as a dedicated admin listener,
 	// keeps its token and DPoP keys in the storage folder too
 	storage := cmp.Or(
 		c.Storage,
@@ -326,19 +324,11 @@ func (c *Cli) RPCClient(skipAuth bool) (*rpcclient.Client, error) {
 		}
 
 		if !skipAuth {
-			// if c.STS {
-			// 	clientCfg.CallerIdentity, err = NewCallerIdentity()
-			// 	if err != nil {
-			// 		return nil, err
-			// 	}
-			// } else {
-			// the operator is a DPoP token, on the backend listener too: a
-			// client certificate is a service identity, never the operator
+			// Operator commands use the WFE login and its DPoP key.
 			err = clientCfg.LoadAuthTokenOrFromEnv("TRUSTYCA_AUTH_TOKEN")
 			if err != nil {
 				return nil, errors.WithMessage(err, "unable to load auth token")
 			}
-			//}
 		}
 	}
 
@@ -360,13 +350,7 @@ func (c *Cli) HTTPClient(skipAuth bool) (*retriable.Client, error) {
 		return c.httpClient, nil
 	}
 
-	server := cmp.Or(c.Server, os.Getenv("TRUSTYCA_SERVER"))
-	if server == "" {
-		return nil, errors.New("no server specified. Use -s flag or TRUSTYCA_SERVER env var")
-	}
-	if ServerAlias[server] != "" {
-		server = ServerAlias[server]
-	}
+	server := c.endpoint()
 	cfg, err := c.ensureConfigFile()
 	if err != nil {
 		return nil, err
@@ -403,13 +387,6 @@ func (c *Cli) HTTPClient(skipAuth bool) (*retriable.Client, error) {
 			client.WithTLS(tlscfg)
 		}
 		if !skipAuth {
-			// if c.STS {
-			// 	ci, err := NewCallerIdentity()
-			// 	if err != nil {
-			// 		return nil, err
-			// 	}
-			// 	c.httpClient.WithCallerIdentity(ci)
-			// } else {
 			err = client.Config.LoadAuthTokenOrFromEnv("TRUSTYCA_AUTH_TOKEN")
 			if err != nil {
 				return nil, errors.WithMessage(err, "unable to load auth token")
@@ -418,7 +395,6 @@ func (c *Cli) HTTPClient(skipAuth bool) (*retriable.Client, error) {
 			if err != nil {
 				return nil, err
 			}
-			//}
 		}
 	}
 
@@ -499,7 +475,7 @@ func (c *Cli) CISClient() (pb.CISServer, error) {
 // CAClient returns the client of the CA of the tenants (pb.CA), which the
 // wfe listener serves over gRPC only: the commands shared with the tenant
 // CLI call it with the token of the login, in the org of that token. The
-// operator's own commands use BackendClient.
+// operator's own commands use AdminClient.
 func (c *Cli) CAClient() (pb.CAServer, error) {
 	if c.HTTP {
 		return nil, errors.New("CA endpoint is allowed only over gRPC")
@@ -509,21 +485,6 @@ func (c *Cli) CAClient() (pb.CAServer, error) {
 		return nil, err
 	}
 	return proxypb.NewCAClient(r.Conn(), r.Opts()), nil
-}
-
-// BackendClient returns the CA client of the connection: the CA of the
-// service identities (privpb.Backend), which names the org of every
-// request. It is served by the backend listener over gRPC only, to the
-// operator's DPoP token (the trustyca-admin role of its email).
-func (c *Cli) BackendClient() (privpb.BackendServer, error) {
-	if c.HTTP {
-		return nil, errors.New("CA endpoint is allowed only over gRPC")
-	}
-	r, err := c.RPCClient(false)
-	if err != nil {
-		return nil, err
-	}
-	return privproxypb.NewBackendClient(r.Conn(), r.Opts()), nil
 }
 
 // AdminClient returns Admin client from connection

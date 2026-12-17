@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -23,7 +24,6 @@ import (
 	"github.com/effective-security/x/fileutil/resolve"
 	"github.com/effective-security/x/format"
 	"github.com/effective-security/x/print"
-	"github.com/effective-security/x/values"
 	"github.com/effective-security/xlog"
 	"github.com/mitchellh/go-homedir"
 )
@@ -144,9 +144,7 @@ func (c *Cli) AfterApply(app *kong.Kong, vars kong.Vars) error {
 
 	format.DefaultTimePrintFormat = c.TimeFormat
 
-	if c.Server != "" && ServerAlias[c.Server] != "" {
-		c.Server = ServerAlias[c.Server]
-	}
+	c.Server = c.endpoint()
 	pb.RegisterPrintOnce()
 	return nil
 }
@@ -179,7 +177,7 @@ clients:
 func (c *Cli) configFileName() string {
 	cfg := c.Cfg
 	if cfg == "" {
-		storage := values.StringsCoalesce(
+		storage := cmp.Or(
 			c.Storage,
 			os.Getenv("TRUSTYCA_STORAGE"),
 			DefaultStoragePath,
@@ -212,20 +210,23 @@ func (c *Cli) ensureConfigFile() (string, error) {
 	return fn, nil
 }
 
+// endpoint resolves explicit addresses and aliases before falling back to the local WFE.
+func (c *Cli) endpoint() string {
+	server := cmp.Or(c.Server, os.Getenv("TRUSTYCA_SERVER"), "local")
+	return cmp.Or(ServerAlias[server], server)
+}
+
 // RPCClient returns gRPC client
 func (c *Cli) RPCClient(skipAuth bool) (*rpcclient.Client, error) {
 	if c.rpcClient != nil {
 		return c.rpcClient, nil
 	}
 
-	host := values.StringsCoalesce(c.Server, os.Getenv("TRUSTYCA_SERVER"))
-	if host == "" {
-		return nil, errors.New("no server specified. Use -s flag or TRUSTYCA_SERVER env var")
-	}
+	host := c.endpoint()
 
 	var err error
 
-	storage := values.StringsCoalesce(
+	storage := cmp.Or(
 		c.Storage,
 		os.Getenv("TRUSTYCA_STORAGE"),
 		DefaultStoragePath,
@@ -252,7 +253,7 @@ func (c *Cli) RPCClient(skipAuth bool) (*rpcclient.Client, error) {
 		if err == nil {
 			rc := f.ConfigForHost(host)
 			if rc != nil {
-				storage := values.StringsCoalesce(
+				storage := cmp.Or(
 					c.Storage,
 					os.Getenv("TRUSTYCA_STORAGE"),
 					rc.StorageFolder,
@@ -261,7 +262,7 @@ func (c *Cli) RPCClient(skipAuth bool) (*rpcclient.Client, error) {
 				clientCfg.StorageFolder, _ = homedir.Expand(storage)
 
 				if rc.TLS != nil {
-					ca = resolve.ExpandPath(values.StringsCoalesce(ca, rc.TLS.TrustedCAFile))
+					ca = resolve.ExpandPath(cmp.Or(ca, rc.TLS.TrustedCAFile))
 				}
 			}
 		}
@@ -303,10 +304,7 @@ func (c *Cli) HTTPClient(skipAuth bool) (*retriable.Client, error) {
 		return c.httpClient, nil
 	}
 
-	server := values.StringsCoalesce(c.Server, os.Getenv("TRUSTYCA_SERVER"))
-	if server == "" {
-		return nil, errors.New("no server specified. Use -s flag or TRUSTYCA_SERVER env var")
-	}
+	server := c.endpoint()
 
 	cfg, err := c.ensureConfigFile()
 	if err != nil {
@@ -319,7 +317,7 @@ func (c *Cli) HTTPClient(skipAuth bool) (*retriable.Client, error) {
 	}
 
 	// expand Storage in order of priorities: flag, Env, config, default
-	storage := values.StringsCoalesce(
+	storage := cmp.Or(
 		c.Storage,
 		os.Getenv("TRUSTYCA_STORAGE"),
 		client.Config.StorageFolder,

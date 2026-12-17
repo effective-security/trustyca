@@ -69,8 +69,8 @@ func (s *tenantScope) Org(ctx context.Context, reqOrgID string) (xdb.ID, error) 
 }
 
 // isServiceCaller reports a trusted service caller, a `trustyca-*` role:
-// the RA, the AIA and the CA of the wfe over mTLS, and the operator with a
-// DPoP token. It names the org of a request explicitly; the org an
+// the RA, the AIA and the CA of the wfe over mTLS, and the operator
+// whose identity Admin forwards. It names the org of a request explicitly; the org an
 // operator's token selected is not its scope.
 func isServiceCaller(tctx authctx.TrustyCtx) bool {
 	return strings.HasPrefix(tctx.AppRole(), authctx.ServiceRolePrefix)

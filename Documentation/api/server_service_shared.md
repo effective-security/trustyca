@@ -8,7 +8,7 @@ import "github.com/effective-security/trustyca/server/service/shared"
 
 Package shared contains the helpers that several services use.
 
-BackendLocator returns the backend service \(privpb.Backend\) that the CA service forwards every call to and the AIA its OCSP requests: the one of the same process when porto discovery has a privpb.BackendServer, else a client of the backend listener created on the first call with the named service client.
+BackendLocator returns the backend service \(privpb.Backend\) that the CA and Admin services forward requests to and the AIA its OCSP requests: the one of the same process when porto discovery has a privpb.BackendServer, else a client of the backend listener created on the first call with the named service client.
 
 ```
 backend := shared.NewBackendLocator(server.Discovery, factory, client.ClientNameCA, config.BackendServerName)
@@ -21,6 +21,7 @@ res, err := srv.SignCertificate(ctx, req)
 
 ## Index
 
+- [func Forward\[Req, Res any\]\(ctx context.Context, locator \*BackendLocator, req Req, method func\(privpb.BackendServer, context.Context, Req\) \(Res, error\)\) \(Res, error\)](<#Forward>)
 - [type BackendLocator](<#BackendLocator>)
   - [func NewBackendLocator\(disco func\(\) discovery.Discovery, clients client.Factory, clientName, server string\) \*BackendLocator](<#NewBackendLocator>)
   - [func NewStaticBackendLocator\(srv privpb.BackendServer\) \*BackendLocator](<#NewStaticBackendLocator>)
@@ -28,10 +29,19 @@ res, err := srv.SignCertificate(ctx, req)
   - [func \(l \*BackendLocator\) Close\(\) error](<#BackendLocator.Close>)
 
 
+<a name="Forward"></a>
+## func [Forward](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/forward.go#L18>)
+
+```go
+func Forward[Req, Res any](ctx context.Context, locator *BackendLocator, req Req, method func(privpb.BackendServer, context.Context, Req) (Res, error)) (Res, error)
+```
+
+Forward invokes a Backend RPC with the original caller context and preserves the CA error contract for local and remote calls.
+
 <a name="BackendLocator"></a>
 ## type [BackendLocator](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L21-L30>)
 
-BackendLocator returns the backend the CA service forwards every call to, and the AIA its OCSP requests \(DESIGN.md section 2.1\): the backend service of the same process when discovery has one, else a client of the backend listener dialed with the named service client. The lookup runs on the first call, never at startup, because the gRPC client blocks until the backend is reachable and the listeners start in any order; a failure is returned and the next call tries again. The backend found is kept until Close. A BackendLocator is safe for concurrent use.
+BackendLocator returns the backend the CA and Admin services forward requests to, and the AIA its OCSP requests \(DESIGN.md section 2.1\): the backend service of the same process when discovery has one, else a client of the backend listener dialed with the named service client. The lookup runs on the first call, never at startup, because the gRPC client blocks until the backend is reachable and the listeners start in any order; a failure is returned and the next call tries again. The backend found is kept until Close. A BackendLocator is safe for concurrent use.
 
 ```go
 type BackendLocator struct {

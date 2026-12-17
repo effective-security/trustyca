@@ -6,6 +6,8 @@
 import "github.com/effective-security/trustyca/internal/authctx"
 ```
 
+Package authctx carries caller identity and checks tenant access.
+
 ## Index
 
 - [Constants](<#constants>)
@@ -100,7 +102,19 @@ const (
 )
 ```
 
-<a name="PeerRoleName"></a>PeerRoleName is the role of a trustyca instance that calls the backend listener for its callers: the CA service of the WFE forwards every call of its tenants with the context of the end user \(DESIGN.md section 2.1\). It is the only role whose forwarded context the backend accepts.
+<a name="AdminProxyRoleName"></a>AdminProxyRoleName authenticates the Admin service forwarding an operator.
+
+```go
+const AdminProxyRoleName = "trustyca-admin-proxy"
+```
+
+<a name="AdminRoleName"></a>AdminRoleName identifies an operator authorized by the Admin listener.
+
+```go
+const AdminRoleName = "trustyca-admin"
+```
+
+<a name="PeerRoleName"></a>PeerRoleName is the role of a trustyca instance that calls the backend listener for its callers: the CA service of the WFE forwards every call of its tenants with the context of the end user \(DESIGN.md section 2.1\).
 
 ```go
 const PeerRoleName = "trustyca-peer"
@@ -261,7 +275,7 @@ func GetCallerScope(ctx context.Context, authorizer Authorizer) (*pb.CallerScope
 GetCallerScope returns the caller's resolved scope in the org selected in the token, and the access rules of every public method with the verdict at org scope
 
 <a name="Handler"></a>
-## func [Handler](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/ctx.go#L159>)
+## func [Handler](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/ctx.go#L160>)
 
 ```go
 func Handler(delegate http.Handler) http.Handler
@@ -315,13 +329,13 @@ func IsProjectRole(role pb.Role_Enum) bool
 IsProjectRole returns true if the role can be granted in a project
 
 <a name="NewAuthUnaryBackendInterceptor"></a>
-## func [NewAuthUnaryBackendInterceptor](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/ctx.go#L284>)
+## func [NewAuthUnaryBackendInterceptor](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/ctx.go#L291>)
 
 ```go
 func NewAuthUnaryBackendInterceptor(authorizer Authorizer) grpc.UnaryServerInterceptor
 ```
 
-NewAuthUnaryBackendInterceptor returns grpc.UnaryServerInterceptor that sets the TrustyCtx of a call of the backend listener. A caller acts as the identity the listener authenticated, so that a service caller over mTLS \(RA, AIA, the operator\) acts under its own role. The WFE \(PeerRoleName\) forwards the calls of its callers with their context in the x\-trustyca\-context metadata: the call then runs as that caller, after CheckAccess authorizes it again for the method, a method of the backend service with the roles and scopes of the pb.CA method of the same name. A forwarded context of another role is ignored, and one that does not parse fails the call. The backend runs no CheckAccess for its service callers: the server authz config restricts its methods to service roles.
+NewAuthUnaryBackendInterceptor returns grpc.UnaryServerInterceptor that sets the TrustyCtx of a call of the backend listener. A caller acts as the identity the listener authenticated, so that a service caller over mTLS \(RA or AIA\) acts under its own role. AdminProxyRoleName requires a forwarded operator context. The WFE \(PeerRoleName\) forwards the calls of its callers with their context in the x\-trustyca\-context metadata: the call then runs as that caller, after CheckAccess authorizes it again for the method, a method of the backend service with the roles and scopes of the pb.CA method of the same name. A forwarded context of another role is ignored, and one that does not parse fails the call. The backend runs no CheckAccess for its service callers: the server authz config restricts its methods to service roles.
 
 <a name="NewAuthUnaryInterceptor"></a>
 ## func [NewAuthUnaryInterceptor](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/authz.go#L43>)
@@ -333,7 +347,7 @@ func NewAuthUnaryInterceptor(authorizer Authorizer, skipLogPaths []telemetry.Log
 NewAuthUnaryInterceptor returns grpc.UnaryServerInterceptor that checks access to the method
 
 <a name="NewTrustyCtx"></a>
-## func [NewTrustyCtx](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/ctx.go#L194>)
+## func [NewTrustyCtx](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/ctx.go#L195>)
 
 ```go
 func NewTrustyCtx(ctx context.Context, idnCtx identity.Context) context.Context
@@ -569,7 +583,7 @@ type ProjectRequester interface {
 ```
 
 <a name="TrustyCtx"></a>
-## type [TrustyCtx](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/ctx.go#L43-L66>)
+## type [TrustyCtx](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/ctx.go#L44-L67>)
 
 TrustyCtx provides trustyca context
 
@@ -601,7 +615,7 @@ type TrustyCtx interface {
 ```
 
 <a name="FromContext"></a>
-### func [FromContext](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/ctx.go#L180>)
+### func [FromContext](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/ctx.go#L181>)
 
 ```go
 func FromContext(ctx context.Context) TrustyCtx
@@ -610,7 +624,7 @@ func FromContext(ctx context.Context) TrustyCtx
 FromContext extracts the TrustyCtx stored inside a go context. Returns empty context if no such value exists.
 
 <a name="FromRequest"></a>
-### func [FromRequest](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/ctx.go#L189>)
+### func [FromRequest](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/ctx.go#L190>)
 
 ```go
 func FromRequest(r *http.Request) TrustyCtx

@@ -10,7 +10,7 @@
 #     same image over one database: the web pod `trustyca` (wfe and aia
 #     listeners; no issuer key) and the signing pod `trustyca-ca` (backend
 #     listener; the key provider `kms`). The web pod forwards the CA calls
-#     of its tenants and the OCSP requests to the signing pod with its
+#     of tenants and operators and the OCSP requests to the signing pod with its
 #     service clients;
 #   - the offline instance `trustyca-offline`, on the network `offline`,
 #     with every listener, a database and a KMS of its own and secrets of
@@ -255,14 +255,9 @@ services:
       - --cfg-override=/opt/trustyca/etc/dev/trustyca-config.citest.yaml
       - --wfe-listen-url=none
       - --aia-listen-url=none
-    ports:
-      # published for debugging only, nothing in the suite goes through them.
-      # The host ports are deliberately not the dev ones, so the CI stack and
-      # `make start-localstack` with a dev server can run side by side.
-      - "127.0.0.1:${ITEST_BACKEND_PORT:-18881}:8881"
 
   # the web pod of the online instance: the wfe and aia listeners. It loads
-  # no key provider: the `ca` and `aia` clients of its configuration dial
+  # no key provider: the `ca`, `admin` and `aia` clients of its configuration dial
   # the signing pod.
   trustyca:
     image: ${ITEST_IMAGE:-effective-security/trustyca}:${ITEST_IMAGE_TAG:-main}
@@ -312,7 +307,6 @@ services:
       - --cfg-override=/opt/trustyca/etc/dev/trustyca-config.citest-offline.yaml
     ports:
       - "127.0.0.1:${ITEST_OFFLINE_WFE_PORT:-28880}:8880"
-      - "127.0.0.1:${ITEST_OFFLINE_BACKEND_PORT:-28881}:8881"
 
   test-runner:
     image: ${ITEST_TESTER_IMAGE:-effective-security/trustyca-tester}:${ITEST_IMAGE_TAG:-main}
@@ -333,7 +327,10 @@ services:
       # bind-mounted rather than baked in, so a test can be edited and re-run
       # without rebuilding the image
       - ./tests:/opt/trustyca/tests:ro
-      - ./.citest/certs:/opt/trustyca/certs:ro
+      # CLI tests get the trust root and an unprivileged client identity only.
+      - ./.citest/certs/trusty_infra_root.pem:/opt/trustyca/certs/trusty_infra_root.pem:ro
+      - ./.citest/certs/trustyca_client.pem:/opt/trustyca/certs/trustyca_client.pem:ro
+      - ./.citest/certs/trustyca_client.key:/opt/trustyca/certs/trustyca_client.key:ro
     environment:
       # the web pod, the signing pod and the AIA of the online instance
       TRUSTYCA_URL: https://api.local.trustyca.io:8880

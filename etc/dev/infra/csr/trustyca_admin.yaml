@@ -1,0 +1,11 @@
+---
+common_name: trustyca-admin-proxy
+san:
+  - spiffe://trustyca/admin-proxy
+names:
+  - c: US
+    st: WA
+    o: Tbilicode
+key:
+  algo: ML-DSA
+  size: 44

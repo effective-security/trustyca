@@ -22,12 +22,11 @@ import (
 // TestSuiteGrpc provider test suite for RPC
 type TestSuiteGrpc struct {
 	TestSuite
-	MockAuth    mockpb.MockAuthServer
-	MockStatus  mockpb.MockStatusServer
-	MockOrgs    mockpb.MockOrgsServer
-	MockBackend privmockpb.MockBackendServer
-	MockAdmin   privmockpb.MockAdminServer
-	RPCServer   *grpc.Server
+	MockAuth   mockpb.MockAuthServer
+	MockStatus mockpb.MockStatusServer
+	MockOrgs   mockpb.MockOrgsServer
+	MockAdmin  privmockpb.MockAdminServer
+	RPCServer  *grpc.Server
 
 	lock     sync.Mutex
 	requests []proto.Message
@@ -114,7 +113,6 @@ func (s *TestSuiteGrpc) SetupMockGRPC() *grpc.Server {
 	pb.RegisterAuthServer(serv, &s.MockAuth)
 	pb.RegisterStatusServer(serv, &s.MockStatus)
 	pb.RegisterOrgsServer(serv, &s.MockOrgs)
-	privpb.RegisterBackendServer(serv, &s.MockBackend)
 	privpb.RegisterAdminServer(serv, &s.MockAdmin)
 
 	var lis net.Listener

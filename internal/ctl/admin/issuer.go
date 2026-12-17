@@ -78,7 +78,7 @@ func (a *IssuerGetCmd) Run(app App) error {
 	if a.ID == "" && a.Label == "" && a.IKID == "" {
 		return errors.New("issuer ID, label or key identifier is required")
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -146,7 +146,7 @@ func (a *IssuerRegisterCmd) Run(app App) error {
 			IssuerKey: req,
 		})
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -223,7 +223,7 @@ func (a *IssuerImportCmd) Run(app App) error {
 			IssuerImport: req,
 		})
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -252,7 +252,7 @@ func (a *IssuerRequestCmd) Run(app App) (err error) {
 		return err
 	}
 	defer files.Release(&err)
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -364,7 +364,7 @@ func (a *IssuerSignCmd) Run(app App) (err error) {
 		return err
 	}
 	defer files.Release(&err)
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -428,7 +428,7 @@ func (a *IssuerActivateCmd) Run(app App) error {
 			IssuerActivation: req,
 		})
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -453,7 +453,7 @@ type IssuerDeleteCmd struct {
 
 // Run the command
 func (a *IssuerDeleteCmd) Run(app App) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -506,7 +506,7 @@ func (a *IssuerDestroyCmd) Run(app App) error {
 // updateIssuerStatus moves an issuer of the org, of the project when one is
 // named, to the status and prints it
 func updateIssuerStatus(app App, orgID, projectID, id string, status pb.IssuerStatus_Enum) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}

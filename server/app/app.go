@@ -39,6 +39,7 @@ type appFlags struct {
 	PromAddr           string   `help:"Address for Prometheus metrics end point"`
 	HostName           []string `help:"hostname to use for the service certificate"`
 	WfeListenURL       []string `help:"URL for the WFE listening end-point"`
+	AdminListenURL     []string `help:"URL for the optional Admin listener"`
 	BackendListenURL   []string `help:"URL for the Backend listening end-point"`
 	AiaListenURL       []string `help:"URL for the AIA listening end-point"`
 	HttpsCertFile      string   `help:"HTTPS server certificate file"`
@@ -238,8 +239,8 @@ func (a *App) Run(startedCh chan<- bool) error {
 			var opts []gserver.Option
 
 			switch name {
-			case config.WFEServerName:
-				// Add Authz per Project to WFE
+			case config.WFEServerName, config.AdminServerName:
+				// Build the authenticated caller context on either front end.
 				err = a.container.Invoke(func(authorizer authctx.Authorizer) error {
 					opts = append(opts,
 						gserver.MaxRecvMsgSize(cmp.Or(svcCfg.MaxRecvMsgSize, 10*1024*1024)),
@@ -440,6 +441,11 @@ func (a *App) loadConfig() error {
 			case config.WFEServerName:
 				if len(a.flags.WfeListenURL) > 0 {
 					httpCfg.ListenURLs = a.flags.WfeListenURL
+					httpCfg.Disabled = len(httpCfg.ListenURLs) == 1 && httpCfg.ListenURLs[0] == "none"
+				}
+			case config.AdminServerName:
+				if len(a.flags.AdminListenURL) > 0 {
+					httpCfg.ListenURLs = a.flags.AdminListenURL
 					httpCfg.Disabled = len(httpCfg.ListenURLs) == 1 && httpCfg.ListenURLs[0] == "none"
 				}
 			case config.BackendServerName:

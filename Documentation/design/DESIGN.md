@@ -19,6 +19,7 @@ products. These services are built from this repo:
 | Service                       | Transport     | Exposure                                                                 | Purpose                                                                                     |
 | ----------------------------- | ------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | CA (`pb.CA`)                  | gRPC          | `wfe`, tenants (tokens, API keys); the org is the token's                | issuers, profiles, roots, certificates, revocation, CRLs: the CA API of the tenants          |
+| Admin (`privpb.Admin`) | gRPC, REST support lists | `wfe` or separate `admin` listener, operators | cross-org support and explicit-scope CA management |
 | Backend (`privpb.Backend`)    | gRPC only     | `backend` network only, service identities over mTLS; the org is named   | every CA method with an explicit org, and the issuer keys: the CA of the service identities  |
 | CIS (`pb.CIS`)                | gRPC and REST | HTTPS, authenticated callers of the `wfe`                                | roots, issuer chains, certificate information and status, CRLs                              |
 | AIA (binary routes)           | REST only     | internet facing, plain HTTP, no authentication                           | issuer certificates (AIA), CRL Distribution Points, OCSP responder                          |
@@ -42,8 +43,8 @@ features build on. Its model is described in section 3.
           internet / tenant network                     backend network
  ┌────────────┐ HTTPS  ┌───────────────────────┐ gRPC/mTLS ┌───────────────────────┐
  │ Users, UI, │──────▶ │ wfe: auth, orgs, ui,  │─────────▶ │ backend:              │
- │ CLI, keys  │ token  │ cis, ca (proxy)       │ every CA  │ privpb.Backend,       │
- └────────────┘        └───────────┬───────────┘ call, org │ privpb.Admin          │
+ │ CLI, CTL   │ token  │ cis, ca, admin        │ every CA  │ privpb.Backend        │
+ └────────────┘        └───────────┬───────────┘ call, org │                       │
  ┌────────────┐ gRPC/mTLS, privpb.Backend, org named        │                       │
  │ RA (other  │────────────────────┼─────────────────────▶ │                       │
  │ repo)      │                    │                       │                       │
@@ -64,14 +65,10 @@ The services are `gserver` services in this binary (`server/service/ca`,
 `server/service/backend`, `server/service/cis`, `server/service/aia`) and
 are enabled per listener in `etc/dev/trustyca-config.yaml`:
 
-- `backend` listener: `status`, `admin`, `backend`. mTLS for the
-  services: the TLS identity map gives the service identities their roles
-  (`trustyca-ra`, `trustyca-aia`, `trustyca-peer`); the operator
-  (`trustyca-admin`) is a DPoP token of the `wfe`, mapped by the
-  `jwt_dpop` of the `wfe`, and no certificate maps to it. Every path but
-  the status routes requires one of these roles; a path without a rule is
-  refused.
-- `wfe` listener: `status`, `auth`, `orgs`, `ui`, `cis`, `ca`. HTTPS for
+- The private `backend` listener serves `status` and `backend`. Only mapped
+  TLS service identities can call Backend. Anonymous probes can reach
+  status, health and metrics.
+- The `wfe` listener serves `status`, `auth`, `orgs`, `ui`, `cis`, `ca`, `admin`. HTTPS for
   users and API keys; a client certificate is verified when one is given,
   and the development listener maps the admin SPIFFE URI to
   `trustyca-admin`. Public deployments disable this mapping. The CIS is read-only and admits any authenticated caller; the CA
@@ -101,12 +98,13 @@ management and issuance APIs the same way and keep the issuing systems in
 a secure zone (the CA/B Forum Network and Certificate System Security
 Requirements).
 
-The CA has two APIs with the same methods:
+The CA exposes these APIs by caller:
 
 | API              | Callers                                                     | Org of a request                         | Served by                                       |
 | ---------------- | ----------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------- |
 | `pb.CA`          | the users and the API keys of an org (the Web UI, the CLI)  | the org of the token; requests carry none | the `ca` service on the `wfe`, a proxy          |
-| `privpb.Backend` | the WFE (`trustyca-peer`), the RA, the operator, the AIA    | `OrgID` of the request                   | the `backend` service on the `backend` listener |
+| `privpb.Admin` | operators (`trustycactl`) | explicit scope or cross-org support list | `admin` on the WFE or its own listener |
+| `privpb.Backend` | the WFE, the RA, the Admin service, the AIA | `OrgID` of the request                   | the `backend` service on the `backend` listener |
 
 The requests of `privpb.Backend` are copies of the `pb.CA` requests with
 `OrgID` as field 1, which the public requests reserve; every other field
@@ -124,16 +122,23 @@ discovery), else over gRPC with the service client `ca` (section 2.2),
 whose certificate is the identity of the WFE (`trustyca-peer` in the dev
 configuration). Over gRPC the caller's context travels in the
 `x-trustyca-context` metadata that `authctx.NewTrustyCtx` adds to every
-outgoing call. The backend interceptor accepts a forwarded context only
+outgoing call. The backend interceptor accepts a tenant context
 from `trustyca-peer`, authorizes it again with `authctx.CheckAccess` for
 the `pb.CA` method of the same name (the explicit `OrgID` must be the org
 of the token), and runs the method as that caller, so the service checks
 (the project, the row's project, the parent of an issuer, the projects a
 list or a CRL publish covers) and the actor of the audit events are the
-end user's. Any other service identity acts as itself and names the org,
-and a forwarded context that does not parse fails the call. A precondition
+end user's.
+
+Admin reads the four support lists locally. For CA operations it uses the
+same requests as Backend and preserves the explicit scope. On a remote
+call the `trustyca-admin-proxy` certificate requires a forwarded
+`trustyca-admin` identity and a matching Admin RPC and request type. The
+operator's user ID drives audit events and ceremony approvals. The signing
+pod owns the profile catalog and all CA mutations. RA and AIA act as
+themselves. Malformed forwarded contexts fail authentication. A precondition
 refusal of a remote backend comes back to the tenant as HTTP 409 conflict
-(`ca.forwardedError`).
+(`shared.Forward`).
 
 What the split does not do: the WFE mints the tokens, so a compromised WFE
 can act as any user and drive the backend for any tenant. The backend
@@ -157,8 +162,8 @@ role:
 
 | Role           | Listeners and services                                         | Holds                                                                                        | Tasks                       |
 | -------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------- |
-| web            | `wfe`: `status`, `auth`, `orgs`, `ui`, `cis`, `ca`              | the token signing key; no key provider of the authorities, no write to the CA tables          | `cert_status`               |
-| signing        | `backend`: `status`, `admin`, `backend`                         | the key providers of the authorities and the issuer registry                                  | `crl_renewal`, `cert_status` |
+| web            | `wfe`: `status`, `auth`, `orgs`, `ui`, `cis`, `ca`, `admin`              | the token signing key; no key provider of the authorities, no write to the CA tables          | `cert_status`               |
+| signing        | `backend`: `status`, `backend`                         | the key providers of the authorities and the issuer registry                                  | `crl_renewal`, `cert_status` |
 | AIA            | `aia`: `status`, `aia`                                          | nothing but its client certificate                                                           | none                        |
 | all-in-one     | the three listeners                                            | everything; the CA calls and OCSP stay in process                                            | both                        |
 
@@ -173,7 +178,7 @@ A process that calls another one names a service client in `clients`
 certificate it presents (`client_tls`) and the URLs of the listeners it
 dials, by listener name (`server_url`). A service dials with its own
 client, so that one process can hold several identities: `ca` (the WFE to
-the `backend`) and `aia` (the AIA to the `backend`, `SignOCSP` only). In
+the `backend`), `admin` (operator CA calls) and `aia` (the AIA to the `backend`, `SignOCSP` only). In
 production the client certificates and the roles they map to come from the
 deployment (a Kubernetes CA issues the pod certificates); the dev
 configuration reuses `trustyca_peer` for the WFE.
@@ -336,8 +341,8 @@ scopes are `org:read`, `project:read`, `ca:read`, `ca:write`, `certs:read`,
 
 `CheckAccess` proceeds as follows:
 
-1. `privpb` and `pb.Status` are restricted to `trustyca-*` service roles as
-   before, and `/pb.Auth/*` (login, `SelectOrg`, `RevokeToken`, discovery) is
+1. The WFE restricts Admin to `trustyca-admin`. Backend requires a mapped
+   service certificate. Status allows anonymous probes, and `/pb.Auth/*` (login, `SelectOrg`, `RevokeToken`, discovery) is
    gated by the server's identity configuration, not by roles.
 2. Service identities (`trustyca-ra`, `trustyca-aia`, ...) bypass grants: they
    pass tenant scope explicitly and authorized the end user themselves. They
@@ -346,7 +351,8 @@ scopes are `org:read`, `project:read`, `ca:read`, `ca:write`, `certs:read`,
    authenticated, except for a call of the WFE (`trustyca-peer`) that
    forwards its caller's context (`x-trustyca-context`): that context is
    authorized again for the same `pb.CA` method and the call runs as the
-   end user (section 2.1).
+   end user (section 2.1). The Admin service forwards an operator under
+   its own mTLS identity as described there.
 3. The org comes from the token; an explicit `OrgID` in a request must match
    it. `ProjectID` (the `ProjectRequester` interface) selects project scope,
    and the project must belong to the org and be active.
@@ -1021,7 +1027,7 @@ The CA has two APIs with these methods (section 2.1). `pb.CA` is the API
 of the tenants on the `wfe`: its requests carry an optional `ProjectID`
 and no `OrgID` (field 1 is reserved), since the org is the org of the
 token. `privpb.Backend` (`privpb/protos/backend.proto`) is the API of the
-service identities on the `backend` listener: the RA and the operator name
+service identities on the `backend` listener: the RA and Admin name
 the org of every request in `OrgID`, and the `ca` service of the `wfe`
 forwards every tenant call there with the org of the token. Its requests
 are the `pb.CA` requests with `OrgID`; `SignOCSP` takes `pb.OCSPRequest`,
@@ -1080,7 +1086,7 @@ has its approvals in every answer and the JSON view of its frozen request
 in `GetCeremony` and the moves, not in the list.
 
 The operator drives the CA with `trustycactl ca issuer|profile|root|cert|crl|ceremony|policy
-...` through `privpb.Backend` on the backend listener, with a DPoP token of the `wfe` whose email the listener maps to
+...` through `privpb.Admin` with a DPoP token whose email the WFE maps to
 `trustyca-admin`, naming the org of every request (the org its login
 selected is not its scope);
 `privpb.Admin.ListIssuers` and `ListCertificates` are the support lists
@@ -1163,6 +1169,13 @@ clients: # the service clients a process dials other listeners with (section 2.2
       trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
     server_url:
       backend: https://localhost:8881
+  - name: admin # operator requests
+    client_tls:
+      cert: ${HOME}/.trustyca/certs/trustyca_admin.pem
+      key: ${HOME}/.trustyca/certs/trustyca_admin.key
+      trusted_ca: ${HOME}/.trustyca/certs/trusty_infra_root.pem
+    server_url:
+      backend: https://localhost:8881
   - name: aia # the AIA to the backend: SignOCSP
     client_tls:
       cert: ${HOME}/.trustyca/certs/trustyca_aia.pem # spiffe://trustyca/aia
@@ -1177,25 +1190,17 @@ tasks:
     schedule: "every 1 hour"
 ```
 
-Backend listener: the `trustyca-ra`, `trustyca-aia` and `trustyca-peer`
-TLS roles (`identity_map.tls.enabled: true`), and the operators: the
-`jwt_dpop` of the `wfe` (a YAML anchor), whose `roles` list the emails of
-`trustyca-admin`. A client certificate is a service identity only, never
-the operator, and a bearer token is not mapped; another DPoP token is the
-default role, which no rule admits. A signing pod verifies the operators'
-tokens as a web pod does, so it needs the token provider (`auth.jwt`) and
-the revocation cache (`cache`). The dev
-configuration verifies a client certificate when one is given
-(`client_cert_auth: false`), so that a health probe reaches the status
-routes over TLS; a deployment whose probes do not use the port may require
-it. It serves no `pb.CA`, whose requests take the org of a token.
-`authz.allow: /privpb.Admin:trustyca-admin,trustyca-peer`,
-`/privpb.Backend:trustyca-peer,trustyca-ra,trustyca-admin` and
-`/privpb.Backend/SignOCSP` for `trustyca-aia` as well, the only method the
-AIA calls (porto authz takes the roles of the deepest matching path, so the
-rule repeats the others). It lists no root path under `authz.allow_any`, so a path without a rule is
-refused to every identity (the status routes are listed). The `wfe`
-listener verifies a client certificate when one is given. The development
+The backend uses only the TLS identity map. The `trustyca-peer`,
+`trustyca-ra` and `trustyca-admin-proxy` roles can reach `/privpb.Backend`.
+The deeper `SignOCSP` rule also admits `trustyca-aia`. The interceptor
+limits Admin forwarding to its RPC subset. The listener verifies any
+presented certificate (`client_cert_auth: false`) so probes can omit one.
+Paths without a rule are denied.
+
+The WFE maps operator emails under `jwt_dpop.roles.trustyca-admin` and
+admits only that role to `/privpb.Admin`. A separate `admin` listener can
+host the same service with the same authentication and authorization.
+The WFE verifies a client certificate when one is given. The development
 map gives `spiffe://trustyca/admin` the `trustyca-admin` role and other
 verified certificates the `user` role. Browsers can omit a certificate.
 An internet-facing listener disables this mapping. The WFE keeps `/`

@@ -95,7 +95,7 @@ func (a *CertGetCmd) Run(app App) error {
 	if err != nil {
 		return err
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
@@ -135,7 +135,7 @@ func (a *CertRevokeCmd) Run(app App) error {
 			return errors.Errorf("invalid reason: %s", a.Reason)
 		}
 	}
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}

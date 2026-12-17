@@ -13,8 +13,8 @@ import "pkix.proto";
 // named explicitly. It holds the issuer keys and is served over gRPC only,
 // by the backend listener, to service identities over mTLS: the CA service
 // of a WFE forwards the calls of its callers with their context and the
-// org of their token (trustyca-peer), the RA and the operator name the org
-// of every request (trustyca-ra, trustyca-admin), and the AIA forwards
+// org of their token (trustyca-peer), the RA and Admin service name the org
+// of every request (trustyca-ra, trustyca-admin-proxy), and the AIA forwards
 // OCSP requests (trustyca-aia). A method behaves as the pb.CA method of the
 // same name: the backend authorizes a forwarded caller again with the roles
 // and scopes of that method. The requests are copies of the pb.CA requests

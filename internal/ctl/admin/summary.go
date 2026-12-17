@@ -13,7 +13,7 @@ type SummaryCmd struct {
 
 // Run the command
 func (a *SummaryCmd) Run(app App) error {
-	client, err := app.BackendClient()
+	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
