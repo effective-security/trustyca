@@ -122,6 +122,16 @@ func (m *MockBackendServer) GetKeyProviders(ctx context.Context, req *privpb.Get
 	return m.next().(*pb.KeyProvidersResponse), nil
 }
 
+// GetServerMetadata returns the configured public addresses of the
+// issuers (CA.GetServerMetadata). Admin may omit OrgID.
+
+func (m *MockBackendServer) GetServerMetadata(ctx context.Context, req *privpb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ServerMetadata), nil
+}
+
 // GetIssuer returns an issuer of the org by ID, label or IKID
 // (CA.GetIssuer)
 

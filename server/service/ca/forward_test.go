@@ -269,6 +269,20 @@ func TestService_Forward(t *testing.T) {
 		org := pm.Descriptor().Fields().ByName(orgIDField)
 		assert.Equal(t, "1001", pm.Get(org).String(), "%s: the org of the token", name)
 		pm.Clear(org)
+		// the operation of a ceremony is a privpb request: it names the
+		// org of the token too
+		pm.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+			if fd.Kind() != protoreflect.MessageKind || fd.IsList() || fd.IsMap() {
+				return true
+			}
+			op := v.Message()
+			if opOrg := op.Descriptor().Fields().ByName(orgIDField); opOrg != nil &&
+				op.Descriptor().ParentFile().Package() == privpbPackage {
+				assert.Equal(t, "1001", op.Get(opOrg).String(), "%s.%s: the org of the token", name, fd.Name())
+				op.Clear(opOrg)
+			}
+			return true
+		})
 		want, err := proto.MarshalOptions{Deterministic: true}.Marshal(req)
 		require.NoError(t, err)
 		have, err := proto.MarshalOptions{Deterministic: true}.Marshal(sent)
@@ -293,7 +307,13 @@ func TestService_Forward(t *testing.T) {
 // is called with, nil included
 type localBackend struct {
 	privpb.UnimplementedBackendServer
-	issuerReqs []*privpb.GetIssuerRequest
+	issuerReqs   []*privpb.GetIssuerRequest
+	ceremonyReqs []*privpb.CreateCeremonyRequest
+}
+
+func (b *localBackend) CreateCeremony(_ context.Context, req *privpb.CreateCeremonyRequest) (*pb.Ceremony, error) {
+	b.ceremonyReqs = append(b.ceremonyReqs, req)
+	return &pb.Ceremony{ID: "6"}, nil
 }
 
 func (b *localBackend) GetIssuer(_ context.Context, req *privpb.GetIssuerRequest) (*pb.Issuer, error) {
@@ -332,6 +352,19 @@ func TestService_Forward_Org(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, be.issuerReqs, 3)
 	assert.Nil(t, be.issuerReqs[2])
+
+	// the operation of a ceremony names the org of the token as well,
+	// which a remote backend requires, and not the one the caller encodes
+	op := &pb.SetPolicyRequest{Approvals: 2}
+	op.ProtoReflect().SetUnknown(unknown)
+	_, err = svc.CreateCeremony(userCtx("1001"), &pb.CreateCeremonyRequest{PolicyChange: op})
+	require.NoError(t, err)
+	require.Len(t, be.ceremonyReqs, 1)
+	assert.Equal(t, "1001", be.ceremonyReqs[0].OrgID)
+	require.NotNil(t, be.ceremonyReqs[0].PolicyChange)
+	assert.Equal(t, "1001", be.ceremonyReqs[0].PolicyChange.OrgID)
+	assert.Equal(t, uint32(2), be.ceremonyReqs[0].PolicyChange.Approvals)
+	assert.Empty(t, be.ceremonyReqs[0].PolicyChange.ProtoReflect().GetUnknown(), "unknown fields of the operation are not forwarded")
 }
 
 // TestService_NoBackend covers a service without a backend, and one whose

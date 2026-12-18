@@ -10,6 +10,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xlog"
 )
 
 var (
@@ -35,8 +36,10 @@ type GrantsProvider interface {
 // Authorizer resolves the caller's explicit grants and checks roles.
 //
 // Grants are cached per user with a bounded TTL; membership mutations must
-// call InvalidateUser after commit. Sensitive operations that require
-// immediate revocation should bypass the cache with an authoritative check.
+// call InvalidateUser after commit. The cache is the one of the deployment,
+// so an invalidation on one instance reaches every instance that shares it
+// (Redis). Sensitive operations that require immediate revocation should
+// bypass the cache with an authoritative check.
 type Authorizer interface {
 	// Grants returns the explicit grants of the user in the org.
 	// A user without grants gets empty Grants, not an error.
@@ -60,16 +63,27 @@ type Authorizer interface {
 // grantsCacheTTL bounds the staleness of cached grants and projects
 const grantsCacheTTL = time.Minute * 3
 
+// authzCachePrefix is the namespace of the authorizer in the cache of the
+// deployment
+const authzCachePrefix = "authz"
+
 type authorizer struct {
 	provider GrantsProvider
 	cache    cache.Provider
 }
 
-// NewAuthorizer returns Authorizer backed by the grants provider
-func NewAuthorizer(provider GrantsProvider) Authorizer {
+// NewAuthorizer returns Authorizer backed by the grants provider, caching
+// in the namespace `authz` of c. Every instance of a deployment must share
+// c (the Redis cache), or an instance sees a membership changed on another
+// one only when its entry expires. A nil c is a cache of the process, for
+// a single instance and for tests.
+func NewAuthorizer(provider GrantsProvider, c cache.Provider) Authorizer {
+	if c == nil {
+		c = cache.NewMemoryProvider("/")
+	}
 	return &authorizer{
 		provider: provider,
-		cache:    cache.NewMemoryProvider("authz"),
+		cache:    cache.NewProxyProvider(authzCachePrefix, c),
 	}
 }
 
@@ -165,12 +179,18 @@ func (a *authorizer) getProject(ctx context.Context, projectID xdb.ID) (*model.P
 	return project, nil
 }
 
-// InvalidateUser invalidates the cached grants of the user
+// InvalidateUser invalidates the cached grants of the user. A failure is
+// logged: the grants then stay cached until they expire.
 func (a *authorizer) InvalidateUser(ctx context.Context, userID string) {
-	_ = a.cache.Delete(ctx, membershipsCacheKey(userID))
+	if err := a.cache.Delete(ctx, membershipsCacheKey(userID)); err != nil {
+		logger.ContextKV(ctx, xlog.WARNING, "reason", "invalidate_user", "user", userID, "err", err.Error())
+	}
 }
 
-// InvalidateProject invalidates the cached project
+// InvalidateProject invalidates the cached project. A failure is logged:
+// the project then stays cached until it expires.
 func (a *authorizer) InvalidateProject(ctx context.Context, projectID string) {
-	_ = a.cache.Delete(ctx, projectCacheKey(projectID))
+	if err := a.cache.Delete(ctx, projectCacheKey(projectID)); err != nil {
+		logger.ContextKV(ctx, xlog.WARNING, "reason", "invalidate_project", "project", projectID, "err", err.Error())
+	}
 }

@@ -138,6 +138,29 @@ func TestPrintPb(t *testing.T) {
 		})
 	})
 
+	t.Run("ServerMetadata", func(t *testing.T) {
+		t.Parallel()
+		capturePrint(&pb.ServerMetadata{
+			IssuerURLs: &pb.IssuerURLs{
+				AiaURL: &pb.IssuerURLTemplates{
+					Mode:    pb.IssuerURLMode_Restricted,
+					Default: "http://aia.example.com/v1/cert/:ISSUER_ID",
+					Allowed: []string{
+						"http://aia.example.com/v1/cert/:ISSUER_ID",
+						"http://pki.example.com/ca/:ISSUER_ID.crt",
+					},
+				},
+				OcspURL: &pb.IssuerURLTemplates{
+					Mode: pb.IssuerURLMode_Unconfigured,
+				},
+				CrlURL: &pb.IssuerURLTemplates{
+					Mode:    pb.IssuerURLMode_Suggested,
+					Default: "http://aia.example.com/v1/crl/:ISSUER_ID",
+				},
+			},
+		})
+	})
+
 	t.Run("ProfileTemplatesResponse", func(t *testing.T) {
 		t.Parallel()
 		capturePrint(&pb.ProfileTemplatesResponse{

@@ -86,6 +86,13 @@ service Admin {
         option (es.api.cli_cmd) = "ca providers";
     }
 
+    // GetServerMetadata returns the configured public addresses of the
+    // issuers (CA.GetServerMetadata). Admin may omit OrgID.
+    rpc GetServerMetadata(GetServerMetadataRequest)
+        returns (pb.ServerMetadata) {
+        option (es.api.cli_cmd) = "ca metadata";
+    }
+
     // GetIssuer returns an issuer of the org by ID, label or IKID
     // (CA.GetIssuer)
     rpc GetIssuer(GetIssuerRequest) returns (pb.Issuer) {

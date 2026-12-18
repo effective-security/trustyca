@@ -396,6 +396,60 @@ func (s *postproxyCAClient) GetKeyProviders(ctx context.Context, req *pb.GetKeyP
 	return &res, nil
 }
 
+// GetServerMetadata returns what the deployment tells the people who
+// set up an issuer: the public addresses its operator configured for
+// the certificates of an issuer to point at (the AIA issuer certificate,
+// the OCSP responder and the CRL distribution point), each with the URL
+// templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
+// one to offer first. The answer is the configuration of the server
+// (ca.issuer_urls), the same for every org: nothing of it is derived
+// from the request or from the addresses the server listens on.
+func (s *proxyCAServer) GetServerMetadata(ctx context.Context, req *pb.GetServerMetadataRequest, opts ...grpc.CallOption) (*pb.ServerMetadata, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetServerMetadata(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetServerMetadata returns what the deployment tells the people who
+// set up an issuer: the public addresses its operator configured for
+// the certificates of an issuer to point at (the AIA issuer certificate,
+// the OCSP responder and the CRL distribution point), each with the URL
+// templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
+// one to offer first. The answer is the configuration of the server
+// (ca.issuer_urls), the same for every org: nothing of it is derived
+// from the request or from the addresses the server listens on.
+func (s *proxyCAClient) GetServerMetadata(ctx context.Context, req *pb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetServerMetadata(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetServerMetadata returns what the deployment tells the people who
+// set up an issuer: the public addresses its operator configured for
+// the certificates of an issuer to point at (the AIA issuer certificate,
+// the OCSP responder and the CRL distribution point), each with the URL
+// templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
+// one to offer first. The answer is the configuration of the server
+// (ca.issuer_urls), the same for every org: nothing of it is derived
+// from the request or from the addresses the server listens on.
+func (s *postproxyCAClient) GetServerMetadata(ctx context.Context, req *pb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	var res pb.ServerMetadata
+	path := pb.CA_GetServerMetadata_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 // GetIssuer returns the issuer by ID, label or IKID
 func (s *proxyCAServer) GetIssuer(ctx context.Context, req *pb.GetIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls

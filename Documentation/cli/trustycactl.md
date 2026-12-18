@@ -54,7 +54,7 @@ Commands:
   ca issuer archive       archive an active issuer: it signs nothing new but
                           still serves CRL and OCSP
   ca issuer destroy       destroy the key of an archived issuer
-  ca ceremony list        list the ceremonies of an org, newest first
+  ca ceremony list        list ceremonies across orgs, newest first
   ca ceremony get         get a ceremony with its frozen request, its preview
                           and its approvals
   ca ceremony approve     approve the request of a ceremony, by the digest you
@@ -67,16 +67,19 @@ Commands:
                           or to a project
   ca policy set           set the number of approvals an operation on an
                           authority requires
-  ca providers            the key providers an org can keep the keys of its
-                          issuers in
-  ca profile list         list the profiles of an org
+  ca providers            list the available key providers, optionally filtered
+                          by org
+  ca metadata             print the server metadata: the URL templates the
+                          server offers and accepts for the AIA, OCSP and CRL
+                          addresses of an issuer
+  ca profile list         list profiles across orgs
   ca profile get          get a profile of an org by ID or label
   ca profile templates    list the templates of the profile catalog of the
                           server
   ca profile register     create or replace a profile of an org from a YAML
                           file, or from a template of the catalog
   ca profile delete       delete a profile of an org
-  ca root list            list the trust anchors of an org
+  ca root list            list trust anchors across orgs
   ca root register        register a self-signed CA certificate as a trust
                           anchor of an org
   ca cert list            list the certificates of every org, or of an org

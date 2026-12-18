@@ -99,6 +99,10 @@ const (
 	Display_IssuerStatus_Archived              = "Archived"
 	Display_IssuerStatus_Destroyed             = "Destroyed"
 	Display_IssuerStatus_External              = "External"
+	Display_IssuerURLMode_Unknown              = "Unknown"
+	Display_IssuerURLMode_Unconfigured         = "Unconfigured"
+	Display_IssuerURLMode_Suggested            = "Suggested"
+	Display_IssuerURLMode_Restricted           = "Restricted"
 	Display_ItemStatus_Unknown                 = "Unknown"
 	Display_ItemStatus_Inactive                = "Inactive"
 	Display_ItemStatus_Active                  = "Active"
@@ -147,6 +151,7 @@ var EnumNameTypes = map[string]reflect.Type{
 	"pb.EventType.Enum":         reflect.TypeOf(EventType_Enum(0)),
 	"pb.IDP.Enum":               reflect.TypeOf(IDP_Enum(0)),
 	"pb.IssuerStatus.Enum":      reflect.TypeOf(IssuerStatus_Enum(0)),
+	"pb.IssuerURLMode.Enum":     reflect.TypeOf(IssuerURLMode_Enum(0)),
 	"pb.ItemStatus.Enum":        reflect.TypeOf(ItemStatus_Enum(0)),
 	"pb.KeyProviderKind.Enum":   reflect.TypeOf(KeyProviderKind_Enum(0)),
 	"pb.ReasonCode.Enum":        reflect.TypeOf(ReasonCode_Enum(0)),
@@ -2564,6 +2569,206 @@ var IssuerStatus_Enum_Meta = map[IssuerStatus_Enum]*api.EnumMeta{
 	IssuerStatus_Archived:  IssuerStatus_Enum_EnumDescription.Enums[3],
 	IssuerStatus_Destroyed: IssuerStatus_Enum_EnumDescription.Enums[4],
 	IssuerStatus_External:  IssuerStatus_Enum_EnumDescription.Enums[5],
+}
+
+//
+// IssuerURLMode_Enum
+//
+
+type IssuerURLMode_EnumSlice []IssuerURLMode_Enum
+
+const IssuerURLMode_Enum_SupportedNamesHelp = "Unknown,Unconfigured,Suggested,Restricted"
+
+// ValuesMap returns a map of enum values
+func (s IssuerURLMode_Enum) ValuesMap() map[string]int32 {
+	return IssuerURLMode_Enum_value
+}
+
+// NamesMap returns map of enum names
+func (s IssuerURLMode_Enum) NamesMap() map[int32]string {
+	return IssuerURLMode_Enum_name
+}
+
+// DisplayNamesMap returns a map of enum display names
+func (s IssuerURLMode_Enum) DisplayNamesMap() map[int32]string {
+	return IssuerURLMode_Enum_displayName
+}
+
+// SupportedNames returns string of supported Enum name concatenated by ","
+func (s IssuerURLMode_Enum) SupportedNames() string {
+	return enum.SupportedNames[IssuerURLMode_Enum]()
+}
+
+// ValueNames returns list of Enum value names
+func (s IssuerURLMode_Enum) ValueNames() []string {
+	return enum.FlagNames(s)
+}
+
+// ValueString returns string of Enum value names concatenated by ","
+func (s IssuerURLMode_Enum) ValueString() string {
+	return strings.Join(s.ValueNames(), ",")
+}
+
+// Flags returns list of Enum values
+func (s IssuerURLMode_Enum) Flags() []IssuerURLMode_Enum {
+	return enum.Flags(s)
+}
+
+// FlagsInt returns list of Enum values as int32
+func (s IssuerURLMode_Enum) FlagsInt() []int32 {
+	return enum.FlagsInt(s)
+}
+
+// UnmarshalYAML unmarshals Enum from YAML
+func (s *IssuerURLMode_Enum) UnmarshalYAML(unmarshal func(any) error) error {
+	// Try to unmarshal as an integer
+	var valInt int32
+	if err := unmarshal(&valInt); err == nil {
+		*s = IssuerURLMode_Enum(valInt)
+		return nil
+	}
+
+	// Try to unmarshal as a string
+	var valStr string
+	if err := unmarshal(&valStr); err == nil {
+		*s = enum.Parse[IssuerURLMode_Enum](valStr)
+		return nil
+	}
+
+	// If both attempts fail, set to default
+	*s = 0
+	return nil
+}
+
+// UnmarshalJSON unmarshals Enum from JSON
+func (s *IssuerURLMode_Enum) UnmarshalJSON(b []byte) error {
+	var val any
+	if err := json.Unmarshal(b, &val); err != nil {
+		return err
+	}
+	*s = IssuerURLMode_Enum(0).Parse(val)
+	return nil
+}
+
+// DisplayNames returns display names of Enum bitflag value
+func (s IssuerURLMode_Enum) DisplayNames() []string {
+	flags := enum.Flags(s)
+	count := len(flags)
+	if count == 0 {
+		return []string{s.String()}
+	}
+	if count == 1 {
+		return []string{IssuerURLMode_Enum_DisplayName[flags[0]]}
+	}
+	var names []string
+	for _, flag := range flags {
+		names = append(names, IssuerURLMode_Enum_DisplayName[flag])
+	}
+	return names
+}
+
+// DisplayName returns display name of Enum value
+func (s IssuerURLMode_Enum) DisplayName() string {
+	if val, ok := IssuerURLMode_Enum_DisplayName[s]; ok {
+		return val
+	}
+	return s.String()
+}
+
+// Meta returns Enum meta information
+func (s IssuerURLMode_Enum) Meta() *api.EnumMeta {
+	return IssuerURLMode_Enum_Meta[s]
+}
+
+// Describe returns Enum meta information for all values
+func (s IssuerURLMode_Enum) Describe() map[IssuerURLMode_Enum]*api.EnumMeta {
+	return IssuerURLMode_Enum_Meta
+}
+
+// GetDescription returns Enum description
+func (s IssuerURLMode_Enum) GetDescription() *api.EnumDescription {
+	return IssuerURLMode_Enum_EnumDescription
+}
+
+// Parse returns Enum value parsed from val
+func (_ IssuerURLMode_Enum) Parse(val any) IssuerURLMode_Enum {
+	return IssuerURLMode_Enum_EnumDescription.ParseEnum[IssuerURLMode_Enum](val)
+}
+
+var IssuerURLMode_Enum_Name = map[IssuerURLMode_Enum]string{
+	IssuerURLMode_Unknown:      "Unknown",
+	IssuerURLMode_Unconfigured: "Unconfigured",
+	IssuerURLMode_Suggested:    "Suggested",
+	IssuerURLMode_Restricted:   "Restricted",
+}
+
+var IssuerURLMode_Enum_Value = map[string]IssuerURLMode_Enum{
+	"Unknown":      IssuerURLMode_Unknown,
+	"Unconfigured": IssuerURLMode_Unconfigured,
+	"Suggested":    IssuerURLMode_Suggested,
+	"Restricted":   IssuerURLMode_Restricted,
+}
+
+var IssuerURLMode_Enum_DisplayName = map[IssuerURLMode_Enum]string{
+	IssuerURLMode_Unknown:      Display_IssuerURLMode_Unknown,
+	IssuerURLMode_Unconfigured: Display_IssuerURLMode_Unconfigured,
+	IssuerURLMode_Suggested:    Display_IssuerURLMode_Suggested,
+	IssuerURLMode_Restricted:   Display_IssuerURLMode_Restricted,
+}
+
+var IssuerURLMode_Enum_displayName = map[int32]string{
+	0: Display_IssuerURLMode_Unknown,
+	1: Display_IssuerURLMode_Unconfigured,
+	2: Display_IssuerURLMode_Suggested,
+	3: Display_IssuerURLMode_Restricted,
+}
+
+var IssuerURLMode_Enum_EnumDescription = &api.EnumDescription{
+	Name:      "IssuerURLMode_Enum",
+	FullName:  "pb.IssuerURLMode.Enum",
+	IsBitmask: false,
+	Enums: []*api.EnumMeta{
+		{
+			Value:         0,
+			Name:          "Unknown",
+			FullName:      "pb.IssuerURLMode.Unknown",
+			Display:       Display_IssuerURLMode_Unknown,
+			Documentation: `Unknown indicates that the mode is unknown`,
+		},
+		{
+			Value:    1,
+			Name:     "Unconfigured",
+			FullName: "pb.IssuerURLMode.Unconfigured",
+			Display:  Display_IssuerURLMode_Unconfigured,
+			Documentation: `Unconfigured indicates that the operator configured nothing for
+the address: the server suggests no template and accepts any`,
+		},
+		{
+			Value:    2,
+			Name:     "Suggested",
+			FullName: "pb.IssuerURLMode.Suggested",
+			Display:  Display_IssuerURLMode_Suggested,
+			Documentation: `Suggested indicates that the server suggests a default template
+and accepts any other`,
+		},
+		{
+			Value:    3,
+			Name:     "Restricted",
+			FullName: "pb.IssuerURLMode.Restricted",
+			Display:  Display_IssuerURLMode_Restricted,
+			Documentation: `Restricted indicates that the server accepts the allowed
+templates only, or no address`,
+		},
+	},
+	Documentation: `IssuerURLMode defines how the server treats one of the URL templates
+of an IssuerConfig (AiaURL, OcspURL or CrlURL)`,
+}
+
+var IssuerURLMode_Enum_Meta = map[IssuerURLMode_Enum]*api.EnumMeta{
+	IssuerURLMode_Unknown:      IssuerURLMode_Enum_EnumDescription.Enums[0],
+	IssuerURLMode_Unconfigured: IssuerURLMode_Enum_EnumDescription.Enums[1],
+	IssuerURLMode_Suggested:    IssuerURLMode_Enum_EnumDescription.Enums[2],
+	IssuerURLMode_Restricted:   IssuerURLMode_Enum_EnumDescription.Enums[3],
 }
 
 //

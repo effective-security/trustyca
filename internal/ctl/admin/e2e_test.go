@@ -27,6 +27,7 @@ import (
 	"github.com/effective-security/porto/xhttp/identity"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
+	"github.com/effective-security/trustyca/internal/cliflags"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/ctl"
 	"github.com/effective-security/trustyca/internal/ctl/admin"
@@ -167,6 +168,18 @@ func TestCA_EndToEnd(t *testing.T) {
 	runJSON(&admin.KeyProvidersCmd{OrgFilter: admin.OrgFilter{Org: orgID}, Type: "Issuing"}, &providers)
 	require.NotEmpty(t, providers.Providers)
 	assert.Equal(t, "issuing", providers.Providers[0].Name)
+	// the public addresses the server offers for the issuers
+	// (ca.issuer_urls of the dev configuration): the routes of its aia
+	// listener, with no list, so the addresses of the test are accepted
+	var metadata pb.ServerMetadata
+	runJSON(&admin.MetadataCmd{Org: orgID}, &metadata)
+	require.NotNil(t, metadata.IssuerURLs)
+	assert.Equal(t, pb.IssuerURLMode_Suggested, metadata.IssuerURLs.AiaURL.Mode)
+	assert.Equal(t, "http://localhost:8888/v1/cert/:ISSUER_ID", metadata.IssuerURLs.AiaURL.Default)
+	assert.Equal(t, "http://localhost:8888/v1/ocspi/:ISSUER_ID", metadata.IssuerURLs.OcspURL.Default)
+	assert.Equal(t, "http://localhost:8888/v1/crl/:ISSUER_ID", metadata.IssuerURLs.CrlURL.Default)
+	assert.Empty(t, metadata.IssuerURLs.CrlURL.Allowed)
+	assert.Contains(t, run(&admin.MetadataCmd{}), "Suggested")
 
 	// the profiles are copies of the templates of the catalog, bound to the
 	// issuers of the org
@@ -199,7 +212,7 @@ func TestCA_EndToEnd(t *testing.T) {
 		OrgScope:     admin.OrgScope{Org: orgID},
 		Label:        e2eRootLabel,
 		Type:         "Root",
-		SubjectFlags: admin.SubjectFlags{CN: "CTL Org Root CA", Organization: "CTL Org"},
+		SubjectFlags: cliflags.SubjectFlags{CN: "CTL Org Root CA", Organization: "CTL Org"},
 		Profile:      e2eRootProfile,
 	}, &root)
 	t.Cleanup(func() {
@@ -240,13 +253,13 @@ func TestCA_EndToEnd(t *testing.T) {
 			OrgScope: admin.OrgScope{Org: orgID},
 			Label:    e2eIssuerLabel,
 			Type:     "Issuing",
-			SubjectFlags: admin.SubjectFlags{
+			SubjectFlags: cliflags.SubjectFlags{
 				CN:           "CTL Org Issuing CA",
 				Organization: "CTL Org",
 			},
 			Parent:  root.ID,
 			Profile: e2eCAProfile,
-			IssuerSettings: admin.IssuerSettings{
+			IssuerSettings: cliflags.IssuerSettings{
 				CrlURL:          "http://localhost:8880/v1/crl/${ISSUER_ID}",
 				OcspURL:         "http://localhost:8880/v1/ocspi/${ISSUER_ID}",
 				CrlExpiry:       "48h",
@@ -517,7 +530,7 @@ func TestCA_EndToEnd(t *testing.T) {
 		OrgScope:     admin.OrgScope{Org: tenantID},
 		Label:        "tenant-issuing",
 		Type:         "Issuing",
-		SubjectFlags: admin.SubjectFlags{CN: "CTL Tenant Issuing CA", Organization: "CTL Tenant"},
+		SubjectFlags: cliflags.SubjectFlags{CN: "CTL Tenant Issuing CA", Organization: "CTL Tenant"},
 	}, &pending)
 	t.Cleanup(func() { removeIssuer(tenant.ID.UInt64(), tenantID, pending.ID) })
 	require.Equal(t, pb.IssuerStatus_Pending, pending.Status)
@@ -686,7 +699,7 @@ func TestCA_EndToEnd(t *testing.T) {
 		OrgScope:     admin.OrgScope{Org: tenantID},
 		Label:        "given-up",
 		Type:         "Issuing",
-		SubjectFlags: admin.SubjectFlags{CN: "CTL Given Up CA"},
+		SubjectFlags: cliflags.SubjectFlags{CN: "CTL Given Up CA"},
 	}
 	runJSON(register, &givenUp)
 	t.Cleanup(func() { _, _ = provider.DeleteIssuer(ctx, tenant.ID.UInt64(), mustID(t, givenUp.ID)) })

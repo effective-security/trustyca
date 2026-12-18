@@ -123,6 +123,11 @@ var methods = map[string]*MethodInfo{
 		CliCmd:    "ca providers",
 	},
 
+	Admin_GetServerMetadata_FullMethodName: {
+		Allocator: func() any { return new(GetServerMetadataRequest) },
+		CliCmd:    "ca metadata",
+	},
+
 	Admin_GetIssuer_FullMethodName: {
 		Allocator: func() any { return new(GetIssuerRequest) },
 		CliCmd:    "ca issuer get",
@@ -264,6 +269,10 @@ var methods = map[string]*MethodInfo{
 
 	Backend_GetKeyProviders_FullMethodName: {
 		Allocator: func() any { return new(GetKeyProvidersRequest) },
+	},
+
+	Backend_GetServerMetadata_FullMethodName: {
+		Allocator: func() any { return new(GetServerMetadataRequest) },
 	},
 
 	Backend_GetIssuer_FullMethodName: {

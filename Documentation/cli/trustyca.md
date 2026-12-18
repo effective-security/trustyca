@@ -61,17 +61,74 @@ Commands:
   cert get                        get a certificate by ID, key identifier,
                                   thumbprint or issuer and serial
   cert status                     get the revocation status of a certificate
-  cert sign                       sign a certificate request with a profile of
-                                  the selected org
-  cert revoke                     revoke a certificate of the selected org
   issuer get                      get the certificate chain and URLs of an
                                   issuer by key identifier
   crl get                         get the current CRL of an issuer by key
                                   identifier
-  crl import                      import the CRL of an upstream CA of the
+  root list                       list the trust anchors of an org
+  ca issuer list                  list the issuers of the selected org
+  ca issuer get                   get an issuer of the selected org by ID,
+                                  label or key identifier
+  ca issuer register              create an issuer: a self-signed root,
+                                  one signed by a parent, or a pending one with
+                                  a CSR
+  ca issuer import                import an issuer from its certificate and key
+  ca issuer request               write the certificate request of a pending
+                                  issuer to a file, for the tier that signs it
+  ca issuer sign                  sign the certificate request of a subordinate
+                                  CA of another tier with a CA profile of an
+                                  issuer
+  ca issuer activate              activate a pending issuer with the certificate
+                                  another tier signed for it
+  ca issuer delete                remove a pending issuer and destroy its key,
+                                  or remove an upstream CA no issuer of the org
+                                  is under
+  ca issuer archive               archive an active issuer: it signs nothing new
+                                  but still serves CRL and OCSP
+  ca issuer destroy               destroy the key of an archived issuer
+  ca ceremony list                list the ceremonies of the selected org,
+                                  newest first
+  ca ceremony get                 get a ceremony with its frozen request,
+                                  its preview and its approvals
+  ca ceremony approve             approve the request of a ceremony, by the
+                                  digest you compared
+  ca ceremony reject              reject a pending ceremony: it ends, whatever
+                                  approvals it had
+  ca ceremony cancel              withdraw a ceremony that still waits
+  ca ceremony execute             run the request of an approved ceremony
+  ca policy get                   get the approval policy that applies to the
+                                  selected org, or to a project
+  ca policy set                   set the number of approvals an operation on an
+                                  authority requires
+  ca providers                    list the key providers the selected org can
+                                  keep the keys of its issuers in
+  ca metadata                     print the server metadata: the URL templates
+                                  the server offers and accepts for the AIA,
+                                  OCSP and CRL addresses of an issuer
+  ca profile list                 list the profiles of the selected org
+  ca profile get                  get a profile of the selected org by ID or
+                                  label
+  ca profile templates            list the templates of the profile catalog of
+                                  the server
+  ca profile register             create or replace a profile of the selected
+                                  org from a YAML file, or from a template of
+                                  the catalog
+  ca profile delete               delete a profile of the selected org
+  ca root register                register a self-signed CA certificate as a
+                                  trust anchor of the selected org
+  ca cert list                    list the certificates of the selected org
+  ca cert sign                    sign a certificate request with a profile of
+                                  the selected org
+  ca cert revoke                  revoke a certificate of the selected org
+  ca crl get                      get the current CRL of an issuer of the
+                                  selected org, and write it for another tier
+  ca crl publish                  publish the CRL of an issuer, or the due CRLs
+                                  of the issuers in scope
+  ca crl import                   import the CRL of an upstream CA of the
                                   selected org, signed by the tier that has its
                                   key
-  root list                       list the trust anchors of an org
+  ca summary                      the counts of the issuers, certificates and
+                                  CRLs of the selected org
   version                         print remote server version
 
 Run "trustyca <command> --help" for more information on a command.

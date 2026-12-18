@@ -327,8 +327,8 @@ type CaReadonlyDb interface {
     GetPolicy(ctx context.Context, orgID, projectID uint64) (*model.CaPolicy, error)
     // GetCeremony returns a ceremony by ID
     GetCeremony(ctx context.Context, id uint64) (*model.Ceremony, error)
-    // GetCeremonyApprovals returns the decisions about the ceremonies of
-    // an org, oldest first. The list is bounded by the caller: a ceremony,
+    // GetCeremonyApprovals returns the decisions for selected ceremonies,
+    // oldest first. The list is bounded by the caller: a ceremony,
     // or a page of them.
     GetCeremonyApprovals(ctx context.Context, req *query.GetCeremonyApprovalsRequest) (model.CeremonyApprovalSlice, error)
     // ListCeremonies lists ceremonies, newest first

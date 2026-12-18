@@ -623,6 +623,57 @@ func (r *KeyProvidersResponse) Print(w io.Writer) {
 	fmt.Fprintln(w)
 }
 
+// defaultTemplate marks the URL template the server offers first in the
+// table of the server metadata
+const defaultTemplate = "*"
+
+func (r *ServerMetadata) Print(w io.Writer) {
+	urls := r.GetIssuerURLs()
+	table := createTable(w)
+	table.Header([]string{"Address", "Mode", "URL template", "Default"})
+	addresses := []struct {
+		name      string
+		templates *IssuerURLTemplates
+	}{
+		{
+			name:      "AIA URL",
+			templates: urls.GetAiaURL(),
+		},
+		{
+			name:      "OCSP URL",
+			templates: urls.GetOcspURL(),
+		},
+		{
+			name:      "CRL URL",
+			templates: urls.GetCrlURL(),
+		},
+	}
+	for _, a := range addresses {
+		mode := a.templates.GetMode().DisplayName()
+		def := a.templates.GetDefault()
+		// the templates of an address, one per row: the allowed ones, or
+		// the default alone, or none
+		templates := a.templates.GetAllowed()
+		if len(templates) == 0 {
+			templates = []string{def}
+		}
+		for _, t := range templates {
+			mark := ""
+			if t != "" && t == def {
+				mark = defaultTemplate
+			}
+			_ = table.Append([]string{
+				a.name,
+				mode,
+				t,
+				mark,
+			})
+		}
+	}
+	_ = table.Render()
+	fmt.Fprintln(w)
+}
+
 func (r *RootCertificate) Print(w io.Writer) {
 	table := createTableSimple(w)
 	_ = table.Append([]string{"ID", r.ID})

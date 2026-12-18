@@ -10,6 +10,8 @@ Package backend implements the backend service \(privpb.Backend\): the CA of the
 
 The CA service of the tenants \(server/service/ca\) forwards every call here with the org of the caller's token and the caller's context: in process when both run in one process, else over gRPC, where the backend interceptor authorizes the forwarded caller again. Admin forwards operator requests with their explicit scope and the identity of the person. The RA calls directly with an explicit org. AIA calls SignOCSP. A method runs as its caller and checks the tenant scope of the request and of the rows it reaches \(tenantScope\).
 
+GetServerMetadata answers the public addresses the deployment configures for its issuers \(\`ca.issuer\_urls\`\), and the settings of an issuer name one of the listed URL templates when the deployment lists them: the same check for a direct call and for a ceremony \(DESIGN.md section 5.6\).
+
 The service is built by its Factory from the app container; a test calls it directly:
 
 ```
@@ -43,6 +45,7 @@ res, err := svc.SignCertificate(ctx, &privpb.SignCertificateRequest{
   - [func \(s \*Service\) GetPolicy\(ctx context.Context, req \*privpb.GetPolicyRequest\) \(\*pb.ApprovalPolicy, error\)](<#Service.GetPolicy>)
   - [func \(s \*Service\) GetProfile\(ctx context.Context, req \*privpb.GetProfileRequest\) \(\*pb.CertProfile, error\)](<#Service.GetProfile>)
   - [func \(s \*Service\) GetProfileTemplates\(ctx context.Context, req \*privpb.GetProfileTemplatesRequest\) \(\*pb.ProfileTemplatesResponse, error\)](<#Service.GetProfileTemplates>)
+  - [func \(s \*Service\) GetServerMetadata\(ctx context.Context, req \*privpb.GetServerMetadataRequest\) \(\*pb.ServerMetadata, error\)](<#Service.GetServerMetadata>)
   - [func \(s \*Service\) GetSummary\(ctx context.Context, req \*privpb.GetSummaryRequest\) \(\*pb.SummaryResponse, error\)](<#Service.GetSummary>)
   - [func \(s \*Service\) ImportCrl\(ctx context.Context, req \*privpb.ImportCrlRequest\) \(\*pb.CrlResponse, error\)](<#Service.ImportCrl>)
   - [func \(s \*Service\) ImportIssuer\(ctx context.Context, req \*privpb.ImportIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.ImportIssuer>)
@@ -167,7 +170,7 @@ func (s *Service) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequ
 DeleteIssuer removes a Pending issuer of the org: the request that was never signed is given up. The row goes first, with the status as a condition, so an issuer activated in the meantime is kept; then its key is destroyed in its provider, and its label is free again. A key the provider does not destroy does not bring the row back: the failure is logged and the event of the deletion says that the key is left. An issuer that was ever Active is never deleted: UpdateIssuer archives and destroys it. An External issuer, the row of an upstream CA, has no key here and is removed once no issuer of the org is under it \(deleteUpstreamIssuer\). A request that names a project deletes an issuer of that project only.
 
 <a name="Service.DeleteProfile"></a>
-### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L232>)
+### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L233>)
 
 ```go
 func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRequest) (*emptypb.Empty, error)
@@ -221,13 +224,13 @@ func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (
 GetIssuer returns an issuer of the org by ID, by label resolved in the project then in the org, or by IKID. An issuer found by ID or IKID must be of a project the caller can read, or org\-wide \(tenantScope.RowAccess\).
 
 <a name="Service.GetKeyProviders"></a>
-### func \(\*Service\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/provider.go#L21>)
+### func \(\*Service\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/provider.go#L18>)
 
 ```go
 func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
 ```
 
-GetKeyProviders returns the key providers the org can keep the keys of its issuers in, in the order of preference of the configuration \(ca.key\_providers\): the first one that takes an authority type is the provider of a RegisterIssuer that names none. A provider that does not admit the org is not returned, and nothing of the configuration of a provider is: its name, description, kind and types only.
+GetKeyProviders lists enabled providers in preference order. An operator may omit the org to see all providers for the selected authority type. The response exposes only names, descriptions, kinds and types.
 
 <a name="Service.GetPolicy"></a>
 ### func \(\*Service\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/policy.go#L46>)
@@ -255,6 +258,15 @@ func (s *Service) GetProfileTemplates(ctx context.Context, req *privpb.GetProfil
 ```
 
 GetProfileTemplates returns the profile catalog of the deployment \(ca.profile\_catalog\): the templates an org copies its profiles from with RegisterProfile. A template belongs to no org and signs nothing, so the answer is the same for every org, in the order of the template names; it is empty in a deployment without a catalog.
+
+<a name="Service.GetServerMetadata"></a>
+### func \(\*Service\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/metadata.go#L19>)
+
+```go
+func (s *Service) GetServerMetadata(ctx context.Context, req *privpb.GetServerMetadataRequest) (*pb.ServerMetadata, error)
+```
+
+GetServerMetadata returns what the deployment tells the people who set up an issuer: the public addresses of \`ca.issuer\_urls\`, each with the URL templates the settings of an issuer may name and the one to offer first. It answers the configuration of this instance, which is the one that enforces it, and nothing of the request or of a listener; the answer is the same for every org, and an address the operator did not configure is returned as Unconfigured.
 
 <a name="Service.GetSummary"></a>
 ### func \(\*Service\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/summary.go#L55>)
@@ -299,7 +311,7 @@ IsReady indicates that the service is ready to serve its end\-points
 func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
 ```
 
-ListCeremonies returns the ceremonies of the org, newest first, with their approvals and without their requests; a project limits the result to its own. Without a project, a member with project grants only lists the org\-wide ceremonies and those of its projects.
+ListCeremonies returns the ceremonies in scope, newest first, with their approvals and without their requests; a project limits the result to its own. Without a project, a member with project grants only lists the org\-wide ceremonies and those of its projects.
 
 <a name="Service.ListCertificates"></a>
 ### func \(\*Service\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L63>)
@@ -326,7 +338,7 @@ ListIssuers returns the issuers of the org, newest first; a project limits the r
 func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error)
 ```
 
-ListProfiles returns the profiles of the org, newest first; a project limits the result to its own profiles. Without a project, a member with project grants only lists the org\-wide profiles and those of its projects. IDs and Labels narrow the list to the profiles of a page of certificates, at most maxListKeys each; a profile outside the scope is not returned.
+ListProfiles returns the profiles in scope, newest first; a project limits the result to its own profiles. Without a project, a member with project grants only lists the org\-wide profiles and those of its projects. IDs and Labels narrow the list to the profiles of a page of certificates, at most maxListKeys each; a profile outside the scope is not returned.
 
 <a name="Service.ListRevokedCertificates"></a>
 ### func \(\*Service\) [ListRevokedCertificates](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L255>)
@@ -344,7 +356,7 @@ ListRevokedCertificates returns the revoked certificates of the org with their r
 func (s *Service) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error)
 ```
 
-ListRoots returns the trust anchors of the org, newest first
+ListRoots returns the trust anchors in scope, newest first
 
 <a name="Service.Name"></a>
 ### func \(\*Service\) [Name](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L72>)

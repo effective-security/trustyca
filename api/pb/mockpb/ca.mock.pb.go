@@ -149,6 +149,22 @@ func (m *MockCAServer) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvid
 	return m.next().(*pb.KeyProvidersResponse), nil
 }
 
+// GetServerMetadata returns what the deployment tells the people who
+// set up an issuer: the public addresses its operator configured for
+// the certificates of an issuer to point at (the AIA issuer certificate,
+// the OCSP responder and the CRL distribution point), each with the URL
+// templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
+// one to offer first. The answer is the configuration of the server
+// (ca.issuer_urls), the same for every org: nothing of it is derived
+// from the request or from the addresses the server listens on.
+
+func (m *MockCAServer) GetServerMetadata(ctx context.Context, req *pb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.ServerMetadata), nil
+}
+
 // GetIssuer returns the issuer by ID, label or IKID
 
 func (m *MockCAServer) GetIssuer(ctx context.Context, req *pb.GetIssuerRequest) (*pb.Issuer, error) {

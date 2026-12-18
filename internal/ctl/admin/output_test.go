@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/cliflags"
 	"github.com/effective-security/trustyca/internal/ctl/admin"
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/trustyca/privpb/mockpb"
@@ -32,7 +33,7 @@ func TestIssuerOutputReservations(t *testing.T) {
 	require.NoError(t, os.WriteFile(request, []byte("request"), 0600))
 	cmd := admin.IssuerSignCmd{
 		Request: request,
-		SignedFiles: admin.SignedFiles{
+		SignedFiles: cliflags.SignedFiles{
 			Certificate:   filepath.Join(dir, "cert.pem"),
 			Intermediates: filepath.Join(dir, "chain.pem"),
 			Root:          dir + "/./cert.pem",

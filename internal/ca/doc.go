@@ -53,6 +53,27 @@
 //		// errors.Is(err, ca.ErrTemplateNotFound)
 //	}
 //
+// IssuerURLs are the public addresses the issuers of a deployment put in
+// the certificates they sign: for each of the AIA issuer certificate, the
+// OCSP responder and the CRL distribution point, the URL template the
+// deployment offers and the ones the settings of an issuer may name. They
+// come from the configuration only, and the service refuses the settings of
+// an issuer that name another address (DESIGN.md section 5.6):
+//
+//	urls, err := ca.NewIssuerURLs(ca.IssuerURLsConfig{
+//		AIA: ca.URLTemplates{
+//			Default: "http://aia.example.com/v1/cert/:ISSUER_ID",
+//			Allowed: []string{"http://aia.example.com/v1/cert/:ISSUER_ID"},
+//		},
+//	})
+//	registry := ca.NewRegistry(caDb, keys, ca.Options{IssuerURLs: urls})
+//
+//	metadata := registry.IssuerURLs().Pb() // what GetServerMetadata answers
+//	err = registry.IssuerURLs().Check(req.Config, nil)
+//	if err != nil {
+//		// errors.Is(err, ca.ErrURLNotAllowed)
+//	}
+//
 // CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an
 // issuer whose certificate has no cRLSign key usage publishes none
 // (ErrIssuerNoCRLSign), as the CAs of a STIR/SHAKEN authority.

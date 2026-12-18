@@ -31,7 +31,7 @@ Package authctx carries caller identity and checks tenant access.
 - [func ProjectFromRequest\(req any\) \(xdb.ID, error\)](<#ProjectFromRequest>)
 - [func RoleSourceClaim\(source pb.RoleSource\_Enum\) string](<#RoleSourceClaim>)
 - [type Authorizer](<#Authorizer>)
-  - [func NewAuthorizer\(provider GrantsProvider\) Authorizer](<#NewAuthorizer>)
+  - [func NewAuthorizer\(provider GrantsProvider, c cache.Provider\) Authorizer](<#NewAuthorizer>)
 - [type Grants](<#Grants>)
   - [func GrantsFromMemberships\(rows model.MembershipInfoSlice, orgID, userID xdb.ID\) \*Grants](<#GrantsFromMemberships>)
   - [func \(g \*Grants\) CanGrantOrgRole\(role pb.Role\_Enum\) bool](<#Grants.CanGrantOrgRole>)
@@ -392,11 +392,11 @@ func RoleSourceClaim(source pb.RoleSource_Enum) string
 RoleSourceClaim returns the token claim value for the role source
 
 <a name="Authorizer"></a>
-## type [Authorizer](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/authorizer.go#L40-L58>)
+## type [Authorizer](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/authorizer.go#L43-L61>)
 
 Authorizer resolves the caller's explicit grants and checks roles.
 
-Grants are cached per user with a bounded TTL; membership mutations must call InvalidateUser after commit. Sensitive operations that require immediate revocation should bypass the cache with an authoritative check.
+Grants are cached per user with a bounded TTL; membership mutations must call InvalidateUser after commit. The cache is the one of the deployment, so an invalidation on one instance reaches every instance that shares it \(Redis\). Sensitive operations that require immediate revocation should bypass the cache with an authoritative check.
 
 ```go
 type Authorizer interface {
@@ -421,13 +421,13 @@ type Authorizer interface {
 ```
 
 <a name="NewAuthorizer"></a>
-### func [NewAuthorizer](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/authorizer.go#L69>)
+### func [NewAuthorizer](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/authorizer.go#L80>)
 
 ```go
-func NewAuthorizer(provider GrantsProvider) Authorizer
+func NewAuthorizer(provider GrantsProvider, c cache.Provider) Authorizer
 ```
 
-NewAuthorizer returns Authorizer backed by the grants provider
+NewAuthorizer returns Authorizer backed by the grants provider, caching in the namespace \`authz\` of c. Every instance of a deployment must share c \(the Redis cache\), or an instance sees a membership changed on another one only when its entry expires. A nil c is a cache of the process, for a single instance and for tests.
 
 <a name="Grants"></a>
 ## type [Grants](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/grants.go#L20-L27>)
@@ -547,7 +547,7 @@ func (g *Grants) Roles(projectID uint64) []pb.Role_Enum
 Roles returns the roles the user acts with at the scope: at org scope \(projectID 0\) the resolved org role; at project scope the explicit org\-wide role and the project role. The derived org Viewer is not inherited by projects.
 
 <a name="GrantsProvider"></a>
-## type [GrantsProvider](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/authorizer.go#L28-L33>)
+## type [GrantsProvider](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/authorizer.go#L29-L34>)
 
 GrantsProvider provides memberships and projects to the authorizer. It is plain CRUD: the DB layer is not aware of authorization.
 

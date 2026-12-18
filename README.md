@@ -58,10 +58,15 @@ Review coverage report:
 
 ## Local stack
 
-`make start-localstack` starts PostgreSQL, Redis, LocalStack and the KMS
-emulator (`docker-compose.trustyca.yml`), and `make start-sql` creates the
-dev database and writes its connection string to
-`etc/dev/sql-conn-trustycadb.txt`.
+`make start-localstack` starts two PostgreSQL servers, Redis, LocalStack
+and the KMS emulators (`docker-compose.trustyca.yml`). `make start-sql`
+creates the unittest database (`sql-unittest`, port 55432), which the tests
+use and pollute, and writes its connection string to
+`etc/dev/sql-conn-trustycadb.unittest.txt`. `make start-sql-dev` creates
+the dev database (`sql-dev`, port 55433), which keeps its data, and writes
+`etc/dev/sql-conn-trustycadb.dev.txt`; a server started with
+`--cfg-override trustyca-config.dev.yaml` uses it
+([LOCAL_TESTING.md](Documentation/LOCAL_TESTING.md)).
 
 The dev certificates of `make gen_test_certs` are the infrastructure PKI of
 the deployment ([etc/dev/infra](etc/dev/infra/README.md)). They are ML-DSA
@@ -285,8 +290,38 @@ cached until their next update.
     openssl ocsp -issuer issuer.pem -cert leaf.pem -url http://localhost:8888/v1/ocsp -resp_text
 
 The URL templates of an issuer (`Config` of `RegisterIssuer`, the
-`--aia-url`, `--crl-url` and `--ocsp-url` flags of `trustycactl`) name the
-AIA routes with `:ISSUER_ID` or `${ISSUER_ID}` for the key identifier.
+`--aia-url`, `--crl-url` and `--ocsp-url` flags of `ca issuer register`)
+name the AIA routes with `:ISSUER_ID` or `${ISSUER_ID}`, which the CA
+replaces with the key identifier (SKID) of the issuer in the certificates
+it signs.
+
+The server does not know the public name of the listener, so the operator
+writes the templates in `ca.issuer_urls` of the configuration: a `default`
+the server offers and an optional `allowed` list per address (`aia`,
+`ocsp`, `crl`). With a list, the settings of an issuer name a listed
+template or none; without one, any address is accepted. An instance of an
+offline tier names the listener of the online instance that publishes for
+it. The console and the CLI read them from the server
+(`CA.GetServerMetadata`):
+
+    bin/trustyca -s https://localhost:8880 ca metadata      # the templates the server offers and accepts
+    bin/trustycactl -s https://localhost:8880 ca metadata   # the same, for the operator
+
+```yaml
+ca:
+  issuer_urls:
+    aia:
+      default: http://localhost:8888/v1/cert/:ISSUER_ID
+      allowed:
+        - http://localhost:8888/v1/cert/:ISSUER_ID
+    ocsp:
+      default: http://localhost:8888/v1/ocspi/:ISSUER_ID
+    crl:
+      default: http://localhost:8888/v1/crl/:ISSUER_ID
+```
+
+Write `:ISSUER_ID` in the configuration: the loader expands `${ISSUER_ID}`
+as an environment variable.
 
 ## Certification Authority
 
@@ -315,12 +350,16 @@ DPoP identity map and `/privpb.Admin:trustyca-admin` authorization rule.
 Use `--admin-listen-url` to override that listener's address and point
 CTL at it with `-s`. Login still uses the WFE and the same token storage.
 
-A tenant signs and revokes with the `trustyca` CLI and the token of its
-login, or of an API key with the `certs:issue` scope, in the org of that
-token (`pb.CA` on the `wfe`, gRPC only):
+A customer manages the CA of its org with `trustyca ca ...` and the token
+of its login, or of an API key with the matching scope, in the org of that
+token (`pb.CA` on the `wfe`, gRPC only). No command takes `--org`: the org
+is the one `trustyca auth org` selected, and a command that acts in a
+project takes `--project`. The roles of the org and its projects apply: an
+Admin makes issuers and profiles, a Security officer approves ceremonies,
+an Owner sets the approval policy, and a User signs and revokes:
 
-    bin/trustyca -s https://localhost:8880 cert sign --profile server --csr edge.csr --san edge.example.com --out edge.pem
-    bin/trustyca -s https://localhost:8880 cert revoke $CERT_ID --reason KeyCompromise
+    bin/trustyca -s https://localhost:8880 ca cert sign --profile server --csr edge.csr --san edge.example.com --out edge.pem
+    bin/trustyca -s https://localhost:8880 ca cert revoke $CERT_ID --reason KeyCompromise
 
 A deployment starts with no issuer and the configuration names none: every
 issuer belongs to an org, and the first one is the root an org registers.
@@ -328,60 +367,33 @@ The `ca` section of the configuration has the key providers of the
 authorities and the profile catalog, which every org copies its profiles
 from ([authorities.md](Documentation/design/authorities.md)).
 
-`trustycactl ca ...` operates the CA through `privpb.Admin` with the
-DPoP token of an operator. Lists span all orgs by default, regardless of
-the org selected at login. Use `--org` to narrow a list. A project filter
-also requires its owning org. The template catalog is shared, so supplying
-`--org` only checks that the org exists and is active. For key providers,
-`--org` filters the list to providers that accept that org.
+`trustycactl ca ...` has the same commands for the operator of the
+deployment, through `privpb.Admin` with the DPoP token of an operator.
+Lists span all orgs by default, regardless of the org selected at login.
+Use `--org` to narrow a list. A project filter also requires its owning
+org. The template catalog is shared, so supplying `--org` only checks that
+the org exists and is active. For key providers, `--org` filters the list
+to providers that accept that org.
 
-Use `trustyca` with the customer's authorization for org and project CRUD.
-Operator CA changes such as registering a profile or setting an approval
-policy require an explicit org. Policies belong to an org or project.
-Batch CRL publication can cover all orgs. Backend emits events in the
-affected org, visible with `trustyca event list`. Most are recorded
-asynchronously on a best-effort basis. Certificate issuance records its
-event in the same transaction.
+A customer makes every change of its orgs with `trustyca`: orgs, projects,
+members, profiles, issuers, ceremonies and certificates. The operator
+installs the deployment (the key providers and the profile catalog of the
+configuration) and lists and supports every org with `trustycactl`; an
+operator change of an org, such as registering a profile or setting an
+approval policy, names it with `--org` and is made with the customer's
+consent. Policies belong to an org or project. Batch CRL publication can
+cover all orgs. Backend emits events in the affected org, visible with
+`trustyca event list`. Most are recorded asynchronously on a best-effort
+basis. Certificate issuance records its event in the same transaction.
 
-    alias trustycactl='bin/trustycactl -s local -r ~/.trustyca/certs/trusty_infra_root.pem --storage ~/.trustyca'
-    # once: a DPoP key, and a login bound to it as an operator (the local
-    # provider signs local+denis@tbilicode.com in as denis@tbilicode.com)
-    trustycactl -s local dpop-key gen default
-    bin/trustyca -s local auth login local+denis@tbilicode.com --dpop-key default
-    # the issuers and the certificates of every org: none in a new deployment
-    trustycactl ca issuer list
-    trustycactl ca cert list --limit 20
-    trustycactl ca profile list
-    trustycactl ca profile templates
-    trustycactl ca providers
-    # narrow the results to one org
-    trustycactl ca profile list --org $ORG
-    trustycactl ca providers --org $ORG
-    # its root, self-signed with the copy of a template of the catalog
-    trustycactl ca profile register --org $ORG --template root_ca
-    trustycactl ca issuer register --org $ORG --label root --type Root --cn "Example Root CA" --profile root_ca \
-        --crl-url http://localhost:8888/v1/crl/:ISSUER_ID \
-        --aia-url http://localhost:8888/v1/cert/:ISSUER_ID
-    # its issuing CA, signed by the root in the same scope, with its OCSP responder
-    trustycactl ca profile register --org $ORG --template issuing_ca --issuer root
-    trustycactl ca profile register --org $ORG --template ocsp
-    trustycactl ca issuer register --org $ORG --label issuing --type Issuing --cn "Example Issuing CA" \
-        --parent $ROOT --profile issuing_ca --ocsp-profile ocsp --allowed-profiles ocsp \
-        --crl-url http://localhost:8888/v1/crl/:ISSUER_ID \
-        --ocsp-url http://localhost:8888/v1/ocspi/:ISSUER_ID \
-        --aia-url http://localhost:8888/v1/cert/:ISSUER_ID
-    # the profiles of the certificates it signs: copies of templates, or files
-    trustycactl ca profile register --org $ORG --template server --issuer issuing
-    trustycactl ca profile register --org $ORG --template code_sign --label signer --issuer issuing --expiry 720h
-    trustycactl ca profile register --org $ORG --file etc/dev/profiles/client.yaml --issuer issuing
-    # the CA of the org
-    trustycactl ca issuer list --org $ORG
-    trustycactl ca root list --org $ORG
-    trustycactl ca cert revoke --org $ORG $CERT_ID --reason KeyCompromise
-    trustycactl ca crl publish --org $ORG --force
+[Documentation/LOCAL_TESTING.md](Documentation/LOCAL_TESTING.md) walks
+through a local deployment: the operator prepares it, a customer builds a
+root and an L1 CA in an offline org with two-person ceremonies and an
+issuing CA in another org, and signs a server certificate.
 
-`make dev-ca` makes the authority of a development instance with these
-commands ([etc/dev/ceremony](etc/dev/ceremony/README.md)): the org
+`make dev-ca` makes the authority of a development instance as an
+operator, with `trustycactl ca ... --org`
+([etc/dev/ceremony](etc/dev/ceremony/README.md)): the org
 `dev-root` with the root and the L1 CA in a project each, and the org `dev`
 with the issuing CA and its profiles. The three tiers exchange files, as
 below, and the files stay in `~/.trustyca/dev-ca`. If activation fails,
@@ -393,20 +405,25 @@ A CA whose parent is in another project, org or instance gets its
 certificate in three steps, each where its key is, with files between them
 ([authorities.md](Documentation/design/authorities.md) section 4). Each step
 prints the SHA-256 the people of the other tier compare, and no command
-replaces a file that exists:
+replaces a file that exists. With `trustyca`, each step runs in the org
+its login selected (`trustyca auth org`); the operator runs the same steps
+with `trustycactl ca ... --org`:
 
     # the subordinate tier: a key and a certificate request, no certificate yet
-    trustycactl ca issuer register --org $SUB --label issuing --type Issuing --cn "Example Issuing CA"
-    trustycactl ca issuer request --org $SUB $ISSUER --out issuing.csr
+    trustyca auth org $SUB
+    trustyca ca issuer register --label issuing --type Issuing --cn "Example Issuing CA"
+    trustyca ca issuer request $ISSUER --out issuing.csr
     # the signing tier: a CA profile of its issuer signs the request
-    trustycactl ca issuer sign --org $ROOT --issuer $SIGNER --profile issuing_ca \
+    trustyca auth org $ROOT
+    trustyca ca issuer sign --issuer $SIGNER --profile issuing_ca \
         --request issuing.csr --sha256 $REQUEST_SHA256 \
         --certificate issuing.pem --intermediates issuing.chain.pem --root issuing.root.pem
     # the subordinate tier: the certificate activates the issuer
-    trustycactl ca issuer activate --org $SUB $ISSUER --sha256 $CERTIFICATE_SHA256 \
+    trustyca auth org $SUB
+    trustyca ca issuer activate $ISSUER --sha256 $CERTIFICATE_SHA256 \
         --certificate issuing.pem --intermediates issuing.chain.pem --root issuing.root.pem
     # or the request is given up: the pending issuer goes with its key
-    trustycactl ca issuer delete --org $SUB $ISSUER
+    trustyca ca issuer delete $ISSUER
 
 `ca issuer sign` is `SignIssuerCertificate`, the method of an `Admin` that
 signs the certificate of a CA; `SignCertificate`, the method of a `User` and
@@ -425,14 +442,14 @@ has the key of the signer, publishes its CRL itself, and the subordinate org
 gets no `External` issuer and imports nothing:
 
     # the signing tier, on its own instance: its CRL, to a file
-    trustycactl ca crl publish --org $ROOT --ikid $SIGNER_SKID --force
-    trustycactl ca crl get --org $ROOT --ikid $SIGNER_SKID --out signer.crl.pem
+    trustyca ca crl publish --ikid $SIGNER_SKID --force
+    trustyca ca crl get --ikid $SIGNER_SKID --out signer.crl.pem
     # the subordinate tier, on the online instance: the upstream CAs of the
-    # org, and the import
-    trustycactl ca issuer list --org $SUB --status External
+    # org, and the import, with a login or the token of an API key
+    trustyca ca issuer list --status External
+    trustyca ca crl import signer.crl.pem
+    # or the operator, for the org
     trustycactl ca crl import --org $SUB signer.crl.pem
-    # or a member of the org, with a login or the token of an API key
-    trustyca crl import signer.crl.pem
     # the CRL is then served where the certificate of the issuer points
     curl -s http://localhost:8888/v1/crl/$SIGNER_SKID -o signer.crl
 
@@ -451,17 +468,17 @@ instead of running; the others approve the digest they compared, and the
 frozen request is then run:
 
     # an Owner: two people for every operation on the authorities of the org
-    trustycactl ca policy set --org $ORG --approvals 2
+    trustyca ca policy set --approvals 2
     # an Admin asks: nothing is made yet, and the answer has the digest and
     # the preview of the certificate
-    trustycactl ca issuer register --org $ORG --label root --type Root --cn "Example Root CA" \
+    trustyca ca issuer register --label root --type Root --cn "Example Root CA" \
         --profile root_ca --ceremony --description "the root of the org"
-    # another person reads what was asked and approves that digest
-    trustycactl ca ceremony get --org $ORG $CEREMONY
-    trustycactl ca ceremony approve --org $ORG $CEREMONY --digest $DIGEST
+    # a Security officer reads what was asked and approves that digest
+    trustyca ca ceremony get $CEREMONY
+    trustyca ca ceremony approve $CEREMONY --digest $DIGEST
     # an Admin runs it; a signing step names the files it writes here
-    trustycactl ca ceremony execute --org $ORG $CEREMONY
-    trustycactl ca ceremony list --org $ORG --status Approved
+    trustyca ca ceremony execute $CEREMONY
+    trustyca ca ceremony list --status Approved
 
 `--ceremony` is on `ca issuer register`, `import`, `sign`, `activate` and
 `destroy` and on `ca policy set`: lowering the number of approvals needs
@@ -488,8 +505,9 @@ OCSP responder; `code_sign` and `timestamp` sign software and time stamps;
 the `shaken_*` set is a STIR/SHAKEN authority as ATIS-1000080 profiles it,
 whose CAs publish no CRL: their certificates name the CRL of the policy
 administrator.
-`trustycactl --help` lists the commands; the reference is
-[Documentation/cli/trustycactl.md](Documentation/cli/trustycactl.md).
+`trustyca ca --help` and `trustycactl ca --help` list the commands; the
+references are [Documentation/cli/trustyca.md](Documentation/cli/trustyca.md)
+and [Documentation/cli/trustycactl.md](Documentation/cli/trustycactl.md).
 
 Issuer keys live in the key providers of the authorities, `ca.key_providers`:
 each has a name, the authority types whose keys it takes and, optionally, the
@@ -499,7 +517,8 @@ takes its type. The dev configuration has two KMS emulators of the local
 stack: `issuing` (`kms1`) for the issuing and STIR/SHAKEN authorities, and
 `root` (`kms2`) for the root and intermediate ones, as a production
 deployment keeps the tiers that sign CA certificates apart.
-`trustycactl ca providers --org <id>` lists what an org can use.
+`trustyca ca providers` lists what the selected org can use, and
+`trustycactl ca providers --org <id>` what any org can use.
 `crypto_provider` is for the keys of the service itself (a token signing key
 named by its URI), and is empty in the dev configuration.
 

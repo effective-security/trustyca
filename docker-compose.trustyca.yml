@@ -25,7 +25,8 @@ services:
       - localstack-data:/var/lib/localstack
       - /var/run/docker_cyros.sock:/var/run/docker.sock
 
-  sql:
+  # SQL for unittest and integration tests without persistent data
+  sql-unittest:
     image: effectivesecurity/postgres19:sha-ca943eb
     platform: linux/amd64
     networks:
@@ -51,11 +52,39 @@ services:
       - /bin/bash
       - /trustyca_sql/trustycadb/start_tls.sh
 
+  # SQL for development with persistent data
+  sql-dev:
+    image: effectivesecurity/postgres19:sha-ca943eb
+    platform: linux/amd64
+    networks:
+      private:
+        ipv4_address: 168.139.55.21
+    volumes:
+      # Mounts the volumes from build container to the container in test
+      # docker-compose command runs with ./sql as CWD,
+      # the source path in the volume definitions are relative to ./sql
+      - ./sql:/trustyca_sql
+      # trustyca_store.{pem,key} and trusty_infra_root.pem, copied by
+      # `make start-localstack`
+      - ${PROJ_DATA_DIR}//pg:/trustyca
+      - sql-dev-data:/var/lib/pgsql/data # persistent data for SQL
+    ports:
+      - "127.0.0.1:55433:55433" # SQL
+    environment:
+      - POSTGRES_PORT=55433
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    # TLS 1.3 only, with the ECDSA trustyca_store certificate: the script
+    # sets the ssl options and pg_hba.conf, and then runs /start_postgres.sh
+    entrypoint:
+      - /bin/bash
+      - /trustyca_sql/trustycadb/start_tls.sh
+
   redis:
     image: redis:8.12
     networks:
       private:
-        ipv4_address: 168.139.55.21
+        ipv4_address: 168.139.55.22
     ports:
       - "127.0.0.1:56379:6379" # Redis
     volumes:
@@ -81,7 +110,7 @@ services:
     image: nsmithuk/local-kms:4.0.0-rc.2
     networks:
       private:
-        ipv4_address: 168.139.55.22
+        ipv4_address: 168.139.55.23
     ports:
       - "54551:54551" # KMS
     environment:
@@ -91,7 +120,7 @@ services:
     image: nsmithuk/local-kms:4.0.0-rc.2
     networks:
       private:
-        ipv4_address: 168.139.55.23
+        ipv4_address: 168.139.55.24
     ports:
       - "54552:54552" # KMS
     environment:

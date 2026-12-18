@@ -186,6 +186,19 @@ func TestService_ForwardOverMTLS(t *testing.T) {
 		},
 	}
 
+	// the metadata a web process answers is the configuration of the signing
+	// one (ca.issuer_urls of the dev configuration), read by a member of
+	// the org and by nobody else
+	metadata, err := wfe.GetServerMetadata(ownerCtx, &pb.GetServerMetadataRequest{})
+	require.NoError(t, err)
+	require.NotNil(t, metadata.IssuerURLs)
+	assert.Equal(t, pb.IssuerURLMode_Suggested, metadata.IssuerURLs.AiaURL.Mode)
+	assert.Equal(t, "http://localhost:8888/v1/cert/:ISSUER_ID", metadata.IssuerURLs.AiaURL.Default)
+	assert.Equal(t, "http://localhost:8888/v1/crl/:ISSUER_ID", metadata.IssuerURLs.CrlURL.Default)
+	_, err = wfe.GetServerMetadata(userCtx(stranger, pb.Role_None), &pb.GetServerMetadataRequest{})
+	require.Error(t, err)
+	assert.Equal(t, codes.PermissionDenied, httperror.NewFromPb(err).RPCStatus, err.Error())
+
 	// the backend refuses a forwarded caller without a role in the org
 	_, err = wfe.RegisterIssuer(userCtx(stranger, pb.Role_None), rootReq)
 	require.Error(t, err)

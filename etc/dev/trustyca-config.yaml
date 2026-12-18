@@ -61,7 +61,7 @@ auth:
 
 sql:
   # specifies the connection string. It can be prefixed with file:// or env:// to load the source from a file or environment variable.
-  data_source: file://${TRUSTYCA_CONFIG_DIR}/sql-conn-trustycadb.txt
+  data_source: file://${TRUSTYCA_CONFIG_DIR}/sql-conn-trustycadb.unittest.txt
   # the directory that contains migrations.
   migrations_dir: ${TRUSTYCA_CONFIG_DIR}/../../sql/trustycadb/migrations
 
@@ -104,7 +104,7 @@ ca:
   # how long after its expiry a certificate and its revocation are deleted;
   # 0 keeps them forever
   retention:
-    expired_after: 0
+    expired_after: 240h
   # the key providers of the authorities: where the keys of the issuers
   # live, apart from the keys of the service itself (crypto_provider). Only
   # a process with the backend service or the crl_renewal task loads them.
@@ -130,6 +130,27 @@ ca:
         - Intermediate
       # the IDs of the orgs that may use the provider; empty admits all
       # orgs: []
+  # the public addresses the certificates of the issuers point at, one
+  # section per URL template of the settings of an issuer: aia (AiaURL, the
+  # issuer certificate), ocsp (OcspURL) and crl (CrlURL). The server answers
+  # them to the console and the CLI (GetServerMetadata, `ca metadata`) and
+  # derives nothing from a request or from a listener: an instance of an
+  # offline tier names the addresses of the online one that publishes for it.
+  # `:ISSUER_ID` is replaced with the key identifier of the issuer; do not
+  # write it as an environment variable, which the loader expands. `default`
+  # is the template offered first, and `allowed` lists the templates the
+  # settings of an issuer may name: without it any address is accepted, as
+  # without the section. The signing pod reads the section and refuses to
+  # start with a template that is no http or https URL.
+  issuer_urls:
+    aia:
+      default: http://localhost:8888/v1/cert/:ISSUER_ID
+      # allowed:
+      #   - http://localhost:8888/v1/cert/:ISSUER_ID
+    ocsp:
+      default: http://localhost:8888/v1/ocspi/:ISSUER_ID
+    crl:
+      default: http://localhost:8888/v1/crl/:ISSUER_ID
   # the list of supported manufactures of the PKCS11 tokens of key_providers
   pkcs11_manufacturers:
     - SoftHSM

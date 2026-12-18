@@ -223,6 +223,15 @@ the online one (section 9). They are set before the first signing step: a
 later change reaches only the certificates signed after it. The preview of
 the ceremony shows them to the approvers.
 
+No instance guesses these addresses from a request or from its listeners:
+its operator writes them in `ca.issuer_urls`, the URL templates the
+instance offers and, with a list, the only ones the settings of an issuer
+may name (DESIGN.md section 5.6). `GetServerMetadata` returns them to the
+console and to `ca metadata`, so the person who sets up an issuer picks an
+address instead of typing one. The configuration of an offline instance
+names the listener of the online one, and leaves out what it has not (an
+OCSP responder).
+
 Two rules that hold today and get a test: a certificate never outlives the
 issuer that signs it (`xpki` cuts the validity), and the certificate of a
 root itself has no AIA and no CRL address.
@@ -629,11 +638,11 @@ addresses is the online one, which has no key of that CA.
   ends. What an org publishes as its trust anchors stays its own decision,
   `RegisterRoot`.
 - **Who makes the CRL.** The tier that has the key: `PublishCrls` and
-  `GetCRL` on an air-gapped instance, where `trustycactl ca crl get --out`
-  writes the file; for the offline tool a CRL ceremony of `xpkitui`, which
+  `GetCRL` on an air-gapped instance, where `trustyca ca crl get --out` or
+  `trustycactl ca crl get --out` writes the file; for the offline tool a CRL ceremony of `xpkitui`, which
   is still open there (its decision D6, its PLAN.md M9.9). It is carried
   over as the certificates are, and imported with `trustycactl ca crl
-  import` or `trustyca crl import`, in PEM or DER.
+  import` or `trustyca ca crl import`, in PEM or DER.
 - **When it is due.** The summary counts an `External` issuer whose CRL is
   missing, close to its next update or past it, as it does for the others.
   The window is that of the row (`IssuerConfig.CrlRenewal`, 30 days when
@@ -677,6 +686,10 @@ identity_map:
   identity.
 - Requests and certificates come and go as files on a medium that is
   checked: `trustycactl` reads and writes them.
+- The certificates its authorities sign point at the listener of the
+  online instance, which serves their certificates and the CRLs carried to
+  it (section 9): `ca.issuer_urls` of the instance names those addresses,
+  not its own.
 
 Built later (ROADMAP RM-014): a client certificate option of `trustycactl`,
 how such an operator is a member of an org (a certificate identity has no
@@ -693,6 +706,7 @@ New and changed methods of `pb.CA`, each with its counterpart in
 | ------ | -------------- | ---------------- |
 | `GetKeyProviders` | `Admin` (`ca:read`) | |
 | `GetProfileTemplates` | `Viewer,APIKey` (`ca:read`) | |
+| `GetServerMetadata` | `Viewer,APIKey` (`ca:read`) | |
 | `RegisterProfile`, with `Template` | `Admin` | |
 | `RegisterIssuer` | `Admin` | Yes |
 | `SignIssuerCertificate` (new) | `Admin` (no API key) | Yes |
@@ -708,8 +722,12 @@ New and changed methods of `pb.CA`, each with its counterpart in
 
 `ListCeremonies` takes `Limit` and `Cursor` and answers `NextPage`, as every
 list, with the approvals of each ceremony and without its request;
-`GetCeremony` has both. `GetKeyProviders` and `GetProfileTemplates` return
-what the deployment configures, a bounded set, whole.
+`GetCeremony` has both. `GetKeyProviders`, `GetProfileTemplates` and
+`GetServerMetadata` return what the deployment configures, a bounded set,
+whole. The settings of an issuer (`Config` of `RegisterIssuer`,
+`ImportIssuer` and `UpdateIssuer`) name the listed URL templates only when
+the deployment lists them (DESIGN.md section 5.6), in a ceremony too: the
+check runs when it is created and again when it is executed.
 
 `CreateCeremonyRequest` has one field for each type of section 5.2
 (`IssuerKey`, `IssuerCertificate`, `IssuerActivation`, `IssuerImport`,
@@ -815,6 +833,7 @@ org has.
 | Sign a CA request (the parent tier, when it is an org here) | A ceremony of `IssuerCertificate`, with its preview |
 | Ceremonies: the list, the review with the preview and the digests, approve, reject, execute, the record | `ListCeremonies`, `GetCeremony`, `ApproveCeremony`, `RejectCeremony`, `ExecuteCeremony` |
 | Key provider of a new issuer | `GetKeyProviders` |
+| AIA, OCSP and CRL addresses of a new issuer: the template to offer, the ones to choose from, or a free field | `GetServerMetadata` (`IssuerURLs`, by `Mode`) |
 | Profiles: the catalog, and adopting a template | `GetProfileTemplates`, `RegisterProfile` with `Template` |
 | Upstream CAs and their CRLs | `ListIssuers` with the status `External`, `ImportCrl`, `GetCRL`, `DeleteIssuer` |
 

@@ -244,7 +244,7 @@ type ContainerFactoryFn func() (*dig.Container, error)
 ProvideAuthorizerFn defines role checker provider
 
 ```go
-type ProvideAuthorizerFn func(trustycaDb db.OrgsDb) authctx.Authorizer
+type ProvideAuthorizerFn func(trustycaDb db.OrgsDb, c cache.Provider) authctx.Authorizer
 ```
 
 <a name="ProvideCAFn"></a>

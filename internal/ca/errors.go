@@ -75,6 +75,10 @@ var (
 	// without a DelegatedOcspProfile: the key of an issuer signs no OCSP
 	// response (CheckOCSPSigner)
 	ErrOCSPSignerRequired = errors.New("an issuer with an OCSP URL needs a delegated responder: set DelegatedOcspProfile or remove OcspURL")
+	// ErrURLNotAllowed is returned by IssuerURLs.Check when the settings of
+	// an issuer name an address that is not one of the URL templates the
+	// deployment allows for it (ca.issuer_urls); the error names the field
+	ErrURLNotAllowed = errors.New("the URL is not one of the URL templates the server allows")
 )
 
 // Errors of the CRL an org imports for an upstream CA (UpstreamCrl)

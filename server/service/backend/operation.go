@@ -170,6 +170,9 @@ func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.Registe
 	if err := core.CheckOCSPSigner(req.Config); err != nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid config: %s", err.Error())
 	}
+	if err := s.checkIssuerURLs(ctx, req.Config, nil); err != nil {
+		return nil, err
+	}
 	extensions, err := pbconv.ExtensionsFromPb(req.Extensions)
 	if err != nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "%s", err.Error())
@@ -389,6 +392,10 @@ func (s *Service) prepareImportIssuer(ctx context.Context, req *privpb.ImportIss
 	}
 	if (req.KeyURI == "") == (req.KeyPem == "") {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "either key URI or key PEM is required")
+	}
+	err = s.checkIssuerURLs(ctx, req.Config, nil)
+	if err != nil {
+		return nil, err
 	}
 	orgID, err := s.scope.Org(ctx, req.OrgID)
 	if err != nil {
@@ -662,6 +669,16 @@ func (s *Service) prepareUpdateIssuer(ctx context.Context, req *privpb.UpdateIss
 		}
 		if err := core.CheckOCSPSigner(req.Config); err != nil {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid config: %s", err.Error())
+		}
+		// an address the issuer has stays, whatever the list of the
+		// deployment: only a new one is checked
+		current, err := row.GetConfig()
+		if err != nil {
+			// settings that do not parse keep no address
+			current = nil
+		}
+		if err := s.checkIssuerURLs(ctx, req.Config, current); err != nil {
+			return nil, err
 		}
 		j, err := model.MarshalJSONValue(req.Config)
 		if err != nil {

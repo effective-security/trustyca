@@ -191,6 +191,24 @@ message KeyProviderKind {
     }
 }
 
+message IssuerURLMode {
+    // IssuerURLMode defines how the server treats one of the URL templates
+    // of an IssuerConfig (AiaURL, OcspURL or CrlURL)
+    enum Enum {
+        // Unknown indicates that the mode is unknown
+        Unknown = 0;
+        // Unconfigured indicates that the operator configured nothing for
+        // the address: the server suggests no template and accepts any
+        Unconfigured = 1;
+        // Suggested indicates that the server suggests a default template
+        // and accepts any other
+        Suggested = 2;
+        // Restricted indicates that the server accepts the allowed
+        // templates only, or no address
+        Restricted = 3;
+    }
+}
+
 message AuthorityType {
     // AuthorityType defines type constants for authorities
     enum Enum {
@@ -489,7 +507,10 @@ message KeySpec {
 // IssuerConfig provides runtime settings of an issuer.
 // The shape matches the `issuers[].aia` section of ca-config files.
 // The URL templates name the issuer with `:ISSUER_ID`, which is replaced
-// with the issuer's SKID. The API also accepts `${ISSUER_ID}`.
+// with the issuer's SKID. The API also accepts `${ISSUER_ID}`. A server
+// whose operator lists the templates of an address (GetServerMetadata, the
+// mode Restricted) accepts those only, or none; an update may keep the
+// address the issuer has.
 message IssuerConfig {
     // AiaURL specifies a template for the AIA Issuer URL
     string AiaURL = 1 [json_name = "AiaURL"];
@@ -514,6 +535,39 @@ message IssuerConfig {
     // OmitDisabledExtensions specifies to drop not allowed extensions
     // instead of failing the request
     bool OmitDisabledExtensions = 9 [json_name = "OmitDisabledExtensions"];
+}
+
+// IssuerURLTemplates describes one of the public addresses of an issuer
+// (AiaURL, OcspURL or CrlURL of an IssuerConfig) as the operator of the
+// server configured it. A template names the issuer with `:ISSUER_ID`,
+// which the CA replaces with the Subject Key Identifier of the issuer in
+// the certificates it signs; a template without it is one fixed address.
+message IssuerURLTemplates {
+    // Mode says whether the address is configured, and whether the server
+    // accepts another template than the ones it lists
+    IssuerURLMode.Enum Mode = 1 [json_name = "Mode"];
+    // Default is the template to offer first; empty when the operator
+    // names none. It is one of Allowed when the mode is Restricted. The
+    // server never applies it: an IssuerConfig without the address has
+    // none.
+    string Default = 2 [json_name = "Default"];
+    // Allowed lists the templates the server accepts when the mode is
+    // Restricted, in the order of the configuration; empty otherwise. An
+    // empty address is always accepted: the certificates then carry none.
+    repeated string Allowed = 3 [json_name = "Allowed"];
+}
+
+// IssuerURLs describes the public addresses the certificates an issuer
+// signs point at, one entry per URL template of an IssuerConfig. Every
+// entry is returned, whatever its mode.
+message IssuerURLs {
+    // AiaURL describes IssuerConfig.AiaURL: where the certificate of the
+    // issuer is served (AIA caIssuers)
+    IssuerURLTemplates AiaURL = 1 [json_name = "AiaURL"];
+    // OcspURL describes IssuerConfig.OcspURL: the OCSP responder (AIA OCSP)
+    IssuerURLTemplates OcspURL = 2 [json_name = "OcspURL"];
+    // CrlURL describes IssuerConfig.CrlURL: the CRL distribution point
+    IssuerURLTemplates CrlURL = 3 [json_name = "CrlURL"];
 }
 
 // KeyProvider describes a key provider of the authorities that an org can

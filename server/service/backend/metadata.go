@@ -1,0 +1,47 @@
+package backend
+
+import (
+	"context"
+
+	"github.com/effective-security/porto/xhttp/httperror"
+	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/privpb"
+	"google.golang.org/grpc/codes"
+)
+
+// GetServerMetadata returns what the deployment tells the people who set up
+// an issuer: the public addresses of `ca.issuer_urls`, each with the URL
+// templates the settings of an issuer may name and the one to offer first.
+// It answers the configuration of this instance, which is the one that
+// enforces it, and nothing of the request or of a listener; the answer is
+// the same for every org, and an address the operator did not configure is
+// returned as Unconfigured.
+func (s *Service) GetServerMetadata(ctx context.Context, req *privpb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	if req == nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
+	}
+	err := s.requireCA(ctx)
+	if err != nil {
+		return nil, err
+	}
+	_, err = s.scope.listOrg(ctx, req.OrgID, "")
+	if err != nil {
+		return nil, err
+	}
+	return &pb.ServerMetadata{
+		IssuerURLs: s.registry.IssuerURLs().Pb(),
+	}, nil
+}
+
+// checkIssuerURLs refuses the settings of an issuer that name an address
+// the deployment does not allow (`ca.issuer_urls`): the check of a
+// registration, an import and an update, direct or of a ceremony, which
+// runs it again when it is executed. The settings of an update may keep the
+// address the issuer has (current).
+func (s *Service) checkIssuerURLs(ctx context.Context, cfg, current *pb.IssuerConfig) error {
+	err := s.registry.IssuerURLs().Check(cfg, current)
+	if err != nil {
+		return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid config: %s", err.Error())
+	}
+	return nil
+}

@@ -5,9 +5,12 @@ import (
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/xhttp/identity"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
@@ -191,11 +194,126 @@ func specGrants() *mockGrants {
 	}
 }
 
+// Test_Authorizer_SharedCache covers two instances of a deployment, a web
+// pod that changes the memberships and a signing pod that checks the calls
+// it forwards: over one cache, the invalidation of the web pod reaches the
+// signing pod at once; over caches of their own it does not, until the
+// entry expires
+func Test_Authorizer_SharedCache(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	// a user who creates an org after a call to the signing pod
+	grantOwner := func(m *mockGrants) {
+		m.byUser[strangerID().UInt64()] = model.MembershipInfoSlice{
+			{ID: xdb.NewID(9), OrgID: otherOrgID(), UserID: strangerID(), Role: pb.Role_Owner},
+		}
+	}
+
+	provider := specGrants()
+	shared := cache.NewMemoryProvider("/trustyca")
+	web := authctx.NewAuthorizer(provider, shared)
+	signing := authctx.NewAuthorizer(provider, shared)
+	_, _, err := signing.CheckRole(ctx, otherOrgID(), xdb.ID(0), strangerID(), "Owner")
+	require.ErrorIs(t, err, authctx.ErrInsufficientRole)
+	grantOwner(provider)
+	_, _, err = signing.CheckRole(ctx, otherOrgID(), xdb.ID(0), strangerID(), "Owner")
+	require.ErrorIs(t, err, authctx.ErrInsufficientRole, "the grants are cached")
+	web.InvalidateUser(ctx, strangerID().String())
+	role, _, err := signing.CheckRole(ctx, otherOrgID(), xdb.ID(0), strangerID(), "Owner")
+	require.NoError(t, err, "the invalidation of the web pod reaches the signing pod")
+	assert.Equal(t, pb.Role_Owner, role)
+
+	// the entries are in the namespace of the authorizer, apart from the
+	// other users of the cache of the deployment
+	keys, err := shared.Keys(ctx, "*")
+	require.NoError(t, err)
+	require.NotEmpty(t, keys)
+	for _, key := range keys {
+		assert.True(t, strings.HasPrefix(key, "authz/"), key)
+	}
+
+	// caches of their own: the signing pod keeps the grants it read
+	provider = specGrants()
+	web = authctx.NewAuthorizer(provider, nil)
+	signing = authctx.NewAuthorizer(provider, nil)
+	_, _, err = signing.CheckRole(ctx, otherOrgID(), xdb.ID(0), strangerID(), "Owner")
+	require.ErrorIs(t, err, authctx.ErrInsufficientRole)
+	grantOwner(provider)
+	web.InvalidateUser(ctx, strangerID().String())
+	_, _, err = signing.CheckRole(ctx, otherOrgID(), xdb.ID(0), strangerID(), "Owner")
+	assert.ErrorIs(t, err, authctx.ErrInsufficientRole, "an invalidation of another process")
+}
+
+// lockedGrants is a grants provider that goroutines share: the memberships
+// of strangerID are none or Owner of otherOrgID, which the test switches
+type lockedGrants struct {
+	mu    sync.Mutex
+	owner bool
+}
+
+func (m *lockedGrants) ListMemberships(_ context.Context, req *query.ListMembershipsRequest) (model.MembershipInfoSlice, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.owner || req.UserID != strangerID().UInt64() {
+		return nil, nil
+	}
+	return model.MembershipInfoSlice{
+		{ID: xdb.NewID(9), OrgID: otherOrgID(), UserID: strangerID(), Role: pb.Role_Owner},
+	}, nil
+}
+
+func (m *lockedGrants) GetProject(context.Context, uint64) (*model.Project, error) {
+	return nil, sql.ErrNoRows
+}
+
+func (m *lockedGrants) setOwner(owner bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.owner = owner
+}
+
+// Test_Authorizer_SharedCache_Concurrent races the checks of one instance
+// against the changes and invalidations of another over one cache; after
+// the last change and its invalidation, every instance sees it
+func Test_Authorizer_SharedCache_Concurrent(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	provider := &lockedGrants{}
+	shared := cache.NewMemoryProvider("/trustyca")
+	web := authctx.NewAuthorizer(provider, shared)
+	signing := authctx.NewAuthorizer(provider, shared)
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 50 {
+				_, _, err := signing.CheckRole(ctx, otherOrgID(), xdb.ID(0), strangerID(), "Owner")
+				if err != nil && !errors.Is(err, authctx.ErrInsufficientRole) {
+					t.Errorf("unexpected error: %v", err)
+				}
+			}
+		})
+	}
+	wg.Go(func() {
+		for i := range 50 {
+			provider.setOwner(i%2 == 0)
+			web.InvalidateUser(ctx, strangerID().String())
+		}
+	})
+	wg.Wait()
+
+	provider.setOwner(true)
+	web.InvalidateUser(ctx, strangerID().String())
+	role, _, err := signing.CheckRole(ctx, otherOrgID(), xdb.ID(0), strangerID(), "Owner")
+	require.NoError(t, err)
+	assert.Equal(t, pb.Role_Owner, role)
+}
+
 func Test_Authorizer(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	provider := specGrants()
-	a := authctx.NewAuthorizer(provider)
+	a := authctx.NewAuthorizer(provider, nil)
 
 	t.Run("grants_and_cache", func(t *testing.T) {
 		g, err := a.Grants(ctx, orgID(), userID())
@@ -308,7 +426,7 @@ func Test_Authorizer(t *testing.T) {
 	})
 
 	t.Run("provider_error", func(t *testing.T) {
-		failing := authctx.NewAuthorizer(&mockGrants{err: errors.New("db down")})
+		failing := authctx.NewAuthorizer(&mockGrants{err: errors.New("db down")}, nil)
 		_, err := failing.Grants(ctx, orgID(), adminID())
 		assert.ErrorContains(t, err, "unable to get user memberships")
 		_, err = failing.Project(ctx, orgID(), xdb.NewID(201))
@@ -320,7 +438,7 @@ func Test_Authorizer(t *testing.T) {
 
 func Test_CheckAccess(t *testing.T) {
 	t.Parallel()
-	a := authctx.NewAuthorizer(specGrants())
+	a := authctx.NewAuthorizer(specGrants(), nil)
 	org := orgID().String()
 
 	t.Run("no_allowed_roles_requires_nothing", func(t *testing.T) {
@@ -491,7 +609,7 @@ func Test_CheckAccess(t *testing.T) {
 
 func Test_GetAllowedMethods(t *testing.T) {
 	t.Parallel()
-	a := authctx.NewAuthorizer(specGrants())
+	a := authctx.NewAuthorizer(specGrants(), nil)
 	org := orgID().String()
 
 	find := func(res *pb.ServiceAccessInfo, service, method string) bool {
@@ -548,7 +666,7 @@ func Test_GetAllowedMethods(t *testing.T) {
 
 func Test_GetCallerScope(t *testing.T) {
 	t.Parallel()
-	a := authctx.NewAuthorizer(specGrants())
+	a := authctx.NewAuthorizer(specGrants(), nil)
 	org := orgID().String()
 
 	find := func(res *pb.CallerScope, method string) *pb.MethodAccess {
@@ -610,13 +728,13 @@ func Test_GetCallerScope(t *testing.T) {
 	assert.True(t, find(res, "/pb.Orgs/RegisterOrg").Allowed)
 
 	// provider failure
-	_, err = authctx.GetCallerScope(requestCtx(identityFor(ownerID().String(), org, "Owner")), authctx.NewAuthorizer(&mockGrants{err: errors.New("db down")}))
+	_, err = authctx.GetCallerScope(requestCtx(identityFor(ownerID().String(), org, "Owner")), authctx.NewAuthorizer(&mockGrants{err: errors.New("db down")}, nil))
 	assert.ErrorContains(t, err, "unable to get user memberships")
 }
 
 func Test_NewAuthUnaryInterceptor(t *testing.T) {
 	t.Parallel()
-	a := authctx.NewAuthorizer(specGrants())
+	a := authctx.NewAuthorizer(specGrants(), nil)
 	interceptor := authctx.NewAuthUnaryInterceptor(a, nil)
 
 	handlerCalled := false

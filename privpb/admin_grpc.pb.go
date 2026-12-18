@@ -33,6 +33,7 @@ const (
 	Admin_SignIssuerCertificate_FullMethodName = "/privpb.Admin/SignIssuerCertificate"
 	Admin_DeleteIssuer_FullMethodName          = "/privpb.Admin/DeleteIssuer"
 	Admin_GetKeyProviders_FullMethodName       = "/privpb.Admin/GetKeyProviders"
+	Admin_GetServerMetadata_FullMethodName     = "/privpb.Admin/GetServerMetadata"
 	Admin_GetIssuer_FullMethodName             = "/privpb.Admin/GetIssuer"
 	Admin_RegisterRoot_FullMethodName          = "/privpb.Admin/RegisterRoot"
 	Admin_ListRoots_FullMethodName             = "/privpb.Admin/ListRoots"
@@ -101,6 +102,9 @@ type AdminClient interface {
 	DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 	GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error)
+	// GetServerMetadata returns the configured public addresses of the
+	// issuers (CA.GetServerMetadata). Admin may omit OrgID.
+	GetServerMetadata(ctx context.Context, in *GetServerMetadataRequest, opts ...grpc.CallOption) (*pb.ServerMetadata, error)
 	// GetIssuer returns an issuer of the org by ID, label or IKID
 	// (CA.GetIssuer)
 	GetIssuer(ctx context.Context, in *GetIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
@@ -275,6 +279,16 @@ func (c *adminClient) GetKeyProviders(ctx context.Context, in *GetKeyProvidersRe
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(pb.KeyProvidersResponse)
 	err := c.cc.Invoke(ctx, Admin_GetKeyProviders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetServerMetadata(ctx context.Context, in *GetServerMetadataRequest, opts ...grpc.CallOption) (*pb.ServerMetadata, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.ServerMetadata)
+	err := c.cc.Invoke(ctx, Admin_GetServerMetadata_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -554,6 +568,9 @@ type AdminServer interface {
 	DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
 	// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 	GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
+	// GetServerMetadata returns the configured public addresses of the
+	// issuers (CA.GetServerMetadata). Admin may omit OrgID.
+	GetServerMetadata(context.Context, *GetServerMetadataRequest) (*pb.ServerMetadata, error)
 	// GetIssuer returns an issuer of the org by ID, label or IKID
 	// (CA.GetIssuer)
 	GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error)
@@ -655,6 +672,9 @@ func (UnimplementedAdminServer) DeleteIssuer(context.Context, *DeleteIssuerReque
 }
 func (UnimplementedAdminServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetKeyProviders not implemented")
+}
+func (UnimplementedAdminServer) GetServerMetadata(context.Context, *GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetServerMetadata not implemented")
 }
 func (UnimplementedAdminServer) GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetIssuer not implemented")
@@ -939,6 +959,24 @@ func _Admin_GetKeyProviders_Handler(srv any, ctx context.Context, dec func(any) 
 	}
 	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(AdminServer).GetKeyProviders(ctx, req.(*GetKeyProvidersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetServerMetadata_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetServerMetadataRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetServerMetadata(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetServerMetadata_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(AdminServer).GetServerMetadata(ctx, req.(*GetServerMetadataRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1407,6 +1445,10 @@ var Admin_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetKeyProviders",
 			Handler:    _Admin_GetKeyProviders_Handler,
+		},
+		{
+			MethodName: "GetServerMetadata",
+			Handler:    _Admin_GetServerMetadata_Handler,
 		},
 		{
 			MethodName: "GetIssuer",

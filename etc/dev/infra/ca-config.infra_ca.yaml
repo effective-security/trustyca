@@ -3,12 +3,6 @@
 # listeners (server, peer), of the service clients (client) and of the
 # stores (server, by the ECDSA CA).
 profiles:
-  default:
-    expiry: 2190h
-    backdate: 30m
-    usages:
-      - signing
-
   peer:
     description: a listener that is also a client of its peers
     issuer_label: INFRA_CA

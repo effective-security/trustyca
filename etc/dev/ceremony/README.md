@@ -74,9 +74,9 @@ The ceremonies of the three tiers, each rehearsed first:
 | 1 | Root | `xpkitui etc/dev/ceremony/root`, the request session | | `dev_root.pem`, and `dev_root.key`, the URI of the key |
 | 2 | L1 CA | `xpkitui etc/dev/ceremony/l1`, the request session | | `dev_l1_ca.csr`, and `dev_l1_ca.key` |
 | 3 | Root | A new plan, "sign the request of another machine", with the profile `L1_CA` | The request of 2; the certificate and the key of 1; `root/ca-config.root.yaml` | `dev_l1_ca.pem` |
-| 4 | Service | `trustycactl ca issuer register --type Issuing` without a parent, then `ca issuer request --out issuing.csr` | | `issuing.csr`, and its SHA-256 |
+| 4 | Service | `trustyca ca issuer register --type Issuing` without a parent, then `trustyca ca issuer request --out issuing.csr`, in the org of the issuing CA | | `issuing.csr`, and its SHA-256 |
 | 5 | L1 CA | A new plan, the same template, with the profile `ISSUING_CA` | The request of 4; the certificate of 3 and the key of 2; `l1/ca-config.l1.yaml` | `issuing.pem` |
-| 6 | Service | `trustycactl ca issuer activate --certificate issuing.pem --intermediates dev_l1_ca.pem --root dev_root.pem` | The certificate of 5 with its SHA-256, the certificates of 3 and 1 | The issuing CA is active |
+| 6 | Service | `trustyca ca issuer activate --certificate issuing.pem --intermediates dev_l1_ca.pem --root dev_root.pem` | The certificate of 5 with its SHA-256, the certificates of 3 and 1 | The issuing CA is active |
 
 Steps 4 to 6 are run for each issuing CA. Its key is made where it is used,
 in the provider `issuing`, and only its request leaves the service. The

@@ -26,7 +26,7 @@ metrics:
 
 sql:
   # specifies the connection string. It can be prefixed with file:// or env:// to load the source from a file or environment variable.
-  data_source: file://../../etc/dev/sql-conn-trustycadb.txt
+  data_source: file://../../etc/dev/sql-conn-trustycadb.unittest.txt
   # the directory that contains migrations.
   migrations_dir: ../../sql/trustycadb/migrations
 

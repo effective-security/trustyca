@@ -31,6 +31,8 @@ CEREMONY_EXECUTED=6
 ISSUER_PENDING=1
 ISSUER_ACTIVE=2
 ISSUER_EXTERNAL=5
+# the mode of an address the server configures nothing for
+TIER_URL_UNCONFIGURED=1
 
 # ---------------------------------------------------------------------------
 # the offline instance: its operators and their org
@@ -107,6 +109,18 @@ upstream_urls=(
     --aia-url "${TRUSTYCA_AIA_URL}/v1/cert/:ISSUER_ID"
     --crl-url "${TRUSTYCA_AIA_URL}/v1/crl/:ISSUER_ID"
 )
+# the offline instance says so itself: its metadata is its configuration,
+# not the address it is reached by, and it has no OCSP responder to name
+metadata=$(offline_ctl operator --o json ca metadata 2>&1) ||
+    fail "ca metadata on the offline instance failed: ${metadata}"
+assert_eq "${TRUSTYCA_AIA_URL}/v1/cert/:ISSUER_ID" "$(jq -r '.IssuerURLs.AiaURL.Default' <<<"$metadata")" \
+    "the AIA address the offline instance offers"
+assert_eq "$TIER_URL_UNCONFIGURED" "$(jq -r '.IssuerURLs.OcspURL.Mode' <<<"$metadata")" \
+    "the mode of the OCSP address of the offline instance"
+assert_fails_with "an address of the offline instance itself" "CrlURL: the URL is not one of the URL templates the server allows" \
+    offline_ctl operator ca issuer register --org "$ROOT_ORG" \
+    --label root --type Root --cn "CI Offline Root CA" --organization "CI" --profile root_ca \
+    --crl-url "http://offline.local.trustyca.io:8888/v1/crl/:ISSUER_ID" --ceremony
 register_root() {
     offline_ctl operator --o json ca issuer register --org "$ROOT_ORG" \
         --label root --type Root --cn "CI Offline Root CA" --organization "CI" \
@@ -322,12 +336,12 @@ new_server_request() {
 for name in edge gone; do
     new_server_request "$name" || fail "the request of ${name} was not made"
 done
-edge=$(trustyca_as user2 --o json cert sign --profile server --csr "${TIER_DIR}/edge.csr" \
+edge=$(trustyca_as user2 --o json ca cert sign --profile server --csr "${TIER_DIR}/edge.csr" \
     --san edge.ci.example.com --label edge --out "${TIER_DIR}/edge.pem" 2>&1) ||
     fail "cert sign through the wfe failed: ${edge}"
 assert_eq "$TENANT_ORG" "$(jq -r '.Certificate.OrgID' <<<"$edge")" "the org of the certificate: the org of the token"
 assert_eq "$ISSUING_SKID" "$(jq -r '.Certificate.IKID' <<<"$edge")" "the issuer of the certificate"
-gone=$(trustyca_as user2 --o json cert sign --profile server --csr "${TIER_DIR}/gone.csr" \
+gone=$(trustyca_as user2 --o json ca cert sign --profile server --csr "${TIER_DIR}/gone.csr" \
     --san gone.ci.example.com --label gone --out "${TIER_DIR}/gone.pem" 2>&1) ||
     fail "cert sign of the second certificate failed: ${gone}"
 GONE_ID=$(jq -r '.Certificate.ID' <<<"$gone")
@@ -335,13 +349,13 @@ GONE_SERIAL=$(openssl x509 -in "${TIER_DIR}/gone.pem" -noout -serial | cut -d= -
 # the org of a call is the org of its token: a member of another org does
 # not reach the certificates of this one
 assert_fails_with "the certificate for a user of another org" "not found" \
-    trustyca_as user1 cert revoke "$GONE_ID" --reason KeyCompromise
+    trustyca_as user1 ca cert revoke "$GONE_ID" --reason KeyCompromise
 # the signing method of a tenant signs no CA certificate, whatever profile
 # its org has
 trustycactl_as operator ca profile register --org "$TENANT_ORG" --template issuing_ca --label sub_ca \
     --issuer issuing >/dev/null || fail "the copy of the issuing_ca template into the tenant failed"
 assert_fails_with "a CA profile through the signing method of a tenant" "is a CA profile" \
-    trustyca_as user2 cert sign --profile sub_ca --csr "${TIER_DIR}/issuing.csr"
+    trustyca_as user2 ca cert sign --profile sub_ca --csr "${TIER_DIR}/issuing.csr"
 
 info "the certificate verifies to the root of the offline instance"
 cat "${TIER_DIR}/issuing.pem" "${TIER_DIR}/issuing.chain.pem" >"${TIER_DIR}/untrusted.pem"
@@ -356,7 +370,7 @@ assert_fails "the root of the infrastructure PKI" \
     openssl verify -CAfile "$TRUSTYCA_TRUSTED_CA" -untrusted "${TIER_DIR}/untrusted.pem" "${TIER_DIR}/edge.pem"
 
 info "the tenant revokes through the wfe, and the AIA of the web pod answers"
-revoked=$(trustyca_as user2 --o json cert revoke "$GONE_ID" --reason KeyCompromise 2>&1) ||
+revoked=$(trustyca_as user2 --o json ca cert revoke "$GONE_ID" --reason KeyCompromise 2>&1) ||
     fail "cert revoke through the wfe failed: ${revoked}"
 assert_not_empty "$(jq -r '.Revoked.RevokedAt // empty' <<<"$revoked")" "the time of the revocation"
 status=$(trustyca_as user2 --o json cert status "$GONE_ID" 2>&1) || fail "cert status failed: ${status}"
@@ -439,9 +453,9 @@ assert_fails_with "a CRL file that exists" "file exists and is not replaced" \
     offline_ctl operator ca crl get --org "$ROOT_ORG" --ikid "$L1_SKID" --out "${TIER_DIR}/l1.crl.pem"
 # an org brings the CRLs of the CAs above its own issuers only
 assert_fails_with "the CRL of a tier of another org" "no upstream CA of the org signed the CRL" \
-    trustyca_as user1 crl import "${TIER_DIR}/l1.crl.pem"
+    trustyca_as user1 ca crl import "${TIER_DIR}/l1.crl.pem"
 # the tenant imports through the wfe, with its own login
-imported=$(trustyca_as user2 --o json crl import "${TIER_DIR}/l1.crl.pem" 2>&1) ||
+imported=$(trustyca_as user2 --o json ca crl import "${TIER_DIR}/l1.crl.pem" 2>&1) ||
     fail "crl import of the tenant failed: ${imported}"
 L1_CRL_NUMBER=$(jq -r '.Crl.Number // empty' <<<"$imported")
 assert_not_empty "$L1_CRL_NUMBER" "the number of the imported CRL"
@@ -461,7 +475,7 @@ assert_eq "$ROOT_SKID" "$(jq -r '.Crl.IKID' <<<"$imported")" "the issuer of the 
 # publishes it
 openssl crl -inform DER -in "${TIER_DIR}/issuing.crl" -out "${TIER_DIR}/issuing.crl.pem"
 assert_fails_with "the CRL of an issuer of the instance" "its CRL is published, not imported" \
-    trustyca_as user2 crl import "${TIER_DIR}/issuing.crl.pem"
+    trustyca_as user2 ca crl import "${TIER_DIR}/issuing.crl.pem"
 
 info "the online instance serves the CRLs where the certificates of the chain point"
 crl=$(served_crl "$L1_CRL_URL" l1.served) || fail "the CRL of the L1 CA was not served: ${crl}"
@@ -492,13 +506,13 @@ assert_not_empty "$ISSUING_CERT_ID" "the certificate of the issuing CA on the of
 offline_ctl operator ca cert revoke --org "$ROOT_ORG" "$ISSUING_CERT_ID" --reason CessationOfOperation >/dev/null ||
     fail "ca cert revoke of the issuing CA failed"
 offline_crl "$L1_SKID" "${TIER_DIR}/l1.revoked.crl.pem" || fail "the CRL with the revocation was not written"
-imported=$(trustyca_as user2 --o json crl import "${TIER_DIR}/l1.revoked.crl.pem" 2>&1) ||
+imported=$(trustyca_as user2 --o json ca crl import "${TIER_DIR}/l1.revoked.crl.pem" 2>&1) ||
     fail "crl import of the CRL with the revocation failed: ${imported}"
 [[ "$(jq -r '.Crl.Number' <<<"$imported")" -gt "$L1_CRL_NUMBER" ]] ||
     fail "the CRL number did not grow: ${imported}"
 # the CRL of an upstream CA only moves forward
 assert_fails_with "the CRL from before the revocation" "not newer than the stored one" \
-    trustyca_as user2 crl import "${TIER_DIR}/l1.crl.pem"
+    trustyca_as user2 ca crl import "${TIER_DIR}/l1.crl.pem"
 crl=$(served_crl "$L1_CRL_URL" l1.served) || fail "the CRL with the revocation was not served: ${crl}"
 assert_contains "$crl" "verify OK" "the signature of the CRL with the revocation"
 ISSUING_SERIAL=$(openssl x509 -in "${TIER_DIR}/issuing.pem" -noout -serial | cut -d= -f2)

@@ -26,6 +26,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/dig"
+	"google.golang.org/protobuf/proto"
 )
 
 const projFolder = "../../"
@@ -233,6 +234,75 @@ func TestProvideCA_ProfileCatalog(t *testing.T) {
 	registry, err = provideCA(cfg, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 15, registry.Catalog().Len())
+}
+
+// TestProvideCA_IssuerURLs covers the public addresses of the issuers of a
+// configuration: the registry has them as the API answers them, a
+// deployment without the section configures none, and a template that is no
+// public address refuses the start
+func TestProvideCA_IssuerURLs(t *testing.T) {
+	const (
+		aiaURL = "http://aia.example.com/v1/cert/:ISSUER_ID"
+		crlURL = "http://aia.example.com/v1/crl/:ISSUER_ID"
+	)
+	cfg := &config.Configuration{}
+	registry, err := provideCA(cfg, nil, nil)
+	require.NoError(t, err)
+	unconfigured := &pb.IssuerURLTemplates{Mode: pb.IssuerURLMode_Unconfigured}
+	assert.True(t, proto.Equal(&pb.IssuerURLs{
+		AiaURL:  unconfigured,
+		OcspURL: unconfigured,
+		CrlURL:  unconfigured,
+	}, registry.IssuerURLs().Pb()), "a deployment without the section")
+	require.NoError(t, registry.IssuerURLs().Check(&pb.IssuerConfig{AiaURL: "http://anywhere.example/ca.crt"}, nil))
+
+	cfg.CA.IssuerURLs = config.IssuerURLs{
+		AIA: config.URLTemplates{
+			Default: aiaURL,
+			Allowed: []string{aiaURL},
+		},
+		CRL: config.URLTemplates{
+			Default: crlURL,
+		},
+	}
+	registry, err = provideCA(cfg, nil, nil)
+	require.NoError(t, err)
+	urls := registry.IssuerURLs()
+	assert.True(t, proto.Equal(&pb.IssuerURLs{
+		AiaURL: &pb.IssuerURLTemplates{
+			Mode:    pb.IssuerURLMode_Restricted,
+			Default: aiaURL,
+			Allowed: []string{aiaURL},
+		},
+		OcspURL: unconfigured,
+		CrlURL: &pb.IssuerURLTemplates{
+			Mode:    pb.IssuerURLMode_Suggested,
+			Default: crlURL,
+		},
+	}, urls.Pb()), "%v", urls.Pb())
+	require.NoError(t, urls.Check(&pb.IssuerConfig{AiaURL: aiaURL, CrlURL: "http://anywhere.example/ca.crl"}, nil))
+	err = urls.Check(&pb.IssuerConfig{AiaURL: "http://anywhere.example/ca.crt"}, nil)
+	assert.ErrorIs(t, err, ca.ErrURLNotAllowed)
+
+	cfg.CA.IssuerURLs.AIA.Default = crlURL
+	_, err = provideCA(cfg, nil, nil)
+	require.EqualError(t, err, "ca.issuer_urls: AiaURL: default is not one of the allowed URL templates: "+crlURL)
+	cfg.CA.IssuerURLs.AIA.Default = ""
+	cfg.CA.IssuerURLs.OCSP.Allowed = []string{"aia.example.com/v1/ocsp"}
+	_, err = provideCA(cfg, nil, nil)
+	require.EqualError(t, err, "ca.issuer_urls: OcspURL: allowed: URL template is not an http or https URL: aia.example.com/v1/ocsp")
+
+	// the addresses of the dev configuration are the routes of its aia
+	// listener, offered and not enforced
+	dev, err := testutils.LoadConfig("UNIT_TEST")
+	require.NoError(t, err)
+	urls, err = issuerURLs(&dev.CA.IssuerURLs)
+	require.NoError(t, err)
+	desc := urls.Pb()
+	assert.Equal(t, pb.IssuerURLMode_Suggested, desc.AiaURL.Mode)
+	assert.Equal(t, "http://localhost:8888/v1/cert/:ISSUER_ID", desc.AiaURL.Default)
+	assert.Equal(t, "http://localhost:8888/v1/ocspi/:ISSUER_ID", desc.OcspURL.Default)
+	assert.Equal(t, "http://localhost:8888/v1/crl/:ISSUER_ID", desc.CrlURL.Default)
 }
 
 // kmsConfig writes the token configuration of a KMS provider that is never

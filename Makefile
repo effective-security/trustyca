@@ -218,28 +218,43 @@ create-kms-key:
 SQL_CONN_TLS ?= sslmode=verify-full&ssl_min_protocol_version=TLSv1.3&sslrootcert=$(PROJ_DATA_DIR)/certs/trusty_infra_root.pem&sslcert=$(PROJ_DATA_DIR)/certs/trustyca_client.pem&sslkey=$(PROJ_DATA_DIR)/certs/trustyca_client.key
 
 start-sql:
-	echo "*** creating SQL tables "
+	echo "*** creating SQL tables for unittest"
 	$(PROJ_ROOT)/sql/trustycadb/wait_sql.sh localhost 55432 postgres postgres
-	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-1 psql -h localhost -p 55432 -U postgres -a -f /trustyca_sql/trustycadb/create_local_db.sql
-	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-1 psql -h localhost -p 55432 -U postgres -lqt
+	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-unittest-1 psql -h localhost -p 55432 -U postgres -a -f /trustyca_sql/trustycadb/create_local_db.sql
+	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-unittest-1 psql -h localhost -p 55432 -U postgres -lqt
 	# escape password for postgres. TLS 1.3 with the server verified against
 	# the dev root; the service presents its ML-DSA client certificate.
-	echo "postgres://trustyca:trustyca%3Flocal%23%26@localhost:55432?$(SQL_CONN_TLS)&dbname=trustycadb" > etc/dev/sql-conn-trustycadb.txt
+	echo "postgres://trustyca:trustyca%3Flocal%23%26@localhost:55432?$(SQL_CONN_TLS)&dbname=trustycadb" > etc/dev/sql-conn-trustycadb.unittest.txt
+
+start-sql-dev:
+	echo "*** creating SQL tables for development"
+	$(PROJ_ROOT)/sql/trustycadb/wait_sql.sh localhost 55433 postgres postgres
+	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-dev-1 psql -h localhost -p 55433 -U postgres -a -f /trustyca_sql/trustycadb/create_local_db.sql
+	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-dev-1 psql -h localhost -p 55433 -U postgres -lqt
+	# escape password for postgres. TLS 1.3 with the server verified against
+	# the dev root; the service presents its ML-DSA client certificate.
+	echo "postgres://trustyca:trustyca%3Flocal%23%26@localhost:55433?$(SQL_CONN_TLS)&dbname=trustycadb" > etc/dev/sql-conn-trustycadb.dev.txt
 
 drop-sql:
-	echo "*** dropping SQL tables "
+	echo "*** dropping SQL tables for unittest"
 	$(PROJ_ROOT)/sql/trustycadb/wait_sql.sh localhost 55432 postgres postgres
-	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-1 psql -h localhost -p 55432 -U postgres -a -f /trustyca_sql/trustycadb/drop_local_db.sql
-	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-1 psql -h localhost -p 55432 -U postgres -lqt
+	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-unittest-1 psql -h localhost -p 55432 -U postgres -a -f /trustyca_sql/trustycadb/drop_local_db.sql
+	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-unittest-1 psql -h localhost -p 55432 -U postgres -lqt
+
+drop-sql-dev:
+	echo "*** dropping SQL tables for development"
+	$(PROJ_ROOT)/sql/trustycadb/wait_sql.sh localhost 55433 postgres postgres
+	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-dev-1 psql -h localhost -p 55433 -U postgres -a -f /trustyca_sql/trustycadb/drop_local_db.sql
+	docker exec -e 'PGPASSWORD=postgres' trustyca-sql-dev-1 psql -h localhost -p 55433 -U postgres -lqt
 
 gen-sql-schema: #dry-run
 	echo "*** generating SQL schema"
 	echo "\`\`\`" > internal/db/README.md && \
-	bin/xdbcli --sql-source=file://etc/dev/sql-conn-trustycadb.txt \
+	bin/xdbcli --sql-source=file://etc/dev/sql-conn-trustycadb.unittest.txt \
 		schema columns --dependencies --schema trustyca --db trustycadb >> internal/db/README.md && \
 	echo "\`\`\`" >> internal/db/README.md
 	#rm -f ./internal/db/model/*.gen.go ./internal/db/schema/*.gen.go
-	bin/xdbcli --sql-source=file://etc/dev/sql-conn-trustycadb.txt \
+	bin/xdbcli --sql-source=file://etc/dev/sql-conn-trustycadb.unittest.txt \
 		schema generate --db trustycadb \
 		--schema trustyca \
 		--types-def internal/db/schema/typesmap.yaml \

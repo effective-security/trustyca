@@ -87,6 +87,21 @@ func TestLoadConfig(t *testing.T) {
 	assert.DirExists(t, c.CA.ProfileCatalog)
 	assert.True(t, strings.HasSuffix(c.CA.ProfileCatalog, "/etc/dev/profiles"), c.CA.ProfileCatalog)
 
+	// the public addresses of the issuers are the routes of the aia
+	// listener of a developer machine; the placeholder of the issuer is not
+	// expanded as a variable, and any other address is accepted
+	assert.Equal(t, IssuerURLs{
+		AIA: URLTemplates{
+			Default: "http://localhost:8888/v1/cert/:ISSUER_ID",
+		},
+		OCSP: URLTemplates{
+			Default: "http://localhost:8888/v1/ocspi/:ISSUER_ID",
+		},
+		CRL: URLTemplates{
+			Default: "http://localhost:8888/v1/crl/:ISSUER_ID",
+		},
+	}, c.CA.IssuerURLs)
+
 	wfe := c.HTTPServers["wfe"]
 	require.NotNil(t, wfe)
 	require.NotNil(t, wfe.CORS)
@@ -115,7 +130,7 @@ func TestLoadYAML(t *testing.T) {
 	// the CA section and the scheduled tasks of the dev configuration
 	assert.Equal(t, 5*time.Minute, c.CA.IssuerCacheTTL)
 	assert.Equal(t, 1000, c.CA.IssuerCacheSize)
-	assert.Zero(t, c.CA.Retention.ExpiredAfter, "expired certificates are kept")
+	assert.Equal(t, "240h0m0s", c.CA.Retention.ExpiredAfter.String())
 	require.Len(t, c.Tasks, 2)
 	assert.Equal(t, Task{Name: "crl_renewal", Schedule: "every 10 minutes"}, c.Tasks[0])
 	assert.Equal(t, Task{Name: "cert_status", Schedule: "every 1 hour"}, c.Tasks[1])
@@ -252,6 +267,23 @@ func TestLoadCitestOverride(t *testing.T) {
 	assert.Empty(t, c.CryptoProv.Default)
 	// the profile catalog is the one of the dev configuration
 	assert.DirExists(t, c.CA.ProfileCatalog)
+	// the settings of an issuer name the aia listener of the web pod and
+	// nothing else
+	const aia = "http://api.local.trustyca.io:8888/v1/"
+	assert.Equal(t, IssuerURLs{
+		AIA: URLTemplates{
+			Default: aia + "cert/:ISSUER_ID",
+			Allowed: []string{aia + "cert/:ISSUER_ID"},
+		},
+		OCSP: URLTemplates{
+			Default: aia + "ocspi/:ISSUER_ID",
+			Allowed: []string{aia + "ocspi/:ISSUER_ID"},
+		},
+		CRL: URLTemplates{
+			Default: aia + "crl/:ISSUER_ID",
+			Allowed: []string{aia + "crl/:ISSUER_ID"},
+		},
+	}, c.CA.IssuerURLs)
 
 	// the rest of the wfe is the dev configuration: the cookie session of
 	// the console is tested with its cookies and CORS
@@ -329,6 +361,20 @@ func TestLoadCitestOfflineOverride(t *testing.T) {
 	assert.Empty(t, kms.Orgs)
 	assert.False(t, c.CA.AllowSoftwareKeys)
 	assert.DirExists(t, c.CA.ProfileCatalog)
+	// the instance is not on the network: its authorities publish through
+	// the aia listener of the online instance, and it names no OCSP
+	// responder, since the override takes the default of the base file away
+	const aia = "http://api.local.trustyca.io:8888/v1/"
+	assert.Equal(t, IssuerURLs{
+		AIA: URLTemplates{
+			Default: aia + "cert/:ISSUER_ID",
+			Allowed: []string{aia + "cert/:ISSUER_ID"},
+		},
+		CRL: URLTemplates{
+			Default: aia + "crl/:ISSUER_ID",
+			Allowed: []string{aia + "crl/:ISSUER_ID"},
+		},
+	}, c.CA.IssuerURLs)
 
 	// only the WFE maps operator logins
 	operators := map[string][]string{"trustyca-admin": {"operator@trustyca.io", "operator2@trustyca.io"}}

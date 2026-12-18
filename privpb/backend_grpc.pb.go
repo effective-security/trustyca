@@ -29,6 +29,7 @@ const (
 	Backend_SignIssuerCertificate_FullMethodName   = "/privpb.Backend/SignIssuerCertificate"
 	Backend_DeleteIssuer_FullMethodName            = "/privpb.Backend/DeleteIssuer"
 	Backend_GetKeyProviders_FullMethodName         = "/privpb.Backend/GetKeyProviders"
+	Backend_GetServerMetadata_FullMethodName       = "/privpb.Backend/GetServerMetadata"
 	Backend_GetIssuer_FullMethodName               = "/privpb.Backend/GetIssuer"
 	Backend_ListIssuers_FullMethodName             = "/privpb.Backend/ListIssuers"
 	Backend_RegisterRoot_FullMethodName            = "/privpb.Backend/RegisterRoot"
@@ -100,6 +101,9 @@ type BackendClient interface {
 	DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 	GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error)
+	// GetServerMetadata returns the configured public addresses of the
+	// issuers (CA.GetServerMetadata). Admin may omit OrgID.
+	GetServerMetadata(ctx context.Context, in *GetServerMetadataRequest, opts ...grpc.CallOption) (*pb.ServerMetadata, error)
 	// GetIssuer returns an issuer of the org by ID, label or IKID
 	// (CA.GetIssuer)
 	GetIssuer(ctx context.Context, in *GetIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
@@ -251,6 +255,16 @@ func (c *backendClient) GetKeyProviders(ctx context.Context, in *GetKeyProviders
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(pb.KeyProvidersResponse)
 	err := c.cc.Invoke(ctx, Backend_GetKeyProviders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) GetServerMetadata(ctx context.Context, in *GetServerMetadataRequest, opts ...grpc.CallOption) (*pb.ServerMetadata, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.ServerMetadata)
+	err := c.cc.Invoke(ctx, Backend_GetServerMetadata_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -587,6 +601,9 @@ type BackendServer interface {
 	DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
 	// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 	GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
+	// GetServerMetadata returns the configured public addresses of the
+	// issuers (CA.GetServerMetadata). Admin may omit OrgID.
+	GetServerMetadata(context.Context, *GetServerMetadataRequest) (*pb.ServerMetadata, error)
 	// GetIssuer returns an issuer of the org by ID, label or IKID
 	// (CA.GetIssuer)
 	GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error)
@@ -693,6 +710,9 @@ func (UnimplementedBackendServer) DeleteIssuer(context.Context, *DeleteIssuerReq
 }
 func (UnimplementedBackendServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetKeyProviders not implemented")
+}
+func (UnimplementedBackendServer) GetServerMetadata(context.Context, *GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetServerMetadata not implemented")
 }
 func (UnimplementedBackendServer) GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetIssuer not implemented")
@@ -923,6 +943,24 @@ func _Backend_GetKeyProviders_Handler(srv any, ctx context.Context, dec func(any
 	}
 	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(BackendServer).GetKeyProviders(ctx, req.(*GetKeyProvidersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_GetServerMetadata_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetServerMetadataRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).GetServerMetadata(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_GetServerMetadata_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).GetServerMetadata(ctx, req.(*GetServerMetadataRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1483,6 +1521,10 @@ var Backend_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetKeyProviders",
 			Handler:    _Backend_GetKeyProviders_Handler,
+		},
+		{
+			MethodName: "GetServerMetadata",
+			Handler:    _Backend_GetServerMetadata_Handler,
 		},
 		{
 			MethodName: "GetIssuer",
