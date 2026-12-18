@@ -6,6 +6,8 @@
 import "github.com/effective-security/trustyca/server/service/auth"
 ```
 
+Package auth handles OAuth sign\-in, session tokens, organization selection and API key authentication for the public service.
+
 ## Index
 
 - [Constants](<#constants>)
@@ -143,7 +145,7 @@ func (s *Service) AuthHTTPHandler() restserver.Handle
 
 
 <a name="Service.AuthOrgHandler"></a>
-### func \(\*Service\) [AuthOrgHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/tenant.go#L249>)
+### func \(\*Service\) [AuthOrgHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/tenant.go#L199>)
 
 ```go
 func (s *Service) AuthOrgHandler() restserver.Handle
@@ -167,10 +169,10 @@ OAuthConfig returns oauth2client.Config, to be used in tests
 func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (cl *oauth2client.Client, err error)
 ```
 
-AuthProviderForEmail checks if the email is allowed to login, and returns oauth2client.Client for the provider. On a local instance \(config.Service.IsLocal\) an address with the localEmailPrefix signs in through the \`local\` provider, which needs no invitation; elsewhere it is an ordinary address.
+AuthProviderForEmail checks if the email is allowed to login, and returns oauth2client.Client for the provider. On a local instance \(config.Service.IsLocal\) an address with the localEmailPrefix signs in through the \`local\` provider. The callback still enforces RequireInvitations. Elsewhere it is an ordinary address.
 
 <a name="Service.AuthProvidersHandler"></a>
-### func \(\*Service\) [AuthProvidersHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L75>)
+### func \(\*Service\) [AuthProvidersHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L79>)
 
 ```go
 func (s *Service) AuthProvidersHandler() restserver.Handle
@@ -206,7 +208,7 @@ func (s *Service) AuthorizeHandler() restserver.Handle
 AuthorizeHandler handles pb.PathForAuthorize
 
 <a name="Service.CallbackHandler"></a>
-### func \(\*Service\) [CallbackHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L112>)
+### func \(\*Service\) [CallbackHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L116>)
 
 ```go
 func (s *Service) CallbackHandler() restserver.Handle
@@ -242,7 +244,7 @@ func (s *Service) Db() db.OrgsDb
 Db returns OrgsDb for unit tests
 
 <a name="Service.ExchangeCode"></a>
-### func \(\*Service\) [ExchangeCode](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L818>)
+### func \(\*Service\) [ExchangeCode](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L868>)
 
 ```go
 func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest) (*pb.Token, error)
@@ -269,7 +271,7 @@ func (s *Service) GetCallerScope(ctx context.Context, req *emptypb.Empty) (*pb.C
 GetCallerScope returns the caller's resolved scope and the method access rules
 
 <a name="Service.GetProviders"></a>
-### func \(\*Service\) [GetProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L50>)
+### func \(\*Service\) [GetProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L54>)
 
 ```go
 func (s *Service) GetProviders(ctx context.Context, req *pb.AuthProvidersRequest) (*pb.AuthProvidersResponse, error)
@@ -278,7 +280,7 @@ func (s *Service) GetProviders(ctx context.Context, req *pb.AuthProvidersRequest
 GetProviders returns the list of supported providers
 
 <a name="Service.GetUserInfo"></a>
-### func \(\*Service\) [GetUserInfo](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L714>)
+### func \(\*Service\) [GetUserInfo](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L764>)
 
 ```go
 func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oauth2client.ClientConfig, _ *oauth2.Config, token *oauth2.Token) (*pb.UserInfo, jwt.MapClaims, error)
@@ -386,7 +388,7 @@ func (s *Service) RevokeTokenHandler() restserver.Handle
 RevokeTokenHandler handles DELETE /pb.Auth/RevokeToken, the sign\-out of a REST caller and of a cookie session: it removes the auth and CSRF cookies whatever the outcome, then revokes the caller's token
 
 <a name="Service.SelectOrg"></a>
-### func \(\*Service\) [SelectOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/tenant.go#L143>)
+### func \(\*Service\) [SelectOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/tenant.go#L93>)
 
 ```go
 func (s *Service) SelectOrg(ctx context.Context, req *pb.SelectOrgRequest) (*pb.UserTokenResponse, error)

@@ -1,0 +1,5 @@
+# etc/dev/trustyca-config.dev.yaml for development with persistent data
+---
+sql:
+  # specifies the connection string. It can be prefixed with file:// or env:// to load the source from a file or environment variable.
+  data_source: file://${TRUSTYCA_CONFIG_DIR}/sql-conn-trustycadb.dev.txt

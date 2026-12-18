@@ -3,6 +3,7 @@ package admin
 import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/cliflags"
 	"github.com/effective-security/trustyca/internal/clioutput"
 	"github.com/effective-security/trustyca/privpb"
 )
@@ -24,23 +25,23 @@ type IssuerCmd struct {
 // IssuerListCmd lists issuers across orgs, the support view of
 // privpb.Admin
 type IssuerListCmd struct {
-	Org       string   `help:"the ID of the org; empty lists every org"`
-	Project   string   `help:"the ID of the project, with --org"`
-	Label     string   `help:"the label to filter by"`
-	Status    string   `help:"the status to filter by: Pending|Active|Archived|Destroyed|External"`
-	Type      string   `help:"the type to filter by: Root|Intermediate|Issuing|Shaken|ShakenDelegated"`
-	IDs       []string `name:"id" help:"the IDs of the issuers to return"`
-	IKIDs     []string `name:"ikid" help:"the key identifiers of the issuers to return, as their certificates carry them"`
-	PageFlags `embed:""`
+	Org                string   `help:"the ID of the org; empty lists every org"`
+	Project            string   `help:"the ID of the project, with --org"`
+	Label              string   `help:"the label to filter by"`
+	Status             string   `help:"the status to filter by: Pending|Active|Archived|Destroyed|External"`
+	Type               string   `help:"the type to filter by: Root|Intermediate|Issuing|Shaken|ShakenDelegated"`
+	IDs                []string `name:"id" help:"the IDs of the issuers to return"`
+	IKIDs              []string `name:"ikid" help:"the key identifiers of the issuers to return, as their certificates carry them"`
+	cliflags.PageFlags `embed:""`
 }
 
 // Run the command
 func (a *IssuerListCmd) Run(app App) error {
-	status, err := parseIssuerStatus(a.Status)
+	status, err := cliflags.ParseIssuerStatus(a.Status)
 	if err != nil {
 		return err
 	}
-	typ, err := parseAuthorityType(a.Type)
+	typ, err := cliflags.ParseAuthorityType(a.Type)
 	if err != nil {
 		return err
 	}
@@ -101,26 +102,23 @@ func (a *IssuerGetCmd) Run(app App) error {
 // parent, a pending issuer whose CSR another tier signs (`ca issuer
 // request`, `sign`, `activate`)
 type IssuerRegisterCmd struct {
-	OrgScope       `embed:""`
-	Label          string `required:"" help:"the label of the issuer, unique in the org and project"`
-	Type           string `required:"" help:"the type: Root|Intermediate|Issuing|Shaken|ShakenDelegated"`
-	SubjectFlags   `embed:""`
-	SAN            []string `name:"san" help:"the subject alternative names of the issuer certificate"`
-	KeyFlags       `embed:""`
-	Parent         string `help:"the ID of the signing issuer; empty for a root, or for a pending issuer with a CSR"`
-	Profile        string `help:"the CA profile the parent signs with, or a root signs itself with"`
-	IssuerSettings `embed:""`
-	CeremonyFlags  `embed:""`
+	OrgScope                `embed:""`
+	Label                   string `required:"" help:"the label of the issuer, unique in the org and project"`
+	Type                    string `required:"" help:"the type: Root|Intermediate|Issuing|Shaken|ShakenDelegated"`
+	cliflags.SubjectFlags   `embed:""`
+	SAN                     []string `name:"san" help:"the subject alternative names of the issuer certificate"`
+	cliflags.KeyFlags       `embed:""`
+	Parent                  string `help:"the ID of the signing issuer; empty for a root, or for a pending issuer with a CSR"`
+	Profile                 string `help:"the CA profile the parent signs with, or a root signs itself with"`
+	cliflags.IssuerSettings `embed:""`
+	CeremonyFlags           `embed:""`
 }
 
 // Run the command
 func (a *IssuerRegisterCmd) Run(app App) error {
-	typ, err := parseAuthorityType(a.Type)
+	typ, err := cliflags.ParseRequiredAuthorityType(a.Type)
 	if err != nil {
 		return err
-	}
-	if typ == pb.AuthorityType_Unknown {
-		return errors.New("type is required")
 	}
 	subject := a.Subject()
 	if subject == nil {
@@ -161,26 +159,23 @@ func (a *IssuerRegisterCmd) Run(app App) error {
 // certificate and its key: a key of a crypto provider by its URI, or a PEM
 // key that the service stores wrapped
 type IssuerImportCmd struct {
-	OrgScope       `embed:""`
-	Label          string `required:"" help:"the label of the issuer, unique in the org and project"`
-	Type           string `required:"" help:"the type: Root|Intermediate|Issuing|Shaken|ShakenDelegated"`
-	Certificate    string `required:"" help:"the PEM file of the issuer certificate"`
-	Intermediates  string `help:"the PEM file of the intermediate CA certificates"`
-	Root           string `help:"the PEM file of the root CA certificate"`
-	KeyURI         string `name:"key-uri" help:"the URI of the key in a crypto provider, e.g. pkcs11:...; its label there starts with trustyca/{org}/{project}/, with 0 for no project"`
-	KeyFile        string `help:"the PEM file of the private key, stored protected by the service; not with --ceremony, which stores its request"`
-	IssuerSettings `embed:""`
-	CeremonyFlags  `embed:""`
+	OrgScope                `embed:""`
+	Label                   string `required:"" help:"the label of the issuer, unique in the org and project"`
+	Type                    string `required:"" help:"the type: Root|Intermediate|Issuing|Shaken|ShakenDelegated"`
+	Certificate             string `required:"" help:"the PEM file of the issuer certificate"`
+	Intermediates           string `help:"the PEM file of the intermediate CA certificates"`
+	Root                    string `help:"the PEM file of the root CA certificate"`
+	KeyURI                  string `name:"key-uri" help:"the URI of the key in a crypto provider, e.g. pkcs11:...; its label there starts with trustyca/{org}/{project}/, with 0 for no project"`
+	KeyFile                 string `help:"the PEM file of the private key, stored protected by the service; not with --ceremony, which stores its request"`
+	cliflags.IssuerSettings `embed:""`
+	CeremonyFlags           `embed:""`
 }
 
 // Run the command
 func (a *IssuerImportCmd) Run(app App) error {
-	typ, err := parseAuthorityType(a.Type)
+	typ, err := cliflags.ParseRequiredAuthorityType(a.Type)
 	if err != nil {
 		return err
-	}
-	if typ == pb.AuthorityType_Unknown {
-		return errors.New("type is required")
 	}
 	if (a.KeyURI == "") == (a.KeyFile == "") {
 		return errors.New("one of --key-uri and --key-file is required")
@@ -188,19 +183,19 @@ func (a *IssuerImportCmd) Run(app App) error {
 	if a.Ceremony && a.KeyFile != "" {
 		return errors.New("a ceremony takes no private key: import the key by --key-uri")
 	}
-	cert, err := readPEM(a.Certificate, "certificate")
+	cert, err := cliflags.ReadPEM(a.Certificate, "certificate")
 	if err != nil {
 		return err
 	}
-	intermediates, err := readPEM(a.Intermediates, "intermediates")
+	intermediates, err := cliflags.ReadPEM(a.Intermediates, "intermediates")
 	if err != nil {
 		return err
 	}
-	root, err := readPEM(a.Root, "root")
+	root, err := cliflags.ReadPEM(a.Root, "root")
 	if err != nil {
 		return err
 	}
-	key, err := readPEM(a.KeyFile, "key")
+	key, err := cliflags.ReadPEM(a.KeyFile, "key")
 	if err != nil {
 		return err
 	}
@@ -277,42 +272,6 @@ func (a *IssuerRequestCmd) Run(app App) (err error) {
 	return app.Print(res)
 }
 
-// SignedFiles are the files a signing step writes for the tier that
-// activates its issuer with them: the certificate, the CA certificates
-// between it and the root, and the root. A file that exists is never
-// replaced.
-type SignedFiles struct {
-	Certificate   string `help:"the PEM file to write the signed certificate to"`
-	Intermediates string `help:"the PEM file to write the CA certificates between the certificate and the root to; it is empty when the root signed"`
-	Root          string `help:"the PEM file to write the root certificate to"`
-}
-
-// named reports that a file is named
-func (f *SignedFiles) named() bool {
-	return f.Certificate != "" || f.Intermediates != "" || f.Root != ""
-}
-
-// reserve requires all three files before the signing step.
-func (f *SignedFiles) reserve() (*clioutput.Files, error) {
-	if f.Certificate == "" || f.Intermediates == "" || f.Root == "" {
-		return nil, errors.New("the files of the signed certificate are required: --certificate, --intermediates and --root")
-	}
-	return clioutput.Reserve(f.Certificate, f.Intermediates, f.Root)
-}
-
-// writeSigned keeps the certificate ID in the error for recovery.
-func writeSigned(files *clioutput.Files, res *pb.IssuerCertificateResponse) error {
-	cert := res.GetCertificate()
-	if cert == nil || cert.Pem == "" {
-		return errors.New("the answer has no certificate")
-	}
-	err := files.Write(cert.Pem, res.Intermediates, res.Root)
-	if err != nil {
-		return errors.Wrapf(err, "certificate %s was issued but could not be saved", cert.ID)
-	}
-	return nil
-}
-
 // IssuerSignCmd signs the certificate request of a subordinate CA whose key
 // is in another tier: the signing step. It writes what the other tier
 // activates its issuer with, the certificate, the CA certificates between
@@ -321,21 +280,21 @@ func writeSigned(files *clioutput.Files, res *pb.IssuerCertificateResponse) erro
 // --ceremony nothing is signed and no file is written: `ca ceremony
 // execute` signs and writes the files once the ceremony is approved.
 type IssuerSignCmd struct {
-	Org           string `required:"" help:"the ID of the org of the signing issuer"`
-	Project       string `help:"the ID of the project of the signing issuer; empty for an org-wide one"`
-	Issuer        string `required:"" help:"the ID of the signing issuer"`
-	Profile       string `required:"" help:"the CA profile of the signing issuer"`
-	Request       string `required:"" help:"the PEM file of the certificate request of the subordinate CA"`
-	Sha256        string `name:"sha256" help:"the SHA-256 of the request as the people of the subordinate tier gave it; the request is refused when it differs"`
-	NotAfter      string `help:"the end of the validity in RFC3339 format, to shorten the one of the profile"`
-	Label         string `help:"the label of the certificate record"`
-	SignedFiles   `embed:""`
-	CeremonyFlags `embed:""`
+	Org                  string `required:"" help:"the ID of the org of the signing issuer"`
+	Project              string `help:"the ID of the project of the signing issuer; empty for an org-wide one"`
+	Issuer               string `required:"" help:"the ID of the signing issuer"`
+	Profile              string `required:"" help:"the CA profile of the signing issuer"`
+	Request              string `required:"" help:"the PEM file of the certificate request of the subordinate CA"`
+	Sha256               string `name:"sha256" help:"the SHA-256 of the request as the people of the subordinate tier gave it; the request is refused when it differs"`
+	NotAfter             string `help:"the end of the validity in RFC3339 format, to shorten the one of the profile"`
+	Label                string `help:"the label of the certificate record"`
+	cliflags.SignedFiles `embed:""`
+	CeremonyFlags        `embed:""`
 }
 
 // Run the command
 func (a *IssuerSignCmd) Run(app App) (err error) {
-	request, err := readPEM(a.Request, "certificate request")
+	request, err := cliflags.ReadPEM(a.Request, "certificate request")
 	if err != nil {
 		return err
 	}
@@ -350,7 +309,7 @@ func (a *IssuerSignCmd) Run(app App) (err error) {
 		Label:         a.Label,
 	}
 	if a.Ceremony {
-		if a.named() {
+		if a.Named() {
 			return errors.New("a ceremony signs nothing yet: name the files with 'ca ceremony execute'")
 		}
 		return a.create(app, &privpb.CreateCeremonyRequest{
@@ -359,7 +318,7 @@ func (a *IssuerSignCmd) Run(app App) (err error) {
 			IssuerCertificate: req,
 		})
 	}
-	files, err := a.reserve()
+	files, err := a.Reserve()
 	if err != nil {
 		return err
 	}
@@ -372,7 +331,7 @@ func (a *IssuerSignCmd) Run(app App) (err error) {
 	if err != nil {
 		return err
 	}
-	if err = writeSigned(files, res); err != nil {
+	if err = cliflags.WriteSigned(files, res); err != nil {
 		if res.GetCertificate() == nil {
 			return err
 		}
@@ -397,19 +356,19 @@ type IssuerActivateCmd struct {
 
 // Run the command
 func (a *IssuerActivateCmd) Run(app App) error {
-	cert, err := readPEM(a.Certificate, "certificate")
+	cert, err := cliflags.ReadPEM(a.Certificate, "certificate")
 	if err != nil {
 		return err
 	}
-	err = checkCertificateDigest(cert, a.Sha256)
+	err = cliflags.CheckCertificateDigest(cert, a.Sha256)
 	if err != nil {
 		return err
 	}
-	intermediates, err := readPEM(a.Intermediates, "intermediates")
+	intermediates, err := cliflags.ReadPEM(a.Intermediates, "intermediates")
 	if err != nil {
 		return err
 	}
-	root, err := readPEM(a.Root, "root")
+	root, err := cliflags.ReadPEM(a.Root, "root")
 	if err != nil {
 		return err
 	}

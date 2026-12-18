@@ -3,6 +3,7 @@ package admin
 import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/cliflags"
 	"github.com/effective-security/trustyca/internal/clioutput"
 	"github.com/effective-security/trustyca/privpb"
 )
@@ -45,19 +46,19 @@ func (f *CeremonyFlags) create(app App, req *privpb.CreateCeremonyRequest) error
 
 // CeremonyListCmd lists ceremonies across orgs or within a selected scope
 type CeremonyListCmd struct {
-	OrgFilter `embed:""`
-	Status    string `help:"the status to filter by: Pending|Approved|Rejected|Canceled|Expired|Executed|Failed"`
-	Type      string `help:"the type to filter by: IssuerKey|IssuerCertificate|IssuerActivation|IssuerImport|IssuerDestruction|PolicyChange"`
-	PageFlags `embed:""`
+	OrgFilter          `embed:""`
+	Status             string `help:"the status to filter by: Pending|Approved|Rejected|Canceled|Expired|Executed|Failed"`
+	Type               string `help:"the type to filter by: IssuerKey|IssuerCertificate|IssuerActivation|IssuerImport|IssuerDestruction|PolicyChange"`
+	cliflags.PageFlags `embed:""`
 }
 
 // Run the command
 func (a *CeremonyListCmd) Run(app App) error {
-	status, err := parseCeremonyStatus(a.Status)
+	status, err := cliflags.ParseCeremonyStatus(a.Status)
 	if err != nil {
 		return err
 	}
-	typ, err := parseCeremonyType(a.Type)
+	typ, err := cliflags.ParseCeremonyType(a.Type)
 	if err != nil {
 		return err
 	}
@@ -190,8 +191,8 @@ func (a *CeremonyCancelCmd) Run(app App) error {
 // other tier activates its issuer with, as `ca issuer sign` does: they are
 // named here, and a ceremony that signs no certificate takes none.
 type CeremonyExecuteCmd struct {
-	CeremonyRef `embed:""`
-	SignedFiles `embed:""`
+	CeremonyRef          `embed:""`
+	cliflags.SignedFiles `embed:""`
 }
 
 // Run the command
@@ -201,10 +202,10 @@ func (a *CeremonyExecuteCmd) Run(app App) (err error) {
 		return err
 	}
 	var files *clioutput.Files
-	if a.named() {
+	if a.Named() {
 		// nothing is signed for files that cannot be written, or that the
 		// ceremony does not make
-		files, err = a.reserve()
+		files, err = a.Reserve()
 		if err != nil {
 			return err
 		}
@@ -230,7 +231,7 @@ func (a *CeremonyExecuteCmd) Run(app App) (err error) {
 		return err
 	}
 	if files != nil {
-		if err = writeSigned(files, res.IssuerCertificate); err != nil {
+		if err = cliflags.WriteSigned(files, res.IssuerCertificate); err != nil {
 			return errors.Join(err, app.Print(res))
 		}
 	}

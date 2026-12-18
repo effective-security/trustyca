@@ -1,8 +1,7 @@
 package admin
 
 import (
-	"github.com/cockroachdb/errors"
-	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/cliflags"
 	"github.com/effective-security/trustyca/privpb"
 )
 
@@ -14,8 +13,8 @@ type RootCmd struct {
 
 // RootListCmd lists trust anchors
 type RootListCmd struct {
-	Org       string `help:"filter by org ID; omit for all orgs"`
-	PageFlags `embed:""`
+	Org                string `help:"filter by org ID; omit for all orgs"`
+	cliflags.PageFlags `embed:""`
 }
 
 // Run the command
@@ -44,13 +43,11 @@ type RootRegisterCmd struct {
 
 // Run the command
 func (a *RootRegisterCmd) Run(app App) error {
-	trust := pb.Trust_Any
-	if a.Trust != "" {
-		if trust = pb.Trust_Any.Parse(a.Trust); trust == pb.Trust_Any {
-			return errors.Errorf("invalid trust: %s", a.Trust)
-		}
+	trust, err := cliflags.ParseTrust(a.Trust)
+	if err != nil {
+		return err
 	}
-	pem, err := readPEM(a.Certificate, "certificate")
+	pem, err := cliflags.ReadPEM(a.Certificate, "certificate")
 	if err != nil {
 		return err
 	}

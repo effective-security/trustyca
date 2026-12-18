@@ -59,7 +59,7 @@ type ProvideClientFactoryFn func(cfg *config.Configuration) (client.Factory, err
 type ProvideDataprotectionFn func() (dataprotection.Provider, error)
 
 // ProvideAuthorizerFn defines role checker provider
-type ProvideAuthorizerFn func(trustycaDb db.OrgsDb) authctx.Authorizer
+type ProvideAuthorizerFn func(trustycaDb db.OrgsDb, c cache.Provider) authctx.Authorizer
 
 // ProvideOAuth2ClientsFn defines OAuth2 clients provider
 type ProvideOAuth2ClientsFn func(cfg *config.Configuration) (*oauth2client.Provider, error)
@@ -292,10 +292,12 @@ func provideOAuth2Clients(cfg *config.Configuration) (*oauth2client.Provider, er
 	return oauth2client.NewProvider(ocfg)
 }
 
-// provideAuthorizer gives the whole app one role checker, so a service that
-// invalidates its cache clears the cache the authz interceptor reads.
-func provideAuthorizer(trustycaDb db.OrgsDb) authctx.Authorizer {
-	return authctx.NewAuthorizer(trustycaDb)
+// provideAuthorizer gives the whole app one role checker over the cache of
+// the deployment, so a service that invalidates the grants of a user clears
+// the cache the authz interceptor of every instance reads: with Redis, the
+// signing pod sees a membership the web pod changed.
+func provideAuthorizer(trustycaDb db.OrgsDb, c cache.Provider) authctx.Authorizer {
+	return authctx.NewAuthorizer(trustycaDb, c)
 }
 
 func provideDp() (dataprotection.Provider, error) {

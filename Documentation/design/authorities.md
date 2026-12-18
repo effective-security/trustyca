@@ -629,11 +629,11 @@ addresses is the online one, which has no key of that CA.
   ends. What an org publishes as its trust anchors stays its own decision,
   `RegisterRoot`.
 - **Who makes the CRL.** The tier that has the key: `PublishCrls` and
-  `GetCRL` on an air-gapped instance, where `trustycactl ca crl get --out`
-  writes the file; for the offline tool a CRL ceremony of `xpkitui`, which
+  `GetCRL` on an air-gapped instance, where `trustyca ca crl get --out` or
+  `trustycactl ca crl get --out` writes the file; for the offline tool a CRL ceremony of `xpkitui`, which
   is still open there (its decision D6, its PLAN.md M9.9). It is carried
   over as the certificates are, and imported with `trustycactl ca crl
-  import` or `trustyca crl import`, in PEM or DER.
+  import` or `trustyca ca crl import`, in PEM or DER.
 - **When it is due.** The summary counts an `External` issuer whose CRL is
   missing, close to its next update or past it, as it does for the others.
   The window is that of the row (`IssuerConfig.CrlRenewal`, 30 days when

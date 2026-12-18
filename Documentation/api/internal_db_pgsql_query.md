@@ -165,7 +165,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
   - [func \(r \*FindProfileRequest\) QueryParams\(\) xdb.QueryParams](<#FindProfileRequest.QueryParams>)
   - [func \(r \*FindProfileRequest\) Validate\(\) error](<#FindProfileRequest.Validate>)
 - [type GetCeremonyApprovalsRequest](<#GetCeremonyApprovalsRequest>)
-  - [func \(r \*GetCeremonyApprovalsRequest\) Args\(\) \[\]any](<#GetCeremonyApprovalsRequest.Args>)
+  - [func \(r \*GetCeremonyApprovalsRequest\) QueryParams\(\) xdb.QueryParams](<#GetCeremonyApprovalsRequest.QueryParams>)
   - [func \(r \*GetCeremonyApprovalsRequest\) Validate\(\) error](<#GetCeremonyApprovalsRequest.Validate>)
 - [type GetInviteRequest](<#GetInviteRequest>)
   - [func \(r \*GetInviteRequest\) QueryParams\(\) xdb.QueryParams](<#GetInviteRequest.QueryParams>)
@@ -284,7 +284,7 @@ func CheckOrg(orgID uint64) error
 CheckOrg fails a request that names no org
 
 <a name="ClaimCeremony"></a>
-## func [ClaimCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L303>)
+## func [ClaimCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L308>)
 
 ```go
 func ClaimCeremony(args ...any) (string, string)
@@ -293,7 +293,7 @@ func ClaimCeremony(args ...any) (string, string)
 ClaimCeremony returns SQL query to take the lease of the execution of a ceremony that waits and that no execution holds. The arguments are the seconds of the lease, the ceremony ID, the org and the array of statuses it is executed from.
 
 <a name="CompleteCeremony"></a>
-## func [CompleteCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L352>)
+## func [CompleteCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L357>)
 
 ```go
 func CompleteCeremony(args ...any) (string, string)
@@ -518,13 +518,13 @@ func GetAPIKey(args ...any) (string, string)
 GetAPIKey returns API key by ID
 
 <a name="GetCeremonyApprovals"></a>
-## func [GetCeremonyApprovals](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L221>)
+## func [GetCeremonyApprovals](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L226>)
 
 ```go
 func GetCeremonyApprovals(args ...any) (string, string)
 ```
 
-GetCeremonyApprovals returns SQL query to read the decisions about ceremonies of an org, oldest first. The arguments are the org and the array of ceremony IDs.
+GetCeremonyApprovals reads the decisions for one page, oldest first.
 
 <a name="GetCertificateByIssuerSerial"></a>
 ## func [GetCertificateByIssuerSerial](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/certificate.go#L139>)
@@ -734,7 +734,7 @@ func ListAPIKeys(args ...any) (string, string)
 ListAPIKeys selects API keys from the database
 
 <a name="ListCeremonies"></a>
-## func [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L452>)
+## func [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L457>)
 
 ```go
 func ListCeremonies(args ...any) (string, string)
@@ -860,7 +860,7 @@ func LocationsArg(locations []string) pq.StringArray
 LocationsArg returns the value of a NOT NULL varchar\[\] locations column: pq.StringArray writes a nil slice as NULL, so an empty array is written instead
 
 <a name="LockAuthorityPolicy"></a>
-## func [LockAuthorityPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L479>)
+## func [LockAuthorityPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L484>)
 
 ```go
 func LockAuthorityPolicy(changePolicy bool) string
@@ -1076,7 +1076,7 @@ func TakeInvite(args ...any) (string, string)
 TakeInvite returns SQL query to delete an invite by ID and return the deleted row, so that an acceptance grants the invite it deletes
 
 <a name="UpdateCeremonyStatus"></a>
-## func [UpdateCeremonyStatus](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L259>)
+## func [UpdateCeremonyStatus](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L264>)
 
 ```go
 func UpdateCeremonyStatus(args ...any) (string, string)
@@ -1166,7 +1166,7 @@ type BuildQueryFunc func(args ...any) (string, string)
 ```
 
 <a name="ClaimCeremonyRequest"></a>
-## type [ClaimCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L277-L287>)
+## type [ClaimCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L282-L292>)
 
 ClaimCeremonyRequest defines request to take the lease of the execution of a ceremony: of the calls that ask at once, one gets it
 
@@ -1185,7 +1185,7 @@ type ClaimCeremonyRequest struct {
 ```
 
 <a name="ClaimCeremonyRequest.Args"></a>
-### func \(\*ClaimCeremonyRequest\) [Args](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L295>)
+### func \(\*ClaimCeremonyRequest\) [Args](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L300>)
 
 ```go
 func (r *ClaimCeremonyRequest) Args() []any
@@ -1194,7 +1194,7 @@ func (r *ClaimCeremonyRequest) Args() []any
 Args returns the arguments of ClaimCeremony
 
 <a name="ClaimCeremonyRequest.Validate"></a>
-### func \(\*ClaimCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L290>)
+### func \(\*ClaimCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L295>)
 
 ```go
 func (r *ClaimCeremonyRequest) Validate() error
@@ -1203,7 +1203,7 @@ func (r *ClaimCeremonyRequest) Validate() error
 Validate returns ErrOrgRequired when the request names no org
 
 <a name="CompleteCeremonyRequest"></a>
-## type [CompleteCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L321-L335>)
+## type [CompleteCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L326-L340>)
 
 CompleteCeremonyRequest defines request to record the result of the execution of a claimed ceremony and to release its lease
 
@@ -1226,7 +1226,7 @@ type CompleteCeremonyRequest struct {
 ```
 
 <a name="CompleteCeremonyRequest.QueryParams"></a>
-### func \(\*CompleteCeremonyRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L343>)
+### func \(\*CompleteCeremonyRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L348>)
 
 ```go
 func (r *CompleteCeremonyRequest) QueryParams() xdb.QueryParams
@@ -1235,7 +1235,7 @@ func (r *CompleteCeremonyRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="CompleteCeremonyRequest.Validate"></a>
-### func \(\*CompleteCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L338>)
+### func \(\*CompleteCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L343>)
 
 ```go
 func (r *CompleteCeremonyRequest) Validate() error
@@ -1604,34 +1604,36 @@ func (r *FindProfileRequest) Validate() error
 Validate returns ErrOrgRequired when the request names no org
 
 <a name="GetCeremonyApprovalsRequest"></a>
-## type [GetCeremonyApprovalsRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L203-L206>)
+## type [GetCeremonyApprovalsRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L202-L207>)
 
-GetCeremonyApprovalsRequest specifies the ceremonies of an org whose decisions are read: the caller bounds the list, a ceremony or a page of them
+GetCeremonyApprovalsRequest bounds decisions to one ceremony or a page of globally unique ceremony IDs.
 
 ```go
 type GetCeremonyApprovalsRequest struct {
-    OrgID       uint64
+    OrgID uint64
+    // AllOrgs allows an operator page to span orgs when OrgID is zero.
+    AllOrgs     bool
     CeremonyIDs []uint64
 }
 ```
 
-<a name="GetCeremonyApprovalsRequest.Args"></a>
-### func \(\*GetCeremonyApprovalsRequest\) [Args](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L214>)
+<a name="GetCeremonyApprovalsRequest.QueryParams"></a>
+### func \(\*GetCeremonyApprovalsRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L218>)
 
 ```go
-func (r *GetCeremonyApprovalsRequest) Args() []any
+func (r *GetCeremonyApprovalsRequest) QueryParams() xdb.QueryParams
 ```
 
-Args returns the arguments of GetCeremonyApprovals
+QueryParams binds the optional org and the required page of ceremony IDs.
 
 <a name="GetCeremonyApprovalsRequest.Validate"></a>
-### func \(\*GetCeremonyApprovalsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L209>)
+### func \(\*GetCeremonyApprovalsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L210>)
 
 ```go
 func (r *GetCeremonyApprovalsRequest) Validate() error
 ```
 
-Validate returns ErrOrgRequired when the request names no org
+Validate requires an org unless the caller explicitly selected every org.
 
 <a name="GetInviteRequest"></a>
 ## type [GetInviteRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L36-L40>)
@@ -1746,7 +1748,7 @@ func (r *ListAPIKeysRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="ListCeremoniesRequest"></a>
-## type [ListCeremoniesRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L373-L395>)
+## type [ListCeremoniesRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L378-L400>)
 
 ListCeremoniesRequest defines request to list ceremonies, newest first. The request names its org scope: OrgID or AllOrgs; without ProjectID the ceremonies of every scope of the org are returned.
 
@@ -1777,7 +1779,7 @@ type ListCeremoniesRequest struct {
 ```
 
 <a name="ListCeremoniesRequest.QueryParams"></a>
-### func \(\*ListCeremoniesRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L403>)
+### func \(\*ListCeremoniesRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L408>)
 
 ```go
 func (r *ListCeremoniesRequest) QueryParams() xdb.QueryParams
@@ -1786,7 +1788,7 @@ func (r *ListCeremoniesRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="ListCeremoniesRequest.Validate"></a>
-### func \(\*ListCeremoniesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L398>)
+### func \(\*ListCeremoniesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L403>)
 
 ```go
 func (r *ListCeremoniesRequest) Validate() error
@@ -2429,7 +2431,7 @@ func (r *SummaryRequest) Validate() error
 Validate validates the requests of the three reads
 
 <a name="UpdateCeremonyStatusRequest"></a>
-## type [UpdateCeremonyStatusRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L235-L244>)
+## type [UpdateCeremonyStatusRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L240-L249>)
 
 UpdateCeremonyStatusRequest defines request to move a ceremony that waits and that no execution holds from one of the statuses to another: a ceremony that was moved in the meantime, that has expired or that is being executed is not found
 
@@ -2447,7 +2449,7 @@ type UpdateCeremonyStatusRequest struct {
 ```
 
 <a name="UpdateCeremonyStatusRequest.Args"></a>
-### func \(\*UpdateCeremonyStatusRequest\) [Args](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L252>)
+### func \(\*UpdateCeremonyStatusRequest\) [Args](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L257>)
 
 ```go
 func (r *UpdateCeremonyStatusRequest) Args() []any
@@ -2456,7 +2458,7 @@ func (r *UpdateCeremonyStatusRequest) Args() []any
 Args returns the arguments of UpdateCeremonyStatus
 
 <a name="UpdateCeremonyStatusRequest.Validate"></a>
-### func \(\*UpdateCeremonyStatusRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L247>)
+### func \(\*UpdateCeremonyStatusRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L252>)
 
 ```go
 func (r *UpdateCeremonyStatusRequest) Validate() error

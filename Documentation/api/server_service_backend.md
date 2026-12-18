@@ -167,7 +167,7 @@ func (s *Service) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequ
 DeleteIssuer removes a Pending issuer of the org: the request that was never signed is given up. The row goes first, with the status as a condition, so an issuer activated in the meantime is kept; then its key is destroyed in its provider, and its label is free again. A key the provider does not destroy does not bring the row back: the failure is logged and the event of the deletion says that the key is left. An issuer that was ever Active is never deleted: UpdateIssuer archives and destroys it. An External issuer, the row of an upstream CA, has no key here and is removed once no issuer of the org is under it \(deleteUpstreamIssuer\). A request that names a project deletes an issuer of that project only.
 
 <a name="Service.DeleteProfile"></a>
-### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L232>)
+### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L233>)
 
 ```go
 func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRequest) (*emptypb.Empty, error)
@@ -221,13 +221,13 @@ func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (
 GetIssuer returns an issuer of the org by ID, by label resolved in the project then in the org, or by IKID. An issuer found by ID or IKID must be of a project the caller can read, or org\-wide \(tenantScope.RowAccess\).
 
 <a name="Service.GetKeyProviders"></a>
-### func \(\*Service\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/provider.go#L21>)
+### func \(\*Service\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/provider.go#L18>)
 
 ```go
 func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
 ```
 
-GetKeyProviders returns the key providers the org can keep the keys of its issuers in, in the order of preference of the configuration \(ca.key\_providers\): the first one that takes an authority type is the provider of a RegisterIssuer that names none. A provider that does not admit the org is not returned, and nothing of the configuration of a provider is: its name, description, kind and types only.
+GetKeyProviders lists enabled providers in preference order. An operator may omit the org to see all providers for the selected authority type. The response exposes only names, descriptions, kinds and types.
 
 <a name="Service.GetPolicy"></a>
 ### func \(\*Service\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/policy.go#L46>)
@@ -299,7 +299,7 @@ IsReady indicates that the service is ready to serve its end\-points
 func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
 ```
 
-ListCeremonies returns the ceremonies of the org, newest first, with their approvals and without their requests; a project limits the result to its own. Without a project, a member with project grants only lists the org\-wide ceremonies and those of its projects.
+ListCeremonies returns the ceremonies in scope, newest first, with their approvals and without their requests; a project limits the result to its own. Without a project, a member with project grants only lists the org\-wide ceremonies and those of its projects.
 
 <a name="Service.ListCertificates"></a>
 ### func \(\*Service\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L63>)
@@ -326,7 +326,7 @@ ListIssuers returns the issuers of the org, newest first; a project limits the r
 func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error)
 ```
 
-ListProfiles returns the profiles of the org, newest first; a project limits the result to its own profiles. Without a project, a member with project grants only lists the org\-wide profiles and those of its projects. IDs and Labels narrow the list to the profiles of a page of certificates, at most maxListKeys each; a profile outside the scope is not returned.
+ListProfiles returns the profiles in scope, newest first; a project limits the result to its own profiles. Without a project, a member with project grants only lists the org\-wide profiles and those of its projects. IDs and Labels narrow the list to the profiles of a page of certificates, at most maxListKeys each; a profile outside the scope is not returned.
 
 <a name="Service.ListRevokedCertificates"></a>
 ### func \(\*Service\) [ListRevokedCertificates](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L255>)
@@ -344,7 +344,7 @@ ListRevokedCertificates returns the revoked certificates of the org with their r
 func (s *Service) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error)
 ```
 
-ListRoots returns the trust anchors of the org, newest first
+ListRoots returns the trust anchors in scope, newest first
 
 <a name="Service.Name"></a>
 ### func \(\*Service\) [Name](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L72>)

@@ -7,6 +7,7 @@ import (
 	"github.com/alecthomas/kong"
 	"github.com/effective-security/trustyca/api/cli"
 	"github.com/effective-security/trustyca/api/cli/command"
+	"github.com/effective-security/trustyca/api/cli/command/ca"
 	"github.com/effective-security/trustyca/api/version"
 	xctl "github.com/effective-security/x/ctl"
 )
@@ -27,6 +28,7 @@ type app struct {
 	Issuer     command.IssuerCmd     `cmd:"" help:"issuer information commands"`
 	Crl        command.CrlCmd        `cmd:"" help:"CRL information commands"`
 	Root       command.RootCmd       `cmd:"" help:"trust anchor commands"`
+	CA         ca.Cmd                `cmd:"" name:"ca" help:"Certification Authority commands of the selected org"`
 	Version    command.VersionCmd    `cmd:"" help:"print remote server version"`
 }
 

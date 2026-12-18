@@ -35,7 +35,7 @@ etc/dev/ceremony/*/signing-*/
 FINDINGS.md
 
 # generated
-etc/dev/sql-conn-trustycadb.txt
+etc/dev/sql-conn-trustycadb.*
 api/version/current.go
 api/pb/ts/
 mocks/

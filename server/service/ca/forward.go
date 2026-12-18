@@ -17,6 +17,10 @@ import (
 // orgIDField is the field of a privpb request that names the org
 const orgIDField = "OrgID"
 
+// privpbPackage is the package of the Backend requests, whose OrgID the
+// forwarder sets
+const privpbPackage protoreflect.FullName = "privpb"
+
 // RegisterIssuer creates an issuer of the org (Backend.RegisterIssuer)
 func (s *Service) RegisterIssuer(ctx context.Context, req *pb.RegisterIssuerRequest) (*pb.Issuer, error) {
 	return forward(ctx, s, req, privpb.BackendServer.RegisterIssuer)
@@ -176,8 +180,9 @@ func (s *Service) SetPolicy(ctx context.Context, req *pb.SetPolicyRequest) (*pb.
 
 // CreateCeremony freezes an operation and asks for its approvals
 // (Backend.CreateCeremony). The operation of the request is converted with
-// it: the backend takes the org of every operation from the request, never
-// from the operation.
+// it, and names the org of the token too: the backend takes the org of
+// every operation from the request, but a remote backend validates the
+// operation, whose OrgID is required.
 func (s *Service) CreateCeremony(ctx context.Context, req *pb.CreateCeremonyRequest) (*pb.Ceremony, error) {
 	return forward(ctx, s, req, privpb.BackendServer.CreateCeremony)
 }
@@ -218,7 +223,8 @@ func (s *Service) ListCeremonies(ctx context.Context, req *pb.ListCeremoniesRequ
 // the public request and the context of the caller: the backend runs the
 // method as that caller. The counterpart has the fields of the public
 // request under the same numbers, so it is decoded from the encoding of
-// the public request, and its OrgID is always the org of the caller's
+// the public request, and its OrgID, as that of a privpb request it
+// carries (the operation of a ceremony), is always the org of the caller's
 // token, never a value the caller encoded in field 1. A nil request stays
 // nil. A backend that cannot be reached is Unavailable, and the next call
 // tries again.
@@ -260,5 +266,25 @@ func counterpart[PReq interface {
 	}
 	m.Set(fd, protoreflect.ValueOfString(orgID))
 	m.SetUnknown(nil)
+	setNestedOrg(m, orgID)
 	return preq, nil
+}
+
+// setNestedOrg sets the org on the privpb requests that the request carries
+// in its singular message fields, and drops their unknown fields
+func setNestedOrg(m protoreflect.Message, orgID string) {
+	var nested []protoreflect.Message
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		if fd.Kind() == protoreflect.MessageKind && fd.Cardinality() != protoreflect.Repeated &&
+			fd.Message().ParentFile().Package() == privpbPackage {
+			nested = append(nested, v.Message())
+		}
+		return true
+	})
+	for _, op := range nested {
+		if fd := op.Descriptor().Fields().ByName(orgIDField); fd != nil {
+			op.Set(fd, protoreflect.ValueOfString(orgID))
+		}
+		op.SetUnknown(nil)
+	}
 }

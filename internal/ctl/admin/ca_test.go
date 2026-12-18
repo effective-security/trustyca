@@ -9,6 +9,7 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/cliflags"
 	"github.com/effective-security/trustyca/internal/ctl/admin"
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/trustyca/tests/testutils"
@@ -194,7 +195,7 @@ func (s *testSuiteGrpc) Test_IssuerListCmd() {
 		Issuers:  []*pb.Issuer{ctlIssuer(), ctlParentIssuer()},
 		NextPage: &pb.NextPage{Cursor: "next-cursor"},
 	})
-	cmd := &admin.IssuerListCmd{Status: "Active", Type: "Issuing", IDs: []string{"10"}, IKIDs: []string{"0a1b2c"}, PageFlags: admin.PageFlags{Limit: 10}}
+	cmd := &admin.IssuerListCmd{Status: "Active", Type: "Issuing", IDs: []string{"10"}, IKIDs: []string{"0a1b2c"}, PageFlags: cliflags.PageFlags{Limit: 10}}
 	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 
 	s.EqualError((&admin.IssuerListCmd{Status: "Nope"}).Run(s.Ctl), "invalid status: Nope")
@@ -225,11 +226,11 @@ func (s *testSuiteGrpc) Test_IssuerRegisterCmd() {
 		OrgScope:     admin.OrgScope{Org: "5"},
 		Label:        "issuing",
 		Type:         "Issuing",
-		SubjectFlags: admin.SubjectFlags{CN: "Corp Issuing CA", Organization: "Corp", Country: "US"},
-		KeyFlags:     admin.KeyFlags{KeyAlgo: "ECDSA", KeySize: 384},
+		SubjectFlags: cliflags.SubjectFlags{CN: "Corp Issuing CA", Organization: "Corp", Country: "US"},
+		KeyFlags:     cliflags.KeyFlags{KeyAlgo: "ECDSA", KeySize: 384},
 		Parent:       "1",
 		Profile:      "issuing_ca",
-		IssuerSettings: admin.IssuerSettings{
+		IssuerSettings: cliflags.IssuerSettings{
 			CrlURL:          "http://localhost:8880/v1/crl/${ISSUER_ID}",
 			AllowedProfiles: []string{"ocsp"},
 		},
@@ -784,7 +785,7 @@ func (s *testSuiteGrpc) Test_CeremonyListCmd() {
 		OrgFilter: admin.OrgFilter{Org: "5", Project: "7"},
 		Status:    "pending",
 		Type:      "IssuerKey",
-		PageFlags: admin.PageFlags{Limit: 10, Cursor: "c1"},
+		PageFlags: cliflags.PageFlags{Limit: 10, Cursor: "c1"},
 	}
 	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
 	s.Require().NoError(cmd.Run(s.Ctl))
@@ -874,12 +875,12 @@ func (s *testSuiteGrpc) Test_CeremonyExecuteCmd() {
 
 	// the files of a signing step: all three, and none that exists
 	dir := s.T().TempDir()
-	files := admin.SignedFiles{
+	files := cliflags.SignedFiles{
 		Certificate:   filepath.Join(dir, "issuing.pem"),
 		Intermediates: filepath.Join(dir, "issuing.chain.pem"),
 		Root:          filepath.Join(dir, "issuing.root.pem"),
 	}
-	partial := &admin.CeremonyExecuteCmd{CeremonyRef: ref, SignedFiles: admin.SignedFiles{Certificate: files.Certificate}}
+	partial := &admin.CeremonyExecuteCmd{CeremonyRef: ref, SignedFiles: cliflags.SignedFiles{Certificate: files.Certificate}}
 	s.EqualError(partial.Run(s.Ctl), "the files of the signed certificate are required: --certificate, --intermediates and --root")
 	exists := s.tempPEM("exists.pem")
 	taken := &admin.CeremonyExecuteCmd{CeremonyRef: ref, SignedFiles: files}
@@ -925,7 +926,7 @@ func (s *testSuiteGrpc) Test_CeremonyExecuteCmd() {
 	dir = s.T().TempDir()
 	empty := &admin.CeremonyExecuteCmd{
 		CeremonyRef: ref,
-		SignedFiles: admin.SignedFiles{
+		SignedFiles: cliflags.SignedFiles{
 			Certificate:   filepath.Join(dir, "issuing.pem"),
 			Intermediates: filepath.Join(dir, "issuing.chain.pem"),
 			Root:          filepath.Join(dir, "issuing.root.pem"),
@@ -1007,8 +1008,8 @@ func (s *testSuiteGrpc) Test_IssuerCeremonyFlags() {
 		OrgScope:      admin.OrgScope{Org: "5", Project: "7"},
 		Label:         "root",
 		Type:          "Root",
-		SubjectFlags:  admin.SubjectFlags{CN: "Corp Root CA"},
-		KeyFlags:      admin.KeyFlags{KeyAlgo: "ECDSA", KeySize: 384, KeyProvider: "root"},
+		SubjectFlags:  cliflags.SubjectFlags{CN: "Corp Root CA"},
+		KeyFlags:      cliflags.KeyFlags{KeyAlgo: "ECDSA", KeySize: 384, KeyProvider: "root"},
 		Profile:       "root_ca",
 		CeremonyFlags: flags,
 	}

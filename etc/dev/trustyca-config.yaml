@@ -61,7 +61,7 @@ auth:
 
 sql:
   # specifies the connection string. It can be prefixed with file:// or env:// to load the source from a file or environment variable.
-  data_source: file://${TRUSTYCA_CONFIG_DIR}/sql-conn-trustycadb.txt
+  data_source: file://${TRUSTYCA_CONFIG_DIR}/sql-conn-trustycadb.unittest.txt
   # the directory that contains migrations.
   migrations_dir: ${TRUSTYCA_CONFIG_DIR}/../../sql/trustycadb/migrations
 
@@ -104,7 +104,7 @@ ca:
   # how long after its expiry a certificate and its revocation are deleted;
   # 0 keeps them forever
   retention:
-    expired_after: 0
+    expired_after: 240h
   # the key providers of the authorities: where the keys of the issuers
   # live, apart from the keys of the service itself (crypto_provider). Only
   # a process with the backend service or the crl_renewal task loads them.

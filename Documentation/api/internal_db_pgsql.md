@@ -369,7 +369,7 @@ func (p *Provider) CheckErrIDConflict(ctx context.Context, err error, id uint64)
 CheckErrIDConflict prints decomposed ID if error is ID conflict
 
 <a name="Provider.ClaimCeremony"></a>
-### func \(\*Provider\) [ClaimCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L332>)
+### func \(\*Provider\) [ClaimCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L333>)
 
 ```go
 func (p *Provider) ClaimCeremony(ctx context.Context, req *query.ClaimCeremonyRequest) (*model.Ceremony, error)
@@ -396,7 +396,7 @@ func (p *Provider) Commit() error
 
 
 <a name="Provider.CompleteCeremony"></a>
-### func \(\*Provider\) [CompleteCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L349>)
+### func \(\*Provider\) [CompleteCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L350>)
 
 ```go
 func (p *Provider) CompleteCeremony(ctx context.Context, req *query.CompleteCeremonyRequest) (*model.Ceremony, error)
@@ -468,7 +468,7 @@ func (p *Provider) DB() xdb.DB
 DB returns underlying DB connection
 
 <a name="Provider.DecideCeremony"></a>
-### func \(\*Provider\) [DecideCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L243>)
+### func \(\*Provider\) [DecideCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L244>)
 
 ```go
 func (p *Provider) DecideCeremony(ctx context.Context, m *model.CeremonyApproval) (*model.Ceremony, error)
@@ -699,7 +699,7 @@ GetCeremony returns a ceremony by ID
 func (p *Provider) GetCeremonyApprovals(ctx context.Context, req *query.GetCeremonyApprovalsRequest) (model.CeremonyApprovalSlice, error)
 ```
 
-GetCeremonyApprovals returns the decisions about the ceremonies of an org, oldest first. The list is bounded by the caller: a ceremony, or a page of them.
+GetCeremonyApprovals returns the decisions for selected ceremonies, oldest first. The list is bounded by the caller: a ceremony, or a page of them.
 
 <a name="Provider.GetCertificate"></a>
 ### func \(\*Provider\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L155>)
@@ -963,7 +963,7 @@ func (p *Provider) ListAPIKeys(ctx context.Context, r *query.ListAPIKeysRequest)
 ListAPIKeys lists API keys of an org
 
 <a name="Provider.ListCeremonies"></a>
-### func \(\*Provider\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L213>)
+### func \(\*Provider\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L214>)
 
 ```go
 func (p *Provider) ListCeremonies(ctx context.Context, req *query.ListCeremoniesRequest) (*model.CeremonyResult, error)
@@ -1269,7 +1269,7 @@ func (p *Provider) Tx() xdb.Tx
 Tx returns underlying DB transaction
 
 <a name="Provider.UpdateCeremonyStatus"></a>
-### func \(\*Provider\) [UpdateCeremonyStatus](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L316>)
+### func \(\*Provider\) [UpdateCeremonyStatus](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L317>)
 
 ```go
 func (p *Provider) UpdateCeremonyStatus(ctx context.Context, req *query.UpdateCeremonyStatusRequest) (*model.Ceremony, error)

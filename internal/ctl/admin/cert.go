@@ -3,6 +3,7 @@ package admin
 import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/cliflags"
 	"github.com/effective-security/trustyca/privpb"
 )
 
@@ -16,18 +17,18 @@ type CertCmd struct {
 // CertListCmd lists certificates across orgs, the support view of
 // privpb.Admin
 type CertListCmd struct {
-	Org            string `help:"the ID of the org; empty lists every org"`
-	Project        string `help:"the ID of the project, with --org"`
-	IKID           string `name:"ikid" help:"the key identifier of the issuer to filter by"`
-	Profile        string `help:"the profile label to filter by"`
-	Status         string `help:"the status to filter by: Active|Expired|Revoked"`
-	ExpiringBefore string `help:"the certificates whose validity ends before the RFC3339 time"`
-	PageFlags      `embed:""`
+	Org                string `help:"the ID of the org; empty lists every org"`
+	Project            string `help:"the ID of the project, with --org"`
+	IKID               string `name:"ikid" help:"the key identifier of the issuer to filter by"`
+	Profile            string `help:"the profile label to filter by"`
+	Status             string `help:"the status to filter by: Active|Expired|Revoked"`
+	ExpiringBefore     string `help:"the certificates whose validity ends before the RFC3339 time"`
+	cliflags.PageFlags `embed:""`
 }
 
 // Run the command
 func (a *CertListCmd) Run(app App) error {
-	status, err := parseCertificateStatus(a.Status)
+	status, err := cliflags.ParseCertificateStatus(a.Status)
 	if err != nil {
 		return err
 	}
@@ -129,11 +130,9 @@ func (a *CertRevokeCmd) Run(app App) error {
 	if a.Sha256 != "" {
 		return errors.New("a revocation names the certificate by ID, --skid or --ikid with --serial")
 	}
-	reason := pb.ReasonCode_Unspecified
-	if a.Reason != "" {
-		if reason = pb.ReasonCode_Unspecified.Parse(a.Reason); reason == pb.ReasonCode_Unspecified && a.Reason != pb.ReasonCode_Unspecified.String() {
-			return errors.Errorf("invalid reason: %s", a.Reason)
-		}
+	reason, err := cliflags.ParseReason(a.Reason)
+	if err != nil {
+		return err
 	}
 	client, err := app.AdminClient()
 	if err != nil {

@@ -22,7 +22,6 @@ Package config loads listener, service client and application settings.
   - [func Load\(configFile string\) \(\*Configuration, error\)](<#Load>)
 - [type CryptoProv](<#CryptoProv>)
 - [type KeyProvider](<#KeyProvider>)
-- [type Orgs](<#Orgs>)
 - [type Retention](<#Retention>)
 - [type SQL](<#SQL>)
 - [type Service](<#Service>)
@@ -103,7 +102,7 @@ func LoadWithOverride(configFile, configOverride string, config any, sc configlo
 LoadWithOverride will load the configuration from the named config and optional override file
 
 <a name="AIA"></a>
-## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L260-L266>)
+## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L250-L256>)
 
 AIA specifies the Authority Information Access service configuration: the public, read\-only service over plain HTTP that serves the issuer certificates, CRLs and OCSP responses the issued certificates point at. It holds no keys: OCSP requests are forwarded to the backend service, in process when it runs in the same process, else with the \`aia\` service client \(\`clients\`, \`server\_url.backend\`\).
 
@@ -118,12 +117,15 @@ type AIA struct {
 ```
 
 <a name="Auth"></a>
-## type [Auth](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L114-L134>)
+## type [Auth](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L111-L134>)
 
 Auth specifies the authentication configuration
 
 ```go
 type Auth struct {
+    // RequireInvitations limits non-operator logins to members and pending invitees.
+    RequireInvitations bool `json:"require_invitations" yaml:"require_invitations"`
+
     // AuthURL specifies the login URL
     AuthURL string `json:"auth_url,omitempty" yaml:"auth_url,omitempty"`
 
@@ -147,7 +149,7 @@ type Auth struct {
 ```
 
 <a name="CA"></a>
-## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L212-L252>)
+## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L202-L242>)
 
 CA specifies the Certification Authority configuration
 
@@ -215,7 +217,7 @@ type Cache struct {
 ```
 
 <a name="Configuration"></a>
-## type [Configuration](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L44-L87>)
+## type [Configuration](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L44-L84>)
 
 Configuration contains the user configurable data for the service
 
@@ -245,9 +247,6 @@ type Configuration struct {
     // Tasks specifies array of tasks
     Tasks []Task `json:"tasks" yaml:"tasks"`
 
-    // Orgs specifies the Orgs configuration
-    Orgs Orgs `json:"orgs" yaml:"orgs"`
-
     // CryptoProv specifies the configuration for crypto providers
     CryptoProv CryptoProv `json:"crypto_provider" yaml:"crypto_provider"`
 
@@ -273,7 +272,7 @@ func Load(configFile string) (*Configuration, error)
 Load will load the configuration from the named config file, apply any overrides, and resolve relative directory locations.
 
 <a name="CryptoProv"></a>
-## type [CryptoProv](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L176-L186>)
+## type [CryptoProv](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L166-L176>)
 
 CryptoProv specifies the configuration of the crypto providers of the service itself: the token signing key, when auth.jwt\_provider names a key of a provider. The keys of the issuers are not here: they are in the key providers of the authorities \(CA.KeyProviders\), which only a process with the backend service loads.
 
@@ -292,7 +291,7 @@ type CryptoProv struct {
 ```
 
 <a name="KeyProvider"></a>
-## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L191-L209>)
+## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L181-L199>)
 
 KeyProvider specifies a key provider of the authorities: a crypto provider that keeps issuer keys, under the name the API and the issuer rows use, with the authority types and the orgs it is for
 
@@ -318,24 +317,8 @@ type KeyProvider struct {
 }
 ```
 
-<a name="Orgs"></a>
-## type [Orgs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L162-L169>)
-
-Orgs specifies the Orgs configuration
-
-```go
-type Orgs struct {
-    // DefaultOrgName specifies the default org name to be created for new users.
-    // If empty, no default org will be created.
-    DefaultOrgName string `json:"default_org_name" yaml:"default_org_name"`
-    // DefaultProjectName specifies the default project name to be created for new users.
-    // If empty, no default project will be created.
-    DefaultProjectName string `json:"default_project_name" yaml:"default_project_name"`
-}
-```
-
 <a name="Retention"></a>
-## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L269-L274>)
+## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L259-L264>)
 
 Retention specifies the retention of expired certificates
 
@@ -374,7 +357,7 @@ type SQL struct {
 ```
 
 <a name="Service"></a>
-## type [Service](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L90-L102>)
+## type [Service](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L87-L99>)
 
 Service specifies the basic service info
 
@@ -395,7 +378,7 @@ type Service struct {
 ```
 
 <a name="Service.IsLocal"></a>
-### func \(Service\) [IsLocal](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L109>)
+### func \(Service\) [IsLocal](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L106>)
 
 ```go
 func (s Service) IsLocal() bool

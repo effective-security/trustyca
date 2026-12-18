@@ -1,0 +1,962 @@
+- TestRpc/Test_CeremonyCmds/json:
+{
+	"Ceremonies": [
+		{
+			"ID": "60",
+			"OrgID": "5",
+			"ProjectID": "7",
+			"Type": 1,
+			"Status": 1,
+			"Label": "root",
+			"Description": "the root of the org",
+			"Digest": "9f2c4e6a",
+			"Required": 2,
+			"Approvals": [
+				{
+					"Principal": "user:42",
+					"Email": "alice@example.com",
+					"Decision": 1,
+					"Digest": "9f2c4e6a",
+					"CreatedAt": "2026-03-01T10:00:00Z"
+				}
+			],
+			"RequestedBy": "42",
+			"Requester": "alice@example.com",
+			"ExpiresAt": "2026-03-08T10:00:00Z",
+			"CreatedAt": "2026-03-01T10:00:00Z",
+			"UpdatedAt": "2026-03-01T10:00:00Z"
+		}
+	]
+}
+
+- TestRpc/Test_CeremonyCmds/json#2:
+{
+	"ID": "60",
+	"OrgID": "5",
+	"ProjectID": "7",
+	"Type": 1,
+	"Status": 1,
+	"Label": "root",
+	"Description": "the root of the org",
+	"Digest": "9f2c4e6a",
+	"Required": 2,
+	"Approvals": [
+		{
+			"Principal": "user:42",
+			"Email": "alice@example.com",
+			"Decision": 1,
+			"Digest": "9f2c4e6a",
+			"CreatedAt": "2026-03-01T10:00:00Z"
+		}
+	],
+	"RequestedBy": "42",
+	"Requester": "alice@example.com",
+	"ExpiresAt": "2026-03-08T10:00:00Z",
+	"CreatedAt": "2026-03-01T10:00:00Z",
+	"UpdatedAt": "2026-03-01T10:00:00Z"
+}
+
+- TestRpc/Test_CeremonyCmds/txt:
+┌────┬────────┬────────────┬────────────┬─────────┬───────┬───────────┬───────────────────┬──────────────────────┐
+│ ID │ ORG ID │ PROJECT ID │    TYPE    │ STATUS  │ LABEL │ APPROVALS │     REQUESTER     │       EXPIRES        │
+├────┼────────┼────────────┼────────────┼─────────┼───────┼───────────┼───────────────────┼──────────────────────┤
+│ 60 │ 5      │ 7          │ Issuer Key │ Pending │ root  │ 1 of 2    │ alice@example.com │ 2026-03-08T10:00:00Z │
+└────┴────────┴────────────┴────────────┴─────────┴───────┴───────────┴───────────────────┴──────────────────────┘
+
+
+- TestRpc/Test_CeremonyCmds/txt#2:
+{
+	"Ceremonies": [
+		{
+			"ID": "60",
+			"OrgID": "5",
+			"ProjectID": "7",
+			"Type": 1,
+			"Status": 1,
+			"Label": "root",
+			"Description": "the root of the org",
+			"Digest": "9f2c4e6a",
+			"Required": 2,
+			"Approvals": [
+				{
+					"Principal": "user:42",
+					"Email": "alice@example.com",
+					"Decision": 1,
+					"Digest": "9f2c4e6a",
+					"CreatedAt": "2026-03-01T10:00:00Z"
+				}
+			],
+			"RequestedBy": "42",
+			"Requester": "alice@example.com",
+			"ExpiresAt": "2026-03-08T10:00:00Z",
+			"CreatedAt": "2026-03-01T10:00:00Z",
+			"UpdatedAt": "2026-03-01T10:00:00Z"
+		}
+	]
+}
+ ID          │ 60                   
+ Org ID      │ 5                    
+ Project ID  │ 7                    
+ Type        │ Issuer Key           
+ Status      │ Pending              
+ Label       │ root                 
+ Description │ the root of the org  
+ Digest      │ 9f2c4e6a             
+ Approvals   │ 1 of 2               
+ Requester   │ alice@example.com    
+ Expires     │ 2026-03-08T10:00:00Z 
+ Created     │ 2026-03-01T10:00:00Z 
+ Updated     │ 2026-03-01T10:00:00Z 
+
+┌───────────┬───────────────────┬──────────┬──────────────────────┬─────────┐
+│ PRINCIPAL │       EMAIL       │ DECISION │          AT          │ COMMENT │
+├───────────┼───────────────────┼──────────┼──────────────────────┼─────────┤
+│ user:42   │ alice@example.com │ Approved │ 2026-03-01T10:00:00Z │         │
+└───────────┴───────────────────┴──────────┴──────────────────────┴─────────┘
+
+
+- TestRpc/Test_CeremonyExecuteCmd/txt:
+ ID          │ 60                   
+ Org ID      │ 5                    
+ Project ID  │ 7                    
+ Type        │ Issuer Key           
+ Status      │ Executed             
+ Label       │ root                 
+ Description │ the root of the org  
+ Digest      │ 9f2c4e6a             
+ Approvals   │ 1 of 2               
+ Requester   │ alice@example.com    
+ Expires     │ 2026-03-08T10:00:00Z 
+ Created     │ 2026-03-01T10:00:00Z 
+ Updated     │ 2026-03-01T10:00:00Z 
+
+┌───────────┬───────────────────┬──────────┬──────────────────────┬─────────┐
+│ PRINCIPAL │       EMAIL       │ DECISION │          AT          │ COMMENT │
+├───────────┼───────────────────┼──────────┼──────────────────────┼─────────┤
+│ user:42   │ alice@example.com │ Approved │ 2026-03-01T10:00:00Z │         │
+└───────────┴───────────────────┴──────────┴──────────────────────┴─────────┘
+
+ ID               │ 10                                        
+ Org ID           │ 5                                         
+ Project ID       │ 7                                         
+ Label            │ issuing                                   
+ Type             │ Issuing                                   
+ Status           │ Active                                    
+ Parent ID        │ 1                                         
+ SKID             │ 0a1b2c                                    
+ IKID             │ l1l1l1                                    
+ Serial           │ 1234567890                                
+ Subject          │ CN=Corp Issuing CA                        
+ Issuer           │ CN=Corp L1 CA                             
+ SHA-256          │ ab12cd34                                  
+ Not Before       │ 2026-01-01T00:00:00Z                      
+ Not After        │ 2031-01-01T00:00:00Z                      
+ Key Provider     │ issuing                                   
+ CRL Number       │                                           
+ CRL              │ not signed by this issuer                 
+ AIA URL          │ http://localhost:8888/v1/cert/:ISSUER_ID  
+ CRL URL          │ http://localhost:8888/v1/crl/:ISSUER_ID   
+ OCSP URL         │ http://localhost:8888/v1/ocspi/:ISSUER_ID 
+ CRL Expiry       │                                           
+ CRL Renewal      │                                           
+ OCSP Expiry      │                                           
+ OCSP Profile     │ ocsp                                      
+ Allowed Profiles │ ocsp                                      
+ Created          │ 2026-01-01T00:00:00Z                      
+ Updated          │ 2026-01-02T00:00:00Z                      
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_CertListCmd/json:
+{
+	"Certificates": [
+		{
+			"ID": "30",
+			"OrgID": "5",
+			"ProjectID": "7",
+			"SKID": "ee00ee",
+			"IKID": "0a1b2c",
+			"SerialNumber": "98765",
+			"NotBefore": "2026-01-01T00:00:00Z",
+			"NotAfter": "2026-04-01T00:00:00Z",
+			"Subject": "CN=edge.example.com",
+			"Issuer": "CN=Corp Issuing CA",
+			"Sha256": "cafe01",
+			"Profile": "server",
+			"Pem": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
+			"Status": 1,
+			"CreatedAt": "2026-01-01T00:00:00Z"
+		}
+	]
+}
+
+- TestRpc/Test_CertListCmd/txt:
+┌────┬────────┬────────────┬────────┬─────────┬─────────────────────┬────────┬────────┬──────────────────────┬───────┐
+│ ID │ ORG ID │ PROJECT ID │ STATUS │ PROFILE │       SUBJECT       │ SERIAL │  IKID  │      NOT AFTER       │ LABEL │
+├────┼────────┼────────────┼────────┼─────────┼─────────────────────┼────────┼────────┼──────────────────────┼───────┤
+│ 30 │ 5      │ 7          │ Active │ server  │ CN=edge.example.com │ 98765  │ 0a1b2c │ 2026-04-01T00:00:00Z │       │
+└────┴────────┴────────────┴────────┴─────────┴─────────────────────┴────────┴────────┴──────────────────────┴───────┘
+
+
+- TestRpc/Test_CertRevokeCmd/txt:
+ Revoked At  │ 2026-02-01T00:00:00Z 
+ Reason      │ Key Compromise       
+ Reason Text │                      
+
+ ID         │ 30                   
+ Org ID     │ 5                    
+ Project ID │ 7                    
+ Status     │ Revoked              
+ Profile    │ server               
+ Label      │                      
+ Subject    │ CN=edge.example.com  
+ Issuer     │ CN=Corp Issuing CA   
+ Serial     │ 98765                
+ SKID       │ ee00ee               
+ IKID       │ 0a1b2c               
+ SHA-256    │ cafe01               
+ Not Before │ 2026-01-01T00:00:00Z 
+ Not After  │ 2026-04-01T00:00:00Z 
+ Locations  │                      
+ Created    │ 2026-01-01T00:00:00Z 
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_CertSignCmd/json:
+{
+	"Certificate": {
+		"ID": "30",
+		"OrgID": "5",
+		"ProjectID": "7",
+		"SKID": "ee00ee",
+		"IKID": "0a1b2c",
+		"SerialNumber": "98765",
+		"NotBefore": "2026-01-01T00:00:00Z",
+		"NotAfter": "2026-04-01T00:00:00Z",
+		"Subject": "CN=edge.example.com",
+		"Issuer": "CN=Corp Issuing CA",
+		"Sha256": "cafe01",
+		"Profile": "server",
+		"Pem": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
+		"Label": "edge-1",
+		"Status": 1,
+		"CreatedAt": "2026-01-01T00:00:00Z"
+	}
+}
+
+- TestRpc/Test_CertSignCmd/txt:
+ ID         │ 30                   
+ Org ID     │ 5                    
+ Project ID │ 7                    
+ Status     │ Active               
+ Profile    │ server               
+ Label      │ edge-1               
+ Subject    │ CN=edge.example.com  
+ Issuer     │ CN=Corp Issuing CA   
+ Serial     │ 98765                
+ SKID       │ ee00ee               
+ IKID       │ 0a1b2c               
+ SHA-256    │ cafe01               
+ Not Before │ 2026-01-01T00:00:00Z 
+ Not After  │ 2026-04-01T00:00:00Z 
+ Locations  │                      
+ Created    │ 2026-01-01T00:00:00Z 
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_CrlGetPublishCmds/json:
+{
+	"Crls": [
+		{
+			"ID": "40",
+			"OrgID": "5",
+			"IssuerID": "10",
+			"IKID": "0a1b2c",
+			"Number": "4",
+			"ThisUpdate": "2026-01-02T00:00:00Z",
+			"NextUpdate": "2026-01-04T00:00:00Z",
+			"Issuer": "CN=Corp Issuing CA",
+			"Pem": "-----BEGIN X509 CRL-----\nMIIBcrl\n-----END X509 CRL-----\n"
+		}
+	]
+}
+
+- TestRpc/Test_CrlGetPublishCmds/txt:
+ ID          │ 40                   
+ Org ID      │ 5                    
+ Issuer ID   │ 10                   
+ IKID        │ 0a1b2c               
+ Number      │ 4                    
+ Issuer      │ CN=Corp Issuing CA   
+ This Update │ 2026-01-02T00:00:00Z 
+ Next Update │ 2026-01-04T00:00:00Z 
+ Locations   │                      
+
+-----BEGIN X509 CRL-----
+MIIBcrl
+-----END X509 CRL-----
+
+
+- TestRpc/Test_CrlGetPublishCmds/txt#2:
+ ID          │ 40                   
+ Org ID      │ 5                    
+ Issuer ID   │ 10                   
+ IKID        │ 0a1b2c               
+ Number      │ 4                    
+ Issuer      │ CN=Corp Issuing CA   
+ This Update │ 2026-01-02T00:00:00Z 
+ Next Update │ 2026-01-04T00:00:00Z 
+ Locations   │                      
+
+-----BEGIN X509 CRL-----
+MIIBcrl
+-----END X509 CRL-----
+
+┌────┬────────┬───────────┬────────┬────────┬────────────────────┬──────────────────────┬──────────────────────┐
+│ ID │ ORG ID │ ISSUER ID │  IKID  │ NUMBER │       ISSUER       │     THIS UPDATE      │     NEXT UPDATE      │
+├────┼────────┼───────────┼────────┼────────┼────────────────────┼──────────────────────┼──────────────────────┤
+│ 40 │ 5      │ 10        │ 0a1b2c │ 4      │ CN=Corp Issuing CA │ 2026-01-02T00:00:00Z │ 2026-01-04T00:00:00Z │
+└────┴────────┴───────────┴────────┴────────┴────────────────────┴──────────────────────┴──────────────────────┘
+
+
+- TestRpc/Test_CrlImportCmd/json:
+{
+	"Crl": {
+		"ID": "41",
+		"OrgID": "5",
+		"IssuerID": "11",
+		"IKID": "0ff11e",
+		"Number": "7",
+		"ThisUpdate": "2026-01-02T00:00:00Z",
+		"NextUpdate": "2026-02-01T00:00:00Z",
+		"Issuer": "CN=Corp Offline L1",
+		"Pem": "-----BEGIN X509 CRL-----\nMAMCAQU=\n-----END X509 CRL-----\n"
+	}
+}
+
+- TestRpc/Test_CrlImportCmd/txt:
+ ID          │ 41                   
+ Org ID      │ 5                    
+ Issuer ID   │ 11                   
+ IKID        │ 0ff11e               
+ Number      │ 7                    
+ Issuer      │ CN=Corp Offline L1   
+ This Update │ 2026-01-02T00:00:00Z 
+ Next Update │ 2026-02-01T00:00:00Z 
+ Locations   │                      
+
+-----BEGIN X509 CRL-----
+MAMCAQU=
+-----END X509 CRL-----
+
+
+- TestRpc/Test_IssuerActivateCmd/json:
+{
+	"ID": "10",
+	"OrgID": "5",
+	"ProjectID": "7",
+	"Label": "issuing",
+	"Type": 3,
+	"Status": 2,
+	"ParentID": "1",
+	"SKID": "0a1b2c",
+	"IKID": "l1l1l1",
+	"SerialNumber": "1234567890",
+	"Subject": "CN=Corp Issuing CA",
+	"Issuer": "CN=Corp L1 CA",
+	"Sha256": "ab12cd34",
+	"NotBefore": "2026-01-01T00:00:00Z",
+	"NotAfter": "2031-01-01T00:00:00Z",
+	"Certificate": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
+	"KeyProvider": "issuing",
+	"Config": {
+		"AiaURL": "http://localhost:8888/v1/cert/:ISSUER_ID",
+		"OcspURL": "http://localhost:8888/v1/ocspi/:ISSUER_ID",
+		"CrlURL": "http://localhost:8888/v1/crl/:ISSUER_ID",
+		"DelegatedOcspProfile": "ocsp",
+		"AllowedProfiles": [
+			"ocsp"
+		]
+	},
+	"CreatedAt": "2026-01-01T00:00:00Z",
+	"UpdatedAt": "2026-01-02T00:00:00Z"
+}
+
+- TestRpc/Test_IssuerActivateCmd/txt:
+ ID               │ 10                                        
+ Org ID           │ 5                                         
+ Project ID       │ 7                                         
+ Label            │ issuing                                   
+ Type             │ Issuing                                   
+ Status           │ Active                                    
+ Parent ID        │ 1                                         
+ SKID             │ 0a1b2c                                    
+ IKID             │ l1l1l1                                    
+ Serial           │ 1234567890                                
+ Subject          │ CN=Corp Issuing CA                        
+ Issuer           │ CN=Corp L1 CA                             
+ SHA-256          │ ab12cd34                                  
+ Not Before       │ 2026-01-01T00:00:00Z                      
+ Not After        │ 2031-01-01T00:00:00Z                      
+ Key Provider     │ issuing                                   
+ CRL Number       │                                           
+ CRL              │ not signed by this issuer                 
+ AIA URL          │ http://localhost:8888/v1/cert/:ISSUER_ID  
+ CRL URL          │ http://localhost:8888/v1/crl/:ISSUER_ID   
+ OCSP URL         │ http://localhost:8888/v1/ocspi/:ISSUER_ID 
+ CRL Expiry       │                                           
+ CRL Renewal      │                                           
+ OCSP Expiry      │                                           
+ OCSP Profile     │ ocsp                                      
+ Allowed Profiles │ ocsp                                      
+ Created          │ 2026-01-01T00:00:00Z                      
+ Updated          │ 2026-01-02T00:00:00Z                      
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_IssuerGetCmd/json:
+{
+	"ID": "10",
+	"OrgID": "5",
+	"ProjectID": "7",
+	"Label": "issuing",
+	"Type": 3,
+	"Status": 2,
+	"ParentID": "1",
+	"SKID": "0a1b2c",
+	"IKID": "l1l1l1",
+	"SerialNumber": "1234567890",
+	"Subject": "CN=Corp Issuing CA",
+	"Issuer": "CN=Corp L1 CA",
+	"Sha256": "ab12cd34",
+	"NotBefore": "2026-01-01T00:00:00Z",
+	"NotAfter": "2031-01-01T00:00:00Z",
+	"Certificate": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
+	"KeyProvider": "issuing",
+	"Config": {
+		"AiaURL": "http://localhost:8888/v1/cert/:ISSUER_ID",
+		"OcspURL": "http://localhost:8888/v1/ocspi/:ISSUER_ID",
+		"CrlURL": "http://localhost:8888/v1/crl/:ISSUER_ID",
+		"DelegatedOcspProfile": "ocsp",
+		"AllowedProfiles": [
+			"ocsp"
+		]
+	},
+	"CreatedAt": "2026-01-01T00:00:00Z",
+	"UpdatedAt": "2026-01-02T00:00:00Z"
+}
+
+- TestRpc/Test_IssuerGetCmd/txt:
+ ID               │ 10                                        
+ Org ID           │ 5                                         
+ Project ID       │ 7                                         
+ Label            │ issuing                                   
+ Type             │ Issuing                                   
+ Status           │ Active                                    
+ Parent ID        │ 1                                         
+ SKID             │ 0a1b2c                                    
+ IKID             │ l1l1l1                                    
+ Serial           │ 1234567890                                
+ Subject          │ CN=Corp Issuing CA                        
+ Issuer           │ CN=Corp L1 CA                             
+ SHA-256          │ ab12cd34                                  
+ Not Before       │ 2026-01-01T00:00:00Z                      
+ Not After        │ 2031-01-01T00:00:00Z                      
+ Key Provider     │ issuing                                   
+ CRL Number       │                                           
+ CRL              │ not signed by this issuer                 
+ AIA URL          │ http://localhost:8888/v1/cert/:ISSUER_ID  
+ CRL URL          │ http://localhost:8888/v1/crl/:ISSUER_ID   
+ OCSP URL         │ http://localhost:8888/v1/ocspi/:ISSUER_ID 
+ CRL Expiry       │                                           
+ CRL Renewal      │                                           
+ OCSP Expiry      │                                           
+ OCSP Profile     │ ocsp                                      
+ Allowed Profiles │ ocsp                                      
+ Created          │ 2026-01-01T00:00:00Z                      
+ Updated          │ 2026-01-02T00:00:00Z                      
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_IssuerImportCmd/json:
+{
+	"ID": "10",
+	"OrgID": "5",
+	"ProjectID": "7",
+	"Label": "issuing",
+	"Type": 3,
+	"Status": 2,
+	"ParentID": "1",
+	"SKID": "0a1b2c",
+	"IKID": "l1l1l1",
+	"SerialNumber": "1234567890",
+	"Subject": "CN=Corp Issuing CA",
+	"Issuer": "CN=Corp L1 CA",
+	"Sha256": "ab12cd34",
+	"NotBefore": "2026-01-01T00:00:00Z",
+	"NotAfter": "2031-01-01T00:00:00Z",
+	"Certificate": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
+	"KeyProvider": "issuing",
+	"Config": {
+		"AiaURL": "http://localhost:8888/v1/cert/:ISSUER_ID",
+		"OcspURL": "http://localhost:8888/v1/ocspi/:ISSUER_ID",
+		"CrlURL": "http://localhost:8888/v1/crl/:ISSUER_ID",
+		"DelegatedOcspProfile": "ocsp",
+		"AllowedProfiles": [
+			"ocsp"
+		]
+	},
+	"CreatedAt": "2026-01-01T00:00:00Z",
+	"UpdatedAt": "2026-01-02T00:00:00Z"
+}
+
+- TestRpc/Test_IssuerImportCmd/txt:
+ ID               │ 10                                        
+ Org ID           │ 5                                         
+ Project ID       │ 7                                         
+ Label            │ issuing                                   
+ Type             │ Issuing                                   
+ Status           │ Active                                    
+ Parent ID        │ 1                                         
+ SKID             │ 0a1b2c                                    
+ IKID             │ l1l1l1                                    
+ Serial           │ 1234567890                                
+ Subject          │ CN=Corp Issuing CA                        
+ Issuer           │ CN=Corp L1 CA                             
+ SHA-256          │ ab12cd34                                  
+ Not Before       │ 2026-01-01T00:00:00Z                      
+ Not After        │ 2031-01-01T00:00:00Z                      
+ Key Provider     │ issuing                                   
+ CRL Number       │                                           
+ CRL              │ not signed by this issuer                 
+ AIA URL          │ http://localhost:8888/v1/cert/:ISSUER_ID  
+ CRL URL          │ http://localhost:8888/v1/crl/:ISSUER_ID   
+ OCSP URL         │ http://localhost:8888/v1/ocspi/:ISSUER_ID 
+ CRL Expiry       │                                           
+ CRL Renewal      │                                           
+ OCSP Expiry      │                                           
+ OCSP Profile     │ ocsp                                      
+ Allowed Profiles │ ocsp                                      
+ Created          │ 2026-01-01T00:00:00Z                      
+ Updated          │ 2026-01-02T00:00:00Z                      
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_IssuerLifecycleCmds/txt:
+ ID               │ 10                                        
+ Org ID           │ 5                                         
+ Project ID       │ 7                                         
+ Label            │ issuing                                   
+ Type             │ Issuing                                   
+ Status           │ Archived                                  
+ Parent ID        │ 1                                         
+ SKID             │ 0a1b2c                                    
+ IKID             │ l1l1l1                                    
+ Serial           │ 1234567890                                
+ Subject          │ CN=Corp Issuing CA                        
+ Issuer           │ CN=Corp L1 CA                             
+ SHA-256          │ ab12cd34                                  
+ Not Before       │ 2026-01-01T00:00:00Z                      
+ Not After        │ 2031-01-01T00:00:00Z                      
+ Key Provider     │ issuing                                   
+ CRL Number       │                                           
+ CRL              │ not signed by this issuer                 
+ AIA URL          │ http://localhost:8888/v1/cert/:ISSUER_ID  
+ CRL URL          │ http://localhost:8888/v1/crl/:ISSUER_ID   
+ OCSP URL         │ http://localhost:8888/v1/ocspi/:ISSUER_ID 
+ CRL Expiry       │                                           
+ CRL Renewal      │                                           
+ OCSP Expiry      │                                           
+ OCSP Profile     │ ocsp                                      
+ Allowed Profiles │ ocsp                                      
+ Created          │ 2026-01-01T00:00:00Z                      
+ Updated          │ 2026-01-02T00:00:00Z                      
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_IssuerListCmd/json:
+{
+	"Issuers": [
+		{
+			"ID": "10",
+			"OrgID": "5",
+			"ProjectID": "7",
+			"Label": "issuing",
+			"Type": 3,
+			"Status": 2,
+			"ParentID": "1",
+			"SKID": "0a1b2c",
+			"IKID": "l1l1l1",
+			"SerialNumber": "1234567890",
+			"Subject": "CN=Corp Issuing CA",
+			"Issuer": "CN=Corp L1 CA",
+			"Sha256": "ab12cd34",
+			"NotBefore": "2026-01-01T00:00:00Z",
+			"NotAfter": "2031-01-01T00:00:00Z",
+			"Certificate": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
+			"KeyProvider": "issuing",
+			"Config": {
+				"AiaURL": "http://localhost:8888/v1/cert/:ISSUER_ID",
+				"OcspURL": "http://localhost:8888/v1/ocspi/:ISSUER_ID",
+				"CrlURL": "http://localhost:8888/v1/crl/:ISSUER_ID",
+				"DelegatedOcspProfile": "ocsp",
+				"AllowedProfiles": [
+					"ocsp"
+				]
+			},
+			"CreatedAt": "2026-01-01T00:00:00Z",
+			"UpdatedAt": "2026-01-02T00:00:00Z"
+		},
+		{
+			"ID": "12",
+			"OrgID": "5",
+			"ProjectID": "7",
+			"Label": "l2",
+			"Type": 3,
+			"Status": 1,
+			"Subject": "CN=Corp L2 CA",
+			"Csr": "-----BEGIN CERTIFICATE REQUEST-----\nMIIBrequest\n-----END CERTIFICATE REQUEST-----\n",
+			"CsrSha256": "5e6f",
+			"KeyProvider": "issuing",
+			"CreatedAt": "2026-01-01T00:00:00Z"
+		}
+	],
+	"NextPage": {
+		"Cursor": "next-cursor"
+	}
+}
+
+- TestRpc/Test_IssuerListCmd/txt:
+┌────┬────────┬────────────┬─────────┬─────────┬─────────┬────────┬────────────────────┬──────────────────────┐
+│ ID │ ORG ID │ PROJECT ID │  LABEL  │  TYPE   │ STATUS  │  SKID  │      SUBJECT       │      NOT AFTER       │
+├────┼────────┼────────────┼─────────┼─────────┼─────────┼────────┼────────────────────┼──────────────────────┤
+│ 10 │ 5      │ 7          │ issuing │ Issuing │ Active  │ 0a1b2c │ CN=Corp Issuing CA │ 2031-01-01T00:00:00Z │
+│ 12 │ 5      │ 7          │ l2      │ Issuing │ Pending │        │ CN=Corp L2 CA      │                      │
+└────┴────────┴────────────┴─────────┴─────────┴─────────┴────────┴────────────────────┴──────────────────────┘
+
+Next page: --cursor next-cursor
+
+
+- TestRpc/Test_IssuerRegisterCmd/json:
+{
+	"ID": "10",
+	"OrgID": "5",
+	"ProjectID": "7",
+	"Label": "issuing",
+	"Type": 3,
+	"Status": 2,
+	"ParentID": "1",
+	"SKID": "0a1b2c",
+	"IKID": "l1l1l1",
+	"SerialNumber": "1234567890",
+	"Subject": "CN=Corp Issuing CA",
+	"Issuer": "CN=Corp L1 CA",
+	"Sha256": "ab12cd34",
+	"NotBefore": "2026-01-01T00:00:00Z",
+	"NotAfter": "2031-01-01T00:00:00Z",
+	"Certificate": "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n",
+	"KeyProvider": "issuing",
+	"Config": {
+		"AiaURL": "http://localhost:8888/v1/cert/:ISSUER_ID",
+		"OcspURL": "http://localhost:8888/v1/ocspi/:ISSUER_ID",
+		"CrlURL": "http://localhost:8888/v1/crl/:ISSUER_ID",
+		"DelegatedOcspProfile": "ocsp",
+		"AllowedProfiles": [
+			"ocsp"
+		]
+	},
+	"CreatedAt": "2026-01-01T00:00:00Z",
+	"UpdatedAt": "2026-01-02T00:00:00Z"
+}
+
+- TestRpc/Test_IssuerRegisterCmd/txt:
+ ID               │ 10                                        
+ Org ID           │ 5                                         
+ Project ID       │ 7                                         
+ Label            │ issuing                                   
+ Type             │ Issuing                                   
+ Status           │ Active                                    
+ Parent ID        │ 1                                         
+ SKID             │ 0a1b2c                                    
+ IKID             │ l1l1l1                                    
+ Serial           │ 1234567890                                
+ Subject          │ CN=Corp Issuing CA                        
+ Issuer           │ CN=Corp L1 CA                             
+ SHA-256          │ ab12cd34                                  
+ Not Before       │ 2026-01-01T00:00:00Z                      
+ Not After        │ 2031-01-01T00:00:00Z                      
+ Key Provider     │ issuing                                   
+ CRL Number       │                                           
+ CRL              │ not signed by this issuer                 
+ AIA URL          │ http://localhost:8888/v1/cert/:ISSUER_ID  
+ CRL URL          │ http://localhost:8888/v1/crl/:ISSUER_ID   
+ OCSP URL         │ http://localhost:8888/v1/ocspi/:ISSUER_ID 
+ CRL Expiry       │                                           
+ CRL Renewal      │                                           
+ OCSP Expiry      │                                           
+ OCSP Profile     │ ocsp                                      
+ Allowed Profiles │ ocsp                                      
+ Created          │ 2026-01-01T00:00:00Z                      
+ Updated          │ 2026-01-02T00:00:00Z                      
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_IssuerRequestCmd/txt:
+ ID              │ 12                   
+ Org ID          │ 5                    
+ Project ID      │ 7                    
+ Label           │ l2                   
+ Type            │ Issuing              
+ Status          │ Pending              
+ Parent ID       │                      
+ SKID            │                      
+ IKID            │                      
+ Serial          │                      
+ Subject         │ CN=Corp L2 CA        
+ Issuer          │                      
+ SHA-256         │                      
+ Request SHA-256 │ 5e6f                 
+ Not Before      │                      
+ Not After       │                      
+ Key Provider    │ issuing              
+ CRL Number      │                      
+ Created         │ 2026-01-01T00:00:00Z 
+ Updated         │                      
+
+-----BEGIN CERTIFICATE REQUEST-----
+MIIBrequest
+-----END CERTIFICATE REQUEST-----
+
+
+- TestRpc/Test_IssuerSignCmd/txt:
+ Request SHA-256     │ 5e6f   
+ Certificate SHA-256 │ cafe01 
+
+ ID         │ 30                   
+ Org ID     │ 5                    
+ Project ID │ 7                    
+ Status     │ Active               
+ Profile    │ server               
+ Label      │                      
+ Subject    │ CN=Corp L2 CA        
+ Issuer     │ CN=Corp Issuing CA   
+ Serial     │ 98765                
+ SKID       │ ee00ee               
+ IKID       │ 0a1b2c               
+ SHA-256    │ cafe01               
+ Not Before │ 2026-01-01T00:00:00Z 
+ Not After  │ 2026-04-01T00:00:00Z 
+ Locations  │                      
+ Created    │ 2026-01-01T00:00:00Z 
+
+-----BEGIN CERTIFICATE-----
+MIIBtest
+-----END CERTIFICATE-----
+
+l1 certificate
+
+-----BEGIN CERTIFICATE-----
+MIIBroot
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_KeyProvidersCmd/json:
+{
+	"Providers": [
+		{
+			"Name": "root",
+			"Description": "KMS of the root and intermediate authorities",
+			"Kind": 1,
+			"Types": [
+				1,
+				2
+			]
+		}
+	]
+}
+
+- TestRpc/Test_KeyProvidersCmd/txt:
+┌──────┬──────┬────────────────────┬──────────────────────────────────────────────┐
+│ NAME │ KIND │       TYPES        │                 DESCRIPTION                  │
+├──────┼──────┼────────────────────┼──────────────────────────────────────────────┤
+│ root │ KMS  │ Root, Intermediate │ KMS of the root and intermediate authorities │
+└──────┴──────┴────────────────────┴──────────────────────────────────────────────┘
+
+
+- TestRpc/Test_PolicyCmds/json:
+{
+	"OrgID": "5",
+	"ProjectID": "7",
+	"Approvals": 2,
+	"CeremonyTTL": "168h0m0s",
+	"UpdatedAt": "2026-03-01T00:00:00Z"
+}
+
+- TestRpc/Test_PolicyCmds/txt:
+ Org ID       │ 5                    
+ Scope        │ project 7            
+ Approvals    │ 2                    
+ Ceremony TTL │ 168h0m0s             
+ Updated      │ 2026-03-01T00:00:00Z 
+
+
+- TestRpc/Test_ProfileCmds/json:
+{
+	"Templates": [
+		{
+			"ID": "20",
+			"OrgID": "5",
+			"ProjectID": "7",
+			"Label": "server",
+			"IssuerLabel": "issuing",
+			"Description": "TLS server certificate",
+			"Usages": [
+				"signing",
+				"server auth"
+			],
+			"Expiry": "2160h",
+			"Backdate": "30m",
+			"Template": "server",
+			"Status": 2,
+			"CreatedAt": "2026-01-01T00:00:00Z"
+		}
+	]
+}
+
+- TestRpc/Test_ProfileCmds/json#2:
+{
+	"Profiles": [
+		{
+			"ID": "20",
+			"OrgID": "5",
+			"ProjectID": "7",
+			"Label": "server",
+			"IssuerLabel": "issuing",
+			"Description": "TLS server certificate",
+			"Usages": [
+				"signing",
+				"server auth"
+			],
+			"Expiry": "2160h",
+			"Backdate": "30m",
+			"Template": "server",
+			"Status": 2,
+			"CreatedAt": "2026-01-01T00:00:00Z"
+		}
+	]
+}
+
+- TestRpc/Test_ProfileCmds/txt:
+┌──────────┬────────────────────────┬─────────┬────┬────────┬─────────────────────┐
+│ TEMPLATE │      DESCRIPTION       │ ISSUER  │ CA │ EXPIRY │       USAGES        │
+├──────────┼────────────────────────┼─────────┼────┼────────┼─────────────────────┤
+│ server   │ TLS server certificate │ issuing │    │ 2160h  │ signing,server auth │
+└──────────┴────────────────────────┴─────────┴────┴────────┴─────────────────────┘
+
+
+- TestRpc/Test_ProfileCmds/txt#2:
+{
+	"Templates": [
+		{
+			"ID": "20",
+			"OrgID": "5",
+			"ProjectID": "7",
+			"Label": "server",
+			"IssuerLabel": "issuing",
+			"Description": "TLS server certificate",
+			"Usages": [
+				"signing",
+				"server auth"
+			],
+			"Expiry": "2160h",
+			"Backdate": "30m",
+			"Template": "server",
+			"Status": 2,
+			"CreatedAt": "2026-01-01T00:00:00Z"
+		}
+	]
+}
+┌────┬────────┬────────────┬────────┬─────────┬────────┬─────────────────────┬────────┐
+│ ID │ ORG ID │ PROJECT ID │ LABEL  │ ISSUER  │ EXPIRY │       USAGES        │ STATUS │
+├────┼────────┼────────────┼────────┼─────────┼────────┼─────────────────────┼────────┤
+│ 20 │ 5      │ 7          │ server │ issuing │ 2160h  │ signing,server auth │ Active │
+└────┴────────┴────────────┴────────┴─────────┴────────┴─────────────────────┴────────┘
+
+
+- TestRpc/Test_RootRegisterCmd/json:
+{
+	"ID": "50",
+	"OrgID": "5",
+	"SKID": "r00t",
+	"NotBefore": "2026-01-01T00:00:00Z",
+	"NotAfter": "2046-01-01T00:00:00Z",
+	"Subject": "CN=Corp Root CA",
+	"Sha256": "beef",
+	"Trust": 2,
+	"Pem": "-----BEGIN CERTIFICATE-----\nMIIBroot\n-----END CERTIFICATE-----\n",
+	"CreatedAt": "2026-01-01T00:00:00Z"
+}
+
+- TestRpc/Test_RootRegisterCmd/txt:
+ ID         │ 50                   
+ Org ID     │ 5                    
+ SKID       │ r00t                 
+ Subject    │ CN=Corp Root CA      
+ SHA-256    │ beef                 
+ Trust      │ Private              
+ Not Before │ 2026-01-01T00:00:00Z 
+ Not After  │ 2046-01-01T00:00:00Z 
+ Created    │ 2026-01-01T00:00:00Z 
+
+-----BEGIN CERTIFICATE-----
+MIIBroot
+-----END CERTIFICATE-----
+
+
+- TestRpc/Test_SummaryCmd/json:
+{
+	"At": "2026-03-01T00:00:00Z",
+	"Issuers": [
+		{
+			"Status": 2,
+			"Count": 3
+		}
+	],
+	"Certificates": [
+		{
+			"Status": 1,
+			"Count": 120
+		}
+	]
+}
+
+- TestRpc/Test_SummaryCmd/txt:
+ At                  │ 2026-03-01T00:00:00Z 
+ Issuers Active      │ 3                    
+ Certificates Active │ 120                  
+
+

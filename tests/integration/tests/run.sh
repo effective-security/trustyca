@@ -21,6 +21,7 @@ if [[ ${#SUITE[@]} -eq 0 ]]; then
         test_cookies.sh
         test_operator.sh
         test_tiers.sh
+        test_customer.sh
     )
 fi
 

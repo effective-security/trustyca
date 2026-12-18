@@ -37,7 +37,7 @@ func forwardedFrom(t *testing.T, role, method string, user identity.Identity) co
 
 func TestNewAuthUnaryBackendInterceptor(t *testing.T) {
 	t.Parallel()
-	interceptor := authctx.NewAuthUnaryBackendInterceptor(authctx.NewAuthorizer(specGrants()))
+	interceptor := authctx.NewAuthUnaryBackendInterceptor(authctx.NewAuthorizer(specGrants(), nil))
 	signMethod := privpb.Backend_SignCertificate_FullMethodName
 	// the backend receives the privpb counterpart of a CA request, with the
 	// org of the caller's token

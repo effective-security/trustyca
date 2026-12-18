@@ -1,12 +1,9 @@
 package admin
 
 import (
-	"github.com/effective-security/trustyca/privpb"
-
 	"github.com/cockroachdb/errors"
-	"github.com/effective-security/trustyca/api/pb"
-	"github.com/effective-security/trustyca/internal/ca/pbconv"
-	"github.com/effective-security/x/fileutil/resolve"
+	"github.com/effective-security/trustyca/internal/cliflags"
+	"github.com/effective-security/trustyca/privpb"
 )
 
 // ProfileCmd is the base command of the certificate profiles
@@ -42,11 +39,11 @@ func (a *ProfileTemplatesCmd) Run(app App) error {
 
 // ProfileListCmd lists profiles across orgs or within a selected scope
 type ProfileListCmd struct {
-	OrgFilter `embed:""`
-	Issuer    string   `help:"the issuer label to filter by"`
-	IDs       []string `name:"id" help:"the IDs of the profiles to return"`
-	Labels    []string `name:"label" help:"the labels of the profiles to return"`
-	PageFlags `embed:""`
+	OrgFilter          `embed:""`
+	Issuer             string   `help:"the issuer label to filter by"`
+	IDs                []string `name:"id" help:"the IDs of the profiles to return"`
+	Labels             []string `name:"label" help:"the labels of the profiles to return"`
+	cliflags.PageFlags `embed:""`
 }
 
 // Run the command
@@ -104,54 +101,26 @@ func (a *ProfileGetCmd) Run(app App) error {
 // server, with the label, the issuer, the description and the expiry the
 // flags give
 type ProfileRegisterCmd struct {
-	OrgScope    `embed:""`
-	File        string `xor:"source" required:"" help:"the YAML file of the profile"`
-	Template    string `xor:"source" required:"" help:"the template of the profile catalog to copy, as 'ca profile templates' lists it"`
-	Label       string `help:"the label of the profile; the file name without its extension, or the name of the template, when empty"`
-	Issuer      string `help:"the label of the issuer the profile binds to, or * for any issuer that allows it; replaces the issuer label of the file or the template"`
-	Description string `help:"the description of the copy of a template; the one of the template when empty"`
-	Expiry      string `help:"the validity of the certificates of the copy of a template, e.g. 2160h; the one of the template when empty"`
+	OrgScope               `embed:""`
+	cliflags.ProfileSource `embed:""`
 }
 
 // Run the command
 func (a *ProfileRegisterCmd) Run(app App) error {
-	req := &privpb.RegisterProfileRequest{
-		OrgID:     a.Org,
-		ProjectID: a.Project,
-	}
-	switch {
-	case a.Template != "":
-		// the server copies the template: the flags are what differs
-		req.Template = a.Template
-		req.Profile = &pb.CertProfile{
-			Label:       a.Label,
-			IssuerLabel: a.Issuer,
-			Description: a.Description,
-			Expiry:      a.Expiry,
-		}
-	case a.File != "":
-		if a.Description != "" || a.Expiry != "" {
-			return errors.New("--description and --expiry change the copy of a template: edit the file instead")
-		}
-		def, err := LoadProfile(a.File, a.Label)
-		if err != nil {
-			return err
-		}
-		if a.Issuer != "" {
-			def.IssuerLabel = a.Issuer
-		}
-		if def.IssuerLabel == "" {
-			return errors.Errorf("profile %s: the issuer label is required: issuer_label of the file, or --issuer", def.Label)
-		}
-		req.Profile = def
-	default:
-		return errors.New("the profile file or the template is required: --file or --template")
+	template, profile, err := a.Profile()
+	if err != nil {
+		return err
 	}
 	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
-	res, err := client.RegisterProfile(app.Context(), req)
+	res, err := client.RegisterProfile(app.Context(), &privpb.RegisterProfileRequest{
+		OrgID:     a.Org,
+		ProjectID: a.Project,
+		Template:  template,
+		Profile:   profile,
+	})
 	if err != nil {
 		return err
 	}
@@ -180,17 +149,4 @@ func (a *ProfileDeleteCmd) Run(app App) error {
 		return err
 	}
 	return nil
-}
-
-// ProfileFileExtensions are the extensions of the profile files of a
-// templates directory
-var ProfileFileExtensions = pbconv.ProfileFileExtensions
-
-// LoadProfile reads a profile definition from a file of the operator, with ~
-// expanded, in the YAML shape of the profiles of a ca-config file
-// (authority.CertProfile), under the label, or the file name without its
-// extension when the label is empty. The definition is validated as the
-// service validates it, so a mistake is reported before anything is sent.
-func LoadProfile(file, label string) (*pb.CertProfile, error) {
-	return pbconv.LoadProfile(resolve.ExpandPath(file), label)
 }

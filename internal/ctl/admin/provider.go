@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"github.com/effective-security/trustyca/internal/cliflags"
 	"github.com/effective-security/trustyca/privpb"
 )
 
@@ -13,7 +14,7 @@ type KeyProvidersCmd struct {
 
 // Run the command
 func (a *KeyProvidersCmd) Run(app App) error {
-	typ, err := parseAuthorityType(a.Type)
+	typ, err := cliflags.ParseAuthorityType(a.Type)
 	if err != nil {
 		return err
 	}

@@ -115,7 +115,7 @@ func TestLoadYAML(t *testing.T) {
 	// the CA section and the scheduled tasks of the dev configuration
 	assert.Equal(t, 5*time.Minute, c.CA.IssuerCacheTTL)
 	assert.Equal(t, 1000, c.CA.IssuerCacheSize)
-	assert.Zero(t, c.CA.Retention.ExpiredAfter, "expired certificates are kept")
+	assert.Equal(t, "240h0m0s", c.CA.Retention.ExpiredAfter.String())
 	require.Len(t, c.Tasks, 2)
 	assert.Equal(t, Task{Name: "crl_renewal", Schedule: "every 10 minutes"}, c.Tasks[0])
 	assert.Equal(t, Task{Name: "cert_status", Schedule: "every 1 hour"}, c.Tasks[1])

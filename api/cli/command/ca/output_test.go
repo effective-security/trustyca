@@ -1,4 +1,4 @@
-package command_test
+package ca_test
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/effective-security/trustyca/api/cli/command"
+	"github.com/effective-security/trustyca/api/cli/command/ca"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,7 +37,7 @@ func TestCertSignOutput(t *testing.T) {
 	dir := t.TempDir()
 	csr := filepath.Join(dir, "request.pem")
 	require.NoError(t, os.WriteFile(csr, []byte("request"), 0600))
-	cmd := command.CertSignCmd{Csr: csr, Out: filepath.Join(dir, "missing", "out.pem")}
+	cmd := ca.CertSignCmd{Csr: csr, Out: filepath.Join(dir, "missing", "out.pem")}
 	client := new(signServer)
 	app := &signApp{client: client}
 	client.sign = func() (*pb.CertificateResponse, error) {
