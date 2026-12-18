@@ -192,8 +192,8 @@ func (s *Service) SetAuthProvider(ctx context.Context, cfg *oauth2client.ClientC
 // AuthProviderForEmail checks if the email is allowed to login,
 // and returns oauth2client.Client for the provider.
 // On a local instance (config.Service.IsLocal) an address with the
-// localEmailPrefix signs in through the `local` provider, which needs no
-// invitation; elsewhere it is an ordinary address.
+// localEmailPrefix signs in through the `local` provider. The callback still enforces
+// RequireInvitations. Elsewhere it is an ordinary address.
 func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (cl *oauth2client.Client, err error) {
 	if strings.HasPrefix(email, localEmailPrefix) && s.isLocal() {
 		return s.AuthProvider(ctx, pb.IDP_Local)

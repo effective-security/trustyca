@@ -13,8 +13,9 @@ issuers=$(trustycactl_as operator --o json ca issuer list 2>&1) ||
     fail "ca issuer list failed: ${issuers}"
 assert_eq "0" "$(jq -r '.Issuers // [] | length' <<<"$issuers")" "issuers of a new deployment, in every org"
 
-info "the operator names the org, not the org of its login"
-assert_ne "$USER1_ORG" "$(trustyca_as operator --o json org get | jq -r '.ID')" "the org of the operator's login"
+info "the operator names the org without belonging to one"
+operator_orgs=$(trustyca_as operator --o json org list) || fail "operator org list failed"
+assert_eq "0" "$(jq -r '.Orgs // [] | length' <<<"$operator_orgs")" "operator has no org"
 roots=$(trustycactl_as operator --o json ca root list --org "$USER1_ORG" 2>&1) ||
     fail "ca root list --org failed: ${roots}"
 assert_eq "0" "$(jq -r '.Roots // [] | length' <<<"$roots")" "anchors of user1's org"

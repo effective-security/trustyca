@@ -13,6 +13,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/config"
+	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/server/service/auth"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
@@ -68,13 +69,55 @@ func parseClaims(t *testing.T, service *auth.Service, token string) jwt.MapClaim
 	return claims
 }
 
-// deleteDefaultOrgOnCleanup removes the default org the login of a new
-// user created, named in the org claim of its token
-func deleteDefaultOrgOnCleanup(t *testing.T, claims jwt.MapClaims) {
-	t.Helper()
-	orgID, err := xdb.ParseID(claims.String(authctx.ClaimOrg))
+func TestRequireInvitations(t *testing.T) {
+	service := testServer.Service(auth.ServiceName).(*auth.Service)
+	old := testCfg.Auth.RequireInvitations
+	t.Cleanup(func() { testCfg.Auth.RequireInvitations = old })
+	login := func(email string) url.Values {
+		t.Helper()
+		w := localLogin(t, service, url.Values{
+			"idpuser.email": {"local+" + email},
+			"redirect_uri":  {consoleRedirect},
+			"response_type": {pb.OAuthResponseTypeToken},
+			"response_mode": {"query"},
+		})
+		require.Equal(t, http.StatusSeeOther, w.Code)
+		loc, err := url.Parse(w.Header().Get(header.Location))
+		require.NoError(t, err)
+		return loc.Query()
+	}
+
+	email := newEmail()
+	deleteUserOnCleanup(t, email)
+	testCfg.Auth.RequireInvitations = true
+	denied := url.Values{
+		pb.OAuthParamError:            {pb.OAuthErrorAccessDenied},
+		pb.OAuthParamErrorDescription: {"you are not invited to any org"},
+	}
+	assert.Equal(t, denied, login(email))
+	_, err := testDb.GetUserByEmail(t.Context(), email)
+	require.True(t, xdb.IsNotFoundError(err), "%v", err)
+
+	testCfg.Auth.RequireInvitations = false
+	require.NotEmpty(t, login(email).Get(pb.OAuthResponseTypeToken))
+	testCfg.Auth.RequireInvitations = true
+	assert.Equal(t, denied, login(email))
+
+	owner, org := newOwnerOrg(t)
+	project := newProject(t, org.ID)
+	_, err = testDb.CreateInvite(t.Context(), &model.Invite{
+		OrgID:     org.ID,
+		ProjectID: project.ID,
+		InviterID: owner.ID,
+		Email:     email,
+		Role:      pb.Role_User,
+	})
 	require.NoError(t, err)
-	deleteOrgOnCleanup(t, orgID)
+	// The first login accepts the project invitation, the next uses the grant.
+	for range 2 {
+		claims := parseClaims(t, service, login(email).Get(pb.OAuthResponseTypeToken))
+		assert.Equal(t, org.ID.String(), claims.String(authctx.ClaimOrg))
+	}
 }
 
 func Test_LocalProvider_Providers(t *testing.T) {
@@ -112,7 +155,7 @@ func Test_LocalProvider_Token(t *testing.T) {
 
 	// the address is signed in without the prefix
 	claims := parseClaims(t, service, token)
-	deleteDefaultOrgOnCleanup(t, claims)
+	assert.NotContains(t, claims, authctx.ClaimOrg)
 	assert.Equal(t, email, claims.String("email"))
 	assert.Equal(t, strings.TrimSuffix(email, "@example.com"), claims.String("name"))
 	// the claim holds the name of the provider
@@ -124,14 +167,14 @@ func Test_LocalProvider_Token(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, user.ID.String(), subject)
 
-	// a second login of the address is the same user, in the same org
+	// a second login of the address is the same user, still without an org
 	w = localLogin(t, service, params)
 	require.Equal(t, http.StatusSeeOther, w.Code, w.Body.String())
 	loc, err = url.Parse(w.Header().Get(header.Location))
 	require.NoError(t, err)
 	again := parseClaims(t, service, loc.Query().Get(pb.OAuthResponseTypeToken))
 	assert.Equal(t, subject, again.String("sub"))
-	assert.Equal(t, claims.String(authctx.ClaimOrg), again.String(authctx.ClaimOrg))
+	assert.NotContains(t, again, authctx.ClaimOrg)
 }
 
 // Test_LocalProvider_Code is the login of the CLI: the callback answers a
@@ -183,7 +226,7 @@ func Test_LocalProvider_Code(t *testing.T) {
 			})
 			require.NoError(t, err)
 			claims := parseClaims(t, tc.service, token.AccessToken)
-			deleteDefaultOrgOnCleanup(t, claims)
+			assert.NotContains(t, claims, authctx.ClaimOrg)
 			assert.Equal(t, email, claims.String("email"))
 			assert.NotZero(t, token.ExpiresIn)
 
@@ -257,9 +300,10 @@ func Test_LocalProvider_Cookie(t *testing.T) {
 	assert.Equal(t, authCookie.MaxAge, csrf.MaxAge)
 
 	claims := parseClaims(t, service, authCookie.Value)
-	deleteDefaultOrgOnCleanup(t, claims)
+	assert.NotContains(t, claims, authctx.ClaimOrg)
 	assert.Equal(t, email, claims.String("email"))
-	assert.Equal(t, pb.Role_Owner.String(), claims.String(authctx.ClaimOrgRole))
+	assert.NotContains(t, claims, authctx.ClaimOrgRole)
+	assert.NotContains(t, claims, authctx.ClaimOrgRoleSource)
 }
 
 func Test_LocalProvider_NotLocal(t *testing.T) {

@@ -69,9 +69,6 @@ type Configuration struct {
 	// Tasks specifies array of tasks
 	Tasks []Task `json:"tasks" yaml:"tasks"`
 
-	// Orgs specifies the Orgs configuration
-	Orgs Orgs `json:"orgs" yaml:"orgs"`
-
 	// CryptoProv specifies the configuration for crypto providers
 	CryptoProv CryptoProv `json:"crypto_provider" yaml:"crypto_provider"`
 
@@ -112,6 +109,9 @@ func (s Service) IsLocal() bool {
 
 // Auth specifies the authentication configuration
 type Auth struct {
+	// RequireInvitations limits non-operator logins to members and pending invitees.
+	RequireInvitations bool `json:"require_invitations" yaml:"require_invitations"`
+
 	// AuthURL specifies the login URL
 	AuthURL string `json:"auth_url,omitempty" yaml:"auth_url,omitempty"`
 
@@ -156,16 +156,6 @@ type Task struct {
 
 	// Args specifies parameters for the task.
 	Args []string `json:"args" yaml:"args"`
-}
-
-// Orgs specifies the Orgs configuration
-type Orgs struct {
-	// DefaultOrgName specifies the default org name to be created for new users.
-	// If empty, no default org will be created.
-	DefaultOrgName string `json:"default_org_name" yaml:"default_org_name"`
-	// DefaultProjectName specifies the default project name to be created for new users.
-	// If empty, no default project will be created.
-	DefaultProjectName string `json:"default_project_name" yaml:"default_project_name"`
 }
 
 // CryptoProv specifies the configuration of the crypto providers of the

@@ -88,10 +88,21 @@ else
     log "ok: the response of a cookie session has no token"
 fi
 
+info "the console creates and selects its first org"
+console_rest "$WEB_USER" GET /v1/auth/usertoken
+assert_eq "200" "$HTTP_STATUS" "initial usertoken status"
+assert_empty "$(jq -r '.UserInfo.OrgID // empty' "$RESP_BODY")" "initial session has no org"
+console_rest "$WEB_USER" POST /pb.Orgs/RegisterOrg '{"Name":"Web First"}'
+assert_eq "200" "$HTTP_STATUS" "first RegisterOrg status"
+WEB_FIRST_ORG=$(jq -r '.ID // empty' "$RESP_BODY")
+assert_not_empty "$WEB_FIRST_ORG" "first org"
+console_rest "$WEB_USER" POST /v1/auth/org "{\"OrgID\":\"${WEB_FIRST_ORG}\",\"RememberMe\":true}"
+assert_eq "200" "$HTTP_STATUS" "first org selection"
+
 info "gRPC-Web: a tenant call with the cookie and the CSRF header"
 console_grpcweb "$WEB_USER" /pb.Orgs/GetOrg
 assert_eq "0" "$GRPC_STATUS" "GetOrg gRPC status"
-body_has "Default" && log "ok: the default org of the login" || fail "GetOrg does not return the default org"
+body_has "Web First" && log "ok: first org" || fail "GetOrg does not return the first org"
 
 info "gRPC-Web: without the CSRF header the cookie is ignored and the caller is a guest"
 NO_CSRF=1 console_grpcweb "$WEB_USER" /pb.Orgs/GetOrg
@@ -110,8 +121,7 @@ assert_eq "200" "$HTTP_STATUS" "usertoken status"
 assert_eq "$(email_of "$WEB_USER")" "$(jq -r '.UserInfo.Email' "$RESP_BODY")" "usertoken email"
 assert_empty "$(jq -r '.Token.AccessToken // empty' "$RESP_BODY")" "usertoken token of a cookie session"
 assert_eq "Owner" "$(jq -r '.UserInfo.OrgRole' "$RESP_BODY")" "usertoken org role"
-WEB_FIRST_ORG=$(jq -r '.UserInfo.OrgID' "$RESP_BODY")
-assert_not_empty "$WEB_FIRST_ORG" "org of the login"
+assert_eq "$WEB_FIRST_ORG" "$(jq -r '.UserInfo.OrgID' "$RESP_BODY")" "selected first org"
 
 info "REST: a POST needs the CSRF header"
 NO_CSRF=1 console_rest "$WEB_USER" POST /pb.Orgs/GetUserOrgs '{}'

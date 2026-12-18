@@ -390,6 +390,9 @@ func Test_CallbackHandler_Events(t *testing.T) {
 	}
 
 	t.Run("invited", func(t *testing.T) {
+		old := testCfg.Auth.RequireInvitations
+		testCfg.Auth.RequireInvitations = true
+		t.Cleanup(func() { testCfg.Auth.RequireInvitations = old })
 		owner, org := newOwnerOrg(t)
 		project := newProject(t, org.ID)
 		email := newEmail()
@@ -432,21 +435,15 @@ func Test_CallbackHandler_Events(t *testing.T) {
 		}, waitEvent(t, pb.EventType_UserSignedIn, userID))
 	})
 
-	t.Run("default_org", func(t *testing.T) {
+	t.Run("without_org", func(t *testing.T) {
 		email := newEmail()
 		deleteUserOnCleanup(t, email)
 
-		// a user without grants gets the default org and project
 		claims, userID := login(t, email)
-		orgID, err := xdb.ParseID(claims.String(authctx.ClaimOrg))
+		assert.NotContains(t, claims, authctx.ClaimOrg)
+		orgs, err := testDb.GetUserOrgs(ctx, userID.UInt64())
 		require.NoError(t, err)
-		deleteOrgOnCleanup(t, orgID)
-		org, err := testDb.GetOrg(ctx, orgID.UInt64())
-		require.NoError(t, err)
-		projects, err := testDb.ListProjects(ctx, &query.ListProjectsRequest{OrgID: orgID.UInt64(), Limit: 10})
-		require.NoError(t, err)
-		require.Len(t, projects.Rows, 1)
-		project := projects.Rows[0]
+		assert.Empty(t, orgs)
 
 		requireEvent(t, wantEvent{
 			Email:       email,
@@ -454,29 +451,15 @@ func Test_CallbackHandler_Events(t *testing.T) {
 			Description: email + " signed up with Gitlab",
 		}, waitEvent(t, pb.EventType_UserSignup, userID))
 		requireEvent(t, wantEvent{
-			OrgID:       orgID.UInt64(),
-			Email:       email,
-			Title:       "Org created",
-			Description: fmt.Sprintf("default org %q created for %s", org.Name, email),
-		}, waitEvent(t, pb.EventType_OrgCreated, orgID))
-		requireEvent(t, wantEvent{
-			OrgID:       orgID.UInt64(),
-			ProjectID:   project.ID.UInt64(),
-			Email:       email,
-			Title:       "Project created",
-			Description: fmt.Sprintf("default project %q created", project.Name),
-		}, waitEvent(t, pb.EventType_ProjectCreated, project.ID))
-		requireEvent(t, wantEvent{
-			OrgID:       orgID.UInt64(),
 			Email:       email,
 			Title:       "User signed in",
-			Description: email + " signed in with Gitlab as Owner",
+			Description: email + " signed in with Gitlab without an org",
 		}, waitEvent(t, pb.EventType_UserSignedIn, userID))
 
-		// signing in again is not a sign-up and keeps the org
+		// signing in again is not a sign-up and leaves the user unscoped
 		claims, again := login(t, email)
 		assert.Equal(t, userID.UInt64(), again.UInt64())
-		assert.Equal(t, orgID.String(), claims.String(authctx.ClaimOrg))
+		assert.NotContains(t, claims, authctx.ClaimOrg)
 		waitEvents(t, &query.ListEventsRequest{Type: pb.EventType_UserSignedIn, ReferenceID: userID.UInt64()}, 2)
 		waitEvents(t, &query.ListEventsRequest{Type: pb.EventType_UserSignup, ReferenceID: userID.UInt64()}, 1)
 	})

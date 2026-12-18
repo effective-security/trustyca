@@ -15,7 +15,6 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/xdb"
-	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/jwt"
 	"google.golang.org/grpc/codes"
 )
@@ -71,66 +70,17 @@ func selectOrg(memberships model.MembershipInfoSlice, orgID, userID xdb.ID) *org
 	}
 }
 
-// initialOrg picks the org for a fresh login: the first accessible org, or a
-// default org created for a user without any grant when configured.
-// TODO: prefer the most recently used org.
-func (s *Service) initialOrg(ctx context.Context, user *model.User) *orgSelection {
+// initialOrg selects the first accessible org, leaving a user without grants unscoped.
+func (s *Service) initialOrg(ctx context.Context, user *model.User) (*orgSelection, error) {
 	memberships, err := s.db.GetUserMemberships(ctx, user.ID.UInt64())
 	if err != nil {
-		logger.ContextKV(ctx, xlog.ERROR, "reason", "GetUserMemberships", "err", err.Error())
-		return nil
-	}
-	if len(memberships) == 0 && s.cfg.Orgs.DefaultOrgName != "" {
-		org, err := s.db.RegisterOrg(ctx, &model.Org{
-			Name:   s.cfg.Orgs.DefaultOrgName,
-			Status: pb.ItemStatus_Active,
-		}, user.ID.UInt64())
-		if err != nil {
-			logger.ContextKV(ctx, xlog.ERROR, "reason", "CreateDefaultOrg", "err", err.Error())
-			return nil
-		}
-		logger.ContextKV(ctx, xlog.INFO,
-			"status", "CreateDefaultOrg",
-			"name", org.Name,
-			"alias", org.Alias,
-			"owner_id", user.ID.UInt64(),
-		)
-		events.New(ctx, ServiceName, pb.EventType_OrgCreated, "Org created").
-			Org(org.ID).
-			Reference(org.ID).
-			Email(user.Email).
-			Description("default org %q created for %s", org.Name, user.Email).
-			Emit(s.db)
-
-		if s.cfg.Orgs.DefaultProjectName != "" {
-			project, err := s.db.RegisterProject(ctx, &model.Project{
-				OrgID:  org.ID,
-				Name:   s.cfg.Orgs.DefaultProjectName,
-				Status: pb.ItemStatus_Active,
-			})
-			if err != nil {
-				logger.ContextKV(ctx, xlog.ERROR, "reason", "CreateDefaultProject", "err", err.Error())
-			} else {
-				events.New(ctx, ServiceName, pb.EventType_ProjectCreated, "Project created").
-					Org(org.ID).
-					Project(project.ID).
-					Reference(project.ID).
-					Email(user.Email).
-					Description("default project %q created", project.Name).
-					Emit(s.db)
-			}
-		}
-		memberships, err = s.db.GetUserMemberships(ctx, user.ID.UInt64())
-		if err != nil {
-			logger.ContextKV(ctx, xlog.ERROR, "reason", "GetUserMemberships", "err", err.Error())
-			return nil
-		}
+		return nil, httperror.Unexpected("failed to read memberships").WithCause(err)
 	}
 	orgIDs := memberships.OrgIDs()
 	if len(orgIDs) == 0 {
-		return nil
+		return nil, nil
 	}
-	return selectOrg(memberships, orgIDs[0], user.ID)
+	return selectOrg(memberships, orgIDs[0], user.ID), nil
 }
 
 // SelectOrg verifies the caller's access to the org and returns a new token

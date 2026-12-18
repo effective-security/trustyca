@@ -15,16 +15,19 @@ import (
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/gserver/roles"
 	"github.com/effective-security/porto/restserver"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/porto/xhttp/marshal"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/internal/metricskey"
 	"github.com/effective-security/x/urlutil"
 	"github.com/effective-security/x/values"
+	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/dataprotection"
@@ -38,8 +41,9 @@ import (
 )
 
 const (
-	DefaultTokenTTL   = 48 * time.Hour
-	DefaultOTCSeconds = 30
+	invitationRequired = "you are not invited to any org"
+	DefaultTokenTTL    = 48 * time.Hour
+	DefaultOTCSeconds  = 30
 
 	// claimProvider is the claim of a token that names the identity
 	// provider of the login, by the name of its pb.IDP_Enum value
@@ -200,6 +204,47 @@ func (s *Service) CallbackHandler() restserver.Handle {
 	}
 }
 
+// loginAdmin uses the email mapping of the token being issued. An operator's
+// DPoP mapping does not apply to a bearer or cookie login.
+func loginAdmin(m *roles.IdentityMap, email string, bound bool) bool {
+	if m == nil {
+		return false
+	}
+	cfg := m.JWT
+	if bound {
+		cfg = m.DPoP
+	}
+	return cfg.Enabled && cmp.Or(cfg.RoleClaim, roles.DefaultRoleClaim) == "email" &&
+		slices.Contains(cfg.Roles[authctx.AdminRoleName], email)
+}
+
+// checkInvitation runs before LoginUser so a rejected address leaves no account.
+// A pending invite must still produce a grant before the token is issued.
+func (s *Service) checkInvitation(ctx context.Context, email string) error {
+	invites, err := s.db.GetUserInvites(ctx, email)
+	if err != nil {
+		return httperror.Unexpected("failed to read invitations").WithCause(err)
+	}
+	if len(invites) > 0 {
+		return nil
+	}
+	user, err := s.db.GetUserByEmail(ctx, email)
+	if err != nil {
+		if xdb.IsNotFoundError(err) {
+			return httperror.Forbidden(invitationRequired)
+		}
+		return httperror.Unexpected("failed to read user").WithCause(err)
+	}
+	sel, err := s.initialOrg(ctx, user)
+	if err != nil {
+		return err
+	}
+	if sel == nil {
+		return httperror.Forbidden(invitationRequired)
+	}
+	return nil
+}
+
 func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idToken string, st *State) {
 	ctx := r.Context()
 	prov, _ := s.AuthProvider(ctx, st.Provider)
@@ -322,6 +367,14 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 		dpop.SetCnfClaim(claims, st.DPoPJwk)
 	}
 
+	restricted := s.cfg.Auth.RequireInvitations && !loginAdmin(s.server.Configuration().IdentityMap, ui.Email, st.DPoPJwk != "")
+	if restricted {
+		if err := s.checkInvitation(ctx, ui.Email); err != nil {
+			writeOauthError(w, r, st, err)
+			return
+		}
+	}
+
 	var at, rt string
 	login, u, err := s.db.LoginUser(ctx, &model.Login{
 		Email:        ui.Email,
@@ -340,55 +393,52 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 
 	claims["sub"] = u.ID.String()
 
-	if login.Count == 1 {
-		// ctx2 := xlog.ContextWithKV(context.Background(), xlog.ContextEntries(ctx)...)
-		// go func() {
-		// 	err := s.Emailer.SendNotification(ctx2,
-		// 		"Notification: new login",
-		// 		fmt.Sprintf("New login for user %s (%s) from %s", u.Name, u.Email, r.RemoteAddr),
-		// 	)
-		// 	if err != nil {
-		// 		logger.KV(xlog.ERROR, "reason", "SendNotification", "err", err)
-		// 	}
-		// }()
+	// LoginUser inserts the login and the user under one new ID, and on
+	// a conflict each row keeps its own: only the first login of a new
+	// user returns both with the same ID. The first login of an existing
+	// user with another provider is not a sign-up.
+	if login.Count == 1 && login.ID.UInt64() == u.ID.UInt64() {
+		events.New(ctx, ServiceName, pb.EventType_UserSignup, "User signed up").
+			Reference(u.ID).
+			Email(u.Email).
+			Description("%s signed up with %s", u.Email, st.Provider.String()).
+			Emit(s.db)
+	}
 
-		// LoginUser inserts the login and the user under one new ID, and on
-		// a conflict each row keeps its own: only the first login of a new
-		// user returns both with the same ID. The first login of an existing
-		// user with another provider is not a sign-up.
-		if login.ID.UInt64() == u.ID.UInt64() {
-			events.New(ctx, ServiceName, pb.EventType_UserSignup, "User signed up").
+	// Retry pending invites on later logins, including for returning users.
+	if accepted, err := s.db.AcceptInvites(ctx, u); err != nil {
+		if restricted {
+			writeOauthError(w, r, st, httperror.Unexpected("failed to accept invitations").WithCause(err))
+			return
+		}
+		logger.ContextKV(ctx, xlog.ERROR, "reason", "AcceptInvites", "err", err.Error())
+	} else if len(accepted) > 0 {
+		s.authorizer.InvalidateUser(ctx, u.ID.String())
+		logger.ContextKV(ctx, xlog.INFO, "reason", "AcceptInvites", "count", len(accepted))
+		for _, m := range accepted {
+			events.New(ctx, ServiceName,
+				values.Select(m.ProjectID.UInt64() == 0, pb.EventType_OrgMemberAccepted, pb.EventType_ProjectMemberAccepted),
+				"Member accepted invitation").
+				Org(m.OrgID).
+				Project(m.ProjectID).
 				Reference(u.ID).
 				Email(u.Email).
-				Description("%s signed up with %s", u.Email, st.Provider.String()).
+				Description("%s accepted the invitation as %s", u.Email, m.Role.DisplayName()).
 				Emit(s.db)
-		}
-
-		// This operation makes sense only for new users,
-		// as existing users shall be added to Members directly
-		accepted, err := s.db.AcceptInvites(ctx, u)
-		if err != nil {
-			logger.ContextKV(ctx, xlog.ERROR, "reason", "AcceptInvites", "err", err.Error())
-		} else if len(accepted) > 0 {
-			s.authorizer.InvalidateUser(ctx, u.ID.String())
-			logger.ContextKV(ctx, xlog.INFO, "reason", "AcceptInvites", "count", len(accepted))
-			for _, m := range accepted {
-				events.New(ctx, ServiceName,
-					values.Select(m.ProjectID.UInt64() == 0, pb.EventType_OrgMemberAccepted, pb.EventType_ProjectMemberAccepted),
-					"Member accepted invitation").
-					Org(m.OrgID).
-					Project(m.ProjectID).
-					Reference(u.ID).
-					Email(u.Email).
-					Description("%s accepted the invitation as %s", u.Email, m.Role.DisplayName()).
-					Emit(s.db)
-			}
 		}
 	}
 
 	// select the initial org for the session; the token carries the org and
 	// the resolved role, permissions are resolved from grants at request time
-	sel := s.initialOrg(ctx, u)
+	sel, err := s.initialOrg(ctx, u)
+	if err != nil {
+		writeOauthError(w, r, st, err)
+		return
+	}
+	if restricted && sel == nil {
+		writeOauthError(w, r, st, httperror.Forbidden(invitationRequired))
+		return
+	}
 	sel.setOrgClaims(claims)
 
 	tokenStr, err := s.JwtSigner.Sign(ctx, claims)

@@ -16,11 +16,17 @@ for user in "${TEST_USERS[@]}"; do
     email=$(jq -r '.Claims[] | select(.Key=="email") | .Value' <<<"$caller")
     assert_eq "$(email_of "$user")" "$email" "${user} token email"
     assert_not_empty "$(jq -r '.Subject' <<<"$caller")" "${user} subject"
+
+    orgs=$(trustyca_as "$user" --o json org list) || fail "org list for $user failed"
+    assert_eq "0" "$(jq -r '.Orgs // [] | length' <<<"$orgs")" "$user starts without an org"
+    created=$(trustyca_as "$user" --o json org create "$user team") || fail "org create for $user failed"
+    org_id=$(jq -er '.ID' <<<"$created") || fail "missing org ID for $user"
+    trustyca_as "$user" auth org "$org_id" >/dev/null || fail "selecting first org for $user failed"
 done
 
-info "the first login creates the default org, owned by the user"
+info "the user owns the explicitly created org"
 org=$(trustyca_as user1 --o json org get 2>&1) || fail "org get failed: ${org}"
-assert_eq "Default org" "$(jq -r '.Name' <<<"$org")" "user1 org name"
+assert_eq "user1 team" "$(jq -r '.Name' <<<"$org")" "user1 org name"
 USER1_ORG=$(jq -r '.ID' <<<"$org")
 assert_not_empty "$USER1_ORG" "user1 org"
 

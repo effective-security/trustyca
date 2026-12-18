@@ -285,10 +285,14 @@ disappears within the cache bound.
 
 ### 3.4 Tokens and org selection
 
-Login (`/v1/auth/callback`) issues a token for the first accessible org, or
-for a default org created for a user without any grant when
-`orgs.default_org_name` is configured (with a default project when
-`orgs.default_project_name` is set). `Auth.SelectOrg(OrgID)` verifies an active
+Login (`/v1/auth/callback`) accepts pending invitations and selects the first
+accessible org. Without grants the session carries no org claims. The user
+can create an org explicitly, select it and create a project. With
+`auth.require_invitations` enabled, each login requires membership or a
+pending invitation for the verified email, except for the listener's
+`trustyca-admin` email mapping for that login method. A restricted login
+must have a grant after invitation acceptance to receive a token.
+`Auth.SelectOrg(OrgID)` verifies an active
 org-wide or project grant and issues a new token; it is the only tenant
 request that carries `OrgID`.
 
@@ -1137,9 +1141,8 @@ refused: the AIA serves nothing but these routes and the status routes.
 ## 10. Configuration
 
 ```yaml
-orgs:
-  default_org_name: Default # org created for a user without grants; empty disables
-  default_project_name: Default # project created in the default org; empty disables
+auth:
+  require_invitations: false
 crypto_provider: # the keys of the service itself: a token signing key named by its URI
   default: "" # empty loads none: the dev token provider derives its key from a seed
   providers: []
@@ -1241,7 +1244,7 @@ the console read it.
 
 The auth service records the user lifecycle: `UserSignup` on a new user's
 first login, `OrgMemberAccepted`/`ProjectMemberAccepted` for the invites it
-accepts, `OrgCreated`/`ProjectCreated` for the default org and project,
+accepts,
 `UserSignedIn` when a login issues a token or `SelectOrg` switches the org,
 `UserSignedOut` when a user revokes the token (`TokenRevoked` for an API key
 token) and `APIKeyLogin` when an API key gets a token. `UserDisabled`,
