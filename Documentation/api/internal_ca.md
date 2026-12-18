@@ -47,6 +47,24 @@ if err != nil {
 }
 ```
 
+IssuerURLs are the public addresses the issuers of a deployment put in the certificates they sign: for each of the AIA issuer certificate, the OCSP responder and the CRL distribution point, the URL template the deployment offers and the ones the settings of an issuer may name. They come from the configuration only, and the service refuses the settings of an issuer that name another address \(DESIGN.md section 5.6\):
+
+```
+urls, err := ca.NewIssuerURLs(ca.IssuerURLsConfig{
+	AIA: ca.URLTemplates{
+		Default: "http://aia.example.com/v1/cert/:ISSUER_ID",
+		Allowed: []string{"http://aia.example.com/v1/cert/:ISSUER_ID"},
+	},
+})
+registry := ca.NewRegistry(caDb, keys, ca.Options{IssuerURLs: urls})
+
+metadata := registry.IssuerURLs().Pb() // what GetServerMetadata answers
+err = registry.IssuerURLs().Check(req.Config, nil)
+if err != nil {
+	// errors.Is(err, ca.ErrURLNotAllowed)
+}
+```
+
 CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer whose certificate has no cRLSign key usage publishes none \(ErrIssuerNoCRLSign\), as the CAs of a STIR/SHAKEN authority.
 
 ## Index
@@ -89,6 +107,11 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
   - [func \(p \*CrlPublisher\) PublishCrls\(ctx context.Context, req \*PublishCrlsRequest\) \(\*PublishCrlsResult, error\)](<#CrlPublisher.PublishCrls>)
 - [type ImportRequest](<#ImportRequest>)
 - [type IssuerRequest](<#IssuerRequest>)
+- [type IssuerURLs](<#IssuerURLs>)
+  - [func NewIssuerURLs\(cfg IssuerURLsConfig\) \(\*IssuerURLs, error\)](<#NewIssuerURLs>)
+  - [func \(u \*IssuerURLs\) Check\(cfg, current \*pb.IssuerConfig\) error](<#IssuerURLs.Check>)
+  - [func \(u \*IssuerURLs\) Pb\(\) \*pb.IssuerURLs](<#IssuerURLs.Pb>)
+- [type IssuerURLsConfig](<#IssuerURLsConfig>)
 - [type KeyProvider](<#KeyProvider>)
   - [func NewKeyProvider\(name, description string, prov cryptoprov.Provider, types, orgs \[\]string\) \(\*KeyProvider, error\)](<#NewKeyProvider>)
   - [func \(p \*KeyProvider\) Admits\(orgID xdb.ID, typ pb.AuthorityType\_Enum\) bool](<#KeyProvider.Admits>)
@@ -130,6 +153,7 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
   - [func \(r \*Registry\) IssuerByKeyHash\(ctx context.Context, alg crypto.Hash, hash \[\]byte\) \(\*authority.Issuer, \*model.Issuer, error\)](<#Registry.IssuerByKeyHash>)
   - [func \(r \*Registry\) IssuerByNameHash\(\_ context.Context, alg crypto.Hash, hash \[\]byte\) \(\*authority.Issuer, \*model.Issuer, error\)](<#Registry.IssuerByNameHash>)
   - [func \(r \*Registry\) IssuerBySKID\(ctx context.Context, skid string\) \(\*authority.Issuer, \*model.Issuer, error\)](<#Registry.IssuerBySKID>)
+  - [func \(r \*Registry\) IssuerURLs\(\) \*IssuerURLs](<#Registry.IssuerURLs>)
   - [func \(r \*Registry\) Keys\(\) \*Keys](<#Registry.Keys>)
   - [func \(r \*Registry\) Len\(\) int](<#Registry.Len>)
   - [func \(r \*Registry\) Purge\(\)](<#Registry.Purge>)
@@ -139,6 +163,7 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
 - [type Subordinate](<#Subordinate>)
   - [func SignSubordinate\(ctx context.Context, parent \*Resolution, req \*SubordinateRequest\) \(\*Subordinate, error\)](<#SignSubordinate>)
 - [type SubordinateRequest](<#SubordinateRequest>)
+- [type URLTemplates](<#URLTemplates>)
 
 
 ## Constants
@@ -294,6 +319,10 @@ var (
     // without a DelegatedOcspProfile: the key of an issuer signs no OCSP
     // response (CheckOCSPSigner)
     ErrOCSPSignerRequired = errors.New("an issuer with an OCSP URL needs a delegated responder: set DelegatedOcspProfile or remove OcspURL")
+    // ErrURLNotAllowed is returned by IssuerURLs.Check when the settings of
+    // an issuer name an address that is not one of the URL templates the
+    // deployment allows for it (ca.issuer_urls); the error names the field
+    ErrURLNotAllowed = errors.New("the URL is not one of the URL templates the server allows")
 )
 ```
 
@@ -333,7 +362,7 @@ var CrlStatuses = []pb.IssuerStatus_Enum{
 ```
 
 <a name="AuthorityProfile"></a>
-## func [AuthorityProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L482>)
+## func [AuthorityProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L496>)
 
 ```go
 func AuthorityProfile(p *model.CertificateProfile) (*authority.CertProfile, error)
@@ -735,6 +764,60 @@ type IssuerRequest struct {
 }
 ```
 
+<a name="IssuerURLs"></a>
+## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/ca/urls.go#L57-L61>)
+
+IssuerURLs is what a deployment says of the public addresses its issuers put in the certificates they sign: for each of the AIA issuer certificate, the OCSP responder and the CRL distribution point, the URL template to offer first and the templates the settings of an issuer may name. The addresses are those of the configuration only, never of a request or of a listener, so the instance of an offline tier names the listener of the online one that publishes for it. It does not change after it is built, so it is read without a lock; a nil value configures nothing and accepts every address.
+
+```go
+type IssuerURLs struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewIssuerURLs"></a>
+### func [NewIssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/ca/urls.go#L69>)
+
+```go
+func NewIssuerURLs(cfg IssuerURLsConfig) (*IssuerURLs, error)
+```
+
+NewIssuerURLs returns the addresses of the configuration. A template is an absolute http or https URL without credentials once the issuer is in place of the placeholder, written with \`:ISSUER\_ID\` or \`$\{ISSUER\_ID\}\`; the default of an address with a list of allowed templates is one of them. A configuration that does not hold fails, so that a deployment starts with the addresses it was given or not at all.
+
+<a name="IssuerURLs.Check"></a>
+### func \(\*IssuerURLs\) [Check](<https://github.com/effective-security/trustyca/blob/main/internal/ca/urls.go#L156>)
+
+```go
+func (u *IssuerURLs) Check(cfg, current *pb.IssuerConfig) error
+```
+
+Check refuses the settings of an issuer that name an address the deployment does not allow: a template that is not in the list of its address, when the operator configured one. An address without a list takes any template, and an empty address is always allowed: the certificates then carry none. The settings of an update may keep the address the issuer has \(current\), so that an issuer registered before the list changes its other settings; nil is an issuer without settings. The error is ErrURLNotAllowed with the name of the field.
+
+<a name="IssuerURLs.Pb"></a>
+### func \(\*IssuerURLs\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/urls.go#L185>)
+
+```go
+func (u *IssuerURLs) Pb() *pb.IssuerURLs
+```
+
+Pb returns the addresses as the API describes them: every address has an entry, with the mode Unconfigured when the operator configured nothing for it
+
+<a name="IssuerURLsConfig"></a>
+## type [IssuerURLsConfig](<https://github.com/effective-security/trustyca/blob/main/internal/ca/urls.go#L39-L46>)
+
+IssuerURLsConfig is the configuration of the public addresses of the issuers of a deployment \(ca.issuer\_urls\)
+
+```go
+type IssuerURLsConfig struct {
+    // AIA configures IssuerConfig.AiaURL
+    AIA URLTemplates
+    // OCSP configures IssuerConfig.OcspURL
+    OCSP URLTemplates
+    // CRL configures IssuerConfig.CrlURL
+    CRL URLTemplates
+}
+```
+
 <a name="KeyProvider"></a>
 ## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L19-L32>)
 
@@ -1004,7 +1087,7 @@ func (k *Keys) Signer(ctx context.Context, m *model.Issuer) (crypto.Signer, erro
 Signer returns the signer of an issuer row: the wrapped software key, or the key its URI references in a crypto provider
 
 <a name="Options"></a>
-## type [Options](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L46-L55>)
+## type [Options](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L46-L58>)
 
 Options configure a Registry
 
@@ -1018,6 +1101,9 @@ type Options struct {
     Size int
     // Catalog is the profile catalog of the deployment; nil is an empty one
     Catalog *Catalog
+    // IssuerURLs are the public addresses of the issuers of the deployment;
+    // nil configures none and accepts every address
+    IssuerURLs *IssuerURLs
 }
 ```
 
@@ -1062,7 +1148,7 @@ type PublishCrlsResult struct {
 ```
 
 <a name="Registry"></a>
-## type [Registry](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L71-L87>)
+## type [Registry](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L74-L92>)
 
 Registry resolves the issuer and the profile that serve a tenant request and keeps the built authority issuers in memory.
 
@@ -1077,7 +1163,7 @@ type Registry struct {
 ```
 
 <a name="NewRegistry"></a>
-### func [NewRegistry](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L133>)
+### func [NewRegistry](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L138>)
 
 ```go
 func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry
@@ -1086,7 +1172,7 @@ func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry
 NewRegistry returns a registry over the CA tables and the key management
 
 <a name="Registry.Catalog"></a>
-### func \(\*Registry\) [Catalog](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L155>)
+### func \(\*Registry\) [Catalog](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L161>)
 
 ```go
 func (r *Registry) Catalog() *Catalog
@@ -1095,7 +1181,7 @@ func (r *Registry) Catalog() *Catalog
 Catalog returns the profile catalog of the deployment: the templates the orgs copy their profiles from. The registry resolves no template: a request signs with a profile of its org only. A registry without a catalog returns nil, which is an empty catalog.
 
 <a name="Registry.FindIssuer"></a>
-### func \(\*Registry\) [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L239>)
+### func \(\*Registry\) [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L253>)
 
 ```go
 func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.Issuer, error)
@@ -1104,7 +1190,7 @@ func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, labe
 FindIssuer returns the issuer with the label of the project, or of the org when the project has none, in any lifecycle status
 
 <a name="Registry.FindProfile"></a>
-### func \(\*Registry\) [FindProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L211>)
+### func \(\*Registry\) [FindProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L225>)
 
 ```go
 func (r *Registry) FindProfile(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.CertificateProfile, error)
@@ -1113,7 +1199,7 @@ func (r *Registry) FindProfile(ctx context.Context, orgID, projectID xdb.ID, lab
 FindProfile returns the active profile with the label of the project, or of the org when the project has none; an inactive profile is not found and does not fall back to the org
 
 <a name="Registry.InvalidateIssuer"></a>
-### func \(\*Registry\) [InvalidateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L330>)
+### func \(\*Registry\) [InvalidateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L344>)
 
 ```go
 func (r *Registry) InvalidateIssuer(row *model.Issuer)
@@ -1122,7 +1208,7 @@ func (r *Registry) InvalidateIssuer(row *model.Issuer)
 InvalidateIssuer drops the issuer and the resolutions of its label from memory, after a mutation of its row is committed
 
 <a name="Registry.InvalidateProfile"></a>
-### func \(\*Registry\) [InvalidateProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L341>)
+### func \(\*Registry\) [InvalidateProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L355>)
 
 ```go
 func (r *Registry) InvalidateProfile(orgID, projectID xdb.ID, label string)
@@ -1131,7 +1217,7 @@ func (r *Registry) InvalidateProfile(orgID, projectID xdb.ID, label string)
 InvalidateProfile drops the resolutions of the profile label of the scope from memory, after a mutation of the profile is committed: a project profile from its project, an org profile from every project of the org
 
 <a name="Registry.Issuer"></a>
-### func \(\*Registry\) [Issuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L265>)
+### func \(\*Registry\) [Issuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L279>)
 
 ```go
 func (r *Registry) Issuer(ctx context.Context, row *model.Issuer) (*authority.Issuer, error)
@@ -1140,7 +1226,7 @@ func (r *Registry) Issuer(ctx context.Context, row *model.Issuer) (*authority.Is
 Issuer returns the authority issuer of the row, built from its certificate, chain and key on the first use and kept until the TTL, an eviction or an invalidation
 
 <a name="Registry.IssuerByKeyHash"></a>
-### func \(\*Registry\) [IssuerByKeyHash](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L305>)
+### func \(\*Registry\) [IssuerByKeyHash](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L319>)
 
 ```go
 func (r *Registry) IssuerByKeyHash(ctx context.Context, alg crypto.Hash, hash []byte) (*authority.Issuer, *model.Issuer, error)
@@ -1149,7 +1235,7 @@ func (r *Registry) IssuerByKeyHash(ctx context.Context, alg crypto.Hash, hash []
 IssuerByKeyHash returns the issuer whose public key has the hash, as an OCSP request identifies it. The issuers in memory are matched for any algorithm; a SHA\-1 hash is also the Subject Key Identifier of a CA certificate this CA issued \(RFC 5280 method 1\), so it is looked up in the DB. A certificate of an issuer that is not in memory and whose key identifier is not its SHA\-1 key hash is not found.
 
 <a name="Registry.IssuerByNameHash"></a>
-### func \(\*Registry\) [IssuerByNameHash](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L319>)
+### func \(\*Registry\) [IssuerByNameHash](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L333>)
 
 ```go
 func (r *Registry) IssuerByNameHash(_ context.Context, alg crypto.Hash, hash []byte) (*authority.Issuer, *model.Issuer, error)
@@ -1158,7 +1244,7 @@ func (r *Registry) IssuerByNameHash(_ context.Context, alg crypto.Hash, hash []b
 IssuerByNameHash returns the issuer whose subject name has the hash, as an OCSP request may identify it; only the issuers in memory are matched
 
 <a name="Registry.IssuerBySKID"></a>
-### func \(\*Registry\) [IssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L276>)
+### func \(\*Registry\) [IssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L290>)
 
 ```go
 func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Issuer, *model.Issuer, error)
@@ -1166,8 +1252,17 @@ func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Is
 
 IssuerBySKID returns the issuer whose Subject Key Identifier is the IKID of the certificates it issued, for revocation status: an Active or Archived issuer, since an Archived one still answers for its certificates
 
+<a name="Registry.IssuerURLs"></a>
+### func \(\*Registry\) [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L169>)
+
+```go
+func (r *Registry) IssuerURLs() *IssuerURLs
+```
+
+IssuerURLs returns the public addresses of the issuers of the deployment: the URL templates the settings of an issuer may name and the ones to offer first. A registry without them returns nil, which configures no address and accepts any.
+
 <a name="Registry.Keys"></a>
-### func \(\*Registry\) [Keys](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L147>)
+### func \(\*Registry\) [Keys](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L153>)
 
 ```go
 func (r *Registry) Keys() *Keys
@@ -1176,7 +1271,7 @@ func (r *Registry) Keys() *Keys
 Keys returns the key management of the registry
 
 <a name="Registry.Len"></a>
-### func \(\*Registry\) [Len](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L353>)
+### func \(\*Registry\) [Len](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L367>)
 
 ```go
 func (r *Registry) Len() int
@@ -1185,7 +1280,7 @@ func (r *Registry) Len() int
 Len returns the number of issuers in memory
 
 <a name="Registry.Purge"></a>
-### func \(\*Registry\) [Purge](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L346>)
+### func \(\*Registry\) [Purge](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L360>)
 
 ```go
 func (r *Registry) Purge()
@@ -1194,7 +1289,7 @@ func (r *Registry) Purge()
 Purge drops every cached issuer and resolution
 
 <a name="Registry.Resolve"></a>
-### func \(\*Registry\) [Resolve](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L163>)
+### func \(\*Registry\) [Resolve](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L177>)
 
 ```go
 func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolution, error)
@@ -1203,7 +1298,7 @@ func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolutio
 Resolve returns the issuer and the profile of a sign request: the profile of the scope, the issuer it binds to \(or the requested one, when the profile binds to any issuer that allows it\), which must be Active, with the profile registered on the issuer.
 
 <a name="Resolution"></a>
-## type [Resolution](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L118-L130>)
+## type [Resolution](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L123-L135>)
 
 Resolution is the issuer and the profile that sign a request
 
@@ -1224,7 +1319,7 @@ type Resolution struct {
 ```
 
 <a name="ResolveRequest"></a>
-## type [ResolveRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L105-L115>)
+## type [ResolveRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L110-L120>)
 
 ResolveRequest names the issuer and the profile of a sign request
 
@@ -1294,6 +1389,21 @@ type SubordinateRequest struct {
     Sha256 string
     // NotAfter shortens the validity of the profile; zero keeps it
     NotAfter time.Time
+}
+```
+
+<a name="URLTemplates"></a>
+## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/ca/urls.go#L29-L35>)
+
+URLTemplates is what the operator configures for one public address of the issuers: the AIA issuer certificate, the OCSP responder or the CRL distribution point
+
+```go
+type URLTemplates struct {
+    // Default is the template to offer first; empty for none
+    Default string
+    // Allowed lists the templates the deployment accepts; empty accepts
+    // any
+    Allowed []string
 }
 ```
 

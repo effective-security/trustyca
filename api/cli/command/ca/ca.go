@@ -12,6 +12,7 @@ type Cmd struct {
 	Ceremony  CeremonyCmd     `cmd:"" help:"ceremony commands: the approvals of an operation on an authority"`
 	Policy    PolicyCmd       `cmd:"" help:"approval policy commands: how many people an operation on an authority requires"`
 	Providers KeyProvidersCmd `cmd:"" help:"list the key providers the selected org can keep the keys of its issuers in"`
+	Metadata  MetadataCmd     `cmd:"" help:"print the server metadata: the URL templates the server offers and accepts for the AIA, OCSP and CRL addresses of an issuer"`
 	Profile   ProfileCmd      `cmd:"" help:"certificate profile commands"`
 	Root      RootCmd         `cmd:"" help:"trust anchor commands"`
 	Cert      CertCmd         `cmd:"" help:"certificate commands"`
@@ -67,6 +68,25 @@ func (a *KeyProvidersCmd) Run(app command.App) error {
 		ProjectID: a.Project,
 		Type:      typ,
 	})
+	if err != nil {
+		return err
+	}
+	return app.Print(res)
+}
+
+// MetadataCmd returns the metadata of the server: the public addresses its
+// operator configured for the issuers, each with the URL templates the
+// settings of an issuer may name (--aia-url, --ocsp-url, --crl-url) and the
+// one the server offers first
+type MetadataCmd struct{}
+
+// Run the command
+func (a *MetadataCmd) Run(app command.App) error {
+	client, err := app.CAClient()
+	if err != nil {
+		return err
+	}
+	res, err := client.GetServerMetadata(app.Context(), &pb.GetServerMetadataRequest{})
 	if err != nil {
 		return err
 	}

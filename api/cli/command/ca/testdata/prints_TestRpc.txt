@@ -807,6 +807,38 @@ MIIBroot
 └──────┴──────┴────────────────────┴──────────────────────────────────────────────┘
 
 
+- TestRpc/Test_MetadataCmd/json:
+{
+	"IssuerURLs": {
+		"AiaURL": {
+			"Mode": 3,
+			"Default": "http://localhost:8888/v1/cert/:ISSUER_ID",
+			"Allowed": [
+				"http://localhost:8888/v1/cert/:ISSUER_ID",
+				"http://pki.example.com/ca/:ISSUER_ID.crt"
+			]
+		},
+		"OcspURL": {
+			"Mode": 1
+		},
+		"CrlURL": {
+			"Mode": 2,
+			"Default": "http://localhost:8888/v1/crl/:ISSUER_ID"
+		}
+	}
+}
+
+- TestRpc/Test_MetadataCmd/txt:
+┌──────────┬──────────────┬──────────────────────────────────────────┬─────────┐
+│ ADDRESS  │     MODE     │               URL TEMPLATE               │ DEFAULT │
+├──────────┼──────────────┼──────────────────────────────────────────┼─────────┤
+│ AIA URL  │ Restricted   │ http://localhost:8888/v1/cert/:ISSUER_ID │ *       │
+│ AIA URL  │ Restricted   │ http://pki.example.com/ca/:ISSUER_ID.crt │         │
+│ OCSP URL │ Unconfigured │                                          │         │
+│ CRL URL  │ Suggested    │ http://localhost:8888/v1/crl/:ISSUER_ID  │ *       │
+└──────────┴──────────────┴──────────────────────────────────────────┴─────────┘
+
+
 - TestRpc/Test_PolicyCmds/json:
 {
 	"OrgID": "5",

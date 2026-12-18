@@ -10,6 +10,8 @@ Package backend implements the backend service \(privpb.Backend\): the CA of the
 
 The CA service of the tenants \(server/service/ca\) forwards every call here with the org of the caller's token and the caller's context: in process when both run in one process, else over gRPC, where the backend interceptor authorizes the forwarded caller again. Admin forwards operator requests with their explicit scope and the identity of the person. The RA calls directly with an explicit org. AIA calls SignOCSP. A method runs as its caller and checks the tenant scope of the request and of the rows it reaches \(tenantScope\).
 
+GetServerMetadata answers the public addresses the deployment configures for its issuers \(\`ca.issuer\_urls\`\), and the settings of an issuer name one of the listed URL templates when the deployment lists them: the same check for a direct call and for a ceremony \(DESIGN.md section 5.6\).
+
 The service is built by its Factory from the app container; a test calls it directly:
 
 ```
@@ -43,6 +45,7 @@ res, err := svc.SignCertificate(ctx, &privpb.SignCertificateRequest{
   - [func \(s \*Service\) GetPolicy\(ctx context.Context, req \*privpb.GetPolicyRequest\) \(\*pb.ApprovalPolicy, error\)](<#Service.GetPolicy>)
   - [func \(s \*Service\) GetProfile\(ctx context.Context, req \*privpb.GetProfileRequest\) \(\*pb.CertProfile, error\)](<#Service.GetProfile>)
   - [func \(s \*Service\) GetProfileTemplates\(ctx context.Context, req \*privpb.GetProfileTemplatesRequest\) \(\*pb.ProfileTemplatesResponse, error\)](<#Service.GetProfileTemplates>)
+  - [func \(s \*Service\) GetServerMetadata\(ctx context.Context, req \*privpb.GetServerMetadataRequest\) \(\*pb.ServerMetadata, error\)](<#Service.GetServerMetadata>)
   - [func \(s \*Service\) GetSummary\(ctx context.Context, req \*privpb.GetSummaryRequest\) \(\*pb.SummaryResponse, error\)](<#Service.GetSummary>)
   - [func \(s \*Service\) ImportCrl\(ctx context.Context, req \*privpb.ImportCrlRequest\) \(\*pb.CrlResponse, error\)](<#Service.ImportCrl>)
   - [func \(s \*Service\) ImportIssuer\(ctx context.Context, req \*privpb.ImportIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.ImportIssuer>)
@@ -255,6 +258,15 @@ func (s *Service) GetProfileTemplates(ctx context.Context, req *privpb.GetProfil
 ```
 
 GetProfileTemplates returns the profile catalog of the deployment \(ca.profile\_catalog\): the templates an org copies its profiles from with RegisterProfile. A template belongs to no org and signs nothing, so the answer is the same for every org, in the order of the template names; it is empty in a deployment without a catalog.
+
+<a name="Service.GetServerMetadata"></a>
+### func \(\*Service\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/metadata.go#L19>)
+
+```go
+func (s *Service) GetServerMetadata(ctx context.Context, req *privpb.GetServerMetadataRequest) (*pb.ServerMetadata, error)
+```
+
+GetServerMetadata returns what the deployment tells the people who set up an issuer: the public addresses of \`ca.issuer\_urls\`, each with the URL templates the settings of an issuer may name and the one to offer first. It answers the configuration of this instance, which is the one that enforces it, and nothing of the request or of a listener; the answer is the same for every org, and an address the operator did not configure is returned as Unconfigured.
 
 <a name="Service.GetSummary"></a>
 ### func \(\*Service\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/summary.go#L55>)

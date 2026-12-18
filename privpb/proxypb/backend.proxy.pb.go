@@ -313,6 +313,42 @@ func (s *postproxyBackendClient) GetKeyProviders(ctx context.Context, req *privp
 	return &res, nil
 }
 
+// GetServerMetadata returns the configured public addresses of the
+// issuers (CA.GetServerMetadata). Admin may omit OrgID.
+func (s *proxyBackendServer) GetServerMetadata(ctx context.Context, req *privpb.GetServerMetadataRequest, opts ...grpc.CallOption) (*pb.ServerMetadata, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetServerMetadata(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetServerMetadata returns the configured public addresses of the
+// issuers (CA.GetServerMetadata). Admin may omit OrgID.
+func (s *proxyBackendClient) GetServerMetadata(ctx context.Context, req *privpb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetServerMetadata(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetServerMetadata returns the configured public addresses of the
+// issuers (CA.GetServerMetadata). Admin may omit OrgID.
+func (s *postproxyBackendClient) GetServerMetadata(ctx context.Context, req *privpb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	var res pb.ServerMetadata
+	path := privpb.Backend_GetServerMetadata_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 // GetIssuer returns an issuer of the org by ID, label or IKID
 // (CA.GetIssuer)
 func (s *proxyBackendServer) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {

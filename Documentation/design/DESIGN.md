@@ -599,7 +599,8 @@ projects of one org and the issuing CA in another
 (`etc/dev/ceremony/README.md`).
 
 The URL templates of an issuer (`IssuerConfig`) name the issuer as
-`${ISSUER_ID}` or `:ISSUER_ID`.
+`${ISSUER_ID}` or `:ISSUER_ID`, and the deployment says which templates it
+offers and accepts (section 5.6).
 
 The CA does not keep one `authority.Authority`: that registry is keyed by
 label, and the labels of different orgs, and of different projects of one
@@ -828,6 +829,59 @@ The label is unique per scope in every lifecycle status today, so the old
 issuer must be archived under another label before the new one takes the
 label; a unique index on Active issuers only is planned (ROADMAP.md).
 
+### 5.6 Public addresses of an issuer
+
+The certificates an issuer signs point at three public addresses, the URL
+templates of its `IssuerConfig`: `AiaURL` (the certificate of the issuer,
+AIA caIssuers), `OcspURL` (the OCSP responder) and `CrlURL` (the CRL
+distribution point). A template names the issuer with `:ISSUER_ID` (the API
+also takes `${ISSUER_ID}`), which the CA replaces with the Subject Key
+Identifier of the issuer, in lower-case hex, in every certificate it signs
+(`pbconv.ExpandIssuerURL`, as `xpki` does); a template without it is one
+fixed address. The routes of the `aia` listener take that identifier
+(section 9.4).
+
+The operator configures what the deployment offers and accepts in
+`ca.issuer_urls` (section 10), one section per address (`aia`, `ocsp`,
+`crl`) with a `default` template and a list of `allowed` ones, and
+`GetServerMetadata` returns it to the console and the CLI (`ca metadata`)
+as `IssuerURLs`, one entry per address with a mode:
+
+| Mode           | Configuration                | The server                                                     |
+| -------------- | ---------------------------- | -------------------------------------------------------------- |
+| `Unconfigured` | nothing                      | offers no template and accepts any                             |
+| `Suggested`    | `default` only               | offers the default and accepts any other                       |
+| `Restricted`   | `allowed`, with or without `default` | accepts the allowed templates only; the default is one of them |
+
+- The answer is the configuration of the signing pod, the same for every
+  org and every caller: nothing is derived from the request (`Host`,
+  `X-Forwarded-*`) or from the address a listener binds, so an internal
+  address is never offered. An instance that is not on the network names
+  the `aia` listener of the online instance that publishes its certificates
+  and the CRLs carried to it ([authorities.md](authorities.md) sections 4.2
+  and 9).
+- Every entry is returned, an address the operator did not configure as
+  `Unconfigured`: the console tells "nothing to offer" from an answer it
+  did not get.
+- The default is an offer, never applied by the server: an `IssuerConfig`
+  without an address has none, and the certificates then carry none (a root
+  that signs no revocable certificate, an issuer without a responder).
+- A `Restricted` address is enforced where the settings of an issuer are
+  written, by the checks the direct call and the ceremony share
+  (`checkIssuerURLs`): `RegisterIssuer`, `ImportIssuer` and `UpdateIssuer`
+  with a `Config`, when a ceremony for one of them is created, and again
+  when it is executed, with the list of that moment. A template that is not
+  listed is `InvalidArgument` and names the field; the operator is under
+  the list as an org is. The two spellings of the placeholder are one
+  template; anything else is compared as written.
+- An issuer registered before the list keeps its address: an update may
+  repeat the address the issuer has and changes it only to a listed one, and
+  the issuer signs with its settings as before. A deployment without a list
+  accepts what it accepted before.
+- A configured template is an absolute `http` or `https` URL without
+  credentials once the issuer is in place; another one refuses the start
+  of the signing pod, as a `default` that is not `allowed` does.
+
 ## 6. Profiles
 
 Profiles are per `(org, project)`. `issuer_label` binds a profile to an issuer
@@ -1023,6 +1077,7 @@ maps these to `auth org`, `auth allowed`, `auth scope`, `org ...`,
 | Roots             | `RegisterRoot`, `ListRoots`                                                                                                       |
 | Profiles          | `RegisterProfile` (upsert by label; whole, or the copy of a `Template` of the catalog), `GetProfile`, `ListProfiles`, `DeleteProfile` |
 | Profile catalog   | `GetProfileTemplates` (`Viewer,APIKey` with `ca:read`): the templates of the deployment, whole (section 6)                        |
+| Server metadata   | `GetServerMetadata` (`Viewer,APIKey` with `ca:read`): the AIA, OCSP and CRL URL templates the deployment offers and accepts, one entry per address (section 5.6) |
 | Certificates      | `SignCertificate`, `GetCertificate`, `ListCertificates`, `UpdateCertificateLabel`, `RevokeCertificate`, `ListRevokedCertificates` |
 | Revocation status | `GetCRL`, `PublishCrls`, `ImportCrl` (the CRL of an upstream CA), `SignOCSP`                                                      |
 | Summary           | `GetSummary` (`Viewer,APIKey` with `ca:read`): the counts of the dashboard for the org or a `ProjectID`                           |
@@ -1096,8 +1151,10 @@ The operator drives the CA with `trustycactl ca issuer|profile|root|cert|crl|cer
 an operator may omit the org on these methods. All five span orgs unless
 filtered with `--org`. A project filter requires the owning org.
 `GetKeyProviders` without an org lists enabled providers across orgs.
-`GetProfileTemplates` reads the shared catalog. Copying a template or
-setting an approval policy requires the target org.
+`GetProfileTemplates` reads the shared catalog and `GetServerMetadata`
+(`ca metadata`) the public addresses of the issuers, with or without an
+org. Copying a template or setting an approval policy requires the target
+org.
 
 ### 9.3 CIS (`api/pb/protos/cis.proto`)
 
@@ -1132,7 +1189,9 @@ HTTP to any caller; the service has no gRPC API:
 
 Issuer `IssuerConfig` URL templates use `${ISSUER_ID}` or `:ISSUER_ID`,
 which is replaced by the issuer SKID; they name the public
-URL of the `aia` listener. The responses set `Cache-Control`, `Expires` and
+URL of the `aia` listener, which the operator configures in
+`ca.issuer_urls` (section 5.6): the listener does not know the name it is
+reached by. The responses set `Cache-Control`, `Expires` and
 `Last-Modified` from `next_update` and `this_update` (an issuer certificate
 is cached for a day) with an `ETag`, so that public caches and verifiers
 revalidate instead of downloading. A path the listener does not list is
@@ -1159,6 +1218,14 @@ ca:
       orgs: [] # IDs of the orgs that may use it; empty admits all
   pkcs11_manufacturers: [SoftHSM] # PKCS#11 tokens of key_providers
   profile_catalog: ${TRUSTYCA_CONFIG_DIR}/profiles # templates an org copies its profiles from (section 6); empty is no catalog
+  issuer_urls: # the public addresses of the issuers (section 5.6); empty offers nothing and accepts any
+    aia: # AiaURL: the certificate of the issuer
+      default: http://localhost:8888/v1/cert/:ISSUER_ID # offered first; never applied by the server
+      allowed: [] # the templates the settings of an issuer may name; empty accepts any
+    ocsp: # OcspURL
+      default: http://localhost:8888/v1/ocspi/:ISSUER_ID
+    crl: # CrlURL
+      default: http://localhost:8888/v1/crl/:ISSUER_ID
   issuer_cache_ttl: 5m # staleness bound of the cached issuers and profiles
   issuer_cache_size: 1000 # issuers kept in memory
   retention:

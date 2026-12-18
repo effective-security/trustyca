@@ -49,6 +49,21 @@ ca:
         - Intermediate
   # every key of the instance is in its KMS
   allow_software_keys: false
+  # the instance is not on the network: the certificates its authorities
+  # sign point at the aia listener of the online instance, which serves
+  # their certificates and the CRLs carried to it. It runs no OCSP
+  # responder, so that address is left out and is not offered.
+  issuer_urls:
+    aia:
+      default: http://api.local.trustyca.io:8888/v1/cert/:ISSUER_ID
+      allowed:
+        - http://api.local.trustyca.io:8888/v1/cert/:ISSUER_ID
+    ocsp:
+      default: ""
+    crl:
+      default: http://api.local.trustyca.io:8888/v1/crl/:ISSUER_ID
+      allowed:
+        - http://api.local.trustyca.io:8888/v1/crl/:ISSUER_ID
 
 servers:
   wfe:

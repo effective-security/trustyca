@@ -71,6 +71,9 @@ func GetCAHTTPHandler(s pb.CAServer, withAccessCheck pb.CheckAccessFunc) restser
 		case pb.CA_GetKeyProviders_FullMethodName:
 			res, err = s.GetKeyProviders(ctx, req.(*pb.GetKeyProvidersRequest))
 
+		case pb.CA_GetServerMetadata_FullMethodName:
+			res, err = s.GetServerMetadata(ctx, req.(*pb.GetServerMetadataRequest))
+
 		case pb.CA_GetIssuer_FullMethodName:
 			res, err = s.GetIssuer(ctx, req.(*pb.GetIssuerRequest))
 

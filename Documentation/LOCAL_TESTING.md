@@ -123,6 +123,7 @@ signs itself with, and `l1_ca`, the root signs the L1 CA with.
 
 ```sh
 trustyca ca providers --project $ROOT_P --type Root
+trustyca ca metadata    # the AIA, OCSP and CRL URL templates the server offers (ca.issuer_urls)
 trustyca ca profile register --project $ROOT_P --template root_ca
 trustyca ca profile register --project $ROOT_P --template l1_ca --issuer root
 ```

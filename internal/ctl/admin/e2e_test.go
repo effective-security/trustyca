@@ -168,6 +168,18 @@ func TestCA_EndToEnd(t *testing.T) {
 	runJSON(&admin.KeyProvidersCmd{OrgFilter: admin.OrgFilter{Org: orgID}, Type: "Issuing"}, &providers)
 	require.NotEmpty(t, providers.Providers)
 	assert.Equal(t, "issuing", providers.Providers[0].Name)
+	// the public addresses the server offers for the issuers
+	// (ca.issuer_urls of the dev configuration): the routes of its aia
+	// listener, with no list, so the addresses of the test are accepted
+	var metadata pb.ServerMetadata
+	runJSON(&admin.MetadataCmd{Org: orgID}, &metadata)
+	require.NotNil(t, metadata.IssuerURLs)
+	assert.Equal(t, pb.IssuerURLMode_Suggested, metadata.IssuerURLs.AiaURL.Mode)
+	assert.Equal(t, "http://localhost:8888/v1/cert/:ISSUER_ID", metadata.IssuerURLs.AiaURL.Default)
+	assert.Equal(t, "http://localhost:8888/v1/ocspi/:ISSUER_ID", metadata.IssuerURLs.OcspURL.Default)
+	assert.Equal(t, "http://localhost:8888/v1/crl/:ISSUER_ID", metadata.IssuerURLs.CrlURL.Default)
+	assert.Empty(t, metadata.IssuerURLs.CrlURL.Allowed)
+	assert.Contains(t, run(&admin.MetadataCmd{}), "Suggested")
 
 	// the profiles are copies of the templates of the catalog, bound to the
 	// issuers of the org

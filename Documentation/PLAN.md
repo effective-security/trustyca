@@ -343,6 +343,18 @@ import`). The two trees share their flags (`internal/cliflags`).
 on the dev database: an offline org with a root and an L1 CA under a policy
 of two approvals, an issuing CA in another org, and a server certificate.
 
+The server metadata followed (ROADMAP RM-015, DESIGN.md section 5.6): the
+operator configures the public AIA, OCSP and CRL addresses of the issuers
+in `ca.issuer_urls`, a default URL template and an optional list per
+address; `GetServerMetadata` on `pb.CA`, `privpb.Backend` and
+`privpb.Admin` (`trustyca ca metadata`, `trustycactl ca metadata`) returns
+them for the issuer wizard of the console, and a list is enforced on the
+settings of `RegisterIssuer`, `ImportIssuer` and `UpdateIssuer`, in a
+ceremony when it is created and when it is executed. The dev configuration
+offers the routes of its `aia` listener and lists none; the container suite
+runs both instances under a list (`test_customer.sh`, `test_tiers.sh`). The
+wizard of the console that reads it is not built.
+
 ## Open work
 
 1. The CA flows of the console through `pb.CA` with a cookie session

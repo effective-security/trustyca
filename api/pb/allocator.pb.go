@@ -153,6 +153,12 @@ var methods = map[string]*MethodInfo{
 		Scopes:       []string{"ca:read"},
 	},
 
+	CA_GetServerMetadata_FullMethodName: {
+		Allocator:    func() any { return new(GetServerMetadataRequest) },
+		AllowedRoles: []string{"Viewer", "APIKey"},
+		Scopes:       []string{"ca:read"},
+	},
+
 	CA_GetIssuer_FullMethodName: {
 		Allocator:    func() any { return new(GetIssuerRequest) },
 		AllowedRoles: []string{"Viewer", "APIKey"},

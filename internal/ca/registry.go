@@ -52,6 +52,9 @@ type Options struct {
 	Size int
 	// Catalog is the profile catalog of the deployment; nil is an empty one
 	Catalog *Catalog
+	// IssuerURLs are the public addresses of the issuers of the deployment;
+	// nil configures none and accepts every address
+	IssuerURLs *IssuerURLs
 }
 
 // Registry resolves the issuer and the profile that serve a tenant request
@@ -73,6 +76,8 @@ type Registry struct {
 	keys *Keys
 	// catalog is the profile catalog of the deployment; it does not change
 	catalog *Catalog
+	// urls are the public addresses of the issuers; they do not change
+	urls *IssuerURLs
 
 	// issuers caches the built issuers by row ID
 	issuers *expirable.LRU[uint64, *issuerEntry]
@@ -137,6 +142,7 @@ func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry {
 		db:           caDb,
 		keys:         keys,
 		catalog:      opts.Catalog,
+		urls:         opts.IssuerURLs,
 		issuers:      expirable.NewLRU[uint64, *issuerEntry](size, nil, ttl),
 		issuerLabels: expirable.NewLRU[scopeKey, *model.Issuer](size*labelCacheFactor, nil, ttl),
 		profiles:     expirable.NewLRU[scopeKey, *model.CertificateProfile](size*labelCacheFactor, nil, ttl),
@@ -154,6 +160,14 @@ func (r *Registry) Keys() *Keys {
 // catalog returns nil, which is an empty catalog.
 func (r *Registry) Catalog() *Catalog {
 	return r.catalog
+}
+
+// IssuerURLs returns the public addresses of the issuers of the
+// deployment: the URL templates the settings of an issuer may name and the
+// ones to offer first. A registry without them returns nil, which
+// configures no address and accepts any.
+func (r *Registry) IssuerURLs() *IssuerURLs {
+	return r.urls
 }
 
 // Resolve returns the issuer and the profile of a sign request: the profile

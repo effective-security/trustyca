@@ -186,6 +186,29 @@ func (s *testSuiteGrpc) Test_KeyProvidersCmd() {
 	s.EqualError((&ca.KeyProvidersCmd{Type: "Nope"}).Run(s.Ctl), "invalid type: Nope")
 }
 
+func (s *testSuiteGrpc) Test_MetadataCmd() {
+	s.MockCA.SetResponse(&pb.ServerMetadata{
+		IssuerURLs: &pb.IssuerURLs{
+			AiaURL: &pb.IssuerURLTemplates{
+				Mode:    pb.IssuerURLMode_Restricted,
+				Default: "http://localhost:8888/v1/cert/:ISSUER_ID",
+				Allowed: []string{
+					"http://localhost:8888/v1/cert/:ISSUER_ID",
+					"http://pki.example.com/ca/:ISSUER_ID.crt",
+				},
+			},
+			OcspURL: &pb.IssuerURLTemplates{
+				Mode: pb.IssuerURLMode_Unconfigured,
+			},
+			CrlURL: &pb.IssuerURLTemplates{
+				Mode:    pb.IssuerURLMode_Suggested,
+				Default: "http://localhost:8888/v1/crl/:ISSUER_ID",
+			},
+		},
+	})
+	s.runPrinted(func() error { return (&ca.MetadataCmd{}).Run(s.Ctl) }, &pb.GetServerMetadataRequest{})
+}
+
 func (s *testSuiteGrpc) Test_SummaryCmd() {
 	s.MockCA.SetResponse(&pb.SummaryResponse{
 		At: "2026-03-01T00:00:00Z",
@@ -461,6 +484,7 @@ func (s *testSuiteGrpc) Test_RefusedCalls() {
 	cmds["ceremony get"] = &ca.CeremonyGetCmd{CeremonyRef: ref}
 	cmds["policy get"] = &ca.PolicyGetCmd{}
 	cmds["providers"] = &ca.KeyProvidersCmd{}
+	cmds["metadata"] = &ca.MetadataCmd{}
 	cmds["summary"] = &ca.SummaryCmd{}
 	cmds["root register"] = &ca.RootRegisterCmd{Certificate: cert}
 	cmds["profile list"] = &ca.ProfileListCmd{}

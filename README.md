@@ -291,7 +291,37 @@ cached until their next update.
 
 The URL templates of an issuer (`Config` of `RegisterIssuer`, the
 `--aia-url`, `--crl-url` and `--ocsp-url` flags of `ca issuer register`)
-name the AIA routes with `:ISSUER_ID` or `${ISSUER_ID}` for the key identifier.
+name the AIA routes with `:ISSUER_ID` or `${ISSUER_ID}`, which the CA
+replaces with the key identifier (SKID) of the issuer in the certificates
+it signs.
+
+The server does not know the public name of the listener, so the operator
+writes the templates in `ca.issuer_urls` of the configuration: a `default`
+the server offers and an optional `allowed` list per address (`aia`,
+`ocsp`, `crl`). With a list, the settings of an issuer name a listed
+template or none; without one, any address is accepted. An instance of an
+offline tier names the listener of the online instance that publishes for
+it. The console and the CLI read them from the server
+(`CA.GetServerMetadata`):
+
+    bin/trustyca -s https://localhost:8880 ca metadata      # the templates the server offers and accepts
+    bin/trustycactl -s https://localhost:8880 ca metadata   # the same, for the operator
+
+```yaml
+ca:
+  issuer_urls:
+    aia:
+      default: http://localhost:8888/v1/cert/:ISSUER_ID
+      allowed:
+        - http://localhost:8888/v1/cert/:ISSUER_ID
+    ocsp:
+      default: http://localhost:8888/v1/ocspi/:ISSUER_ID
+    crl:
+      default: http://localhost:8888/v1/crl/:ISSUER_ID
+```
+
+Write `:ISSUER_ID` in the configuration: the loader expands `${ISSUER_ID}`
+as an environment variable.
 
 ## Certification Authority
 

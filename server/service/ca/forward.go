@@ -60,6 +60,12 @@ func (s *Service) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvidersRe
 	return forward(ctx, s, req, privpb.BackendServer.GetKeyProviders)
 }
 
+// GetServerMetadata returns the public addresses the server configures for
+// the issuers (Backend.GetServerMetadata)
+func (s *Service) GetServerMetadata(ctx context.Context, req *pb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	return forward(ctx, s, req, privpb.BackendServer.GetServerMetadata)
+}
+
 // GetIssuer returns an issuer of the org (Backend.GetIssuer)
 func (s *Service) GetIssuer(ctx context.Context, req *pb.GetIssuerRequest) (*pb.Issuer, error) {
 	return forward(ctx, s, req, privpb.BackendServer.GetIssuer)

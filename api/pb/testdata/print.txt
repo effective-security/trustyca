@@ -319,6 +319,19 @@ Invites:
 
 
 
+- ServerMetadata:
+
+┌──────────┬──────────────┬───────────────────────────────────────────┬─────────┐
+│ ADDRESS  │     MODE     │               URL TEMPLATE                │ DEFAULT │
+├──────────┼──────────────┼───────────────────────────────────────────┼─────────┤
+│ AIA URL  │ Restricted   │ http://aia.example.com/v1/cert/:ISSUER_ID │ *       │
+│ AIA URL  │ Restricted   │ http://pki.example.com/ca/:ISSUER_ID.crt  │         │
+│ OCSP URL │ Unconfigured │                                           │         │
+│ CRL URL  │ Suggested    │ http://aia.example.com/v1/crl/:ISSUER_ID  │ *       │
+└──────────┴──────────────┴───────────────────────────────────────────┴─────────┘
+
+
+
 - SummaryResponse:
 
  At                      │ 2026-03-01T00:00:00Z 

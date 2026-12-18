@@ -433,9 +433,10 @@ func loadKeyProviders(cfg *config.Configuration) ([]*ca.KeyProvider, error) {
 }
 
 // provideCA gives the CA service its issuer registry over the CA tables,
-// the key providers of the authorities, the data protection provider and
-// the profile catalog of `ca.profile_catalog` (a template that does not
-// validate fails the start). It registers nothing: a deployment starts with
+// the key providers of the authorities, the data protection provider, the
+// profile catalog of `ca.profile_catalog` (a template that does not
+// validate fails the start) and the public addresses of the issuers of
+// `ca.issuer_urls`. It registers nothing: a deployment starts with
 // no issuer, trust anchor or profile, and the orgs make theirs. Only what
 // needs the registry builds it (the
 // backend service, the crl_renewal task), so a process without them loads
@@ -465,10 +466,45 @@ func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.Ca
 			"status", "profile_catalog_loaded",
 			"templates", catalog.Len())
 	}
+	urls, err := issuerURLs(&cfg.CA.IssuerURLs)
+	if err != nil {
+		return nil, err
+	}
 	registry := ca.NewRegistry(caDb, keys, ca.Options{
-		TTL:     cfg.CA.IssuerCacheTTL,
-		Size:    cfg.CA.IssuerCacheSize,
-		Catalog: catalog,
+		TTL:        cfg.CA.IssuerCacheTTL,
+		Size:       cfg.CA.IssuerCacheSize,
+		Catalog:    catalog,
+		IssuerURLs: urls,
 	})
 	return registry, nil
+}
+
+// issuerURLs returns the public addresses of the issuers of
+// `ca.issuer_urls`: the URL templates the settings of an issuer may name
+// and the ones the server offers. A template that is no public address
+// fails the start: the certificates would carry it.
+func issuerURLs(cfg *config.IssuerURLs) (*ca.IssuerURLs, error) {
+	urls, err := ca.NewIssuerURLs(ca.IssuerURLsConfig{
+		AIA:  urlTemplates(&cfg.AIA),
+		OCSP: urlTemplates(&cfg.OCSP),
+		CRL:  urlTemplates(&cfg.CRL),
+	})
+	if err != nil {
+		return nil, errors.WithMessage(err, "ca.issuer_urls")
+	}
+	desc := urls.Pb()
+	logger.KV(xlog.NOTICE,
+		"status", "issuer_urls_loaded",
+		"aia", desc.AiaURL.Mode.String(),
+		"ocsp", desc.OcspURL.Mode.String(),
+		"crl", desc.CrlURL.Mode.String())
+	return urls, nil
+}
+
+// urlTemplates returns the templates of one address of the configuration
+func urlTemplates(cfg *config.URLTemplates) ca.URLTemplates {
+	return ca.URLTemplates{
+		Default: cfg.Default,
+		Allowed: cfg.Allowed,
+	}
 }

@@ -218,6 +218,12 @@ type CA struct {
 	// validate fails the start. Empty is a deployment without a catalog.
 	ProfileCatalog string `json:"profile_catalog,omitempty" yaml:"profile_catalog,omitempty"`
 
+	// IssuerURLs specifies the public addresses the certificates of the
+	// issuers point at: the URL templates the settings of an issuer may
+	// name, and the ones the server offers. Empty configures none: the
+	// server offers nothing and accepts every address.
+	IssuerURLs IssuerURLs `json:"issuer_urls" yaml:"issuer_urls"`
+
 	// IssuerCacheTTL bounds the staleness of the issuers and profiles the CA
 	// keeps in memory: a change made by another instance is visible after
 	// the TTL. The default is 5 minutes.
@@ -239,6 +245,42 @@ type CA struct {
 	// development. A prod environment (service.environment) refuses to
 	// start with it on.
 	AllowSoftwareKeys bool `json:"allow_software_keys" yaml:"allow_software_keys"`
+}
+
+// IssuerURLs specifies the public addresses the issuers of the deployment
+// put in the certificates they sign, one section per URL template of the
+// settings of an issuer (pb.IssuerConfig). They are what GetServerMetadata
+// answers and what RegisterIssuer, ImportIssuer and UpdateIssuer enforce,
+// so the signing pod reads them; nothing of them is derived from a request
+// or from a listener. The instance of an offline tier names the addresses
+// of the online one that publishes its certificates and CRLs. A template
+// that is no http or https URL fails the start.
+type IssuerURLs struct {
+	// AIA are the templates of the address of the issuer certificate
+	// (AiaURL, AIA caIssuers)
+	AIA URLTemplates `json:"aia" yaml:"aia"`
+	// OCSP are the templates of the address of the OCSP responder
+	// (OcspURL)
+	OCSP URLTemplates `json:"ocsp" yaml:"ocsp"`
+	// CRL are the templates of the CRL distribution point (CrlURL)
+	CRL URLTemplates `json:"crl" yaml:"crl"`
+}
+
+// URLTemplates specifies the URL templates of one public address of the
+// issuers. A template names the issuer with `:ISSUER_ID`, which the CA
+// replaces with the Subject Key Identifier of the issuer; write it so, since
+// the configuration loader expands `${ISSUER_ID}` as an environment
+// variable.
+type URLTemplates struct {
+	// Default is the template the server offers first; empty offers none.
+	// The server never applies it: an issuer whose settings have no address
+	// puts none in its certificates. With Allowed it is one of them.
+	Default string `json:"default,omitempty" yaml:"default,omitempty"`
+	// Allowed lists the templates the settings of an issuer may name. Empty
+	// accepts any template, as a deployment without the section does; an
+	// empty address is always accepted. An issuer registered before the list
+	// keeps its address until its settings name another.
+	Allowed []string `json:"allowed,omitempty" yaml:"allowed,omitempty"`
 }
 
 // AIA specifies the Authority Information Access service configuration:

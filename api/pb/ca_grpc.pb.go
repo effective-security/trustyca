@@ -28,6 +28,7 @@ const (
 	CA_SignIssuerCertificate_FullMethodName   = "/pb.CA/SignIssuerCertificate"
 	CA_DeleteIssuer_FullMethodName            = "/pb.CA/DeleteIssuer"
 	CA_GetKeyProviders_FullMethodName         = "/pb.CA/GetKeyProviders"
+	CA_GetServerMetadata_FullMethodName       = "/pb.CA/GetServerMetadata"
 	CA_GetIssuer_FullMethodName               = "/pb.CA/GetIssuer"
 	CA_ListIssuers_FullMethodName             = "/pb.CA/ListIssuers"
 	CA_RegisterRoot_FullMethodName            = "/pb.CA/RegisterRoot"
@@ -122,6 +123,15 @@ type CAClient interface {
 	// one that takes the authority type is used when a RegisterIssuerRequest
 	// names none. A provider the org may not use is not returned.
 	GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*KeyProvidersResponse, error)
+	// GetServerMetadata returns what the deployment tells the people who
+	// set up an issuer: the public addresses its operator configured for
+	// the certificates of an issuer to point at (the AIA issuer certificate,
+	// the OCSP responder and the CRL distribution point), each with the URL
+	// templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
+	// one to offer first. The answer is the configuration of the server
+	// (ca.issuer_urls), the same for every org: nothing of it is derived
+	// from the request or from the addresses the server listens on.
+	GetServerMetadata(ctx context.Context, in *GetServerMetadataRequest, opts ...grpc.CallOption) (*ServerMetadata, error)
 	// GetIssuer returns the issuer by ID, label or IKID
 	GetIssuer(ctx context.Context, in *GetIssuerRequest, opts ...grpc.CallOption) (*Issuer, error)
 	// ListIssuers returns the tenant's issuers
@@ -298,6 +308,16 @@ func (c *cAClient) GetKeyProviders(ctx context.Context, in *GetKeyProvidersReque
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(KeyProvidersResponse)
 	err := c.cc.Invoke(ctx, CA_GetKeyProviders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) GetServerMetadata(ctx context.Context, in *GetServerMetadataRequest, opts ...grpc.CallOption) (*ServerMetadata, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ServerMetadata)
+	err := c.cc.Invoke(ctx, CA_GetServerMetadata_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -657,6 +677,15 @@ type CAServer interface {
 	// one that takes the authority type is used when a RegisterIssuerRequest
 	// names none. A provider the org may not use is not returned.
 	GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*KeyProvidersResponse, error)
+	// GetServerMetadata returns what the deployment tells the people who
+	// set up an issuer: the public addresses its operator configured for
+	// the certificates of an issuer to point at (the AIA issuer certificate,
+	// the OCSP responder and the CRL distribution point), each with the URL
+	// templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
+	// one to offer first. The answer is the configuration of the server
+	// (ca.issuer_urls), the same for every org: nothing of it is derived
+	// from the request or from the addresses the server listens on.
+	GetServerMetadata(context.Context, *GetServerMetadataRequest) (*ServerMetadata, error)
 	// GetIssuer returns the issuer by ID, label or IKID
 	GetIssuer(context.Context, *GetIssuerRequest) (*Issuer, error)
 	// ListIssuers returns the tenant's issuers
@@ -788,6 +817,9 @@ func (UnimplementedCAServer) DeleteIssuer(context.Context, *DeleteIssuerRequest)
 }
 func (UnimplementedCAServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*KeyProvidersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetKeyProviders not implemented")
+}
+func (UnimplementedCAServer) GetServerMetadata(context.Context, *GetServerMetadataRequest) (*ServerMetadata, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetServerMetadata not implemented")
 }
 func (UnimplementedCAServer) GetIssuer(context.Context, *GetIssuerRequest) (*Issuer, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetIssuer not implemented")
@@ -1018,6 +1050,24 @@ func _CA_GetKeyProviders_Handler(srv any, ctx context.Context, dec func(any) err
 	}
 	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(CAServer).GetKeyProviders(ctx, req.(*GetKeyProvidersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_GetServerMetadata_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetServerMetadataRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).GetServerMetadata(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_GetServerMetadata_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).GetServerMetadata(ctx, req.(*GetServerMetadataRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1578,6 +1628,10 @@ var CA_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetKeyProviders",
 			Handler:    _CA_GetKeyProviders_Handler,
+		},
+		{
+			MethodName: "GetServerMetadata",
+			Handler:    _CA_GetServerMetadata_Handler,
 		},
 		{
 			MethodName: "GetIssuer",

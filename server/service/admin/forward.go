@@ -47,6 +47,12 @@ func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvide
 	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.GetKeyProviders)
 }
 
+// GetServerMetadata returns the configured public addresses of the
+// issuers. Admin may omit OrgID.
+func (s *Service) GetServerMetadata(ctx context.Context, req *privpb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.GetServerMetadata)
+}
+
 // GetIssuer returns an issuer of the org (Backend.GetIssuer)
 func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (*pb.Issuer, error) {
 	return shared.Forward(ctx, s.backend, req, privpb.BackendServer.GetIssuer)

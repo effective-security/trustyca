@@ -21,12 +21,14 @@ Package config loads listener, service client and application settings.
 - [type Configuration](<#Configuration>)
   - [func Load\(configFile string\) \(\*Configuration, error\)](<#Load>)
 - [type CryptoProv](<#CryptoProv>)
+- [type IssuerURLs](<#IssuerURLs>)
 - [type KeyProvider](<#KeyProvider>)
 - [type Retention](<#Retention>)
 - [type SQL](<#SQL>)
 - [type Service](<#Service>)
   - [func \(s Service\) IsLocal\(\) bool](<#Service.IsLocal>)
 - [type Task](<#Task>)
+- [type URLTemplates](<#URLTemplates>)
 
 
 ## Constants
@@ -102,7 +104,7 @@ func LoadWithOverride(configFile, configOverride string, config any, sc configlo
 LoadWithOverride will load the configuration from the named config and optional override file
 
 <a name="AIA"></a>
-## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L250-L256>)
+## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L292-L298>)
 
 AIA specifies the Authority Information Access service configuration: the public, read\-only service over plain HTTP that serves the issuer certificates, CRLs and OCSP responses the issued certificates point at. It holds no keys: OCSP requests are forwarded to the backend service, in process when it runs in the same process, else with the \`aia\` service client \(\`clients\`, \`server\_url.backend\`\).
 
@@ -149,7 +151,7 @@ type Auth struct {
 ```
 
 <a name="CA"></a>
-## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L202-L242>)
+## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L202-L248>)
 
 CA specifies the Certification Authority configuration
 
@@ -172,6 +174,12 @@ type CA struct {
     // read when the issuer registry is built, and a template that does not
     // validate fails the start. Empty is a deployment without a catalog.
     ProfileCatalog string `json:"profile_catalog,omitempty" yaml:"profile_catalog,omitempty"`
+
+    // IssuerURLs specifies the public addresses the certificates of the
+    // issuers point at: the URL templates the settings of an issuer may
+    // name, and the ones the server offers. Empty configures none: the
+    // server offers nothing and accepts every address.
+    IssuerURLs IssuerURLs `json:"issuer_urls" yaml:"issuer_urls"`
 
     // IssuerCacheTTL bounds the staleness of the issuers and profiles the CA
     // keeps in memory: a change made by another instance is visible after
@@ -290,6 +298,24 @@ type CryptoProv struct {
 }
 ```
 
+<a name="IssuerURLs"></a>
+## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L258-L267>)
+
+IssuerURLs specifies the public addresses the issuers of the deployment put in the certificates they sign, one section per URL template of the settings of an issuer \(pb.IssuerConfig\). They are what GetServerMetadata answers and what RegisterIssuer, ImportIssuer and UpdateIssuer enforce, so the signing pod reads them; nothing of them is derived from a request or from a listener. The instance of an offline tier names the addresses of the online one that publishes its certificates and CRLs. A template that is no http or https URL fails the start.
+
+```go
+type IssuerURLs struct {
+    // AIA are the templates of the address of the issuer certificate
+    // (AiaURL, AIA caIssuers)
+    AIA URLTemplates `json:"aia" yaml:"aia"`
+    // OCSP are the templates of the address of the OCSP responder
+    // (OcspURL)
+    OCSP URLTemplates `json:"ocsp" yaml:"ocsp"`
+    // CRL are the templates of the CRL distribution point (CrlURL)
+    CRL URLTemplates `json:"crl" yaml:"crl"`
+}
+```
+
 <a name="KeyProvider"></a>
 ## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L181-L199>)
 
@@ -318,7 +344,7 @@ type KeyProvider struct {
 ```
 
 <a name="Retention"></a>
-## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L259-L264>)
+## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L301-L306>)
 
 Retention specifies the retention of expired certificates
 
@@ -401,6 +427,25 @@ type Task struct {
 
     // Args specifies parameters for the task.
     Args []string `json:"args" yaml:"args"`
+}
+```
+
+<a name="URLTemplates"></a>
+## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L274-L284>)
+
+URLTemplates specifies the URL templates of one public address of the issuers. A template names the issuer with \`:ISSUER\_ID\`, which the CA replaces with the Subject Key Identifier of the issuer; write it so, since the configuration loader expands \`$\{ISSUER\_ID\}\` as an environment variable.
+
+```go
+type URLTemplates struct {
+    // Default is the template the server offers first; empty offers none.
+    // The server never applies it: an issuer whose settings have no address
+    // puts none in its certificates. With Allowed it is one of them.
+    Default string `json:"default,omitempty" yaml:"default,omitempty"`
+    // Allowed lists the templates the settings of an issuer may name. Empty
+    // accepts any template, as a deployment without the section does; an
+    // empty address is always accepted. An issuer registered before the list
+    // keeps its address until its settings name another.
+    Allowed []string `json:"allowed,omitempty" yaml:"allowed,omitempty"`
 }
 ```
 

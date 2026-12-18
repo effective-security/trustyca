@@ -55,6 +55,22 @@ ca:
     - name: kms
       description: KMS emulator of the integration test stack
       config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.citest.yaml
+  # the public addresses of the issuers are the routes of the aia listener
+  # of the web pod, under the name the test runner reaches it by, and the
+  # settings of an issuer name no other: the tests check the refusal
+  issuer_urls:
+    aia:
+      default: http://api.local.trustyca.io:8888/v1/cert/:ISSUER_ID
+      allowed:
+        - http://api.local.trustyca.io:8888/v1/cert/:ISSUER_ID
+    ocsp:
+      default: http://api.local.trustyca.io:8888/v1/ocspi/:ISSUER_ID
+      allowed:
+        - http://api.local.trustyca.io:8888/v1/ocspi/:ISSUER_ID
+    crl:
+      default: http://api.local.trustyca.io:8888/v1/crl/:ISSUER_ID
+      allowed:
+        - http://api.local.trustyca.io:8888/v1/crl/:ISSUER_ID
 
 servers:
   wfe:

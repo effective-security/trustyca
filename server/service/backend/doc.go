@@ -13,6 +13,11 @@
 // The RA calls directly with an explicit org. AIA calls SignOCSP.
 // A method runs as its caller and checks the tenant scope of the request and of the rows it reaches (tenantScope).
 //
+// GetServerMetadata answers the public addresses the deployment configures
+// for its issuers (`ca.issuer_urls`), and the settings of an issuer name
+// one of the listed URL templates when the deployment lists them: the same
+// check for a direct call and for a ceremony (DESIGN.md section 5.6).
+//
 // The service is built by its Factory from the app container; a test calls
 // it directly:
 //

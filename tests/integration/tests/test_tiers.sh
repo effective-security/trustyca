@@ -31,6 +31,8 @@ CEREMONY_EXECUTED=6
 ISSUER_PENDING=1
 ISSUER_ACTIVE=2
 ISSUER_EXTERNAL=5
+# the mode of an address the server configures nothing for
+TIER_URL_UNCONFIGURED=1
 
 # ---------------------------------------------------------------------------
 # the offline instance: its operators and their org
@@ -107,6 +109,18 @@ upstream_urls=(
     --aia-url "${TRUSTYCA_AIA_URL}/v1/cert/:ISSUER_ID"
     --crl-url "${TRUSTYCA_AIA_URL}/v1/crl/:ISSUER_ID"
 )
+# the offline instance says so itself: its metadata is its configuration,
+# not the address it is reached by, and it has no OCSP responder to name
+metadata=$(offline_ctl operator --o json ca metadata 2>&1) ||
+    fail "ca metadata on the offline instance failed: ${metadata}"
+assert_eq "${TRUSTYCA_AIA_URL}/v1/cert/:ISSUER_ID" "$(jq -r '.IssuerURLs.AiaURL.Default' <<<"$metadata")" \
+    "the AIA address the offline instance offers"
+assert_eq "$TIER_URL_UNCONFIGURED" "$(jq -r '.IssuerURLs.OcspURL.Mode' <<<"$metadata")" \
+    "the mode of the OCSP address of the offline instance"
+assert_fails_with "an address of the offline instance itself" "CrlURL: the URL is not one of the URL templates the server allows" \
+    offline_ctl operator ca issuer register --org "$ROOT_ORG" \
+    --label root --type Root --cn "CI Offline Root CA" --organization "CI" --profile root_ca \
+    --crl-url "http://offline.local.trustyca.io:8888/v1/crl/:ISSUER_ID" --ceremony
 register_root() {
     offline_ctl operator --o json ca issuer register --org "$ROOT_ORG" \
         --label root --type Root --cn "CI Offline Root CA" --organization "CI" \

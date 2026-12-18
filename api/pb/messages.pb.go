@@ -2998,6 +2998,15 @@ page, the Cursor of the previous NextPage the page after it`,
 	},
 }
 
+var GetServerMetadataRequest_MessageDescription = &api.MessageDescription{
+	Name:     "GetServerMetadataRequest",
+	Display:  "Get Server Metadata Request",
+	FullName: "pb.GetServerMetadataRequest",
+	Documentation: `GetServerMetadataRequest specifies a request for the metadata of the
+server`,
+	Fields: []*api.FieldMeta{},
+}
+
 var GetSummaryRequest_MessageDescription = &api.MessageDescription{
 	Name:          "GetSummaryRequest",
 	Display:       "Get Summary Request",
@@ -3517,7 +3526,10 @@ var IssuerConfig_MessageDescription = &api.MessageDescription{
 	Documentation: `IssuerConfig provides runtime settings of an issuer.
 The shape matches the 'issuers[].aia' section of ca-config files.
 The URL templates name the issuer with ':ISSUER_ID', which is replaced
-with the issuer's SKID. The API also accepts '${ISSUER_ID}'.`,
+with the issuer's SKID. The API also accepts '${ISSUER_ID}'. A server
+whose operator lists the templates of an address (GetServerMetadata, the
+mode Restricted) accepts those only, or none; an update may keep the
+address the issuer has.`,
 	Fields: []*api.FieldMeta{
 		{
 			Name:          "AiaURL",
@@ -3776,6 +3788,89 @@ var IssuerStatusCount_MessageDescription = &api.MessageDescription{
 			SearchType:    "integer",
 			SearchOptions: api.SearchOption_Sortable,
 			Documentation: `Count of the issuers of the status`,
+		},
+	},
+}
+
+var IssuerURLTemplates_MessageDescription = &api.MessageDescription{
+	Name:     "IssuerURLTemplates",
+	Display:  "Issuer URL Templates",
+	FullName: "pb.IssuerURLTemplates",
+	Documentation: `IssuerURLTemplates describes one of the public addresses of an issuer
+(AiaURL, OcspURL or CrlURL of an IssuerConfig) as the operator of the
+server configured it. A template names the issuer with ':ISSUER_ID',
+which the CA replaces with the Subject Key Identifier of the issuer in
+the certificates it signs; a template without it is one fixed address.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:            "Mode",
+			FullName:        "pb.IssuerURLTemplates.Mode",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: IssuerURLMode_Enum_EnumDescription,
+			Documentation: `Mode says whether the address is configured, and whether the server
+accepts another template than the ones it lists`,
+		},
+		{
+			Name:          "Default",
+			FullName:      "pb.IssuerURLTemplates.Default",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Default is the template to offer first; empty when the operator
+names none. It is one of Allowed when the mode is Restricted. The
+server never applies it: an IssuerConfig without the address has
+none.`,
+		},
+		{
+			Name:          "Allowed",
+			FullName:      "pb.IssuerURLTemplates.Allowed",
+			Type:          "[]string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Allowed lists the templates the server accepts when the mode is
+Restricted, in the order of the configuration; empty otherwise. An
+empty address is always accepted: the certificates then carry none.`,
+		},
+	},
+}
+
+var IssuerURLs_MessageDescription = &api.MessageDescription{
+	Name:     "IssuerURLs",
+	Display:  "Issuer URLs",
+	FullName: "pb.IssuerURLs",
+	Documentation: `IssuerURLs describes the public addresses the certificates an issuer
+signs point at, one entry per URL template of an IssuerConfig. Every
+entry is returned, whatever its mode.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:       "AiaURL",
+			FullName:   "pb.IssuerURLs.AiaURL",
+			Display:    "Aia URL",
+			Type:       "struct",
+			StructName: "pb.IssuerURLTemplates",
+			SearchType: "flat_object",
+			Documentation: `AiaURL describes IssuerConfig.AiaURL: where the certificate of the
+issuer is served (AIA caIssuers)`,
+		},
+		{
+			Name:          "OcspURL",
+			FullName:      "pb.IssuerURLs.OcspURL",
+			Display:       "Ocsp URL",
+			Type:          "struct",
+			StructName:    "pb.IssuerURLTemplates",
+			SearchType:    "flat_object",
+			Documentation: `OcspURL describes IssuerConfig.OcspURL: the OCSP responder (AIA OCSP)`,
+		},
+		{
+			Name:          "CrlURL",
+			FullName:      "pb.IssuerURLs.CrlURL",
+			Display:       "Crl URL",
+			Type:          "struct",
+			StructName:    "pb.IssuerURLTemplates",
+			SearchType:    "flat_object",
+			Documentation: `CrlURL describes IssuerConfig.CrlURL: the CRL distribution point`,
 		},
 	},
 }
@@ -5581,6 +5676,27 @@ Otherwise, if the cookie is used, it will be set for the session only.`,
 	},
 }
 
+var ServerMetadata_MessageDescription = &api.MessageDescription{
+	Name:     "ServerMetadata",
+	Display:  "Server Metadata",
+	FullName: "pb.ServerMetadata",
+	Documentation: `ServerMetadata describes what the deployment offers to the issuers of an
+org. It is the configuration of the server, the same for every org.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:       "IssuerURLs",
+			FullName:   "pb.ServerMetadata.IssuerURLs",
+			Display:    "Issuer URLs",
+			Type:       "struct",
+			StructName: "pb.IssuerURLs",
+			SearchType: "flat_object",
+			Documentation: `IssuerURLs are the public addresses the certificates of an issuer
+point at. It is always returned: an address the operator did not
+configure has the mode Unconfigured.`,
+		},
+	},
+}
+
 var ServerStatus_MessageDescription = &api.MessageDescription{
 	Name:          "ServerStatus",
 	Display:       "Server Status",
@@ -6662,6 +6778,7 @@ var (
 		"pb.GetProfileTemplatesRequest":                  GetProfileTemplatesRequest_MessageDescription,
 		"pb.GetProjectRequest":                           GetProjectRequest_MessageDescription,
 		"pb.GetRootsRequest":                             GetRootsRequest_MessageDescription,
+		"pb.GetServerMetadataRequest":                    GetServerMetadataRequest_MessageDescription,
 		"pb.GetSummaryRequest":                           GetSummaryRequest_MessageDescription,
 		"pb.ImportCrlRequest":                            ImportCrlRequest_MessageDescription,
 		"pb.ImportIssuerRequest":                         ImportIssuerRequest_MessageDescription,
@@ -6672,6 +6789,8 @@ var (
 		"pb.IssuerInfo":                                  IssuerInfo_MessageDescription,
 		"pb.IssuerSerial":                                IssuerSerial_MessageDescription,
 		"pb.IssuerStatusCount":                           IssuerStatusCount_MessageDescription,
+		"pb.IssuerURLTemplates":                          IssuerURLTemplates_MessageDescription,
+		"pb.IssuerURLs":                                  IssuerURLs_MessageDescription,
 		"pb.IssuersResponse":                             IssuersResponse_MessageDescription,
 		"pb.KVPair":                                      KVPair_MessageDescription,
 		"pb.KVSet":                                       KVSet_MessageDescription,
@@ -6714,6 +6833,7 @@ var (
 		"pb.RootCertificate":                             RootCertificate_MessageDescription,
 		"pb.RootsResponse":                               RootsResponse_MessageDescription,
 		"pb.SelectOrgRequest":                            SelectOrgRequest_MessageDescription,
+		"pb.ServerMetadata":                              ServerMetadata_MessageDescription,
 		"pb.ServerStatus":                                ServerStatus_MessageDescription,
 		"pb.ServerStatusResponse":                        ServerStatusResponse_MessageDescription,
 		"pb.ServerStatusResponse.PodsEntry":              ServerStatusResponse_PodsEntry_MessageDescription,
@@ -6803,6 +6923,7 @@ var (
 		"pb.GetProfileTemplatesRequest":                  func() any { return new(GetProfileTemplatesRequest) },
 		"pb.GetProjectRequest":                           func() any { return new(GetProjectRequest) },
 		"pb.GetRootsRequest":                             func() any { return new(GetRootsRequest) },
+		"pb.GetServerMetadataRequest":                    func() any { return new(GetServerMetadataRequest) },
 		"pb.GetSummaryRequest":                           func() any { return new(GetSummaryRequest) },
 		"pb.ImportCrlRequest":                            func() any { return new(ImportCrlRequest) },
 		"pb.ImportIssuerRequest":                         func() any { return new(ImportIssuerRequest) },
@@ -6813,6 +6934,8 @@ var (
 		"pb.IssuerInfo":                                  func() any { return new(IssuerInfo) },
 		"pb.IssuerSerial":                                func() any { return new(IssuerSerial) },
 		"pb.IssuerStatusCount":                           func() any { return new(IssuerStatusCount) },
+		"pb.IssuerURLTemplates":                          func() any { return new(IssuerURLTemplates) },
+		"pb.IssuerURLs":                                  func() any { return new(IssuerURLs) },
 		"pb.IssuersResponse":                             func() any { return new(IssuersResponse) },
 		"pb.KVPair":                                      func() any { return new(KVPair) },
 		"pb.KVSet":                                       func() any { return new(KVSet) },
@@ -6855,6 +6978,7 @@ var (
 		"pb.RootCertificate":                             func() any { return new(RootCertificate) },
 		"pb.RootsResponse":                               func() any { return new(RootsResponse) },
 		"pb.SelectOrgRequest":                            func() any { return new(SelectOrgRequest) },
+		"pb.ServerMetadata":                              func() any { return new(ServerMetadata) },
 		"pb.ServerStatus":                                func() any { return new(ServerStatus) },
 		"pb.ServerStatusResponse":                        func() any { return new(ServerStatusResponse) },
 		"pb.ServerStatusResponse.PodsEntry":              func() any { return make(map[string]string) },
@@ -6968,6 +7092,9 @@ func (m *GetProjectRequest) Validate(ctx context.Context) error {
 }
 func (m *GetRootsRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, GetRootsRequest_MessageDescription)
+}
+func (m *GetServerMetadataRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, GetServerMetadataRequest_MessageDescription)
 }
 func (m *GetSummaryRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, GetSummaryRequest_MessageDescription)
@@ -7160,6 +7287,9 @@ func (m *RootCertificate) GetMessageDescription() *api.MessageDescription {
 }
 func (m *RootsResponse) GetMessageDescription() *api.MessageDescription {
 	return RootsResponse_MessageDescription
+}
+func (m *ServerMetadata) GetMessageDescription() *api.MessageDescription {
+	return ServerMetadata_MessageDescription
 }
 func (m *ServerStatusResponse) GetMessageDescription() *api.MessageDescription {
 	return ServerStatusResponse_MessageDescription

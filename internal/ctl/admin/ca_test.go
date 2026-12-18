@@ -702,6 +702,35 @@ func (s *testSuiteGrpc) Test_KeyProvidersCmd() {
 	s.EqualError(cmd.Run(s.Ctl), "invalid type: Leaf")
 }
 
+func (s *testSuiteGrpc) Test_MetadataCmd() {
+	s.MockAdmin.SetResponse(&pb.ServerMetadata{
+		IssuerURLs: &pb.IssuerURLs{
+			AiaURL: &pb.IssuerURLTemplates{
+				Mode:    pb.IssuerURLMode_Restricted,
+				Default: "http://localhost:8888/v1/cert/:ISSUER_ID",
+				Allowed: []string{
+					"http://localhost:8888/v1/cert/:ISSUER_ID",
+					"http://pki.example.com/ca/:ISSUER_ID.crt",
+				},
+			},
+			OcspURL: &pb.IssuerURLTemplates{
+				Mode: pb.IssuerURLMode_Unconfigured,
+			},
+			CrlURL: &pb.IssuerURLTemplates{
+				Mode:    pb.IssuerURLMode_Suggested,
+				Default: "http://localhost:8888/v1/crl/:ISSUER_ID",
+			},
+		},
+	})
+	cmd := &admin.MetadataCmd{Org: "5"}
+	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
+	s.True(proto.Equal(&privpb.GetServerMetadataRequest{OrgID: "5"}, s.LastRequest()))
+
+	// the metadata is the same for every org: the operator names none
+	s.Require().NoError((&admin.MetadataCmd{}).Run(s.Ctl))
+	s.True(proto.Equal(&privpb.GetServerMetadataRequest{}, s.LastRequest()))
+}
+
 func (s *testSuiteGrpc) Test_SummaryCmd() {
 	s.MockAdmin.SetResponse(ctlSummary())
 	cmd := &admin.SummaryCmd{OrgScope: admin.OrgScope{Org: "5", Project: "201"}}

@@ -46,6 +46,10 @@ service Backend {
     // GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
     rpc GetKeyProviders(GetKeyProvidersRequest)
         returns (pb.KeyProvidersResponse);
+    // GetServerMetadata returns the configured public addresses of the
+    // issuers (CA.GetServerMetadata). Admin may omit OrgID.
+    rpc GetServerMetadata(GetServerMetadataRequest)
+        returns (pb.ServerMetadata);
     // GetIssuer returns an issuer of the org by ID, label or IKID
     // (CA.GetIssuer)
     rpc GetIssuer(GetIssuerRequest) returns (pb.Issuer);
@@ -339,6 +343,14 @@ message RegisterProfileRequest {
     // Template names a template of the profile catalog to copy; the fields
     // the Profile sets replace those of the template
     string Template = 4 [json_name = "Template"];
+}
+
+// GetServerMetadataRequest specifies a request for the metadata of the
+// server
+message GetServerMetadataRequest {
+    // OrgID optionally validates an active org for Admin. The metadata is
+    // shared.
+    string OrgID = 1 [json_name = "OrgID"];
 }
 
 // GetProfileTemplatesRequest specifies a request for the profile catalog

@@ -102,6 +102,9 @@ Commands:
                                   authority requires
   ca providers                    list the key providers the selected org can
                                   keep the keys of its issuers in
+  ca metadata                     print the server metadata: the URL templates
+                                  the server offers and accepts for the AIA,
+                                  OCSP and CRL addresses of an issuer
   ca profile list                 list the profiles of the selected org
   ca profile get                  get a profile of the selected org by ID or
                                   label

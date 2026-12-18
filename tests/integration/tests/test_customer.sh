@@ -21,6 +21,8 @@ rm -rf "$CUSTOMER_DIR" && mkdir -p "$CUSTOMER_DIR"
 CUSTOMER_CEREMONY_EXECUTED=6
 CUSTOMER_ISSUER_PENDING=1
 CUSTOMER_ISSUER_ACTIVE=2
+# the mode of an address the server lists the URL templates of
+CUSTOMER_URL_RESTRICTED=3
 
 # alice and bob are trustyca_as alice and bob; each keeps its own token
 alice() { trustyca_as alice "$@"; }
@@ -88,6 +90,18 @@ alice ca profile register --project "$ROOT_P" --template root_ca >/dev/null ||
     fail "the copy of root_ca failed"
 alice ca profile register --project "$ROOT_P" --template l1_ca --issuer root >/dev/null ||
     fail "the copy of l1_ca failed"
+
+info "the server names the public addresses of the issuers, and takes no other"
+metadata=$(bob --o json ca metadata 2>&1) || fail "ca metadata failed: ${metadata}"
+assert_eq "$CUSTOMER_URL_RESTRICTED" "$(jq -r '.IssuerURLs.AiaURL.Mode' <<<"$metadata")" "the mode of the AIA address"
+assert_eq "${TRUSTYCA_AIA_URL}/v1/cert/:ISSUER_ID" "$(jq -r '.IssuerURLs.AiaURL.Default' <<<"$metadata")" \
+    "the AIA address the server offers"
+assert_eq "${TRUSTYCA_AIA_URL}/v1/crl/:ISSUER_ID" "$(jq -r '.IssuerURLs.CrlURL.Allowed | join(",")' <<<"$metadata")" \
+    "the CRL addresses the server takes"
+assert_fails_with "an address the server does not list" "AiaURL: the URL is not one of the URL templates the server allows" \
+    alice ca issuer register --project "$ROOT_P" --label root --type Root \
+    --cn "CI Customer Root CA" --organization CI --profile root_ca \
+    --aia-url "http://elsewhere.example/v1/cert/:ISSUER_ID" --ceremony
 
 register_root() {
     alice --o json ca issuer register --project "$ROOT_P" --label root --type Root \

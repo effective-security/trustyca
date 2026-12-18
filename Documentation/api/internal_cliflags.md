@@ -167,7 +167,7 @@ IssuerSettings are the runtime settings of an issuer: the URL templates of the c
 
 ```go
 type IssuerSettings struct {
-    AiaURL                 string   `name:"aia-url" help:"the AIA issuer URL template; :ISSUER_ID is replaced with the issuer key identifier"`
+    AiaURL                 string   `name:"aia-url" help:"the AIA issuer URL template; :ISSUER_ID is replaced with the issuer key identifier. 'ca metadata' prints the templates the server offers and accepts for the three URLs"`
     CrlURL                 string   `name:"crl-url" help:"the CRL distribution point URL template, with :ISSUER_ID"`
     OcspURL                string   `name:"ocsp-url" help:"the OCSP URL template, with :ISSUER_ID"`
     CrlExpiry              string   `help:"the validity of a CRL, e.g. 48h"`
