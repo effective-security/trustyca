@@ -690,6 +690,9 @@ CREATE INDEX IF NOT EXISTS idx_crl_next_update
 -- transaction that imports a CRL and is never deleted.
 -- pem_sha256 is the SHA-256 of the PEM text in crl.pem: that same CRL can be
 -- imported again, and another list with its number and its time cannot.
+-- reported_number is the number of the last CRL whose revoked issuers were
+-- all reported to their orgs (revocation_report), and 0 after an import:
+-- the crl_renewal task reads only the CRLs with a greater number.
 -- Global by design, without org_id: the deployment has one CRL for a key
 -- identifier, whichever org imports it. One small row per upstream CA.
 --
@@ -699,6 +702,7 @@ CREATE TABLE IF NOT EXISTS trustyca.last_crl
     crl_number BIGINT NOT NULL,
     this_update TIMESTAMP(3) WITH TIME ZONE NOT NULL,
     pem_sha256 VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
+    reported_number BIGINT NOT NULL DEFAULT 0,
     created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT last_crl_pkey PRIMARY KEY (ikid)

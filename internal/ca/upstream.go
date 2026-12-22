@@ -139,8 +139,10 @@ func issuerChain(row *model.Issuer) (*x509.Certificate, []*x509.Certificate, err
 // certificate, the one that signed it first and the root last: each one has
 // the name and the key identifier the one below names, and its key verifies
 // the signature of the one below. A certificate of the pool that is not on
-// the way to the root is left out. The last one is a root only when it
-// signs itself, which the caller checks.
+// the way to the root is left out. A CA that changed its key can have a
+// certificate with its own name as the issuer that its old key signed: that
+// one is not the end of the chain. The last one is a root only when it signs
+// itself, which the caller checks.
 func chainAbove(crt *x509.Certificate, pool []*x509.Certificate) []*x509.Certificate {
 	var chain []*x509.Certificate
 	seen := map[string]bool{
@@ -167,7 +169,7 @@ func chainAbove(crt *x509.Certificate, pool []*x509.Certificate) []*x509.Certifi
 		}
 		seen[string(parent.Raw)] = true
 		chain = append(chain, parent)
-		if bytes.Equal(parent.RawIssuer, parent.RawSubject) {
+		if IsSelfSigned(parent) {
 			return chain
 		}
 		current = parent
@@ -184,7 +186,7 @@ func upstreamIssuer(orgID xdb.ID, ca *x509.Certificate, above []*x509.Certificat
 	typ := pb.AuthorityType_Intermediate
 	chainPEM, rootPEM := "", ""
 	switch {
-	case bytes.Equal(ca.RawIssuer, ca.RawSubject):
+	case IsSelfSigned(ca):
 		typ = pb.AuthorityType_Root
 		rootPEM = certPEM
 	case len(above) > 0:

@@ -3,6 +3,7 @@ package ca_test
 import (
 	"context"
 	"crypto/x509"
+	"fmt"
 	"math/big"
 	"testing"
 	"time"
@@ -224,6 +225,22 @@ func TestFindChainRevocation(t *testing.T) {
 		})
 	}
 
+	// a CA changed its key: the certificate of the new key has the name of
+	// the CA as its issuer and is signed by the old key, which is the root.
+	// The chain does not end there, and the old key can revoke the new one
+	oldKey := testutils.NewTestCA(t, "Rollover CA", nil)
+	newKey := testutils.NewTestCA(t, "Rollover CA", oldKey)
+	require.Equal(t, newKey.Cert.RawIssuer, newKey.Cert.RawSubject)
+	under := issuerRowOf(xdb.NewID(31), xdb.ID(0), testutils.NewTestCA(t, "Under Rollover", newKey), pb.IssuerStatus_Active)
+	rollover := newFakeDb()
+	revokedKey := crlRowOf(t, oldKey, 2, next, newKey)
+	rollover.crls[revokedKey.Ikid] = revokedKey
+	found, err := ca.FindChainRevocation(ctx, rollover, under)
+	require.NoError(t, err)
+	require.NotNil(t, found)
+	assert.False(t, found.IsIssuer)
+	assert.EqualValues(t, 2, found.CrlNumber)
+
 	// a root has no CA above it: nothing is read
 	db := newFakeDb()
 	got, err := ca.FindChainRevocation(ctx, db, issuerRowOf(xdb.NewID(31), xdb.ID(0), root, pb.IssuerStatus_Active))
@@ -292,10 +309,15 @@ func TestRevocationReporter_ReportAll(t *testing.T) {
 		`" revokes its certificate since `+next.Add(-50*time.Hour).Format(time.RFC3339)+`: KeyCompromise`, evt.Description.String())
 	assert.Equal(t, 1, db.Calls("ListSignedIssuers"), "one CRL for the two orgs")
 
-	// the next run has nothing to say, until a newer CRL lists the issuer
+	// the next run has nothing to say, and reads no CRL and no issuer, until
+	// a newer CRL lists the issuer
+	db.ResetCalls()
 	res, err = reporter.ReportAll(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, &ca.ReportResult{}, res)
+	assert.Equal(t, 1, db.Calls("GetUnreportedCrls"))
+	assert.Zero(t, db.Calls("GetCrl"))
+	assert.Zero(t, db.Calls("ListSignedIssuers"))
 	store(crlRowOf(t, l1, 6, next, revoked))
 	res, err = reporter.ReportAll(ctx)
 	require.NoError(t, err)
@@ -329,20 +351,80 @@ func TestRevocationReporter_ReportAll(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, &ca.ReportResult{Reported: 1, Failed: 1}, res)
 
-	// a failure of the DB
-	for method, exp := range map[string]string{
-		"ListIssuers": "unable to list upstream CAs: ListIssuers failed",
-		"GetCrls":     "unable to read current CRLs: GetCrls failed",
-	} {
-		db.ErrOn = method
-		_, err = reporter.ReportAll(ctx)
-		assert.EqualError(t, err, exp)
-	}
-	db.ErrOn = "ListSignedIssuers"
-	store(crlRowOf(t, l1, 8, next, revoked))
+	// a CRL without entries is done as well
+	store(crlRowOf(t, root, 3, next))
 	res, err = reporter.ReportAll(ctx)
-	require.NoError(t, err, "logged and counted")
-	assert.Equal(t, &ca.ReportResult{Failed: 2}, res)
+	require.NoError(t, err)
+	assert.Equal(t, &ca.ReportResult{}, res)
+
+	// a failure of the DB: the CRL stays to be reported
+	db.ErrOn = "GetUnreportedCrls"
+	_, err = reporter.ReportAll(ctx)
+	assert.EqualError(t, err, "unable to list the CRLs to report: GetUnreportedCrls failed")
+	store(crlRowOf(t, l1, 8, next, revoked))
+	for _, method := range []string{"GetCrl", "GetIssuerBySKID", "ListSignedIssuers", "ReportRevokedIssuer"} {
+		db.ErrOn = method
+		res, err = reporter.ReportAll(ctx)
+		require.NoError(t, err, "logged and counted")
+		assert.Equal(t, &ca.ReportResult{Failed: 1}, res, method)
+	}
+	db.ErrOn = "SetCrlReported"
+	res, err = reporter.ReportAll(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, &ca.ReportResult{Reported: 1, Failed: 1}, res)
+	db.ErrOn = ""
+	res, err = reporter.ReportAll(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, &ca.ReportResult{}, res, "read again, and not reported twice")
+
+	// an upstream CA that is gone since the list has nothing to report
+	store(crlRowOf(t, testutils.NewTestCA(t, "Report Gone", nil), 1, next))
+	res, err = reporter.ReportAll(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, &ca.ReportResult{}, res)
+}
+
+// TestRevocationReporter_ReportAll_Stops covers the end of the context
+// between two CRLs, and more CRLs than a page has that all fail: each is
+// tried once in a run
+func TestRevocationReporter_ReportAll_Stops(t *testing.T) {
+	t.Parallel()
+
+	const crls = 201
+	db := newFakeDb()
+	for i := range crls {
+		ikid := fmt.Sprintf("%040d", i)
+		db.crls[ikid] = &model.Crl{
+			Ikid:      ikid,
+			CrlNumber: 1,
+			Pem:       "not a CRL",
+		}
+	}
+	reporter := ca.NewRevocationReporter(db, "test")
+	res, err := reporter.ReportAll(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, &ca.ReportResult{Failed: crls}, res)
+	assert.Equal(t, 3, db.Calls("GetUnreportedCrls"))
+	assert.Equal(t, crls, db.Calls("GetCrl"))
+
+	db.ResetCalls()
+	ctx, cancel := context.WithCancel(context.Background())
+	stopping := &stoppingDb{fakeDb: db, stop: cancel}
+	res, err = ca.NewRevocationReporter(stopping, "test").ReportAll(ctx)
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, &ca.ReportResult{Failed: 1}, res)
+	assert.Equal(t, 1, db.Calls("GetCrl"))
+}
+
+// stoppingDb ends the context of the run when the first CRL is read
+type stoppingDb struct {
+	*fakeDb
+	stop func()
+}
+
+func (s *stoppingDb) GetCrl(ctx context.Context, ikid string) (*model.Crl, error) {
+	s.stop()
+	return s.fakeDb.GetCrl(ctx, ikid)
 }
 
 // TestRevocationReporter_Pages reports an upstream CA of more orgs than a

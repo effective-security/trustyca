@@ -493,6 +493,8 @@ func TestService_Upstream_EndToEnd(t *testing.T) {
 	require.Len(t, revocations(b), 3)
 	_, err = env.provider.ExecContext(ctx, "DELETE FROM trustyca.revocation_report WHERE issuer_id = $1", mustID(t, l2B.ID))
 	require.NoError(t, err)
+	_, err = env.provider.ExecContext(ctx, "UPDATE trustyca.last_crl SET reported_number = 0 WHERE ikid = $1", l1Skid)
+	require.NoError(t, err)
 	_, err = reporter.ReportAll(ctx)
 	require.NoError(t, err)
 	require.Len(t, revocations(b), 4)

@@ -331,6 +331,42 @@ func (p *Provider) ReportRevokedIssuer(ctx context.Context, req *query.ReportRev
 	})
 }
 
+// GetUnreportedCrls returns the key identifiers of the upstream CAs whose
+// stored CRL has revoked issuers to report, in their order: at most limit of
+// them, after the one the last call ended with, or from the first one when
+// it is empty
+func (p *Provider) GetUnreportedCrls(ctx context.Context, after string, limit uint32) ([]string, error) {
+	defer DbMeasureSince(time.Now())
+
+	rows, err := p.QueryContext(ctx, query.GetUnreportedCrls(), after, query.Limit(limit))
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	defer func() {
+		_ = rows.Close()
+	}()
+	var res []string
+	for rows.Next() {
+		var ikid string
+		err = rows.Scan(&ikid)
+		if err != nil {
+			return nil, errors.WithStack(err)
+		}
+		res = append(res, ikid)
+	}
+	return res, errors.WithStack(rows.Err())
+}
+
+// SetCrlReported records that the issuers a CRL of an upstream CA revokes
+// were all reported: GetUnreportedCrls leaves the CA out until the next
+// import
+func (p *Provider) SetCrlReported(ctx context.Context, ikid string, crlNumber int64) error {
+	defer DbMeasureSince(time.Now())
+
+	_, err := p.ExecContext(ctx, query.SetCrlReported(), ikid, crlNumber)
+	return errors.WithStack(err)
+}
+
 // DeleteUpstreamIssuer deletes the row an org has of an upstream CA and
 // returns it. The row is reported as not found when it does not exist, is
 // not External or is not of the org. While an Active or Archived issuer of

@@ -72,6 +72,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func GetRevoked\(args ...any\) \(string, string\)](<#GetRevoked>)
 - [func GetRowByColumn\(args ...any\) \(string, string\)](<#GetRowByColumn>)
 - [func GetRowByID\(args ...any\) \(string, string\)](<#GetRowByID>)
+- [func GetUnreportedCrls\(\) string](<#GetUnreportedCrls>)
 - [func GetUpstreamIssuer\(args ...any\) \(string, string\)](<#GetUpstreamIssuer>)
 - [func GetUserBy\(args ...any\) \(string, string\)](<#GetUserBy>)
 - [func GetUserInvites\(args ...any\) \(string, string\)](<#GetUserInvites>)
@@ -112,6 +113,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func RegisterRoot\(args ...any\) \(string, string\)](<#RegisterRoot>)
 - [func RegisterUpstreamIssuer\(args ...any\) \(string, string\)](<#RegisterUpstreamIssuer>)
 - [func RegisterUser\(args ...any\) \(string, string\)](<#RegisterUser>)
+- [func SetCrlReported\(\) string](<#SetCrlReported>)
 - [func SetIssuerCrlNumber\(args ...any\) \(string, string\)](<#SetIssuerCrlNumber>)
 - [func SetLastCrl\(args ...any\) \(string, string\)](<#SetLastCrl>)
 - [func SetPolicy\(args ...any\) \(string, string\)](<#SetPolicy>)
@@ -698,6 +700,15 @@ func GetRowByID(args ...any) (string, string)
 
 GetRowByID returns SQL query, the first argument is the table info
 
+<a name="GetUnreportedCrls"></a>
+## func [GetUnreportedCrls](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L356>)
+
+```go
+func GetUnreportedCrls() string
+```
+
+GetUnreportedCrls returns SQL query to list the key identifiers of the upstream CAs whose stored CRL has revoked issuers to report, in the order of the key identifiers. The arguments are the key identifier to start after and the limit.
+
 <a name="GetUpstreamIssuer"></a>
 ## func [GetUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L233>)
 
@@ -1058,6 +1069,15 @@ func RegisterUser(args ...any) (string, string)
 
 RegisterUser returns SQL query to register a user
 
+<a name="SetCrlReported"></a>
+## func [SetCrlReported](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L368>)
+
+```go
+func SetCrlReported() string
+```
+
+SetCrlReported returns SQL query to record that the issuers a CRL of an upstream CA revokes were all reported. The arguments are the key identifier and the number of the CRL.
+
 <a name="SetIssuerCrlNumber"></a>
 ## func [SetIssuerCrlNumber](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L158>)
 
@@ -1068,13 +1088,13 @@ func SetIssuerCrlNumber(args ...any) (string, string)
 SetIssuerCrlNumber returns SQL query to record the number of a published CRL on the issuer whose SKID is the CRL's IKID. The number must be greater than the current one, so the CRL number of an IKID only grows: the arguments are the number, the issuer ID, the IKID and the number.
 
 <a name="SetLastCrl"></a>
-## func [SetLastCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L328>)
+## func [SetLastCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L330>)
 
 ```go
 func SetLastCrl(args ...any) (string, string)
 ```
 
-SetLastCrl returns SQL query to record the last CRL that was imported for an upstream CA. The arguments are the key identifier, the number of the CRL, its time of issue and the SHA\-256 of its PEM.
+SetLastCrl returns SQL query to record the last CRL that was imported for an upstream CA, and that its revoked issuers are to be reported: also when it is the same CRL again, since issuers can have come under the CA while the deployment had no CRL of it. The arguments are the key identifier, the number of the CRL, its time of issue and the SHA\-256 of its PEM.
 
 <a name="SetPolicy"></a>
 ## func [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L42>)

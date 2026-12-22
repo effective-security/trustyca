@@ -222,6 +222,10 @@ type CaReadonlyDb interface {
 	// identifiers, in any order; an issuer without a CRL has none in the
 	// result. The list is bounded by the caller: a page of issuers.
 	GetCrls(ctx context.Context, ikids []string) ([]*model.Crl, error)
+	// GetUnreportedCrls returns the key identifiers of the upstream CAs
+	// whose stored CRL revokes issuers that may not have been reported to
+	// their orgs, in their order: at most limit of them, after the given one
+	GetUnreportedCrls(ctx context.Context, after string, limit uint32) ([]string, error)
 	// ListCrls lists the current CRLs, newest first
 	ListCrls(ctx context.Context, req *query.ListCrlsRequest) (*model.CrlResult, error)
 	// ListCrlStates lists the issuers of an org with the lifecycle statuses
@@ -362,6 +366,10 @@ type CaDb interface {
 	// when the issuer was reported for that CRL or a later one, or left the
 	// statuses of the request
 	ReportRevokedIssuer(ctx context.Context, req *query.ReportRevokedIssuerRequest, evt *model.Event) (bool, error)
+	// SetCrlReported records that the issuers a CRL of an upstream CA revokes
+	// were all reported, which takes it out of GetUnreportedCrls until the
+	// next import
+	SetCrlReported(ctx context.Context, ikid string, crlNumber int64) error
 	// DeleteCrl deletes the current CRL of the issuer with the key identifier
 	DeleteCrl(ctx context.Context, orgID uint64, ikid string) (int64, error)
 

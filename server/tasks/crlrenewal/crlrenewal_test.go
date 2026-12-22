@@ -88,6 +88,7 @@ func newTestCA(t *testing.T, ctrl *gomock.Controller) *testCA {
 	}
 	tca.registry = core.NewRegistry(tca.cadb, keys, core.Options{})
 	tca.cadb.EXPECT().ListIssuers(gomock.Any(), gomock.Any()).DoAndReturn(tca.listIssuers).AnyTimes()
+	tca.cadb.EXPECT().GetUnreportedCrls(gomock.Any(), "", gomock.Any()).DoAndReturn(tca.unreportedCrls).AnyTimes()
 	tca.cadb.EXPECT().GetIssuer(gomock.Any(), root.ID.UInt64()).DoAndReturn(tca.getIssuer).AnyTimes()
 	tca.cadb.EXPECT().GetCrl(gomock.Any(), root.Skid).DoAndReturn(tca.getCrl).AnyTimes()
 	tca.cadb.EXPECT().GetCrls(gomock.Any(), []string{root.Skid}).DoAndReturn(tca.getCrls).AnyTimes()
@@ -109,6 +110,12 @@ func (tca *testCA) listIssuers(_ context.Context, req *query.ListIssuersRequest)
 		res.Rows = []*model.Issuer{&row}
 	}
 	return res, nil
+}
+
+func (tca *testCA) unreportedCrls(context.Context, string, uint32) ([]string, error) {
+	tca.mu.Lock()
+	defer tca.mu.Unlock()
+	return nil, tca.listErr
 }
 
 func (tca *testCA) getIssuer(context.Context, uint64) (*model.Issuer, error) {
@@ -205,7 +212,7 @@ func TestTask_Run(t *testing.T) {
 	tca.mu.Unlock()
 	_, err = task.Run(ctx)
 	assert.ErrorContains(t, err, "unable to list issuers: db down")
-	assert.ErrorContains(t, err, "unable to list upstream CAs: db down", "the report runs whatever the publishing did")
+	assert.ErrorContains(t, err, "unable to list the CRLs to report: db down", "the report runs whatever the publishing did")
 }
 
 // TestTask_Run_Revoked reports an issuer that the stored CRL of an upstream
@@ -229,19 +236,16 @@ func TestTask_Run_Revoked(t *testing.T) {
 	cadb.EXPECT().ListIssuers(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error) {
 			assert.True(t, req.AllOrgs)
-			res := &model.IssuerResult{}
-			if req.Status == pb.IssuerStatus_External {
-				res.Rows = []*model.Issuer{row}
-			}
-			return res, nil
+			return &model.IssuerResult{}, nil
 		}).AnyTimes()
-	cadb.EXPECT().GetCrls(gomock.Any(), []string{row.Skid}).Return([]*model.Crl{
-		{
-			Ikid:      row.Skid,
-			CrlNumber: 3,
-			Pem:       upstream.SignCRL(t, 3, issuing.Cert.SerialNumber),
-		},
+	cadb.EXPECT().GetUnreportedCrls(gomock.Any(), "", gomock.Any()).Return([]string{row.Skid}, nil)
+	cadb.EXPECT().GetCrl(gomock.Any(), row.Skid).Return(&model.Crl{
+		Ikid:      row.Skid,
+		CrlNumber: 3,
+		Pem:       upstream.SignCRL(t, 3, issuing.Cert.SerialNumber),
 	}, nil)
+	cadb.EXPECT().GetIssuerBySKID(gomock.Any(), row.Skid).Return(row, nil)
+	cadb.EXPECT().SetCrlReported(gomock.Any(), row.Skid, int64(3)).Return(nil)
 	cadb.EXPECT().ListSignedIssuers(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, req *query.ListSignedIssuersRequest) (*model.SignedIssuerResult, error) {
 			assert.EqualValues(t, 3, req.CrlNumber)

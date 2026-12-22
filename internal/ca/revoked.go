@@ -212,10 +212,17 @@ func revocationEntry(crl *x509.RevocationList, serial *big.Int) *x509.Revocation
 // Such an issuer keeps its status: whether to archive it is up to its org.
 // ImportCrl of the backend service reports the CRL it stored, and the
 // crl_renewal task the stored CRLs (ReportAll), which finds what an import
-// that was cut off left out. An issuer is reported once for each CRL that
-// lists it while it is in use: the DB records the number of the CRL with the
-// event (db.ReportRevokedIssuer), so the two, and several instances, can run
-// at once.
+// that was cut off left out. An issuer is reported once for a CRL that lists
+// it while it is in use: the DB records the number of the CRL with the event
+// (db.ReportRevokedIssuer), so the two, and several instances, can run at
+// once. Only the current CRL of a CA counts: one that a newer CRL replaced
+// before its report was complete is not reported, and what is still revoked
+// is in the newer one.
+//
+// The issuers are the ones whose own certificate is listed. An org under a
+// revoked CA hears of it by its row of that CA, which it lacks when the key
+// of the CA is in the deployment or its key identifier is not derived from
+// the key (UpstreamIssuers).
 //
 // A RevocationReporter is safe for concurrent use.
 type RevocationReporter struct {
@@ -245,16 +252,32 @@ type ReportResult struct {
 // Report reports the issuers that the CRL of an upstream CA, which
 // UpstreamCrl verified, revokes and that were not reported for it. The end
 // of the context does not stop it: each page has its own time limit. A
-// failure is logged and counted, and the next run of ReportAll covers it.
+// failure is logged and counted, and the next run of ReportAll covers it; a
+// report without one is complete, and ReportAll does not read the CRL again.
 func (r *RevocationReporter) Report(ctx context.Context, upstream *model.Issuer, crlNumber int64, crl *x509.RevocationList) *ReportResult {
 	res := &ReportResult{}
-	if len(crl.RevokedCertificateEntries) == 0 {
+	if len(crl.RevokedCertificateEntries) > 0 {
+		r.reportEntries(ctx, upstream, crlNumber, crl, res)
+	}
+	if res.Failed > 0 {
 		return res
 	}
+	doneCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reportPageTimeout)
+	defer cancel()
+	err := r.db.SetCrlReported(doneCtx, upstream.Skid, crlNumber)
+	if err != nil {
+		r.failed(ctx, upstream.Skid, crlNumber, errors.WithMessage(err, "unable to record that the CRL is reported"), res)
+	}
+	return res
+}
+
+// reportEntries reports the issuers that the entries of a CRL revoke, a page
+// at a time
+func (r *RevocationReporter) reportEntries(ctx context.Context, upstream *model.Issuer, crlNumber int64, crl *x509.RevocationList, res *ReportResult) {
 	revocations, err := NewRevocations(upstream, crl)
 	if err != nil {
 		r.failed(ctx, upstream.Skid, crlNumber, err, res)
-		return res
+		return
 	}
 	req := &query.ListSignedIssuersRequest{
 		Issuer:        upstream.Subject,
@@ -269,7 +292,6 @@ func (r *RevocationReporter) Report(ctx context.Context, upstream *model.Issuer,
 			r.failed(ctx, upstream.Skid, crlNumber, err, res)
 		}
 	}
-	return res
 }
 
 // failed logs and counts a failure that is not the one of an event
@@ -355,58 +377,58 @@ func (r *RevocationReporter) reportIssuer(ctx context.Context, upstream *model.I
 }
 
 // ReportAll reports the issuers that the stored CRLs of the upstream CAs of
-// every org revoke and that were not reported for them. A CRL that fails
-// does not stop the run. The error is a failure to list the upstream CAs or
-// to read their CRLs; what was reported before it is in the result.
+// every org revoke, for the CRLs whose report is not complete: a run that has
+// nothing to repeat reads no CRL. The CRLs are read one at a time, since one
+// can have MaxCrlSize. A CRL that fails is logged and counted, does not stop
+// the run, and is read again by the next one. The error is a failure to list
+// the CRLs or the end of the context; what was reported before it is in the
+// result.
 func (r *RevocationReporter) ReportAll(ctx context.Context) (*ReportResult, error) {
 	res := &ReportResult{}
-	// the orgs under an upstream CA have a row of it each, and one CRL
-	seen := map[string]bool{}
-	var cursor query.Cursor
+	last := ""
 	for {
-		page, err := r.db.ListIssuers(ctx, &query.ListIssuersRequest{
-			AllOrgs: true,
-			Status:  pb.IssuerStatus_External,
-			Limit:   reportPageSize,
-			Cursor:  cursor,
-		})
+		ikids, err := r.db.GetUnreportedCrls(ctx, last, reportPageSize)
 		if err != nil {
-			return res, errors.WithMessage(err, "unable to list upstream CAs")
+			return res, errors.WithMessage(err, "unable to list the CRLs to report")
 		}
-		var rows []*model.Issuer
-		var ikids []string
-		for _, row := range page.Rows {
-			if row.CrlNumber == 0 || seen[row.Skid] {
-				continue
-			}
-			seen[row.Skid] = true
-			rows = append(rows, row)
-			ikids = append(ikids, row.Skid)
-		}
-		crls, err := crlsByKeyID(ctx, r.db, ikids)
-		if err != nil {
-			return res, err
-		}
-		for _, row := range rows {
-			stored := crls[row.Skid]
-			if stored == nil {
-				continue
-			}
-			crl, err := parseStoredCrl(stored)
+		for _, ikid := range ikids {
+			err = ctx.Err()
 			if err != nil {
-				r.failed(ctx, row.Skid, stored.CrlNumber, err, res)
-				continue
+				return res, errors.WithMessage(err, "the report of the revoked issuers was stopped")
 			}
-			one := r.Report(ctx, row, stored.CrlNumber, crl)
-			res.Reported += one.Reported
-			res.Failed += one.Failed
+			r.reportStored(ctx, ikid, res)
+			last = ikid
 		}
-		if !page.HasNextPage {
+		if len(ikids) < reportPageSize {
 			return res, nil
 		}
-		cursor, err = query.ParseCursor(page.Cursor)
-		if err != nil {
-			return res, errors.WithMessage(err, "unable to list upstream CAs")
-		}
 	}
+}
+
+// reportStored reports the issuers that the stored CRL of an upstream CA
+// revokes
+func (r *RevocationReporter) reportStored(ctx context.Context, ikid string, res *ReportResult) {
+	stored, err := r.db.GetCrl(ctx, ikid)
+	if err != nil {
+		if !xdb.IsNotFoundError(err) {
+			r.failed(ctx, ikid, 0, err, res)
+		}
+		// else the last org left the CA since the list
+		return
+	}
+	crl, err := parseStoredCrl(stored)
+	if err != nil {
+		r.failed(ctx, ikid, stored.CrlNumber, err, res)
+		return
+	}
+	upstream, err := r.db.GetIssuerBySKID(ctx, ikid)
+	if err != nil {
+		if !xdb.IsNotFoundError(err) {
+			r.failed(ctx, ikid, stored.CrlNumber, err, res)
+		}
+		return
+	}
+	one := r.Report(ctx, upstream, stored.CrlNumber, crl)
+	res.Reported += one.Reported
+	res.Failed += one.Failed
 }

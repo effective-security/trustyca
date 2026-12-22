@@ -333,6 +333,9 @@ type caRows struct {
 	serialErr error
 	// readCrls reads the CRLs the deployment serves, none when nil
 	readCrls func(ctx context.Context, ikids []string) ([]*model.Crl, error)
+	// onRegisterUpstream runs when upstream CAs are registered, which waits
+	// for the locks of their key identifiers: an import that held one is done
+	onRegisterUpstream func()
 	// reports are the numbers of the CRLs the issuers were reported for
 	reports map[uint64]int64
 }
@@ -572,6 +575,9 @@ func (r *caRows) getOrgIssuerBySKID(_ context.Context, orgID uint64, skid string
 // issuer has, is skipped, and another certificate for a registered key
 // identifier is refused
 func (r *caRows) registerUpstream(_ context.Context, rows []*model.Issuer) ([]*model.Issuer, error) {
+	if r.onRegisterUpstream != nil {
+		r.onRegisterUpstream()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.upstreamErr != nil {
@@ -771,6 +777,7 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	// the CAs above an imported or activated issuer whose keys the rows do
 	// not have become the upstream CAs of its org
 	cadb.EXPECT().RegisterUpstreamIssuers(gomock.Any(), gomock.Any()).DoAndReturn(rows.registerUpstream).AnyTimes()
+	cadb.EXPECT().SetCrlReported(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	cadb.EXPECT().GetProfile(gomock.Any(), gomock.Any()).DoAndReturn(rows.getProfile).AnyTimes()
 	cadb.EXPECT().FindProfile(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.findProfile).AnyTimes()
 	orgsdb := mocktrustycadb.NewMockOrgsDb(ctrl)

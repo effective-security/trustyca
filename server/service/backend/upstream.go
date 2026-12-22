@@ -74,8 +74,9 @@ func registerUpstream(ctx context.Context, tx db.AuthorityTx, rows []*model.Issu
 // check it for the direct call and when a ceremony is created and executed,
 // and the operation again on its transaction, after registerUpstream took the
 // locks of the CAs above the issuer: a CRL that was imported in the meantime
-// is seen, and one that is imported after the commit finds the issuer and
-// reports it.
+// is seen, and one that is imported after the commit reports the certificate
+// it lists: the one of the issuer, or the row its org has of a CA above it
+// (core.RevocationReporter says which CA has no row).
 func checkNotRevoked(ctx context.Context, reader core.CrlReader, row *model.Issuer) error {
 	revocation, err := core.FindChainRevocation(ctx, reader, row)
 	if err != nil {

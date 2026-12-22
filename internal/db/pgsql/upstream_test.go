@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -903,4 +904,58 @@ func Test_Upstream_ImportCrl_Operation(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
+}
+
+// Test_UnreportedCrls covers the CRLs whose revoked issuers are to be
+// reported: from the import until the report is complete, and again after
+// the CRL is imported anew
+func Test_UnreportedCrls(t *testing.T) {
+	_, org := setupOwnerAndOrg(t, "Test_UnreportedCrls")
+	root := testutils.NewTestCA(t, "Unreported Root", nil)
+	l1 := testutils.NewTestCA(t, "Unreported L1", root)
+	registered := registerUpstream(t, org.ID, l1)
+	row := upstreamRow(t, registered, l1)
+
+	// the database has the CAs of other tests too: the list is read from just
+	// before the CA
+	before := row.Skid[:len(row.Skid)-1]
+	pending := func() bool {
+		ikids, err := provider.GetUnreportedCrls(ctx, before, 1)
+		require.NoError(t, err)
+		require.LessOrEqual(t, len(ikids), 1)
+		return len(ikids) == 1 && ikids[0] == row.Skid
+	}
+	issued := xdb.UTC(time.Now())
+	importCrl := func(number int64) {
+		t.Helper()
+		thisUpdate := xdb.UTC(issued.UTC().Add(time.Duration(number) * time.Second))
+		_, err := provider.ImportCrl(ctx, newUpstreamCrl(row, number, thisUpdate, "crl "+strconv.FormatInt(number, 10)))
+		require.NoError(t, err)
+	}
+
+	assert.False(t, pending(), "no CRL")
+	importCrl(1)
+	assert.True(t, pending())
+	ikids, err := provider.GetUnreportedCrls(ctx, row.Skid, 1)
+	require.NoError(t, err)
+	assert.NotContains(t, ikids, row.Skid, "the list starts after the key identifier")
+
+	require.NoError(t, provider.SetCrlReported(ctx, row.Skid, 1))
+	assert.False(t, pending())
+	importCrl(2)
+	assert.True(t, pending(), "a newer CRL")
+	require.NoError(t, provider.SetCrlReported(ctx, row.Skid, 1))
+	assert.True(t, pending(), "the end of the report of an older CRL")
+	require.NoError(t, provider.SetCrlReported(ctx, row.Skid, 2))
+	require.NoError(t, provider.SetCrlReported(ctx, row.Skid, 1))
+	assert.False(t, pending(), "the number does not go back")
+
+	// the org leaves the CA and comes back: an issuer could come under it
+	// while no CRL was here to refuse it, so the same CRL is reported anew
+	_, err = provider.DeleteUpstreamIssuer(ctx, org.ID.UInt64(), row.ID.UInt64())
+	require.NoError(t, err)
+	assert.False(t, pending())
+	row = upstreamRow(t, registerUpstream(t, org.ID, l1), l1)
+	importCrl(2)
+	assert.True(t, pending(), "the same CRL")
 }

@@ -290,6 +290,22 @@ func TestUpstreamIssuers(t *testing.T) {
 		assert.Equal(t, certutil.GetSubjectKeyID(root.Cert), rows[2].Skid)
 	})
 
+	t.Run("a CA that changed its key", func(t *testing.T) {
+		t.Parallel()
+		// the new key is certified by the old one, under the same name
+		newKey := testutils.NewTestCA(t, "Rollover Root", testutils.NewTestCA(t, "Rollover Root", nil))
+		sub := testutils.NewTestCA(t, "Under Rollover Root", newKey)
+		rows, skipped, err := ca.UpstreamIssuers(issuerRowOf(orgID, xdb.ID(0), sub, pb.IssuerStatus_Active))
+		require.NoError(t, err)
+		assert.Empty(t, skipped)
+		require.Len(t, rows, 2)
+		assert.Equal(t, certutil.GetSubjectKeyID(newKey.Cert), rows[0].Skid)
+		assert.Equal(t, pb.AuthorityType_Intermediate, rows[0].Type)
+		assert.Equal(t, storedPEM(t, newKey.Parent.Cert), rows[0].RootPem)
+		assert.Equal(t, certutil.GetSubjectKeyID(newKey.Parent.Cert), rows[1].Skid)
+		assert.Equal(t, pb.AuthorityType_Root, rows[1].Type)
+	})
+
 	t.Run("a key identifier that is not of the key", func(t *testing.T) {
 		t.Parallel()
 		chosen := caWithKeyID(t, "Chosen KeyID", root, func(_, _ []byte) []byte {

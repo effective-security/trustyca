@@ -914,6 +914,8 @@ type LastCrl struct {
 	ThisUpdate xdb.Time `db:"this_update,timestamptz" json:",omitempty"`
 	// PemSha256 represents 'pem_sha256' column of 'character varying'
 	PemSha256 string `db:"pem_sha256,varchar,max:64" json:",omitempty"`
+	// ReportedNumber represents 'reported_number' column of 'bigint'
+	ReportedNumber int64 `db:"reported_number,int8" json:",omitempty"`
 	// CreatedAt represents 'created_at' column of 'timestamp with time zone'
 	CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
 	// UpdatedAt represents 'updated_at' column of 'timestamp with time zone'
@@ -927,6 +929,7 @@ func (m *LastCrl) ScanRow(rows xdb.Row) error {
 		&m.CrlNumber,
 		&m.ThisUpdate,
 		&m.PemSha256,
+		&m.ReportedNumber,
 		&m.CreatedAt,
 		&m.UpdatedAt,
 	)

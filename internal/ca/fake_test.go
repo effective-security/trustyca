@@ -37,6 +37,9 @@ type fakeDb struct {
 	// and events the events of the reports
 	reports map[uint64]int64
 	events  []*model.Event
+	// reported are the numbers of the CRLs that were reported to the end, by
+	// key identifier
+	reported map[string]int64
 	// eventErrOrg fails the reports to the org when set
 	eventErrOrg uint64
 	// Err fails every query when set
@@ -59,6 +62,7 @@ func newFakeDb() *fakeDb {
 		crls:     map[string]*model.Crl{},
 		calls:    map[string]int{},
 		reports:  map[uint64]int64{},
+		reported: map[string]int64{},
 	}
 }
 
@@ -615,4 +619,31 @@ func (f *fakeDb) ReportRevokedIssuer(ctx context.Context, req *query.ReportRevok
 	f.reports[req.IssuerID] = req.CrlNumber
 	f.events = append(f.events, evt)
 	return true, nil
+}
+
+// GetUnreportedCrls lists the CRLs that are newer than the last reported one
+func (f *fakeDb) GetUnreportedCrls(ctx context.Context, after string, limit uint32) ([]string, error) {
+	if err := cmp.Or(ctx.Err(), f.enter("GetUnreportedCrls")); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var res []string
+	for ikid, m := range f.crls {
+		if ikid > after && f.reported[ikid] < m.CrlNumber {
+			res = append(res, ikid)
+		}
+	}
+	slices.Sort(res)
+	return res[:min(len(res), int(limit))], nil
+}
+
+func (f *fakeDb) SetCrlReported(ctx context.Context, ikid string, crlNumber int64) error {
+	if err := cmp.Or(ctx.Err(), f.enter("SetCrlReported")); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reported[ikid] = max(f.reported[ikid], crlNumber)
+	return nil
 }

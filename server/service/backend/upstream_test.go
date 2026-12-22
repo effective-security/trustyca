@@ -938,21 +938,16 @@ func TestService_Upstream_Revoked(t *testing.T) {
 	// a CRL that is imported after the checks of the request is seen by the
 	// transaction, which stores nothing
 	importCrl(tier.l1.SignCRLAt(t, 2, at))
-	reads := 0
-	tca.rows.serveCrls(func(ctx context.Context, ikids []string) ([]*model.Crl, error) {
-		res, err := crls.getMany(ctx, ikids)
-		reads++
-		if reads == 1 {
-			importCrl(tier.l1.SignCRLAt(t, 3, at, serialOf(req)))
-		}
-		return res, err
-	})
+	tca.rows.onRegisterUpstream = func() {
+		// the operation waits for the lock that this import holds: only a
+		// check that comes after the lock sees the CRL
+		importCrl(tier.l1.SignCRLAt(t, 3, at, serialOf(req)))
+	}
 	expectActivate(tca, 1)
 	_, err = svc.ActivateIssuer(admin, req)
 	assert.EqualError(t, err, strings.Replace(revokedMsg, "CRL 1", "CRL 3", 1))
-	assert.Equal(t, 2, reads)
 	assert.Zero(t, tca.events.count(pb.EventType_IssuerActivated))
-	tca.rows.serveCrls(crls.getMany)
+	tca.rows.onRegisterUpstream = nil
 
 	// the entry was a hold: the next CRL lifts it
 	again := tca.newPending(t, testOrgID(), xdb.ID(0), "ONLINE2")
@@ -984,15 +979,13 @@ func TestService_Upstream_Revoked(t *testing.T) {
 	_, err = svc.ImportIssuer(admin, imported)
 	assert.EqualError(t, err, aboveMsg)
 
-	// the import checks again in its transaction too
-	reads = 0
-	tca.rows.serveCrls(func(ctx context.Context, ikids []string) ([]*model.Crl, error) {
-		reads++
-		if reads == 1 {
-			return nil, nil
-		}
-		return crls.getMany(ctx, ikids)
+	// the import checks again in its transaction too, after the lock
+	tca.rows.serveCrls(func(context.Context, []string) ([]*model.Crl, error) {
+		return nil, nil
 	})
+	tca.rows.onRegisterUpstream = func() {
+		tca.rows.serveCrls(crls.getMany)
+	}
 	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, m *model.Issuer, _ *model.RootCertificate) (*model.Issuer, error) {
 			res := *m

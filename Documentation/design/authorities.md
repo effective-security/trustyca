@@ -671,11 +671,18 @@ addresses is the online one, which has no key of that CA.
   imported the CRL, and the log a warning. The answer of `ImportCrl` does
   not mention them, but waits for the events, which are written also when
   the request is canceled: the same CRL is not imported twice. An issuer is
-  reported once for each CRL that lists it, until it is archived or its row
-  removed: `revocation_report` has the number of the last one, written with
-  the event in one transaction. What an import did not report, because the
-  process stopped or the database failed, the next run of the `crl_renewal`
-  task does: it goes through the stored CRL of every upstream CA.
+  reported once for a CRL that lists it, and again for a newer one, until it
+  is archived or its row removed: `revocation_report` has the number of the
+  last one, written with the event in one transaction. What an import did
+  not report, because the process stopped or the database failed, the next
+  run of the `crl_renewal` task does: `last_crl.reported_number` says which
+  CRLs were reported to the end, and the task reads only the others. It
+  reads the current CRL of a CA: when a newer one came first, that one is
+  reported, and a hold it lifted is over and is not. The issuers are the
+  ones whose own certificate is listed. An org under a revoked CA hears of
+  it by its row of that CA; it has none when the key of the CA is in the
+  deployment, with another org, or when its key identifier is not derived
+  from the key, and is then not told (ROADMAP RM-016).
 - **An issuer that is revoked already.** `ActivateIssuer` and
   `ImportIssuer` look the certificate of the issuer and those of the CAs
   above it up in the CRLs the deployment serves, and refuse the issuer (a
@@ -686,7 +693,7 @@ addresses is the online one, which has no key of that CA.
   ceremony, is prepared, so nobody approves such an issuer, and again in the
   transaction of the operation, which holds the key identifiers of the CAs
   above the issuer: an import of a CRL comes before it and is seen, or after
-  it and finds the issuer to report. A CA whose CRL is not here revokes
+  it and is reported as above. A CA whose CRL is not here revokes
   nothing the deployment knows of, and a certificate that an issuer of the
   deployment revoked counts once its CRL is published.
 - **OCSP.** Not for an upstream CA: the online instance has no key to sign

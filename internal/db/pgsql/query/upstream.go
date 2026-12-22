@@ -323,8 +323,10 @@ func GetLastCrl(args ...any) (string, string) {
 }
 
 // SetLastCrl returns SQL query to record the last CRL that was imported for
-// an upstream CA. The arguments are the key identifier, the number of the
-// CRL, its time of issue and the SHA-256 of its PEM.
+// an upstream CA, and that its revoked issuers are to be reported: also when
+// it is the same CRL again, since issuers can have come under the CA while
+// the deployment had no CRL of it. The arguments are the key identifier, the
+// number of the CRL, its time of issue and the SHA-256 of its PEM.
 func SetLastCrl(args ...any) (string, string) {
 	const key = "SetLastCrl"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
@@ -334,6 +336,7 @@ func SetLastCrl(args ...any) (string, string) {
 				schema.LastCrl.CrlNumber.Name + " = EXCLUDED." + schema.LastCrl.CrlNumber.Name + ", " +
 				schema.LastCrl.ThisUpdate.Name + " = EXCLUDED." + schema.LastCrl.ThisUpdate.Name + ", " +
 				schema.LastCrl.PemSha256.Name + " = EXCLUDED." + schema.LastCrl.PemSha256.Name + ", " +
+				schema.LastCrl.ReportedNumber.Name + " = 0, " +
 				schema.LastCrl.UpdatedAt.Name + " = " + exprNow)
 		q.NewRow().
 			Set(schema.LastCrl.Ikid.Name, nil).
@@ -344,4 +347,27 @@ func SetLastCrl(args ...any) (string, string) {
 			SetExpr(schema.LastCrl.UpdatedAt.Name, exprNow)
 		return q
 	})
+}
+
+// GetUnreportedCrls returns SQL query to list the key identifiers of the
+// upstream CAs whose stored CRL has revoked issuers to report, in the order
+// of the key identifiers. The arguments are the key identifier to start
+// after and the limit.
+func GetUnreportedCrls() string {
+	last := &schema.LastCrl
+	return "SELECT l." + last.Ikid.Name + " FROM " + schema.LastCrlTableInfo.SchemaName + " l" +
+		" WHERE l." + last.ReportedNumber.Name + " < l." + last.CrlNumber.Name +
+		" AND l." + last.Ikid.Name + " > $1" +
+		" AND EXISTS (SELECT 1 FROM " + schema.CrlTableInfo.SchemaName + " c WHERE c." + schema.Crl.Ikid.Name + " = l." + last.Ikid.Name + ")" +
+		" ORDER BY l." + last.Ikid.Name + " LIMIT $2"
+}
+
+// SetCrlReported returns SQL query to record that the issuers a CRL of an
+// upstream CA revokes were all reported. The arguments are the key
+// identifier and the number of the CRL.
+func SetCrlReported() string {
+	last := &schema.LastCrl
+	return "UPDATE " + schema.LastCrlTableInfo.SchemaName +
+		" SET " + last.ReportedNumber.Name + " = $2, " + last.UpdatedAt.Name + " = " + exprNow +
+		" WHERE " + last.Ikid.Name + " = $1 AND " + last.ReportedNumber.Name + " < $2"
 }

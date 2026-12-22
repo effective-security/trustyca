@@ -429,7 +429,7 @@ func CrlDue(current *model.Crl, renewal time.Duration, now time.Time) bool
 CrlDue reports whether a CRL must be published at the time: the issuer has none, or the next update of the current one is within the renewal period
 
 <a name="CrlIssuerKeyID"></a>
-## func [CrlIssuerKeyID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L289>)
+## func [CrlIssuerKeyID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L291>)
 
 ```go
 func CrlIssuerKeyID(crl *x509.RevocationList) string
@@ -456,7 +456,7 @@ func IsSelfSigned(crt *x509.Certificate) bool
 IsSelfSigned reports whether the certificate is its own issuer: a CA certificate whose signature its own key verifies
 
 <a name="KeyIDDerived"></a>
-## func [KeyIDDerived](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L228>)
+## func [KeyIDDerived](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L230>)
 
 ```go
 func KeyIDDerived(crt *x509.Certificate) bool
@@ -483,7 +483,7 @@ func KeySpec(spec *pb.KeySpec) (string, int, error)
 KeySpec returns the algorithm and size of the key to generate for a request; a nil or empty specification takes the defaults, and a size the algorithm does not accept is an error. The algorithm is returned in the spelling of csr.KeyRequest: RSA, ECDSA or ML\-DSA.
 
 <a name="ParseCrl"></a>
-## func [ParseCrl](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L268>)
+## func [ParseCrl](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L270>)
 
 ```go
 func ParseCrl(crlPEM string) (*x509.RevocationList, error)
@@ -528,7 +528,7 @@ func SubjectKeyID(pub crypto.PublicKey) (string, error)
 SubjectKeyID returns the key identifier of a public key: the SHA\-1 of its subjectPublicKey bits \(RFC 5280 section 4.2.1.2 method 1\). It is the identifier the CA puts in the certificates it issues, the IKID of the certificates the key signs and the issuer key hash of their OCSP requests, so a Pending issuer is identified by it before it has a certificate.
 
 <a name="UpstreamCrl"></a>
-## func [UpstreamCrl](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L311>)
+## func [UpstreamCrl](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L313>)
 
 ```go
 func UpstreamCrl(issuer *model.Issuer, current *model.Crl, crl *x509.RevocationList, now time.Time) (*model.Crl, error)
@@ -1366,7 +1366,7 @@ func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolutio
 Resolve returns the issuer and the profile of a sign request: the profile of the scope, the issuer it binds to \(or the requested one, when the profile binds to any issuer that allows it\), which must be Active, with the profile registered on the issuer.
 
 <a name="ReportResult"></a>
-## type [ReportResult](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L236-L243>)
+## type [ReportResult](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L243-L250>)
 
 ReportResult counts the outcome of a report
 
@@ -1422,9 +1422,11 @@ type ResolveRequest struct {
 ```
 
 <a name="RevocationReporter"></a>
-## type [RevocationReporter](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L221-L224>)
+## type [RevocationReporter](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L228-L231>)
 
-RevocationReporter tells the orgs whose issuers the CRL of an upstream CA revokes, with a CertificateRevoked event each and a warning in the log. Such an issuer keeps its status: whether to archive it is up to its org. ImportCrl of the backend service reports the CRL it stored, and the crl\_renewal task the stored CRLs \(ReportAll\), which finds what an import that was cut off left out. An issuer is reported once for each CRL that lists it while it is in use: the DB records the number of the CRL with the event \(db.ReportRevokedIssuer\), so the two, and several instances, can run at once.
+RevocationReporter tells the orgs whose issuers the CRL of an upstream CA revokes, with a CertificateRevoked event each and a warning in the log. Such an issuer keeps its status: whether to archive it is up to its org. ImportCrl of the backend service reports the CRL it stored, and the crl\_renewal task the stored CRLs \(ReportAll\), which finds what an import that was cut off left out. An issuer is reported once for a CRL that lists it while it is in use: the DB records the number of the CRL with the event \(db.ReportRevokedIssuer\), so the two, and several instances, can run at once. Only the current CRL of a CA counts: one that a newer CRL replaced before its report was complete is not reported, and what is still revoked is in the newer one.
+
+The issuers are the ones whose own certificate is listed. An org under a revoked CA hears of it by its row of that CA, which it lacks when the key of the CA is in the deployment or its key identifier is not derived from the key \(UpstreamIssuers\).
 
 A RevocationReporter is safe for concurrent use.
 
@@ -1435,7 +1437,7 @@ type RevocationReporter struct {
 ```
 
 <a name="NewRevocationReporter"></a>
-### func [NewRevocationReporter](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L228>)
+### func [NewRevocationReporter](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L235>)
 
 ```go
 func NewRevocationReporter(caDb db.CaDb, source string) *RevocationReporter
@@ -1444,22 +1446,22 @@ func NewRevocationReporter(caDb db.CaDb, source string) *RevocationReporter
 NewRevocationReporter returns a reporter over the CA tables; source names the component in the events
 
 <a name="RevocationReporter.Report"></a>
-### func \(\*RevocationReporter\) [Report](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L249>)
+### func \(\*RevocationReporter\) [Report](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L257>)
 
 ```go
 func (r *RevocationReporter) Report(ctx context.Context, upstream *model.Issuer, crlNumber int64, crl *x509.RevocationList) *ReportResult
 ```
 
-Report reports the issuers that the CRL of an upstream CA, which UpstreamCrl verified, revokes and that were not reported for it. The end of the context does not stop it: each page has its own time limit. A failure is logged and counted, and the next run of ReportAll covers it.
+Report reports the issuers that the CRL of an upstream CA, which UpstreamCrl verified, revokes and that were not reported for it. The end of the context does not stop it: each page has its own time limit. A failure is logged and counted, and the next run of ReportAll covers it; a report without one is complete, and ReportAll does not read the CRL again.
 
 <a name="RevocationReporter.ReportAll"></a>
-### func \(\*RevocationReporter\) [ReportAll](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L361>)
+### func \(\*RevocationReporter\) [ReportAll](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L386>)
 
 ```go
 func (r *RevocationReporter) ReportAll(ctx context.Context) (*ReportResult, error)
 ```
 
-ReportAll reports the issuers that the stored CRLs of the upstream CAs of every org revoke and that were not reported for them. A CRL that fails does not stop the run. The error is a failure to list the upstream CAs or to read their CRLs; what was reported before it is in the result.
+ReportAll reports the issuers that the stored CRLs of the upstream CAs of every org revoke, for the CRLs whose report is not complete: a run that has nothing to repeat reads no CRL. The CRLs are read one at a time, since one can have MaxCrlSize. A CRL that fails is logged and counted, does not stop the run, and is read again by the next one. The error is a failure to list the CRLs or the end of the context; what was reported before it is in the result.
 
 <a name="Revocations"></a>
 ## type [Revocations](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L59-L62>)

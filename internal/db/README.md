@@ -323,16 +323,17 @@ Indexes:
 Schema: trustyca
 Table: last_crl
 
-┌─────┬─────────────┬──────────────────────────┬─────────────┬──────┬─────┬───────┬─────┐
-│ ORD │    NAME     │           TYPE           │     UDT     │ NULL │ MAX │ INDEX │ REF │
-├─────┼─────────────┼──────────────────────────┼─────────────┼──────┼─────┼───────┼─────┤
-│ 1   │ ikid        │ character varying        │ varchar     │      │ 64  │ YES   │     │
-│ 2   │ crl_number  │ bigint                   │ int8        │      │     │       │     │
-│ 3   │ this_update │ timestamp with time zone │ timestamptz │      │     │       │     │
-│ 4   │ pem_sha256  │ character varying        │ varchar     │      │ 64  │       │     │
-│ 5   │ created_at  │ timestamp with time zone │ timestamptz │      │     │       │     │
-│ 6   │ updated_at  │ timestamp with time zone │ timestamptz │      │     │       │     │
-└─────┴─────────────┴──────────────────────────┴─────────────┴──────┴─────┴───────┴─────┘
+┌─────┬─────────────────┬──────────────────────────┬─────────────┬──────┬─────┬───────┬─────┐
+│ ORD │      NAME       │           TYPE           │     UDT     │ NULL │ MAX │ INDEX │ REF │
+├─────┼─────────────────┼──────────────────────────┼─────────────┼──────┼─────┼───────┼─────┤
+│ 1   │ ikid            │ character varying        │ varchar     │      │ 64  │ YES   │     │
+│ 2   │ crl_number      │ bigint                   │ int8        │      │     │       │     │
+│ 3   │ this_update     │ timestamp with time zone │ timestamptz │      │     │       │     │
+│ 4   │ pem_sha256      │ character varying        │ varchar     │      │ 64  │       │     │
+│ 5   │ reported_number │ bigint                   │ int8        │      │     │       │     │
+│ 6   │ created_at      │ timestamp with time zone │ timestamptz │      │     │       │     │
+│ 7   │ updated_at      │ timestamp with time zone │ timestamptz │      │     │       │     │
+└─────┴─────────────────┴──────────────────────────┴─────────────┴──────┴─────┴───────┴─────┘
 
 Indexes:
 ┌───────────────┬─────────┬────────┬─────────┐

@@ -58,9 +58,17 @@ WHERE ikid = $1`,
 ( ikid, crl_number, this_update, pem_sha256, created_at, updated_at 
 ) VALUES ( $1, $2, $3, $4, Now(), Now() 
 ) 
-ON CONFLICT (ikid) DO UPDATE SET crl_number = EXCLUDED.crl_number, this_update = EXCLUDED.this_update, pem_sha256 = EXCLUDED.pem_sha256, updated_at = Now()`,
+ON CONFLICT (ikid) DO UPDATE SET crl_number = EXCLUDED.crl_number, this_update = EXCLUDED.this_update, pem_sha256 = EXCLUDED.pem_sha256, reported_number = 0, updated_at = Now()`,
 		},
 	})
+
+	assert.Equal(t,
+		"SELECT l.ikid FROM trustyca.last_crl l WHERE l.reported_number < l.crl_number AND l.ikid > $1"+
+			" AND EXISTS (SELECT 1 FROM trustyca.crl c WHERE c.ikid = l.ikid) ORDER BY l.ikid LIMIT $2",
+		query.GetUnreportedCrls())
+	assert.Equal(t,
+		"UPDATE trustyca.last_crl SET reported_number = $2, updated_at = Now() WHERE ikid = $1 AND reported_number < $2",
+		query.SetCrlReported())
 
 	assert.Equal(t,
 		"SELECT pg_advisory_xact_lock(hashtextextended('trustyca.issuer.skid:' || $1, 0))",
