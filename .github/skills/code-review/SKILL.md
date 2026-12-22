@@ -16,9 +16,9 @@ login, org/project/membership authorization, API keys, crypto providers
 ## How to review
 
 1. Read root `AGENTS.md`, then the relevant concept/package section in
-   `Documentation/codemap.md`. Check the local `FINDINGS.md`, when present,
-   for existing defects and `ROADMAP.md` for deferred work; do not present an
-   existing defect as new unless the diff changes its impact.
+   `Documentation/codemap.md`. Check `FINDINGS.md` for existing defects and
+   `ROADMAP.md` for deferred work; do not present an existing defect as new
+   unless the diff changes its impact.
 2. Prefer codebase-memory-mcp symbol/caller/snippet tools with
    `project="trustyca"` (`MCP.md`); fall back to scoped `rg` for literals,
    configs or graph gaps. Open the owning source and tests before expanding
@@ -227,9 +227,9 @@ approval requirements from this skill.
   implementation.
 - Current API samples must agree with source. DESIGN.md is the accepted
   design; PLAN.md phase status changes with the code.
-- Newly discovered unfixed defects go to the local `FINDINGS.md`; committed
-  code and docs do not cite finding IDs. Publicly tracked work goes to
-  ROADMAP.md without exploit details.
+- Newly discovered unfixed defects go to `FINDINGS.md` and work of a larger
+  scope to `ROADMAP.md`. Both are tracked and public: no exploit details.
+  Code and other docs do not cite finding IDs.
 - Generated docs come from source comments/protos and `make docs`; avoid
   asking for hand edits or accepting obsolete hand-maintained API copies.
 

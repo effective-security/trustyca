@@ -144,6 +144,9 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) UpdateUser\(ctx context.Context, id uint64, name string, emailVerified bool\) \(\*model.User, error\)](<#Provider.UpdateUser>)
   - [func \(p \*Provider\) UseAPIKey\(ctx context.Context, orgID, id uint64\) \(\*model.APIKey, error\)](<#Provider.UseAPIKey>)
   - [func \(p \*Provider\) WithAuthorityTx\(ctx context.Context, orgID uint64, changePolicy bool, run func\(AuthorityTx\) error\) error](<#Provider.WithAuthorityTx>)
+- [type StaleCrlError](<#StaleCrlError>)
+  - [func \(e \*StaleCrlError\) Error\(\) string](<#StaleCrlError.Error>)
+  - [func \(e \*StaleCrlError\) Unwrap\(\) error](<#StaleCrlError.Unwrap>)
 
 
 ## Constants
@@ -191,6 +194,12 @@ var (
     // key identifier an org has as an upstream CA, and by ImportCrl for a CA
     // whose key the deployment has, which publishes its CRL
     ErrIssuerKeyConflict = errors.New("the key identifier is registered both for an issuer with its key and for an upstream CA")
+    // ErrFormerUpstream is returned by RegisterIssuer and ActivateIssuer for
+    // an issuer whose key identifier was the one of an upstream CA with an
+    // imported CRL, when no org has that CA any more: the CRL the deployment
+    // would publish for it starts again, without the number and the
+    // revocations of the imported one
+    ErrFormerUpstream = errors.New("the key identifier is the one of a former upstream CA with an imported crl")
     // ErrIssuerInUse is returned by DeleteUpstreamIssuer when an issuer of
     // the org is under the upstream CA
     ErrIssuerInUse = errors.New("an issuer of the org is under the upstream CA")
@@ -320,13 +329,13 @@ func (p *Provider) AcceptInvites(ctx context.Context, user *model.User) (model.M
 AcceptInvites moves the pending invites for a user's email to grants at the invites' scopes, and returns the grants it created. Each invite is accepted in a transaction of its own: an invite whose grant fails is logged, stays pending and is not returned, and one withdrawn since the list is not found and grants nothing.
 
 <a name="Provider.ActivateIssuer"></a>
-### func \(\*Provider\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L171>)
+### func \(\*Provider\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L173>)
 
 ```go
 func (p *Provider) ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.Issuer, error)
 ```
 
-ActivateIssuer sets the certificate columns of a Pending issuer from the model, clears its CSR and makes it Active. The issuer is reported as not found when it does not exist, is not Pending or is not of the model's org. A certificate whose key identifier an org has as an upstream CA fails with ErrIssuerKeyConflict.
+ActivateIssuer sets the certificate columns of a Pending issuer from the model, clears its CSR and makes it Active. The issuer is reported as not found when it does not exist, is not Pending or is not of the model's org. A certificate whose key identifier an org has as an upstream CA fails with ErrIssuerKeyConflict, and one of a former upstream CA with an imported CRL with ErrFormerUpstream.
 
 <a name="Provider.AddMember"></a>
 ### func \(\*Provider\) [AddMember](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/member.go#L18>)
@@ -423,7 +432,7 @@ func (p *Provider) CountCertificates(ctx context.Context, req *query.CountCertif
 CountCertificates counts the certificates of the org of the request by status, and the Active ones whose validity ends within each period of the request: one statement per period, a range of the expiring entries
 
 <a name="Provider.CountIssuers"></a>
-### func \(\*Provider\) [CountIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L268>)
+### func \(\*Provider\) [CountIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L270>)
 
 ```go
 func (p *Provider) CountIssuers(ctx context.Context, req *query.CountIssuersRequest) (model.IssuerCounts, error)
@@ -531,7 +540,7 @@ func (p *Provider) DeleteInviteByID(ctx context.Context, id uint64) (int64, erro
 DeleteInviteByID deletes an invite by ID
 
 <a name="Provider.DeleteIssuer"></a>
-### func \(\*Provider\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L330>)
+### func \(\*Provider\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L332>)
 
 ```go
 func (p *Provider) DeleteIssuer(ctx context.Context, orgID, id uint64) (int64, error)
@@ -567,7 +576,7 @@ func (p *Provider) DeleteOrg(ctx context.Context, id uint64) (map[string]int64, 
 DeleteOrg deletes an org and all its members
 
 <a name="Provider.DeletePendingIssuer"></a>
-### func \(\*Provider\) [DeletePendingIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L315>)
+### func \(\*Provider\) [DeletePendingIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L317>)
 
 ```go
 func (p *Provider) DeletePendingIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
@@ -594,7 +603,7 @@ func (p *Provider) DeleteRoot(ctx context.Context, orgID, id uint64) (int64, err
 DeleteRoot deletes a trust anchor of the org and returns the number of deleted rows
 
 <a name="Provider.DeleteUpstreamIssuer"></a>
-### func \(\*Provider\) [DeleteUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L230>)
+### func \(\*Provider\) [DeleteUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L279>)
 
 ```go
 func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
@@ -639,7 +648,7 @@ func (p *Provider) ExpireCertificates(ctx context.Context, req *query.ExpireCert
 ExpireCertificates sets the status of a batch of Active certificates whose validity ended before the time to Expired, lowest IDs first, and returns the number of certificates it changed. The caller repeats the call until a batch is smaller than the limit: a changed row leaves the set, so no offset is needed.
 
 <a name="Provider.FindIssuer"></a>
-### func \(\*Provider\) [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L232>)
+### func \(\*Provider\) [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L234>)
 
 ```go
 func (p *Provider) FindIssuer(ctx context.Context, orgID, projectID uint64, label string) (*model.Issuer, error)
@@ -774,7 +783,7 @@ func (p *Provider) GetInviteByOrgAndEmail(ctx context.Context, orgID, projectID 
 GetInviteByOrgAndEmail returns an invite by org, scope and email. projectID 0 returns the Org scope invite.
 
 <a name="Provider.GetIssuer"></a>
-### func \(\*Provider\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L218>)
+### func \(\*Provider\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L220>)
 
 ```go
 func (p *Provider) GetIssuer(ctx context.Context, id uint64) (*model.Issuer, error)
@@ -783,7 +792,7 @@ func (p *Provider) GetIssuer(ctx context.Context, id uint64) (*model.Issuer, err
 GetIssuer returns an issuer by ID
 
 <a name="Provider.GetIssuerBySKID"></a>
-### func \(\*Provider\) [GetIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L255>)
+### func \(\*Provider\) [GetIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L257>)
 
 ```go
 func (p *Provider) GetIssuerBySKID(ctx context.Context, skid string) (*model.Issuer, error)
@@ -828,7 +837,7 @@ func (p *Provider) GetOrgInvites(ctx context.Context, orgID uint64) (model.Invit
 GetOrgInvites returns invites of all scopes for an org
 
 <a name="Provider.GetOrgIssuerBySKID"></a>
-### func \(\*Provider\) [GetOrgIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L207>)
+### func \(\*Provider\) [GetOrgIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L256>)
 
 ```go
 func (p *Provider) GetOrgIssuerBySKID(ctx context.Context, orgID uint64, skid string) (*model.Issuer, error)
@@ -945,13 +954,13 @@ func (p *Provider) IDTime(id uint64) time.Time
 IDTime returns time when ID was generated
 
 <a name="Provider.ImportCrl"></a>
-### func \(\*Provider\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L293>)
+### func \(\*Provider\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L343>)
 
 ```go
 func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, error)
 ```
 
-ImportCrl stores the CRL of an upstream CA, which the tier that has its key signed, as the CRL the deployment serves for its key identifier, and records its number on the row every org has of that CA, in one transaction. The model names the row of the org that imports it: an External issuer whose SKID is the IKID of the CRL, else the issuer is not found. A deployment has one CRL for a key identifier, whichever org imports it, and it only moves forward: a CRL whose number is not greater than the stored one, or that was issued before it, fails with ErrStaleCrlNumber. That holds when the CRL is gone with the last row of the CA: its number, its time and its digest are kept \(last\_crl\), and only that CRL or a newer one is taken. The CRL of a CA whose key the deployment has is published, not imported: ErrIssuerKeyConflict. The service verifies the CRL; nothing of it is checked here.
+ImportCrl stores the CRL of an upstream CA, which the tier that has its key signed, as the CRL the deployment serves for its key identifier, and records its number on the row every org has of that CA, in one transaction. The model names the row of the org that imports it: an External issuer whose SKID is the IKID of the CRL, else the issuer is not found. A deployment has one CRL for a key identifier, whichever org imports it, and it only moves forward: a CRL whose number is not greater than the stored one, or that was issued before it, fails with ErrStaleCrlNumber, as a StaleCrlError that has the number and the time of the last one. That holds when the CRL is gone with the last row of the CA: its number, its time and its digest are kept \(last\_crl\), and only that CRL or a newer one is taken. The CRL of a CA whose key the deployment has is published, not imported: ErrIssuerKeyConflict. The service verifies the CRL; nothing of it is checked here.
 
 <a name="Provider.ListAPIKeys"></a>
 ### func \(\*Provider\) [ListAPIKeys](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L56>)
@@ -1008,7 +1017,7 @@ func (p *Provider) ListEvents(ctx context.Context, r *query.ListEventsRequest) (
 ListEvents lists events, newest first
 
 <a name="Provider.ListIssuers"></a>
-### func \(\*Provider\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L289>)
+### func \(\*Provider\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L291>)
 
 ```go
 func (p *Provider) ListIssuers(ctx context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error)
@@ -1170,13 +1179,13 @@ func (p *Provider) RegisterCertificate(ctx context.Context, m *model.Certificate
 RegisterCertificate inserts the issuance record of a certificate; the status defaults to Active. The thumbprint and the issuer and serial number pair are unique. With an event, the insert and the event are one transaction, and the event references the certificate when it has no reference of its own.
 
 <a name="Provider.RegisterIssuer"></a>
-### func \(\*Provider\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L27>)
+### func \(\*Provider\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L28>)
 
 ```go
 func (p *Provider) RegisterIssuer(ctx context.Context, m *model.Issuer, anchor *model.RootCertificate) (*model.Issuer, error)
 ```
 
-RegisterIssuer inserts an issuer that has its key in the deployment. A Pending issuer carries its CSR, any other status its certificate; the label is unique in its scope and the SKID among the issuers with a key. A key identifier that an org has as an upstream CA fails with ErrIssuerKeyConflict; the row of an upstream CA is stored by RegisterUpstreamIssuers. A root issuer requires its anchor, its own certificate as a trust anchor of its org, which is registered as RegisterRoot does in the transaction of the insert, so a root issuer is never stored without it; any other issuer takes none. An anchor registered in another scope fails both with ErrRootConflict.
+RegisterIssuer inserts an issuer that has its key in the deployment. A Pending issuer carries its CSR, any other status its certificate; the label is unique in its scope and the SKID among the issuers with a key. A key identifier that an org has as an upstream CA fails with ErrIssuerKeyConflict, and one of a former upstream CA with an imported CRL with ErrFormerUpstream; the row of an upstream CA is stored by RegisterUpstreamIssuers. A root issuer requires its anchor, its own certificate as a trust anchor of its org, which is registered as RegisterRoot does in the transaction of the insert, so a root issuer is never stored without it; any other issuer takes none. An anchor registered in another scope fails both with ErrRootConflict.
 
 <a name="Provider.RegisterOrg"></a>
 ### func \(\*Provider\) [RegisterOrg](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/org.go#L20>)
@@ -1215,7 +1224,7 @@ func (p *Provider) RegisterRoot(ctx context.Context, m *model.RootCertificate) (
 RegisterRoot registers a trust anchor. Registering the same certificate again in the same scope updates its trust and returns the existing row; the same certificate in another scope fails with ErrRootConflict.
 
 <a name="Provider.RegisterUpstreamIssuers"></a>
-### func \(\*Provider\) [RegisterUpstreamIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L96>)
+### func \(\*Provider\) [RegisterUpstreamIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L145>)
 
 ```go
 func (p *Provider) RegisterUpstreamIssuers(ctx context.Context, rows []*model.Issuer) ([]*model.Issuer, error)
@@ -1287,7 +1296,7 @@ func (p *Provider) UpdateCertificate(ctx context.Context, req *query.UpdateCerti
 UpdateCertificate replaces the label, the client metadata or the published locations of a certificate of the exact org scope
 
 <a name="Provider.UpdateIssuer"></a>
-### func \(\*Provider\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L140>)
+### func \(\*Provider\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L141>)
 
 ```go
 func (p *Provider) UpdateIssuer(ctx context.Context, req *query.UpdateIssuerRequest) (*model.Issuer, error)
@@ -1348,5 +1357,37 @@ func (p *Provider) WithAuthorityTx(ctx context.Context, orgID uint64, changePoli
 ```
 
 WithAuthorityTx serializes policy changes against the last policy read and all writes of an operation. The org exists even before its first policy and covers both inherited and project\-specific policies.
+
+<a name="StaleCrlError"></a>
+## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L46-L51>)
+
+StaleCrlError is the ErrStaleCrlNumber of ImportCrl, with the last CRL that was imported for the upstream CA, which the refused one is not newer than
+
+```go
+type StaleCrlError struct {
+    // CrlNumber is the number of the last CRL
+    CrlNumber int64
+    // ThisUpdate is the time the last CRL was issued
+    ThisUpdate xdb.Time
+}
+```
+
+<a name="StaleCrlError.Error"></a>
+### func \(\*StaleCrlError\) [Error](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L54>)
+
+```go
+func (e *StaleCrlError) Error() string
+```
+
+Error returns the message of ErrStaleCrlNumber
+
+<a name="StaleCrlError.Unwrap"></a>
+### func \(\*StaleCrlError\) [Unwrap](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L59>)
+
+```go
+func (e *StaleCrlError) Unwrap() error
+```
+
+Unwrap returns ErrStaleCrlNumber
 
 Generated by [gomarkdoc](<https://github.com/princjef/gomarkdoc>)

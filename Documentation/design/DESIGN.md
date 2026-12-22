@@ -547,7 +547,8 @@ records where the CRL was uploaded when external publishing is enabled.
 and the digest of the last CRL imported for an upstream CA
 ([authorities.md](authorities.md) section 9).
 The `crl` row goes with the last issuer row of that CA and this one stays,
-so an older CRL is refused when an org comes under the CA again. It has no
+so an older CRL is refused when an org comes under the CA again, and so is
+an issuer with the key of that CA, whose CRL would start again. It has no
 `org_id`: the deployment has one CRL for a key identifier.
 
 ### 4.8 `ca_policy`, `ceremony`, `ceremony_approval`

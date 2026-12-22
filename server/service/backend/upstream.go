@@ -23,6 +23,9 @@ const (
 	// issuerKeyUpstreamMsg refuses an issuer with its key in the deployment
 	// whose key identifier an org has as an upstream CA
 	issuerKeyUpstreamMsg = "issuer key is registered as an upstream CA: the deployment imports its CRL and cannot also publish it"
+	// issuerKeyFormerMsg refuses an issuer with the key of a CA that orgs had
+	// as an upstream CA, with a CRL
+	issuerKeyFormerMsg = "issuer key is the one of a former upstream CA: the deployment cannot continue the CRL it imported for it"
 	// upstreamNotFoundMsg answers for a CRL of a CA that is no upstream CA
 	// of the org, whether it is unknown or the upstream CA of another org
 	upstreamNotFoundMsg = "no upstream CA of the org signed the CRL"
@@ -181,11 +184,14 @@ func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (
 	}
 	stored, err := s.db.ImportCrl(ctx, m)
 	if err != nil {
+		var stale *db.StaleCrlError
 		switch {
-		case errors.Is(err, db.ErrStaleCrlNumber):
+		case errors.As(err, &stale):
 			// another import stored a newer one since the check, or none is
-			// stored and the CRL is older than the last one the CA had here
-			return nil, preconditionFailed(ctx, "the CRL is not newer than the last one imported for the CA")
+			// stored and the CRL is older than the last one the CA had here,
+			// which no other answer shows
+			return nil, preconditionFailed(ctx, "the CRL is not newer than the last one imported for the CA: number %d, issued %s",
+				stale.CrlNumber, stale.ThisUpdate.UTC().Format(time.RFC3339))
 		case errors.Is(err, db.ErrIssuerKeyConflict):
 			return nil, preconditionFailed(ctx, "the key of the CA is in the deployment: its CRL is published, not imported")
 		case xdb.IsNotFoundError(err):

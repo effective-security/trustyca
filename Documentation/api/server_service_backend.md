@@ -215,7 +215,7 @@ func (s *Service) GetCertificate(ctx context.Context, req *privpb.GetCertificate
 GetCertificate returns a certificate of the org by its ID, its Subject Key Identifier \(the newest one of the key\), its SHA\-256 thumbprint, or the key identifier of its issuer and its serial number. A certificate of another org, or of a project the caller cannot read, is not found.
 
 <a name="Service.GetIssuer"></a>
-### func \(\*Service\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L201>)
+### func \(\*Service\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L203>)
 
 ```go
 func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (*pb.Issuer, error)
@@ -278,7 +278,7 @@ func (s *Service) GetSummary(ctx context.Context, req *privpb.GetSummaryRequest)
 GetSummary returns the counts of the tenant's dashboard: the issuers by status, the certificates by status and the Active ones that expire within 7, 30 and 90 days, and the issuers whose CRL the deployment serves by the state of that CRL: the ones that publish it, and the upstream CAs, whose CRL is imported. The scope is the org, the project the request names \(or the project of a restricted API key\) or, for a member with project grants only, the org\-wide rows and those of its projects, as the lists cover them. The counts are read at one snapshot \(db.GetSummaryCounts\) and from the tables only, so a backend without an issuer registry serves them.
 
 <a name="Service.ImportCrl"></a>
-### func \(\*Service\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/upstream.go#L129>)
+### func \(\*Service\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/upstream.go#L132>)
 
 ```go
 func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (*pb.CrlResponse, error)
@@ -323,7 +323,7 @@ func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListCertific
 ListCertificates returns the certificates of the org, newest first: of the project of the request, or of the org\-wide scope and every project the caller may read \(DESIGN.md section 3.3\)
 
 <a name="Service.ListIssuers"></a>
-### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L246>)
+### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L248>)
 
 ```go
 func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListIssuersRequest) (*pb.IssuersResponse, error)

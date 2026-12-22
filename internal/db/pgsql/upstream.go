@@ -29,10 +29,36 @@ var (
 	// key identifier an org has as an upstream CA, and by ImportCrl for a CA
 	// whose key the deployment has, which publishes its CRL
 	ErrIssuerKeyConflict = errors.New("the key identifier is registered both for an issuer with its key and for an upstream CA")
+	// ErrFormerUpstream is returned by RegisterIssuer and ActivateIssuer for
+	// an issuer whose key identifier was the one of an upstream CA with an
+	// imported CRL, when no org has that CA any more: the CRL the deployment
+	// would publish for it starts again, without the number and the
+	// revocations of the imported one
+	ErrFormerUpstream = errors.New("the key identifier is the one of a former upstream CA with an imported crl")
 	// ErrIssuerInUse is returned by DeleteUpstreamIssuer when an issuer of
 	// the org is under the upstream CA
 	ErrIssuerInUse = errors.New("an issuer of the org is under the upstream CA")
 )
+
+// StaleCrlError is the ErrStaleCrlNumber of ImportCrl, with the last CRL
+// that was imported for the upstream CA, which the refused one is not newer
+// than
+type StaleCrlError struct {
+	// CrlNumber is the number of the last CRL
+	CrlNumber int64
+	// ThisUpdate is the time the last CRL was issued
+	ThisUpdate xdb.Time
+}
+
+// Error returns the message of ErrStaleCrlNumber
+func (e *StaleCrlError) Error() string {
+	return ErrStaleCrlNumber.Error()
+}
+
+// Unwrap returns ErrStaleCrlNumber
+func (e *StaleCrlError) Unwrap() error {
+	return ErrStaleCrlNumber
+}
 
 // underStatuses are the statuses of the issuers that hold an upstream CA in
 // place: the ones whose certificates are still answered for, and the
@@ -72,7 +98,9 @@ func (p *Provider) lockIssuerKey(ctx context.Context, skid, sha256 string) (*iss
 // checkIssuerKey holds the lock of the key identifier of an issuer that has
 // its key in the deployment, and refuses one that an org has as an upstream
 // CA with ErrIssuerKeyConflict: the deployment would publish its CRL and
-// import it
+// import it. One that no org has any more, of which a CRL was imported, is
+// refused with ErrFormerUpstream: the deployment knows the number of that
+// CRL and not what it revoked, so it cannot publish the next one.
 func (p *Provider) checkIssuerKey(ctx context.Context, skid string) error {
 	use, err := p.lockIssuerKey(ctx, skid, "")
 	if err != nil {
@@ -81,7 +109,28 @@ func (p *Provider) checkIssuerKey(ctx context.Context, skid string) error {
 	if use.upstream > 0 {
 		return errors.WithStack(ErrIssuerKeyConflict)
 	}
+	last, err := p.getLastCrl(ctx, skid)
+	if err != nil {
+		return err
+	}
+	if last != nil {
+		return errors.WithStack(ErrFormerUpstream)
+	}
 	return nil
+}
+
+// getLastCrl returns the record of the last CRL that was imported for an
+// upstream CA, served or not, or nil when none was
+func (p *Provider) getLastCrl(ctx context.Context, ikid string) (*model.LastCrl, error) {
+	q, _ := query.GetLastCrl()
+	last, err := xdb.QueryRow[model.LastCrl](ctx, p, q, ikid)
+	if err != nil {
+		if xdb.IsNotFoundError(err) {
+			return nil, nil
+		}
+		return nil, errors.WithMessage(err, "unable to read the last crl of the upstream CA")
+	}
+	return last, nil
 }
 
 // RegisterUpstreamIssuers stores the upstream CAs of an org: the CAs above
@@ -285,11 +334,12 @@ func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (
 // found. A deployment has one CRL for a key identifier, whichever org
 // imports it, and it only moves forward: a CRL whose number is not greater
 // than the stored one, or that was issued before it, fails with
-// ErrStaleCrlNumber. That holds when the CRL is gone with the last row of
+// ErrStaleCrlNumber, as a StaleCrlError that has the number and the time of
+// the last one. That holds when the CRL is gone with the last row of
 // the CA: its number, its time and its digest are kept (last_crl), and only
-// that CRL or a newer one is taken. The CRL of a CA whose key the deployment has is
-// published, not imported: ErrIssuerKeyConflict. The service verifies the
-// CRL; nothing of it is checked here.
+// that CRL or a newer one is taken. The CRL of a CA whose key the deployment
+// has is published, not imported: ErrIssuerKeyConflict. The service verifies
+// the CRL; nothing of it is checked here.
 func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, error) {
 	im := *m
 	if im.ID.IsZero() {
@@ -328,7 +378,10 @@ func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, err
 		switch {
 		case err == nil:
 			if im.CrlNumber <= current.CrlNumber || im.ThisUpdate.UTC().Before(current.ThisUpdate.UTC()) {
-				return nil, errors.WithStack(ErrStaleCrlNumber)
+				return nil, errors.WithStack(&StaleCrlError{
+					CrlNumber:  current.CrlNumber,
+					ThisUpdate: current.ThisUpdate,
+				})
 			}
 		case xdb.IsNotFoundError(err):
 			err = tx.checkLastCrl(ctx, &im)
@@ -379,26 +432,25 @@ func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, err
 	})
 }
 
-// checkLastCrl refuses, with ErrStaleCrlNumber, a CRL that is older than the
+// checkLastCrl refuses, with a StaleCrlError, a CRL that is older than the
 // last one imported for the upstream CA, when the deployment serves none:
 // the CRL went with the last row orgs had of the CA, and what it revoked
 // stays revoked. That last CRL itself is taken again: it may be the current
 // one of the CA. It is known by its content, since a CA can sign two lists
 // with one number and one time of issue.
 func (p *Provider) checkLastCrl(ctx context.Context, m *model.Crl) error {
-	q, _ := query.GetLastCrl()
-	last, err := xdb.QueryRow[model.LastCrl](ctx, p, q, m.Ikid)
+	last, err := p.getLastCrl(ctx, m.Ikid)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
-			return nil
-		}
-		return errors.WithMessage(err, "unable to read the last crl of the upstream CA")
+		return err
 	}
-	if pemSha256(m.Pem) == last.PemSha256 {
+	if last == nil || pemSha256(m.Pem) == last.PemSha256 {
 		return nil
 	}
 	if m.CrlNumber <= last.CrlNumber || m.ThisUpdate.UTC().Before(last.ThisUpdate.UTC()) {
-		return errors.WithStack(ErrStaleCrlNumber)
+		return errors.WithStack(&StaleCrlError{
+			CrlNumber:  last.CrlNumber,
+			ThisUpdate: last.ThisUpdate,
+		})
 	}
 	return nil
 }

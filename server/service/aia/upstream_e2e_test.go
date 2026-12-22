@@ -395,14 +395,15 @@ func TestService_Upstream_EndToEnd(t *testing.T) {
 	// the key of an upstream CA is not brought into the deployment
 	l1Key, err := certutil.EncodePrivateKeyToPEM(l1.Key)
 	require.NoError(t, err)
-	_, err = env.ra.ImportIssuer(ctx, &privpb.ImportIssuerRequest{
+	importL1 := &privpb.ImportIssuerRequest{
 		OrgID:       c,
 		Label:       "E2E_UPSTREAM_L1",
 		Type:        pb.AuthorityType_Intermediate,
 		Certificate: testutils.CertPEM(l1.Cert),
 		Root:        testutils.CertPEM(root.Cert),
 		KeyPem:      string(l1Key),
-	})
+	}
+	_, err = env.ra.ImportIssuer(ctx, importL1)
 	requireStatus(t, err, codes.AlreadyExists, "issuer key is registered as an upstream CA: the deployment imports its CRL and cannot also publish it")
 	_, err = env.ra.GetIssuer(ctx, &privpb.GetIssuerRequest{OrgID: c, IKID: l1Skid})
 	requireStatus(t, err, codes.NotFound, "issuer not found")
@@ -467,19 +468,29 @@ func TestService_Upstream_EndToEnd(t *testing.T) {
 	code, _ = env.get(t, "/v1/crl/"+rootSkid)
 	assert.Equal(t, http.StatusNotFound, code)
 
+	// nor is its key taken now: the deployment would publish a first CRL,
+	// with nothing revoked, where it served the fifth
+	_, err = env.ra.ImportIssuer(ctx, importL1)
+	requireStatus(t, err, codes.AlreadyExists, "issuer key is the one of a former upstream CA: the deployment cannot continue the CRL it imported for it")
+	code, _ = env.get(t, crlPath)
+	assert.Equal(t, http.StatusNotFound, code)
+	code, _ = env.get(t, certPath)
+	assert.Equal(t, http.StatusNotFound, code)
+
 	// org C comes under the tier: an older CRL of the intermediate CA is
 	// still refused, though none is served, and the last one is taken
 	_, err = env.ra.ActivateIssuer(ctx, activation(c, pendingC, l1))
 	require.NoError(t, err)
 	require.Len(t, upstream(c), 2)
-	_, err = env.ra.ImportCrl(ctx, &privpb.ImportCrlRequest{OrgID: c, Crl: crl4})
-	requireStatus(t, err, codes.FailedPrecondition, "the CRL is not newer than the last one imported for the CA")
-	// nor another list with the number and the time of the last one: it is
-	// signed by the CA too, and does not have the revocation
 	last, err := core.ParseCrl(crl5)
 	require.NoError(t, err)
+	staleMsg := "the CRL is not newer than the last one imported for the CA: number 5, issued " + last.ThisUpdate.UTC().Format(time.RFC3339)
+	_, err = env.ra.ImportCrl(ctx, &privpb.ImportCrlRequest{OrgID: c, Crl: crl4})
+	requireStatus(t, err, codes.FailedPrecondition, staleMsg)
+	// nor another list with the number and the time of the last one: it is
+	// signed by the CA too, and does not have the revocation
 	_, err = env.ra.ImportCrl(ctx, &privpb.ImportCrlRequest{OrgID: c, Crl: l1.SignCRLAt(t, 5, last.ThisUpdate)})
-	requireStatus(t, err, codes.FailedPrecondition, "the CRL is not newer than the last one imported for the CA")
+	requireStatus(t, err, codes.FailedPrecondition, staleMsg)
 	code, _ = env.get(t, crlPath)
 	assert.Equal(t, http.StatusNotFound, code)
 	imported, err = env.ra.ImportCrl(ctx, &privpb.ImportCrlRequest{OrgID: c, Crl: crl5})

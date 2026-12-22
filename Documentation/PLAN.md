@@ -303,7 +303,8 @@ Done.
    issuer too, and a key identifier is that of an issuer with a key or of
    upstream CAs, never both. A removal moves the CRL to the row of another org, and the last
    one takes it away; its number stays (`last_crl`), so no older CRL is
-   imported later.
+   imported later, and an issuer with the key of that CA is refused
+   (`db.ErrFormerUpstream`).
 3. `ImportCrl` (`Admin,Security,APIKey` with `ca:write`; `core.ParseCrl`,
    `core.UpstreamCrl`, `db.ImportCrl`): one complete CRL, signed by an
    `External` issuer of the org, with a higher number than the stored one

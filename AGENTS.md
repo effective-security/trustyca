@@ -23,9 +23,9 @@ Package boundaries and direct internal imports are listed in
    `rg` for literals, documentation/configuration, graph coverage gaps, or a
    concept absent from the map; scope searches to the owning package first.
    Add any missing ownership or invariant to the codemap in the same change.
-4. Read `FINDINGS.md`, when you have it, before changing surprising
-   behavior: it is the local list of known defects and is gitignored, so it
-   may be absent. [`ROADMAP.md`](ROADMAP.md) owns active planned work.
+4. Read [`FINDINGS.md`](FINDINGS.md) before changing surprising behavior:
+   it lists the current bugs. [`ROADMAP.md`](ROADMAP.md) owns the planned
+   work of a larger scope. Both are tracked and committed.
    [`Documentation/design/DESIGN.md`](Documentation/design/DESIGN.md) is the
    accepted design and [`Documentation/PLAN.md`](Documentation/PLAN.md) its
    implementation phases; the CA and CIS services are still stubs.
@@ -311,12 +311,20 @@ locally. Pushes to `main` that change `.VERSION` create a tag
   worse than no sample; compile a changed sample before committing it.
 - When you add a package, add `doc.go` and a section plus concept-index
   rows in `Documentation/codemap.md`.
-- When you find a defect you are not fixing in the same change, add it to
-  your local `FINDINGS.md` with the next free ID. It is not committed, so
-  committed code, comments and docs never cite a finding ID: state the
-  constraint itself in the comment. Larger API or contract changes, and
-  defects that need public tracking, go to `ROADMAP.md`; do not publish an
-  exploitable security detail there.
+- `FINDINGS.md` and `ROADMAP.md` are both tracked: commit their updates
+  with the change they belong to.
+  - `FINDINGS.md` has the current bugs and verification gaps, each small
+    enough for one change. When you find a defect you are not fixing in the
+    same change, add it with the next free ID; IDs are never reused. Remove
+    it in the change that fixes it.
+  - `ROADMAP.md` has the bigger scope: features, API or contract changes,
+    and work that spans several changes. A finding that grows to that size
+    moves there.
+  - The two files may cite each other's IDs. Code, comments and other docs
+    never cite a finding ID, since the entry goes when the bug is fixed:
+    state the constraint itself.
+  - The repository is public: put no exploitable security detail in either
+    file. Report it to the maintainers privately.
 
 #### Keep `Documentation/codemap.md` current
 
@@ -355,8 +363,8 @@ Start here instead of grepping the tree.
   ceremonies with approvals. PLAN.md says which phases are done.
 - **[`Documentation/PLAN.md`](Documentation/PLAN.md)** — implementation
   phases of the design and their status.
-- **[`ROADMAP.md`](ROADMAP.md)** — larger planned work.
-- **`FINDINGS.md`** — local, gitignored list of known defects. Read it
+- **[`ROADMAP.md`](ROADMAP.md)** — planned work of a larger scope.
+- **[`FINDINGS.md`](FINDINGS.md)** — the current bugs. Read it
   before "fixing" surprising behavior: it may already be recorded, with the
   compatibility decision still open.
 - **[`MCP.md`](MCP.md)** — codebase-memory-mcp project selection and usage.

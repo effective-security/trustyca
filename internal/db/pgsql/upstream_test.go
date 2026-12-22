@@ -1,11 +1,15 @@
 package pgsql_test
 
 import (
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
@@ -78,6 +82,17 @@ func newUpstreamCrl(row *model.Issuer, number int64, thisUpdate xdb.Time, pem st
 		NextUpdate: thisUpdate.Add(30 * 24 * time.Hour),
 		Pem:        pem,
 	}
+}
+
+// requireStaleCrl checks that an import was refused as not newer than the
+// last CRL of the upstream CA, and that the refusal names that one
+func requireStaleCrl(t *testing.T, err error, number int64, issued xdb.Time, msg string) {
+	t.Helper()
+	require.ErrorIs(t, err, db.ErrStaleCrlNumber, msg)
+	var stale *db.StaleCrlError
+	require.ErrorAs(t, err, &stale, msg)
+	assert.Equal(t, number, stale.CrlNumber, msg)
+	assert.WithinDuration(t, issued.UTC(), stale.ThisUpdate.UTC(), time.Millisecond, msg)
 }
 
 // Test_UpstreamIssuers covers the rows orgs have of the CAs above their
@@ -490,7 +505,7 @@ func Test_Upstream_ImportCrl(t *testing.T) {
 		"of the other org": newUpstreamCrl(l1B, 8, later.Add(-time.Minute), "crl-stale"),
 	} {
 		_, err = provider.ImportCrl(ctx, stale)
-		assert.ErrorIs(t, err, db.ErrStaleCrlNumber, name)
+		requireStaleCrl(t, err, 7, later, name)
 	}
 	stored, err := provider.GetCrl(ctx, l1A.Skid)
 	require.NoError(t, err)
@@ -541,7 +556,7 @@ func Test_Upstream_ImportCrl_LastRow(t *testing.T) {
 		"another list as the last one":    newUpstreamCrl(rowB, 7, issued, "crl-stale"),
 	} {
 		_, err = provider.ImportCrl(ctx, stale)
-		assert.ErrorIs(t, err, db.ErrStaleCrlNumber, name)
+		requireStaleCrl(t, err, 7, issued, name)
 	}
 	_, err = provider.GetCrl(ctx, rowB.Skid)
 	assert.ErrorContains(t, err, "record not found", "nothing was stored")
@@ -571,4 +586,75 @@ func Test_Upstream_ImportCrl_LastRow(t *testing.T) {
 	crl9, err := provider.ImportCrl(ctx, newUpstreamCrl(rowA, 9, issued.Add(time.Hour), "crl-9"))
 	require.NoError(t, err)
 	assert.EqualValues(t, 9, crl9.CrlNumber)
+}
+
+// Test_Upstream_FormerKey covers the key of an upstream CA after the last org
+// removed its row: once a CRL of it was imported, the key is not taken into
+// the deployment, which would publish a CRL that starts again at the address
+// of the imported one, without what that one revoked
+func Test_Upstream_FormerKey(t *testing.T) {
+	_, orgA := setupOwnerAndOrg(t, "Test_Upstream_FormerKey A")
+	_, orgB := setupOwnerAndOrg(t, "Test_Upstream_FormerKey B")
+
+	root := testutils.NewTestCA(t, "Former Upstream Root", nil)
+	l1 := testutils.NewTestCA(t, "Former Upstream L1", root)
+	noCrl := testutils.NewTestCA(t, "Former Upstream Without CRL", root)
+
+	rows := registerUpstream(t, orgA.ID, l1, noCrl)
+	row := upstreamRow(t, rows, l1)
+	_, err := provider.ImportCrl(ctx, newUpstreamCrl(row, 5, xdb.Now(), "crl-5"))
+	require.NoError(t, err)
+	for _, r := range rows {
+		_, err = provider.DeleteUpstreamIssuer(ctx, orgA.ID.UInt64(), r.ID.UInt64())
+		require.NoError(t, err)
+	}
+
+	// whichever org brings the key
+	for _, orgID := range []xdb.ID{orgA.ID, orgB.ID} {
+		_, err = provider.RegisterIssuer(ctx, newTestIssuer(orgID, xdb.ID(0), "former_l1", l1, pb.AuthorityType_Intermediate, xdb.ID(0)), nil)
+		require.ErrorIs(t, err, db.ErrFormerUpstream)
+	}
+
+	// The pending row and the external CA derive different identifiers
+	// from the same key. Activation must check the certificate's identifier.
+	pendingSkid, err := ca.SubjectKeyID(l1.Key.Public())
+	require.NoError(t, err)
+	require.NotEqual(t, row.Skid, pendingSkid)
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
+		Subject: l1.Cert.Subject,
+	}, l1.Key)
+	require.NoError(t, err)
+	pending := registerIssuer(t, &model.Issuer{
+		OrgID:       orgB.ID,
+		Label:       "pending_former",
+		Type:        pb.AuthorityType_Intermediate,
+		Status:      pb.IssuerStatus_Pending,
+		Skid:        pendingSkid,
+		Subject:     l1.Cert.Subject.String(),
+		KeyProvider: testKeyProvider,
+		KeyID:       "trustyca/" + orgB.ID.String() + "/0/pending_former",
+		CsrPem:      string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})),
+	})
+	crt := root.SignCA(t, pending.CsrPem)
+	act := *pending
+	act.SetCertificate(crt, testutils.CertPEM(crt), "", testutils.CertPEM(root.Cert))
+	require.Equal(t, row.Skid, act.Skid)
+	_, err = provider.ActivateIssuer(ctx, &act)
+	require.ErrorIs(t, err, db.ErrFormerUpstream)
+	stored, err := provider.GetIssuer(ctx, pending.ID.UInt64())
+	require.NoError(t, err)
+	assert.Equal(t, pb.IssuerStatus_Pending, stored.Status)
+	assert.Equal(t, pendingSkid, stored.Skid)
+	assert.Equal(t, pending.CsrPem, stored.CsrPem)
+	_, err = provider.GetIssuerBySKID(ctx, row.Skid)
+	assert.ErrorContains(t, err, "record not found", "nothing was stored")
+
+	// while an org has the CA again, the refusal is the one of an upstream CA
+	again := upstreamRow(t, registerUpstream(t, orgA.ID, l1), l1)
+	_, err = provider.RegisterIssuer(ctx, newTestIssuer(orgB.ID, xdb.ID(0), "former_l1", l1, pb.AuthorityType_Intermediate, xdb.ID(0)), nil)
+	require.ErrorIs(t, err, db.ErrIssuerKeyConflict)
+	assert.EqualValues(t, 0, again.CrlNumber)
+
+	// a CA whose CRL was never imported has none to continue
+	registerIssuer(t, newTestIssuer(orgB.ID, xdb.ID(0), "former_no_crl", noCrl, pb.AuthorityType_Intermediate, xdb.ID(0)))
 }

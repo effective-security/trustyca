@@ -20,7 +20,7 @@
 // project. The sentinel errors of the CA tables (ErrAlreadyRevoked,
 // ErrStaleCrlNumber, ErrRootConflict, ErrCeremonyState, ErrOrgScopeRequired,
 // ErrOrgRequired, ErrUpstreamCertificate, ErrIssuerKeyConflict,
-// ErrIssuerInUse) are compared with errors.Is.
+// ErrFormerUpstream, ErrIssuerInUse) are compared with errors.Is.
 //
 // A ceremony changes only through moves that carry their condition in the
 // statement: DecideCeremony counts the approvals of a pending ceremony in a
@@ -37,8 +37,10 @@
 // RegisterUpstreamIssuers (ErrUpstreamCertificate for another certificate
 // of a registered key identifier), RegisterIssuer and ActivateIssuer
 // (ErrIssuerKeyConflict), ImportCrl (ErrStaleCrlNumber for a CRL that is
-// not newer) and DeleteUpstreamIssuer (ErrIssuerInUse while an issuer of
+// not newer, as a StaleCrlError that names the last one) and DeleteUpstreamIssuer (ErrIssuerInUse while an issuer of
 // the org is under the CA). The CRL goes with the last row orgs have of the
 // CA and a record of it stays: ImportCrl then takes that same CRL again,
-// once, or a newer one, and an older or a different one is stale.
+// once, or a newer one, and an older or a different one is stale. The key
+// of that CA is not taken into the deployment then (ErrFormerUpstream): the
+// record has no revocations, so the CRL cannot be continued.
 package db

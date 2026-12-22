@@ -593,9 +593,12 @@ func TestService_ImportCrl(t *testing.T) {
 	newer := func(number int64) *privpb.ImportCrlRequest {
 		return &privpb.ImportCrlRequest{Crl: tier.l1.SignCRL(t, number)}
 	}
-	crls.fail(errors.WithStack(db.ErrStaleCrlNumber))
+	crls.fail(errors.WithStack(&db.StaleCrlError{
+		CrlNumber:  9,
+		ThisUpdate: xdb.ParseTime("2026-12-01T10:20:30Z"),
+	}))
 	_, err = svc.ImportCrl(admin, newer(7))
-	assert.EqualError(t, err, "conflict: the CRL is not newer than the last one imported for the CA", "another import was first, or the CRL went with the last row")
+	assert.EqualError(t, err, "conflict: the CRL is not newer than the last one imported for the CA: number 9, issued 2026-12-01T10:20:30Z", "another import was first, or the CRL went with the last row")
 	crls.fail(errors.WithStack(db.ErrIssuerKeyConflict))
 	_, err = svc.ImportCrl(admin, newer(7))
 	assert.EqualError(t, err, "conflict: the key of the CA is in the deployment: its CRL is published, not imported")

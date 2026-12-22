@@ -614,7 +614,10 @@ addresses is the online one, which has no key of that CA.
   deployment has a key for, in any org and any status, or to upstream CAs,
   never to both: the first publishes its CRL, the others have theirs
   imported. `RegisterIssuer`, `ImportIssuer` and `ActivateIssuer` refuse an
-  issuer whose key identifier orgs have as an upstream CA. A hierarchy that
+  issuer whose key identifier orgs have as an upstream CA, and one that
+  orgs had as an upstream CA with an imported CRL: the deployment knows the
+  number of that CRL but not what it revoked, so it would publish a CRL that
+  starts again where the imported one was served. A hierarchy that
   lives in one deployment is made from the root down, and gets no
   `External` row. The key identifier of an issuer is the one in its
   certificate, so `ImportIssuer` and `ActivateIssuer` take a certificate
@@ -640,7 +643,8 @@ addresses is the online one, which has no key of that CA.
   identifier (`last_crl`), so `ImportCrl` does not go back: a later org
   under the CA imports that same CRL or a newer one, and an older one, or
   another list with the same number and time, is refused though none is
-  served.
+  served. The refusal names the number and the time of the last one, which
+  a tier restored from a backup has to go past.
 - **Trust anchors.** An `External` root is where the chain of an issuer
   ends. What an org publishes as its trust anchors stays its own decision,
   `RegisterRoot`.
@@ -663,9 +667,9 @@ addresses is the online one, which has no key of that CA.
 
 Not built, and in ROADMAP RM-012: another certificate for the key of an
 upstream CA (its renewal under the same key), the key of an upstream CA
-brought into the deployment (while orgs have the CA it is refused; after the
-last row went it is taken, and the CRL the deployment then publishes for it
-has neither the number nor the entries of the imported one), and what the
+brought into the deployment (it is refused, also after the last row went
+when a CRL was imported; taking it needs the last CRL kept, its number
+continued and its entries carried over), and what the
 service does when an imported CRL lists one of its own issuers.
 
 ## 10. An air-gapped instance

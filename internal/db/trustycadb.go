@@ -248,6 +248,10 @@ type CaReadonlyDb interface {
 // AuthorityTx exposes the writes that can commit with a ceremony result.
 type AuthorityTx = pgsql.AuthorityTx
 
+// StaleCrlError is the ErrStaleCrlNumber of ImportCrl, with the number and
+// the time of the last CRL that was imported for the upstream CA
+type StaleCrlError = pgsql.StaleCrlError
+
 // CaDb defines an interface for CRUD operations on the CA tables.
 // Every mutation of an existing row names the org of the row, so a row of
 // another org is not found or not deleted. State changes that must agree are one transaction: a
@@ -261,14 +265,18 @@ type CaDb interface {
 	// RegisterIssuer inserts an issuer: a Pending one with its CSR, any
 	// other status with its certificate. A root issuer requires its anchor,
 	// its certificate as a trust anchor of its org, registered in the same
-	// transaction as RegisterRoot does; any other issuer takes nil.
+	// transaction as RegisterRoot does; any other issuer takes nil. The key
+	// identifier of an upstream CA fails with ErrIssuerKeyConflict, and the
+	// one of a former upstream CA with an imported CRL with
+	// ErrFormerUpstream.
 	RegisterIssuer(ctx context.Context, m *model.Issuer, anchor *model.RootCertificate) (*model.Issuer, error)
 	// UpdateIssuer changes the lifecycle status or the runtime settings of
 	// an issuer; Destroyed also clears the protected key material
 	UpdateIssuer(ctx context.Context, req *query.UpdateIssuerRequest) (*model.Issuer, error)
 	// ActivateIssuer sets the certificate of a Pending issuer of the model's
 	// org, clears its CSR and makes it Active; an issuer that is not
-	// Pending is not found
+	// Pending is not found. It refuses the key identifiers that
+	// RegisterIssuer refuses
 	ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.Issuer, error)
 	// DeletePendingIssuer deletes an issuer of the org that is still
 	// Pending and returns its row; an issuer that is not Pending is not
@@ -336,7 +344,8 @@ type CaDb interface {
 	// identifier and records its number on the row every org has of that
 	// CA, in one transaction; the model names the External row of the org
 	// that imports it. A CRL that is not newer than the stored one, by its
-	// number and its time, fails with ErrStaleCrlNumber, as does one that is
+	// number and its time, fails with ErrStaleCrlNumber (a StaleCrlError
+	// with the number and the time of the last one), as does one that is
 	// older than the last one imported, when that one went with the last row
 	// of the CA. The CRL of a CA whose key the deployment has fails with
 	// ErrIssuerKeyConflict
@@ -407,6 +416,10 @@ var (
 	// the one of an issuer with its key in the deployment and the one of an
 	// upstream CA
 	ErrIssuerKeyConflict = pgsql.ErrIssuerKeyConflict
+	// ErrFormerUpstream is returned by RegisterIssuer and ActivateIssuer
+	// when the key identifier was the one of an upstream CA with an imported
+	// CRL
+	ErrFormerUpstream = pgsql.ErrFormerUpstream
 	// ErrIssuerInUse is returned by DeleteUpstreamIssuer when an issuer of
 	// the org is under the upstream CA
 	ErrIssuerInUse = pgsql.ErrIssuerInUse
