@@ -7,7 +7,7 @@ Table: apikey
 ├─────┼────────────┼──────────────────────────┼─────────────┼──────┼─────┼───────┼─────────────────────────┤
 │ 1   │ id         │ bigint                   │ int8        │      │     │ YES   │                         │
 │ 2   │ org_id     │ bigint                   │ int8        │      │     │ YES   │ trustyca.project.org_id │
-│ 3   │ project_id │ bigint                   │ int8        │ YES  │     │ YES   │ trustyca.project.org_id │
+│ 3   │ project_id │ bigint                   │ int8        │ YES  │     │ YES   │ trustyca.project.id     │
 │ 4   │ key        │ character varying        │ varchar     │      │ 128 │ YES   │                         │
 │ 5   │ secret     │ character varying        │ varchar     │      │ 128 │       │                         │
 │ 6   │ label      │ character varying        │ varchar     │      │ 260 │       │                         │
@@ -37,7 +37,7 @@ Table: ca_policy
 ├─────┼──────────────┼──────────────────────────┼─────────────┼──────┼─────┼───────┼─────────────────────────┤
 │ 1   │ id           │ bigint                   │ int8        │      │     │ YES   │                         │
 │ 2   │ org_id       │ bigint                   │ int8        │      │     │ YES   │ trustyca.project.org_id │
-│ 3   │ project_id   │ bigint                   │ int8        │ YES  │     │ YES   │ trustyca.project.org_id │
+│ 3   │ project_id   │ bigint                   │ int8        │ YES  │     │ YES   │ trustyca.project.id     │
 │ 4   │ approvals    │ integer                  │ int4        │      │     │       │                         │
 │ 5   │ ceremony_ttl │ bigint                   │ int8        │      │     │       │                         │
 │ 6   │ created_at   │ timestamp with time zone │ timestamptz │      │     │       │                         │
@@ -253,7 +253,7 @@ Table: invite
 ├─────┼────────────┼──────────────────────────┼─────────────┼──────┼─────┼───────┼─────────────────────────┤
 │ 1   │ id         │ bigint                   │ int8        │      │     │ YES   │                         │
 │ 2   │ org_id     │ bigint                   │ int8        │      │     │ YES   │ trustyca.project.org_id │
-│ 3   │ project_id │ bigint                   │ int8        │ YES  │     │ YES   │ trustyca.project.org_id │
+│ 3   │ project_id │ bigint                   │ int8        │ YES  │     │ YES   │ trustyca.project.id     │
 │ 4   │ inviter_id │ bigint                   │ int8        │      │     │       │ trustyca.user.id        │
 │ 5   │ email      │ character varying        │ varchar     │      │ 160 │ YES   │                         │
 │ 6   │ role       │ integer                  │ int4        │      │     │       │                         │
@@ -378,7 +378,7 @@ Table: membership
 ├─────┼────────────┼──────────────────────────┼─────────────┼──────┼─────┼───────┼─────────────────────────┤
 │ 1   │ id         │ bigint                   │ int8        │      │     │ YES   │                         │
 │ 2   │ org_id     │ bigint                   │ int8        │      │     │ YES   │ trustyca.project.org_id │
-│ 3   │ project_id │ bigint                   │ int8        │ YES  │     │ YES   │ trustyca.project.org_id │
+│ 3   │ project_id │ bigint                   │ int8        │ YES  │     │ YES   │ trustyca.project.id     │
 │ 4   │ user_id    │ bigint                   │ int8        │      │     │ YES   │ trustyca.user.id        │
 │ 5   │ role       │ integer                  │ int4        │      │     │       │                         │
 │ 6   │ created_at │ timestamp with time zone │ timestamptz │      │     │       │                         │

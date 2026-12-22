@@ -18,7 +18,8 @@ import (
 // Pending issuer carries its CSR, any other status its certificate; the
 // label is unique in its scope and the SKID among the issuers with a key.
 // A key identifier that an org has as an upstream CA fails with
-// ErrIssuerKeyConflict; the row of an upstream CA is stored by
+// ErrIssuerKeyConflict, and one of a former upstream CA with an imported
+// CRL with ErrFormerUpstream; the row of an upstream CA is stored by
 // RegisterUpstreamIssuers. A root issuer requires its anchor, its own
 // certificate as a trust anchor of its org, which is registered as
 // RegisterRoot does in the transaction of the insert, so a root issuer is
@@ -167,7 +168,8 @@ func (p *Provider) UpdateIssuer(ctx context.Context, req *query.UpdateIssuerRequ
 // model, clears its CSR and makes it Active. The issuer is reported as not
 // found when it does not exist, is not Pending or is not of the model's org.
 // A certificate whose key identifier an org has as an upstream CA fails
-// with ErrIssuerKeyConflict.
+// with ErrIssuerKeyConflict, and one of a former upstream CA with an imported
+// CRL with ErrFormerUpstream.
 func (p *Provider) ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.Issuer, error) {
 	if m.ID.IsZero() {
 		return nil, errors.New("issuer ID is required")

@@ -635,6 +635,8 @@ func (op *activateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "issuer key is already registered")
 		case errors.Is(err, db.ErrIssuerKeyConflict):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, issuerKeyUpstreamMsg)
+		case errors.Is(err, db.ErrFormerUpstream):
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, issuerKeyFormerMsg)
 		}
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to activate issuer")
 	}

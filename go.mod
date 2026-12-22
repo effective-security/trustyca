@@ -10,7 +10,7 @@ require (
 	github.com/effective-security/protoc-gen-go v0.25.135
 	github.com/effective-security/servefiles v0.0.0-20231231152618-8f0e3ad31aae
 	github.com/effective-security/x v1.1.117
-	github.com/effective-security/xdb v1.0.174
+	github.com/effective-security/xdb v1.0.176
 	github.com/effective-security/xlog v1.0.72
 	github.com/effective-security/xpki/v2 v2.1.346
 	github.com/go-jose/go-jose/v4 v4.1.9

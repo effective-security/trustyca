@@ -187,6 +187,8 @@ func registerIssuer(ctx context.Context, tx db.AuthorityTx, row *model.Issuer) (
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "issuer key is already registered")
 		case errors.Is(err, db.ErrIssuerKeyConflict):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, issuerKeyUpstreamMsg)
+		case errors.Is(err, db.ErrFormerUpstream):
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, issuerKeyFormerMsg)
 		case errors.Is(err, db.ErrRootConflict):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "root certificate is registered in another scope")
 		}

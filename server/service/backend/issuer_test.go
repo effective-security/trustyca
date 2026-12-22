@@ -442,6 +442,9 @@ func TestService_ImportIssuer(t *testing.T) {
 	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).Return(nil, errors.WithStack(db.ErrIssuerKeyConflict))
 	_, err = svc.ImportIssuer(ctx, req)
 	assert.EqualError(t, err, "conflict: issuer key is registered as an upstream CA: the deployment imports its CRL and cannot also publish it")
+	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).Return(nil, errors.WithStack(db.ErrFormerUpstream))
+	_, err = svc.ImportIssuer(ctx, req)
+	assert.EqualError(t, err, "conflict: issuer key is the one of a former upstream CA: the deployment cannot continue the CRL it imported for it")
 
 	// the imported issuer signs
 	tca.addProfile(testOrgID(), xdb.ID(0), peerProfileDef("byo-peer", "BYO", "1h"))
@@ -610,6 +613,22 @@ func TestService_ActivateIssuer(t *testing.T) {
 	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).Return(nil, errors.New("db down"))
 	_, err = svc.ActivateIssuer(ctx, req2)
 	assert.EqualError(t, err, "unexpected: failed to activate issuer")
+
+	// Only the identifier in the externally signed certificate matches
+	// the former upstream CA whose CRL was imported.
+	offline := testutils.NewTestCA(t, "Offline Root", nil)
+	external := offline.SignCA(t, p2.CsrPem)
+	skid := certutil.GetSubjectKeyID(external)
+	require.NotEqual(t, p2.Skid, skid)
+	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Cond(func(m *model.Issuer) bool {
+		return m != nil && m.OrgID == p2.OrgID && m.ID == p2.ID && m.Skid == skid
+	})).Return(nil, errors.WithStack(db.ErrFormerUpstream))
+	_, err = svc.ActivateIssuer(ctx, &privpb.ActivateIssuerRequest{
+		ID:          p2.ID.String(),
+		Certificate: testutils.CertPEM(external),
+		Root:        testutils.CertPEM(offline.Cert),
+	})
+	assert.EqualError(t, err, "conflict: issuer key is the one of a former upstream CA: the deployment cannot continue the CRL it imported for it")
 }
 
 func TestService_UpdateIssuer(t *testing.T) {

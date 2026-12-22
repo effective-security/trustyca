@@ -30,7 +30,7 @@ type APIKey struct {
 	// OrgID represents 'org_id' column of 'bigint'
 	OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.org_id" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
-	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.org_id" json:",omitempty"`
+	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.id" json:",omitempty"`
 	// Key represents 'key' column of 'character varying'
 	Key string `db:"key,varchar,max:128,index" json:",omitempty"`
 	// Secret represents 'secret' column of 'character varying'
@@ -114,7 +114,7 @@ type CaPolicy struct {
 	// OrgID represents 'org_id' column of 'bigint'
 	OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.org_id" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
-	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.org_id" json:",omitempty"`
+	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.id" json:",omitempty"`
 	// Approvals represents 'approvals' column of 'integer'
 	Approvals uint32 `db:"approvals,int4" json:",omitempty"`
 	// CeremonyTTL represents 'ceremony_ttl' column of 'bigint'
@@ -711,7 +711,7 @@ type Invite struct {
 	// OrgID represents 'org_id' column of 'bigint'
 	OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.org_id" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
-	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.org_id" json:",omitempty"`
+	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.id" json:",omitempty"`
 	// InviterID represents 'inviter_id' column of 'bigint'
 	InviterID xdb.ID `db:"inviter_id,int8,fk:trustyca.user.id" json:",omitempty"`
 	// Email represents 'email' column of 'character varying'
@@ -1056,7 +1056,7 @@ type Membership struct {
 	// OrgID represents 'org_id' column of 'bigint'
 	OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.project.org_id" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
-	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.org_id" json:",omitempty"`
+	ProjectID xdb.ID `db:"project_id,int8,null,index,fk:trustyca.project.id" json:",omitempty"`
 	// UserID represents 'user_id' column of 'bigint'
 	UserID xdb.ID `db:"user_id,int8,index,fk:trustyca.user.id" json:",omitempty"`
 	// Role represents 'role' column of 'integer'
