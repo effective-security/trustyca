@@ -18,7 +18,6 @@ import (
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
-	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
@@ -314,7 +313,7 @@ func TestService_Upstream_ForgedRoot(t *testing.T) {
 		}
 	}
 	crls := newUpstreamCrls()
-	crls.serve(tca.cadb)
+	crls.serve(tca)
 	_, err = svc.ImportCrl(testCtx(orgAdminUser, "2"), &privpb.ImportCrlRequest{Crl: tier.l1.SignCRL(t, 1)})
 	require.NoError(t, err)
 }
@@ -400,9 +399,21 @@ func newUpstreamCrls() *upstreamCrls {
 	}
 }
 
-func (s *upstreamCrls) serve(cadb *mocktrustycadb.MockCaDb) {
-	cadb.EXPECT().GetCrl(gomock.Any(), gomock.Any()).DoAndReturn(s.get).AnyTimes()
-	cadb.EXPECT().ImportCrl(gomock.Any(), gomock.Any()).DoAndReturn(s.importCrl).AnyTimes()
+func (s *upstreamCrls) serve(tca *testCA) {
+	tca.cadb.EXPECT().GetCrl(gomock.Any(), gomock.Any()).DoAndReturn(s.get).AnyTimes()
+	tca.cadb.EXPECT().ImportCrl(gomock.Any(), gomock.Any()).DoAndReturn(s.importCrl).AnyTimes()
+	tca.rows.serveCrls(s.getMany)
+}
+
+func (s *upstreamCrls) getMany(ctx context.Context, ikids []string) ([]*model.Crl, error) {
+	var res []*model.Crl
+	for _, ikid := range ikids {
+		crl, err := s.get(ctx, ikid)
+		if err == nil {
+			res = append(res, crl)
+		}
+	}
+	return res, nil
 }
 
 func (s *upstreamCrls) fail(err error) {
@@ -464,7 +475,7 @@ func TestService_ImportCrl(t *testing.T) {
 	l1Org2, _ := tca.addUpstream(t, xdb.NewID(2), tier)
 	tca.addUpstream(t, xdb.NewID(2), foreign)
 	crls := newUpstreamCrls()
-	crls.serve(tca.cadb)
+	crls.serve(tca)
 
 	_, err := svc.ImportCrl(admin, nil)
 	assert.EqualError(t, err, "bad_request: missing CRL")
@@ -631,7 +642,7 @@ func TestService_ImportCrl_RevokedIssuer(t *testing.T) {
 	tier := newOfflineTier(t, "Revoking Tier")
 	tca.addUpstream(t, testOrgID(), tier)
 	tca.addUpstream(t, xdb.NewID(2), tier)
-	newUpstreamCrls().serve(tca.cadb)
+	newUpstreamCrls().serve(tca)
 
 	issuing := testutils.NewTestCA(t, "Revoked Issuing", tier.l1)
 	row := &model.Issuer{
@@ -706,7 +717,7 @@ func TestService_ImportCrl_RemovalEntry(t *testing.T) {
 	tca.addUpstream(t, testOrgID(), tier)
 	tca.addUpstream(t, xdb.NewID(2), tier)
 	crls := newUpstreamCrls()
-	crls.serve(tca.cadb)
+	crls.serve(tca)
 
 	_, err := svc.ImportCrl(admin, &privpb.ImportCrlRequest{Crl: tier.root.SignCRL(t, 1)})
 	require.NoError(t, err)
@@ -751,7 +762,7 @@ func TestService_ImportCrl_RevokedIssuer_Canceled(t *testing.T) {
 	tca.addUpstream(t, testOrgID(), tier)
 	tca.addUpstream(t, xdb.NewID(2), tier)
 	crls := newUpstreamCrls()
-	crls.serve(tca.cadb)
+	crls.serve(tca)
 
 	ctx, cancel := context.WithCancel(testCtx(orgAdminUser, "1"))
 	defer cancel()
@@ -772,7 +783,7 @@ func TestService_ImportCrl_RevokedIssuer_Pages(t *testing.T) {
 	tca := newTestCA(t, ctrl)
 	svc := tca.service()
 	tier := newOfflineTier(t, "Shared Tier")
-	const orgs = 2*revokedPageSize + 1
+	const orgs = 201
 	const lost = 150
 	var want []uint64
 	for id := uint64(1); id <= orgs; id++ {
@@ -781,7 +792,7 @@ func TestService_ImportCrl_RevokedIssuer_Pages(t *testing.T) {
 			want = append(want, id)
 		}
 	}
-	newUpstreamCrls().serve(tca.cadb)
+	newUpstreamCrls().serve(tca)
 	tca.events.createErr = errors.New("db down")
 	tca.events.createErrOrg = lost
 
@@ -879,4 +890,117 @@ func TestService_DeleteIssuer_Upstream(t *testing.T) {
 	require.NotNil(t, evt)
 	assert.Equal(t, l1.ID.UInt64(), evt.ReferenceID.UInt64())
 	assert.Equal(t, `upstream CA "`+l1.Subject+`" deleted`, evt.Description.String())
+}
+
+// TestService_Upstream_Revoked refuses to activate or to import an issuer
+// that a CRL the deployment serves revokes, itself or a CA above it: when
+// the request or its ceremony is prepared, and again in the transaction
+func TestService_Upstream_Revoked(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	tca := newTestCA(t, ctrl)
+	svc := tca.service()
+	admin := testCtx(orgAdminUser, "1")
+	tier := newOfflineTier(t, "Revoked Tier")
+	tca.addUpstream(t, xdb.NewID(2), tier)
+	crls := newUpstreamCrls()
+	crls.serve(tca)
+	importCrl := func(crl string) {
+		t.Helper()
+		_, err := svc.ImportCrl(testCtx(orgAdminUser, "2"), &privpb.ImportCrlRequest{Crl: crl})
+		require.NoError(t, err)
+	}
+	serialOf := func(req *privpb.ActivateIssuerRequest) *big.Int {
+		crt, err := certutil.ParseFromPEM([]byte(req.Certificate))
+		require.NoError(t, err)
+		return crt.SerialNumber
+	}
+	at := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	since := at.Add(-time.Hour).Format(time.RFC3339)
+	l1Name, rootName := tier.l1.Cert.Subject.String(), tier.root.Cert.Subject.String()
+
+	// the CRL another org brought lists the certificate
+	pending := tca.newPending(t, testOrgID(), xdb.ID(0), "ONLINE")
+	req := tier.activation(t, pending)
+	crt, err := certutil.ParseFromPEM([]byte(req.Certificate))
+	require.NoError(t, err)
+	importCrl(tier.l1.SignCRLAt(t, 1, at, serialOf(req)))
+	revokedMsg := "conflict: the certificate of the issuer is revoked: CRL 1 of \"" + l1Name + "\" lists \"" +
+		crt.Subject.String() + "\" since " + since + ": Unspecified"
+	_, err = svc.ActivateIssuer(admin, req)
+	assert.Equal(t, codes.FailedPrecondition, status.Code(err))
+	assert.EqualError(t, err, revokedMsg)
+	_, err = svc.CreateCeremony(admin, &privpb.CreateCeremonyRequest{IssuerActivation: req})
+	assert.EqualError(t, err, revokedMsg, "nobody is asked to approve it")
+	assert.Zero(t, tca.events.count(pb.EventType_IssuerActivated))
+
+	// a CRL that is imported after the checks of the request is seen by the
+	// transaction, which stores nothing
+	importCrl(tier.l1.SignCRLAt(t, 2, at))
+	tca.rows.onRegisterUpstream = func() {
+		// the operation waits for the lock that this import holds: only a
+		// check that comes after the lock sees the CRL
+		importCrl(tier.l1.SignCRLAt(t, 3, at, serialOf(req)))
+	}
+	expectActivate(tca, 1)
+	_, err = svc.ActivateIssuer(admin, req)
+	assert.EqualError(t, err, strings.Replace(revokedMsg, "CRL 1", "CRL 3", 1))
+	assert.Zero(t, tca.events.count(pb.EventType_IssuerActivated))
+	tca.rows.onRegisterUpstream = nil
+
+	// the entry was a hold: the next CRL lifts it
+	again := tca.newPending(t, testOrgID(), xdb.ID(0), "ONLINE2")
+	req = tier.activation(t, again)
+	importCrl(tier.l1.SignCRLAt(t, 4, at))
+	expectActivate(tca, 1)
+	_, err = svc.ActivateIssuer(admin, req)
+	require.NoError(t, err)
+
+	// the root revokes the intermediate CA: nothing comes under it, an
+	// issuer that is imported with its key neither
+	importCrl(tier.root.SignCRLAt(t, 1, at, tier.l1.Cert.SerialNumber))
+	aboveMsg := "conflict: the certificate of a CA above the issuer is revoked: CRL 1 of \"" + rootName + "\" lists \"" +
+		l1Name + "\" since " + since + ": Unspecified"
+	third := tca.newPending(t, testOrgID(), xdb.ID(0), "ONLINE3")
+	_, err = svc.ActivateIssuer(admin, tier.activation(t, third))
+	assert.EqualError(t, err, aboveMsg)
+	issuing := testutils.NewTestCA(t, "Imported Issuing", tier.l1)
+	key, err := certutil.EncodePrivateKeyToPEM(issuing.Key)
+	require.NoError(t, err)
+	imported := &privpb.ImportIssuerRequest{
+		Label:         "IMPORTED",
+		Type:          pb.AuthorityType_Issuing,
+		Certificate:   testutils.CertPEM(issuing.Cert),
+		Intermediates: testutils.CertPEM(tier.l1.Cert),
+		Root:          testutils.CertPEM(tier.root.Cert),
+		KeyPem:        string(key),
+	}
+	_, err = svc.ImportIssuer(admin, imported)
+	assert.EqualError(t, err, aboveMsg)
+
+	// the import checks again in its transaction too, after the lock
+	tca.rows.serveCrls(func(context.Context, []string) ([]*model.Crl, error) {
+		return nil, nil
+	})
+	tca.rows.onRegisterUpstream = func() {
+		tca.rows.serveCrls(crls.getMany)
+	}
+	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, m *model.Issuer, _ *model.RootCertificate) (*model.Issuer, error) {
+			res := *m
+			res.ID = xdb.NewID(9001)
+			return &res, nil
+		})
+	registered := tca.events.count(pb.EventType_IssuerRegistered)
+	_, err = svc.ImportIssuer(admin, imported)
+	assert.EqualError(t, err, aboveMsg)
+	assert.Equal(t, registered, tca.events.count(pb.EventType_IssuerRegistered))
+
+	// a CRL that is not read lets nothing through
+	tca.rows.serveCrls(func(context.Context, []string) ([]*model.Crl, error) {
+		return nil, errors.New("db down")
+	})
+	_, err = svc.ImportIssuer(admin, imported)
+	assert.EqualError(t, err, "unexpected: unable to check the revocation of the issuer")
 }

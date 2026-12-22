@@ -13765,7 +13765,7 @@ func RegisterAuthServer(s grpc.ServiceRegistrar, srv AuthServer)
 
 
 <a name="RegisterCAServer"></a>
-## func [RegisterCAServer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L920>)
+## func [RegisterCAServer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L926>)
 
 ```go
 func RegisterCAServer(s grpc.ServiceRegistrar, srv CAServer)
@@ -15922,7 +15922,7 @@ type AuthorityType_EnumSlice []AuthorityType_Enum
 ```
 
 <a name="CAClient"></a>
-## type [CAClient](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L74-L237>)
+## type [CAClient](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L74-L240>)
 
 CAClient is the client API for CA service.
 
@@ -15949,7 +15949,8 @@ type CAClient interface {
     // PEM and stored protected. Used for bring-your-own-CA. The CAs above it
     // whose keys are not in the deployment become External issuers of the
     // org, as with ActivateIssuer, and the chain ends on a self-signed root
-    // as there.
+    // as there. An issuer that a CRL of the deployment revokes is refused as
+    // there.
     ImportIssuer(ctx context.Context, in *ImportIssuerRequest, opts ...grpc.CallOption) (*Issuer, error)
     // ActivateIssuer sets the externally signed certificate for a Pending
     // issuer and activates it. The chain is verified up to its root, which
@@ -15959,7 +15960,9 @@ type CAClient interface {
     // unless the org has it: the deployment then serves its certificate, and
     // its CRL once ImportCrl has taken one. The deployment keeps one
     // certificate for a key identifier, so a chain with another certificate
-    // for the key identifier of a registered upstream CA is refused.
+    // for the key identifier of a registered upstream CA is refused. So is
+    // an issuer whose certificate, or the one of a CA above it, is revoked by
+    // a CRL the deployment serves.
     ActivateIssuer(ctx context.Context, in *ActivateIssuerRequest, opts ...grpc.CallOption) (*Issuer, error)
     // SignIssuerCertificate signs the certificate of a subordinate CA whose
     // key is outside the scope, with a CA profile of an issuer of the org:
@@ -16098,7 +16101,7 @@ type CAClient interface {
 ```
 
 <a name="NewCAClient"></a>
-### func [NewCAClient](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L243>)
+### func [NewCAClient](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L246>)
 
 ```go
 func NewCAClient(cc grpc.ClientConnInterface) CAClient
@@ -16201,7 +16204,7 @@ func (msg *CAConstraint) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="CAServer"></a>
-## type [CAServer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L628-L791>)
+## type [CAServer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L631-L797>)
 
 CAServer is the server API for CA service. All implementations should embed UnimplementedCAServer for forward compatibility.
 
@@ -16226,7 +16229,8 @@ type CAServer interface {
     // PEM and stored protected. Used for bring-your-own-CA. The CAs above it
     // whose keys are not in the deployment become External issuers of the
     // org, as with ActivateIssuer, and the chain ends on a self-signed root
-    // as there.
+    // as there. An issuer that a CRL of the deployment revokes is refused as
+    // there.
     ImportIssuer(context.Context, *ImportIssuerRequest) (*Issuer, error)
     // ActivateIssuer sets the externally signed certificate for a Pending
     // issuer and activates it. The chain is verified up to its root, which
@@ -16236,7 +16240,9 @@ type CAServer interface {
     // unless the org has it: the deployment then serves its certificate, and
     // its CRL once ImportCrl has taken one. The deployment keeps one
     // certificate for a key identifier, so a chain with another certificate
-    // for the key identifier of a registered upstream CA is refused.
+    // for the key identifier of a registered upstream CA is refused. So is
+    // an issuer whose certificate, or the one of a CA above it, is revoked by
+    // a CRL the deployment serves.
     ActivateIssuer(context.Context, *ActivateIssuerRequest) (*Issuer, error)
     // SignIssuerCertificate signs the certificate of a subordinate CA whose
     // key is outside the scope, with a CA profile of an issuer of the org:
@@ -37091,7 +37097,7 @@ func (UnimplementedAuthServer) SelectOrg(context.Context, *SelectOrgRequest) (*U
 
 
 <a name="UnimplementedCAServer"></a>
-## type [UnimplementedCAServer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L798>)
+## type [UnimplementedCAServer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L804>)
 
 UnimplementedCAServer should be embedded to have forward compatible implementations.
 
@@ -37102,7 +37108,7 @@ type UnimplementedCAServer struct{}
 ```
 
 <a name="UnimplementedCAServer.ActivateIssuer"></a>
-### func \(UnimplementedCAServer\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L809>)
+### func \(UnimplementedCAServer\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L815>)
 
 ```go
 func (UnimplementedCAServer) ActivateIssuer(context.Context, *ActivateIssuerRequest) (*Issuer, error)
@@ -37111,7 +37117,7 @@ func (UnimplementedCAServer) ActivateIssuer(context.Context, *ActivateIssuerRequ
 
 
 <a name="UnimplementedCAServer.ApproveCeremony"></a>
-### func \(UnimplementedCAServer\) [ApproveCeremony](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L890>)
+### func \(UnimplementedCAServer\) [ApproveCeremony](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L896>)
 
 ```go
 func (UnimplementedCAServer) ApproveCeremony(context.Context, *ApproveCeremonyRequest) (*Ceremony, error)
@@ -37120,7 +37126,7 @@ func (UnimplementedCAServer) ApproveCeremony(context.Context, *ApproveCeremonyRe
 
 
 <a name="UnimplementedCAServer.CancelCeremony"></a>
-### func \(UnimplementedCAServer\) [CancelCeremony](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L896>)
+### func \(UnimplementedCAServer\) [CancelCeremony](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L902>)
 
 ```go
 func (UnimplementedCAServer) CancelCeremony(context.Context, *CancelCeremonyRequest) (*Ceremony, error)
@@ -37129,7 +37135,7 @@ func (UnimplementedCAServer) CancelCeremony(context.Context, *CancelCeremonyRequ
 
 
 <a name="UnimplementedCAServer.CreateCeremony"></a>
-### func \(UnimplementedCAServer\) [CreateCeremony](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L887>)
+### func \(UnimplementedCAServer\) [CreateCeremony](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L893>)
 
 ```go
 func (UnimplementedCAServer) CreateCeremony(context.Context, *CreateCeremonyRequest) (*Ceremony, error)
@@ -37138,7 +37144,7 @@ func (UnimplementedCAServer) CreateCeremony(context.Context, *CreateCeremonyRequ
 
 
 <a name="UnimplementedCAServer.DeleteIssuer"></a>
-### func \(UnimplementedCAServer\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L815>)
+### func \(UnimplementedCAServer\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L821>)
 
 ```go
 func (UnimplementedCAServer) DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
@@ -37147,7 +37153,7 @@ func (UnimplementedCAServer) DeleteIssuer(context.Context, *DeleteIssuerRequest)
 
 
 <a name="UnimplementedCAServer.DeleteProfile"></a>
-### func \(UnimplementedCAServer\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L848>)
+### func \(UnimplementedCAServer\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L854>)
 
 ```go
 func (UnimplementedCAServer) DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error)
@@ -37156,7 +37162,7 @@ func (UnimplementedCAServer) DeleteProfile(context.Context, *DeleteProfileReques
 
 
 <a name="UnimplementedCAServer.ExecuteCeremony"></a>
-### func \(UnimplementedCAServer\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L899>)
+### func \(UnimplementedCAServer\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L905>)
 
 ```go
 func (UnimplementedCAServer) ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*ExecuteCeremonyResponse, error)
@@ -37165,7 +37171,7 @@ func (UnimplementedCAServer) ExecuteCeremony(context.Context, *ExecuteCeremonyRe
 
 
 <a name="UnimplementedCAServer.GetCRL"></a>
-### func \(UnimplementedCAServer\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L869>)
+### func \(UnimplementedCAServer\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L875>)
 
 ```go
 func (UnimplementedCAServer) GetCRL(context.Context, *GetCrlRequest) (*CrlResponse, error)
@@ -37174,7 +37180,7 @@ func (UnimplementedCAServer) GetCRL(context.Context, *GetCrlRequest) (*CrlRespon
 
 
 <a name="UnimplementedCAServer.GetCeremony"></a>
-### func \(UnimplementedCAServer\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L902>)
+### func \(UnimplementedCAServer\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L908>)
 
 ```go
 func (UnimplementedCAServer) GetCeremony(context.Context, *GetCeremonyRequest) (*Ceremony, error)
@@ -37183,7 +37189,7 @@ func (UnimplementedCAServer) GetCeremony(context.Context, *GetCeremonyRequest) (
 
 
 <a name="UnimplementedCAServer.GetCertificate"></a>
-### func \(UnimplementedCAServer\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L854>)
+### func \(UnimplementedCAServer\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L860>)
 
 ```go
 func (UnimplementedCAServer) GetCertificate(context.Context, *GetCertificateRequest) (*CertificateResponse, error)
@@ -37192,7 +37198,7 @@ func (UnimplementedCAServer) GetCertificate(context.Context, *GetCertificateRequ
 
 
 <a name="UnimplementedCAServer.GetIssuer"></a>
-### func \(UnimplementedCAServer\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L824>)
+### func \(UnimplementedCAServer\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L830>)
 
 ```go
 func (UnimplementedCAServer) GetIssuer(context.Context, *GetIssuerRequest) (*Issuer, error)
@@ -37201,7 +37207,7 @@ func (UnimplementedCAServer) GetIssuer(context.Context, *GetIssuerRequest) (*Iss
 
 
 <a name="UnimplementedCAServer.GetKeyProviders"></a>
-### func \(UnimplementedCAServer\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L818>)
+### func \(UnimplementedCAServer\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L824>)
 
 ```go
 func (UnimplementedCAServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*KeyProvidersResponse, error)
@@ -37210,7 +37216,7 @@ func (UnimplementedCAServer) GetKeyProviders(context.Context, *GetKeyProvidersRe
 
 
 <a name="UnimplementedCAServer.GetPolicy"></a>
-### func \(UnimplementedCAServer\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L881>)
+### func \(UnimplementedCAServer\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L887>)
 
 ```go
 func (UnimplementedCAServer) GetPolicy(context.Context, *GetPolicyRequest) (*ApprovalPolicy, error)
@@ -37219,7 +37225,7 @@ func (UnimplementedCAServer) GetPolicy(context.Context, *GetPolicyRequest) (*App
 
 
 <a name="UnimplementedCAServer.GetProfile"></a>
-### func \(UnimplementedCAServer\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L842>)
+### func \(UnimplementedCAServer\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L848>)
 
 ```go
 func (UnimplementedCAServer) GetProfile(context.Context, *GetProfileRequest) (*CertProfile, error)
@@ -37228,7 +37234,7 @@ func (UnimplementedCAServer) GetProfile(context.Context, *GetProfileRequest) (*C
 
 
 <a name="UnimplementedCAServer.GetProfileTemplates"></a>
-### func \(UnimplementedCAServer\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L839>)
+### func \(UnimplementedCAServer\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L845>)
 
 ```go
 func (UnimplementedCAServer) GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*ProfileTemplatesResponse, error)
@@ -37237,7 +37243,7 @@ func (UnimplementedCAServer) GetProfileTemplates(context.Context, *GetProfileTem
 
 
 <a name="UnimplementedCAServer.GetServerMetadata"></a>
-### func \(UnimplementedCAServer\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L821>)
+### func \(UnimplementedCAServer\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L827>)
 
 ```go
 func (UnimplementedCAServer) GetServerMetadata(context.Context, *GetServerMetadataRequest) (*ServerMetadata, error)
@@ -37246,7 +37252,7 @@ func (UnimplementedCAServer) GetServerMetadata(context.Context, *GetServerMetada
 
 
 <a name="UnimplementedCAServer.GetSummary"></a>
-### func \(UnimplementedCAServer\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L908>)
+### func \(UnimplementedCAServer\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L914>)
 
 ```go
 func (UnimplementedCAServer) GetSummary(context.Context, *GetSummaryRequest) (*SummaryResponse, error)
@@ -37255,7 +37261,7 @@ func (UnimplementedCAServer) GetSummary(context.Context, *GetSummaryRequest) (*S
 
 
 <a name="UnimplementedCAServer.ImportCrl"></a>
-### func \(UnimplementedCAServer\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L875>)
+### func \(UnimplementedCAServer\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L881>)
 
 ```go
 func (UnimplementedCAServer) ImportCrl(context.Context, *ImportCrlRequest) (*CrlResponse, error)
@@ -37264,7 +37270,7 @@ func (UnimplementedCAServer) ImportCrl(context.Context, *ImportCrlRequest) (*Crl
 
 
 <a name="UnimplementedCAServer.ImportIssuer"></a>
-### func \(UnimplementedCAServer\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L806>)
+### func \(UnimplementedCAServer\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L812>)
 
 ```go
 func (UnimplementedCAServer) ImportIssuer(context.Context, *ImportIssuerRequest) (*Issuer, error)
@@ -37273,7 +37279,7 @@ func (UnimplementedCAServer) ImportIssuer(context.Context, *ImportIssuerRequest)
 
 
 <a name="UnimplementedCAServer.ListCeremonies"></a>
-### func \(UnimplementedCAServer\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L905>)
+### func \(UnimplementedCAServer\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L911>)
 
 ```go
 func (UnimplementedCAServer) ListCeremonies(context.Context, *ListCeremoniesRequest) (*CeremoniesResponse, error)
@@ -37282,7 +37288,7 @@ func (UnimplementedCAServer) ListCeremonies(context.Context, *ListCeremoniesRequ
 
 
 <a name="UnimplementedCAServer.ListCertificates"></a>
-### func \(UnimplementedCAServer\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L857>)
+### func \(UnimplementedCAServer\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L863>)
 
 ```go
 func (UnimplementedCAServer) ListCertificates(context.Context, *ListCertificatesRequest) (*CertificatesResponse, error)
@@ -37291,7 +37297,7 @@ func (UnimplementedCAServer) ListCertificates(context.Context, *ListCertificates
 
 
 <a name="UnimplementedCAServer.ListIssuers"></a>
-### func \(UnimplementedCAServer\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L827>)
+### func \(UnimplementedCAServer\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L833>)
 
 ```go
 func (UnimplementedCAServer) ListIssuers(context.Context, *ListIssuersRequest) (*IssuersResponse, error)
@@ -37300,7 +37306,7 @@ func (UnimplementedCAServer) ListIssuers(context.Context, *ListIssuersRequest) (
 
 
 <a name="UnimplementedCAServer.ListProfiles"></a>
-### func \(UnimplementedCAServer\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L845>)
+### func \(UnimplementedCAServer\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L851>)
 
 ```go
 func (UnimplementedCAServer) ListProfiles(context.Context, *ListProfilesRequest) (*ProfilesResponse, error)
@@ -37309,7 +37315,7 @@ func (UnimplementedCAServer) ListProfiles(context.Context, *ListProfilesRequest)
 
 
 <a name="UnimplementedCAServer.ListRevokedCertificates"></a>
-### func \(UnimplementedCAServer\) [ListRevokedCertificates](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L866>)
+### func \(UnimplementedCAServer\) [ListRevokedCertificates](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L872>)
 
 ```go
 func (UnimplementedCAServer) ListRevokedCertificates(context.Context, *ListRevokedCertificatesRequest) (*RevokedCertificatesResponse, error)
@@ -37318,7 +37324,7 @@ func (UnimplementedCAServer) ListRevokedCertificates(context.Context, *ListRevok
 
 
 <a name="UnimplementedCAServer.ListRoots"></a>
-### func \(UnimplementedCAServer\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L833>)
+### func \(UnimplementedCAServer\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L839>)
 
 ```go
 func (UnimplementedCAServer) ListRoots(context.Context, *ListRootsRequest) (*RootsResponse, error)
@@ -37327,7 +37333,7 @@ func (UnimplementedCAServer) ListRoots(context.Context, *ListRootsRequest) (*Roo
 
 
 <a name="UnimplementedCAServer.PublishCrls"></a>
-### func \(UnimplementedCAServer\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L872>)
+### func \(UnimplementedCAServer\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L878>)
 
 ```go
 func (UnimplementedCAServer) PublishCrls(context.Context, *PublishCrlsRequest) (*CrlsResponse, error)
@@ -37336,7 +37342,7 @@ func (UnimplementedCAServer) PublishCrls(context.Context, *PublishCrlsRequest) (
 
 
 <a name="UnimplementedCAServer.RegisterIssuer"></a>
-### func \(UnimplementedCAServer\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L800>)
+### func \(UnimplementedCAServer\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L806>)
 
 ```go
 func (UnimplementedCAServer) RegisterIssuer(context.Context, *RegisterIssuerRequest) (*Issuer, error)
@@ -37345,7 +37351,7 @@ func (UnimplementedCAServer) RegisterIssuer(context.Context, *RegisterIssuerRequ
 
 
 <a name="UnimplementedCAServer.RegisterProfile"></a>
-### func \(UnimplementedCAServer\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L836>)
+### func \(UnimplementedCAServer\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L842>)
 
 ```go
 func (UnimplementedCAServer) RegisterProfile(context.Context, *RegisterProfileRequest) (*CertProfile, error)
@@ -37354,7 +37360,7 @@ func (UnimplementedCAServer) RegisterProfile(context.Context, *RegisterProfileRe
 
 
 <a name="UnimplementedCAServer.RegisterRoot"></a>
-### func \(UnimplementedCAServer\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L830>)
+### func \(UnimplementedCAServer\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L836>)
 
 ```go
 func (UnimplementedCAServer) RegisterRoot(context.Context, *RegisterRootRequest) (*RootCertificate, error)
@@ -37363,7 +37369,7 @@ func (UnimplementedCAServer) RegisterRoot(context.Context, *RegisterRootRequest)
 
 
 <a name="UnimplementedCAServer.RejectCeremony"></a>
-### func \(UnimplementedCAServer\) [RejectCeremony](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L893>)
+### func \(UnimplementedCAServer\) [RejectCeremony](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L899>)
 
 ```go
 func (UnimplementedCAServer) RejectCeremony(context.Context, *RejectCeremonyRequest) (*Ceremony, error)
@@ -37372,7 +37378,7 @@ func (UnimplementedCAServer) RejectCeremony(context.Context, *RejectCeremonyRequ
 
 
 <a name="UnimplementedCAServer.RevokeCertificate"></a>
-### func \(UnimplementedCAServer\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L863>)
+### func \(UnimplementedCAServer\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L869>)
 
 ```go
 func (UnimplementedCAServer) RevokeCertificate(context.Context, *RevokeCertificateRequest) (*RevokedCertificateResponse, error)
@@ -37381,7 +37387,7 @@ func (UnimplementedCAServer) RevokeCertificate(context.Context, *RevokeCertifica
 
 
 <a name="UnimplementedCAServer.SetPolicy"></a>
-### func \(UnimplementedCAServer\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L884>)
+### func \(UnimplementedCAServer\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L890>)
 
 ```go
 func (UnimplementedCAServer) SetPolicy(context.Context, *SetPolicyRequest) (*ApprovalPolicy, error)
@@ -37390,7 +37396,7 @@ func (UnimplementedCAServer) SetPolicy(context.Context, *SetPolicyRequest) (*App
 
 
 <a name="UnimplementedCAServer.SignCertificate"></a>
-### func \(UnimplementedCAServer\) [SignCertificate](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L851>)
+### func \(UnimplementedCAServer\) [SignCertificate](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L857>)
 
 ```go
 func (UnimplementedCAServer) SignCertificate(context.Context, *SignCertificateRequest) (*CertificateResponse, error)
@@ -37399,7 +37405,7 @@ func (UnimplementedCAServer) SignCertificate(context.Context, *SignCertificateRe
 
 
 <a name="UnimplementedCAServer.SignIssuerCertificate"></a>
-### func \(UnimplementedCAServer\) [SignIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L812>)
+### func \(UnimplementedCAServer\) [SignIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L818>)
 
 ```go
 func (UnimplementedCAServer) SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*IssuerCertificateResponse, error)
@@ -37408,7 +37414,7 @@ func (UnimplementedCAServer) SignIssuerCertificate(context.Context, *SignIssuerC
 
 
 <a name="UnimplementedCAServer.SignOCSP"></a>
-### func \(UnimplementedCAServer\) [SignOCSP](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L878>)
+### func \(UnimplementedCAServer\) [SignOCSP](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L884>)
 
 ```go
 func (UnimplementedCAServer) SignOCSP(context.Context, *OCSPRequest) (*OCSPResponse, error)
@@ -37417,7 +37423,7 @@ func (UnimplementedCAServer) SignOCSP(context.Context, *OCSPRequest) (*OCSPRespo
 
 
 <a name="UnimplementedCAServer.UpdateCertificateLabel"></a>
-### func \(UnimplementedCAServer\) [UpdateCertificateLabel](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L860>)
+### func \(UnimplementedCAServer\) [UpdateCertificateLabel](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L866>)
 
 ```go
 func (UnimplementedCAServer) UpdateCertificateLabel(context.Context, *UpdateCertificateLabelRequest) (*CertificateResponse, error)
@@ -37426,7 +37432,7 @@ func (UnimplementedCAServer) UpdateCertificateLabel(context.Context, *UpdateCert
 
 
 <a name="UnimplementedCAServer.UpdateIssuer"></a>
-### func \(UnimplementedCAServer\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L803>)
+### func \(UnimplementedCAServer\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L809>)
 
 ```go
 func (UnimplementedCAServer) UpdateIssuer(context.Context, *UpdateIssuerRequest) (*Issuer, error)
@@ -37722,7 +37728,7 @@ type UnsafeAuthServer interface {
 ```
 
 <a name="UnsafeCAServer"></a>
-## type [UnsafeCAServer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L916-L918>)
+## type [UnsafeCAServer](<https://github.com/effective-security/trustyca/blob/main/api/pb/ca_grpc.pb.go#L922-L924>)
 
 UnsafeCAServer may be embedded to opt out of forward compatibility for this service. Use of this interface is not recommended, as added methods to CAServer will result in compilation errors.
 

@@ -171,4 +171,4 @@ from SHA-1 to an RFC 7093 method) therefore looks like a new CA, and the
 "another certificate for the key of an upstream CA is refused" rule does not
 catch it. No org gains anything of another org by it. Fix, if wanted: a
 column with the SHA-256 of the SubjectPublicKeyInfo and the rule on it.
-ROADMAP RM-012 has the open item.
+ROADMAP RM-016 has the open item.

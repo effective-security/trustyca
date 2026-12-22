@@ -670,17 +670,42 @@ addresses is the online one, which has no key of that CA.
   `CertificateRevoked` event without an actor, since another org can have
   imported the CRL, and the log a warning. The answer of `ImportCrl` does
   not mention them, but waits for the events, which are written also when
-  the request is canceled: the same CRL is not imported twice. The report is repeated at each import until the issuer
-  is archived or its row removed.
+  the request is canceled: the same CRL is not imported twice. An issuer is
+  reported once for a CRL that lists it, and again for a newer one, until it
+  is archived or its row removed: `revocation_report` has the number of the
+  last one, written with the event in one transaction. What an import did
+  not report, because the process stopped or the database failed, the next
+  run of the `crl_renewal` task does: `last_crl.reported_number` says which
+  CRLs were reported to the end, and the task reads only the others. Only
+  the current CRL of a CA is reported, which each event checks under the
+  lock an import takes: when a newer one came first, that one is reported,
+  and a hold it lifted is over and is not. The issuers are the
+  ones whose own certificate is listed. An org under a revoked CA hears of
+  it by its row of that CA; it has none when the key of the CA is in the
+  deployment, with another org, or when its key identifier is not derived
+  from the key, and is then not told (ROADMAP RM-016).
+- **An issuer that is revoked already.** `ActivateIssuer` and
+  `ImportIssuer` look the certificate of the issuer and those of the CAs
+  above it up in the CRLs the deployment serves, and refuse the issuer (a
+  failed precondition that names the CRL, the time and the reason) when one
+  of them is listed: relying parties would refuse what it signs. The CRL
+  counts also past its next update, since what it revokes stays revoked
+  until a newer one says otherwise. The check runs when the request, or its
+  ceremony, is prepared, so nobody approves such an issuer, and again in the
+  transaction of the operation, which holds the key identifiers of the CAs
+  above the issuer: an import of a CRL comes before it and is seen, or after
+  it and is reported as above. A CA whose CRL is not here revokes
+  nothing the deployment knows of, and a certificate that an issuer of the
+  deployment revoked counts once its CRL is published.
 - **OCSP.** Not for an upstream CA: the online instance has no key to sign
   an answer with. A profile of a root or an L1 gives no OCSP address.
 
-Not built, and in ROADMAP RM-012: another certificate for the key of an
+Not built, and in ROADMAP RM-016: another certificate for the key of an
 upstream CA (its renewal under the same key), the key of an upstream CA
 brought into the deployment (it is refused, also after the last row went
 when a CRL was imported; taking it needs the last CRL kept, its number
-continued and its entries carried over), and a check of the stored CRL when
-an issuer is activated or imported.
+continued and its entries carried over), and a scheduled fetch of the CRL
+where the upstream tier publishes it on a network.
 
 ## 10. An air-gapped instance
 

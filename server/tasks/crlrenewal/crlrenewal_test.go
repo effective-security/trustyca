@@ -17,6 +17,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
 	"github.com/effective-security/trustyca/server/tasks/crlrenewal"
+	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/effective-security/xpki/v2/csr"
@@ -87,6 +88,7 @@ func newTestCA(t *testing.T, ctrl *gomock.Controller) *testCA {
 	}
 	tca.registry = core.NewRegistry(tca.cadb, keys, core.Options{})
 	tca.cadb.EXPECT().ListIssuers(gomock.Any(), gomock.Any()).DoAndReturn(tca.listIssuers).AnyTimes()
+	tca.cadb.EXPECT().ListUnreportedCrls(gomock.Any(), gomock.Any()).DoAndReturn(tca.unreportedCrls).AnyTimes()
 	tca.cadb.EXPECT().GetIssuer(gomock.Any(), root.ID.UInt64()).DoAndReturn(tca.getIssuer).AnyTimes()
 	tca.cadb.EXPECT().GetCrl(gomock.Any(), root.Skid).DoAndReturn(tca.getCrl).AnyTimes()
 	tca.cadb.EXPECT().GetCrls(gomock.Any(), []string{root.Skid}).DoAndReturn(tca.getCrls).AnyTimes()
@@ -108,6 +110,12 @@ func (tca *testCA) listIssuers(_ context.Context, req *query.ListIssuersRequest)
 		res.Rows = []*model.Issuer{&row}
 	}
 	return res, nil
+}
+
+func (tca *testCA) unreportedCrls(context.Context, *query.ListUnreportedCrlsRequest) (*model.UnreportedCrlResult, error) {
+	tca.mu.Lock()
+	defer tca.mu.Unlock()
+	return &model.UnreportedCrlResult{}, tca.listErr
 }
 
 func (tca *testCA) getIssuer(context.Context, uint64) (*model.Issuer, error) {
@@ -171,16 +179,17 @@ func TestTask_Run(t *testing.T) {
 	defer ctrl.Finish()
 	tca := newTestCA(t, ctrl)
 	ctx := context.Background()
-	task := crlrenewal.New(crlrenewal.TaskName, "every 10 minutes", core.NewCrlPublisher(tca.cadb, tca.registry), tca.orgsdb)
+	task := crlrenewal.New(crlrenewal.TaskName, "every 10 minutes", core.NewCrlPublisher(tca.cadb, tca.registry), core.NewRevocationReporter(tca.cadb, crlrenewal.TaskName), tca.orgsdb)
 
 	// the first run publishes the missing CRL and records the event
 	res, err := task.Run(ctx)
 	require.NoError(t, err)
-	require.Zero(t, res.Failed)
-	require.Zero(t, res.Skipped)
-	require.Len(t, res.Crls, 1)
-	assert.EqualValues(t, 1, res.Crls[0].CrlNumber)
-	assert.Equal(t, tca.root.Skid, res.Crls[0].Ikid)
+	require.Zero(t, res.Published.Failed)
+	require.Zero(t, res.Published.Skipped)
+	require.Len(t, res.Published.Crls, 1)
+	assert.EqualValues(t, 1, res.Published.Crls[0].CrlNumber)
+	assert.Equal(t, tca.root.Skid, res.Published.Crls[0].Ikid)
+	assert.Equal(t, &core.ReportResult{}, res.Revoked, "no upstream CA")
 	evt := tca.lastEvent()
 	require.NotNil(t, evt)
 	assert.Equal(t, pb.EventType_CrlPublished, evt.Type)
@@ -193,8 +202,8 @@ func TestTask_Run(t *testing.T) {
 	// the next run finds the CRL fresh
 	res, err = task.Run(ctx)
 	require.NoError(t, err)
-	assert.Empty(t, res.Crls)
-	assert.Equal(t, 1, res.Skipped)
+	assert.Empty(t, res.Published.Crls)
+	assert.Equal(t, 1, res.Published.Skipped)
 	assert.Len(t, tca.events, 1)
 
 	// a listing failure is returned
@@ -202,7 +211,86 @@ func TestTask_Run(t *testing.T) {
 	tca.listErr = errors.New("db down")
 	tca.mu.Unlock()
 	_, err = task.Run(ctx)
-	assert.EqualError(t, err, "unable to list issuers: db down")
+	assert.ErrorContains(t, err, "unable to list issuers: db down")
+	assert.ErrorContains(t, err, "unable to list the CRLs to report: db down", "the report runs whatever the publishing did")
+}
+
+// TestTask_Run_Revoked reports an issuer that the stored CRL of an upstream
+// CA revokes, when the import of that CRL did not
+func TestTask_Run_Revoked(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	upstream := testutils.NewTestCA(t, "Task Upstream", nil)
+	issuing := testutils.NewTestCA(t, "Task Issuing", upstream)
+	row := &model.Issuer{
+		ID:        xdb.NewID(20),
+		OrgID:     xdb.NewID(1),
+		Label:     "upstream",
+		Type:      pb.AuthorityType_Root,
+		Status:    pb.IssuerStatus_External,
+		CrlNumber: 3,
+	}
+	row.SetCertificate(upstream.Cert, testutils.CertPEM(upstream.Cert), "", testutils.CertPEM(upstream.Cert))
+
+	cadb := mocktrustycadb.NewMockCaDb(ctrl)
+	cadb.EXPECT().ListIssuers(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error) {
+			assert.True(t, req.AllOrgs)
+			return &model.IssuerResult{}, nil
+		}).AnyTimes()
+	stored := query.StoredCrl{
+		ID:        30,
+		Ikid:      row.Skid,
+		CrlNumber: 3,
+	}
+	cadb.EXPECT().ListUnreportedCrls(gomock.Any(), gomock.Any()).Return(&model.UnreportedCrlResult{
+		Rows: []*model.UnreportedCrl{
+			{
+				ID:   xdb.NewID(30),
+				Ikid: row.Skid,
+			},
+		},
+	}, nil)
+	cadb.EXPECT().GetCrl(gomock.Any(), row.Skid).Return(&model.Crl{
+		ID:        xdb.NewID(30),
+		Ikid:      row.Skid,
+		CrlNumber: 3,
+		Pem:       upstream.SignCRL(t, 3, issuing.Cert.SerialNumber),
+	}, nil)
+	cadb.EXPECT().GetIssuerBySKID(gomock.Any(), row.Skid).Return(row, nil)
+	cadb.EXPECT().SetCrlReported(gomock.Any(), stored).Return(nil)
+	cadb.EXPECT().ListSignedIssuers(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, req *query.ListSignedIssuersRequest) (*model.SignedIssuerResult, error) {
+			assert.EqualValues(t, 3, req.CrlNumber)
+			assert.Equal(t, []string{issuing.Cert.SerialNumber.String()}, req.SerialNumbers)
+			return &model.SignedIssuerResult{
+				Rows: []*model.SignedIssuer{
+					{
+						ID:           xdb.NewID(21),
+						OrgID:        xdb.NewID(2),
+						Label:        "ISSUING",
+						Status:       pb.IssuerStatus_Active,
+						SerialNumber: issuing.Cert.SerialNumber.String(),
+						Pem:          testutils.CertPEM(issuing.Cert),
+					},
+				},
+			}, nil
+		})
+	cadb.EXPECT().ReportRevokedIssuer(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, req *query.ReportRevokedIssuerRequest, evt *model.Event) (bool, error) {
+			assert.EqualValues(t, 21, req.IssuerID)
+			assert.Equal(t, stored, req.Crl)
+			assert.Equal(t, crlrenewal.TaskName, evt.Source.String())
+			assert.EqualValues(t, 2, evt.OrgID.UInt64())
+			return true, nil
+		})
+
+	task := crlrenewal.New(crlrenewal.TaskName, "every 10 minutes", core.NewCrlPublisher(cadb, nil),
+		core.NewRevocationReporter(cadb, crlrenewal.TaskName), mocktrustycadb.NewMockOrgsDb(ctrl))
+	res, err := task.Run(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, res.Published.Crls)
+	assert.Equal(t, &core.ReportResult{Reported: 1}, res.Revoked)
 }
 
 func TestFactory(t *testing.T) {

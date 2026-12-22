@@ -269,8 +269,9 @@ func (p *Provider) GetOrgIssuerBySKID(ctx context.Context, orgID uint64, skid st
 }
 
 // ListSignedIssuers lists the issuers of every org that name the CA of the
-// request, newest first, by the serial numbers of their certificates: the
-// certificate and the place of each, never a key column
+// request, newest first, by the serial numbers of their certificates, and
+// that were not reported for the CRL of the request: the certificate and the
+// place of each, never a key column
 func (p *Provider) ListSignedIssuers(ctx context.Context, req *query.ListSignedIssuersRequest) (*model.SignedIssuerResult, error) {
 	err := xdb.Validate(req)
 	if err != nil {
@@ -291,6 +292,107 @@ func (p *Provider) ListSignedIssuers(ctx context.Context, req *query.ListSignedI
 // signedIssuerCursor returns the cursor of the page after the row
 func signedIssuerCursor(last *model.SignedIssuer) string {
 	return query.EncodeCursor(last.ID)
+}
+
+// ReportRevokedIssuer records the event that tells the org of an issuer that
+// the CRL of the CA above it lists the issuer, and the number of that CRL, in
+// one transaction. It returns false, and records nothing, when the issuer was
+// reported for that CRL or a later one, or has none of the statuses of the
+// request any more: of the callers that report one CRL at once, one records
+// the event.
+func (p *Provider) ReportRevokedIssuer(ctx context.Context, req *query.ReportRevokedIssuerRequest, evt *model.Event) (bool, error) {
+	err := xdb.Validate(req)
+	if err != nil {
+		return false, err
+	}
+	if evt == nil {
+		return false, errors.New("event is required")
+	}
+
+	defer DbMeasureSince(time.Now())
+
+	return withAuthorityWrite(ctx, p, func(tx *Provider) (bool, error) {
+		current, err := tx.lockCurrentCrl(ctx, req.Crl)
+		if err != nil || !current {
+			return false, err
+		}
+		res, err := tx.ExecContext(ctx, query.SetRevocationReport(), req.IssuerID, req.Crl.CrlNumber, req.StatusesArg())
+		if err != nil {
+			return false, errors.WithMessage(err, "unable to record the revocation report")
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return false, errors.WithStack(err)
+		}
+		if n == 0 {
+			return false, nil
+		}
+		_, err = tx.CreateEvent(ctx, evt)
+		if err != nil {
+			return false, errors.WithMessage(err, "unable to record event")
+		}
+		return true, nil
+	})
+}
+
+// lockCurrentCrl holds the lock of the key identifier of an upstream CA, as
+// an import does, and tells whether the import of the CRL is still the one
+// the deployment serves
+func (p *Provider) lockCurrentCrl(ctx context.Context, crl query.StoredCrl) (bool, error) {
+	_, err := p.ExecContext(ctx, query.LockIssuerKey(), crl.Ikid)
+	if err != nil {
+		return false, errors.WithMessage(err, "unable to lock key identifier")
+	}
+	var current bool
+	err = p.QueryRowContext(ctx, query.IsCurrentCrl(), crl.Ikid, crl.ID, crl.CrlNumber).Scan(&current)
+	if err != nil {
+		return false, errors.WithMessage(err, "unable to read current crl")
+	}
+	return current, nil
+}
+
+// ListUnreportedCrls returns a page of the stored CRLs of the upstream CAs of
+// every org whose report is not complete, newest first
+func (p *Provider) ListUnreportedCrls(ctx context.Context, req *query.ListUnreportedCrlsRequest) (*model.UnreportedCrlResult, error) {
+	qp := req.QueryParams()
+	q, name := query.ListUnreportedCrls(qp)
+	defer DbMeasureQuerySince(name, time.Now())
+
+	var rs model.UnreportedCrlResult
+	err := xdb.ExecuteQueryWithCursor(ctx, p, unreportedCrlCursor, &rs, q, qp)
+	if err != nil {
+		return nil, err
+	}
+	return &rs, nil
+}
+
+// unreportedCrlCursor returns the cursor of the page after a CRL
+func unreportedCrlCursor(last *model.UnreportedCrl) string {
+	return query.EncodeCursor(last.ID)
+}
+
+// SetCrlReported records that the report of a CRL of an upstream CA is
+// complete, unless another import replaced the CRL: that one has its own
+func (p *Provider) SetCrlReported(ctx context.Context, crl query.StoredCrl) error {
+	err := crl.Validate()
+	if err != nil {
+		return err
+	}
+
+	defer DbMeasureSince(time.Now())
+
+	_, err = withAuthorityWrite(ctx, p, func(tx *Provider) (bool, error) {
+		current, err := tx.lockCurrentCrl(ctx, crl)
+		if err != nil || !current {
+			return false, err
+		}
+		_, err = tx.ExecContext(ctx, query.SetCrlReported(), crl.Ikid, crl.CrlNumber)
+		if err != nil {
+			return false, errors.WithMessage(err, "unable to record that the crl is reported")
+		}
+		return true, nil
+	})
+	return err
 }
 
 // DeleteUpstreamIssuer deletes the row an org has of an upstream CA and

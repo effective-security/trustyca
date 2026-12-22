@@ -155,14 +155,29 @@ func (p *CrlPublisher) PublishCrls(ctx context.Context, req *PublishCrlsRequest)
 // currentCrls reads the current CRLs of a page of issuer rows in one query
 // and returns them by IKID; an issuer without a CRL has no entry
 func (p *CrlPublisher) currentCrls(ctx context.Context, rows []*model.Issuer) (map[string]*model.Crl, error) {
-	if len(rows) == 0 {
-		return nil, nil
-	}
 	ikids := make([]string, 0, len(rows))
 	for _, row := range rows {
 		ikids = append(ikids, row.Skid)
 	}
-	crls, err := p.db.GetCrls(ctx, ikids)
+	return crlsByKeyID(ctx, p.db, ikids)
+}
+
+// CrlReader reads the CRLs the deployment serves: the CA DB, or the
+// transaction of an operation
+type CrlReader interface {
+	// GetCrls returns the current CRLs of the issuers with the key
+	// identifiers, in any order; an issuer without a CRL has none in the
+	// result
+	GetCrls(ctx context.Context, ikids []string) ([]*model.Crl, error)
+}
+
+// crlsByKeyID reads the current CRLs of the key identifiers in one query and
+// returns them by IKID; an issuer without a CRL has no entry
+func crlsByKeyID(ctx context.Context, reader CrlReader, ikids []string) (map[string]*model.Crl, error) {
+	if len(ikids) == 0 {
+		return nil, nil
+	}
+	crls, err := reader.GetCrls(ctx, ikids)
 	if err != nil {
 		return nil, errors.WithMessage(err, "unable to read current CRLs")
 	}

@@ -99,12 +99,15 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
 - [type CertificateRequest](<#CertificateRequest>)
   - [func ParseCertificateRequest\(pemText string\) \(\*CertificateRequest, error\)](<#ParseCertificateRequest>)
   - [func PreviewSubordinate\(parent \*Resolution, req \*SubordinateRequest\) \(\*x509.Certificate, \*CertificateRequest, error\)](<#PreviewSubordinate>)
+- [type ChainRevocation](<#ChainRevocation>)
+  - [func FindChainRevocation\(ctx context.Context, reader CrlReader, row \*model.Issuer\) \(\*ChainRevocation, error\)](<#FindChainRevocation>)
 - [type CrlCounts](<#CrlCounts>)
   - [func CountCrls\(states \[\]\*model.CrlState, now time.Time\) \(\*CrlCounts, error\)](<#CountCrls>)
 - [type CrlPublisher](<#CrlPublisher>)
   - [func NewCrlPublisher\(caDb db.CaDb, registry \*Registry\) \*CrlPublisher](<#NewCrlPublisher>)
   - [func \(p \*CrlPublisher\) PublishCrl\(ctx context.Context, row \*model.Issuer, force bool\) \(\*model.Crl, bool, error\)](<#CrlPublisher.PublishCrl>)
   - [func \(p \*CrlPublisher\) PublishCrls\(ctx context.Context, req \*PublishCrlsRequest\) \(\*PublishCrlsResult, error\)](<#CrlPublisher.PublishCrls>)
+- [type CrlReader](<#CrlReader>)
 - [type ImportRequest](<#ImportRequest>)
 - [type IssuerRequest](<#IssuerRequest>)
 - [type IssuerURLs](<#IssuerURLs>)
@@ -158,8 +161,13 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
   - [func \(r \*Registry\) Len\(\) int](<#Registry.Len>)
   - [func \(r \*Registry\) Purge\(\)](<#Registry.Purge>)
   - [func \(r \*Registry\) Resolve\(ctx context.Context, req \*ResolveRequest\) \(\*Resolution, error\)](<#Registry.Resolve>)
+- [type ReportResult](<#ReportResult>)
 - [type Resolution](<#Resolution>)
 - [type ResolveRequest](<#ResolveRequest>)
+- [type RevocationReporter](<#RevocationReporter>)
+  - [func NewRevocationReporter\(caDb db.CaDb, source string\) \*RevocationReporter](<#NewRevocationReporter>)
+  - [func \(r \*RevocationReporter\) Report\(ctx context.Context, upstream \*model.Issuer, stored \*model.Crl, crl \*x509.RevocationList\) \*ReportResult](<#RevocationReporter.Report>)
+  - [func \(r \*RevocationReporter\) ReportAll\(ctx context.Context\) \(\*ReportResult, error\)](<#RevocationReporter.ReportAll>)
 - [type Revocations](<#Revocations>)
   - [func NewRevocations\(upstream \*model.Issuer, crl \*x509.RevocationList\) \(\*Revocations, error\)](<#NewRevocations>)
   - [func \(r \*Revocations\) Issuers\(rows \[\]\*model.SignedIssuer\) \(\[\]\*RevokedIssuer, error\)](<#Revocations.Issuers>)
@@ -412,7 +420,7 @@ func CheckOCSPSigner(cfg *pb.IssuerConfig) error
 CheckOCSPSigner refuses the settings of an issuer with an OcspURL and no DelegatedOcspProfile: the key of an issuer signs no OCSP response, whatever its algorithm, so that a CA certificate needs no digital signature usage \(RFC 5280 section 4.2.1.3\) and the CA key stays off the public OCSP path. It is checked when the issuer is registered, imported, activated or its settings change, before a key is generated, so that the operator learns of it from the request and not from the first OCSP request.
 
 <a name="CrlDue"></a>
-## func [CrlDue](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L491>)
+## func [CrlDue](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L506>)
 
 ```go
 func CrlDue(current *model.Crl, renewal time.Duration, now time.Time) bool
@@ -421,7 +429,7 @@ func CrlDue(current *model.Crl, renewal time.Duration, now time.Time) bool
 CrlDue reports whether a CRL must be published at the time: the issuer has none, or the next update of the current one is within the renewal period
 
 <a name="CrlIssuerKeyID"></a>
-## func [CrlIssuerKeyID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L276>)
+## func [CrlIssuerKeyID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L291>)
 
 ```go
 func CrlIssuerKeyID(crl *x509.RevocationList) string
@@ -448,7 +456,7 @@ func IsSelfSigned(crt *x509.Certificate) bool
 IsSelfSigned reports whether the certificate is its own issuer: a CA certificate whose signature its own key verifies
 
 <a name="KeyIDDerived"></a>
-## func [KeyIDDerived](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L215>)
+## func [KeyIDDerived](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L230>)
 
 ```go
 func KeyIDDerived(crt *x509.Certificate) bool
@@ -475,7 +483,7 @@ func KeySpec(spec *pb.KeySpec) (string, int, error)
 KeySpec returns the algorithm and size of the key to generate for a request; a nil or empty specification takes the defaults, and a size the algorithm does not accept is an error. The algorithm is returned in the spelling of csr.KeyRequest: RSA, ECDSA or ML\-DSA.
 
 <a name="ParseCrl"></a>
-## func [ParseCrl](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L255>)
+## func [ParseCrl](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L270>)
 
 ```go
 func ParseCrl(crlPEM string) (*x509.RevocationList, error)
@@ -520,7 +528,7 @@ func SubjectKeyID(pub crypto.PublicKey) (string, error)
 SubjectKeyID returns the key identifier of a public key: the SHA\-1 of its subjectPublicKey bits \(RFC 5280 section 4.2.1.2 method 1\). It is the identifier the CA puts in the certificates it issues, the IKID of the certificates the key signs and the issuer key hash of their OCSP requests, so a Pending issuer is identified by it before it has a certificate.
 
 <a name="UpstreamCrl"></a>
-## func [UpstreamCrl](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L298>)
+## func [UpstreamCrl](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L313>)
 
 ```go
 func UpstreamCrl(issuer *model.Issuer, current *model.Crl, crl *x509.RevocationList, now time.Time) (*model.Crl, error)
@@ -646,8 +654,40 @@ func PreviewSubordinate(parent *Resolution, req *SubordinateRequest) (*x509.Cert
 
 PreviewSubordinate returns the certificate SignSubordinate would sign for the request of a subordinate CA, after the checks of SignSubordinate, without a signature, with the parsed request: the key of the signing issuer is not used. The serial number and validity are those of the time of the call. Its errors are those of SignSubordinate.
 
+<a name="ChainRevocation"></a>
+## type [ChainRevocation](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L139-L153>)
+
+ChainRevocation is a certificate of the chain of an issuer that the CRL of the CA above it lists
+
+```go
+type ChainRevocation struct {
+    // Subject is the subject of the revoked certificate
+    Subject string
+    // IsIssuer says that it is the certificate of the issuer, not the one of
+    // a CA above it
+    IsIssuer bool
+    // Issuer is the subject of the CA that revoked it
+    Issuer string
+    // CrlNumber is the number of the CRL
+    CrlNumber int64
+    // RevokedAt is the time of the revocation, as the CRL has it
+    RevokedAt time.Time
+    // Reason is the reason of the revocation, as the CRL has it
+    Reason pb.ReasonCode_Enum
+}
+```
+
+<a name="FindChainRevocation"></a>
+### func [FindChainRevocation](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L162>)
+
+```go
+func FindChainRevocation(ctx context.Context, reader CrlReader, row *model.Issuer) (*ChainRevocation, error)
+```
+
+FindChainRevocation looks the certificate of an issuer row and the ones of the CAs above it up in the CRLs the deployment serves, and returns the first one that is revoked, from the issuer up, or nil. A CRL counts when the CA of the chain signed it under its name, and also past its next update: what it revokes stays revoked until a newer CRL says otherwise. A CA without a CRL here revokes nothing the deployment knows of. A stored CRL that does not parse is an error, never a certificate in good standing.
+
 <a name="CrlCounts"></a>
-## type [CrlCounts](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L179-L192>)
+## type [CrlCounts](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L194-L207>)
 
 CrlCounts reports the issuers that publish CRLs, the Active and Archived issuers whose certificate is valid, by the state of their current CRL at a time: Issuers is Current, Due, Overdue and Missing together
 
@@ -669,7 +709,7 @@ type CrlCounts struct {
 ```
 
 <a name="CountCrls"></a>
-### func [CountCrls](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L204>)
+### func [CountCrls](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L219>)
 
 ```go
 func CountCrls(states []*model.CrlState, now time.Time) (*CrlCounts, error)
@@ -700,7 +740,7 @@ func NewCrlPublisher(caDb db.CaDb, registry *Registry) *CrlPublisher
 NewCrlPublisher returns a publisher over the CA tables and the registry that loads the issuers
 
 <a name="CrlPublisher.PublishCrl"></a>
-### func \(\*CrlPublisher\) [PublishCrl](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L284>)
+### func \(\*CrlPublisher\) [PublishCrl](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L299>)
 
 ```go
 func (p *CrlPublisher) PublishCrl(ctx context.Context, row *model.Issuer, force bool) (*model.Crl, bool, error)
@@ -716,6 +756,20 @@ func (p *CrlPublisher) PublishCrls(ctx context.Context, req *PublishCrlsRequest)
 ```
 
 PublishCrls publishes the due CRLs of the Active and Archived issuers of the scope, every CRL when forced. An issuer whose certificate has no cRLSign key usage \(model.Issuer.CrlSign\) publishes none and is skipped. The current CRLs of a page of issuers are read in one query \(db.GetCrls\), and an issuer whose CRL is not due is skipped from the settings of its row, before its signer is loaded. An issuer that fails does not stop the run: the failure is logged and counted. The error is a failure to list the issuers or to read their CRLs; the CRLs published before it are in the result.
+
+<a name="CrlReader"></a>
+## type [CrlReader](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L167-L172>)
+
+CrlReader reads the CRLs the deployment serves: the CA DB, or the transaction of an operation
+
+```go
+type CrlReader interface {
+    // GetCrls returns the current CRLs of the issuers with the key
+    // identifiers, in any order; an issuer without a CRL has none in the
+    // result
+    GetCrls(ctx context.Context, ikids []string) ([]*model.Crl, error)
+}
+```
 
 <a name="ImportRequest"></a>
 ## type [ImportRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L345-L367>)
@@ -1311,6 +1365,22 @@ func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolutio
 
 Resolve returns the issuer and the profile of a sign request: the profile of the scope, the issuer it binds to \(or the requested one, when the profile binds to any issuer that allows it\), which must be Active, with the profile registered on the issuer.
 
+<a name="ReportResult"></a>
+## type [ReportResult](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L246-L253>)
+
+ReportResult counts the outcome of a report
+
+```go
+type ReportResult struct {
+    // Reported is the number of issuers whose org was told
+    Reported int
+    // Failed is the number of failures: a CRL or a page of issuers that was
+    // not read, the rows of a page that do not parse, or an event that was
+    // not written; every failure is logged
+    Failed int
+}
+```
+
 <a name="Resolution"></a>
 ## type [Resolution](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L123-L135>)
 
@@ -1351,8 +1421,50 @@ type ResolveRequest struct {
 }
 ```
 
+<a name="RevocationReporter"></a>
+## type [RevocationReporter](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L231-L234>)
+
+RevocationReporter tells the orgs whose issuers the CRL of an upstream CA revokes, with a CertificateRevoked event each and a warning in the log. Such an issuer keeps its status: whether to archive it is up to its org. ImportCrl of the backend service reports the CRL it stored, and the crl\_renewal task the stored CRLs \(ReportAll\), which finds what an import that was cut off left out. An issuer is reported once for a CRL that lists it while it is in use: the DB records the number of the CRL with the event \(db.ReportRevokedIssuer\), so the two, and several instances, can run at once. Only the current CRL of a CA counts: one that a newer CRL replaced before its report was complete is not reported, and what is still revoked is in the newer one.
+
+The issuers are the ones whose own certificate is listed. An org under a revoked CA hears of it by its row of that CA, which it lacks when the key of the CA is in the deployment or its key identifier is not derived from the key \(UpstreamIssuers\).
+
+A RevocationReporter is safe for concurrent use.
+
+```go
+type RevocationReporter struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewRevocationReporter"></a>
+### func [NewRevocationReporter](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L238>)
+
+```go
+func NewRevocationReporter(caDb db.CaDb, source string) *RevocationReporter
+```
+
+NewRevocationReporter returns a reporter over the CA tables; source names the component in the events
+
+<a name="RevocationReporter.Report"></a>
+### func \(\*RevocationReporter\) [Report](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L260>)
+
+```go
+func (r *RevocationReporter) Report(ctx context.Context, upstream *model.Issuer, stored *model.Crl, crl *x509.RevocationList) *ReportResult
+```
+
+Report reports the issuers that the CRL of an upstream CA, which UpstreamCrl verified, revokes and that were not reported for it. The end of the context does not stop it: each page has its own time limit. A failure is logged and counted, and the next run of ReportAll covers it; a report without one is complete, and ReportAll does not read the CRL again.
+
+<a name="RevocationReporter.ReportAll"></a>
+### func \(\*RevocationReporter\) [ReportAll](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L395>)
+
+```go
+func (r *RevocationReporter) ReportAll(ctx context.Context) (*ReportResult, error)
+```
+
+ReportAll reports the issuers that the stored CRLs of the upstream CAs of every org revoke, for the CRLs whose report is not complete: a run that has nothing to repeat reads no CRL. The CRLs are read one at a time, since one can have MaxCrlSize. A CRL that fails is logged and counted, does not stop the run, and is read again by the next one. The error is a failure to list the CRLs or the end of the context; what was reported before it is in the result.
+
 <a name="Revocations"></a>
-## type [Revocations](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L42-L45>)
+## type [Revocations](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L60-L63>)
 
 Revocations are the entries of a verified CRL of an upstream CA, to find the issuers of the deployment that it revokes:
 
@@ -1369,7 +1481,7 @@ type Revocations struct {
 ```
 
 <a name="NewRevocations"></a>
-### func [NewRevocations](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L49>)
+### func [NewRevocations](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L67>)
 
 ```go
 func NewRevocations(upstream *model.Issuer, crl *x509.RevocationList) (*Revocations, error)
@@ -1378,7 +1490,7 @@ func NewRevocations(upstream *model.Issuer, crl *x509.RevocationList) (*Revocati
 NewRevocations returns the entries of the CRL, which UpstreamCrl verified for the upstream CA
 
 <a name="Revocations.Issuers"></a>
-### func \(\*Revocations\) [Issuers](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L75>)
+### func \(\*Revocations\) [Issuers](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L93>)
 
 ```go
 func (r *Revocations) Issuers(rows []*model.SignedIssuer) ([]*RevokedIssuer, error)
@@ -1387,7 +1499,7 @@ func (r *Revocations) Issuers(rows []*model.SignedIssuer) ([]*RevokedIssuer, err
 Issuers returns the issuers among the rows that the CRL revokes. A row counts when the upstream CA signed its certificate, not when it only names it. A row that does not parse is left out and is in the error, which comes with the issuers that were found.
 
 <a name="Revocations.Serials"></a>
-### func \(\*Revocations\) [Serials](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L67>)
+### func \(\*Revocations\) [Serials](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L85>)
 
 ```go
 func (r *Revocations) Serials() []string
@@ -1396,7 +1508,7 @@ func (r *Revocations) Serials() []string
 Serials returns the serial numbers of the entries, as the rows of issuers have them, in a stable order
 
 <a name="RevokedIssuer"></a>
-## type [RevokedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L27-L34>)
+## type [RevokedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L45-L52>)
 
 RevokedIssuer is an issuer of the deployment whose certificate the CRL of the CA above it lists
 

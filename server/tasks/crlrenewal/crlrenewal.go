@@ -20,33 +20,74 @@ var logger = xlog.NewPackageLogger("github.com/effective-security/trustyca/serve
 // TaskName is the name of the task in the tasks configuration
 const TaskName = "crl_renewal"
 
-// Task publishes the CRLs that are due
+// Task publishes the CRLs that are due, and reports the issuers that the
+// CRLs of the upstream CAs revoke
 type Task struct {
 	name      string
 	schedule  string
 	publisher *core.CrlPublisher
+	reporter  *core.RevocationReporter
 	events    events.Recorder
 }
 
-// New returns the task over the publisher; the recorder stores the
-// CrlPublished events
-func New(name, schedule string, publisher *core.CrlPublisher, recorder events.Recorder) *Task {
+// New returns the task over the publisher and the reporter; the recorder
+// stores the CrlPublished events
+func New(name, schedule string, publisher *core.CrlPublisher, reporter *core.RevocationReporter, recorder events.Recorder) *Task {
 	return &Task{
 		name:      name,
 		schedule:  schedule,
 		publisher: publisher,
+		reporter:  reporter,
 		events:    recorder,
 	}
 }
 
-// Run publishes the due CRLs of every org once, under a
-// new correlation ID, and returns the outcome; a failure to list the
-// issuers is logged and returned, after the events of the CRLs published
-// before it
-func (t *Task) Run(ctx context.Context) (*core.PublishCrlsResult, error) {
+// Result is the outcome of a run
+type Result struct {
+	// Published is the outcome of the publishing of the due CRLs
+	Published *core.PublishCrlsResult
+	// Revoked counts the issuers that were reported as revoked
+	Revoked *core.ReportResult
+}
+
+// Run publishes the due CRLs of every org once and then reports the issuers
+// that the CRLs of the upstream CAs revoke and that no import reported, under
+// a new correlation ID. It returns the outcome of both: a failure of one is
+// logged and returned, and does not stop the other
+func (t *Task) Run(ctx context.Context) (*Result, error) {
 	ctx = correlation.WithID(ctx)
 	defer metricskey.PerfTaskRun.MeasureSince(time.Now(), TaskName)
 
+	published, publishErr := t.publish(ctx)
+	revoked, reportErr := t.report(ctx)
+	return &Result{
+		Published: published,
+		Revoked:   revoked,
+	}, errors.Join(publishErr, reportErr)
+}
+
+// report tells the orgs of the issuers that a stored CRL of an upstream CA
+// revokes, when the import of that CRL did not
+func (t *Task) report(ctx context.Context) (*core.ReportResult, error) {
+	res, err := t.reporter.ReportAll(ctx)
+	if err != nil {
+		logger.ContextKV(ctx, xlog.ERROR,
+			"task", TaskName,
+			"reason", "revoked_issuers",
+			"reported", res.Reported,
+			"err", err.Error())
+		return res, err
+	}
+	logger.ContextKV(ctx, xlog.INFO,
+		"task", TaskName,
+		"reported", res.Reported,
+		"failed", res.Failed)
+	return res, nil
+}
+
+// publish publishes the due CRLs of every org; a failure to list the issuers
+// is returned after the events of the CRLs published before it
+func (t *Task) publish(ctx context.Context) (*core.PublishCrlsResult, error) {
 	res, err := t.publisher.PublishCrls(ctx, &core.PublishCrlsRequest{AllOrgs: true})
 	for _, crl := range res.Crls {
 		events.New(ctx, TaskName, pb.EventType_CrlPublished, "CRL published").
@@ -87,7 +128,7 @@ func Factory(
 	args ...string,
 ) any {
 	return func(caDb db.CaDb, orgsDb db.OrgsDb, registry *core.Registry) error {
-		task := New(name, schedule, core.NewCrlPublisher(caDb, registry), orgsDb)
+		task := New(name, schedule, core.NewCrlPublisher(caDb, registry), core.NewRevocationReporter(caDb, TaskName), orgsDb)
 		job, err := tasks.NewTask(task.schedule)
 		if err != nil {
 			return errors.WithMessagef(err, "unable to schedule task %q: %s", task.name, task.schedule)

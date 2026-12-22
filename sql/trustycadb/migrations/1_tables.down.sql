@@ -6,6 +6,7 @@ DROP TABLE IF EXISTS trustyca.ceremony;
 DROP TABLE IF EXISTS trustyca.ca_policy;
 DROP VIEW IF EXISTS trustyca.vw_revoked_certificate;
 
+DROP TABLE IF EXISTS trustyca.revocation_report;
 DROP TABLE IF EXISTS trustyca.last_crl;
 DROP TABLE IF EXISTS trustyca.crl;
 DROP TABLE IF EXISTS trustyca.revoked;

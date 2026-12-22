@@ -35,6 +35,7 @@ type Service struct {
 	orgs      db.OrgsDb
 	registry  *core.Registry
 	publisher *core.CrlPublisher
+	reporter  *core.RevocationReporter
 }
 
 // Factory returns a factory of the service
@@ -61,6 +62,7 @@ func New(caDb db.CaDb, orgsDb db.OrgsDb, authorizer authctx.Authorizer, registry
 		db:       caDb,
 		orgs:     orgsDb,
 		registry: registry,
+		reporter: core.NewRevocationReporter(caDb, EventSource),
 	}
 	if registry != nil {
 		svc.publisher = core.NewCrlPublisher(caDb, registry)

@@ -468,10 +468,36 @@ func TestService_Upstream_EndToEnd(t *testing.T) {
 	requireStatus(t, err, codes.NotFound, "CRL not found", "the org is no longer under the CA")
 	_, err = env.ra.ImportCrl(ctx, &privpb.ImportCrlRequest{OrgID: a, Crl: l1.SignCRL(t, 5)})
 	requireStatus(t, err, codes.NotFound, "no upstream CA of the org signed the CRL")
-	crl5 := l1.SignCRL(t, 5, l2BSerial)
+	// the CRL also lists the certificate org C got for its request
+	revokedC := activation(c, pendingC, l1)
+	revokedCert, err := certutil.ParseFromPEM([]byte(revokedC.Certificate))
+	require.NoError(t, err)
+	crl5 := l1.SignCRL(t, 5, l2BSerial, revokedCert.SerialNumber)
 	imported, err = env.ra.ImportCrl(ctx, &privpb.ImportCrlRequest{OrgID: b, Crl: crl5})
 	require.NoError(t, err)
 	assert.Equal(t, "5", imported.Crl.Number)
+	_, err = env.ra.ActivateIssuer(ctx, revokedC)
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	assert.ErrorContains(t, err, "the certificate of the issuer is revoked: CRL 5 of \""+l1.Cert.Subject.String()+"\" lists")
+	got, err = env.ra.GetIssuer(ctx, &privpb.GetIssuerRequest{OrgID: c, ID: pendingC.ID})
+	require.NoError(t, err)
+	assert.Equal(t, pb.IssuerStatus_Pending, got.Status)
+	assert.Empty(t, upstream(c))
+
+	// the import told org B, and the task has nothing to repeat; it reports
+	// what an import did not, here since the record of the report is gone
+	require.Len(t, revocations(b), 3, "one for each CRL")
+	reporter := core.NewRevocationReporter(env.provider, "e2e")
+	_, err = reporter.ReportAll(ctx)
+	require.NoError(t, err)
+	require.Len(t, revocations(b), 3)
+	_, err = env.provider.ExecContext(ctx, "DELETE FROM trustyca.revocation_report WHERE issuer_id = $1", mustID(t, l2B.ID))
+	require.NoError(t, err)
+	_, err = env.provider.ExecContext(ctx, "UPDATE trustyca.last_crl SET reported_number = 0 WHERE ikid = $1", l1Skid)
+	require.NoError(t, err)
+	_, err = reporter.ReportAll(ctx)
+	require.NoError(t, err)
+	require.Len(t, revocations(b), 4)
 
 	// the last org leaves: nothing is served for the tier any more
 	_, err = env.ra.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{OrgID: b, ID: l2B.ID, Status: pb.IssuerStatus_Archived})
@@ -523,5 +549,5 @@ func TestService_Upstream_EndToEnd(t *testing.T) {
 	served, err = x509.ParseRevocationList(body)
 	require.NoError(t, err)
 	assert.EqualValues(t, 5, served.Number.Int64())
-	require.Len(t, served.RevokedCertificateEntries, 1)
+	require.Len(t, served.RevokedCertificateEntries, 2)
 }

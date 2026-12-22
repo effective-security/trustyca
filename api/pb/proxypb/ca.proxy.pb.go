@@ -149,7 +149,8 @@ func (s *postproxyCAClient) UpdateIssuer(ctx context.Context, req *pb.UpdateIssu
 // PEM and stored protected. Used for bring-your-own-CA. The CAs above it
 // whose keys are not in the deployment become External issuers of the
 // org, as with ActivateIssuer, and the chain ends on a self-signed root
-// as there.
+// as there. An issuer that a CRL of the deployment revokes is refused as
+// there.
 func (s *proxyCAServer) ImportIssuer(ctx context.Context, req *pb.ImportIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -165,7 +166,8 @@ func (s *proxyCAServer) ImportIssuer(ctx context.Context, req *pb.ImportIssuerRe
 // PEM and stored protected. Used for bring-your-own-CA. The CAs above it
 // whose keys are not in the deployment become External issuers of the
 // org, as with ActivateIssuer, and the chain ends on a self-signed root
-// as there.
+// as there. An issuer that a CRL of the deployment revokes is refused as
+// there.
 func (s *proxyCAClient) ImportIssuer(ctx context.Context, req *pb.ImportIssuerRequest) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -181,7 +183,8 @@ func (s *proxyCAClient) ImportIssuer(ctx context.Context, req *pb.ImportIssuerRe
 // PEM and stored protected. Used for bring-your-own-CA. The CAs above it
 // whose keys are not in the deployment become External issuers of the
 // org, as with ActivateIssuer, and the chain ends on a self-signed root
-// as there.
+// as there. An issuer that a CRL of the deployment revokes is refused as
+// there.
 func (s *postproxyCAClient) ImportIssuer(ctx context.Context, req *pb.ImportIssuerRequest) (*pb.Issuer, error) {
 	var res pb.Issuer
 	path := pb.CA_ImportIssuer_FullMethodName
@@ -200,7 +203,9 @@ func (s *postproxyCAClient) ImportIssuer(ctx context.Context, req *pb.ImportIssu
 // unless the org has it: the deployment then serves its certificate, and
 // its CRL once ImportCrl has taken one. The deployment keeps one
 // certificate for a key identifier, so a chain with another certificate
-// for the key identifier of a registered upstream CA is refused.
+// for the key identifier of a registered upstream CA is refused. So is
+// an issuer whose certificate, or the one of a CA above it, is revoked by
+// a CRL the deployment serves.
 func (s *proxyCAServer) ActivateIssuer(ctx context.Context, req *pb.ActivateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -219,7 +224,9 @@ func (s *proxyCAServer) ActivateIssuer(ctx context.Context, req *pb.ActivateIssu
 // unless the org has it: the deployment then serves its certificate, and
 // its CRL once ImportCrl has taken one. The deployment keeps one
 // certificate for a key identifier, so a chain with another certificate
-// for the key identifier of a registered upstream CA is refused.
+// for the key identifier of a registered upstream CA is refused. So is
+// an issuer whose certificate, or the one of a CA above it, is revoked by
+// a CRL the deployment serves.
 func (s *proxyCAClient) ActivateIssuer(ctx context.Context, req *pb.ActivateIssuerRequest) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -238,7 +245,9 @@ func (s *proxyCAClient) ActivateIssuer(ctx context.Context, req *pb.ActivateIssu
 // unless the org has it: the deployment then serves its certificate, and
 // its CRL once ImportCrl has taken one. The deployment keeps one
 // certificate for a key identifier, so a chain with another certificate
-// for the key identifier of a registered upstream CA is refused.
+// for the key identifier of a registered upstream CA is refused. So is
+// an issuer whose certificate, or the one of a CA above it, is revoked by
+// a CRL the deployment serves.
 func (s *postproxyCAClient) ActivateIssuer(ctx context.Context, req *pb.ActivateIssuerRequest) (*pb.Issuer, error) {
 	var res pb.Issuer
 	path := pb.CA_ActivateIssuer_FullMethodName

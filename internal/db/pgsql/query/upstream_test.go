@@ -58,9 +58,29 @@ WHERE ikid = $1`,
 ( ikid, crl_number, this_update, pem_sha256, created_at, updated_at 
 ) VALUES ( $1, $2, $3, $4, Now(), Now() 
 ) 
-ON CONFLICT (ikid) DO UPDATE SET crl_number = EXCLUDED.crl_number, this_update = EXCLUDED.this_update, pem_sha256 = EXCLUDED.pem_sha256, updated_at = Now()`,
+ON CONFLICT (ikid) DO UPDATE SET crl_number = EXCLUDED.crl_number, this_update = EXCLUDED.this_update, pem_sha256 = EXCLUDED.pem_sha256, reported_number = 0, updated_at = Now()`,
 		},
 	})
+
+	const notReported = "EXISTS (SELECT 1 FROM trustyca.last_crl l WHERE l.ikid = trustyca.crl.ikid AND l.reported_number < trustyca.crl.crl_number)"
+	cursor, err := query.ParseCursor(query.EncodeCursor(xdb.NewID(5)))
+	require.NoError(t, err)
+	check(t, []tcase{
+		{
+			query.ListUnreportedCrls, []any{&query.ListUnreportedCrlsRequest{Limit: 10}},
+			"SELECT id, ikid \nFROM trustyca.crl \nWHERE " + notReported + " \nORDER BY id DESC \nLIMIT $1 \nOFFSET $2",
+		},
+		{
+			query.ListUnreportedCrls, []any{&query.ListUnreportedCrlsRequest{Limit: 10, Cursor: cursor}},
+			"SELECT id, ikid \nFROM trustyca.crl \nWHERE " + notReported + " AND id < $1 \nORDER BY id DESC \nLIMIT $2",
+		},
+	})
+	assert.Equal(t,
+		"SELECT EXISTS (SELECT 1 FROM trustyca.crl WHERE ikid = $1 AND id = $2 AND crl_number = $3)",
+		query.IsCurrentCrl())
+	assert.Equal(t,
+		"UPDATE trustyca.last_crl SET reported_number = $2, updated_at = Now() WHERE ikid = $1",
+		query.SetCrlReported())
 
 	assert.Equal(t,
 		"SELECT pg_advisory_xact_lock(hashtextextended('trustyca.issuer.skid:' || $1, 0))",
@@ -96,26 +116,28 @@ func Test_ListSignedIssuersQuery(t *testing.T) {
 			Issuer:        "CN=L1",
 			SerialNumbers: []string{"1", "2"},
 			Statuses:      []pb.IssuerStatus_Enum{pb.IssuerStatus_Active, pb.IssuerStatus_External},
+			CrlNumber:     7,
 			Limit:         10,
 			Cursor:        cursor,
 		}
 	}
 	const cols = "id, org_id, project_id, label, status, serial_number, pem"
+	const notReported = "NOT EXISTS (SELECT 1 FROM trustyca.revocation_report r WHERE r.issuer_id = trustyca.issuer.id AND r.crl_number >= $4)"
 	check(t, []tcase{
 		{
 			query.ListSignedIssuers, []any{request(query.Cursor{})},
 			"SELECT " + cols + " \nFROM trustyca.issuer \n" +
-				"WHERE status = ANY($1) AND serial_number = ANY($2) AND issuer = $3 \n" +
-				"ORDER BY id DESC \nLIMIT $4 \nOFFSET $5",
+				"WHERE status = ANY($1) AND serial_number = ANY($2) AND issuer = $3 AND " + notReported + " \n" +
+				"ORDER BY id DESC \nLIMIT $5 \nOFFSET $6",
 		},
 		{
 			query.ListSignedIssuers, []any{request(cursor)},
 			"SELECT " + cols + " \nFROM trustyca.issuer \n" +
-				"WHERE status = ANY($1) AND serial_number = ANY($2) AND issuer = $3 AND id < $4 \n" +
-				"ORDER BY id DESC \nLIMIT $5",
+				"WHERE status = ANY($1) AND serial_number = ANY($2) AND issuer = $3 AND " + notReported + " AND id < $5 \n" +
+				"ORDER BY id DESC \nLIMIT $6",
 		},
 	})
-	assert.Equal(t, []any{pq.Int32Array{2, 5}, pq.StringArray{"1", "2"}, "CN=L1"}, request(cursor).QueryParams().Args()[:3])
+	assert.Equal(t, []any{pq.Int32Array{2, 5}, pq.StringArray{"1", "2"}, "CN=L1", int64(7)}, request(cursor).QueryParams().Args()[:4])
 
 	require.NoError(t, request(cursor).Validate())
 	req := request(cursor)
@@ -127,4 +149,40 @@ func Test_ListSignedIssuersQuery(t *testing.T) {
 	req = request(cursor)
 	req.Statuses = nil
 	assert.EqualError(t, req.Validate(), "issuer statuses are required")
+}
+
+func Test_SetRevocationReport(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t,
+		"INSERT INTO trustyca.revocation_report AS r (issuer_id, org_id, project_id, crl_number)"+
+			" SELECT id, org_id, project_id, $2::bigint FROM trustyca.issuer WHERE id = $1 AND status = ANY($3)"+
+			" ON CONFLICT (issuer_id) DO UPDATE SET crl_number = EXCLUDED.crl_number, updated_at = Now()"+
+			" WHERE r.crl_number < EXCLUDED.crl_number",
+		query.SetRevocationReport())
+
+	req := func() *query.ReportRevokedIssuerRequest {
+		return &query.ReportRevokedIssuerRequest{
+			IssuerID: 1,
+			Crl:      query.StoredCrl{ID: 3, Ikid: "k1", CrlNumber: 2},
+			Statuses: []pb.IssuerStatus_Enum{pb.IssuerStatus_Active, pb.IssuerStatus_External},
+		}
+	}
+	require.NoError(t, req().Validate())
+	assert.Equal(t, pq.Int32Array{2, 5}, req().StatusesArg())
+	r := req()
+	r.IssuerID = 0
+	assert.EqualError(t, r.Validate(), "issuer ID is required")
+	r = req()
+	r.Crl.CrlNumber = 0
+	assert.EqualError(t, r.Validate(), "crl number is required")
+	r = req()
+	r.Crl.ID = 0
+	assert.EqualError(t, r.Validate(), "crl ID is required")
+	r = req()
+	r.Crl.Ikid = ""
+	assert.EqualError(t, r.Validate(), "crl ikid is required")
+	r = req()
+	r.Statuses = nil
+	assert.EqualError(t, r.Validate(), "issuer statuses are required")
 }

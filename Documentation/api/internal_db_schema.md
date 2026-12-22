@@ -618,21 +618,23 @@ last_crl_pkey: PRIMARY UNIQUE [ikid]
 
 ```go
 var LastCrl = struct {
-    Table      *xdbschema.TableInfo
-    Ikid       xdbschema.Column // ikid character varying
-    CrlNumber  xdbschema.Column // crl_number bigint
-    ThisUpdate xdbschema.Column // this_update timestamp with time zone
-    PemSha256  xdbschema.Column // pem_sha256 character varying
-    CreatedAt  xdbschema.Column // created_at timestamp with time zone
-    UpdatedAt  xdbschema.Column // updated_at timestamp with time zone
+    Table          *xdbschema.TableInfo
+    Ikid           xdbschema.Column // ikid character varying
+    CrlNumber      xdbschema.Column // crl_number bigint
+    ThisUpdate     xdbschema.Column // this_update timestamp with time zone
+    PemSha256      xdbschema.Column // pem_sha256 character varying
+    ReportedNumber xdbschema.Column // reported_number bigint
+    CreatedAt      xdbschema.Column // created_at timestamp with time zone
+    UpdatedAt      xdbschema.Column // updated_at timestamp with time zone
 }{
-    Table:      &LastCrlTableInfo,
-    Ikid:       xdbschema.Column{Name: "ikid", Position: 1, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    CrlNumber:  xdbschema.Column{Name: "crl_number", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
-    ThisUpdate: xdbschema.Column{Name: "this_update", Position: 3, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
-    PemSha256:  xdbschema.Column{Name: "pem_sha256", Position: 4, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    CreatedAt:  xdbschema.Column{Name: "created_at", Position: 5, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
-    UpdatedAt:  xdbschema.Column{Name: "updated_at", Position: 6, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    Table:          &LastCrlTableInfo,
+    Ikid:           xdbschema.Column{Name: "ikid", Position: 1, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    CrlNumber:      xdbschema.Column{Name: "crl_number", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
+    ThisUpdate:     xdbschema.Column{Name: "this_update", Position: 3, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    PemSha256:      xdbschema.Column{Name: "pem_sha256", Position: 4, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    ReportedNumber: xdbschema.Column{Name: "reported_number", Position: 5, Type: "bigint", UdtType: "int8", Nullable: false},
+    CreatedAt:      xdbschema.Column{Name: "created_at", Position: 6, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    UpdatedAt:      xdbschema.Column{Name: "updated_at", Position: 7, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
 }
 ```
 
@@ -644,7 +646,7 @@ var LastCrlTableInfo = xdbschema.TableInfo{
     Schema:     "trustyca",
     Name:       "last_crl",
     PrimaryKey: "ikid",
-    Columns:    []string{"ikid", "crl_number", "this_update", "pem_sha256", "created_at", "updated_at"},
+    Columns:    []string{"ikid", "crl_number", "this_update", "pem_sha256", "reported_number", "created_at", "updated_at"},
     Indexes:    []string{"last_crl_pkey"},
     Dialect:    xsql.Postgres,
 }
@@ -886,6 +888,46 @@ var ProjectTableInfo = xdbschema.TableInfo{
 }
 ```
 
+<a name="RevocationReport"></a>RevocationReport provides column definitions for table 'trustyca.revocation\_report'. Primary key: issuer\_id Indexes:
+
+```
+revocation_report_pkey: PRIMARY UNIQUE [issuer_id]
+```
+
+```go
+var RevocationReport = struct {
+    Table     *xdbschema.TableInfo
+    IssuerID  xdbschema.Column // issuer_id bigint
+    OrgID     xdbschema.Column // org_id bigint
+    ProjectID xdbschema.Column // project_id bigint
+    CrlNumber xdbschema.Column // crl_number bigint
+    CreatedAt xdbschema.Column // created_at timestamp with time zone
+    UpdatedAt xdbschema.Column // updated_at timestamp with time zone
+}{
+    Table:     &RevocationReportTableInfo,
+    IssuerID:  xdbschema.Column{Name: "issuer_id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
+    OrgID:     xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
+    ProjectID: xdbschema.Column{Name: "project_id", Position: 3, Type: "bigint", UdtType: "int8", Nullable: true},
+    CrlNumber: xdbschema.Column{Name: "crl_number", Position: 4, Type: "bigint", UdtType: "int8", Nullable: false},
+    CreatedAt: xdbschema.Column{Name: "created_at", Position: 5, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    UpdatedAt: xdbschema.Column{Name: "updated_at", Position: 6, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+}
+```
+
+<a name="RevocationReportTableInfo"></a>RevocationReportTableInfo provides table info for 'revocation\_report'
+
+```go
+var RevocationReportTableInfo = xdbschema.TableInfo{
+    SchemaName: "trustyca.revocation_report",
+    Schema:     "trustyca",
+    Name:       "revocation_report",
+    PrimaryKey: "issuer_id",
+    Columns:    []string{"issuer_id", "org_id", "project_id", "crl_number", "created_at", "updated_at"},
+    Indexes:    []string{"revocation_report_pkey"},
+    Dialect:    xsql.Postgres,
+}
+```
+
 <a name="Revoked"></a>Revoked provides column definitions for table 'trustyca.revoked'. Primary key: id Indexes:
 
 ```
@@ -1111,6 +1153,7 @@ var TrustycadbTables = map[string]*xdbschema.TableInfo{
     "membership":             &MembershipTableInfo,
     "org":                    &OrgTableInfo,
     "project":                &ProjectTableInfo,
+    "revocation_report":      &RevocationReportTableInfo,
     "revoked":                &RevokedTableInfo,
     "root_certificate":       &RootCertificateTableInfo,
     "schema_migrations":      &SchemaMigrationTableInfo,

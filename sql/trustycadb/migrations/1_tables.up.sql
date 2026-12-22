@@ -690,6 +690,9 @@ CREATE INDEX IF NOT EXISTS idx_crl_next_update
 -- transaction that imports a CRL and is never deleted.
 -- pem_sha256 is the SHA-256 of the PEM text in crl.pem: that same CRL can be
 -- imported again, and another list with its number and its time cannot.
+-- reported_number is the number of the last CRL whose revoked issuers were
+-- all reported to their orgs (revocation_report), and 0 after an import:
+-- the crl_renewal task reads only the CRLs with a greater number.
 -- Global by design, without org_id: the deployment has one CRL for a key
 -- identifier, whichever org imports it. One small row per upstream CA.
 --
@@ -699,12 +702,37 @@ CREATE TABLE IF NOT EXISTS trustyca.last_crl
     crl_number BIGINT NOT NULL,
     this_update TIMESTAMP(3) WITH TIME ZONE NOT NULL,
     pem_sha256 VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
+    reported_number BIGINT NOT NULL DEFAULT 0,
     created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT last_crl_pkey PRIMARY KEY (ikid)
 );
 
 ALTER TABLE trustyca.last_crl
+    OWNER TO trustyca;
+
+--
+-- Revocation reports: the last report to the org of an issuer that the CRL
+-- of the CA above it lists. crl_number is the number of that CRL: the issuer
+-- is reported once for each CRL that lists it, while it is in use, by the
+-- import of the CRL or, when that was cut off, by the crl_renewal task. The
+-- row is written with the event of the report, in one transaction, and goes
+-- with the issuer.
+--
+CREATE TABLE IF NOT EXISTS trustyca.revocation_report
+(
+    issuer_id BIGINT NOT NULL REFERENCES trustyca.issuer ON DELETE CASCADE,
+    org_id BIGINT NOT NULL,
+    project_id BIGINT NULL,
+    crl_number BIGINT NOT NULL,
+    created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT revocation_report_pkey PRIMARY KEY (issuer_id),
+    CONSTRAINT fk_revocation_report_project FOREIGN KEY (org_id, project_id)
+        REFERENCES trustyca.project (org_id, id) ON DELETE CASCADE
+);
+
+ALTER TABLE trustyca.revocation_report
     OWNER TO trustyca;
 
 --

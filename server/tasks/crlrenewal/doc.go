@@ -10,6 +10,12 @@
 // that is not greater than the issuer's, so the instance that publishes
 // second keeps the other's CRL.
 //
+// Each run then reads the stored CRLs of the upstream CAs whose report is
+// not complete and tells the orgs of the issuers they revoke, with a
+// CertificateRevoked event for each (core.RevocationReporter). ImportCrl does
+// so when it stores a CRL; the task covers a report that was cut off. An
+// issuer is reported once for a CRL.
+//
 //	tasks:
 //	  - name: crl_renewal
 //	    schedule: "every 10 minutes"

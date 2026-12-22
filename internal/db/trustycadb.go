@@ -166,7 +166,8 @@ type CaReadonlyDb interface {
 	GetOrgIssuerBySKID(ctx context.Context, orgID uint64, skid string) (*model.Issuer, error)
 	// ListSignedIssuers lists the issuers of every org that name the CA of
 	// the request, newest first, by the serial numbers of their certificates:
-	// the ones a CRL of that CA lists. A name is not proof of who signed a
+	// the ones a CRL of that CA lists and that were not reported for it
+	// (ReportRevokedIssuer). A name is not proof of who signed a
 	// certificate: the caller verifies that
 	ListSignedIssuers(ctx context.Context, req *query.ListSignedIssuersRequest) (*model.SignedIssuerResult, error)
 	// ListIssuers lists issuers, newest first
@@ -221,6 +222,10 @@ type CaReadonlyDb interface {
 	// identifiers, in any order; an issuer without a CRL has none in the
 	// result. The list is bounded by the caller: a page of issuers.
 	GetCrls(ctx context.Context, ikids []string) ([]*model.Crl, error)
+	// ListUnreportedCrls lists the stored CRLs of the upstream CAs of every
+	// org whose report is not complete, newest first: the issuers they
+	// revoke, if any, may not have been reported to their orgs
+	ListUnreportedCrls(ctx context.Context, req *query.ListUnreportedCrlsRequest) (*model.UnreportedCrlResult, error)
 	// ListCrls lists the current CRLs, newest first
 	ListCrls(ctx context.Context, req *query.ListCrlsRequest) (*model.CrlResult, error)
 	// ListCrlStates lists the issuers of an org with the lifecycle statuses
@@ -355,6 +360,16 @@ type CaDb interface {
 	// of the CA. The CRL of a CA whose key the deployment has fails with
 	// ErrIssuerKeyConflict
 	ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, error)
+	// ReportRevokedIssuer records the event that tells the org of an issuer
+	// that the CRL of the CA above it lists the issuer, once for a CRL
+	// number, in one transaction. False is returned, and nothing recorded,
+	// when the issuer was reported for that CRL or a later one, or left the
+	// statuses of the request, or another import replaced the CRL
+	ReportRevokedIssuer(ctx context.Context, req *query.ReportRevokedIssuerRequest, evt *model.Event) (bool, error)
+	// SetCrlReported records that the report of a CRL of an upstream CA is
+	// complete, which takes it out of ListUnreportedCrls; nothing is
+	// recorded when another import replaced the CRL
+	SetCrlReported(ctx context.Context, crl query.StoredCrl) error
 	// DeleteCrl deletes the current CRL of the issuer with the key identifier
 	DeleteCrl(ctx context.Context, orgID uint64, ikid string) (int64, error)
 

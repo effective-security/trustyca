@@ -115,6 +115,7 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) ListRevokedCertificates\(ctx context.Context, req \*query.ListRevokedCertificatesRequest\) \(\*model.RevokedCertificateResult, error\)](<#Provider.ListRevokedCertificates>)
   - [func \(p \*Provider\) ListRoots\(ctx context.Context, req \*query.ListRootsRequest\) \(\*model.RootCertificateResult, error\)](<#Provider.ListRoots>)
   - [func \(p \*Provider\) ListSignedIssuers\(ctx context.Context, req \*query.ListSignedIssuersRequest\) \(\*model.SignedIssuerResult, error\)](<#Provider.ListSignedIssuers>)
+  - [func \(p \*Provider\) ListUnreportedCrls\(ctx context.Context, req \*query.ListUnreportedCrlsRequest\) \(\*model.UnreportedCrlResult, error\)](<#Provider.ListUnreportedCrls>)
   - [func \(p \*Provider\) LoginUser\(ctx context.Context, m \*model.Login\) \(\*model.Login, \*model.User, error\)](<#Provider.LoginUser>)
   - [func \(p \*Provider\) Name\(\) string](<#Provider.Name>)
   - [func \(p \*Provider\) NewNotificationsListener\(\) notifier.Listener](<#Provider.NewNotificationsListener>)
@@ -131,8 +132,10 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) RegisterProject\(ctx context.Context, m \*model.Project\) \(\*model.Project, error\)](<#Provider.RegisterProject>)
   - [func \(p \*Provider\) RegisterRoot\(ctx context.Context, m \*model.RootCertificate\) \(\*model.RootCertificate, error\)](<#Provider.RegisterRoot>)
   - [func \(p \*Provider\) RegisterUpstreamIssuers\(ctx context.Context, rows \[\]\*model.Issuer\) \(\[\]\*model.Issuer, error\)](<#Provider.RegisterUpstreamIssuers>)
+  - [func \(p \*Provider\) ReportRevokedIssuer\(ctx context.Context, req \*query.ReportRevokedIssuerRequest, evt \*model.Event\) \(bool, error\)](<#Provider.ReportRevokedIssuer>)
   - [func \(p \*Provider\) RevokeCertificate\(ctx context.Context, req \*query.RevokeCertificateRequest\) \(\*model.RevokedCertificate, error\)](<#Provider.RevokeCertificate>)
   - [func \(p \*Provider\) Rollback\(\) error](<#Provider.Rollback>)
+  - [func \(p \*Provider\) SetCrlReported\(ctx context.Context, crl query.StoredCrl\) error](<#Provider.SetCrlReported>)
   - [func \(p \*Provider\) SetPolicy\(ctx context.Context, m \*model.CaPolicy\) \(\*model.CaPolicy, error\)](<#Provider.SetPolicy>)
   - [func \(p \*Provider\) TryCreateEvent\(evt \*model.Event\)](<#Provider.TryCreateEvent>)
   - [func \(p \*Provider\) Tx\(\) xdb.Tx](<#Provider.Tx>)
@@ -265,7 +268,7 @@ func IsUniqueViolation(err error, prefix string) bool
 IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix; an empty prefix matches every unique constraint. The driver's error is matched by its SQLSTATE and constraint name; an error that only carries the driver's message, as the fakes of the tests return, by the message.
 
 <a name="AuthorityTx"></a>
-## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L13-L31>)
+## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L13-L35>)
 
 AuthorityTx provides the transactional part of an authority operation. It is valid only during the callback passed to WithAuthorityTx.
 
@@ -282,6 +285,10 @@ type AuthorityTx interface {
     // RegisterUpstreamIssuers stores the CAs above an issuer whose keys
     // are not in the deployment and returns the rows it inserted.
     RegisterUpstreamIssuers(ctx context.Context, rows []*model.Issuer) ([]*model.Issuer, error)
+    // GetCrls returns the current CRLs of the issuers with the key
+    // identifiers. After RegisterUpstreamIssuers no import changes the CRL
+    // of the CAs of its rows until the transaction ends.
+    GetCrls(ctx context.Context, ikids []string) ([]*model.Crl, error)
     // RegisterCertificate records the certificate and its issue event.
     RegisterCertificate(ctx context.Context, m *model.Certificate, evt *model.Event) (*model.Certificate, error)
     // SetPolicy replaces the policy for one scope.
@@ -604,7 +611,7 @@ func (p *Provider) DeleteRoot(ctx context.Context, orgID, id uint64) (int64, err
 DeleteRoot deletes a trust anchor of the org and returns the number of deleted rows
 
 <a name="Provider.DeleteUpstreamIssuer"></a>
-### func \(\*Provider\) [DeleteUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L304>)
+### func \(\*Provider\) [DeleteUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L406>)
 
 ```go
 func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
@@ -955,7 +962,7 @@ func (p *Provider) IDTime(id uint64) time.Time
 IDTime returns time when ID was generated
 
 <a name="Provider.ImportCrl"></a>
-### func \(\*Provider\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L368>)
+### func \(\*Provider\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L470>)
 
 ```go
 func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, error)
@@ -1090,13 +1097,22 @@ func (p *Provider) ListRoots(ctx context.Context, req *query.ListRootsRequest) (
 ListRoots lists trust anchors, newest first; the request names its org scope
 
 <a name="Provider.ListSignedIssuers"></a>
-### func \(\*Provider\) [ListSignedIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L274>)
+### func \(\*Provider\) [ListSignedIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L275>)
 
 ```go
 func (p *Provider) ListSignedIssuers(ctx context.Context, req *query.ListSignedIssuersRequest) (*model.SignedIssuerResult, error)
 ```
 
-ListSignedIssuers lists the issuers of every org that name the CA of the request, newest first, by the serial numbers of their certificates: the certificate and the place of each, never a key column
+ListSignedIssuers lists the issuers of every org that name the CA of the request, newest first, by the serial numbers of their certificates, and that were not reported for the CRL of the request: the certificate and the place of each, never a key column
+
+<a name="Provider.ListUnreportedCrls"></a>
+### func \(\*Provider\) [ListUnreportedCrls](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L356>)
+
+```go
+func (p *Provider) ListUnreportedCrls(ctx context.Context, req *query.ListUnreportedCrlsRequest) (*model.UnreportedCrlResult, error)
+```
+
+ListUnreportedCrls returns a page of the stored CRLs of the upstream CAs of every org whose report is not complete, newest first
 
 <a name="Provider.LoginUser"></a>
 ### func \(\*Provider\) [LoginUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L22>)
@@ -1242,6 +1258,15 @@ func (p *Provider) RegisterUpstreamIssuers(ctx context.Context, rows []*model.Is
 
 RegisterUpstreamIssuers stores the upstream CAs of an org: the CAs above one of its issuers whose keys are not in the deployment, as External rows. It joins the transaction of the caller, so the rows commit with the issuer they are above \(WithAuthorityTx\), and returns the rows it inserted. A CA is skipped when the org has its row, or when an issuer of the deployment has the key identifier: that issuer answers for it. Orgs under the same upstream CA have a row each with the same certificate: another certificate for a key identifier that is registered fails with ErrUpstreamCertificate, and nothing is stored.
 
+<a name="Provider.ReportRevokedIssuer"></a>
+### func \(\*Provider\) [ReportRevokedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L303>)
+
+```go
+func (p *Provider) ReportRevokedIssuer(ctx context.Context, req *query.ReportRevokedIssuerRequest, evt *model.Event) (bool, error)
+```
+
+ReportRevokedIssuer records the event that tells the org of an issuer that the CRL of the CA above it lists the issuer, and the number of that CRL, in one transaction. It returns false, and records nothing, when the issuer was reported for that CRL or a later one, or has none of the statuses of the request any more: of the callers that report one CRL at once, one records the event.
+
 <a name="Provider.RevokeCertificate"></a>
 ### func \(\*Provider\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/revoked.go#L25>)
 
@@ -1259,6 +1284,15 @@ func (p *Provider) Rollback() error
 ```
 
 
+
+<a name="Provider.SetCrlReported"></a>
+### func \(\*Provider\) [SetCrlReported](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L376>)
+
+```go
+func (p *Provider) SetCrlReported(ctx context.Context, crl query.StoredCrl) error
+```
+
+SetCrlReported records that the report of a CRL of an upstream CA is complete, unless another import replaced the CRL: that one has its own
 
 <a name="Provider.SetPolicy"></a>
 ### func \(\*Provider\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L30>)
@@ -1360,7 +1394,7 @@ func (p *Provider) UseAPIKey(ctx context.Context, orgID, id uint64) (*model.APIK
 UseAPIKey increments the used count and sets the used at time
 
 <a name="Provider.WithAuthorityTx"></a>
-### func \(\*Provider\) [WithAuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L36>)
+### func \(\*Provider\) [WithAuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L40>)
 
 ```go
 func (p *Provider) WithAuthorityTx(ctx context.Context, orgID uint64, changePolicy bool, run func(AuthorityTx) error) error

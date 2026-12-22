@@ -103,7 +103,8 @@ func GetOrgIssuerBySKID(args ...any) (string, string) {
 // ListSignedIssuersRequest defines request to list the issuers of every org
 // that a CA signed, newest first, by the serial numbers of their
 // certificates: the ones a CRL of the CA lists. Each org has its own row of
-// an upstream CA, so one serial number can have a row per org.
+// an upstream CA, so one serial number can have a row per org. An issuer
+// that was reported for that CRL, or for a later one, is left out.
 type ListSignedIssuersRequest struct {
 	// Issuer is the name of the CA, as the certificates have it. Two CAs can
 	// have one name: the caller verifies who signed a certificate
@@ -112,6 +113,8 @@ type ListSignedIssuersRequest struct {
 	SerialNumbers []string
 	// Statuses are the lifecycle statuses of the issuers
 	Statuses []pb.IssuerStatus_Enum
+	// CrlNumber is the number of the CRL
+	CrlNumber int64
 	// Limit specifies maximum number of records to return
 	Limit uint32
 	// Cursor specifies the position of the page, zero for the first
@@ -128,6 +131,8 @@ func (r *ListSignedIssuersRequest) Validate() error {
 		return errors.New("serial numbers are required")
 	case len(r.Statuses) == 0:
 		return errors.New("issuer statuses are required")
+	case r.CrlNumber <= 0:
+		return errors.New("crl number is required")
 	}
 	return nil
 }
@@ -138,6 +143,7 @@ func (r *ListSignedIssuersRequest) QueryParams() xdb.QueryParams {
 	b.Set(schema.Issuer.Status.Position, issuerStatusArray(r.Statuses))
 	b.Set(schema.Issuer.SerialNumber.Position, pq.StringArray(r.SerialNumbers))
 	b.Set(schema.Issuer.Issuer.Position, r.Issuer)
+	b.Set(schema.Issuer.CrlNumber.Position, r.CrlNumber)
 	setPage(b, Limit(r.Limit), r.Cursor)
 	return b
 }
@@ -153,8 +159,83 @@ var signedIssuerColumns = strings.Join([]string{
 	schema.Issuer.Pem.Name,
 }, ", ")
 
+// StoredCrl names one import of the CRL of an upstream CA: a newer CRL has
+// another number, and one that is imported after the CA was gone another ID,
+// also when it is the same CRL
+type StoredCrl struct {
+	// ID is the ID of the row of the CRL
+	ID uint64
+	// Ikid is the key identifier of the CA
+	Ikid string
+	// CrlNumber is the number of the CRL
+	CrlNumber int64
+}
+
+// Validate returns an error when a field is missing
+func (c *StoredCrl) Validate() error {
+	switch {
+	case c.ID == 0:
+		return errors.New("crl ID is required")
+	case c.Ikid == "":
+		return errors.New("crl ikid is required")
+	case c.CrlNumber <= 0:
+		return errors.New("crl number is required")
+	}
+	return nil
+}
+
+// ReportRevokedIssuerRequest defines request to report to its org an issuer
+// that the CRL of the CA above it lists
+type ReportRevokedIssuerRequest struct {
+	// IssuerID is the ID of the issuer
+	IssuerID uint64
+	// Crl is the CRL
+	Crl StoredCrl
+	// Statuses are the lifecycle statuses in which the issuer is reported
+	Statuses []pb.IssuerStatus_Enum
+}
+
+// Validate returns an error when a field is missing
+func (r *ReportRevokedIssuerRequest) Validate() error {
+	switch {
+	case r.IssuerID == 0:
+		return errors.New("issuer ID is required")
+	case len(r.Statuses) == 0:
+		return errors.New("issuer statuses are required")
+	}
+	return r.Crl.Validate()
+}
+
+// StatusesArg returns the statuses as an argument of SetRevocationReport
+func (r *ReportRevokedIssuerRequest) StatusesArg() any {
+	return issuerStatusArray(r.Statuses)
+}
+
+// notReported is the filter of the issuers that were not reported for a CRL
+// with the number, or a later one
+var notReported = "NOT EXISTS (SELECT 1 FROM " + schema.RevocationReportTableInfo.SchemaName + " r" +
+	" WHERE r." + schema.RevocationReport.IssuerID.Name + " = " + schema.IssuerTableInfo.SchemaName + "." + schema.Issuer.ID.Name +
+	" AND r." + schema.RevocationReport.CrlNumber.Name + " >= ?)"
+
+// SetRevocationReport returns SQL query to record that an issuer is reported
+// for a CRL: it changes no row when the issuer was reported for that CRL or
+// a later one, or has none of the statuses any more. The arguments are the
+// issuer ID, the number of the CRL and the statuses.
+func SetRevocationReport() string {
+	report := &schema.RevocationReport
+	return "INSERT INTO " + schema.RevocationReportTableInfo.SchemaName + " AS r (" +
+		report.IssuerID.Name + ", " + report.OrgID.Name + ", " + report.ProjectID.Name + ", " + report.CrlNumber.Name + ")" +
+		" SELECT " + schema.Issuer.ID.Name + ", " + schema.Issuer.OrgID.Name + ", " + schema.Issuer.ProjectID.Name + ", $2::bigint" +
+		" FROM " + schema.IssuerTableInfo.SchemaName +
+		" WHERE " + schema.Issuer.ID.Name + " = $1 AND " + schema.Issuer.Status.Name + " = ANY($3)" +
+		" ON CONFLICT (" + report.IssuerID.Name + ") DO UPDATE" +
+		" SET " + report.CrlNumber.Name + " = EXCLUDED." + report.CrlNumber.Name + ", " + report.UpdatedAt.Name + " = " + exprNow +
+		" WHERE r." + report.CrlNumber.Name + " < EXCLUDED." + report.CrlNumber.Name
+}
+
 // ListSignedIssuers returns SQL query to list the issuers that name a CA by
-// the serial numbers of their certificates
+// the serial numbers of their certificates, without the ones that were
+// reported for the CRL
 func ListSignedIssuers(args ...any) (string, string) {
 	p := xdb.GetQueryParams(args...)
 	key := p.Name()
@@ -163,7 +244,8 @@ func ListSignedIssuers(args ...any) (string, string) {
 			Select(signedIssuerColumns).
 			Where(schema.Issuer.Status.Name+" = ANY(?)", nil).
 			Where(schema.Issuer.SerialNumber.Name+" = ANY(?)", nil).
-			Where(schema.Issuer.Issuer.Name+" = ?", nil)
+			Where(schema.Issuer.Issuer.Name+" = ?", nil).
+			Where(notReported, nil)
 		pageByIDDesc(q, p)
 		return q
 	})
@@ -264,8 +346,10 @@ func GetLastCrl(args ...any) (string, string) {
 }
 
 // SetLastCrl returns SQL query to record the last CRL that was imported for
-// an upstream CA. The arguments are the key identifier, the number of the
-// CRL, its time of issue and the SHA-256 of its PEM.
+// an upstream CA, and that its revoked issuers are to be reported: also when
+// it is the same CRL again, since issuers can have come under the CA while
+// the deployment had no CRL of it. The arguments are the key identifier, the
+// number of the CRL, its time of issue and the SHA-256 of its PEM.
 func SetLastCrl(args ...any) (string, string) {
 	const key = "SetLastCrl"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
@@ -275,6 +359,7 @@ func SetLastCrl(args ...any) (string, string) {
 				schema.LastCrl.CrlNumber.Name + " = EXCLUDED." + schema.LastCrl.CrlNumber.Name + ", " +
 				schema.LastCrl.ThisUpdate.Name + " = EXCLUDED." + schema.LastCrl.ThisUpdate.Name + ", " +
 				schema.LastCrl.PemSha256.Name + " = EXCLUDED." + schema.LastCrl.PemSha256.Name + ", " +
+				schema.LastCrl.ReportedNumber.Name + " = 0, " +
 				schema.LastCrl.UpdatedAt.Name + " = " + exprNow)
 		q.NewRow().
 			Set(schema.LastCrl.Ikid.Name, nil).
@@ -285,4 +370,68 @@ func SetLastCrl(args ...any) (string, string) {
 			SetExpr(schema.LastCrl.UpdatedAt.Name, exprNow)
 		return q
 	})
+}
+
+// ListUnreportedCrlsRequest defines request to list the stored CRLs of the
+// upstream CAs, of every org, whose report is not complete: the issuers they
+// revoke may not have been reported to their orgs. A CRL that revokes nothing
+// is one of them until its report has said so.
+type ListUnreportedCrlsRequest struct {
+	// Limit specifies maximum number of records to return
+	Limit uint32
+	// Cursor specifies the position of the page, zero for the first
+	Cursor Cursor
+}
+
+// QueryParams returns the query params builder
+func (r *ListUnreportedCrlsRequest) QueryParams() xdb.QueryParams {
+	b := xdb.NewQueryParams("ListUnreportedCrls")
+	setPage(b, Limit(r.Limit), r.Cursor)
+	return b
+}
+
+// unreportedCrlColumns are the columns of a model.UnreportedCrl
+var unreportedCrlColumns = strings.Join([]string{
+	schema.Crl.ID.Name,
+	schema.Crl.Ikid.Name,
+}, ", ")
+
+// notReportedCrl is the filter of the CRLs whose report is not complete;
+// only the imported ones have a row in last_crl
+var notReportedCrl = "EXISTS (SELECT 1 FROM " + schema.LastCrlTableInfo.SchemaName + " l" +
+	" WHERE l." + schema.LastCrl.Ikid.Name + " = " + schema.CrlTableInfo.SchemaName + "." + schema.Crl.Ikid.Name +
+	" AND l." + schema.LastCrl.ReportedNumber.Name + " < " + schema.CrlTableInfo.SchemaName + "." + schema.Crl.CrlNumber.Name + ")"
+
+// ListUnreportedCrls returns SQL query to list the stored CRLs of the
+// upstream CAs whose report is not complete, newest first
+func ListUnreportedCrls(args ...any) (string, string) {
+	p := xdb.GetQueryParams(args...)
+	key := p.Name()
+	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
+		q := schema.CrlTableInfo.
+			Select(unreportedCrlColumns).
+			Where(notReportedCrl)
+		pageByIDDesc(q, p)
+		return q
+	})
+}
+
+// IsCurrentCrl returns SQL query to tell whether an import of a CRL is the
+// one the deployment serves. The arguments are the key identifier, the ID of
+// the row and the number of the CRL.
+func IsCurrentCrl() string {
+	return "SELECT EXISTS (SELECT 1 FROM " + schema.CrlTableInfo.SchemaName +
+		" WHERE " + schema.Crl.Ikid.Name + " = $1" +
+		" AND " + schema.Crl.ID.Name + " = $2" +
+		" AND " + schema.Crl.CrlNumber.Name + " = $3)"
+}
+
+// SetCrlReported returns SQL query to record that the report of the current
+// CRL of an upstream CA is complete. The arguments are the key identifier and
+// the number of the CRL.
+func SetCrlReported() string {
+	last := &schema.LastCrl
+	return "UPDATE " + schema.LastCrlTableInfo.SchemaName +
+		" SET " + last.ReportedNumber.Name + " = $2, " + last.UpdatedAt.Name + " = " + exprNow +
+		" WHERE " + last.Ikid.Name + " = $1"
 }

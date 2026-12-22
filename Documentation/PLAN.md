@@ -79,7 +79,7 @@ makes wrong.
 | 15    | The infrastructure PKI apart | Sections 3.1, 13.1 | Done |
 | 16    | Ceremonies and the approval policy | Section 5 | Done |
 | 17    | Container suite with two instances | Section 13.3 | Done |
-| 18    | Upstream CAs and their CRLs (ROADMAP RM-012) | Section 9 | Done |
+| 18    | Upstream CAs and their CRLs (follow-ups: ROADMAP RM-016) | Section 9 | Done |
 
 ### Phase 11: key providers of the authorities
 
@@ -312,7 +312,10 @@ Done.
    answers every org under the CA, the summary counts it with a renewal
    window of 30 days, and the publishing runs skip the row. An issuer of
    the deployment that the CRL revokes is reported to its org
-   (`core.Revocations`, a `CertificateRevoked` event).
+   (`core.RevocationReporter`, a `CertificateRevoked` event), once for a
+   CRL; the `crl_renewal` task repeats a report that was cut off.
+   `ActivateIssuer` and `ImportIssuer` refuse an issuer that a stored CRL
+   revokes, itself or a CA above it (`core.FindChainRevocation`).
 4. The CLIs: `trustycactl ca crl get --out` writes the CRL of an authority
    to a file, and `trustycactl ca crl import` and `trustyca crl import`
    bring it in, in PEM or DER (`clioutput.ReadCRL`).

@@ -126,6 +126,7 @@ func Test_ListTables(t *testing.T) {
 		"membership",
 		"org",
 		"project",
+		"revocation_report",
 		"revoked",
 		"root_certificate",
 		"schema_migrations",
