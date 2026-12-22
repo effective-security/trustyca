@@ -183,8 +183,9 @@ func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (
 	if err != nil {
 		switch {
 		case errors.Is(err, db.ErrStaleCrlNumber):
-			// another import stored a newer one since the check
-			return nil, preconditionFailed(ctx, "%s", core.ErrCrlNotNewer.Error())
+			// another import stored a newer one since the check, or none is
+			// stored and the CRL is older than the last one the CA had here
+			return nil, preconditionFailed(ctx, "the CRL is not newer than the last one imported for the CA")
 		case errors.Is(err, db.ErrIssuerKeyConflict):
 			return nil, preconditionFailed(ctx, "the key of the CA is in the deployment: its CRL is published, not imported")
 		case xdb.IsNotFoundError(err):

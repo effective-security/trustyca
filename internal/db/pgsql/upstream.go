@@ -2,6 +2,8 @@ package pgsql
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"slices"
 	"strings"
 	"time"
@@ -223,7 +225,8 @@ func (p *Provider) GetOrgIssuerBySKID(ctx context.Context, orgID uint64, skid st
 // the org, or the row of another upstream CA, names it as its issuer, it
 // stays: ErrIssuerInUse. The CRL goes with the last row of the upstream CA:
 // when another org has one, the CRL is given to its oldest row first, so
-// that org keeps what the deployment serves.
+// that org keeps what the deployment serves. Its number, its time and
+// its digest stay (last_crl), for the org that comes under the CA next.
 func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error) {
 	err := query.CheckOrg(orgID)
 	if err != nil {
@@ -282,7 +285,9 @@ func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (
 // found. A deployment has one CRL for a key identifier, whichever org
 // imports it, and it only moves forward: a CRL whose number is not greater
 // than the stored one, or that was issued before it, fails with
-// ErrStaleCrlNumber. The CRL of a CA whose key the deployment has is
+// ErrStaleCrlNumber. That holds when the CRL is gone with the last row of
+// the CA: its number, its time and its digest are kept (last_crl), and only
+// that CRL or a newer one is taken. The CRL of a CA whose key the deployment has is
 // published, not imported: ErrIssuerKeyConflict. The service verifies the
 // CRL; nothing of it is checked here.
 func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, error) {
@@ -325,7 +330,12 @@ func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, err
 			if im.CrlNumber <= current.CrlNumber || im.ThisUpdate.UTC().Before(current.ThisUpdate.UTC()) {
 				return nil, errors.WithStack(ErrStaleCrlNumber)
 			}
-		case !xdb.IsNotFoundError(err):
+		case xdb.IsNotFoundError(err):
+			err = tx.checkLastCrl(ctx, &im)
+			if err != nil {
+				return nil, err
+			}
+		default:
 			return nil, errors.WithMessage(err, "unable to read current crl")
 		}
 		im.ProjectID = issuer.ProjectID
@@ -360,6 +370,43 @@ func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, err
 		if err != nil {
 			return nil, errors.WithMessage(err, "unable to update the crl number of the upstream CA")
 		}
+		q, _ = query.SetLastCrl()
+		_, err = tx.ExecContext(ctx, q, im.Ikid, im.CrlNumber, im.ThisUpdate, pemSha256(im.Pem))
+		if err != nil {
+			return nil, errors.WithMessage(err, "unable to record the last crl of the upstream CA")
+		}
 		return res, nil
 	})
+}
+
+// checkLastCrl refuses, with ErrStaleCrlNumber, a CRL that is older than the
+// last one imported for the upstream CA, when the deployment serves none:
+// the CRL went with the last row orgs had of the CA, and what it revoked
+// stays revoked. That last CRL itself is taken again: it may be the current
+// one of the CA. It is known by its content, since a CA can sign two lists
+// with one number and one time of issue.
+func (p *Provider) checkLastCrl(ctx context.Context, m *model.Crl) error {
+	q, _ := query.GetLastCrl()
+	last, err := xdb.QueryRow[model.LastCrl](ctx, p, q, m.Ikid)
+	if err != nil {
+		if xdb.IsNotFoundError(err) {
+			return nil
+		}
+		return errors.WithMessage(err, "unable to read the last crl of the upstream CA")
+	}
+	if pemSha256(m.Pem) == last.PemSha256 {
+		return nil
+	}
+	if m.CrlNumber <= last.CrlNumber || m.ThisUpdate.UTC().Before(last.ThisUpdate.UTC()) {
+		return errors.WithStack(ErrStaleCrlNumber)
+	}
+	return nil
+}
+
+// pemSha256 returns the SHA-256 of the PEM of a CRL in hex. The service
+// encodes the CRL it verified, so one CRL has one PEM whatever the file it
+// came from.
+func pemSha256(pem string) string {
+	sum := sha256.Sum256([]byte(pem))
+	return hex.EncodeToString(sum[:])
 }

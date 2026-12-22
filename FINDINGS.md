@@ -33,6 +33,9 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-049 | api/pb, TestPrintPb                                                                                                               | Stabilize ordering of template examples and compare the fixture by default              | test gap    | LOW      | Fixed locally    |
 | F-050 | internal/ca, CrlPublisher.PublishCrl                                                                                              | Check CRL signing eligibility before the current CRL lookup                             | correctness | LOW      | Fixed locally    |
 | F-051 | internal/ca, KeyIDDerived                                                                                                         | The 60-bit form of a key identifier binds an issuer to its key weakly                   | security    | LOW      | Needs Decision   |
+| F-056 | internal/db/README.md, xdbcli schema columns                                                                                      | Composite project references show the wrong target column                               | tooling     | LOW      | Open             |
+| F-057 | server/service/backend, ImportIssuer; internal/db/pgsql, RegisterIssuer                                                           | The key of a former upstream CA starts a CRL without the number and revocations it had  | correctness | MEDIUM   | Needs Decision   |
+| F-058 | server/service/backend, ImportCrl                                                                                                 | The refusal of a CRL older than the last import does not say what the last one was      | api         | LOW      | Open             |
 
 ## Details
 
@@ -253,21 +256,6 @@ and CRL addresses of that one CA, not a signature. Few CAs use this form.
 Decide whether to refuse it (such an upstream CA then gets no row, and an
 issuer with it is not imported) or to keep it for compatibility.
 
-### F-052: The number of the last CRL of an upstream CA goes with its last row
-
-The deployment keeps the CRL of an upstream CA, and its number, on the rows
-orgs have of that CA (`crl.issuer_id` cascades, `issuer.crl_number`). When
-the last org removes its row (`DeleteUpstreamIssuer`), nothing of the CA is
-left. An org that later comes under the same CA starts from zero, and
-`ImportCrl` then takes any CRL the CA signed that is still valid (a
-`nextUpdate` in the future), an older one included: a CRL from before a
-revocation is served again until a newer one is imported. It needs an Admin
-or a Security member of an org under the CA, a CRL that has not expired (a
-root or an L1 signs CRLs valid for months) and the moment when no org has a
-row. Fix: keep the high-water mark by key identifier in a table of its own
-(skid, crl_number, this_update), written by `ImportCrl` and never deleted,
-and checked by it. ROADMAP RM-012 has the open item.
-
 ### F-053: One certificate and one CRL per key identifier, not per key
 
 `RegisterUpstreamIssuers` and `ImportCrl` key on the subject key identifier.
@@ -282,3 +270,39 @@ from SHA-1 to an RFC 7093 method) therefore looks like a new CA, and the
 catch it. No org gains anything of another org by it. Fix, if wanted: a
 column with the SHA-256 of the SubjectPublicKeyInfo and the rule on it.
 ROADMAP RM-012 has the open item.
+
+### F-056: Generated project references point to the wrong column
+
+The schema reference for apikey, ca_policy, invite and membership maps
+project_id to project.org_id. The composite foreign keys pair project_id
+with project.id. The generator should match columns by position.
+
+The cause is in `github.com/effective-security/xdb`, `schema/postgres.go`,
+`postgresQueryForeignKeys`: it joins `key_column_usage` with
+`constraint_column_usage` by constraint name only, so a key of two columns
+gives four pairs and one wins. `model.gen.go` has the same wrong `fk:` tags,
+since before this reference was generated again. Fix: join
+`referential_constraints` and the `key_column_usage` of the referenced
+constraint on `position_in_unique_constraint = ordinal_position`, release
+xdb, install it and run `make gen-sql-schema`.
+
+### F-057: The CRL of a former upstream CA restarts when its key is imported
+
+While orgs have a CA as an upstream CA, its key is not taken
+(`ErrIssuerKeyConflict`). After the last row went, `ImportIssuer` takes it,
+does not read `last_crl`, and the first CRL it publishes has number 1 and no
+entries, at the address where the imported CRL was served. Reproduced: CRL 5
+with one entry was imported, the last org left, the key was imported and
+published, and the AIA served number 1 with none. It needs the private key
+of the CA, and it was so before `last_crl`. The same holds for any issuer
+imported with a history of its own. Decide: refuse a key identifier that is
+in `last_crl`, or take the number and the revocations over, which needs the
+last CRL kept and entries without a certificate row. ROADMAP RM-012 has the
+open item.
+
+### F-058: The refusal of an old CRL does not name the last one
+
+When none is stored, `ImportCrl` answers `the CRL is not newer than the last
+one imported for the CA` without its number or time, which no API shows. A
+tier restored from a backup that numbers its CRLs from a lower value has to
+guess how far to go. Return the number and the time with the error.

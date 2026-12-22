@@ -336,8 +336,10 @@ type CaDb interface {
 	// identifier and records its number on the row every org has of that
 	// CA, in one transaction; the model names the External row of the org
 	// that imports it. A CRL that is not newer than the stored one, by its
-	// number and its time, fails with ErrStaleCrlNumber, and the CRL of a
-	// CA whose key the deployment has with ErrIssuerKeyConflict
+	// number and its time, fails with ErrStaleCrlNumber, as does one that is
+	// older than the last one imported, when that one went with the last row
+	// of the CA. The CRL of a CA whose key the deployment has fails with
+	// ErrIssuerKeyConflict
 	ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, error)
 	// DeleteCrl deletes the current CRL of the issuer with the key identifier
 	DeleteCrl(ctx context.Context, orgID uint64, ikid string) (int64, error)

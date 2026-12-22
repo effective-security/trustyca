@@ -23,7 +23,7 @@ New runs the SQL migrations of the migrations directory. The DB layer is plain C
 
 A ceremony changes only through moves that carry their condition in the statement: DecideCeremony counts the approvals of a pending ceremony in a transaction that locks its row, ClaimCeremony takes the lease of an execution and CompleteCeremony ends it by that lease. A move that finds the ceremony in another state fails with ErrCeremonyState, and a second decision of the same person with a violation of UniqueCeremonyApproval.
 
-An issuer row with the status External is what an org has of an upstream CA: a CA above one of its issuers whose key is in another tier. The deployment serves one certificate and one CRL for a key identifier, so the statements that decide between an issuer with a key and the upstream CAs of orgs run under a lock of that key identifier: RegisterUpstreamIssuers \(ErrUpstreamCertificate for another certificate of a registered key identifier\), RegisterIssuer and ActivateIssuer \(ErrIssuerKeyConflict\), ImportCrl \(ErrStaleCrlNumber for a CRL that is not newer\) and DeleteUpstreamIssuer \(ErrIssuerInUse while an issuer of the org is under the CA\).
+An issuer row with the status External is what an org has of an upstream CA: a CA above one of its issuers whose key is in another tier. The deployment serves one certificate and one CRL for a key identifier, so the statements that decide between an issuer with a key and the upstream CAs of orgs run under a lock of that key identifier: RegisterUpstreamIssuers \(ErrUpstreamCertificate for another certificate of a registered key identifier\), RegisterIssuer and ActivateIssuer \(ErrIssuerKeyConflict\), ImportCrl \(ErrStaleCrlNumber for a CRL that is not newer\) and DeleteUpstreamIssuer \(ErrIssuerInUse while an issuer of the org is under the CA\). The CRL goes with the last row orgs have of the CA and a record of it stays: ImportCrl then takes that same CRL again, once, or a newer one, and an older or a different one is stale.
 
 ## Index
 
@@ -91,7 +91,7 @@ var (
 ```
 
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L386>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L388>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
@@ -109,7 +109,7 @@ type AuthorityTx = pgsql.AuthorityTx
 ```
 
 <a name="CaDb"></a>
-## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L256-L370>)
+## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L256-L372>)
 
 CaDb defines an interface for CRUD operations on the CA tables. Every mutation of an existing row names the org of the row, so a row of another org is not found or not deleted. State changes that must agree are one transaction: a certificate and its issue event, a root issuer and its trust anchor, a revocation and the certificate status, a CRL and the issuer's CRL number.
 
@@ -197,8 +197,10 @@ type CaDb interface {
     // identifier and records its number on the row every org has of that
     // CA, in one transaction; the model names the External row of the org
     // that imports it. A CRL that is not newer than the stored one, by its
-    // number and its time, fails with ErrStaleCrlNumber, and the CRL of a
-    // CA whose key the deployment has with ErrIssuerKeyConflict
+    // number and its time, fails with ErrStaleCrlNumber, as does one that is
+    // older than the last one imported, when that one went with the last row
+    // of the CA. The CRL of a CA whose key the deployment has fails with
+    // ErrIssuerKeyConflict
     ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, error)
     // DeleteCrl deletes the current CRL of the issuer with the key identifier
     DeleteCrl(ctx context.Context, orgID uint64, ikid string) (int64, error)
@@ -470,7 +472,7 @@ type OrgsReadonlyDb interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L423-L428>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L425-L430>)
 
 Provider provides complete DB access
 
@@ -484,7 +486,7 @@ type Provider interface {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L431>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L433>)
 
 ```go
 func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)

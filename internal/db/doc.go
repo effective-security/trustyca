@@ -38,5 +38,7 @@
 // of a registered key identifier), RegisterIssuer and ActivateIssuer
 // (ErrIssuerKeyConflict), ImportCrl (ErrStaleCrlNumber for a CRL that is
 // not newer) and DeleteUpstreamIssuer (ErrIssuerInUse while an issuer of
-// the org is under the CA).
+// the org is under the CA). The CRL goes with the last row orgs have of the
+// CA and a record of it stays: ImportCrl then takes that same CRL again,
+// once, or a newer one, and an older or a different one is stale.
 package db

@@ -178,3 +178,38 @@ func MoveCrl() string {
 		" WHERE " + schema.Crl.Ikid.Name + " = $4" +
 		" AND " + schema.Crl.IssuerID.Name + " = $5"
 }
+
+// GetLastCrl returns SQL query to find the last CRL that was imported for an
+// upstream CA, served or not. The argument is the key identifier.
+func GetLastCrl(args ...any) (string, string) {
+	const key = "GetLastCrl"
+	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
+		return schema.LastCrlTableInfo.
+			Select().
+			Where(schema.LastCrl.Ikid.Name+" = ?", nil)
+	})
+}
+
+// SetLastCrl returns SQL query to record the last CRL that was imported for
+// an upstream CA. The arguments are the key identifier, the number of the
+// CRL, its time of issue and the SHA-256 of its PEM.
+func SetLastCrl(args ...any) (string, string) {
+	const key = "SetLastCrl"
+	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
+		q := schema.LastCrlTableInfo.
+			InsertInto().
+			Clause("ON CONFLICT (" + schema.LastCrl.Ikid.Name + ") DO UPDATE SET " +
+				schema.LastCrl.CrlNumber.Name + " = EXCLUDED." + schema.LastCrl.CrlNumber.Name + ", " +
+				schema.LastCrl.ThisUpdate.Name + " = EXCLUDED." + schema.LastCrl.ThisUpdate.Name + ", " +
+				schema.LastCrl.PemSha256.Name + " = EXCLUDED." + schema.LastCrl.PemSha256.Name + ", " +
+				schema.LastCrl.UpdatedAt.Name + " = " + exprNow)
+		q.NewRow().
+			Set(schema.LastCrl.Ikid.Name, nil).
+			Set(schema.LastCrl.CrlNumber.Name, nil).
+			Set(schema.LastCrl.ThisUpdate.Name, nil).
+			Set(schema.LastCrl.PemSha256.Name, nil).
+			SetExpr(schema.LastCrl.CreatedAt.Name, exprNow).
+			SetExpr(schema.LastCrl.UpdatedAt.Name, exprNow)
+		return q
+	})
+}

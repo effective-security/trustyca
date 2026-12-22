@@ -62,6 +62,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func GetInvite\(args ...any\) \(string, string\)](<#GetInvite>)
 - [func GetIssuerBySKID\(args ...any\) \(string, string\)](<#GetIssuerBySKID>)
 - [func GetIssuerKeyUse\(\) string](<#GetIssuerKeyUse>)
+- [func GetLastCrl\(args ...any\) \(string, string\)](<#GetLastCrl>)
 - [func GetLoginBy\(args ...any\) \(string, string\)](<#GetLoginBy>)
 - [func GetNextUpstreamIssuer\(args ...any\) \(string, string\)](<#GetNextUpstreamIssuer>)
 - [func GetOrgInvites\(args ...any\) \(string, string\)](<#GetOrgInvites>)
@@ -111,6 +112,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func RegisterUpstreamIssuer\(args ...any\) \(string, string\)](<#RegisterUpstreamIssuer>)
 - [func RegisterUser\(args ...any\) \(string, string\)](<#RegisterUser>)
 - [func SetIssuerCrlNumber\(args ...any\) \(string, string\)](<#SetIssuerCrlNumber>)
+- [func SetLastCrl\(args ...any\) \(string, string\)](<#SetLastCrl>)
 - [func SetPolicy\(args ...any\) \(string, string\)](<#SetPolicy>)
 - [func SetUpstreamCrlNumber\(\) string](<#SetUpstreamCrlNumber>)
 - [func SyncUpstreamCrlNumber\(\) string](<#SyncUpstreamCrlNumber>)
@@ -598,6 +600,15 @@ func GetIssuerKeyUse() string
 
 GetIssuerKeyUse returns SQL query to count the rows of a key identifier: the issuers that have the key in the deployment, the upstream CAs, and the upstream CAs with another certificate. The arguments are the key identifier and the SHA\-256 of the certificate to compare with.
 
+<a name="GetLastCrl"></a>
+## func [GetLastCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L184>)
+
+```go
+func GetLastCrl(args ...any) (string, string)
+```
+
+GetLastCrl returns SQL query to find the last CRL that was imported for an upstream CA, served or not. The argument is the key identifier.
+
 <a name="GetLoginBy"></a>
 ## func [GetLoginBy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/user.go#L87>)
 
@@ -1038,6 +1049,15 @@ func SetIssuerCrlNumber(args ...any) (string, string)
 ```
 
 SetIssuerCrlNumber returns SQL query to record the number of a published CRL on the issuer whose SKID is the CRL's IKID. The number must be greater than the current one, so the CRL number of an IKID only grows: the arguments are the number, the issuer ID, the IKID and the number.
+
+<a name="SetLastCrl"></a>
+## func [SetLastCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L196>)
+
+```go
+func SetLastCrl(args ...any) (string, string)
+```
+
+SetLastCrl returns SQL query to record the last CRL that was imported for an upstream CA. The arguments are the key identifier, the number of the CRL, its time of issue and the SHA\-256 of its PEM.
 
 <a name="SetPolicy"></a>
 ## func [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L42>)

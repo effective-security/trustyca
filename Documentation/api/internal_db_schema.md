@@ -610,6 +610,46 @@ var IssuerTableInfo = xdbschema.TableInfo{
 }
 ```
 
+<a name="LastCrl"></a>LastCrl provides column definitions for table 'trustyca.last\_crl'. Primary key: ikid Indexes:
+
+```
+last_crl_pkey: PRIMARY UNIQUE [ikid]
+```
+
+```go
+var LastCrl = struct {
+    Table      *xdbschema.TableInfo
+    Ikid       xdbschema.Column // ikid character varying
+    CrlNumber  xdbschema.Column // crl_number bigint
+    ThisUpdate xdbschema.Column // this_update timestamp with time zone
+    PemSha256  xdbschema.Column // pem_sha256 character varying
+    CreatedAt  xdbschema.Column // created_at timestamp with time zone
+    UpdatedAt  xdbschema.Column // updated_at timestamp with time zone
+}{
+    Table:      &LastCrlTableInfo,
+    Ikid:       xdbschema.Column{Name: "ikid", Position: 1, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    CrlNumber:  xdbschema.Column{Name: "crl_number", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
+    ThisUpdate: xdbschema.Column{Name: "this_update", Position: 3, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    PemSha256:  xdbschema.Column{Name: "pem_sha256", Position: 4, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    CreatedAt:  xdbschema.Column{Name: "created_at", Position: 5, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    UpdatedAt:  xdbschema.Column{Name: "updated_at", Position: 6, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+}
+```
+
+<a name="LastCrlTableInfo"></a>LastCrlTableInfo provides table info for 'last\_crl'
+
+```go
+var LastCrlTableInfo = xdbschema.TableInfo{
+    SchemaName: "trustyca.last_crl",
+    Schema:     "trustyca",
+    Name:       "last_crl",
+    PrimaryKey: "ikid",
+    Columns:    []string{"ikid", "crl_number", "this_update", "pem_sha256", "created_at", "updated_at"},
+    Indexes:    []string{"last_crl_pkey"},
+    Dialect:    xsql.Postgres,
+}
+```
+
 <a name="Login"></a>Login provides column definitions for table 'trustyca.login'. Primary key: id Indexes:
 
 ```
@@ -1066,6 +1106,7 @@ var TrustycadbTables = map[string]*xdbschema.TableInfo{
     "event":                  &EventTableInfo,
     "invite":                 &InviteTableInfo,
     "issuer":                 &IssuerTableInfo,
+    "last_crl":               &LastCrlTableInfo,
     "login":                  &LoginTableInfo,
     "membership":             &MembershipTableInfo,
     "org":                    &OrgTableInfo,

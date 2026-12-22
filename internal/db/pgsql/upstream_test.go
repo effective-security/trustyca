@@ -506,3 +506,69 @@ func Test_Upstream_ImportCrl(t *testing.T) {
 	assert.Equal(t, crl5.ID.UInt64(), crl9.ID.UInt64())
 	assert.EqualValues(t, 9, crl9.CrlNumber)
 }
+
+// Test_Upstream_ImportCrl_LastRow covers the CRL of an upstream CA after the
+// last org removed its row: the CRL is gone, but the deployment remembers
+// its number and its time, so an org that comes under the CA again cannot
+// bring back an older CRL, one from before a revocation
+func Test_Upstream_ImportCrl_LastRow(t *testing.T) {
+	_, orgA := setupOwnerAndOrg(t, "Test_Upstream_ImportCrl_LastRow A")
+	_, orgB := setupOwnerAndOrg(t, "Test_Upstream_ImportCrl_LastRow B")
+
+	root := testutils.NewTestCA(t, "Upstream Last CRL Root", nil)
+	other := testutils.NewTestCA(t, "Upstream Last CRL Other", nil)
+
+	rowA := upstreamRow(t, registerUpstream(t, orgA.ID, root), root)
+	issued := xdb.Now()
+	_, err := provider.ImportCrl(ctx, newUpstreamCrl(rowA, 5, issued.Add(-time.Hour), "crl-5"))
+	require.NoError(t, err)
+	_, err = provider.ImportCrl(ctx, newUpstreamCrl(rowA, 7, issued, "crl-7"))
+	require.NoError(t, err)
+
+	_, err = provider.DeleteUpstreamIssuer(ctx, orgA.ID.UInt64(), rowA.ID.UInt64())
+	require.NoError(t, err)
+	_, err = provider.GetCrl(ctx, rowA.Skid)
+	require.ErrorContains(t, err, "record not found", "nothing is served without a row")
+
+	// another org comes under the CA: no CRL is served until it imports one
+	rowB := upstreamRow(t, registerUpstream(t, orgB.ID, root), root)
+	assert.EqualValues(t, 0, rowB.CrlNumber)
+	for name, stale := range map[string]*model.Crl{
+		"an older CRL":                    newUpstreamCrl(rowB, 5, issued.Add(-time.Hour), "crl-stale"),
+		"a lower number, issued later":    newUpstreamCrl(rowB, 6, issued.Add(time.Hour), "crl-stale"),
+		"a greater number, issued before": newUpstreamCrl(rowB, 8, issued.Add(-time.Minute), "crl-stale"),
+		"the last number, issued later":   newUpstreamCrl(rowB, 7, issued.Add(time.Minute), "crl-stale"),
+		"another list as the last one":    newUpstreamCrl(rowB, 7, issued, "crl-stale"),
+	} {
+		_, err = provider.ImportCrl(ctx, stale)
+		assert.ErrorIs(t, err, db.ErrStaleCrlNumber, name)
+	}
+	_, err = provider.GetCrl(ctx, rowB.Skid)
+	assert.ErrorContains(t, err, "record not found", "nothing was stored")
+
+	// the CRL of another upstream CA has a number of its own
+	rowOther := upstreamRow(t, registerUpstream(t, orgB.ID, other), other)
+	_, err = provider.ImportCrl(ctx, newUpstreamCrl(rowOther, 1, issued.Add(-time.Hour), "crl-other"))
+	require.NoError(t, err)
+
+	// the last CRL itself comes back: it may be the current one of the CA
+	crl7, err := provider.ImportCrl(ctx, newUpstreamCrl(rowB, 7, issued, "crl-7"))
+	require.NoError(t, err)
+	assert.EqualValues(t, 7, crl7.CrlNumber)
+	assert.Equal(t, rowB.ID.UInt64(), crl7.IssuerID.UInt64())
+	// and once it is served, only a newer one is taken
+	_, err = provider.ImportCrl(ctx, newUpstreamCrl(rowB, 7, issued, "crl-7"))
+	assert.ErrorIs(t, err, db.ErrStaleCrlNumber)
+
+	// a refused import does not move the mark, a stored one does
+	_, err = provider.ImportCrl(ctx, newUpstreamCrl(rowB, 8, issued.Add(time.Minute), "crl-8"))
+	require.NoError(t, err)
+	_, err = provider.DeleteUpstreamIssuer(ctx, orgB.ID.UInt64(), rowB.ID.UInt64())
+	require.NoError(t, err)
+	rowA = upstreamRow(t, registerUpstream(t, orgA.ID, root), root)
+	_, err = provider.ImportCrl(ctx, newUpstreamCrl(rowA, 7, issued, "crl-stale"))
+	assert.ErrorIs(t, err, db.ErrStaleCrlNumber)
+	crl9, err := provider.ImportCrl(ctx, newUpstreamCrl(rowA, 9, issued.Add(time.Hour), "crl-9"))
+	require.NoError(t, err)
+	assert.EqualValues(t, 9, crl9.CrlNumber)
+}
