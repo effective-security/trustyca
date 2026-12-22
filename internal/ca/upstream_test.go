@@ -499,6 +499,22 @@ func TestUpstreamCrl(t *testing.T) {
 		require.NoError(t, err)
 	})
 
+	t.Run("a removal entry", func(t *testing.T) {
+		t.Parallel()
+		// removeFromCRL is for a delta CRL: a complete one leaves the
+		// certificate out (RFC 5280, 5.3.1)
+		crl := signCrl(t, l1, template(func(tpl *x509.RevocationList) {
+			tpl.RevokedCertificateEntries = append(tpl.RevokedCertificateEntries, x509.RevocationListEntry{
+				SerialNumber:   big.NewInt(1002),
+				RevocationTime: now.Add(-2 * time.Hour),
+				ReasonCode:     int(pb.ReasonCode_RemoveFromCRL),
+			})
+		}))
+		_, err := ca.UpstreamCrl(issuer, nil, crl, now)
+		assert.ErrorIs(t, err, ca.ErrInvalidCrl)
+		assert.EqualError(t, err, "a complete CRL has no removal entry: the entry of certificate 1002 has the reason RemoveFromCRL")
+	})
+
 	t.Run("not newer", func(t *testing.T) {
 		t.Parallel()
 		crl := signCrl(t, l1, template(nil))

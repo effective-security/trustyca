@@ -372,6 +372,12 @@ func checkCompleteCrl(crl *x509.RevocationList) error {
 		}
 	}
 	for _, entry := range crl.RevokedCertificateEntries {
+		// a delta CRL takes an entry of the complete one back with this
+		// reason; a complete CRL leaves the certificate out
+		if entry.ReasonCode == int(pb.ReasonCode_RemoveFromCRL) {
+			return invalidCrl("a complete CRL has no removal entry: the entry of certificate %s has the reason %s",
+				entry.SerialNumber.String(), pb.ReasonCode_RemoveFromCRL.String())
+		}
 		for _, ext := range entry.Extensions {
 			switch {
 			case ext.Id.Equal(oidCertificateIssuer):

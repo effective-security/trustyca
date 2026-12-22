@@ -160,6 +160,11 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
   - [func \(r \*Registry\) Resolve\(ctx context.Context, req \*ResolveRequest\) \(\*Resolution, error\)](<#Registry.Resolve>)
 - [type Resolution](<#Resolution>)
 - [type ResolveRequest](<#ResolveRequest>)
+- [type Revocations](<#Revocations>)
+  - [func NewRevocations\(upstream \*model.Issuer, crl \*x509.RevocationList\) \(\*Revocations, error\)](<#NewRevocations>)
+  - [func \(r \*Revocations\) Issuers\(rows \[\]\*model.SignedIssuer\) \(\[\]\*RevokedIssuer, error\)](<#Revocations.Issuers>)
+  - [func \(r \*Revocations\) Serials\(\) \[\]string](<#Revocations.Serials>)
+- [type RevokedIssuer](<#RevokedIssuer>)
 - [type Subordinate](<#Subordinate>)
   - [func SignSubordinate\(ctx context.Context, parent \*Resolution, req \*SubordinateRequest\) \(\*Subordinate, error\)](<#SignSubordinate>)
 - [type SubordinateRequest](<#SubordinateRequest>)
@@ -358,6 +363,15 @@ var CrlStateStatuses = []pb.IssuerStatus_Enum{
 var CrlStatuses = []pb.IssuerStatus_Enum{
     pb.IssuerStatus_Active,
     pb.IssuerStatus_Archived,
+}
+```
+
+<a name="RevocableStatuses"></a>RevocableStatuses are the lifecycle statuses of the issuers whose revocation by the CA above them is for their org to act on: the Active ones, which still sign, and the External ones, which are upstream CAs themselves. An Archived or Destroyed issuer is out of use already.
+
+```go
+var RevocableStatuses = []pb.IssuerStatus_Enum{
+    pb.IssuerStatus_Active,
+    pb.IssuerStatus_External,
 }
 ```
 
@@ -1334,6 +1348,66 @@ type ResolveRequest struct {
     // IssuerLabel selects the issuer when the profile binds to any issuer;
     // otherwise it must be empty or the profile's issuer
     IssuerLabel string
+}
+```
+
+<a name="Revocations"></a>
+## type [Revocations](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L42-L45>)
+
+Revocations are the entries of a verified CRL of an upstream CA, to find the issuers of the deployment that it revokes:
+
+```
+revocations, err := NewRevocations(upstream, crl)
+// list the rows by revocations.Serials(), a page at a time
+revoked, err := revocations.Issuers(page.Rows)
+```
+
+```go
+type Revocations struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewRevocations"></a>
+### func [NewRevocations](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L49>)
+
+```go
+func NewRevocations(upstream *model.Issuer, crl *x509.RevocationList) (*Revocations, error)
+```
+
+NewRevocations returns the entries of the CRL, which UpstreamCrl verified for the upstream CA
+
+<a name="Revocations.Issuers"></a>
+### func \(\*Revocations\) [Issuers](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L75>)
+
+```go
+func (r *Revocations) Issuers(rows []*model.SignedIssuer) ([]*RevokedIssuer, error)
+```
+
+Issuers returns the issuers among the rows that the CRL revokes. A row counts when the upstream CA signed its certificate, not when it only names it. A row that does not parse is left out and is in the error, which comes with the issuers that were found.
+
+<a name="Revocations.Serials"></a>
+### func \(\*Revocations\) [Serials](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L67>)
+
+```go
+func (r *Revocations) Serials() []string
+```
+
+Serials returns the serial numbers of the entries, as the rows of issuers have them, in a stable order
+
+<a name="RevokedIssuer"></a>
+## type [RevokedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L27-L34>)
+
+RevokedIssuer is an issuer of the deployment whose certificate the CRL of the CA above it lists
+
+```go
+type RevokedIssuer struct {
+    // Issuer is the row of the issuer
+    Issuer *model.SignedIssuer
+    // RevokedAt is the time of the revocation, as the CRL has it
+    RevokedAt time.Time
+    // Reason is the reason of the revocation, as the CRL has it
+    Reason pb.ReasonCode_Enum
 }
 ```
 

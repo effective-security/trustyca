@@ -91,6 +91,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func ListRevoked\(args ...any\) \(string, string\)](<#ListRevoked>)
 - [func ListRevokedCertificates\(args ...any\) \(string, string\)](<#ListRevokedCertificates>)
 - [func ListRoots\(args ...any\) \(string, string\)](<#ListRoots>)
+- [func ListSignedIssuers\(args ...any\) \(string, string\)](<#ListSignedIssuers>)
 - [func LocationsArg\(locations \[\]string\) pq.StringArray](<#LocationsArg>)
 - [func LockAuthorityPolicy\(changePolicy bool\) string](<#LockAuthorityPolicy>)
 - [func LockIssuerKey\(\) string](<#LockIssuerKey>)
@@ -214,6 +215,9 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [type ListRootsRequest](<#ListRootsRequest>)
   - [func \(r \*ListRootsRequest\) QueryParams\(\) xdb.QueryParams](<#ListRootsRequest.QueryParams>)
   - [func \(r \*ListRootsRequest\) Validate\(\) error](<#ListRootsRequest.Validate>)
+- [type ListSignedIssuersRequest](<#ListSignedIssuersRequest>)
+  - [func \(r \*ListSignedIssuersRequest\) QueryParams\(\) xdb.QueryParams](<#ListSignedIssuersRequest.QueryParams>)
+  - [func \(r \*ListSignedIssuersRequest\) Validate\(\) error](<#ListSignedIssuersRequest.Validate>)
 - [type OrderDirection](<#OrderDirection>)
 - [type RevokeCertificateRequest](<#RevokeCertificateRequest>)
 - [type SummaryRequest](<#SummaryRequest>)
@@ -340,7 +344,7 @@ func CountIssuers(args ...any) (string, string)
 CountIssuers returns SQL query to count the issuers of a scope by status: a row per status with issuers, served by the idx\_issuer\_org\_project\_status index
 
 <a name="CountIssuersUnder"></a>
-## func [CountIssuersUnder](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L138>)
+## func [CountIssuersUnder](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L211>)
 
 ```go
 func CountIssuersUnder() string
@@ -592,7 +596,7 @@ func GetIssuerBySKID(args ...any) (string, string)
 GetIssuerBySKID returns SQL query to find an issuer by its Subject Key Identifier, which is the IKID of the certificates it issued. The first row is the answer: the issuer that has the key in the deployment, or else the oldest row of an upstream CA, which every org under it has with the same certificate.
 
 <a name="GetIssuerKeyUse"></a>
-## func [GetIssuerKeyUse](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L33>)
+## func [GetIssuerKeyUse](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L37>)
 
 ```go
 func GetIssuerKeyUse() string
@@ -601,7 +605,7 @@ func GetIssuerKeyUse() string
 GetIssuerKeyUse returns SQL query to count the rows of a key identifier: the issuers that have the key in the deployment, the upstream CAs, and the upstream CAs with another certificate. The arguments are the key identifier and the SHA\-256 of the certificate to compare with.
 
 <a name="GetLastCrl"></a>
-## func [GetLastCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L184>)
+## func [GetLastCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L257>)
 
 ```go
 func GetLastCrl(args ...any) (string, string)
@@ -619,7 +623,7 @@ func GetLoginBy(args ...any) (string, string)
 GetLoginBy returns SQL query with where clause by column name
 
 <a name="GetNextUpstreamIssuer"></a>
-## func [GetNextUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L116>)
+## func [GetNextUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L189>)
 
 ```go
 func GetNextUpstreamIssuer(args ...any) (string, string)
@@ -637,7 +641,7 @@ func GetOrgInvites(args ...any) (string, string)
 GetOrgInvites returns SQL query to list invites of all scopes for an org
 
 <a name="GetOrgIssuerBySKID"></a>
-## func [GetOrgIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L89>)
+## func [GetOrgIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L93>)
 
 ```go
 func GetOrgIssuerBySKID(args ...any) (string, string)
@@ -691,7 +695,7 @@ func GetRowByID(args ...any) (string, string)
 GetRowByID returns SQL query, the first argument is the table info
 
 <a name="GetUpstreamIssuer"></a>
-## func [GetUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L101>)
+## func [GetUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L174>)
 
 ```go
 func GetUpstreamIssuer(args ...any) (string, string)
@@ -763,7 +767,7 @@ func ListCertificates(args ...any) (string, string)
 ListCertificates returns SQL query to list certificates
 
 <a name="ListCrlStates"></a>
-## func [ListCrlStates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/crl.go#L205>)
+## func [ListCrlStates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/crl.go#L210>)
 
 ```go
 func ListCrlStates(args ...any) (string, string)
@@ -861,6 +865,15 @@ func ListRoots(args ...any) (string, string)
 
 ListRoots returns SQL query to list trust anchors
 
+<a name="ListSignedIssuers"></a>
+## func [ListSignedIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L158>)
+
+```go
+func ListSignedIssuers(args ...any) (string, string)
+```
+
+ListSignedIssuers returns SQL query to list the issuers that name a CA by the serial numbers of their certificates
+
 <a name="LocationsArg"></a>
 ## func [LocationsArg](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/scope.go#L75>)
 
@@ -880,7 +893,7 @@ func LockAuthorityPolicy(changePolicy bool) string
 LockAuthorityPolicy locks the org before reading either policy. Operations can share the lock, but policy replacements require exclusive access.
 
 <a name="LockIssuerKey"></a>
-## func [LockIssuerKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L25>)
+## func [LockIssuerKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L29>)
 
 ```go
 func LockIssuerKey() string
@@ -907,7 +920,7 @@ func MetadataArg(m xdb.Metadata) any
 MetadataArg returns the value of a NOT NULL jsonb metadata column: xdb.Metadata.Value\(\) returns NULL for an empty map, so an explicit empty object is written instead
 
 <a name="MoveCrl"></a>
-## func [MoveCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L173>)
+## func [MoveCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L246>)
 
 ```go
 func MoveCrl() string
@@ -1024,7 +1037,7 @@ func RegisterRoot(args ...any) (string, string)
 RegisterRoot returns SQL query to register a trust anchor. Registering the same certificate again in the same scope updates its trust; the same certificate in another scope conflicts and returns no row.
 
 <a name="RegisterUpstreamIssuer"></a>
-## func [RegisterUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L46>)
+## func [RegisterUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L50>)
 
 ```go
 func RegisterUpstreamIssuer(args ...any) (string, string)
@@ -1051,7 +1064,7 @@ func SetIssuerCrlNumber(args ...any) (string, string)
 SetIssuerCrlNumber returns SQL query to record the number of a published CRL on the issuer whose SKID is the CRL's IKID. The number must be greater than the current one, so the CRL number of an IKID only grows: the arguments are the number, the issuer ID, the IKID and the number.
 
 <a name="SetLastCrl"></a>
-## func [SetLastCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L196>)
+## func [SetLastCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L269>)
 
 ```go
 func SetLastCrl(args ...any) (string, string)
@@ -1069,7 +1082,7 @@ func SetPolicy(args ...any) (string, string)
 SetPolicy returns SQL query to set the approval policy of a scope: the row of the org and project is created, or its approvals and time to wait are replaced
 
 <a name="SetUpstreamCrlNumber"></a>
-## func [SetUpstreamCrlNumber](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L151>)
+## func [SetUpstreamCrlNumber](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L224>)
 
 ```go
 func SetUpstreamCrlNumber() string
@@ -1078,7 +1091,7 @@ func SetUpstreamCrlNumber() string
 SetUpstreamCrlNumber returns SQL query to record the number of an imported CRL on the rows every org has of the upstream CA. The arguments are the number and the key identifier.
 
 <a name="SyncUpstreamCrlNumber"></a>
-## func [SyncUpstreamCrlNumber](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L161>)
+## func [SyncUpstreamCrlNumber](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L234>)
 
 ```go
 func SyncUpstreamCrlNumber() string
@@ -2343,6 +2356,45 @@ func (r *ListRootsRequest) Validate() error
 ```
 
 Validate returns ErrOrgScopeRequired when the request names no org scope
+
+<a name="ListSignedIssuersRequest"></a>
+## type [ListSignedIssuersRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L107-L119>)
+
+ListSignedIssuersRequest defines request to list the issuers of every org that a CA signed, newest first, by the serial numbers of their certificates: the ones a CRL of the CA lists. Each org has its own row of an upstream CA, so one serial number can have a row per org.
+
+```go
+type ListSignedIssuersRequest struct {
+    // Issuer is the name of the CA, as the certificates have it. Two CAs can
+    // have one name: the caller verifies who signed a certificate
+    Issuer string
+    // SerialNumbers are the serial numbers of the certificates
+    SerialNumbers []string
+    // Statuses are the lifecycle statuses of the issuers
+    Statuses []pb.IssuerStatus_Enum
+    // Limit specifies maximum number of records to return
+    Limit uint32
+    // Cursor specifies the position of the page, zero for the first
+    Cursor Cursor
+}
+```
+
+<a name="ListSignedIssuersRequest.QueryParams"></a>
+### func \(\*ListSignedIssuersRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L136>)
+
+```go
+func (r *ListSignedIssuersRequest) QueryParams() xdb.QueryParams
+```
+
+QueryParams returns the query params builder
+
+<a name="ListSignedIssuersRequest.Validate"></a>
+### func \(\*ListSignedIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L123>)
+
+```go
+func (r *ListSignedIssuersRequest) Validate() error
+```
+
+Validate returns an error when the request has no filter: the list spans the orgs, so it is never the whole table
 
 <a name="OrderDirection"></a>
 ## type [OrderDirection](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/cursor.go#L186>)

@@ -96,7 +96,7 @@ var (
 ```
 
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L397>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L402>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
@@ -105,7 +105,7 @@ func IsUniqueViolation(err error, prefix string) bool
 IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix \(empty for any\), so that a caller maps a conflict without parsing the message
 
 <a name="AuthorityTx"></a>
-## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L249>)
+## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L254>)
 
 AuthorityTx exposes the writes that can commit with a ceremony result.
 
@@ -114,7 +114,7 @@ type AuthorityTx = pgsql.AuthorityTx
 ```
 
 <a name="CaDb"></a>
-## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L260-L381>)
+## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L265-L386>)
 
 CaDb defines an interface for CRUD operations on the CA tables. Every mutation of an existing row names the org of the row, so a row of another org is not found or not deleted. State changes that must agree are one transaction: a certificate and its issue event, a root issuer and its trust anchor, a revocation and the certificate status, a CRL and the issuer's CRL number.
 
@@ -244,7 +244,7 @@ type CaDb interface {
 ```
 
 <a name="CaReadonlyDb"></a>
-## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L150-L246>)
+## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L150-L251>)
 
 CaReadonlyDb defines an interface for Read operations on the CA tables: issuers, trust anchors, profiles, certificates, revocations and CRLs. Every row belongs to an org \(org\_id is NOT NULL\). A Get by ID returns the row of any scope and the caller verifies its org and project; a Find by label requires the org \(ErrOrgRequired\); a List names its org scope \(OrgID or AllOrgs\) or fails with ErrOrgScopeRequired.
 
@@ -266,6 +266,11 @@ type CaReadonlyDb interface {
     // Identifier: the issuer with the key, or the row the org has of an
     // upstream CA
     GetOrgIssuerBySKID(ctx context.Context, orgID uint64, skid string) (*model.Issuer, error)
+    // ListSignedIssuers lists the issuers of every org that name the CA of
+    // the request, newest first, by the serial numbers of their certificates:
+    // the ones a CRL of that CA lists. A name is not proof of who signed a
+    // certificate: the caller verifies that
+    ListSignedIssuers(ctx context.Context, req *query.ListSignedIssuersRequest) (*model.SignedIssuerResult, error)
     // ListIssuers lists issuers, newest first
     ListIssuers(ctx context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error)
     // CountIssuers counts the issuers of an org by lifecycle status, for the
@@ -482,7 +487,7 @@ type OrgsReadonlyDb interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L438-L443>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L443-L448>)
 
 Provider provides complete DB access
 
@@ -496,7 +501,7 @@ type Provider interface {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L446>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L451>)
 
 ```go
 func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)
@@ -505,7 +510,7 @@ func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int,
 New creates a Provider instance
 
 <a name="StaleCrlError"></a>
-## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L253>)
+## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L258>)
 
 StaleCrlError is the ErrStaleCrlNumber of ImportCrl, with the number and the time of the last CRL that was imported for the upstream CA
 

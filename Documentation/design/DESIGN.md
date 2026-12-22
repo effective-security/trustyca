@@ -1346,7 +1346,9 @@ profile, root, certificate and revocation events, each move of a ceremony
 or failed, next to the events of the operation it ran), `PolicyChanged`,
 and `CrlPublished` for
 every CRL it publishes; the `crl_renewal` task records `CrlPublished` with
-the task name as the source and no actor.
+the task name as the source and no actor. An imported CRL that revokes an
+issuer of the deployment records `CertificateRevoked` in the org of that
+issuer, with no actor and no reference: the text names the issuer.
 Metrics follow `internal/metricskey`: `ca_cert_issued{ca,profile,org}` and
 `ca_fail_sign_cert{ca,profile,org}`, the `ca_sign_latency{ca,profile}`
 sample of a signing (the signature and the insert of the certificate with

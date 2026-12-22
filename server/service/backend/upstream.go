@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"crypto/x509"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	core "github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/xdb"
@@ -20,6 +22,9 @@ import (
 )
 
 const (
+	// revokedPageSize is the number of issuers read per query when the ones
+	// an imported CRL revokes are reported
+	revokedPageSize = 100
 	// issuerKeyUpstreamMsg refuses an issuer with its key in the deployment
 	// whose key identifier an org has as an upstream CA
 	issuerKeyUpstreamMsg = "issuer key is registered as an upstream CA: the deployment imports its CRL and cannot also publish it"
@@ -213,9 +218,104 @@ func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (
 		Reference(stored.ID).
 		Description("CRL %d of upstream CA %q imported", stored.CrlNumber, row.Subject).
 		Emit(s.orgs)
+	s.reportRevokedIssuers(ctx, row, stored.CrlNumber, crl)
 	return &pb.CrlResponse{
 		Crl: upstreamCrlPb(stored, row),
 	}, nil
+}
+
+// reportRevokedIssuers tells the orgs whose issuers the imported CRL of an
+// upstream CA revokes, with an event each and a warning in the log: such an
+// issuer keeps its status, and whether to archive it is up to its org. Each
+// import reports the ones that are still in use. The org that imported the
+// CRL may be another one, so the event names no actor and the answer of the
+// import says nothing about them. The CRL is stored by now and is not
+// imported twice: a failure is logged and does not fail the import, and the
+// end of the request does not stop the report.
+func (s *Service) reportRevokedIssuers(ctx context.Context, upstream *model.Issuer, crlNumber int64, crl *x509.RevocationList) {
+	if len(crl.RevokedCertificateEntries) == 0 {
+		return
+	}
+	failed := func(err error) {
+		logger.ContextKV(ctx, xlog.ERROR,
+			"reason", "revoked_issuers",
+			"ikid", upstream.Skid,
+			"crl_number", crlNumber,
+			"err", err.Error())
+	}
+	revocations, err := core.NewRevocations(upstream, crl)
+	if err != nil {
+		failed(err)
+		return
+	}
+	req := &query.ListSignedIssuersRequest{
+		Issuer:        upstream.Subject,
+		SerialNumbers: revocations.Serials(),
+		Statuses:      core.RevocableStatuses,
+		Limit:         revokedPageSize,
+	}
+	for more := true; more; {
+		more, err = s.reportRevokedPage(ctx, upstream, crlNumber, revocations, req)
+		if err != nil {
+			failed(err)
+		}
+	}
+}
+
+// reportRevokedPage reports the revoked issuers of a page and moves the
+// request to the next one, if there is one. Every org under an upstream CA
+// has a row of it, so the time limit is that of a page and the events are
+// written one by one. The error is that of the list or of the rows that do
+// not parse; an event that is not written is logged with its org.
+func (s *Service) reportRevokedPage(ctx context.Context, upstream *model.Issuer, crlNumber int64, revocations *core.Revocations, req *query.ListSignedIssuersRequest) (bool, error) {
+	pageCtx, cancel := detached(ctx)
+	defer cancel()
+
+	page, err := s.db.ListSignedIssuers(pageCtx, req)
+	if err != nil {
+		return false, errors.WithMessage(err, "unable to list issuers")
+	}
+	revoked, failed := revocations.Issuers(page.Rows)
+	for _, r := range revoked {
+		issuer := r.Issuer
+		logger.ContextKV(ctx, xlog.WARNING,
+			"status", "issuer_revoked",
+			"org_id", issuer.OrgID.UnderscoreString(),
+			"issuer_id", issuer.ID.UnderscoreString(),
+			"issuer", issuer.Label,
+			"serial", issuer.SerialNumber,
+			"ikid", upstream.Skid,
+			"crl_number", crlNumber,
+			"revocation_reason", r.Reason.String())
+		// no caller identity: the actor can be of another org. No reference:
+		// the one of this event type is a certificate record, and an issuer
+		// has none
+		evt := events.New(context.Background(), EventSource, pb.EventType_CertificateRevoked, "Issuer revoked by the CA above it").
+			Org(issuer.OrgID).
+			Project(issuer.ProjectID).
+			Description("issuer %q is still %s, and CRL %d of %q revokes its certificate since %s: %s",
+				issuer.Label, issuer.Status.String(), crlNumber, upstream.Subject,
+				r.RevokedAt.Format(time.RFC3339), r.Reason.String()).
+			Model()
+		_, err = s.orgs.CreateEvent(pageCtx, evt)
+		if err != nil {
+			// the org was not told: the log names it
+			logger.ContextKV(ctx, xlog.ERROR,
+				"reason", "revoked_issuer_event",
+				"org_id", issuer.OrgID.UnderscoreString(),
+				"issuer_id", issuer.ID.UnderscoreString(),
+				"crl_number", crlNumber,
+				"err", err.Error())
+		}
+	}
+	if !page.HasNextPage {
+		return false, failed
+	}
+	req.Cursor, err = query.ParseCursor(page.Cursor)
+	if err != nil {
+		return false, errors.Join(failed, err)
+	}
+	return true, failed
 }
 
 // upstreamCrlPb returns the CRL of an upstream CA as an org under it reads

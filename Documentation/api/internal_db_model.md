@@ -277,6 +277,10 @@ Every CA row belongs to an org: a row without one is not valid \(validateTenancy
   - [func \(p \*SchemaMigrationResult\) SetResult\(rows \[\]\*SchemaMigration, hasNextPage bool, nextOffset uint32\)](<#SchemaMigrationResult.SetResult>)
   - [func \(p \*SchemaMigrationResult\) SetResultWithCursor\(rows \[\]\*SchemaMigration, hasNextPage bool, cursor func\(lastRow \*SchemaMigration\) string\)](<#SchemaMigrationResult.SetResultWithCursor>)
 - [type SchemaMigrationSlice](<#SchemaMigrationSlice>)
+- [type SignedIssuer](<#SignedIssuer>)
+  - [func \(m \*SignedIssuer\) ScanRow\(rows xdb.Row\) error](<#SignedIssuer.ScanRow>)
+- [type SignedIssuerResult](<#SignedIssuerResult>)
+  - [func \(p \*SignedIssuerResult\) SetResultWithCursor\(rows \[\]\*SignedIssuer, hasNextPage bool, cursor func\(lastRow \*SignedIssuer\) string\)](<#SignedIssuerResult.SetResultWithCursor>)
 - [type StatusCount](<#StatusCount>)
   - [func \(m \*StatusCount\) ScanRow\(rows xdb.Row\) error](<#StatusCount.ScanRow>)
 - [type SummaryCounts](<#SummaryCounts>)
@@ -3385,6 +3389,54 @@ func (p *SchemaMigrationResult) SetResultWithCursor(rows []*SchemaMigration, has
 ```go
 type SchemaMigrationSlice []*SchemaMigration
 ```
+
+<a name="SignedIssuer"></a>
+## type [SignedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/signed_issuer.go#L12-L20>)
+
+SignedIssuer is an issuer as the CA above it knows it: its certificate, and where the row is. The row is a projection of the issuer table without the chain, the settings and the key columns, for a list that spans orgs.
+
+```go
+type SignedIssuer struct {
+    ID           xdb.ID
+    OrgID        xdb.ID
+    ProjectID    xdb.ID
+    Label        string
+    Status       pb.IssuerStatus_Enum
+    SerialNumber string
+    Pem          string
+}
+```
+
+<a name="SignedIssuer.ScanRow"></a>
+### func \(\*SignedIssuer\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/signed_issuer.go#L23>)
+
+```go
+func (m *SignedIssuer) ScanRow(rows xdb.Row) error
+```
+
+ScanRow scans the projection
+
+<a name="SignedIssuerResult"></a>
+## type [SignedIssuerResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/signed_issuer.go#L40-L44>)
+
+SignedIssuerResult is a page of signed issuers
+
+```go
+type SignedIssuerResult struct {
+    Rows        []*SignedIssuer
+    HasNextPage bool
+    Cursor      string
+}
+```
+
+<a name="SignedIssuerResult.SetResultWithCursor"></a>
+### func \(\*SignedIssuerResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/signed_issuer.go#L48>)
+
+```go
+func (p *SignedIssuerResult) SetResultWithCursor(rows []*SignedIssuer, hasNextPage bool, cursor func(lastRow *SignedIssuer) string)
+```
+
+SetResultWithCursor sets the page and the cursor of the next page from its last row
 
 <a name="StatusCount"></a>
 ## type [StatusCount](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/counts.go#L11-L14>)

@@ -2,10 +2,14 @@ package query
 
 import (
 	"strconv"
+	"strings"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/schema"
+	"github.com/effective-security/xdb"
 	"github.com/effective-security/xdb/xsql"
+	"github.com/lib/pq"
 )
 
 // externalStatus is the status of an upstream CA as the statements of this
@@ -93,6 +97,75 @@ func GetOrgIssuerBySKID(args ...any) (string, string) {
 			Select().
 			Where(orgIsExpr, nil).
 			Where(schema.Issuer.Skid.Name+" = ?", nil)
+	})
+}
+
+// ListSignedIssuersRequest defines request to list the issuers of every org
+// that a CA signed, newest first, by the serial numbers of their
+// certificates: the ones a CRL of the CA lists. Each org has its own row of
+// an upstream CA, so one serial number can have a row per org.
+type ListSignedIssuersRequest struct {
+	// Issuer is the name of the CA, as the certificates have it. Two CAs can
+	// have one name: the caller verifies who signed a certificate
+	Issuer string
+	// SerialNumbers are the serial numbers of the certificates
+	SerialNumbers []string
+	// Statuses are the lifecycle statuses of the issuers
+	Statuses []pb.IssuerStatus_Enum
+	// Limit specifies maximum number of records to return
+	Limit uint32
+	// Cursor specifies the position of the page, zero for the first
+	Cursor Cursor
+}
+
+// Validate returns an error when the request has no filter: the list spans
+// the orgs, so it is never the whole table
+func (r *ListSignedIssuersRequest) Validate() error {
+	switch {
+	case r.Issuer == "":
+		return errors.New("issuer name is required")
+	case len(r.SerialNumbers) == 0:
+		return errors.New("serial numbers are required")
+	case len(r.Statuses) == 0:
+		return errors.New("issuer statuses are required")
+	}
+	return nil
+}
+
+// QueryParams returns the query params builder
+func (r *ListSignedIssuersRequest) QueryParams() xdb.QueryParams {
+	b := xdb.NewQueryParams("ListSignedIssuers")
+	b.Set(schema.Issuer.Status.Position, issuerStatusArray(r.Statuses))
+	b.Set(schema.Issuer.SerialNumber.Position, pq.StringArray(r.SerialNumbers))
+	b.Set(schema.Issuer.Issuer.Position, r.Issuer)
+	setPage(b, Limit(r.Limit), r.Cursor)
+	return b
+}
+
+// signedIssuerColumns are the columns of a model.SignedIssuer
+var signedIssuerColumns = strings.Join([]string{
+	schema.Issuer.ID.Name,
+	schema.Issuer.OrgID.Name,
+	schema.Issuer.ProjectID.Name,
+	schema.Issuer.Label.Name,
+	schema.Issuer.Status.Name,
+	schema.Issuer.SerialNumber.Name,
+	schema.Issuer.Pem.Name,
+}, ", ")
+
+// ListSignedIssuers returns SQL query to list the issuers that name a CA by
+// the serial numbers of their certificates
+func ListSignedIssuers(args ...any) (string, string) {
+	p := xdb.GetQueryParams(args...)
+	key := p.Name()
+	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
+		q := schema.IssuerTableInfo.
+			Select(signedIssuerColumns).
+			Where(schema.Issuer.Status.Name+" = ANY(?)", nil).
+			Where(schema.Issuer.SerialNumber.Name+" = ANY(?)", nil).
+			Where(schema.Issuer.Issuer.Name+" = ?", nil)
+		pageByIDDesc(q, p)
+		return q
 	})
 }
 

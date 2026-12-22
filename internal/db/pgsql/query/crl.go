@@ -175,13 +175,18 @@ func (r *ListCrlStatesRequest) QueryParams() xdb.QueryParams {
 	setOrgScope(b, schema.Issuer.OrgID.Position, r.OrgID)
 	setProjectScope(b, schema.Issuer.ProjectID.Position, r.ProjectID, pb.Scope_Undefined)
 	setVisibleProjects(b, schema.Issuer.ProjectID.Position, r.ProjectIDs)
-	statuses := make(pq.Int32Array, len(r.Statuses))
-	for i, status := range r.Statuses {
-		statuses[i] = int32(status)
-	}
-	b.Set(schema.Issuer.Status.Position, statuses)
+	b.Set(schema.Issuer.Status.Position, issuerStatusArray(r.Statuses))
 	setPage(b, r.Limit, r.Cursor)
 	return b
+}
+
+// issuerStatusArray returns the argument of a filter by issuer statuses
+func issuerStatusArray(statuses []pb.IssuerStatus_Enum) pq.Int32Array {
+	res := make(pq.Int32Array, len(statuses))
+	for i, status := range statuses {
+		res[i] = int32(status)
+	}
+	return res
 }
 
 // crlStateColumns are the columns of a model.CrlState: the issuer columns

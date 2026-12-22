@@ -27,6 +27,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // offlineTier is the CAs of another tier, whose keys the deployment of the
@@ -387,6 +389,8 @@ type upstreamCrls struct {
 	crls   map[string]*model.Crl
 	// err fails the next import
 	err error
+	// stored is called after an import stored its CRL
+	stored func()
 }
 
 func newUpstreamCrls() *upstreamCrls {
@@ -439,6 +443,9 @@ func (s *upstreamCrls) importCrl(_ context.Context, m *model.Crl) (*model.Crl, e
 	}
 	row.CreatedAt = xdb.UTC(time.Now())
 	s.crls[m.Ikid] = &row
+	if s.stored != nil {
+		s.stored()
+	}
 	res := row
 	return &res, nil
 }
@@ -609,6 +616,180 @@ func TestService_ImportCrl(t *testing.T) {
 	_, err = svc.ImportCrl(admin, newer(7))
 	assert.EqualError(t, err, "unexpected: failed to import CRL")
 	assert.Equal(t, imported+2, tca.events.count(pb.EventType_CrlImported))
+}
+
+// TestService_ImportCrl_RevokedIssuer reports the issuers of the deployment
+// that an imported CRL revokes, each to its own org, whichever org imported
+// the CRL
+func TestService_ImportCrl_RevokedIssuer(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	tca := newTestCA(t, ctrl)
+	svc := tca.service()
+	admin := testCtx(orgAdminUser, "1")
+	tier := newOfflineTier(t, "Revoking Tier")
+	tca.addUpstream(t, testOrgID(), tier)
+	tca.addUpstream(t, xdb.NewID(2), tier)
+	newUpstreamCrls().serve(tca.cadb)
+
+	issuing := testutils.NewTestCA(t, "Revoked Issuing", tier.l1)
+	row := &model.Issuer{
+		OrgID:       xdb.NewID(2),
+		ProjectID:   xdb.NewID(205),
+		Label:       "ISSUING",
+		Type:        pb.AuthorityType_Issuing,
+		Status:      pb.IssuerStatus_Active,
+		KeyProvider: core.SoftwareKeyProvider,
+		KeyID:       "trustyca/2/205/ISSUING",
+	}
+	row.SetCertificate(issuing.Cert, testutils.CertPEM(issuing.Cert), testutils.CertPEM(tier.l1.Cert), testutils.CertPEM(tier.root.Cert))
+	row = tca.rows.addIssuer(row)
+	serial := issuing.Cert.SerialNumber
+
+	// a CRL that lists none of them reports nothing
+	_, err := svc.ImportCrl(admin, &privpb.ImportCrlRequest{Crl: tier.l1.SignCRL(t, 1, big.NewInt(1001))})
+	require.NoError(t, err)
+	assert.Zero(t, tca.events.count(pb.EventType_CertificateRevoked))
+
+	at := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	_, err = svc.ImportCrl(admin, &privpb.ImportCrlRequest{Crl: tier.l1.SignCRLAt(t, 2, at, big.NewInt(1001), serial)})
+	require.NoError(t, err)
+	require.Equal(t, 1, tca.events.count(pb.EventType_CertificateRevoked))
+	evt := tca.events.last(pb.EventType_CertificateRevoked)
+	assert.Equal(t, "Issuer revoked by the CA above it", evt.Title)
+	assert.Equal(t, uint64(2), evt.OrgID.UInt64())
+	assert.Equal(t, uint64(205), evt.ProjectID.UInt64())
+	assert.True(t, evt.ReferenceID.IsZero(), "the event is about an issuer, not a certificate record")
+	assert.Empty(t, evt.Email.String(), "who imported the CRL is of another org")
+	assert.Equal(t, `issuer "ISSUING" is still Active, and CRL 2 of "`+tier.l1.Cert.Subject.String()+
+		`" revokes its certificate since `+at.Add(-time.Hour).Format(time.RFC3339)+`: Unspecified`, evt.Description.String())
+	stored, err := tca.rows.getIssuer(tca.ctx, row.ID.UInt64())
+	require.NoError(t, err)
+	assert.Equal(t, pb.IssuerStatus_Active, stored.Status, "it is reported, not changed")
+
+	// the next CRL reports it again while it is in use
+	_, err = svc.ImportCrl(admin, &privpb.ImportCrlRequest{Crl: tier.l1.SignCRL(t, 3, serial)})
+	require.NoError(t, err)
+	assert.Equal(t, 2, tca.events.count(pb.EventType_CertificateRevoked))
+	tca.rows.update(row.ID, func(m *model.Issuer) { m.Status = pb.IssuerStatus_Archived })
+	_, err = svc.ImportCrl(admin, &privpb.ImportCrlRequest{Crl: tier.l1.SignCRL(t, 4, serial)})
+	require.NoError(t, err)
+	assert.Equal(t, 2, tca.events.count(pb.EventType_CertificateRevoked))
+
+	// the root revokes the intermediate CA: each org that has it is told
+	_, err = svc.ImportCrl(admin, &privpb.ImportCrlRequest{Crl: tier.root.SignCRL(t, 1, tier.l1.Cert.SerialNumber)})
+	require.NoError(t, err)
+	assert.Equal(t, 4, tca.events.count(pb.EventType_CertificateRevoked))
+
+	// the CRL is stored: a report that fails does not fail the import
+	tca.rows.update(row.ID, func(m *model.Issuer) { m.Status = pb.IssuerStatus_Active })
+	tca.rows.mu.Lock()
+	tca.rows.serialErr = errors.New("db down")
+	tca.rows.mu.Unlock()
+	res, err := svc.ImportCrl(admin, &privpb.ImportCrlRequest{Crl: tier.l1.SignCRL(t, 5, serial)})
+	require.NoError(t, err)
+	assert.Equal(t, "5", res.Crl.Number)
+	assert.Equal(t, 4, tca.events.count(pb.EventType_CertificateRevoked))
+}
+
+// TestService_ImportCrl_RemovalEntry refuses a complete CRL that says a
+// certificate is no longer revoked: nothing is stored and no org is told
+func TestService_ImportCrl_RemovalEntry(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	tca := newTestCA(t, ctrl)
+	svc := tca.service()
+	admin := testCtx(orgAdminUser, "1")
+	tier := newOfflineTier(t, "Removing Tier")
+	tca.addUpstream(t, testOrgID(), tier)
+	tca.addUpstream(t, xdb.NewID(2), tier)
+	crls := newUpstreamCrls()
+	crls.serve(tca.cadb)
+
+	_, err := svc.ImportCrl(admin, &privpb.ImportCrlRequest{Crl: tier.root.SignCRL(t, 1)})
+	require.NoError(t, err)
+	require.Equal(t, 1, tca.events.count(pb.EventType_CrlImported))
+
+	at := time.Now().Add(-time.Hour)
+	der, err := x509.CreateRevocationList(rand.Reader, &x509.RevocationList{
+		Number:     big.NewInt(2),
+		ThisUpdate: at,
+		NextUpdate: at.AddDate(0, 0, 30),
+		RevokedCertificateEntries: []x509.RevocationListEntry{
+			{
+				SerialNumber:   tier.l1.Cert.SerialNumber,
+				RevocationTime: at,
+				ReasonCode:     int(pb.ReasonCode_RemoveFromCRL),
+			},
+		},
+	}, tier.root.Cert, tier.root.Key)
+	require.NoError(t, err)
+	_, err = svc.ImportCrl(admin, &privpb.ImportCrlRequest{Crl: string(pem.EncodeToMemory(&pem.Block{Type: core.CrlPEMType, Bytes: der}))})
+	assert.Equal(t, codes.InvalidArgument, status.Code(err))
+	assert.EqualError(t, err, "bad_request: invalid CRL: a complete CRL has no removal entry: the entry of certificate "+
+		tier.l1.Cert.SerialNumber.String()+" has the reason RemoveFromCRL")
+
+	current, err := crls.get(tca.ctx, core.CrlIssuerKeyID(&x509.RevocationList{AuthorityKeyId: tier.root.Cert.SubjectKeyId}))
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, current.CrlNumber, "the stored CRL stays")
+	assert.Equal(t, 1, tca.events.count(pb.EventType_CrlImported))
+	assert.Zero(t, tca.events.count(pb.EventType_CertificateRevoked))
+}
+
+// TestService_ImportCrl_RevokedIssuer_Canceled reports the revoked issuers
+// when the request ends as soon as the CRL is stored: the same CRL is not
+// imported again, so no other call would
+func TestService_ImportCrl_RevokedIssuer_Canceled(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	tca := newTestCA(t, ctrl)
+	svc := tca.service()
+	tier := newOfflineTier(t, "Canceled Tier")
+	tca.addUpstream(t, testOrgID(), tier)
+	tca.addUpstream(t, xdb.NewID(2), tier)
+	crls := newUpstreamCrls()
+	crls.serve(tca.cadb)
+
+	ctx, cancel := context.WithCancel(testCtx(orgAdminUser, "1"))
+	defer cancel()
+	crls.stored = cancel
+	_, err := svc.ImportCrl(ctx, &privpb.ImportCrlRequest{Crl: tier.root.SignCRL(t, 1, tier.l1.Cert.SerialNumber)})
+	require.NoError(t, err)
+	require.Error(t, ctx.Err())
+	assert.ElementsMatch(t, []uint64{1, 2}, tca.events.orgs(pb.EventType_CertificateRevoked))
+}
+
+// TestService_ImportCrl_RevokedIssuer_Pages reports a CA that many orgs are
+// under once to each of them, over the pages of the list, and an event that
+// is not written stops none of the others
+func TestService_ImportCrl_RevokedIssuer_Pages(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	tca := newTestCA(t, ctrl)
+	svc := tca.service()
+	tier := newOfflineTier(t, "Shared Tier")
+	const orgs = 2*revokedPageSize + 1
+	const lost = 150
+	var want []uint64
+	for id := uint64(1); id <= orgs; id++ {
+		tca.addUpstream(t, xdb.NewID(id), tier)
+		if id != lost {
+			want = append(want, id)
+		}
+	}
+	newUpstreamCrls().serve(tca.cadb)
+	tca.events.createErr = errors.New("db down")
+	tca.events.createErrOrg = lost
+
+	_, err := svc.ImportCrl(testCtx(orgAdminUser, "1"), &privpb.ImportCrlRequest{
+		Crl: tier.root.SignCRL(t, 1, tier.l1.Cert.SerialNumber),
+	})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, want, tca.events.orgs(pb.EventType_CertificateRevoked))
 }
 
 func TestService_ImportCrl_DbError(t *testing.T) {
