@@ -268,6 +268,31 @@ func (p *Provider) GetOrgIssuerBySKID(ctx context.Context, orgID uint64, skid st
 	return res, nil
 }
 
+// ListSignedIssuers lists the issuers of every org that name the CA of the
+// request, newest first, by the serial numbers of their certificates: the
+// certificate and the place of each, never a key column
+func (p *Provider) ListSignedIssuers(ctx context.Context, req *query.ListSignedIssuersRequest) (*model.SignedIssuerResult, error) {
+	err := xdb.Validate(req)
+	if err != nil {
+		return nil, err
+	}
+	qp := req.QueryParams()
+	q, name := query.ListSignedIssuers(qp)
+	defer DbMeasureQuerySince(name, time.Now())
+
+	var rs model.SignedIssuerResult
+	err = xdb.ExecuteQueryWithCursor(ctx, p, signedIssuerCursor, &rs, q, qp)
+	if err != nil {
+		return nil, err
+	}
+	return &rs, nil
+}
+
+// signedIssuerCursor returns the cursor of the page after the row
+func signedIssuerCursor(last *model.SignedIssuer) string {
+	return query.EncodeCursor(last.ID)
+}
+
 // DeleteUpstreamIssuer deletes the row an org has of an upstream CA and
 // returns it. The row is reported as not found when it does not exist, is
 // not External or is not of the org. While an Active or Archived issuer of

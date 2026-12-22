@@ -19,6 +19,7 @@ import (
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/privpb"
 	privproxypb "github.com/effective-security/trustyca/privpb/proxypb"
 	"github.com/effective-security/trustyca/server/appcontainer"
@@ -26,6 +27,7 @@ import (
 	"github.com/effective-security/trustyca/server/service/backend"
 	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/trustyca/tests/testutils"
+	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -328,6 +330,25 @@ func TestService_Upstream_EndToEnd(t *testing.T) {
 	assert.EqualValues(t, 3, served.Number.Int64())
 	require.Len(t, served.RevokedCertificateEntries, 1)
 	assert.Equal(t, l2BSerial, served.RevokedCertificateEntries[0].SerialNumber)
+
+	// org A brought the CRL that revokes the issuing CA of org B, which is
+	// told so by the time the import answers
+	revocations := func(orgID string) model.EventSlice {
+		list, err := env.provider.ListEvents(ctx, &query.ListEventsRequest{
+			OrgID: mustID(t, orgID),
+			Type:  pb.EventType_CertificateRevoked,
+			Limit: xdb.DefaultPageSize,
+		})
+		require.NoError(t, err)
+		return list.Rows
+	}
+	told := revocations(b)
+	require.Len(t, told, 1)
+	assert.Contains(t, told[0].Description.String(), `issuer "`+e2eUpstreamLabel+`" is still Active, and CRL 3 of "`+l1.Cert.Subject.String()+`" revokes its certificate`)
+	assert.Empty(t, revocations(a), "its own issuing CA is not revoked")
+	got, err = env.ra.GetIssuer(ctx, &privpb.GetIssuerRequest{OrgID: b, ID: l2B.ID})
+	require.NoError(t, err)
+	assert.Equal(t, pb.IssuerStatus_Active, got.Status)
 	for _, row := range []*pb.Issuer{l1A, l1B} {
 		got, err := env.ra.GetIssuer(ctx, &privpb.GetIssuerRequest{OrgID: row.OrgID, ID: row.ID})
 		require.NoError(t, err)

@@ -627,8 +627,8 @@ addresses is the online one, which has no key of that CA.
   `ca:write`) takes one CRL in PEM, of 2 MiB at most. It must be signed by
   an `External` issuer of the org whose certificate has not expired and
   allows CRL signing. It must be a complete CRL: no delta CRL indicator, no
-  issuing distribution point, no entry of another issuer, no critical
-  extension the service does not know. It has a number, a `thisUpdate` that
+  issuing distribution point, no entry of another issuer, no removal entry
+  (`RemoveFromCRL`), no critical extension the service does not know. It has a number, a `thisUpdate` that
   is not in the future and a `nextUpdate` that is. And it is newer than the
   stored one: a higher number, and a `thisUpdate` that is not earlier.
   `/v1/crl/{ikid}` serves it. Any org under the CA brings the next one;
@@ -662,6 +662,16 @@ addresses is the online one, which has no key of that CA.
   to 12 months is usual, with a new one within a day of revoking a CA
   certificate (section 15, row 8). The catalog templates of `root_ca` and
   `l1_ca` and the plans of the offline tiers use these values.
+- **A CRL that revokes an issuer of the deployment.** It is reported, and
+  nothing else changes: whether to archive the issuer is up to its org. Each
+  import finds the issuers of every org that the upstream CA signed and its
+  CRL lists, and that are `Active` (they still sign) or `External` (an
+  upstream CA that its own root revoked). The org of each one gets a
+  `CertificateRevoked` event without an actor, since another org can have
+  imported the CRL, and the log a warning. The answer of `ImportCrl` does
+  not mention them, but waits for the events, which are written also when
+  the request is canceled: the same CRL is not imported twice. The report is repeated at each import until the issuer
+  is archived or its row removed.
 - **OCSP.** Not for an upstream CA: the online instance has no key to sign
   an answer with. A profile of a root or an L1 gives no OCSP address.
 
@@ -669,8 +679,8 @@ Not built, and in ROADMAP RM-012: another certificate for the key of an
 upstream CA (its renewal under the same key), the key of an upstream CA
 brought into the deployment (it is refused, also after the last row went
 when a CRL was imported; taking it needs the last CRL kept, its number
-continued and its entries carried over), and what the
-service does when an imported CRL lists one of its own issuers.
+continued and its entries carried over), and a check of the stored CRL when
+an issuer is activated or imported.
 
 ## 10. An air-gapped instance
 

@@ -164,6 +164,11 @@ type CaReadonlyDb interface {
 	// Identifier: the issuer with the key, or the row the org has of an
 	// upstream CA
 	GetOrgIssuerBySKID(ctx context.Context, orgID uint64, skid string) (*model.Issuer, error)
+	// ListSignedIssuers lists the issuers of every org that name the CA of
+	// the request, newest first, by the serial numbers of their certificates:
+	// the ones a CRL of that CA lists. A name is not proof of who signed a
+	// certificate: the caller verifies that
+	ListSignedIssuers(ctx context.Context, req *query.ListSignedIssuersRequest) (*model.SignedIssuerResult, error)
 	// ListIssuers lists issuers, newest first
 	ListIssuers(ctx context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error)
 	// CountIssuers counts the issuers of an org by lifecycle status, for the

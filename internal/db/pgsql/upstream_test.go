@@ -658,3 +658,79 @@ func Test_Upstream_FormerKey(t *testing.T) {
 	// a CA whose CRL was never imported has none to continue
 	registerIssuer(t, newTestIssuer(orgB.ID, xdb.ID(0), "former_no_crl", noCrl, pb.AuthorityType_Intermediate, xdb.ID(0)))
 }
+
+// Test_ListSignedIssuers covers the issuers a CRL of an upstream CA lists:
+// the ones of every org whose certificates name the CA, by serial number
+func Test_ListSignedIssuers(t *testing.T) {
+	_, orgA := setupOwnerAndOrg(t, "Test_ListSignedIssuers A")
+	_, orgB := setupOwnerAndOrg(t, "Test_ListSignedIssuers B")
+	_, orgC := setupOwnerAndOrg(t, "Test_ListSignedIssuers C")
+
+	root := testutils.NewTestCA(t, "Serial Upstream Root", nil)
+	l1 := testutils.NewTestCA(t, "Serial Upstream L1", root)
+	other := testutils.NewTestCA(t, "Serial Upstream Other", root)
+	subA := testutils.NewTestCA(t, "Serial Issuing A", l1)
+	subB := testutils.NewTestCA(t, "Serial Issuing B", l1)
+	subOld := testutils.NewTestCA(t, "Serial Issuing Old", l1)
+	subOther := testutils.NewTestCA(t, "Serial Issuing Other", other)
+
+	a := registerIssuer(t, newTestIssuer(orgA.ID, xdb.ID(0), "serial_a", subA, pb.AuthorityType_Issuing, xdb.ID(0)))
+	b := registerIssuer(t, newTestIssuer(orgB.ID, xdb.ID(0), "serial_b", subB, pb.AuthorityType_Issuing, xdb.ID(0)))
+	archived := newTestIssuer(orgB.ID, xdb.ID(0), "serial_old", subOld, pb.AuthorityType_Issuing, xdb.ID(0))
+	archived.Status = pb.IssuerStatus_Archived
+	archived = registerIssuer(t, archived)
+	o := registerIssuer(t, newTestIssuer(orgB.ID, xdb.ID(0), "serial_other", subOther, pb.AuthorityType_Issuing, xdb.ID(0)))
+	// each org has its own row of an upstream CA, with one serial number
+	var upstream []uint64
+	for _, orgID := range []xdb.ID{orgA.ID, orgB.ID, orgC.ID} {
+		upstream = append(upstream, upstreamRow(t, registerUpstream(t, orgID, l1), l1).ID.UInt64())
+	}
+
+	// list reads every page of one row
+	list := func(issuer string, serials ...string) (rows []*model.SignedIssuer, pages int) {
+		var cursor query.Cursor
+		for {
+			page, err := provider.ListSignedIssuers(ctx, &query.ListSignedIssuersRequest{
+				Issuer:        issuer,
+				SerialNumbers: serials,
+				Statuses:      []pb.IssuerStatus_Enum{pb.IssuerStatus_Active, pb.IssuerStatus_External},
+				Limit:         1,
+				Cursor:        cursor,
+			})
+			require.NoError(t, err)
+			require.LessOrEqual(t, len(page.Rows), 1)
+			rows = append(rows, page.Rows...)
+			pages++
+			if !page.HasNextPage {
+				return rows, pages
+			}
+			cursor, err = query.ParseCursor(page.Cursor)
+			require.NoError(t, err)
+		}
+	}
+	ids := func(rows []*model.SignedIssuer) []uint64 {
+		res := []uint64{}
+		for _, m := range rows {
+			res = append(res, m.ID.UInt64())
+		}
+		return res
+	}
+
+	rows, _ := list(l1.Cert.Subject.String(), "1001", a.SerialNumber, b.SerialNumber, archived.SerialNumber, o.SerialNumber)
+	assert.Equal(t, []uint64{b.ID.UInt64(), a.ID.UInt64()}, ids(rows), "not the archived one and not the one another CA signed")
+	assert.Equal(t, orgB.ID.UInt64(), rows[0].OrgID.UInt64())
+	assert.True(t, rows[0].ProjectID.IsZero())
+	assert.Equal(t, "serial_b", rows[0].Label)
+	assert.Equal(t, pb.IssuerStatus_Active, rows[0].Status)
+	assert.Equal(t, b.SerialNumber, rows[0].SerialNumber)
+	assert.Equal(t, b.Pem, rows[0].Pem)
+
+	rows, pages := list(root.Cert.Subject.String(), l1.Cert.SerialNumber.String())
+	assert.Equal(t, 3, pages)
+	assert.ElementsMatch(t, upstream, ids(rows), "each row once")
+
+	rows, _ = list(l1.Cert.Subject.String(), "1001")
+	assert.Empty(t, rows)
+	_, err := provider.ListSignedIssuers(ctx, &query.ListSignedIssuersRequest{Issuer: l1.Cert.Subject.String()})
+	assert.EqualError(t, err, "serial numbers are required")
+}

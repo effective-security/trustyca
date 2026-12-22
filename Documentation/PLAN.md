@@ -310,7 +310,9 @@ Done.
    `External` issuer of the org, with a higher number than the stored one
    and a `thisUpdate` that is not earlier. The CRL route serves it, `GetCRL`
    answers every org under the CA, the summary counts it with a renewal
-   window of 30 days, and the publishing runs skip the row.
+   window of 30 days, and the publishing runs skip the row. An issuer of
+   the deployment that the CRL revokes is reported to its org
+   (`core.Revocations`, a `CertificateRevoked` event).
 4. The CLIs: `trustycactl ca crl get --out` writes the CRL of an authority
    to a file, and `trustycactl ca crl import` and `trustyca crl import`
    bring it in, in PEM or DER (`clioutput.ReadCRL`).

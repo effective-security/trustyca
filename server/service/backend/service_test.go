@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"encoding/pem"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -24,6 +25,7 @@ import (
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
@@ -255,12 +257,42 @@ func operatorCtx(orgID string) context.Context {
 type eventRecorder struct {
 	mu     sync.Mutex
 	events []*model.Event
+	// createErr fails the events the org createErrOrg waits for
+	createErr    error
+	createErrOrg uint64
 }
 
 func (r *eventRecorder) record(evt *model.Event) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.events = append(r.events, evt)
+}
+
+// create records an event as a write that ends with its context
+func (r *eventRecorder) create(ctx context.Context, evt *model.Event) (*model.Event, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.createErr != nil && evt.OrgID.UInt64() == r.createErrOrg {
+		return nil, r.createErr
+	}
+	r.events = append(r.events, evt)
+	return evt, nil
+}
+
+// orgs returns the orgs of the events of the type
+func (r *eventRecorder) orgs(typ pb.EventType_Enum) []uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var res []uint64
+	for _, evt := range r.events {
+		if evt.Type == typ {
+			res = append(res, evt.OrgID.UInt64())
+		}
+	}
+	return res
 }
 
 // count returns the number of events of the type
@@ -297,6 +329,8 @@ type caRows struct {
 	profiles map[uint64]*model.CertificateProfile
 	// upstreamErr fails the registration of upstream CAs
 	upstreamErr error
+	// serialErr fails the lookup of the issuers a CRL lists
+	serialErr error
 }
 
 func newCARows() *caRows {
@@ -442,6 +476,40 @@ func (r *caRows) getIssuerBySKID(_ context.Context, skid string) (*model.Issuer,
 	}
 	res := *found
 	return &res, nil
+}
+
+// listSignedIssuers returns a page of the issuers whose certificates name
+// the issuer and have one of the serial numbers, newest first
+func (r *caRows) listSignedIssuers(ctx context.Context, req *query.ListSignedIssuersRequest) (*model.SignedIssuerResult, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := cmp.Or(ctx.Err(), r.serialErr, req.Validate()); err != nil {
+		return nil, err
+	}
+	var rows []*model.SignedIssuer
+	last := req.Cursor.LastID()
+	for _, id := range slices.Backward(slices.Sorted(maps.Keys(r.issuers))) {
+		m := r.issuers[id]
+		if m.Issuer != req.Issuer || !slices.Contains(req.SerialNumbers, m.SerialNumber) ||
+			!slices.Contains(req.Statuses, m.Status) || (last != 0 && id >= last) {
+			continue
+		}
+		rows = append(rows, &model.SignedIssuer{
+			ID:           m.ID,
+			OrgID:        m.OrgID,
+			ProjectID:    m.ProjectID,
+			Label:        m.Label,
+			Status:       m.Status,
+			SerialNumber: m.SerialNumber,
+			Pem:          m.Pem,
+		})
+	}
+	hasNextPage := len(rows) > int(req.Limit)
+	res := &model.SignedIssuerResult{}
+	res.SetResultWithCursor(rows[:min(len(rows), int(req.Limit))], hasNextPage, func(row *model.SignedIssuer) string {
+		return query.EncodeCursor(row.ID)
+	})
+	return res, nil
 }
 
 // getOrgIssuerBySKID returns the issuer of the org with the key identifier
@@ -656,6 +724,7 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	cadb.EXPECT().FindIssuer(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.findIssuer).AnyTimes()
 	cadb.EXPECT().GetIssuerBySKID(gomock.Any(), gomock.Any()).DoAndReturn(rows.getIssuerBySKID).AnyTimes()
 	cadb.EXPECT().GetOrgIssuerBySKID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.getOrgIssuerBySKID).AnyTimes()
+	cadb.EXPECT().ListSignedIssuers(gomock.Any(), gomock.Any()).DoAndReturn(rows.listSignedIssuers).AnyTimes()
 	// the CAs above an imported or activated issuer whose keys the rows do
 	// not have become the upstream CAs of its org
 	cadb.EXPECT().RegisterUpstreamIssuers(gomock.Any(), gomock.Any()).DoAndReturn(rows.registerUpstream).AnyTimes()
@@ -664,6 +733,7 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	orgsdb := mocktrustycadb.NewMockOrgsDb(ctrl)
 	events := &eventRecorder{}
 	orgsdb.EXPECT().TryCreateEvent(gomock.Any()).Do(events.record).AnyTimes()
+	orgsdb.EXPECT().CreateEvent(gomock.Any(), gomock.Any()).DoAndReturn(events.create).AnyTimes()
 	ceremonies := newCeremonyStore()
 	ceremonies.expect(cadb, orgsdb)
 

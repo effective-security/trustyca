@@ -114,6 +114,7 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) ListRevoked\(ctx context.Context, req \*query.ListRevokedRequest\) \(\*model.RevokedResult, error\)](<#Provider.ListRevoked>)
   - [func \(p \*Provider\) ListRevokedCertificates\(ctx context.Context, req \*query.ListRevokedCertificatesRequest\) \(\*model.RevokedCertificateResult, error\)](<#Provider.ListRevokedCertificates>)
   - [func \(p \*Provider\) ListRoots\(ctx context.Context, req \*query.ListRootsRequest\) \(\*model.RootCertificateResult, error\)](<#Provider.ListRoots>)
+  - [func \(p \*Provider\) ListSignedIssuers\(ctx context.Context, req \*query.ListSignedIssuersRequest\) \(\*model.SignedIssuerResult, error\)](<#Provider.ListSignedIssuers>)
   - [func \(p \*Provider\) LoginUser\(ctx context.Context, m \*model.Login\) \(\*model.Login, \*model.User, error\)](<#Provider.LoginUser>)
   - [func \(p \*Provider\) Name\(\) string](<#Provider.Name>)
   - [func \(p \*Provider\) NewNotificationsListener\(\) notifier.Listener](<#Provider.NewNotificationsListener>)
@@ -603,7 +604,7 @@ func (p *Provider) DeleteRoot(ctx context.Context, orgID, id uint64) (int64, err
 DeleteRoot deletes a trust anchor of the org and returns the number of deleted rows
 
 <a name="Provider.DeleteUpstreamIssuer"></a>
-### func \(\*Provider\) [DeleteUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L279>)
+### func \(\*Provider\) [DeleteUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L304>)
 
 ```go
 func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
@@ -954,7 +955,7 @@ func (p *Provider) IDTime(id uint64) time.Time
 IDTime returns time when ID was generated
 
 <a name="Provider.ImportCrl"></a>
-### func \(\*Provider\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L343>)
+### func \(\*Provider\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L368>)
 
 ```go
 func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, error)
@@ -1087,6 +1088,15 @@ func (p *Provider) ListRoots(ctx context.Context, req *query.ListRootsRequest) (
 ```
 
 ListRoots lists trust anchors, newest first; the request names its org scope
+
+<a name="Provider.ListSignedIssuers"></a>
+### func \(\*Provider\) [ListSignedIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L274>)
+
+```go
+func (p *Provider) ListSignedIssuers(ctx context.Context, req *query.ListSignedIssuersRequest) (*model.SignedIssuerResult, error)
+```
+
+ListSignedIssuers lists the issuers of every org that name the CA of the request, newest first, by the serial numbers of their certificates: the certificate and the place of each, never a key column
 
 <a name="Provider.LoginUser"></a>
 ### func \(\*Provider\) [LoginUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L22>)

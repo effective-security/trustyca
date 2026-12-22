@@ -3,9 +3,13 @@ package query_test
 import (
 	"testing"
 
+	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/db/schema"
+	"github.com/effective-security/xdb"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func Test_UpstreamQuery(t *testing.T) {
@@ -80,4 +84,47 @@ ON CONFLICT (ikid) DO UPDATE SET crl_number = EXCLUDED.crl_number, this_update =
 	assert.Equal(t,
 		"UPDATE trustyca.crl SET issuer_id = $1, org_id = $2, project_id = $3 WHERE ikid = $4 AND issuer_id = $5",
 		query.MoveCrl())
+}
+
+func Test_ListSignedIssuersQuery(t *testing.T) {
+	t.Parallel()
+
+	cursor, err := query.ParseCursor(query.EncodeCursor(xdb.NewID(5)))
+	require.NoError(t, err)
+	request := func(cursor query.Cursor) *query.ListSignedIssuersRequest {
+		return &query.ListSignedIssuersRequest{
+			Issuer:        "CN=L1",
+			SerialNumbers: []string{"1", "2"},
+			Statuses:      []pb.IssuerStatus_Enum{pb.IssuerStatus_Active, pb.IssuerStatus_External},
+			Limit:         10,
+			Cursor:        cursor,
+		}
+	}
+	const cols = "id, org_id, project_id, label, status, serial_number, pem"
+	check(t, []tcase{
+		{
+			query.ListSignedIssuers, []any{request(query.Cursor{})},
+			"SELECT " + cols + " \nFROM trustyca.issuer \n" +
+				"WHERE status = ANY($1) AND serial_number = ANY($2) AND issuer = $3 \n" +
+				"ORDER BY id DESC \nLIMIT $4 \nOFFSET $5",
+		},
+		{
+			query.ListSignedIssuers, []any{request(cursor)},
+			"SELECT " + cols + " \nFROM trustyca.issuer \n" +
+				"WHERE status = ANY($1) AND serial_number = ANY($2) AND issuer = $3 AND id < $4 \n" +
+				"ORDER BY id DESC \nLIMIT $5",
+		},
+	})
+	assert.Equal(t, []any{pq.Int32Array{2, 5}, pq.StringArray{"1", "2"}, "CN=L1"}, request(cursor).QueryParams().Args()[:3])
+
+	require.NoError(t, request(cursor).Validate())
+	req := request(cursor)
+	req.Issuer = ""
+	assert.EqualError(t, req.Validate(), "issuer name is required")
+	req = request(cursor)
+	req.SerialNumbers = nil
+	assert.EqualError(t, req.Validate(), "serial numbers are required")
+	req = request(cursor)
+	req.Statuses = nil
+	assert.EqualError(t, req.Validate(), "issuer statuses are required")
 }
