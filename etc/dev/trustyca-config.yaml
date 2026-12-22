@@ -214,7 +214,12 @@ servers:
       - status
       - aia
     timeout:
-      request: 3s
+      # how long a stopping listener waits for the requests in flight
+      shutdown: 3s
+    timeouts:
+      # the longest a request of a public caller runs: above the 15s an OCSP
+      # request waits for the CA
+      handler: 30s
     # configuration for the authorization module
     authz:
       # the listener denies by default: no root path here, so that only
@@ -250,7 +255,14 @@ servers:
       - status
       - ui
     timeout:
-      request: 3s
+      # how long a stopping listener waits for the requests in flight
+      shutdown: 3s
+    timeouts:
+      # the longest a request runs, whatever deadline its client asks for;
+      # an earlier one is kept. Above the longest key operation (the console
+      # allows 60s, and a KMS key generation takes seconds), and below the
+      # lease of a ceremony that executes (15m)
+      handler: 2m
     cors: &cors
       enabled: true
       max_age: 600
@@ -349,8 +361,8 @@ servers:
         - /v1/status/server
         - /v1/status/version
       cookies:
-        auth: avn_trustyca_access_token
-        csrf: avn_trustyca_csrf_token
+        auth: trustyca_access_token
+        csrf: trustyca_csrf_token
         domain: .local.trustyca.io
       jwt:
         enabled: true
@@ -398,7 +410,12 @@ servers:
       - status
       - backend
     timeout:
-      request: 3s
+      # how long a stopping listener waits for the requests in flight
+      shutdown: 3s
+    timeouts:
+      # as on the wfe, which forwards its calls here with their deadline: the
+      # bound of the service callers that send none
+      handler: 2m
     cors: *cors
     # configuration for the authorization module
     authz:

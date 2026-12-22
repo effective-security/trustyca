@@ -464,6 +464,15 @@ func (a *App) loadConfig() error {
 				return errors.Errorf("unknows server name in configuration: %s", name)
 			}
 		}
+
+		// what gserver.Start refuses, before anything runs and in a dry run
+		// too: an override merged over the base file may be valid on its own
+		if !httpCfg.Disabled {
+			err = httpCfg.Validate()
+			if err != nil {
+				return errors.WithMessagef(err, "invalid configuration of the %s server", name)
+			}
+		}
 	}
 
 	return nil

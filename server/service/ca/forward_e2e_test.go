@@ -9,7 +9,9 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"net/http"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/trustyca/server/service/backend"
@@ -34,6 +36,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ocsp"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 )
 
@@ -86,9 +89,19 @@ func TestService_ForwardOverMTLS(t *testing.T) {
 	backendURL := testutils.CreateURL("https", "localhost")
 	backendCfg.ListenURLs = []string{backendURL}
 	backendCfg.Services = []string{backend.ServiceName}
+	// remaining is the time the last request had left when the backend got it
+	var remaining atomic.Int64
 	server, err := gserver.Start("ForwardTestBackend", &backendCfg, container, map[string]gserver.ServiceFactory{
 		backend.ServiceName: backend.Factory,
-	}, gserver.WithUnaryServerInterceptor(authctx.NewAuthUnaryBackendInterceptor(authorizer)))
+	}, gserver.WithUnaryServerInterceptor(authctx.NewAuthUnaryBackendInterceptor(authorizer)),
+		gserver.WithUnaryServerInterceptor(func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+			if deadline, ok := ctx.Deadline(); ok {
+				remaining.Store(int64(time.Until(deadline)))
+			} else {
+				remaining.Store(0)
+			}
+			return handler(ctx, req)
+		}))
 	require.NoError(t, err)
 	t.Cleanup(server.Close)
 
@@ -195,6 +208,31 @@ func TestService_ForwardOverMTLS(t *testing.T) {
 	assert.Equal(t, pb.IssuerURLMode_Suggested, metadata.IssuerURLs.AiaURL.Mode)
 	assert.Equal(t, "http://localhost:8888/v1/cert/:ISSUER_ID", metadata.IssuerURLs.AiaURL.Default)
 	assert.Equal(t, "http://localhost:8888/v1/crl/:ISSUER_ID", metadata.IssuerURLs.CrlURL.Default)
+
+	// the listener bounds a call without a deadline and one with a longer
+	// deadline than its maximum, and keeps a shorter one
+	maximum := devBackend.Timeouts.Handler
+	require.Positive(t, maximum)
+	for _, tc := range []struct {
+		name   string
+		client time.Duration
+		want   time.Duration
+	}{
+		{"none", 0, maximum},
+		{"longer", 10 * maximum, maximum},
+		{"shorter", maximum / 4, maximum / 4},
+	} {
+		callCtx, cancel := ownerCtx, context.CancelFunc(func() {})
+		if tc.client > 0 {
+			callCtx, cancel = context.WithTimeout(ownerCtx, tc.client)
+		}
+		_, err = wfe.GetServerMetadata(callCtx, &pb.GetServerMetadataRequest{})
+		cancel()
+		require.NoError(t, err, tc.name)
+		left := time.Duration(remaining.Load())
+		assert.LessOrEqual(t, left, tc.want, tc.name)
+		assert.Greater(t, left, tc.want-maximum/8, tc.name)
+	}
 	_, err = wfe.GetServerMetadata(userCtx(stranger, pb.Role_None), &pb.GetServerMetadataRequest{})
 	require.Error(t, err)
 	assert.Equal(t, codes.PermissionDenied, httperror.NewFromPb(err).RPCStatus, err.Error())

@@ -76,7 +76,7 @@ servers:
   wfe:
     timeout:
       # a cold container is slower than a warm dev machine
-      request: 15s
+      shutdown: 15s
     identity_map:
       jwt_dpop:
         # the operator of the tests (test_operator.sh) in place of the
@@ -88,7 +88,7 @@ servers:
     listen_urls:
       - https://0.0.0.0:8881
     timeout:
-      request: 15s
+      shutdown: 15s
 
 # the service clients of the web pod dial the signing pod: the CA calls of
 # the tenants as trustyca-peer, the OCSP requests as trustyca-aia. The list

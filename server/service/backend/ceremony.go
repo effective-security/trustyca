@@ -589,7 +589,9 @@ func (s *Service) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremo
 		Description("ceremony %q with the request %s executed", done.Label, done.Digest).
 		Emit(s.orgs)
 
-	ceremony, err := s.ceremonyPb(ctx, done)
+	// the operation is committed: the answer reads nothing more, and the
+	// decisions about an approved ceremony do not change
+	ceremony, err := ceremonyRecord(ctx, done, approvals)
 	if err != nil {
 		return nil, err
 	}
@@ -602,8 +604,12 @@ func (s *Service) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremo
 }
 
 // ceremonyFailed records the failure of the execution of a claimed
-// ceremony with the message its caller gets, and releases the lease
+// ceremony with the message its caller gets, and releases the lease. It
+// outlives the request, whose deadline may have ended the execution: the
+// ceremony would otherwise stay locked until the lease lapses.
 func (s *Service) ceremonyFailed(ctx context.Context, claimed *model.Ceremony, who *person, cause error) {
+	ctx, cancel := detached(ctx)
+	defer cancel()
 	msg := httperror.GRPCMessage(cause)
 	if len(msg) > model.MaxLenForDescription {
 		msg = msg[:model.MaxLenForDescription]
@@ -771,6 +777,12 @@ func (s *Service) ceremonyPb(ctx context.Context, row *model.Ceremony) (*pb.Cere
 	if err != nil {
 		return nil, err
 	}
+	return ceremonyRecord(ctx, row, approvals)
+}
+
+// ceremonyRecord returns the record of a ceremony from its row and its
+// approvals
+func ceremonyRecord(ctx context.Context, row *model.Ceremony, approvals model.CeremonyApprovalSlice) (*pb.Ceremony, error) {
 	res, err := row.Pb(time.Now())
 	if err != nil {
 		return nil, httperror.WrapWithCtx(ctx, err, "invalid ceremony")

@@ -20,7 +20,12 @@ phase 6: the operator tooling (`trustycactl ca ...`,
 the `privpb.Admin` support lists across orgs, the CIS commands of
 `trustyca`); phase 7: the hardening; phase 8: the AIA service
 (`server/service/aia`: the public AIA, CRL and OCSP routes and the OCSP
-response cache on a plain HTTP listener).
+response cache on a plain HTTP listener); phase 9: the signing plane split
+(`pb.CA` on the `wfe` forwards the calls of the tenants to
+`privpb.Backend` on the backend listener, with a named service client per
+pod role, DESIGN.md §2.1 and §2.2), which the container suite runs as a web
+pod and a signing pod with tenant tokens (`tests/integration`,
+`test_tiers.sh` and `test_customer.sh`).
 
 ## Active work
 
@@ -30,7 +35,6 @@ response cache on a plain HTTP listener).
 | RM-002 | Open        | Issuer renewal under one label     | `UNIQUE NULLS NOT DISTINCT (org_id, project_id, label)` on `issuer` holds in every status, so a renewed issuer cannot take the label of the archived one; replace it with a unique index on Active (and Pending) issuers, or rename archived issuers (DESIGN.md §5.4) |
 | RM-003 | Open        | OCSP issuer lookup by IKID         | `pb.OCSPRequest` carries the DER request only; the CA finds an issuer that is not in memory by a SHA-1 key hash through the `skid` index, so a SHA-256 CertID, an imported issuer whose SKID is not the SHA-1 of its key, and a lookup by name hash miss a cold issuer. Add an optional `IKID` that the AIA routes `/v1/ocspi/{ikid}` pass on, so every hash algorithm resolves without a scan (DESIGN.md §8) |
 | RM-005 | Open        | Deny by default on the wfe listener | The index page of the UI is served at `/`, so `/` stays under `authz.allow_any` of the wfe and every path without a rule is open to every identity at the authz layer; the services rely on the access check of each method. Serve the UI pages under a listed prefix, or add an exact-match rule to porto's authz, then remove `/` from `allow_any` as the backend listener does |
-| RM-006 | In progress | Signing plane split (PLAN.md phase 9) | `pb.CA` on the `wfe` for the tenants (the org of the token, no `OrgID` in the requests) forwards every call to `privpb.Backend` on the backend listener, the API of the service identities with an explicit `OrgID`, with named service clients per pod role (DESIGN.md §2.1, §2.2). Open: a two-app integration test through the wfe with a tenant token. The console calls every service over gRPC-Web (trustyca-ui DESIGN.md section 2.1), so the JSON route of `pb.CA` on the wfe is not needed for the Web UI and stays optional |
 | RM-007 | Open        | Profile invalidation across instances | The issuer registry of a backend instance learns of a profile changed elsewhere after `ca.issuer_cache_ttl`; broadcast the invalidation to every backend instance (Redis pub/sub or PostgreSQL NOTIFY) (DESIGN.md §2.1, §5.1) |
 | RM-008 | Open        | Least privilege of the signing plane | A data protection key for issuer keys that the web pods do not hold (today one provider wraps the token signing key and the software issuer keys), DB roles per pod role, name constraints on tenant issuing CAs, and a method allowlist per `trustyca-*` role in `authctx` instead of the prefix that trusts every service role for every reachable method (DESIGN.md §2.1) |
 | RM-010 | Open        | Post-quantum follow-ups | The CA issues ML-DSA (FIPS 204) roots, issuers and leaves, signs their CRLs and delegates their OCSP (`KeySpec` `ML-DSA`, `CertProfile.AllowedKeyAlgorithms`, DESIGN.md §5.3); the TLS listeners and clients take an ML-DSA pair through porto (TLS 1.3 only). Open: the ML-DSA key paths of AWS KMS, GCP KMS and PKCS#11 are unverified against live services (xpki v2.0 release notes: Cloud KMS has no HSM ML-DSA keys; `local-kms` rejects the key specs, so the dev stack uses software keys); DPoP and JWT keys stay classical until xpki's `jwt` supports RFC 9964; an ML-DSA variant of the dev PKI (`etc/dev/infra/csr`, `gen_certs.sh`) and a container test of an ML-DSA wfe listener; the registry's internal profile name reaches clients in authority errors other than `SignCertificate` (the issuer creation errors) |
@@ -74,19 +78,6 @@ or benchmark result.
   host headers are not used. Before prod, run one `--dpop-key` login plus a
   gRPC command against dev (wfe.dev.trustyca.io) to confirm the ingress passes
   `:authority` through unchanged.
-
-- No server-side bound on a request (porto). The gRPC and gRPC-Web calls of
-  a listener run as long as the client's `grpc-timeout` allows, and without
-  one until the client goes away: porto's `timeout.request` is the drain
-  timeout of a stopping listener (its config comment calls it the timeout
-  for client requests to finish), and the listener `timeouts` are read
-  deadlines only. The console sends 60 s on the key operations, so nothing
-  blocks it (trustyca-ui BE-7), but an API client can hold a signing or key
-  generation handler indefinitely. Upstream porto item: a configurable
-  maximum deadline per listener (applied when the client sends none or a
-  longer one) and a config name or comment that says what `timeout.request`
-  is; then set the maximum on the `wfe` and `backend` listeners above the
-  longest key operation.
 
 ## Lint
 

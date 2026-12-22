@@ -93,6 +93,27 @@ func Test_App_ClientCertFlags(t *testing.T) {
 	}
 }
 
+// Test_App_InvalidServer refuses the configuration of a listener that would
+// not start before anything runs, in a dry run too: an override that sets the
+// former name of a setting of the base file sets both. A disabled listener
+// is not checked, since it does not start.
+func Test_App_InvalidServer(t *testing.T) {
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+	override := filepath.Join(t.TempDir(), "override.yaml")
+	require.NoError(t, os.WriteFile(override, []byte("servers:\n  wfe:\n    timeout:\n      request: 5s\n"), 0600))
+
+	args := []string{"--dry-run", "--cfg", cfgFile, "--cfg-override", override}
+	app := NewApp(args)
+	err = app.Run(nil)
+	assert.EqualError(t, err, "invalid configuration of the wfe server: timeout: set shutdown or its former name request, not both")
+	_ = app.Close()
+
+	app = NewApp(append(args, "--wfe-listen-url", "none"))
+	require.NoError(t, app.loadConfig())
+	require.NoError(t, app.Close())
+}
+
 func Test_AppInitWithRun(t *testing.T) {
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
 	require.NoError(t, err, "unable to determine config file")

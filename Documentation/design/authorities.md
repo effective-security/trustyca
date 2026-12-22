@@ -396,12 +396,16 @@ protects first policy writes and inherited org policies.
 
 Only the current claim can record success or failure. The operation and
 the reference to its result (`RefID`) commit together. A failed transaction
-rolls back before the service records a failure. A process exit before
+rolls back before the service records a failure, which it does even when
+the deadline of the request ended the execution. A process exit before
 commit allows another attempt after the lease lapses. A retry after a
 committed signing step retrieves the certificate and chain without signing
 again. For other completed operations, use `GetCeremony` to find the result
 by `RefID`. The database transaction cannot roll back keys created in
-external providers. Destruction runs only after commit.
+external providers: the service destroys the key of a registration that
+rolled back, best effort. It keeps the key when the commit itself fails,
+since the issuer may be registered. Destruction of an issuer's key runs only
+after commit, and does not end with the request.
 
 Expiry needs no task: a ceremony that still waits (`Pending`, `Approved`,
 `Failed`) past its `expires_at` is answered as `Expired` and refuses every
