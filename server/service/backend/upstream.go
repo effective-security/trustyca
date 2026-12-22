@@ -242,7 +242,7 @@ func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (
 	// the CRL is stored: the report does not fail the import, and does not end
 	// with the request. The org that imported the CRL may be another one, so
 	// the answer says nothing about the issuers it revokes
-	s.reporter.Report(ctx, row, stored.CrlNumber, crl)
+	s.reporter.Report(ctx, row, stored, crl)
 	return &pb.CrlResponse{
 		Crl: upstreamCrlPb(stored, row),
 	}, nil

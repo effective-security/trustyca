@@ -62,12 +62,24 @@ ON CONFLICT (ikid) DO UPDATE SET crl_number = EXCLUDED.crl_number, this_update =
 		},
 	})
 
+	const notReported = "EXISTS (SELECT 1 FROM trustyca.last_crl l WHERE l.ikid = trustyca.crl.ikid AND l.reported_number < trustyca.crl.crl_number)"
+	cursor, err := query.ParseCursor(query.EncodeCursor(xdb.NewID(5)))
+	require.NoError(t, err)
+	check(t, []tcase{
+		{
+			query.ListUnreportedCrls, []any{&query.ListUnreportedCrlsRequest{Limit: 10}},
+			"SELECT id, ikid \nFROM trustyca.crl \nWHERE " + notReported + " \nORDER BY id DESC \nLIMIT $1 \nOFFSET $2",
+		},
+		{
+			query.ListUnreportedCrls, []any{&query.ListUnreportedCrlsRequest{Limit: 10, Cursor: cursor}},
+			"SELECT id, ikid \nFROM trustyca.crl \nWHERE " + notReported + " AND id < $1 \nORDER BY id DESC \nLIMIT $2",
+		},
+	})
 	assert.Equal(t,
-		"SELECT l.ikid FROM trustyca.last_crl l WHERE l.reported_number < l.crl_number AND l.ikid > $1"+
-			" AND EXISTS (SELECT 1 FROM trustyca.crl c WHERE c.ikid = l.ikid) ORDER BY l.ikid LIMIT $2",
-		query.GetUnreportedCrls())
+		"SELECT EXISTS (SELECT 1 FROM trustyca.crl WHERE ikid = $1 AND id = $2 AND crl_number = $3)",
+		query.IsCurrentCrl())
 	assert.Equal(t,
-		"UPDATE trustyca.last_crl SET reported_number = $2, updated_at = Now() WHERE ikid = $1 AND reported_number < $2",
+		"UPDATE trustyca.last_crl SET reported_number = $2, updated_at = Now() WHERE ikid = $1",
 		query.SetCrlReported())
 
 	assert.Equal(t,
@@ -151,9 +163,9 @@ func Test_SetRevocationReport(t *testing.T) {
 
 	req := func() *query.ReportRevokedIssuerRequest {
 		return &query.ReportRevokedIssuerRequest{
-			IssuerID:  1,
-			CrlNumber: 2,
-			Statuses:  []pb.IssuerStatus_Enum{pb.IssuerStatus_Active, pb.IssuerStatus_External},
+			IssuerID: 1,
+			Crl:      query.StoredCrl{ID: 3, Ikid: "k1", CrlNumber: 2},
+			Statuses: []pb.IssuerStatus_Enum{pb.IssuerStatus_Active, pb.IssuerStatus_External},
 		}
 	}
 	require.NoError(t, req().Validate())
@@ -162,8 +174,14 @@ func Test_SetRevocationReport(t *testing.T) {
 	r.IssuerID = 0
 	assert.EqualError(t, r.Validate(), "issuer ID is required")
 	r = req()
-	r.CrlNumber = 0
+	r.Crl.CrlNumber = 0
 	assert.EqualError(t, r.Validate(), "crl number is required")
+	r = req()
+	r.Crl.ID = 0
+	assert.EqualError(t, r.Validate(), "crl ID is required")
+	r = req()
+	r.Crl.Ikid = ""
+	assert.EqualError(t, r.Validate(), "crl ikid is required")
 	r = req()
 	r.Statuses = nil
 	assert.EqualError(t, r.Validate(), "issuer statuses are required")

@@ -756,11 +756,20 @@ func Test_ReportRevokedIssuer(t *testing.T) {
 			Source: xdb.NULLString("test"),
 		}
 	}
-	report := func(number int64) (bool, error) {
+	upstream := upstreamRow(t, registerUpstream(t, org.ID, l1), l1)
+	issued := time.Now()
+	importCrl := func(number int64) query.StoredCrl {
+		t.Helper()
+		thisUpdate := xdb.UTC(issued.Add(time.Duration(number) * time.Second))
+		res, err := provider.ImportCrl(ctx, newUpstreamCrl(upstream, number, thisUpdate, "crl "+strconv.FormatInt(number, 10)))
+		require.NoError(t, err)
+		return storedCrl(res)
+	}
+	report := func(crl query.StoredCrl) (bool, error) {
 		return provider.ReportRevokedIssuer(ctx, &query.ReportRevokedIssuerRequest{
-			IssuerID:  issuer.ID.UInt64(),
-			CrlNumber: number,
-			Statuses:  statuses,
+			IssuerID: issuer.ID.UInt64(),
+			Crl:      crl,
+			Statuses: statuses,
 		}, event())
 	}
 	events := func() int {
@@ -785,12 +794,13 @@ func Test_ReportRevokedIssuer(t *testing.T) {
 	}
 
 	// an event that is not written leaves the issuer to be reported
+	crl3 := importCrl(3)
 	bad := event()
 	bad.OrgID = xdb.NewID(1)
 	_, err := provider.ReportRevokedIssuer(ctx, &query.ReportRevokedIssuerRequest{
-		IssuerID:  issuer.ID.UInt64(),
-		CrlNumber: 3,
-		Statuses:  statuses,
+		IssuerID: issuer.ID.UInt64(),
+		Crl:      crl3,
+		Statuses: statuses,
 	}, bad)
 	require.ErrorContains(t, err, "unable to record event")
 	assert.Equal(t, 1, listed(3))
@@ -804,7 +814,7 @@ func Test_ReportRevokedIssuer(t *testing.T) {
 	for i := range callers {
 		wg.Go(func() {
 			<-start
-			told[i], errs[i] = report(3)
+			told[i], errs[i] = report(crl3)
 		})
 	}
 	close(start)
@@ -822,10 +832,16 @@ func Test_ReportRevokedIssuer(t *testing.T) {
 	assert.Zero(t, listed(3))
 	assert.Equal(t, 1, listed(4), "a newer CRL reports it again")
 
-	ok, err := report(2)
+	// a report that a newer CRL overtook tells nobody: the newer one can have
+	// lifted the revocation
+	_, err = provider.ExecContext(ctx, "DELETE FROM trustyca.revocation_report WHERE issuer_id = $1", issuer.ID.UInt64())
+	require.NoError(t, err)
+	crl4 := importCrl(4)
+	ok, err := report(crl3)
 	require.NoError(t, err)
 	assert.False(t, ok, "an older CRL")
-	ok, err = report(4)
+	assert.Equal(t, 1, events())
+	ok, err = report(crl4)
 	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, 2, events())
@@ -837,7 +853,8 @@ func Test_ReportRevokedIssuer(t *testing.T) {
 		Status: pb.IssuerStatus_Archived,
 	})
 	require.NoError(t, err)
-	ok, err = report(5)
+	crl5 := importCrl(5)
+	ok, err = report(crl5)
 	require.NoError(t, err)
 	assert.False(t, ok)
 	assert.Equal(t, 2, events())
@@ -845,9 +862,9 @@ func Test_ReportRevokedIssuer(t *testing.T) {
 	_, err = provider.ReportRevokedIssuer(ctx, &query.ReportRevokedIssuerRequest{}, event())
 	assert.EqualError(t, err, "issuer ID is required")
 	_, err = provider.ReportRevokedIssuer(ctx, &query.ReportRevokedIssuerRequest{
-		IssuerID:  issuer.ID.UInt64(),
-		CrlNumber: 6,
-		Statuses:  statuses,
+		IssuerID: issuer.ID.UInt64(),
+		Crl:      crl5,
+		Statuses: statuses,
 	}, nil)
 	assert.EqualError(t, err, "event is required")
 
@@ -906,56 +923,86 @@ func Test_Upstream_ImportCrl_Operation(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// Test_UnreportedCrls covers the CRLs whose revoked issuers are to be
-// reported: from the import until the report is complete, and again after
-// the CRL is imported anew
+// storedCrl names the import of a CRL
+func storedCrl(m *model.Crl) query.StoredCrl {
+	return query.StoredCrl{
+		ID:        m.ID.UInt64(),
+		Ikid:      m.Ikid,
+		CrlNumber: m.CrlNumber,
+	}
+}
+
+// Test_UnreportedCrls covers the CRLs whose report is not complete: from the
+// import until the report ends, and again after the CRL is imported anew,
+// whatever the report of an import that was replaced says
 func Test_UnreportedCrls(t *testing.T) {
 	_, org := setupOwnerAndOrg(t, "Test_UnreportedCrls")
 	root := testutils.NewTestCA(t, "Unreported Root", nil)
 	l1 := testutils.NewTestCA(t, "Unreported L1", root)
-	registered := registerUpstream(t, org.ID, l1)
-	row := upstreamRow(t, registered, l1)
+	registered := registerUpstream(t, org.ID, l1, root)
+	rows := []*model.Issuer{upstreamRow(t, registered, l1), upstreamRow(t, registered, root)}
 
-	// the database has the CAs of other tests too: the list is read from just
-	// before the CA
-	before := row.Skid[:len(row.Skid)-1]
-	pending := func() bool {
-		ikids, err := provider.GetUnreportedCrls(ctx, before, 1)
-		require.NoError(t, err)
-		require.LessOrEqual(t, len(ikids), 1)
-		return len(ikids) == 1 && ikids[0] == row.Skid
-	}
-	issued := xdb.UTC(time.Now())
-	importCrl := func(number int64) {
+	// the CAs of the test whose CRLs are listed, read a CRL at a time: the
+	// database has the CRLs of other tests too
+	pending := func() []string {
 		t.Helper()
-		thisUpdate := xdb.UTC(issued.UTC().Add(time.Duration(number) * time.Second))
-		_, err := provider.ImportCrl(ctx, newUpstreamCrl(row, number, thisUpdate, "crl "+strconv.FormatInt(number, 10)))
-		require.NoError(t, err)
+		var res []string
+		req := &query.ListUnreportedCrlsRequest{Limit: 1}
+		for {
+			page, err := provider.ListUnreportedCrls(ctx, req)
+			require.NoError(t, err)
+			for _, crl := range page.Rows {
+				for _, row := range rows {
+					if crl.Ikid == row.Skid {
+						res = append(res, row.Subject)
+					}
+				}
+			}
+			if !page.HasNextPage {
+				return res
+			}
+			req.Cursor, err = query.ParseCursor(page.Cursor)
+			require.NoError(t, err)
+		}
 	}
+	issued := time.Now()
+	importCrl := func(row *model.Issuer, number int64) query.StoredCrl {
+		t.Helper()
+		thisUpdate := xdb.UTC(issued.Add(time.Duration(number) * time.Second))
+		res, err := provider.ImportCrl(ctx, newUpstreamCrl(row, number, thisUpdate, "crl "+strconv.FormatInt(number, 10)))
+		require.NoError(t, err)
+		return storedCrl(res)
+	}
+	l1Name, rootName := rows[0].Subject, rows[1].Subject
 
-	assert.False(t, pending(), "no CRL")
-	importCrl(1)
-	assert.True(t, pending())
-	ikids, err := provider.GetUnreportedCrls(ctx, row.Skid, 1)
-	require.NoError(t, err)
-	assert.NotContains(t, ikids, row.Skid, "the list starts after the key identifier")
+	assert.Empty(t, pending(), "no CRL")
+	first := importCrl(rows[0], 1)
+	rootCrl := importCrl(rows[1], 1)
+	assert.Equal(t, []string{rootName, l1Name}, pending(), "newest first")
+	require.NoError(t, provider.SetCrlReported(ctx, rootCrl))
+	assert.Equal(t, []string{l1Name}, pending())
+	require.NoError(t, provider.SetCrlReported(ctx, first))
+	assert.Empty(t, pending())
 
-	require.NoError(t, provider.SetCrlReported(ctx, row.Skid, 1))
-	assert.False(t, pending())
-	importCrl(2)
-	assert.True(t, pending(), "a newer CRL")
-	require.NoError(t, provider.SetCrlReported(ctx, row.Skid, 1))
-	assert.True(t, pending(), "the end of the report of an older CRL")
-	require.NoError(t, provider.SetCrlReported(ctx, row.Skid, 2))
-	require.NoError(t, provider.SetCrlReported(ctx, row.Skid, 1))
-	assert.False(t, pending(), "the number does not go back")
+	second := importCrl(rows[0], 2)
+	assert.Equal(t, []string{l1Name}, pending(), "a newer CRL")
+	require.NoError(t, provider.SetCrlReported(ctx, first))
+	assert.Equal(t, []string{l1Name}, pending(), "the report of the older CRL ends late")
+	require.NoError(t, provider.SetCrlReported(ctx, second))
+	assert.Empty(t, pending())
 
 	// the org leaves the CA and comes back: an issuer could come under it
-	// while no CRL was here to refuse it, so the same CRL is reported anew
-	_, err = provider.DeleteUpstreamIssuer(ctx, org.ID.UInt64(), row.ID.UInt64())
+	// while no CRL was here to refuse it, so the same CRL is reported anew,
+	// also when the report of the first import ends after the second one
+	_, err := provider.DeleteUpstreamIssuer(ctx, org.ID.UInt64(), rows[0].ID.UInt64())
 	require.NoError(t, err)
-	assert.False(t, pending())
-	row = upstreamRow(t, registerUpstream(t, org.ID, l1), l1)
-	importCrl(2)
-	assert.True(t, pending(), "the same CRL")
+	rows[0] = upstreamRow(t, registerUpstream(t, org.ID, l1), l1)
+	again := importCrl(rows[0], 2)
+	assert.Equal(t, []string{l1Name}, pending(), "the same CRL")
+	require.NoError(t, provider.SetCrlReported(ctx, second))
+	assert.Equal(t, []string{l1Name}, pending(), "the report of the first import")
+	require.NoError(t, provider.SetCrlReported(ctx, again))
+	assert.Empty(t, pending())
+
+	assert.EqualError(t, provider.SetCrlReported(ctx, query.StoredCrl{}), "crl ID is required")
 }

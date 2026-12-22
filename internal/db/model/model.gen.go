@@ -1255,9 +1255,9 @@ type RevocationReport struct {
 	// IssuerID represents 'issuer_id' column of 'bigint'
 	IssuerID xdb.ID `db:"issuer_id,int8,index,primary,fk:trustyca.issuer.id" json:",omitempty"`
 	// OrgID represents 'org_id' column of 'bigint'
-	OrgID xdb.ID `db:"org_id,int8" json:",omitempty"`
+	OrgID xdb.ID `db:"org_id,int8,fk:trustyca.project.org_id" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
-	ProjectID xdb.ID `db:"project_id,int8,null" json:",omitempty"`
+	ProjectID xdb.ID `db:"project_id,int8,null,fk:trustyca.project.id" json:",omitempty"`
 	// CrlNumber represents 'crl_number' column of 'bigint'
 	CrlNumber int64 `db:"crl_number,int8" json:",omitempty"`
 	// CreatedAt represents 'created_at' column of 'timestamp with time zone'

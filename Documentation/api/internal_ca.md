@@ -166,7 +166,7 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
 - [type ResolveRequest](<#ResolveRequest>)
 - [type RevocationReporter](<#RevocationReporter>)
   - [func NewRevocationReporter\(caDb db.CaDb, source string\) \*RevocationReporter](<#NewRevocationReporter>)
-  - [func \(r \*RevocationReporter\) Report\(ctx context.Context, upstream \*model.Issuer, crlNumber int64, crl \*x509.RevocationList\) \*ReportResult](<#RevocationReporter.Report>)
+  - [func \(r \*RevocationReporter\) Report\(ctx context.Context, upstream \*model.Issuer, stored \*model.Crl, crl \*x509.RevocationList\) \*ReportResult](<#RevocationReporter.Report>)
   - [func \(r \*RevocationReporter\) ReportAll\(ctx context.Context\) \(\*ReportResult, error\)](<#RevocationReporter.ReportAll>)
 - [type Revocations](<#Revocations>)
   - [func NewRevocations\(upstream \*model.Issuer, crl \*x509.RevocationList\) \(\*Revocations, error\)](<#NewRevocations>)
@@ -655,7 +655,7 @@ func PreviewSubordinate(parent *Resolution, req *SubordinateRequest) (*x509.Cert
 PreviewSubordinate returns the certificate SignSubordinate would sign for the request of a subordinate CA, after the checks of SignSubordinate, without a signature, with the parsed request: the key of the signing issuer is not used. The serial number and validity are those of the time of the call. Its errors are those of SignSubordinate.
 
 <a name="ChainRevocation"></a>
-## type [ChainRevocation](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L138-L152>)
+## type [ChainRevocation](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L139-L153>)
 
 ChainRevocation is a certificate of the chain of an issuer that the CRL of the CA above it lists
 
@@ -678,13 +678,13 @@ type ChainRevocation struct {
 ```
 
 <a name="FindChainRevocation"></a>
-### func [FindChainRevocation](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L161>)
+### func [FindChainRevocation](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L162>)
 
 ```go
 func FindChainRevocation(ctx context.Context, reader CrlReader, row *model.Issuer) (*ChainRevocation, error)
 ```
 
-FindChainRevocation looks the certificate of an issuer row and the ones of the CAs above it up in the CRLs the deployment serves, and returns the first one that is revoked, from the issuer up, or nil. A CRL counts when the CA of the chain signed it, and also past its next update: what it revokes stays revoked until a newer CRL says otherwise. A CA without a CRL here revokes nothing the deployment knows of. A stored CRL that does not parse is an error, never a certificate in good standing.
+FindChainRevocation looks the certificate of an issuer row and the ones of the CAs above it up in the CRLs the deployment serves, and returns the first one that is revoked, from the issuer up, or nil. A CRL counts when the CA of the chain signed it under its name, and also past its next update: what it revokes stays revoked until a newer CRL says otherwise. A CA without a CRL here revokes nothing the deployment knows of. A stored CRL that does not parse is an error, never a certificate in good standing.
 
 <a name="CrlCounts"></a>
 ## type [CrlCounts](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L194-L207>)
@@ -1366,7 +1366,7 @@ func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolutio
 Resolve returns the issuer and the profile of a sign request: the profile of the scope, the issuer it binds to \(or the requested one, when the profile binds to any issuer that allows it\), which must be Active, with the profile registered on the issuer.
 
 <a name="ReportResult"></a>
-## type [ReportResult](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L243-L250>)
+## type [ReportResult](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L246-L253>)
 
 ReportResult counts the outcome of a report
 
@@ -1422,7 +1422,7 @@ type ResolveRequest struct {
 ```
 
 <a name="RevocationReporter"></a>
-## type [RevocationReporter](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L228-L231>)
+## type [RevocationReporter](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L231-L234>)
 
 RevocationReporter tells the orgs whose issuers the CRL of an upstream CA revokes, with a CertificateRevoked event each and a warning in the log. Such an issuer keeps its status: whether to archive it is up to its org. ImportCrl of the backend service reports the CRL it stored, and the crl\_renewal task the stored CRLs \(ReportAll\), which finds what an import that was cut off left out. An issuer is reported once for a CRL that lists it while it is in use: the DB records the number of the CRL with the event \(db.ReportRevokedIssuer\), so the two, and several instances, can run at once. Only the current CRL of a CA counts: one that a newer CRL replaced before its report was complete is not reported, and what is still revoked is in the newer one.
 
@@ -1437,7 +1437,7 @@ type RevocationReporter struct {
 ```
 
 <a name="NewRevocationReporter"></a>
-### func [NewRevocationReporter](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L235>)
+### func [NewRevocationReporter](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L238>)
 
 ```go
 func NewRevocationReporter(caDb db.CaDb, source string) *RevocationReporter
@@ -1446,16 +1446,16 @@ func NewRevocationReporter(caDb db.CaDb, source string) *RevocationReporter
 NewRevocationReporter returns a reporter over the CA tables; source names the component in the events
 
 <a name="RevocationReporter.Report"></a>
-### func \(\*RevocationReporter\) [Report](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L257>)
+### func \(\*RevocationReporter\) [Report](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L260>)
 
 ```go
-func (r *RevocationReporter) Report(ctx context.Context, upstream *model.Issuer, crlNumber int64, crl *x509.RevocationList) *ReportResult
+func (r *RevocationReporter) Report(ctx context.Context, upstream *model.Issuer, stored *model.Crl, crl *x509.RevocationList) *ReportResult
 ```
 
 Report reports the issuers that the CRL of an upstream CA, which UpstreamCrl verified, revokes and that were not reported for it. The end of the context does not stop it: each page has its own time limit. A failure is logged and counted, and the next run of ReportAll covers it; a report without one is complete, and ReportAll does not read the CRL again.
 
 <a name="RevocationReporter.ReportAll"></a>
-### func \(\*RevocationReporter\) [ReportAll](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L386>)
+### func \(\*RevocationReporter\) [ReportAll](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L395>)
 
 ```go
 func (r *RevocationReporter) ReportAll(ctx context.Context) (*ReportResult, error)
@@ -1464,7 +1464,7 @@ func (r *RevocationReporter) ReportAll(ctx context.Context) (*ReportResult, erro
 ReportAll reports the issuers that the stored CRLs of the upstream CAs of every org revoke, for the CRLs whose report is not complete: a run that has nothing to repeat reads no CRL. The CRLs are read one at a time, since one can have MaxCrlSize. A CRL that fails is logged and counted, does not stop the run, and is read again by the next one. The error is a failure to list the CRLs or the end of the context; what was reported before it is in the result.
 
 <a name="Revocations"></a>
-## type [Revocations](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L59-L62>)
+## type [Revocations](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L60-L63>)
 
 Revocations are the entries of a verified CRL of an upstream CA, to find the issuers of the deployment that it revokes:
 
@@ -1481,7 +1481,7 @@ type Revocations struct {
 ```
 
 <a name="NewRevocations"></a>
-### func [NewRevocations](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L66>)
+### func [NewRevocations](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L67>)
 
 ```go
 func NewRevocations(upstream *model.Issuer, crl *x509.RevocationList) (*Revocations, error)
@@ -1490,7 +1490,7 @@ func NewRevocations(upstream *model.Issuer, crl *x509.RevocationList) (*Revocati
 NewRevocations returns the entries of the CRL, which UpstreamCrl verified for the upstream CA
 
 <a name="Revocations.Issuers"></a>
-### func \(\*Revocations\) [Issuers](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L92>)
+### func \(\*Revocations\) [Issuers](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L93>)
 
 ```go
 func (r *Revocations) Issuers(rows []*model.SignedIssuer) ([]*RevokedIssuer, error)
@@ -1499,7 +1499,7 @@ func (r *Revocations) Issuers(rows []*model.SignedIssuer) ([]*RevokedIssuer, err
 Issuers returns the issuers among the rows that the CRL revokes. A row counts when the upstream CA signed its certificate, not when it only names it. A row that does not parse is left out and is in the error, which comes with the issuers that were found.
 
 <a name="Revocations.Serials"></a>
-### func \(\*Revocations\) [Serials](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L84>)
+### func \(\*Revocations\) [Serials](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L85>)
 
 ```go
 func (r *Revocations) Serials() []string
@@ -1508,7 +1508,7 @@ func (r *Revocations) Serials() []string
 Serials returns the serial numbers of the entries, as the rows of issuers have them, in a stable order
 
 <a name="RevokedIssuer"></a>
-## type [RevokedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L44-L51>)
+## type [RevokedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L45-L52>)
 
 RevokedIssuer is an issuer of the deployment whose certificate the CRL of the CA above it lists
 

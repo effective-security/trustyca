@@ -727,7 +727,9 @@ CREATE TABLE IF NOT EXISTS trustyca.revocation_report
     crl_number BIGINT NOT NULL,
     created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    CONSTRAINT revocation_report_pkey PRIMARY KEY (issuer_id)
+    CONSTRAINT revocation_report_pkey PRIMARY KEY (issuer_id),
+    CONSTRAINT fk_revocation_report_project FOREIGN KEY (org_id, project_id)
+        REFERENCES trustyca.project (org_id, id) ON DELETE CASCADE
 );
 
 ALTER TABLE trustyca.revocation_report

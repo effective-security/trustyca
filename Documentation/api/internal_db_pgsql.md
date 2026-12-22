@@ -93,7 +93,6 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) GetRevoked\(ctx context.Context, req \*query.GetRevokedRequest\) \(\*model.Revoked, error\)](<#Provider.GetRevoked>)
   - [func \(p \*Provider\) GetRoot\(ctx context.Context, id uint64\) \(\*model.RootCertificate, error\)](<#Provider.GetRoot>)
   - [func \(p \*Provider\) GetSummaryCounts\(ctx context.Context, req \*query.SummaryRequest\) \(\*model.SummaryCounts, error\)](<#Provider.GetSummaryCounts>)
-  - [func \(p \*Provider\) GetUnreportedCrls\(ctx context.Context, after string, limit uint32\) \(\[\]string, error\)](<#Provider.GetUnreportedCrls>)
   - [func \(p \*Provider\) GetUser\(ctx context.Context, id uint64\) \(\*model.User, error\)](<#Provider.GetUser>)
   - [func \(p \*Provider\) GetUserByEmail\(ctx context.Context, email string\) \(\*model.User, error\)](<#Provider.GetUserByEmail>)
   - [func \(p \*Provider\) GetUserInvites\(ctx context.Context, email string\) \(model.InviteSlice, error\)](<#Provider.GetUserInvites>)
@@ -116,6 +115,7 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) ListRevokedCertificates\(ctx context.Context, req \*query.ListRevokedCertificatesRequest\) \(\*model.RevokedCertificateResult, error\)](<#Provider.ListRevokedCertificates>)
   - [func \(p \*Provider\) ListRoots\(ctx context.Context, req \*query.ListRootsRequest\) \(\*model.RootCertificateResult, error\)](<#Provider.ListRoots>)
   - [func \(p \*Provider\) ListSignedIssuers\(ctx context.Context, req \*query.ListSignedIssuersRequest\) \(\*model.SignedIssuerResult, error\)](<#Provider.ListSignedIssuers>)
+  - [func \(p \*Provider\) ListUnreportedCrls\(ctx context.Context, req \*query.ListUnreportedCrlsRequest\) \(\*model.UnreportedCrlResult, error\)](<#Provider.ListUnreportedCrls>)
   - [func \(p \*Provider\) LoginUser\(ctx context.Context, m \*model.Login\) \(\*model.Login, \*model.User, error\)](<#Provider.LoginUser>)
   - [func \(p \*Provider\) Name\(\) string](<#Provider.Name>)
   - [func \(p \*Provider\) NewNotificationsListener\(\) notifier.Listener](<#Provider.NewNotificationsListener>)
@@ -135,7 +135,7 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) ReportRevokedIssuer\(ctx context.Context, req \*query.ReportRevokedIssuerRequest, evt \*model.Event\) \(bool, error\)](<#Provider.ReportRevokedIssuer>)
   - [func \(p \*Provider\) RevokeCertificate\(ctx context.Context, req \*query.RevokeCertificateRequest\) \(\*model.RevokedCertificate, error\)](<#Provider.RevokeCertificate>)
   - [func \(p \*Provider\) Rollback\(\) error](<#Provider.Rollback>)
-  - [func \(p \*Provider\) SetCrlReported\(ctx context.Context, ikid string, crlNumber int64\) error](<#Provider.SetCrlReported>)
+  - [func \(p \*Provider\) SetCrlReported\(ctx context.Context, crl query.StoredCrl\) error](<#Provider.SetCrlReported>)
   - [func \(p \*Provider\) SetPolicy\(ctx context.Context, m \*model.CaPolicy\) \(\*model.CaPolicy, error\)](<#Provider.SetPolicy>)
   - [func \(p \*Provider\) TryCreateEvent\(evt \*model.Event\)](<#Provider.TryCreateEvent>)
   - [func \(p \*Provider\) Tx\(\) xdb.Tx](<#Provider.Tx>)
@@ -611,7 +611,7 @@ func (p *Provider) DeleteRoot(ctx context.Context, orgID, id uint64) (int64, err
 DeleteRoot deletes a trust anchor of the org and returns the number of deleted rows
 
 <a name="Provider.DeleteUpstreamIssuer"></a>
-### func \(\*Provider\) [DeleteUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L378>)
+### func \(\*Provider\) [DeleteUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L406>)
 
 ```go
 func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
@@ -907,15 +907,6 @@ func (p *Provider) GetSummaryCounts(ctx context.Context, req *query.SummaryReque
 
 GetSummaryCounts reads the counts of the tenant summary at one snapshot: a read\-only REPEATABLE READ transaction runs the issuer counts, the certificate counts and every page of the CRL states, so the counts agree with each other and with the states, as the dashboard reports them at one time. The transaction holds no lock and is rolled back when the reads are done.
 
-<a name="Provider.GetUnreportedCrls"></a>
-### func \(\*Provider\) [GetUnreportedCrls](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L338>)
-
-```go
-func (p *Provider) GetUnreportedCrls(ctx context.Context, after string, limit uint32) ([]string, error)
-```
-
-GetUnreportedCrls returns the key identifiers of the upstream CAs whose stored CRL has revoked issuers to report, in their order: at most limit of them, after the one the last call ended with, or from the first one when it is empty
-
 <a name="Provider.GetUser"></a>
 ### func \(\*Provider\) [GetUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L151>)
 
@@ -971,7 +962,7 @@ func (p *Provider) IDTime(id uint64) time.Time
 IDTime returns time when ID was generated
 
 <a name="Provider.ImportCrl"></a>
-### func \(\*Provider\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L442>)
+### func \(\*Provider\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L470>)
 
 ```go
 func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, error)
@@ -1113,6 +1104,15 @@ func (p *Provider) ListSignedIssuers(ctx context.Context, req *query.ListSignedI
 ```
 
 ListSignedIssuers lists the issuers of every org that name the CA of the request, newest first, by the serial numbers of their certificates, and that were not reported for the CRL of the request: the certificate and the place of each, never a key column
+
+<a name="Provider.ListUnreportedCrls"></a>
+### func \(\*Provider\) [ListUnreportedCrls](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L356>)
+
+```go
+func (p *Provider) ListUnreportedCrls(ctx context.Context, req *query.ListUnreportedCrlsRequest) (*model.UnreportedCrlResult, error)
+```
+
+ListUnreportedCrls returns a page of the stored CRLs of the upstream CAs of every org whose report is not complete, newest first
 
 <a name="Provider.LoginUser"></a>
 ### func \(\*Provider\) [LoginUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L22>)
@@ -1286,13 +1286,13 @@ func (p *Provider) Rollback() error
 
 
 <a name="Provider.SetCrlReported"></a>
-### func \(\*Provider\) [SetCrlReported](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L363>)
+### func \(\*Provider\) [SetCrlReported](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L376>)
 
 ```go
-func (p *Provider) SetCrlReported(ctx context.Context, ikid string, crlNumber int64) error
+func (p *Provider) SetCrlReported(ctx context.Context, crl query.StoredCrl) error
 ```
 
-SetCrlReported records that the issuers a CRL of an upstream CA revokes were all reported: GetUnreportedCrls leaves the CA out until the next import
+SetCrlReported records that the report of a CRL of an upstream CA is complete, unless another import replaced the CRL: that one has its own
 
 <a name="Provider.SetPolicy"></a>
 ### func \(\*Provider\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L30>)

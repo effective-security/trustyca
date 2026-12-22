@@ -448,16 +448,16 @@ Indexes:
 Schema: trustyca
 Table: revocation_report
 
-┌─────┬────────────┬──────────────────────────┬─────────────┬──────┬─────┬───────┬────────────────────┐
-│ ORD │    NAME    │           TYPE           │     UDT     │ NULL │ MAX │ INDEX │        REF         │
-├─────┼────────────┼──────────────────────────┼─────────────┼──────┼─────┼───────┼────────────────────┤
-│ 1   │ issuer_id  │ bigint                   │ int8        │      │     │ YES   │ trustyca.issuer.id │
-│ 2   │ org_id     │ bigint                   │ int8        │      │     │       │                    │
-│ 3   │ project_id │ bigint                   │ int8        │ YES  │     │       │                    │
-│ 4   │ crl_number │ bigint                   │ int8        │      │     │       │                    │
-│ 5   │ created_at │ timestamp with time zone │ timestamptz │      │     │       │                    │
-│ 6   │ updated_at │ timestamp with time zone │ timestamptz │      │     │       │                    │
-└─────┴────────────┴──────────────────────────┴─────────────┴──────┴─────┴───────┴────────────────────┘
+┌─────┬────────────┬──────────────────────────┬─────────────┬──────┬─────┬───────┬─────────────────────────┐
+│ ORD │    NAME    │           TYPE           │     UDT     │ NULL │ MAX │ INDEX │           REF           │
+├─────┼────────────┼──────────────────────────┼─────────────┼──────┼─────┼───────┼─────────────────────────┤
+│ 1   │ issuer_id  │ bigint                   │ int8        │      │     │ YES   │ trustyca.issuer.id      │
+│ 2   │ org_id     │ bigint                   │ int8        │      │     │       │ trustyca.project.org_id │
+│ 3   │ project_id │ bigint                   │ int8        │ YES  │     │       │ trustyca.project.id     │
+│ 4   │ crl_number │ bigint                   │ int8        │      │     │       │                         │
+│ 5   │ created_at │ timestamp with time zone │ timestamptz │      │     │       │                         │
+│ 6   │ updated_at │ timestamp with time zone │ timestamptz │      │     │       │                         │
+└─────┴────────────┴──────────────────────────┴─────────────┴──────┴─────┴───────┴─────────────────────────┘
 
 Indexes:
 ┌────────────────────────┬─────────┬────────┬───────────┐

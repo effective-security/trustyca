@@ -291,6 +291,10 @@ Every CA row belongs to an org: a row without one is not valid \(validateTenancy
 - [type StatusCount](<#StatusCount>)
   - [func \(m \*StatusCount\) ScanRow\(rows xdb.Row\) error](<#StatusCount.ScanRow>)
 - [type SummaryCounts](<#SummaryCounts>)
+- [type UnreportedCrl](<#UnreportedCrl>)
+  - [func \(m \*UnreportedCrl\) ScanRow\(rows xdb.Row\) error](<#UnreportedCrl.ScanRow>)
+- [type UnreportedCrlResult](<#UnreportedCrlResult>)
+  - [func \(p \*UnreportedCrlResult\) SetResultWithCursor\(rows \[\]\*UnreportedCrl, hasNextPage bool, cursor func\(lastRow \*UnreportedCrl\) string\)](<#UnreportedCrlResult.SetResultWithCursor>)
 - [type User](<#User>)
   - [func NewUser\(u \*pb.UserInfo\) \(\*User, error\)](<#NewUser>)
   - [func \(u \*User\) Pb\(\) \*pb.UserInfo](<#User.Pb>)
@@ -2919,9 +2923,9 @@ type RevocationReport struct {
     // IssuerID represents 'issuer_id' column of 'bigint'
     IssuerID xdb.ID `db:"issuer_id,int8,index,primary,fk:trustyca.issuer.id" json:",omitempty"`
     // OrgID represents 'org_id' column of 'bigint'
-    OrgID xdb.ID `db:"org_id,int8" json:",omitempty"`
+    OrgID xdb.ID `db:"org_id,int8,fk:trustyca.project.org_id" json:",omitempty"`
     // ProjectID represents 'project_id' column of 'bigint'
-    ProjectID xdb.ID `db:"project_id,int8,null" json:",omitempty"`
+    ProjectID xdb.ID `db:"project_id,int8,null,fk:trustyca.project.id" json:",omitempty"`
     // CrlNumber represents 'crl_number' column of 'bigint'
     CrlNumber int64 `db:"crl_number,int8" json:",omitempty"`
     // CreatedAt represents 'created_at' column of 'timestamp with time zone'
@@ -3570,6 +3574,49 @@ type SummaryCounts struct {
     CrlStates []*CrlState
 }
 ```
+
+<a name="UnreportedCrl"></a>
+## type [UnreportedCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/unreported_crl.go#L11-L14>)
+
+UnreportedCrl names the stored CRL of an upstream CA whose report is not complete. The row is a projection of the crl table without the CRL, which can be large.
+
+```go
+type UnreportedCrl struct {
+    ID   xdb.ID
+    Ikid string
+}
+```
+
+<a name="UnreportedCrl.ScanRow"></a>
+### func \(\*UnreportedCrl\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/unreported_crl.go#L17>)
+
+```go
+func (m *UnreportedCrl) ScanRow(rows xdb.Row) error
+```
+
+ScanRow scans the projection
+
+<a name="UnreportedCrlResult"></a>
+## type [UnreportedCrlResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/unreported_crl.go#L29-L33>)
+
+UnreportedCrlResult is a page of CRLs
+
+```go
+type UnreportedCrlResult struct {
+    Rows        []*UnreportedCrl
+    HasNextPage bool
+    Cursor      string
+}
+```
+
+<a name="UnreportedCrlResult.SetResultWithCursor"></a>
+### func \(\*UnreportedCrlResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/unreported_crl.go#L37>)
+
+```go
+func (p *UnreportedCrlResult) SetResultWithCursor(rows []*UnreportedCrl, hasNextPage bool, cursor func(lastRow *UnreportedCrl) string)
+```
+
+SetResultWithCursor sets the page and the cursor of the next page from its last row
 
 <a name="User"></a>
 ## type [User](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1523-L1532>)

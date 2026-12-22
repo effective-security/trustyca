@@ -547,13 +547,13 @@ func (r *caRows) reportRevoked(ctx context.Context, req *query.ReportRevokedIssu
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	m, ok := r.issuers[req.IssuerID]
-	if !ok || !slices.Contains(req.Statuses, m.Status) || r.reports[req.IssuerID] >= req.CrlNumber {
+	if !ok || !slices.Contains(req.Statuses, m.Status) || r.reports[req.IssuerID] >= req.Crl.CrlNumber {
 		return false, nil
 	}
 	if _, err := events.create(ctx, evt); err != nil {
 		return false, err
 	}
-	r.reports[req.IssuerID] = req.CrlNumber
+	r.reports[req.IssuerID] = req.Crl.CrlNumber
 	return true, nil
 }
 
@@ -777,7 +777,7 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	// the CAs above an imported or activated issuer whose keys the rows do
 	// not have become the upstream CAs of its org
 	cadb.EXPECT().RegisterUpstreamIssuers(gomock.Any(), gomock.Any()).DoAndReturn(rows.registerUpstream).AnyTimes()
-	cadb.EXPECT().SetCrlReported(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	cadb.EXPECT().SetCrlReported(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	cadb.EXPECT().GetProfile(gomock.Any(), gomock.Any()).DoAndReturn(rows.getProfile).AnyTimes()
 	cadb.EXPECT().FindProfile(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.findProfile).AnyTimes()
 	orgsdb := mocktrustycadb.NewMockOrgsDb(ctrl)

@@ -312,7 +312,11 @@ func (p *Provider) ReportRevokedIssuer(ctx context.Context, req *query.ReportRev
 	defer DbMeasureSince(time.Now())
 
 	return withAuthorityWrite(ctx, p, func(tx *Provider) (bool, error) {
-		res, err := tx.ExecContext(ctx, query.SetRevocationReport(), req.IssuerID, req.CrlNumber, req.StatusesArg())
+		current, err := tx.lockCurrentCrl(ctx, req.Crl)
+		if err != nil || !current {
+			return false, err
+		}
+		res, err := tx.ExecContext(ctx, query.SetRevocationReport(), req.IssuerID, req.Crl.CrlNumber, req.StatusesArg())
 		if err != nil {
 			return false, errors.WithMessage(err, "unable to record the revocation report")
 		}
@@ -331,40 +335,64 @@ func (p *Provider) ReportRevokedIssuer(ctx context.Context, req *query.ReportRev
 	})
 }
 
-// GetUnreportedCrls returns the key identifiers of the upstream CAs whose
-// stored CRL has revoked issuers to report, in their order: at most limit of
-// them, after the one the last call ended with, or from the first one when
-// it is empty
-func (p *Provider) GetUnreportedCrls(ctx context.Context, after string, limit uint32) ([]string, error) {
-	defer DbMeasureSince(time.Now())
-
-	rows, err := p.QueryContext(ctx, query.GetUnreportedCrls(), after, query.Limit(limit))
+// lockCurrentCrl holds the lock of the key identifier of an upstream CA, as
+// an import does, and tells whether the import of the CRL is still the one
+// the deployment serves
+func (p *Provider) lockCurrentCrl(ctx context.Context, crl query.StoredCrl) (bool, error) {
+	_, err := p.ExecContext(ctx, query.LockIssuerKey(), crl.Ikid)
 	if err != nil {
-		return nil, errors.WithStack(err)
+		return false, errors.WithMessage(err, "unable to lock key identifier")
 	}
-	defer func() {
-		_ = rows.Close()
-	}()
-	var res []string
-	for rows.Next() {
-		var ikid string
-		err = rows.Scan(&ikid)
-		if err != nil {
-			return nil, errors.WithStack(err)
-		}
-		res = append(res, ikid)
+	var current bool
+	err = p.QueryRowContext(ctx, query.IsCurrentCrl(), crl.Ikid, crl.ID, crl.CrlNumber).Scan(&current)
+	if err != nil {
+		return false, errors.WithMessage(err, "unable to read current crl")
 	}
-	return res, errors.WithStack(rows.Err())
+	return current, nil
 }
 
-// SetCrlReported records that the issuers a CRL of an upstream CA revokes
-// were all reported: GetUnreportedCrls leaves the CA out until the next
-// import
-func (p *Provider) SetCrlReported(ctx context.Context, ikid string, crlNumber int64) error {
+// ListUnreportedCrls returns a page of the stored CRLs of the upstream CAs of
+// every org whose report is not complete, newest first
+func (p *Provider) ListUnreportedCrls(ctx context.Context, req *query.ListUnreportedCrlsRequest) (*model.UnreportedCrlResult, error) {
+	qp := req.QueryParams()
+	q, name := query.ListUnreportedCrls(qp)
+	defer DbMeasureQuerySince(name, time.Now())
+
+	var rs model.UnreportedCrlResult
+	err := xdb.ExecuteQueryWithCursor(ctx, p, unreportedCrlCursor, &rs, q, qp)
+	if err != nil {
+		return nil, err
+	}
+	return &rs, nil
+}
+
+// unreportedCrlCursor returns the cursor of the page after a CRL
+func unreportedCrlCursor(last *model.UnreportedCrl) string {
+	return query.EncodeCursor(last.ID)
+}
+
+// SetCrlReported records that the report of a CRL of an upstream CA is
+// complete, unless another import replaced the CRL: that one has its own
+func (p *Provider) SetCrlReported(ctx context.Context, crl query.StoredCrl) error {
+	err := crl.Validate()
+	if err != nil {
+		return err
+	}
+
 	defer DbMeasureSince(time.Now())
 
-	_, err := p.ExecContext(ctx, query.SetCrlReported(), ikid, crlNumber)
-	return errors.WithStack(err)
+	_, err = withAuthorityWrite(ctx, p, func(tx *Provider) (bool, error) {
+		current, err := tx.lockCurrentCrl(ctx, crl)
+		if err != nil || !current {
+			return false, err
+		}
+		_, err = tx.ExecContext(ctx, query.SetCrlReported(), crl.Ikid, crl.CrlNumber)
+		if err != nil {
+			return false, errors.WithMessage(err, "unable to record that the crl is reported")
+		}
+		return true, nil
+	})
+	return err
 }
 
 // DeleteUpstreamIssuer deletes the row an org has of an upstream CA and

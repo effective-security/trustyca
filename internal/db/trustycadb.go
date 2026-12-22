@@ -222,10 +222,10 @@ type CaReadonlyDb interface {
 	// identifiers, in any order; an issuer without a CRL has none in the
 	// result. The list is bounded by the caller: a page of issuers.
 	GetCrls(ctx context.Context, ikids []string) ([]*model.Crl, error)
-	// GetUnreportedCrls returns the key identifiers of the upstream CAs
-	// whose stored CRL revokes issuers that may not have been reported to
-	// their orgs, in their order: at most limit of them, after the given one
-	GetUnreportedCrls(ctx context.Context, after string, limit uint32) ([]string, error)
+	// ListUnreportedCrls lists the stored CRLs of the upstream CAs of every
+	// org whose report is not complete, newest first: the issuers they
+	// revoke, if any, may not have been reported to their orgs
+	ListUnreportedCrls(ctx context.Context, req *query.ListUnreportedCrlsRequest) (*model.UnreportedCrlResult, error)
 	// ListCrls lists the current CRLs, newest first
 	ListCrls(ctx context.Context, req *query.ListCrlsRequest) (*model.CrlResult, error)
 	// ListCrlStates lists the issuers of an org with the lifecycle statuses
@@ -364,12 +364,12 @@ type CaDb interface {
 	// that the CRL of the CA above it lists the issuer, once for a CRL
 	// number, in one transaction. False is returned, and nothing recorded,
 	// when the issuer was reported for that CRL or a later one, or left the
-	// statuses of the request
+	// statuses of the request, or another import replaced the CRL
 	ReportRevokedIssuer(ctx context.Context, req *query.ReportRevokedIssuerRequest, evt *model.Event) (bool, error)
-	// SetCrlReported records that the issuers a CRL of an upstream CA revokes
-	// were all reported, which takes it out of GetUnreportedCrls until the
-	// next import
-	SetCrlReported(ctx context.Context, ikid string, crlNumber int64) error
+	// SetCrlReported records that the report of a CRL of an upstream CA is
+	// complete, which takes it out of ListUnreportedCrls; nothing is
+	// recorded when another import replaced the CRL
+	SetCrlReported(ctx context.Context, crl query.StoredCrl) error
 	// DeleteCrl deletes the current CRL of the issuer with the key identifier
 	DeleteCrl(ctx context.Context, orgID uint64, ikid string) (int64, error)
 

@@ -72,11 +72,11 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func GetRevoked\(args ...any\) \(string, string\)](<#GetRevoked>)
 - [func GetRowByColumn\(args ...any\) \(string, string\)](<#GetRowByColumn>)
 - [func GetRowByID\(args ...any\) \(string, string\)](<#GetRowByID>)
-- [func GetUnreportedCrls\(\) string](<#GetUnreportedCrls>)
 - [func GetUpstreamIssuer\(args ...any\) \(string, string\)](<#GetUpstreamIssuer>)
 - [func GetUserBy\(args ...any\) \(string, string\)](<#GetUserBy>)
 - [func GetUserInvites\(args ...any\) \(string, string\)](<#GetUserInvites>)
 - [func GetUserOrgs\(args ...any\) \(string, string\)](<#GetUserOrgs>)
+- [func IsCurrentCrl\(\) string](<#IsCurrentCrl>)
 - [func Limit\(limit uint32\) uint32](<#Limit>)
 - [func ListAPIKeys\(args ...any\) \(string, string\)](<#ListAPIKeys>)
 - [func ListCeremonies\(args ...any\) \(string, string\)](<#ListCeremonies>)
@@ -93,6 +93,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func ListRevokedCertificates\(args ...any\) \(string, string\)](<#ListRevokedCertificates>)
 - [func ListRoots\(args ...any\) \(string, string\)](<#ListRoots>)
 - [func ListSignedIssuers\(args ...any\) \(string, string\)](<#ListSignedIssuers>)
+- [func ListUnreportedCrls\(args ...any\) \(string, string\)](<#ListUnreportedCrls>)
 - [func LocationsArg\(locations \[\]string\) pq.StringArray](<#LocationsArg>)
 - [func LockAuthorityPolicy\(changePolicy bool\) string](<#LockAuthorityPolicy>)
 - [func LockIssuerKey\(\) string](<#LockIssuerKey>)
@@ -221,11 +222,15 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [type ListSignedIssuersRequest](<#ListSignedIssuersRequest>)
   - [func \(r \*ListSignedIssuersRequest\) QueryParams\(\) xdb.QueryParams](<#ListSignedIssuersRequest.QueryParams>)
   - [func \(r \*ListSignedIssuersRequest\) Validate\(\) error](<#ListSignedIssuersRequest.Validate>)
+- [type ListUnreportedCrlsRequest](<#ListUnreportedCrlsRequest>)
+  - [func \(r \*ListUnreportedCrlsRequest\) QueryParams\(\) xdb.QueryParams](<#ListUnreportedCrlsRequest.QueryParams>)
 - [type OrderDirection](<#OrderDirection>)
 - [type ReportRevokedIssuerRequest](<#ReportRevokedIssuerRequest>)
   - [func \(r \*ReportRevokedIssuerRequest\) StatusesArg\(\) any](<#ReportRevokedIssuerRequest.StatusesArg>)
   - [func \(r \*ReportRevokedIssuerRequest\) Validate\(\) error](<#ReportRevokedIssuerRequest.Validate>)
 - [type RevokeCertificateRequest](<#RevokeCertificateRequest>)
+- [type StoredCrl](<#StoredCrl>)
+  - [func \(c \*StoredCrl\) Validate\(\) error](<#StoredCrl.Validate>)
 - [type SummaryRequest](<#SummaryRequest>)
   - [func \(r \*SummaryRequest\) Certificates\(\) \*CountCertificatesRequest](<#SummaryRequest.Certificates>)
   - [func \(r \*SummaryRequest\) CrlStates\(cursor Cursor\) \*ListCrlStatesRequest](<#SummaryRequest.CrlStates>)
@@ -350,7 +355,7 @@ func CountIssuers(args ...any) (string, string)
 CountIssuers returns SQL query to count the issuers of a scope by status: a row per status with issuers, served by the idx\_issuer\_org\_project\_status index
 
 <a name="CountIssuersUnder"></a>
-## func [CountIssuersUnder](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L270>)
+## func [CountIssuersUnder](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L293>)
 
 ```go
 func CountIssuersUnder() string
@@ -611,7 +616,7 @@ func GetIssuerKeyUse() string
 GetIssuerKeyUse returns SQL query to count the rows of a key identifier: the issuers that have the key in the deployment, the upstream CAs, and the upstream CAs with another certificate. The arguments are the key identifier and the SHA\-256 of the certificate to compare with.
 
 <a name="GetLastCrl"></a>
-## func [GetLastCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L316>)
+## func [GetLastCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L339>)
 
 ```go
 func GetLastCrl(args ...any) (string, string)
@@ -629,7 +634,7 @@ func GetLoginBy(args ...any) (string, string)
 GetLoginBy returns SQL query with where clause by column name
 
 <a name="GetNextUpstreamIssuer"></a>
-## func [GetNextUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L248>)
+## func [GetNextUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L271>)
 
 ```go
 func GetNextUpstreamIssuer(args ...any) (string, string)
@@ -700,17 +705,8 @@ func GetRowByID(args ...any) (string, string)
 
 GetRowByID returns SQL query, the first argument is the table info
 
-<a name="GetUnreportedCrls"></a>
-## func [GetUnreportedCrls](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L356>)
-
-```go
-func GetUnreportedCrls() string
-```
-
-GetUnreportedCrls returns SQL query to list the key identifiers of the upstream CAs whose stored CRL has revoked issuers to report, in the order of the key identifiers. The arguments are the key identifier to start after and the limit.
-
 <a name="GetUpstreamIssuer"></a>
-## func [GetUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L233>)
+## func [GetUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L256>)
 
 ```go
 func GetUpstreamIssuer(args ...any) (string, string)
@@ -744,6 +740,15 @@ func GetUserOrgs(args ...any) (string, string)
 ```
 
 GetUserOrgs returns SQL query
+
+<a name="IsCurrentCrl"></a>
+## func [IsCurrentCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L422>)
+
+```go
+func IsCurrentCrl() string
+```
+
+IsCurrentCrl returns SQL query to tell whether an import of a CRL is the one the deployment serves. The arguments are the key identifier, the ID of the row and the number of the CRL.
 
 <a name="Limit"></a>
 ## func [Limit](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/cursor.go#L242>)
@@ -881,13 +886,22 @@ func ListRoots(args ...any) (string, string)
 ListRoots returns SQL query to list trust anchors
 
 <a name="ListSignedIssuers"></a>
-## func [ListSignedIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L216>)
+## func [ListSignedIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L239>)
 
 ```go
 func ListSignedIssuers(args ...any) (string, string)
 ```
 
 ListSignedIssuers returns SQL query to list the issuers that name a CA by the serial numbers of their certificates, without the ones that were reported for the CRL
+
+<a name="ListUnreportedCrls"></a>
+## func [ListUnreportedCrls](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L407>)
+
+```go
+func ListUnreportedCrls(args ...any) (string, string)
+```
+
+ListUnreportedCrls returns SQL query to list the stored CRLs of the upstream CAs whose report is not complete, newest first
 
 <a name="LocationsArg"></a>
 ## func [LocationsArg](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/scope.go#L75>)
@@ -935,7 +949,7 @@ func MetadataArg(m xdb.Metadata) any
 MetadataArg returns the value of a NOT NULL jsonb metadata column: xdb.Metadata.Value\(\) returns NULL for an empty map, so an explicit empty object is written instead
 
 <a name="MoveCrl"></a>
-## func [MoveCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L305>)
+## func [MoveCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L328>)
 
 ```go
 func MoveCrl() string
@@ -1070,13 +1084,13 @@ func RegisterUser(args ...any) (string, string)
 RegisterUser returns SQL query to register a user
 
 <a name="SetCrlReported"></a>
-## func [SetCrlReported](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L368>)
+## func [SetCrlReported](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L432>)
 
 ```go
 func SetCrlReported() string
 ```
 
-SetCrlReported returns SQL query to record that the issuers a CRL of an upstream CA revokes were all reported. The arguments are the key identifier and the number of the CRL.
+SetCrlReported returns SQL query to record that the report of the current CRL of an upstream CA is complete. The arguments are the key identifier and the number of the CRL.
 
 <a name="SetIssuerCrlNumber"></a>
 ## func [SetIssuerCrlNumber](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L158>)
@@ -1088,7 +1102,7 @@ func SetIssuerCrlNumber(args ...any) (string, string)
 SetIssuerCrlNumber returns SQL query to record the number of a published CRL on the issuer whose SKID is the CRL's IKID. The number must be greater than the current one, so the CRL number of an IKID only grows: the arguments are the number, the issuer ID, the IKID and the number.
 
 <a name="SetLastCrl"></a>
-## func [SetLastCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L330>)
+## func [SetLastCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L353>)
 
 ```go
 func SetLastCrl(args ...any) (string, string)
@@ -1106,7 +1120,7 @@ func SetPolicy(args ...any) (string, string)
 SetPolicy returns SQL query to set the approval policy of a scope: the row of the org and project is created, or its approvals and time to wait are replaced
 
 <a name="SetRevocationReport"></a>
-## func [SetRevocationReport](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L201>)
+## func [SetRevocationReport](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L224>)
 
 ```go
 func SetRevocationReport() string
@@ -1115,7 +1129,7 @@ func SetRevocationReport() string
 SetRevocationReport returns SQL query to record that an issuer is reported for a CRL: it changes no row when the issuer was reported for that CRL or a later one, or has none of the statuses any more. The arguments are the issuer ID, the number of the CRL and the statuses.
 
 <a name="SetUpstreamCrlNumber"></a>
-## func [SetUpstreamCrlNumber](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L283>)
+## func [SetUpstreamCrlNumber](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L306>)
 
 ```go
 func SetUpstreamCrlNumber() string
@@ -1124,7 +1138,7 @@ func SetUpstreamCrlNumber() string
 SetUpstreamCrlNumber returns SQL query to record the number of an imported CRL on the rows every org has of the upstream CA. The arguments are the number and the key identifier.
 
 <a name="SyncUpstreamCrlNumber"></a>
-## func [SyncUpstreamCrlNumber](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L293>)
+## func [SyncUpstreamCrlNumber](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L316>)
 
 ```go
 func SyncUpstreamCrlNumber() string
@@ -2431,6 +2445,29 @@ func (r *ListSignedIssuersRequest) Validate() error
 
 Validate returns an error when the request has no filter: the list spans the orgs, so it is never the whole table
 
+<a name="ListUnreportedCrlsRequest"></a>
+## type [ListUnreportedCrlsRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L379-L384>)
+
+ListUnreportedCrlsRequest defines request to list the stored CRLs of the upstream CAs, of every org, whose report is not complete: the issuers they revoke may not have been reported to their orgs. A CRL that revokes nothing is one of them until its report has said so.
+
+```go
+type ListUnreportedCrlsRequest struct {
+    // Limit specifies maximum number of records to return
+    Limit uint32
+    // Cursor specifies the position of the page, zero for the first
+    Cursor Cursor
+}
+```
+
+<a name="ListUnreportedCrlsRequest.QueryParams"></a>
+### func \(\*ListUnreportedCrlsRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L387>)
+
+```go
+func (r *ListUnreportedCrlsRequest) QueryParams() xdb.QueryParams
+```
+
+QueryParams returns the query params builder
+
 <a name="OrderDirection"></a>
 ## type [OrderDirection](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/cursor.go#L186>)
 
@@ -2455,7 +2492,7 @@ const (
 ```
 
 <a name="ReportRevokedIssuerRequest"></a>
-## type [ReportRevokedIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L164-L171>)
+## type [ReportRevokedIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L189-L196>)
 
 ReportRevokedIssuerRequest defines request to report to its org an issuer that the CRL of the CA above it lists
 
@@ -2463,15 +2500,15 @@ ReportRevokedIssuerRequest defines request to report to its org an issuer that t
 type ReportRevokedIssuerRequest struct {
     // IssuerID is the ID of the issuer
     IssuerID uint64
-    // CrlNumber is the number of the CRL
-    CrlNumber int64
+    // Crl is the CRL
+    Crl StoredCrl
     // Statuses are the lifecycle statuses in which the issuer is reported
     Statuses []pb.IssuerStatus_Enum
 }
 ```
 
 <a name="ReportRevokedIssuerRequest.StatusesArg"></a>
-### func \(\*ReportRevokedIssuerRequest\) [StatusesArg](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L187>)
+### func \(\*ReportRevokedIssuerRequest\) [StatusesArg](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L210>)
 
 ```go
 func (r *ReportRevokedIssuerRequest) StatusesArg() any
@@ -2480,7 +2517,7 @@ func (r *ReportRevokedIssuerRequest) StatusesArg() any
 StatusesArg returns the statuses as an argument of SetRevocationReport
 
 <a name="ReportRevokedIssuerRequest.Validate"></a>
-### func \(\*ReportRevokedIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L174>)
+### func \(\*ReportRevokedIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L199>)
 
 ```go
 func (r *ReportRevokedIssuerRequest) Validate() error
@@ -2507,6 +2544,31 @@ type RevokeCertificateRequest struct {
     ReasonText string
 }
 ```
+
+<a name="StoredCrl"></a>
+## type [StoredCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L165-L172>)
+
+StoredCrl names one import of the CRL of an upstream CA: a newer CRL has another number, and one that is imported after the CA was gone another ID, also when it is the same CRL
+
+```go
+type StoredCrl struct {
+    // ID is the ID of the row of the CRL
+    ID  uint64
+    // Ikid is the key identifier of the CA
+    Ikid string
+    // CrlNumber is the number of the CRL
+    CrlNumber int64
+}
+```
+
+<a name="StoredCrl.Validate"></a>
+### func \(\*StoredCrl\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L175>)
+
+```go
+func (c *StoredCrl) Validate() error
+```
+
+Validate returns an error when a field is missing
 
 <a name="SummaryRequest"></a>
 ## type [SummaryRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/summary.go#L14-L32>)

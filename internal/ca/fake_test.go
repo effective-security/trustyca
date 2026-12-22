@@ -613,37 +613,62 @@ func (f *fakeDb) ReportRevokedIssuer(ctx context.Context, req *query.ReportRevok
 		return false, errors.New("event not written")
 	}
 	m, ok := f.issuers[req.IssuerID]
-	if !ok || !slices.Contains(req.Statuses, m.Status) || f.reports[req.IssuerID] >= req.CrlNumber {
+	if !f.isCurrent(req.Crl) || !ok || !slices.Contains(req.Statuses, m.Status) || f.reports[req.IssuerID] >= req.Crl.CrlNumber {
 		return false, nil
 	}
-	f.reports[req.IssuerID] = req.CrlNumber
+	f.reports[req.IssuerID] = req.Crl.CrlNumber
 	f.events = append(f.events, evt)
 	return true, nil
 }
 
-// GetUnreportedCrls lists the CRLs that are newer than the last reported one
-func (f *fakeDb) GetUnreportedCrls(ctx context.Context, after string, limit uint32) ([]string, error) {
-	if err := cmp.Or(ctx.Err(), f.enter("GetUnreportedCrls")); err != nil {
+// storeCrl stores the CRL of an upstream CA as an import does: the row of a
+// CA keeps its ID
+func (f *fakeDb) storeCrl(m *model.Crl) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if current, ok := f.crls[m.Ikid]; ok {
+		m.ID = current.ID
+	} else {
+		m.ID = f.id()
+	}
+	f.crls[m.Ikid] = m
+}
+
+// isCurrent tells whether the CRL is the stored one
+func (f *fakeDb) isCurrent(crl query.StoredCrl) bool {
+	m, ok := f.crls[crl.Ikid]
+	return ok && m.ID.UInt64() == crl.ID && m.CrlNumber == crl.CrlNumber
+}
+
+// ListUnreportedCrls lists the CRLs that are newer than the last reported one
+func (f *fakeDb) ListUnreportedCrls(ctx context.Context, req *query.ListUnreportedCrlsRequest) (*model.UnreportedCrlResult, error) {
+	if err := cmp.Or(ctx.Err(), f.enter("ListUnreportedCrls")); err != nil {
 		return nil, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var res []string
+	var rows []*model.UnreportedCrl
 	for ikid, m := range f.crls {
-		if ikid > after && f.reported[ikid] < m.CrlNumber {
-			res = append(res, ikid)
+		if f.reported[ikid] < m.CrlNumber {
+			rows = append(rows, &model.UnreportedCrl{
+				ID:   m.ID,
+				Ikid: ikid,
+			})
 		}
 	}
-	slices.Sort(res)
-	return res[:min(len(res), int(limit))], nil
+	var res model.UnreportedCrlResult
+	res.Rows = page(rows, func(m *model.UnreportedCrl) uint64 { return m.ID.UInt64() }, req.Limit, req.Cursor, &res.HasNextPage, &res.Cursor)
+	return &res, nil
 }
 
-func (f *fakeDb) SetCrlReported(ctx context.Context, ikid string, crlNumber int64) error {
-	if err := cmp.Or(ctx.Err(), f.enter("SetCrlReported")); err != nil {
+func (f *fakeDb) SetCrlReported(ctx context.Context, crl query.StoredCrl) error {
+	if err := cmp.Or(ctx.Err(), f.enter("SetCrlReported"), crl.Validate()); err != nil {
 		return err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.reported[ikid] = max(f.reported[ikid], crlNumber)
+	if f.isCurrent(crl) {
+		f.reported[crl.Ikid] = crl.CrlNumber
+	}
 	return nil
 }

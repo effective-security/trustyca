@@ -676,9 +676,10 @@ addresses is the online one, which has no key of that CA.
   last one, written with the event in one transaction. What an import did
   not report, because the process stopped or the database failed, the next
   run of the `crl_renewal` task does: `last_crl.reported_number` says which
-  CRLs were reported to the end, and the task reads only the others. It
-  reads the current CRL of a CA: when a newer one came first, that one is
-  reported, and a hold it lifted is over and is not. The issuers are the
+  CRLs were reported to the end, and the task reads only the others. Only
+  the current CRL of a CA is reported, which each event checks under the
+  lock an import takes: when a newer one came first, that one is reported,
+  and a hold it lifted is over and is not. The issuers are the
   ones whose own certificate is listed. An org under a revoked CA hears of
   it by its row of that CA; it has none when the key of the CA is in the
   deployment, with another org, or when its key identifier is not derived
