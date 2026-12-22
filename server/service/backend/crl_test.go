@@ -283,7 +283,7 @@ func (s *crlStore) publish(ctx context.Context, m *model.Crl) (*model.Crl, error
 // read and mutation of the publisher
 func (s *crlStore) serve(cadb *mocktrustycadb.MockCaDb) {
 	cadb.EXPECT().GetCrl(gomock.Any(), gomock.Any()).DoAndReturn(s.get).AnyTimes()
-	cadb.EXPECT().GetCrls(gomock.Any(), gomock.Any()).DoAndReturn(s.getMany).AnyTimes()
+	s.rows.serveCrls(s.getMany)
 	cadb.EXPECT().ListRevoked(gomock.Any(), gomock.Any()).DoAndReturn(s.listRevoked).AnyTimes()
 	cadb.EXPECT().PublishCrl(gomock.Any(), gomock.Any()).DoAndReturn(s.publish).AnyTimes()
 	cadb.EXPECT().ListIssuers(gomock.Any(), gomock.Any()).DoAndReturn(s.listIssuers).AnyTimes()

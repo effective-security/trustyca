@@ -103,7 +103,8 @@ func GetOrgIssuerBySKID(args ...any) (string, string) {
 // ListSignedIssuersRequest defines request to list the issuers of every org
 // that a CA signed, newest first, by the serial numbers of their
 // certificates: the ones a CRL of the CA lists. Each org has its own row of
-// an upstream CA, so one serial number can have a row per org.
+// an upstream CA, so one serial number can have a row per org. An issuer
+// that was reported for that CRL, or for a later one, is left out.
 type ListSignedIssuersRequest struct {
 	// Issuer is the name of the CA, as the certificates have it. Two CAs can
 	// have one name: the caller verifies who signed a certificate
@@ -112,6 +113,8 @@ type ListSignedIssuersRequest struct {
 	SerialNumbers []string
 	// Statuses are the lifecycle statuses of the issuers
 	Statuses []pb.IssuerStatus_Enum
+	// CrlNumber is the number of the CRL
+	CrlNumber int64
 	// Limit specifies maximum number of records to return
 	Limit uint32
 	// Cursor specifies the position of the page, zero for the first
@@ -128,6 +131,8 @@ func (r *ListSignedIssuersRequest) Validate() error {
 		return errors.New("serial numbers are required")
 	case len(r.Statuses) == 0:
 		return errors.New("issuer statuses are required")
+	case r.CrlNumber <= 0:
+		return errors.New("crl number is required")
 	}
 	return nil
 }
@@ -138,6 +143,7 @@ func (r *ListSignedIssuersRequest) QueryParams() xdb.QueryParams {
 	b.Set(schema.Issuer.Status.Position, issuerStatusArray(r.Statuses))
 	b.Set(schema.Issuer.SerialNumber.Position, pq.StringArray(r.SerialNumbers))
 	b.Set(schema.Issuer.Issuer.Position, r.Issuer)
+	b.Set(schema.Issuer.CrlNumber.Position, r.CrlNumber)
 	setPage(b, Limit(r.Limit), r.Cursor)
 	return b
 }
@@ -153,8 +159,60 @@ var signedIssuerColumns = strings.Join([]string{
 	schema.Issuer.Pem.Name,
 }, ", ")
 
+// ReportRevokedIssuerRequest defines request to report to its org an issuer
+// that the CRL of the CA above it lists
+type ReportRevokedIssuerRequest struct {
+	// IssuerID is the ID of the issuer
+	IssuerID uint64
+	// CrlNumber is the number of the CRL
+	CrlNumber int64
+	// Statuses are the lifecycle statuses in which the issuer is reported
+	Statuses []pb.IssuerStatus_Enum
+}
+
+// Validate returns an error when a field is missing
+func (r *ReportRevokedIssuerRequest) Validate() error {
+	switch {
+	case r.IssuerID == 0:
+		return errors.New("issuer ID is required")
+	case r.CrlNumber <= 0:
+		return errors.New("crl number is required")
+	case len(r.Statuses) == 0:
+		return errors.New("issuer statuses are required")
+	}
+	return nil
+}
+
+// StatusesArg returns the statuses as an argument of SetRevocationReport
+func (r *ReportRevokedIssuerRequest) StatusesArg() any {
+	return issuerStatusArray(r.Statuses)
+}
+
+// notReported is the filter of the issuers that were not reported for a CRL
+// with the number, or a later one
+var notReported = "NOT EXISTS (SELECT 1 FROM " + schema.RevocationReportTableInfo.SchemaName + " r" +
+	" WHERE r." + schema.RevocationReport.IssuerID.Name + " = " + schema.IssuerTableInfo.SchemaName + "." + schema.Issuer.ID.Name +
+	" AND r." + schema.RevocationReport.CrlNumber.Name + " >= ?)"
+
+// SetRevocationReport returns SQL query to record that an issuer is reported
+// for a CRL: it changes no row when the issuer was reported for that CRL or
+// a later one, or has none of the statuses any more. The arguments are the
+// issuer ID, the number of the CRL and the statuses.
+func SetRevocationReport() string {
+	report := &schema.RevocationReport
+	return "INSERT INTO " + schema.RevocationReportTableInfo.SchemaName + " AS r (" +
+		report.IssuerID.Name + ", " + report.OrgID.Name + ", " + report.ProjectID.Name + ", " + report.CrlNumber.Name + ")" +
+		" SELECT " + schema.Issuer.ID.Name + ", " + schema.Issuer.OrgID.Name + ", " + schema.Issuer.ProjectID.Name + ", $2::bigint" +
+		" FROM " + schema.IssuerTableInfo.SchemaName +
+		" WHERE " + schema.Issuer.ID.Name + " = $1 AND " + schema.Issuer.Status.Name + " = ANY($3)" +
+		" ON CONFLICT (" + report.IssuerID.Name + ") DO UPDATE" +
+		" SET " + report.CrlNumber.Name + " = EXCLUDED." + report.CrlNumber.Name + ", " + report.UpdatedAt.Name + " = " + exprNow +
+		" WHERE r." + report.CrlNumber.Name + " < EXCLUDED." + report.CrlNumber.Name
+}
+
 // ListSignedIssuers returns SQL query to list the issuers that name a CA by
-// the serial numbers of their certificates
+// the serial numbers of their certificates, without the ones that were
+// reported for the CRL
 func ListSignedIssuers(args ...any) (string, string) {
 	p := xdb.GetQueryParams(args...)
 	key := p.Name()
@@ -163,7 +221,8 @@ func ListSignedIssuers(args ...any) (string, string) {
 			Select(signedIssuerColumns).
 			Where(schema.Issuer.Status.Name+" = ANY(?)", nil).
 			Where(schema.Issuer.SerialNumber.Name+" = ANY(?)", nil).
-			Where(schema.Issuer.Issuer.Name+" = ?", nil)
+			Where(schema.Issuer.Issuer.Name+" = ?", nil).
+			Where(notReported, nil)
 		pageByIDDesc(q, p)
 		return q
 	})

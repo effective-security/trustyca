@@ -694,6 +694,7 @@ func Test_ListSignedIssuers(t *testing.T) {
 				Issuer:        issuer,
 				SerialNumbers: serials,
 				Statuses:      []pb.IssuerStatus_Enum{pb.IssuerStatus_Active, pb.IssuerStatus_External},
+				CrlNumber:     1,
 				Limit:         1,
 				Cursor:        cursor,
 			})
@@ -733,4 +734,173 @@ func Test_ListSignedIssuers(t *testing.T) {
 	assert.Empty(t, rows)
 	_, err := provider.ListSignedIssuers(ctx, &query.ListSignedIssuersRequest{Issuer: l1.Cert.Subject.String()})
 	assert.EqualError(t, err, "serial numbers are required")
+}
+
+// Test_ReportRevokedIssuer covers the report of an issuer that the CA above
+// it revoked: one event for a CRL number, whoever reports it, recorded with
+// the number in one transaction, and none once the issuer is out of use
+func Test_ReportRevokedIssuer(t *testing.T) {
+	_, org := setupOwnerAndOrg(t, "Test_ReportRevokedIssuer")
+	root := testutils.NewTestCA(t, "Report Upstream Root", nil)
+	l1 := testutils.NewTestCA(t, "Report Upstream L1", root)
+	sub := testutils.NewTestCA(t, "Report Issuing", l1)
+	issuer := registerIssuer(t, newTestIssuer(org.ID, xdb.ID(0), "report", sub, pb.AuthorityType_Issuing, xdb.ID(0)))
+
+	statuses := []pb.IssuerStatus_Enum{pb.IssuerStatus_Active, pb.IssuerStatus_External}
+	event := func() *model.Event {
+		return &model.Event{
+			OrgID:  xdb.NewID(org.ID.UInt64()),
+			Type:   pb.EventType_CertificateRevoked,
+			Title:  "revoked",
+			Source: xdb.NULLString("test"),
+		}
+	}
+	report := func(number int64) (bool, error) {
+		return provider.ReportRevokedIssuer(ctx, &query.ReportRevokedIssuerRequest{
+			IssuerID:  issuer.ID.UInt64(),
+			CrlNumber: number,
+			Statuses:  statuses,
+		}, event())
+	}
+	events := func() int {
+		list, err := provider.ListEvents(ctx, &query.ListEventsRequest{
+			OrgID: org.ID.UInt64(),
+			Type:  pb.EventType_CertificateRevoked,
+			Limit: xdb.DefaultPageSize,
+		})
+		require.NoError(t, err)
+		return len(list.Rows)
+	}
+	listed := func(number int64) int {
+		page, err := provider.ListSignedIssuers(ctx, &query.ListSignedIssuersRequest{
+			Issuer:        l1.Cert.Subject.String(),
+			SerialNumbers: []string{issuer.SerialNumber},
+			Statuses:      statuses,
+			CrlNumber:     number,
+			Limit:         10,
+		})
+		require.NoError(t, err)
+		return len(page.Rows)
+	}
+
+	// an event that is not written leaves the issuer to be reported
+	bad := event()
+	bad.OrgID = xdb.NewID(1)
+	_, err := provider.ReportRevokedIssuer(ctx, &query.ReportRevokedIssuerRequest{
+		IssuerID:  issuer.ID.UInt64(),
+		CrlNumber: 3,
+		Statuses:  statuses,
+	}, bad)
+	require.ErrorContains(t, err, "unable to record event")
+	assert.Equal(t, 1, listed(3))
+
+	// of the callers that report one CRL at once, one records the event
+	const callers = 8
+	told := make([]bool, callers)
+	errs := make([]error, callers)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range callers {
+		wg.Go(func() {
+			<-start
+			told[i], errs[i] = report(3)
+		})
+	}
+	close(start)
+	wg.Wait()
+	count := 0
+	for i := range callers {
+		require.NoError(t, errs[i])
+		if told[i] {
+			count++
+		}
+	}
+	assert.Equal(t, 1, count)
+	assert.Equal(t, 1, events())
+	assert.Zero(t, listed(2))
+	assert.Zero(t, listed(3))
+	assert.Equal(t, 1, listed(4), "a newer CRL reports it again")
+
+	ok, err := report(2)
+	require.NoError(t, err)
+	assert.False(t, ok, "an older CRL")
+	ok, err = report(4)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, 2, events())
+
+	// an issuer that is archived after it was listed is not reported
+	_, err = provider.UpdateIssuer(ctx, &query.UpdateIssuerRequest{
+		ID:     issuer.ID.UInt64(),
+		OrgID:  org.ID.UInt64(),
+		Status: pb.IssuerStatus_Archived,
+	})
+	require.NoError(t, err)
+	ok, err = report(5)
+	require.NoError(t, err)
+	assert.False(t, ok)
+	assert.Equal(t, 2, events())
+
+	_, err = provider.ReportRevokedIssuer(ctx, &query.ReportRevokedIssuerRequest{}, event())
+	assert.EqualError(t, err, "issuer ID is required")
+	_, err = provider.ReportRevokedIssuer(ctx, &query.ReportRevokedIssuerRequest{
+		IssuerID:  issuer.ID.UInt64(),
+		CrlNumber: 6,
+		Statuses:  statuses,
+	}, nil)
+	assert.EqualError(t, err, "event is required")
+
+	// the report goes with the issuer
+	n, err := provider.DeleteIssuer(ctx, org.ID.UInt64(), issuer.ID.UInt64())
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, n)
+	var left int
+	err = provider.QueryRowContext(ctx, "SELECT COUNT(*) FROM trustyca.revocation_report WHERE issuer_id = $1", issuer.ID.UInt64()).Scan(&left)
+	require.NoError(t, err)
+	assert.Zero(t, left)
+}
+
+// Test_Upstream_ImportCrl_Operation covers a CRL that is imported while an
+// issuer comes under its CA: the import waits for the operation, which holds
+// the key identifier once it registered the upstream CAs, new or not. So the
+// operation reads the CRL that is current until it commits, and the import
+// finds the issuer.
+func Test_Upstream_ImportCrl_Operation(t *testing.T) {
+	_, orgA := setupOwnerAndOrg(t, "Test_Upstream_ImportCrl_Operation A")
+	root := testutils.NewTestCA(t, "Operation Root", nil)
+	l1 := testutils.NewTestCA(t, "Operation L1", root)
+	row := upstreamRow(t, registerUpstream(t, orgA.ID, l1), l1)
+
+	done := make(chan error, 1)
+	err := provider.WithAuthorityTx(ctx, orgA.ID.UInt64(), false, func(tx db.AuthorityTx) error {
+		inserted, err := tx.RegisterUpstreamIssuers(ctx, []*model.Issuer{newUpstreamIssuer(orgA.ID, l1)})
+		require.NoError(t, err)
+		require.Empty(t, inserted, "the org has the row")
+
+		go func() {
+			_, err := provider.ImportCrl(ctx, newUpstreamCrl(row, 1, xdb.UTC(time.Now()), "crl 1"))
+			done <- err
+		}()
+		require.Eventually(t, func() bool {
+			var waiting int
+			err := provider.QueryRowContext(ctx, "SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted").Scan(&waiting)
+			return err == nil && waiting > 0
+		}, 10*time.Second, 5*time.Millisecond, "the import waits")
+		crls, err := tx.GetCrls(ctx, []string{row.Skid})
+		require.NoError(t, err)
+		assert.Empty(t, crls)
+		return nil
+	})
+	require.NoError(t, err)
+	require.NoError(t, <-done)
+
+	// the next operation reads it
+	err = provider.WithAuthorityTx(ctx, orgA.ID.UInt64(), false, func(tx db.AuthorityTx) error {
+		crls, err := tx.GetCrls(ctx, []string{row.Skid})
+		require.NoError(t, err)
+		require.Len(t, crls, 1)
+		assert.EqualValues(t, 1, crls[0].CrlNumber)
+		return nil
+	})
+	require.NoError(t, err)
 }

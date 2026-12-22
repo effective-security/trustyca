@@ -80,7 +80,8 @@ func (m *MockCAServer) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerReq
 // PEM and stored protected. Used for bring-your-own-CA. The CAs above it
 // whose keys are not in the deployment become External issuers of the
 // org, as with ActivateIssuer, and the chain ends on a self-signed root
-// as there.
+// as there. An issuer that a CRL of the deployment revokes is refused as
+// there.
 
 func (m *MockCAServer) ImportIssuer(ctx context.Context, req *pb.ImportIssuerRequest) (*pb.Issuer, error) {
 	if m.Err != nil {
@@ -97,7 +98,9 @@ func (m *MockCAServer) ImportIssuer(ctx context.Context, req *pb.ImportIssuerReq
 // unless the org has it: the deployment then serves its certificate, and
 // its CRL once ImportCrl has taken one. The deployment keeps one
 // certificate for a key identifier, so a chain with another certificate
-// for the key identifier of a registered upstream CA is refused.
+// for the key identifier of a registered upstream CA is refused. So is
+// an issuer whose certificate, or the one of a CA above it, is revoked by
+// a CRL the deployment serves.
 
 func (m *MockCAServer) ActivateIssuer(ctx context.Context, req *pb.ActivateIssuerRequest) (*pb.Issuer, error) {
 	if m.Err != nil {

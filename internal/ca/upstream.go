@@ -81,26 +81,14 @@ var (
 // then not taken, nor one that takes its identifier. The subjects of the
 // others are returned in skipped; the deployment answers nothing for them.
 func UpstreamIssuers(row *model.Issuer) (rows []*model.Issuer, skipped []string, err error) {
-	crt, err := certutil.ParseFromPEM([]byte(row.Pem))
+	_, chain, err := issuerChain(row)
 	if err != nil {
-		return nil, nil, errors.WithMessage(err, "invalid issuer certificate")
+		return nil, nil, err
 	}
-	if IsSelfSigned(crt) {
+	if len(chain) == 0 {
 		return nil, nil, nil
 	}
-	var pool []*x509.Certificate
-	for _, text := range []string{row.ChainPem, row.RootPem} {
-		if strings.TrimSpace(text) == "" {
-			continue
-		}
-		certs, err := certutil.ParseChainFromPEM([]byte(text))
-		if err != nil {
-			return nil, nil, errors.WithMessage(err, "invalid issuer chain")
-		}
-		pool = append(pool, certs...)
-	}
-	chain := chainAbove(crt, pool)
-	if n := len(chain); n == 0 || !IsSelfSigned(chain[n-1]) {
+	if !IsSelfSigned(chain[len(chain)-1]) {
 		// nothing vouches for the top of a chain that does not end in a
 		// root that signs itself, so nothing of it is taken
 		for _, ca := range chain {
@@ -120,6 +108,31 @@ func UpstreamIssuers(row *model.Issuer) (rows []*model.Issuer, skipped []string,
 		rows = append(rows, m)
 	}
 	return rows, skipped, nil
+}
+
+// issuerChain returns the certificate of an issuer row and the certificates
+// of the CAs above it, in the order of chainAbove; a self-signed issuer has
+// none
+func issuerChain(row *model.Issuer) (*x509.Certificate, []*x509.Certificate, error) {
+	crt, err := certutil.ParseFromPEM([]byte(row.Pem))
+	if err != nil {
+		return nil, nil, errors.WithMessage(err, "invalid issuer certificate")
+	}
+	if IsSelfSigned(crt) {
+		return crt, nil, nil
+	}
+	var pool []*x509.Certificate
+	for _, text := range []string{row.ChainPem, row.RootPem} {
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		certs, err := certutil.ParseChainFromPEM([]byte(text))
+		if err != nil {
+			return nil, nil, errors.WithMessage(err, "invalid issuer chain")
+		}
+		pool = append(pool, certs...)
+	}
+	return crt, chainAbove(crt, pool), nil
 }
 
 // chainAbove orders the CA certificates of the pool that are above the

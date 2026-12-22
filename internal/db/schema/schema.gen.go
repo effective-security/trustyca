@@ -177,6 +177,17 @@ var ProjectTableInfo = xdbschema.TableInfo{
 	Dialect:    xsql.Postgres,
 }
 
+// RevocationReportTableInfo provides table info for 'revocation_report'
+var RevocationReportTableInfo = xdbschema.TableInfo{
+	SchemaName: "trustyca.revocation_report",
+	Schema:     "trustyca",
+	Name:       "revocation_report",
+	PrimaryKey: "issuer_id",
+	Columns:    []string{"issuer_id", "org_id", "project_id", "crl_number", "created_at", "updated_at"},
+	Indexes:    []string{"revocation_report_pkey"},
+	Dialect:    xsql.Postgres,
+}
+
 // RevokedTableInfo provides table info for 'revoked'
 var RevokedTableInfo = xdbschema.TableInfo{
 	SchemaName: "trustyca.revoked",
@@ -260,6 +271,7 @@ var TrustycadbTables = map[string]*xdbschema.TableInfo{
 	"membership":             &MembershipTableInfo,
 	"org":                    &OrgTableInfo,
 	"project":                &ProjectTableInfo,
+	"revocation_report":      &RevocationReportTableInfo,
 	"revoked":                &RevokedTableInfo,
 	"root_certificate":       &RootCertificateTableInfo,
 	"schema_migrations":      &SchemaMigrationTableInfo,
@@ -824,6 +836,29 @@ var Project = struct {
 	Status:      xdbschema.Column{Name: "status", Position: 6, Type: "integer", UdtType: "int4", Nullable: false},
 	CreatedAt:   xdbschema.Column{Name: "created_at", Position: 7, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
 	UpdatedAt:   xdbschema.Column{Name: "updated_at", Position: 8, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+}
+
+// RevocationReport provides column definitions for table 'trustyca.revocation_report'.
+// Primary key: issuer_id
+// Indexes:
+//
+//	revocation_report_pkey: PRIMARY UNIQUE [issuer_id]
+var RevocationReport = struct {
+	Table     *xdbschema.TableInfo
+	IssuerID  xdbschema.Column // issuer_id bigint
+	OrgID     xdbschema.Column // org_id bigint
+	ProjectID xdbschema.Column // project_id bigint
+	CrlNumber xdbschema.Column // crl_number bigint
+	CreatedAt xdbschema.Column // created_at timestamp with time zone
+	UpdatedAt xdbschema.Column // updated_at timestamp with time zone
+}{
+	Table:     &RevocationReportTableInfo,
+	IssuerID:  xdbschema.Column{Name: "issuer_id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
+	OrgID:     xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
+	ProjectID: xdbschema.Column{Name: "project_id", Position: 3, Type: "bigint", UdtType: "int8", Nullable: true},
+	CrlNumber: xdbschema.Column{Name: "crl_number", Position: 4, Type: "bigint", UdtType: "int8", Nullable: false},
+	CreatedAt: xdbschema.Column{Name: "created_at", Position: 5, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+	UpdatedAt: xdbschema.Column{Name: "updated_at", Position: 6, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
 }
 
 // Revoked provides column definitions for table 'trustyca.revoked'.

@@ -331,6 +331,10 @@ type caRows struct {
 	upstreamErr error
 	// serialErr fails the lookup of the issuers a CRL lists
 	serialErr error
+	// readCrls reads the CRLs the deployment serves, none when nil
+	readCrls func(ctx context.Context, ikids []string) ([]*model.Crl, error)
+	// reports are the numbers of the CRLs the issuers were reported for
+	reports map[uint64]int64
 }
 
 func newCARows() *caRows {
@@ -338,7 +342,26 @@ func newCARows() *caRows {
 		nextID:   5000,
 		issuers:  map[uint64]*model.Issuer{},
 		profiles: map[uint64]*model.CertificateProfile{},
+		reports:  map[uint64]int64{},
 	}
+}
+
+// getCrls serves the CRLs of the store of the test, when it has one
+func (r *caRows) getCrls(ctx context.Context, ikids []string) ([]*model.Crl, error) {
+	r.mu.Lock()
+	read := r.readCrls
+	r.mu.Unlock()
+	if read == nil {
+		return nil, nil
+	}
+	return read(ctx, ikids)
+}
+
+// serveCrls sets the reader of the CRLs
+func (r *caRows) serveCrls(read func(ctx context.Context, ikids []string) ([]*model.Crl, error)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.readCrls = read
 }
 
 func (r *caRows) id() xdb.ID {
@@ -491,7 +514,7 @@ func (r *caRows) listSignedIssuers(ctx context.Context, req *query.ListSignedIss
 	for _, id := range slices.Backward(slices.Sorted(maps.Keys(r.issuers))) {
 		m := r.issuers[id]
 		if m.Issuer != req.Issuer || !slices.Contains(req.SerialNumbers, m.SerialNumber) ||
-			!slices.Contains(req.Statuses, m.Status) || (last != 0 && id >= last) {
+			!slices.Contains(req.Statuses, m.Status) || (last != 0 && id >= last) || r.reports[id] >= req.CrlNumber {
 			continue
 		}
 		rows = append(rows, &model.SignedIssuer{
@@ -510,6 +533,25 @@ func (r *caRows) listSignedIssuers(ctx context.Context, req *query.ListSignedIss
 		return query.EncodeCursor(row.ID)
 	})
 	return res, nil
+}
+
+// reportRevoked records the event of a report and the number of its CRL as
+// the DB does: once for a number, while the issuer has one of the statuses
+func (r *caRows) reportRevoked(ctx context.Context, req *query.ReportRevokedIssuerRequest, evt *model.Event, events *eventRecorder) (bool, error) {
+	if err := req.Validate(); err != nil {
+		return false, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m, ok := r.issuers[req.IssuerID]
+	if !ok || !slices.Contains(req.Statuses, m.Status) || r.reports[req.IssuerID] >= req.CrlNumber {
+		return false, nil
+	}
+	if _, err := events.create(ctx, evt); err != nil {
+		return false, err
+	}
+	r.reports[req.IssuerID] = req.CrlNumber
+	return true, nil
 }
 
 // getOrgIssuerBySKID returns the issuer of the org with the key identifier
@@ -725,6 +767,7 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	cadb.EXPECT().GetIssuerBySKID(gomock.Any(), gomock.Any()).DoAndReturn(rows.getIssuerBySKID).AnyTimes()
 	cadb.EXPECT().GetOrgIssuerBySKID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.getOrgIssuerBySKID).AnyTimes()
 	cadb.EXPECT().ListSignedIssuers(gomock.Any(), gomock.Any()).DoAndReturn(rows.listSignedIssuers).AnyTimes()
+	cadb.EXPECT().GetCrls(gomock.Any(), gomock.Any()).DoAndReturn(rows.getCrls).AnyTimes()
 	// the CAs above an imported or activated issuer whose keys the rows do
 	// not have become the upstream CAs of its org
 	cadb.EXPECT().RegisterUpstreamIssuers(gomock.Any(), gomock.Any()).DoAndReturn(rows.registerUpstream).AnyTimes()
@@ -733,7 +776,10 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	orgsdb := mocktrustycadb.NewMockOrgsDb(ctrl)
 	events := &eventRecorder{}
 	orgsdb.EXPECT().TryCreateEvent(gomock.Any()).Do(events.record).AnyTimes()
-	orgsdb.EXPECT().CreateEvent(gomock.Any(), gomock.Any()).DoAndReturn(events.create).AnyTimes()
+	cadb.EXPECT().ReportRevokedIssuer(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, req *query.ReportRevokedIssuerRequest, evt *model.Event) (bool, error) {
+			return rows.reportRevoked(ctx, req, evt, events)
+		}).AnyTimes()
 	ceremonies := newCeremonyStore()
 	ceremonies.expect(cadb, orgsdb)
 

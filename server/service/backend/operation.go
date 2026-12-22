@@ -477,6 +477,10 @@ func (s *Service) prepareImportIssuer(ctx context.Context, req *privpb.ImportIss
 	if err != nil {
 		return nil, err
 	}
+	err = checkNotRevoked(ctx, s.db, row)
+	if err != nil {
+		return nil, err
+	}
 	return &importIssuerOp{
 		s:        s,
 		row:      row,
@@ -511,6 +515,10 @@ func (op *importIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operatio
 		return nil, err
 	}
 	upstream, err := registerUpstream(ctx, tx, op.upstream)
+	if err != nil {
+		return nil, err
+	}
+	err = checkNotRevoked(ctx, tx, op.row)
 	if err != nil {
 		return nil, err
 	}
@@ -595,6 +603,10 @@ func (s *Service) prepareActivateIssuer(ctx context.Context, req *privpb.Activat
 	if err != nil {
 		return nil, err
 	}
+	err = checkNotRevoked(ctx, s.db, activated)
+	if err != nil {
+		return nil, err
+	}
 	return &activateIssuerOp{
 		s:         s,
 		row:       row,
@@ -641,6 +653,10 @@ func (op *activateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to activate issuer")
 	}
 	upstream, err := registerUpstream(ctx, tx, op.upstream)
+	if err != nil {
+		return nil, err
+	}
+	err = checkNotRevoked(ctx, tx, op.activated)
 	if err != nil {
 		return nil, err
 	}

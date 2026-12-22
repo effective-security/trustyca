@@ -1243,6 +1243,68 @@ func (p *ProjectResult) GetTableInfo() *xdbschema.TableInfo {
 	return &schema.ProjectTableInfo
 }
 
+// RevocationReport represents one row from table 'trustyca.revocation_report'.
+// Primary key: issuer_id
+// Indexes:
+//
+//	revocation_report_pkey: PRIMARY UNIQUE [issuer_id]
+type RevocationReport struct {
+	// IssuerID represents 'issuer_id' column of 'bigint'
+	IssuerID xdb.ID `db:"issuer_id,int8,index,primary,fk:trustyca.issuer.id" json:",omitempty"`
+	// OrgID represents 'org_id' column of 'bigint'
+	OrgID xdb.ID `db:"org_id,int8" json:",omitempty"`
+	// ProjectID represents 'project_id' column of 'bigint'
+	ProjectID xdb.ID `db:"project_id,int8,null" json:",omitempty"`
+	// CrlNumber represents 'crl_number' column of 'bigint'
+	CrlNumber int64 `db:"crl_number,int8" json:",omitempty"`
+	// CreatedAt represents 'created_at' column of 'timestamp with time zone'
+	CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
+	// UpdatedAt represents 'updated_at' column of 'timestamp with time zone'
+	UpdatedAt xdb.Time `db:"updated_at,timestamptz" json:",omitempty"`
+}
+
+// ScanRow scans one row for revocation_report.
+func (m *RevocationReport) ScanRow(rows xdb.Row) error {
+	err := rows.Scan(
+		&m.IssuerID,
+		&m.OrgID,
+		&m.ProjectID,
+		&m.CrlNumber,
+		&m.CreatedAt,
+		&m.UpdatedAt,
+	)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+type RevocationReportSlice []*RevocationReport
+type RevocationReportResult struct {
+	Rows        RevocationReportSlice
+	NextOffset  uint32
+	HasNextPage bool
+	Cursor      string
+}
+
+func (p *RevocationReportResult) SetResult(rows []*RevocationReport, hasNextPage bool, nextOffset uint32) {
+	p.Rows = rows
+	p.NextOffset = nextOffset
+	p.HasNextPage = hasNextPage
+}
+
+func (p *RevocationReportResult) SetResultWithCursor(rows []*RevocationReport, hasNextPage bool, cursor func(lastRow *RevocationReport) string) {
+	p.Rows = rows
+	p.HasNextPage = hasNextPage
+	if hasNextPage && len(rows) > 0 {
+		p.Cursor = cursor(rows[len(rows)-1])
+	}
+}
+
+func (p *RevocationReportResult) GetTableInfo() *xdbschema.TableInfo {
+	return &schema.RevocationReportTableInfo
+}
+
 // Revoked represents one row from table 'trustyca.revoked'.
 // Primary key: id
 // Indexes:

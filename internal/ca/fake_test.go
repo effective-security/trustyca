@@ -33,6 +33,12 @@ type fakeDb struct {
 	revoked  map[uint64]*model.Revoked
 	crls     map[string]*model.Crl
 	calls    map[string]int
+	// reports are the numbers of the CRLs the issuers were reported for,
+	// and events the events of the reports
+	reports map[uint64]int64
+	events  []*model.Event
+	// eventErrOrg fails the reports to the org when set
+	eventErrOrg uint64
 	// Err fails every query when set
 	Err error
 	// ErrOn fails the queries of the named method when set
@@ -52,6 +58,7 @@ func newFakeDb() *fakeDb {
 		revoked:  map[uint64]*model.Revoked{},
 		crls:     map[string]*model.Crl{},
 		calls:    map[string]int{},
+		reports:  map[uint64]int64{},
 	}
 }
 
@@ -560,4 +567,52 @@ func (f *fakeDb) setIssuerNotAfter(id xdb.ID, notAfter time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.issuers[id.UInt64()].NotAfter = xdb.UTC(notAfter)
+}
+
+// ListSignedIssuers returns a page of the issuers that name the CA, have one
+// of the serial numbers and were not reported for the CRL
+func (f *fakeDb) ListSignedIssuers(ctx context.Context, req *query.ListSignedIssuersRequest) (*model.SignedIssuerResult, error) {
+	if err := cmp.Or(ctx.Err(), f.enter("ListSignedIssuers"), req.Validate()); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var rows []*model.SignedIssuer
+	for id, m := range f.issuers {
+		if m.Issuer == req.Issuer && slices.Contains(req.SerialNumbers, m.SerialNumber) &&
+			slices.Contains(req.Statuses, m.Status) && f.reports[id] < req.CrlNumber {
+			rows = append(rows, &model.SignedIssuer{
+				ID:           m.ID,
+				OrgID:        m.OrgID,
+				ProjectID:    m.ProjectID,
+				Label:        m.Label,
+				Status:       m.Status,
+				SerialNumber: m.SerialNumber,
+				Pem:          m.Pem,
+			})
+		}
+	}
+	var res model.SignedIssuerResult
+	res.Rows = page(rows, func(m *model.SignedIssuer) uint64 { return m.ID.UInt64() }, req.Limit, req.Cursor, &res.HasNextPage, &res.Cursor)
+	return &res, nil
+}
+
+// ReportRevokedIssuer records the event and the number of the CRL as the DB
+// does: once for a number, while the issuer has one of the statuses
+func (f *fakeDb) ReportRevokedIssuer(ctx context.Context, req *query.ReportRevokedIssuerRequest, evt *model.Event) (bool, error) {
+	if err := cmp.Or(ctx.Err(), f.enter("ReportRevokedIssuer"), req.Validate(), evt.Validate()); err != nil {
+		return false, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.eventErrOrg != 0 && evt.OrgID.UInt64() == f.eventErrOrg {
+		return false, errors.New("event not written")
+	}
+	m, ok := f.issuers[req.IssuerID]
+	if !ok || !slices.Contains(req.Statuses, m.Status) || f.reports[req.IssuerID] >= req.CrlNumber {
+		return false, nil
+	}
+	f.reports[req.IssuerID] = req.CrlNumber
+	f.events = append(f.events, evt)
+	return true, nil
 }

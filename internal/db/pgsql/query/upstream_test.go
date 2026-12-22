@@ -96,26 +96,28 @@ func Test_ListSignedIssuersQuery(t *testing.T) {
 			Issuer:        "CN=L1",
 			SerialNumbers: []string{"1", "2"},
 			Statuses:      []pb.IssuerStatus_Enum{pb.IssuerStatus_Active, pb.IssuerStatus_External},
+			CrlNumber:     7,
 			Limit:         10,
 			Cursor:        cursor,
 		}
 	}
 	const cols = "id, org_id, project_id, label, status, serial_number, pem"
+	const notReported = "NOT EXISTS (SELECT 1 FROM trustyca.revocation_report r WHERE r.issuer_id = trustyca.issuer.id AND r.crl_number >= $4)"
 	check(t, []tcase{
 		{
 			query.ListSignedIssuers, []any{request(query.Cursor{})},
 			"SELECT " + cols + " \nFROM trustyca.issuer \n" +
-				"WHERE status = ANY($1) AND serial_number = ANY($2) AND issuer = $3 \n" +
-				"ORDER BY id DESC \nLIMIT $4 \nOFFSET $5",
+				"WHERE status = ANY($1) AND serial_number = ANY($2) AND issuer = $3 AND " + notReported + " \n" +
+				"ORDER BY id DESC \nLIMIT $5 \nOFFSET $6",
 		},
 		{
 			query.ListSignedIssuers, []any{request(cursor)},
 			"SELECT " + cols + " \nFROM trustyca.issuer \n" +
-				"WHERE status = ANY($1) AND serial_number = ANY($2) AND issuer = $3 AND id < $4 \n" +
-				"ORDER BY id DESC \nLIMIT $5",
+				"WHERE status = ANY($1) AND serial_number = ANY($2) AND issuer = $3 AND " + notReported + " AND id < $5 \n" +
+				"ORDER BY id DESC \nLIMIT $6",
 		},
 	})
-	assert.Equal(t, []any{pq.Int32Array{2, 5}, pq.StringArray{"1", "2"}, "CN=L1"}, request(cursor).QueryParams().Args()[:3])
+	assert.Equal(t, []any{pq.Int32Array{2, 5}, pq.StringArray{"1", "2"}, "CN=L1", int64(7)}, request(cursor).QueryParams().Args()[:4])
 
 	require.NoError(t, request(cursor).Validate())
 	req := request(cursor)
@@ -127,4 +129,34 @@ func Test_ListSignedIssuersQuery(t *testing.T) {
 	req = request(cursor)
 	req.Statuses = nil
 	assert.EqualError(t, req.Validate(), "issuer statuses are required")
+}
+
+func Test_SetRevocationReport(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t,
+		"INSERT INTO trustyca.revocation_report AS r (issuer_id, org_id, project_id, crl_number)"+
+			" SELECT id, org_id, project_id, $2::bigint FROM trustyca.issuer WHERE id = $1 AND status = ANY($3)"+
+			" ON CONFLICT (issuer_id) DO UPDATE SET crl_number = EXCLUDED.crl_number, updated_at = Now()"+
+			" WHERE r.crl_number < EXCLUDED.crl_number",
+		query.SetRevocationReport())
+
+	req := func() *query.ReportRevokedIssuerRequest {
+		return &query.ReportRevokedIssuerRequest{
+			IssuerID:  1,
+			CrlNumber: 2,
+			Statuses:  []pb.IssuerStatus_Enum{pb.IssuerStatus_Active, pb.IssuerStatus_External},
+		}
+	}
+	require.NoError(t, req().Validate())
+	assert.Equal(t, pq.Int32Array{2, 5}, req().StatusesArg())
+	r := req()
+	r.IssuerID = 0
+	assert.EqualError(t, r.Validate(), "issuer ID is required")
+	r = req()
+	r.CrlNumber = 0
+	assert.EqualError(t, r.Validate(), "crl number is required")
+	r = req()
+	r.Statuses = nil
+	assert.EqualError(t, r.Validate(), "issuer statuses are required")
 }

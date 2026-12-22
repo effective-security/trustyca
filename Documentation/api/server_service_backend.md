@@ -87,7 +87,7 @@ const ServiceName = "backend"
 ```
 
 <a name="Factory"></a>
-## func [Factory](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L41>)
+## func [Factory](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L42>)
 
 ```go
 func Factory(server gserver.GServer) any
@@ -96,7 +96,7 @@ func Factory(server gserver.GServer) any
 Factory returns a factory of the service
 
 <a name="Service"></a>
-## type [Service](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L31-L38>)
+## type [Service](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L31-L39>)
 
 Service defines the backend service \(privpb.Backend\), the CA of the service identities and the signing plane \(DESIGN.md section 2.1\): every method of pb.CA with the org of the request named explicitly. Issuers and profiles are resolved from the DB through the issuer registry of internal/ca, which caches the built issuers per row, and CRLs are signed by its publisher, which the crl\_renewal task shares. A method runs as its caller: CA and Admin pass the caller context in process, the backend listener builds the context of a caller the WFE forwards \(authctx.NewAuthUnaryBackendInterceptor\), and RA and AIA act as themselves.
 
@@ -107,7 +107,7 @@ type Service struct {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L58>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L59>)
 
 ```go
 func New(caDb db.CaDb, orgsDb db.OrgsDb, authorizer authctx.Authorizer, registry *core.Registry) *Service
@@ -143,7 +143,7 @@ func (s *Service) CancelCeremony(ctx context.Context, req *privpb.CancelCeremony
 CancelCeremony withdraws a ceremony that still waits: Pending, Approved or Failed. A ceremony that is being executed is not canceled.
 
 <a name="Service.Close"></a>
-### func \(\*Service\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L82>)
+### func \(\*Service\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L84>)
 
 ```go
 func (s *Service) Close()
@@ -278,7 +278,7 @@ func (s *Service) GetSummary(ctx context.Context, req *privpb.GetSummaryRequest)
 GetSummary returns the counts of the tenant's dashboard: the issuers by status, the certificates by status and the Active ones that expire within 7, 30 and 90 days, and the issuers whose CRL the deployment serves by the state of that CRL: the ones that publish it, and the upstream CAs, whose CRL is imported. The scope is the org, the project the request names \(or the project of a restricted API key\) or, for a member with project grants only, the org\-wide rows and those of its projects, as the lists cover them. The counts are read at one snapshot \(db.GetSummaryCounts\) and from the tables only, so a backend without an issuer registry serves them.
 
 <a name="Service.ImportCrl"></a>
-### func \(\*Service\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/upstream.go#L137>)
+### func \(\*Service\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/upstream.go#L157>)
 
 ```go
 func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (*pb.CrlResponse, error)
@@ -296,7 +296,7 @@ func (s *Service) ImportIssuer(ctx context.Context, req *privpb.ImportIssuerRequ
 ImportIssuer registers an issuer from an existing certificate and key: a key in a crypto provider by its URI, or a PEM key that is stored wrapped. The chain must verify to the given or the self\-signed root. Where the approval policy of the scope asks for two or more approvals the call is refused: the request is the operation of a ceremony.
 
 <a name="Service.IsReady"></a>
-### func \(\*Service\) [IsReady](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L77>)
+### func \(\*Service\) [IsReady](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L79>)
 
 ```go
 func (s *Service) IsReady() bool
@@ -359,7 +359,7 @@ func (s *Service) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (
 ListRoots returns the trust anchors in scope, newest first
 
 <a name="Service.Name"></a>
-### func \(\*Service\) [Name](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L72>)
+### func \(\*Service\) [Name](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L74>)
 
 ```go
 func (s *Service) Name() string
@@ -377,7 +377,7 @@ func (s *Service) PublishCrls(ctx context.Context, req *privpb.PublishCrlsReques
 PublishCrls publishes the CRLs that are due, or every CRL in scope when forced, and returns the CRLs it published. A tenant publishes for the issuers of its org: the one of the IKID, which must belong to the project when the request names one; the Active and Archived issuers of the project the request names, or of a restricted API key; or else the org\-wide issuers and those of the projects the caller may read. A trusted service caller that names no org publishes for every org, as the crl\_renewal task does in\-process. An issuer that does not publish CRLs \(Pending, Destroyed, expired\) is refused with a precondition failure when named by its IKID; in a scope it is skipped, and an issuer whose CRL fails is logged and counted, so the request fails after the others are published. Every published CRL records a CrlPublished event before the request fails, since a retry finds those CRLs fresh.
 
 <a name="Service.RegisterGRPC"></a>
-### func \(\*Service\) [RegisterGRPC](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L87>)
+### func \(\*Service\) [RegisterGRPC](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L89>)
 
 ```go
 func (s *Service) RegisterGRPC(r *grpc.Server)

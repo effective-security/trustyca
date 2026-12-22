@@ -22,6 +22,10 @@ type AuthorityTx interface {
 	// RegisterUpstreamIssuers stores the CAs above an issuer whose keys
 	// are not in the deployment and returns the rows it inserted.
 	RegisterUpstreamIssuers(ctx context.Context, rows []*model.Issuer) ([]*model.Issuer, error)
+	// GetCrls returns the current CRLs of the issuers with the key
+	// identifiers. After RegisterUpstreamIssuers no import changes the CRL
+	// of the CAs of its rows until the transaction ends.
+	GetCrls(ctx context.Context, ikids []string) ([]*model.Crl, error)
 	// RegisterCertificate records the certificate and its issue event.
 	RegisterCertificate(ctx context.Context, m *model.Certificate, evt *model.Event) (*model.Certificate, error)
 	// SetPolicy replaces the policy for one scope.
