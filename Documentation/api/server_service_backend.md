@@ -197,7 +197,7 @@ func (s *Service) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.Cr
 GetCRL returns the current CRL of the issuer with the key identifier. A tenant reads the CRLs of its org: the CRL of another org or of a project the caller cannot read is not found. The CRL of an upstream CA is one row of the deployment for every org under that CA: an org that has the upstream CA reads it, whichever org imported it. A trusted service caller that names no org \(CIS\) reads the CRL of any issuer, since CRLs are public.
 
 <a name="Service.GetCeremony"></a>
-### func \(\*Service\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L643>)
+### func \(\*Service\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L649>)
 
 ```go
 func (s *Service) GetCeremony(ctx context.Context, req *privpb.GetCeremonyRequest) (*pb.Ceremony, error)
@@ -305,7 +305,7 @@ func (s *Service) IsReady() bool
 IsReady indicates that the service is ready to serve its end\-points
 
 <a name="Service.ListCeremonies"></a>
-### func \(\*Service\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L658>)
+### func \(\*Service\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L664>)
 
 ```go
 func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error)

@@ -635,9 +635,12 @@ addresses is the online one, which has no key of that CA.
   once no `Active` or `Archived` issuer and no other upstream CA of the org
   is under it: none names its key as the key of its issuer, and none has
   its certificate in its chain. The certificate and the CRL are served
-  while another org has a row of that CA, and go with the last one, the
-  number of the last CRL included: the deployment then knows nothing of
-  that CA, and a later org under it starts again from the CRL it imports.
+  while another org has a row of that CA, and go with the last one. The
+  number, the `thisUpdate` and the digest of the last CRL stay, by key
+  identifier (`last_crl`), so `ImportCrl` does not go back: a later org
+  under the CA imports that same CRL or a newer one, and an older one, or
+  another list with the same number and time, is refused though none is
+  served.
 - **Trust anchors.** An `External` root is where the chain of an issuer
   ends. What an org publishes as its trust anchors stays its own decision,
   `RegisterRoot`.
@@ -660,9 +663,10 @@ addresses is the online one, which has no key of that CA.
 
 Not built, and in ROADMAP RM-012: another certificate for the key of an
 upstream CA (its renewal under the same key), the key of an upstream CA
-brought into the deployment, what the service does when an imported CRL
-lists one of its own issuers, and the number of the last CRL of a CA that
-no org has a row of any more.
+brought into the deployment (while orgs have the CA it is refused; after the
+last row went it is taken, and the CRL the deployment then publishes for it
+has neither the number nor the entries of the imported one), and what the
+service does when an imported CRL lists one of its own issuers.
 
 ## 10. An air-gapped instance
 
@@ -750,6 +754,7 @@ there is no new migration (PLAN.md, Notes).
 | `ceremony` | `org_id`, `project_id`, `type`, `status`, `label`, `description`, `request` (BYTEA: the frozen request as it was encoded; not JSONB, which rewrites the text and would change the digest), `digest`, `preview` (JSONB), `required`, `requested_by`, `requester`, `ref_id` (what it made), `error`, `expires_at`, `locked_until` (the lease of an execution that runs; empty otherwise), `executed_at`, `executed_by`, `created_at`, `updated_at` | `(org_id, id DESC)` and `(org_id, project_id, id DESC)` for the lists, which filter by status. No key to `org` or `project`: it is a record, like a certificate. `Expired` is never stored: it is the status of a row that waits past `expires_at` |
 | `ceremony_approval` | `ceremony_id`, `org_id`, `principal` (who, by identity), `email`, `decision`, `comment`, `digest`, `created_at` | `UNIQUE (ceremony_id, principal)`; rows are never changed |
 | `issuer` | `status` gets `External`; `key_provider` is the name of the provider. `UNIQUE (skid)` holds for the rows that are not `External`, and `UNIQUE (org_id, skid)` for those that are: one issuer of the deployment has a key, and each org has one row of an upstream CA (section 9) | `(skid)` for the lookups by key identifier |
+| `last_crl` | `ikid`, `crl_number`, `this_update`, `pem_sha256`, `created_at`, `updated_at`: the last CRL imported for an upstream CA, kept after the last `External` row of it is removed (section 9) | Primary key `ikid`. No `org_id`: the deployment has one CRL for a key identifier. Rows are never deleted |
 | `certificate_profile` | No column: the name of the template a copy came from is in `config` (`CertProfile.Template`), since nothing in the database refers to a template | |
 | `issuer` | `crl_sign`: the certificate has the cRLSign key usage; an issuer without it publishes no CRL (a STIR/SHAKEN CA) | |
 | `issuer` | No column for the digest of the request: `CsrSha256` is computed from `csr_pem` when the row is read | |

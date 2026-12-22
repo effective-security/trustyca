@@ -594,13 +594,13 @@ func (p *Provider) DeleteRoot(ctx context.Context, orgID, id uint64) (int64, err
 DeleteRoot deletes a trust anchor of the org and returns the number of deleted rows
 
 <a name="Provider.DeleteUpstreamIssuer"></a>
-### func \(\*Provider\) [DeleteUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L227>)
+### func \(\*Provider\) [DeleteUpstreamIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L230>)
 
 ```go
 func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
 ```
 
-DeleteUpstreamIssuer deletes the row an org has of an upstream CA and returns it. The row is reported as not found when it does not exist, is not External or is not of the org. While an Active or Archived issuer of the org, or the row of another upstream CA, names it as its issuer, it stays: ErrIssuerInUse. The CRL goes with the last row of the upstream CA: when another org has one, the CRL is given to its oldest row first, so that org keeps what the deployment serves.
+DeleteUpstreamIssuer deletes the row an org has of an upstream CA and returns it. The row is reported as not found when it does not exist, is not External or is not of the org. While an Active or Archived issuer of the org, or the row of another upstream CA, names it as its issuer, it stays: ErrIssuerInUse. The CRL goes with the last row of the upstream CA: when another org has one, the CRL is given to its oldest row first, so that org keeps what the deployment serves. Its number, its time and its digest stay \(last\_crl\), for the org that comes under the CA next.
 
 <a name="Provider.DeleteUser"></a>
 ### func \(\*Provider\) [DeleteUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L102>)
@@ -828,7 +828,7 @@ func (p *Provider) GetOrgInvites(ctx context.Context, orgID uint64) (model.Invit
 GetOrgInvites returns invites of all scopes for an org
 
 <a name="Provider.GetOrgIssuerBySKID"></a>
-### func \(\*Provider\) [GetOrgIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L205>)
+### func \(\*Provider\) [GetOrgIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L207>)
 
 ```go
 func (p *Provider) GetOrgIssuerBySKID(ctx context.Context, orgID uint64, skid string) (*model.Issuer, error)
@@ -945,13 +945,13 @@ func (p *Provider) IDTime(id uint64) time.Time
 IDTime returns time when ID was generated
 
 <a name="Provider.ImportCrl"></a>
-### func \(\*Provider\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L288>)
+### func \(\*Provider\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L293>)
 
 ```go
 func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, error)
 ```
 
-ImportCrl stores the CRL of an upstream CA, which the tier that has its key signed, as the CRL the deployment serves for its key identifier, and records its number on the row every org has of that CA, in one transaction. The model names the row of the org that imports it: an External issuer whose SKID is the IKID of the CRL, else the issuer is not found. A deployment has one CRL for a key identifier, whichever org imports it, and it only moves forward: a CRL whose number is not greater than the stored one, or that was issued before it, fails with ErrStaleCrlNumber. The CRL of a CA whose key the deployment has is published, not imported: ErrIssuerKeyConflict. The service verifies the CRL; nothing of it is checked here.
+ImportCrl stores the CRL of an upstream CA, which the tier that has its key signed, as the CRL the deployment serves for its key identifier, and records its number on the row every org has of that CA, in one transaction. The model names the row of the org that imports it: an External issuer whose SKID is the IKID of the CRL, else the issuer is not found. A deployment has one CRL for a key identifier, whichever org imports it, and it only moves forward: a CRL whose number is not greater than the stored one, or that was issued before it, fails with ErrStaleCrlNumber. That holds when the CRL is gone with the last row of the CA: its number, its time and its digest are kept \(last\_crl\), and only that CRL or a newer one is taken. The CRL of a CA whose key the deployment has is published, not imported: ErrIssuerKeyConflict. The service verifies the CRL; nothing of it is checked here.
 
 <a name="Provider.ListAPIKeys"></a>
 ### func \(\*Provider\) [ListAPIKeys](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L56>)
@@ -1215,7 +1215,7 @@ func (p *Provider) RegisterRoot(ctx context.Context, m *model.RootCertificate) (
 RegisterRoot registers a trust anchor. Registering the same certificate again in the same scope updates its trust and returns the existing row; the same certificate in another scope fails with ErrRootConflict.
 
 <a name="Provider.RegisterUpstreamIssuers"></a>
-### func \(\*Provider\) [RegisterUpstreamIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L94>)
+### func \(\*Provider\) [RegisterUpstreamIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L96>)
 
 ```go
 func (p *Provider) RegisterUpstreamIssuers(ctx context.Context, rows []*model.Issuer) ([]*model.Issuer, error)

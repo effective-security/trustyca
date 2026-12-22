@@ -42,6 +42,20 @@ FROM trustyca.issuer
 WHERE skid = $1 AND id <> $2 AND status = 5 
 ORDER BY id`,
 		},
+		{
+			query.GetLastCrl, nil,
+			`SELECT ` + schema.LastCrlTableInfo.AllColumns() + ` 
+FROM trustyca.last_crl 
+WHERE ikid = $1`,
+		},
+		{
+			query.SetLastCrl, nil,
+			`INSERT INTO trustyca.last_crl 
+( ikid, crl_number, this_update, pem_sha256, created_at, updated_at 
+) VALUES ( $1, $2, $3, $4, Now(), Now() 
+) 
+ON CONFLICT (ikid) DO UPDATE SET crl_number = EXCLUDED.crl_number, this_update = EXCLUDED.this_update, pem_sha256 = EXCLUDED.pem_sha256, updated_at = Now()`,
+		},
 	})
 
 	assert.Equal(t,

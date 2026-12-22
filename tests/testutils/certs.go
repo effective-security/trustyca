@@ -127,16 +127,23 @@ func (ca *TestCA) SignCA(t testing.TB, csrPEM string) *x509.Certificate {
 // this CA publishes for another deployment to import
 func (ca *TestCA) SignCRL(t testing.TB, number int64, revoked ...*big.Int) string {
 	t.Helper()
-	now := time.Now()
+	return ca.SignCRLAt(t, number, time.Now().Add(-time.Hour), revoked...)
+}
+
+// SignCRLAt signs a complete CRL of this CA as SignCRL does, issued at the
+// time: two lists with the same number and the same time of issue are what
+// a CA must never sign, and what a test of the CRL checks needs
+func (ca *TestCA) SignCRLAt(t testing.TB, number int64, thisUpdate time.Time, revoked ...*big.Int) string {
+	t.Helper()
 	template := &x509.RevocationList{
 		Number:     big.NewInt(number),
-		ThisUpdate: now.Add(-time.Hour),
-		NextUpdate: now.AddDate(0, 0, crlValidDays),
+		ThisUpdate: thisUpdate,
+		NextUpdate: thisUpdate.Add(time.Hour).AddDate(0, 0, crlValidDays),
 	}
 	for _, serial := range revoked {
 		template.RevokedCertificateEntries = append(template.RevokedCertificateEntries, x509.RevocationListEntry{
 			SerialNumber:   serial,
-			RevocationTime: now.Add(-2 * time.Hour),
+			RevocationTime: thisUpdate.Add(-time.Hour),
 		})
 	}
 	der, err := x509.CreateRevocationList(rand.Reader, template, ca.Cert, ca.Key)

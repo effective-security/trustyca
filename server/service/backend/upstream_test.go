@@ -595,7 +595,7 @@ func TestService_ImportCrl(t *testing.T) {
 	}
 	crls.fail(errors.WithStack(db.ErrStaleCrlNumber))
 	_, err = svc.ImportCrl(admin, newer(7))
-	assert.EqualError(t, err, "conflict: the CRL is not newer than the stored one", "another import was first")
+	assert.EqualError(t, err, "conflict: the CRL is not newer than the last one imported for the CA", "another import was first, or the CRL went with the last row")
 	crls.fail(errors.WithStack(db.ErrIssuerKeyConflict))
 	_, err = svc.ImportCrl(admin, newer(7))
 	assert.EqualError(t, err, "conflict: the key of the CA is in the deployment: its CRL is published, not imported")

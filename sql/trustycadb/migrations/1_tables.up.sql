@@ -683,6 +683,31 @@ CREATE INDEX IF NOT EXISTS idx_crl_next_update
     (next_update);
 
 --
+-- Last CRL imported for an upstream CA, by its key identifier
+-- The CRL of an upstream CA goes with the last External row orgs have of
+-- it. This row stays, so that an org that comes under the CA again cannot
+-- import an older CRL, one from before a revocation. It is written in the
+-- transaction that imports a CRL and is never deleted.
+-- pem_sha256 is the SHA-256 of the PEM text in crl.pem: that same CRL can be
+-- imported again, and another list with its number and its time cannot.
+-- Global by design, without org_id: the deployment has one CRL for a key
+-- identifier, whichever org imports it. One small row per upstream CA.
+--
+CREATE TABLE IF NOT EXISTS trustyca.last_crl
+(
+    ikid VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
+    crl_number BIGINT NOT NULL,
+    this_update TIMESTAMP(3) WITH TIME ZONE NOT NULL,
+    pem_sha256 VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
+    created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT last_crl_pkey PRIMARY KEY (ikid)
+);
+
+ALTER TABLE trustyca.last_crl
+    OWNER TO trustyca;
+
+--
 -- Approval policy (dual control of the ceremonies)
 -- project_id IS NULL: the policy of the org, which applies to the org-wide
 -- authorities and to the projects that set none.

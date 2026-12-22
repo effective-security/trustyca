@@ -446,7 +446,8 @@ func TestService_Upstream_EndToEnd(t *testing.T) {
 	requireStatus(t, err, codes.NotFound, "CRL not found", "the org is no longer under the CA")
 	_, err = env.ra.ImportCrl(ctx, &privpb.ImportCrlRequest{OrgID: a, Crl: l1.SignCRL(t, 5)})
 	requireStatus(t, err, codes.NotFound, "no upstream CA of the org signed the CRL")
-	imported, err = env.ra.ImportCrl(ctx, &privpb.ImportCrlRequest{OrgID: b, Crl: l1.SignCRL(t, 5)})
+	crl5 := l1.SignCRL(t, 5, l2BSerial)
+	imported, err = env.ra.ImportCrl(ctx, &privpb.ImportCrlRequest{OrgID: b, Crl: crl5})
 	require.NoError(t, err)
 	assert.Equal(t, "5", imported.Crl.Number)
 
@@ -465,4 +466,30 @@ func TestService_Upstream_EndToEnd(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, code)
 	code, _ = env.get(t, "/v1/crl/"+rootSkid)
 	assert.Equal(t, http.StatusNotFound, code)
+
+	// org C comes under the tier: an older CRL of the intermediate CA is
+	// still refused, though none is served, and the last one is taken
+	_, err = env.ra.ActivateIssuer(ctx, activation(c, pendingC, l1))
+	require.NoError(t, err)
+	require.Len(t, upstream(c), 2)
+	_, err = env.ra.ImportCrl(ctx, &privpb.ImportCrlRequest{OrgID: c, Crl: crl4})
+	requireStatus(t, err, codes.FailedPrecondition, "the CRL is not newer than the last one imported for the CA")
+	// nor another list with the number and the time of the last one: it is
+	// signed by the CA too, and does not have the revocation
+	last, err := core.ParseCrl(crl5)
+	require.NoError(t, err)
+	_, err = env.ra.ImportCrl(ctx, &privpb.ImportCrlRequest{OrgID: c, Crl: l1.SignCRLAt(t, 5, last.ThisUpdate)})
+	requireStatus(t, err, codes.FailedPrecondition, "the CRL is not newer than the last one imported for the CA")
+	code, _ = env.get(t, crlPath)
+	assert.Equal(t, http.StatusNotFound, code)
+	imported, err = env.ra.ImportCrl(ctx, &privpb.ImportCrlRequest{OrgID: c, Crl: crl5})
+	require.NoError(t, err)
+	assert.Equal(t, "5", imported.Crl.Number)
+	assert.Equal(t, c, imported.Crl.OrgID)
+	code, body = env.get(t, crlPath)
+	require.Equal(t, http.StatusOK, code)
+	served, err = x509.ParseRevocationList(body)
+	require.NoError(t, err)
+	assert.EqualValues(t, 5, served.Number.Int64())
+	require.Len(t, served.RevokedCertificateEntries, 1)
 }

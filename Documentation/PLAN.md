@@ -302,7 +302,8 @@ Done.
    `ImportIssuer` and `ActivateIssuer` now require of the certificate of an
    issuer too, and a key identifier is that of an issuer with a key or of
    upstream CAs, never both. A removal moves the CRL to the row of another org, and the last
-   one takes it away.
+   one takes it away; its number stays (`last_crl`), so no older CRL is
+   imported later.
 3. `ImportCrl` (`Admin,Security,APIKey` with `ca:write`; `core.ParseCrl`,
    `core.UpstreamCrl`, `db.ImportCrl`): one complete CRL, signed by an
    `External` issuer of the org, with a higher number than the stored one
@@ -353,7 +354,7 @@ settings of `RegisterIssuer`, `ImportIssuer` and `UpdateIssuer`, in a
 ceremony when it is created and when it is executed. The dev configuration
 offers the routes of its `aia` listener and lists none; the container suite
 runs both instances under a list (`test_customer.sh`, `test_tiers.sh`). The
-wizard of the console that reads it is not built.
+issuer forms of the console read it.
 
 ## Open work
 

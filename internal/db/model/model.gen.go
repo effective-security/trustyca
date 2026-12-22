@@ -900,6 +900,68 @@ func (p *IssuerResult) GetTableInfo() *xdbschema.TableInfo {
 	return &schema.IssuerTableInfo
 }
 
+// LastCrl represents one row from table 'trustyca.last_crl'.
+// Primary key: ikid
+// Indexes:
+//
+//	last_crl_pkey: PRIMARY UNIQUE [ikid]
+type LastCrl struct {
+	// Ikid represents 'ikid' column of 'character varying'
+	Ikid string `db:"ikid,varchar,max:64,index,primary" json:",omitempty"`
+	// CrlNumber represents 'crl_number' column of 'bigint'
+	CrlNumber int64 `db:"crl_number,int8" json:",omitempty"`
+	// ThisUpdate represents 'this_update' column of 'timestamp with time zone'
+	ThisUpdate xdb.Time `db:"this_update,timestamptz" json:",omitempty"`
+	// PemSha256 represents 'pem_sha256' column of 'character varying'
+	PemSha256 string `db:"pem_sha256,varchar,max:64" json:",omitempty"`
+	// CreatedAt represents 'created_at' column of 'timestamp with time zone'
+	CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
+	// UpdatedAt represents 'updated_at' column of 'timestamp with time zone'
+	UpdatedAt xdb.Time `db:"updated_at,timestamptz" json:",omitempty"`
+}
+
+// ScanRow scans one row for last_crl.
+func (m *LastCrl) ScanRow(rows xdb.Row) error {
+	err := rows.Scan(
+		&m.Ikid,
+		&m.CrlNumber,
+		&m.ThisUpdate,
+		&m.PemSha256,
+		&m.CreatedAt,
+		&m.UpdatedAt,
+	)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+type LastCrlSlice []*LastCrl
+type LastCrlResult struct {
+	Rows        LastCrlSlice
+	NextOffset  uint32
+	HasNextPage bool
+	Cursor      string
+}
+
+func (p *LastCrlResult) SetResult(rows []*LastCrl, hasNextPage bool, nextOffset uint32) {
+	p.Rows = rows
+	p.NextOffset = nextOffset
+	p.HasNextPage = hasNextPage
+}
+
+func (p *LastCrlResult) SetResultWithCursor(rows []*LastCrl, hasNextPage bool, cursor func(lastRow *LastCrl) string) {
+	p.Rows = rows
+	p.HasNextPage = hasNextPage
+	if hasNextPage && len(rows) > 0 {
+		p.Cursor = cursor(rows[len(rows)-1])
+	}
+}
+
+func (p *LastCrlResult) GetTableInfo() *xdbschema.TableInfo {
+	return &schema.LastCrlTableInfo
+}
+
 // Login represents one row from table 'trustyca.login'.
 // Primary key: id
 // Indexes:

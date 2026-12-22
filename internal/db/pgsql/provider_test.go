@@ -121,6 +121,7 @@ func Test_ListTables(t *testing.T) {
 		"event",
 		"invite",
 		"issuer",
+		"last_crl",
 		"login",
 		"membership",
 		"org",

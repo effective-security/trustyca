@@ -459,7 +459,8 @@ A CRL is imported in PEM or DER. It must be signed by an upstream CA of the
 org and be newer than the one that is served, with a higher number. Orgs
 under the same upstream CA share its certificate and its CRL: any of them
 brings the next one. `ca issuer delete` removes the upstream CA of an org
-once no issuer of the org is under it. The summary of the org counts the
+once no issuer of the org is under it. The deployment remembers the last CRL
+of a CA that no org has any more, and refuses an older one later. The summary of the org counts the
 upstream CAs whose CRL is missing or due.
 
 An org decides how many people approve an operation on its authorities
