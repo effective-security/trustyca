@@ -116,6 +116,58 @@ func TestLoadConfig(t *testing.T) {
 	assert.NotEmpty(t, ccfg.CSRF)
 }
 
+// TestLoadConfig_ListenerTimeouts covers the bound the server puts on a
+// request of the listeners that sign or forward to one that does: above the
+// 60 s the console allows a key operation, and for the overrides of the
+// integration test stack the one of the base file
+func TestLoadConfig_ListenerTimeouts(t *testing.T) {
+	const consoleKeyOperation = 60 * time.Second
+
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+ConfigFileName, projFolder)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name     string
+		override string
+		shutdown time.Duration
+	}{
+		{"base", "", 3 * time.Second},
+		{"citest", "etc/dev/trustyca-config.citest.yaml", 15 * time.Second},
+		{"citest-offline", "etc/dev/trustyca-config.citest-offline.yaml", 15 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("TRUSTYCA_HOSTNAME", "listener-timeouts")
+			t.Setenv("TRUSTYCA_SQL_CONN", "postgres://trustyca@localhost")
+			overrideFile := ""
+			if tc.override != "" {
+				var err error
+				overrideFile, err = configloader.GetAbsFilename(tc.override, projFolder)
+				require.NoError(t, err)
+			}
+			var c Configuration
+			require.NoError(t, LoadWithOverride(cfgFile, overrideFile, &c, nil))
+
+			for _, name := range []string{WFEServerName, BackendServerName} {
+				srv := c.HTTPServers[name]
+				require.NotNil(t, srv, name)
+				assert.Equal(t, 2*time.Minute, srv.Timeouts.Handler, name)
+				assert.Greater(t, srv.Timeouts.Handler, consoleKeyOperation, name)
+				assert.Equal(t, tc.shutdown, srv.Timeout.Shutdown, name)
+			}
+			// the public listener, above the 15 s an OCSP answer may take
+			aia := c.HTTPServers[AIAServerName]
+			require.NotNil(t, aia)
+			assert.Equal(t, 30*time.Second, aia.Timeouts.Handler)
+			// the former name of timeout.shutdown is deprecated, and a
+			// server that sets both does not start
+			for name, srv := range c.HTTPServers {
+				assert.Zero(t, srv.Timeout.Request, name)
+				assert.NoError(t, srv.Validate(), name)
+			}
+		})
+	}
+}
+
 func TestLoadYAML(t *testing.T) {
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+ConfigFileName, projFolder)
 	require.NoError(t, err, "unable to determine config file")
@@ -289,7 +341,7 @@ func TestLoadCitestOverride(t *testing.T) {
 	// the console is tested with its cookies and CORS
 	wfe := c.HTTPServers[WFEServerName]
 	require.NotNil(t, wfe)
-	assert.Equal(t, 15*time.Second, wfe.Timeout.Request)
+	assert.Equal(t, 15*time.Second, wfe.Timeout.Shutdown)
 	assert.True(t, strings.HasSuffix(wfe.ServerTLS.CertFile, "/.trustyca/certs/trustyca_server.pem"))
 	assert.Contains(t, wfe.CORS.AllowedOrigins, "https://app.local.trustyca.io:4200")
 	ccfg := wfe.IdentityMap.GetCookiesConfig()
@@ -323,7 +375,7 @@ func TestLoadCitestOverride(t *testing.T) {
 	}
 	assert.False(t, backend.IdentityMap.DPoP.Enabled)
 	assert.Equal(t, []string{"https://0.0.0.0:8881"}, backend.ListenURLs)
-	assert.Equal(t, 15*time.Second, backend.Timeout.Request)
+	assert.Equal(t, 15*time.Second, backend.Timeout.Shutdown)
 }
 
 // TestLoadCitestOfflineOverride loads the configuration of the offline
@@ -383,7 +435,7 @@ func TestLoadCitestOfflineOverride(t *testing.T) {
 		require.NotNil(t, srv, name)
 		// every listener runs in the one process
 		assert.False(t, srv.Disabled, name)
-		assert.Equal(t, 15*time.Second, srv.Timeout.Request, name)
+		assert.Equal(t, 15*time.Second, srv.Timeout.Shutdown, name)
 		if name == WFEServerName {
 			assert.Equal(t, operators, srv.IdentityMap.DPoP.Roles, name)
 		} else {

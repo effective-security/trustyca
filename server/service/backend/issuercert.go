@@ -87,15 +87,10 @@ func (s *Service) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequ
 		Project(deleted.ProjectID).
 		Reference(deleted.ID).
 		Description("pending issuer %q deleted with its key", deleted.Label)
-	err = s.registry.Keys().Destroy(ctx, deleted)
+	err = s.destroyKey(ctx, deleted)
 	if err != nil {
 		// the row is gone, so nothing references the key: the operator
 		// removes it from the provider, and the record says so
-		logger.ContextKV(ctx, xlog.ERROR,
-			"reason", "destroy_key",
-			"issuer_id", deleted.ID.UnderscoreString(),
-			"key_provider", deleted.KeyProvider,
-			"err", err.Error())
 		evt.Description("pending issuer %q deleted; its key was not destroyed and is left in the key provider %q",
 			deleted.Label, deleted.KeyProvider)
 	}

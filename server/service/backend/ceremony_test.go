@@ -6,13 +6,16 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/effective-security/trustyca/api/pb"
 	core "github.com/effective-security/trustyca/internal/ca"
+	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/stretchr/testify/assert"
@@ -1127,6 +1130,73 @@ func TestCeremonyInterruptedCommit(t *testing.T) {
 	done, err := svc.ExecuteCeremony(ctx, req)
 	require.NoError(t, err)
 	assert.Equal(t, "900", done.Ceremony.RefID)
+}
+
+// expiringRun runs an operation until the deadline of its call and, as the
+// DB, does nothing for a context that has ended
+type expiringRun struct {
+	db.CaDb
+}
+
+func (f *expiringRun) WithAuthorityTx(ctx context.Context, _ uint64, _ bool, _ func(db.AuthorityTx) error) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func (f *expiringRun) CompleteCeremony(ctx context.Context, req *query.CompleteCeremonyRequest) (*model.Ceremony, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, assert.AnError
+	}
+	return f.CaDb.CompleteCeremony(ctx, req)
+}
+
+// TestCeremonyDeadline records the failure of an execution that its
+// deadline ended: the ceremony runs again at once, not after the lease
+func TestCeremonyDeadline(t *testing.T) {
+	t.Parallel()
+	tca, svc := newCeremonyCA(t, gomock.NewController(t))
+	ctx := testCtx(orgAdminUser, "1")
+	c, err := svc.CreateCeremony(ctx, &privpb.CreateCeremonyRequest{IssuerKey: rootKey("R2")})
+	require.NoError(t, err)
+
+	caDb := svc.db
+	runCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	svc.db = &expiringRun{CaDb: caDb}
+	req := &privpb.ExecuteCeremonyRequest{ID: c.ID}
+	_, err = svc.ExecuteCeremony(runCtx, req)
+	require.ErrorContains(t, err, "failed to commit authority operation")
+	require.ErrorIs(t, runCtx.Err(), context.DeadlineExceeded)
+	failed := tca.ceremonies.row(c.ID)
+	assert.Equal(t, pb.CeremonyStatus_Failed, failed.Status)
+	assert.Equal(t, "failed to commit authority operation", failed.Error)
+	assert.Equal(t, testCallerEmail, failed.ExecutedBy)
+	evt := tca.events.last(pb.EventType_CeremonyExecuted)
+	require.NotNil(t, evt)
+	assert.Equal(t, "Ceremony failed", evt.Title)
+	assert.Equal(t, testCallerEmail, evt.Email.String(), "the caller of the ended request")
+	assert.True(t, failed.LockedUntil.IsZero(), "the lease is released")
+
+	svc.db = caDb
+	storeRootIssuer(tca, nil)
+	done, err := svc.ExecuteCeremony(ctx, req)
+	require.NoError(t, err)
+	assert.Equal(t, pb.CeremonyStatus_Executed, done.Ceremony.Status)
+}
+
+// TestExecutionLease_OutlivesRequest keeps the lease of an execution above
+// the bound the backend listener puts on the request that runs it, so that
+// a ceremony is not claimed again while its execution can still commit
+func TestExecutionLease_OutlivesRequest(t *testing.T) {
+	cfg, err := testutils.LoadConfig("UNIT_TEST")
+	require.NoError(t, err)
+	srv := cfg.HTTPServers[config.BackendServerName]
+	require.NotNil(t, srv)
+	assert.Positive(t, srv.Timeouts.Handler)
+	assert.Less(t, srv.Timeouts.Handler+detachedTimeout, executionLease)
 }
 
 func TestConcurrentPolicyEdits(t *testing.T) {

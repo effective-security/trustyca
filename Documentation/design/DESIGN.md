@@ -1288,6 +1288,19 @@ routes under `authz.allow_any`, so every other path is refused.
 `make gen_test_certs` generates the client certificates of the dev
 configuration (`trustyca_peer`, `trustyca_aia`, `trustyca_ra`).
 
+The `wfe` and `backend` listeners bound every request, gRPC and gRPC-Web
+calls included, with `timeouts.handler` (2 minutes): a client that sends no
+deadline or a longer one gets the maximum, and a shorter one is kept. The
+value stays above the longest key operation (the console allows 60 s) and
+below the 15-minute lease of a ceremony that executes, so a ceremony is not
+claimed again while an earlier execution can still commit. The public `aia`
+listener has 30 seconds, above the 15 an OCSP request waits for the CA. A
+separate `admin` listener sets the value of the `wfe`, since a listener
+without one has no bound.
+`timeout.shutdown` is how long a stopping listener waits for the requests in
+flight; a deployment that still sets its former name, `timeout.request`,
+renames it, since a listener with both does not start.
+
 ## 11. Audit and observability
 
 Every mutating RPC writes an `event` row with `org_id`, `project_id`, `type`,

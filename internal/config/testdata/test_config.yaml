@@ -37,7 +37,7 @@ servers:
     services:
       - status
     timeout:
-      request: 3s
+      shutdown: 3s
     keep_alive:
       min_time: 60s
       interval: 30s
@@ -99,7 +99,7 @@ servers:
       - adviser
       - status
     timeout:
-      request: 3s
+      shutdown: 3s
     keep_alive:
       min_time: 60s
       interval: 30s

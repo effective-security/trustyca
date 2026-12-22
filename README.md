@@ -346,7 +346,9 @@ the Admin service certificate. Keep service keys out of CLI configuration.
 
 For a separate operator endpoint, move `admin` from `servers.wfe.services`
 to a listener named `servers.admin`. Configure its TLS settings, operator
-DPoP identity map and `/privpb.Admin:trustyca-admin` authorization rule.
+DPoP identity map, `/privpb.Admin:trustyca-admin` authorization rule and
+the `timeouts.handler` of the WFE, which bounds a request: a listener has no
+bound of its own by default.
 Use `--admin-listen-url` to override that listener's address and point
 CTL at it with `-s`. Login still uses the WFE and the same token storage.
 

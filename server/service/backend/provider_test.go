@@ -36,6 +36,15 @@ func (p *uriProvider) Type() cryptoprov.ProviderType {
 	return p.kind
 }
 
+// DestroyKey destroys nothing for a context that has ended, as the client of
+// a KMS does
+func (p *uriProvider) DestroyKey(ctx context.Context, keyID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return p.KeyManager.DestroyKey(ctx, keyID)
+}
+
 func (p *uriProvider) ExportKey(_ context.Context, keyID string) (string, []byte, error) {
 	uri := fmt.Sprintf("pkcs11:manufacturer=%s;model=%s;serial=1;type=private;id=%s", p.manufacturer, p.Model(), keyID)
 	return uri, nil, nil

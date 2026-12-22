@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/xhttp/httperror"
@@ -57,6 +58,10 @@ type operation interface {
 type operationResult struct {
 	// afterCommit publishes changes only after the operation and its result are durable.
 	afterCommit func()
+	// discard removes what the operation made outside the database, when the
+	// transaction rolled back; nil when it made nothing. An operation that
+	// fails after it made something returns it with the error.
+	discard func()
 	// refID is the issuer, the certificate record or the policy
 	refID xdb.ID
 	// issuer of an operation on an issuer
@@ -74,15 +79,49 @@ func (s *Service) direct(ctx context.Context, op operation) (*operationResult, e
 	return res, err
 }
 
+// detachedTimeout bounds the work that does not end with the request
+const detachedTimeout = 10 * time.Second
+
+// detached returns a context for the work that an operation leaves behind
+// whatever happens to its request: the record of a failed execution and the
+// removal of a key. The deadline of the request may be what ended the
+// operation, or expire right after its commit. The caller is kept.
+func detached(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), detachedTimeout)
+}
+
+// destroyKey removes the key of an issuer that no row references from its
+// provider, when the provider manages keys. A failure is logged with the
+// provider: the key is then left for the operator to remove.
+func (s *Service) destroyKey(ctx context.Context, row *model.Issuer) error {
+	ctx, cancel := detached(ctx)
+	defer cancel()
+	err := s.registry.Keys().Destroy(ctx, row)
+	if err != nil {
+		logger.ContextKV(ctx, xlog.ERROR,
+			"reason", "destroy_key",
+			"issuer_id", row.ID.UnderscoreString(),
+			"issuer", row.Label,
+			"key_provider", row.KeyProvider,
+			"err", err.Error())
+	}
+	return err
+}
+
 // runOperation commits the mutation and its result together. A failed
-// completion (including a lost lease) rolls back every database write.
+// completion (including a lost lease) rolls back every database write, and
+// what the operation made outside the database is discarded. It is kept
+// when the commit itself fails: the commit may have succeeded without its
+// answer, and the key of a registered issuer cannot be made again.
 func (s *Service) runOperation(ctx context.Context, op operation, claim *model.Ceremony, approved uint32, email string) (*operationResult, *model.Ceremony, error) {
 	orgID, _ := op.scope()
 	_, changePolicy := op.(*setPolicyOp)
 	var res *operationResult
 	var done *model.Ceremony
 	var opErr error
-	err := s.db.WithAuthorityTx(ctx, orgID.UInt64(), changePolicy, func(tx db.AuthorityTx) error {
+	var rolledBack bool
+	err := s.db.WithAuthorityTx(ctx, orgID.UInt64(), changePolicy, func(tx db.AuthorityTx) (err error) {
+		defer func() { rolledBack = err != nil }()
 		opErr = checkPolicy(ctx, tx, op, approved)
 		if opErr != nil {
 			return opErr
@@ -91,7 +130,6 @@ func (s *Service) runOperation(ctx context.Context, op operation, claim *model.C
 		if opErr != nil || claim == nil {
 			return opErr
 		}
-		var err error
 		done, err = tx.CompleteCeremony(ctx, &query.CompleteCeremonyRequest{
 			ID:          claim.ID.UInt64(),
 			OrgID:       claim.OrgID.UInt64(),
@@ -103,6 +141,9 @@ func (s *Service) runOperation(ctx context.Context, op operation, claim *model.C
 		return err
 	})
 	if err != nil {
+		if rolledBack && res != nil && res.discard != nil {
+			res.discard()
+		}
 		if opErr != nil {
 			return nil, nil, opErr
 		}
@@ -315,11 +356,13 @@ func (op *registerIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 		return nil, s.issuerError(ctx, err)
 	}
 
+	// the key was made for this row: without it nothing references the key
+	discard := func() { _ = s.destroyKey(ctx, row) }
 	registered, err := registerIssuer(ctx, tx, row)
 	if err != nil {
-		return nil, err
+		return &operationResult{discard: discard}, err
 	}
-	return issuerResult(ctx, registered, func() {
+	res, err := issuerResult(ctx, registered, func() {
 		s.registry.InvalidateIssuer(registered)
 		logger.ContextKV(ctx, xlog.NOTICE,
 			"status", "issuer_registered",
@@ -338,6 +381,11 @@ func (op *registerIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 			Description("issuer %q registered with status %s", registered.Label, registered.Status.String()).
 			Emit(s.orgs)
 	})
+	if err != nil {
+		return &operationResult{discard: discard}, err
+	}
+	res.discard = discard
+	return res, nil
 }
 
 // issuerResult returns the result of an operation on an issuer
@@ -739,16 +787,9 @@ func (op *updateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operatio
 	}
 	return issuerResult(ctx, updated, func() {
 		if op.destroys() {
-			err := s.registry.Keys().Destroy(ctx, op.row)
-			if err != nil {
-				// the row no longer references a usable issuer; the key of the
-				// provider is removed by the operator
-				logger.ContextKV(ctx, xlog.ERROR,
-					"reason", "destroy_key",
-					"issuer_id", op.row.ID.UnderscoreString(),
-					"key_provider", op.row.KeyProvider,
-					"err", err.Error())
-			}
+			// the row no longer references a usable issuer: a key that is
+			// left in the provider is removed by the operator
+			_ = s.destroyKey(ctx, op.row)
 		}
 		s.registry.InvalidateIssuer(updated)
 		logger.ContextKV(ctx, xlog.NOTICE,

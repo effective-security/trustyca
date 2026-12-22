@@ -18,6 +18,7 @@ build_log.txt
 CLAUDE.md
 INTENT.md
 REVIEW.md
+PR_REVIEW.md
 
 __debug_bin
 __debug_bin*
@@ -30,9 +31,6 @@ etc/dev/infra/root/*.key
 etc/dev/ceremony/*/rehearsal/
 etc/dev/ceremony/*/request-*/
 etc/dev/ceremony/*/signing-*/
-
-# the local list of known defects (AGENTS.md): the repository is public
-FINDINGS.md
 
 # generated
 etc/dev/sql-conn-trustycadb.*
