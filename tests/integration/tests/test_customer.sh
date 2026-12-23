@@ -266,6 +266,51 @@ summary=$(alice --o json ca summary 2>&1) || fail "ca summary failed: ${summary}
 assert_not_empty "$summary" "the summary of acme"
 
 # ---------------------------------------------------------------------------
+# acme brings its own KMS
+# ---------------------------------------------------------------------------
+
+# the emulator of the stack stands for the AWS account of acme: it takes any
+# access key, and has no STS, so the role of an account is not covered here
+info "Alice registers the KMS account of acme, and a pending issuer has its key there"
+(umask 077 && cat >"${CUSTOMER_DIR}/acme-key.json" <<'EOF'
+{"AccessKey": {"AccessKeyId": "AKIACUSTOMERACME0000", "SecretAccessKey": "ci-only-not-a-secret"}}
+EOF
+)
+own=$(alice --o json ca provider register --name acme-kms --cloud AWS --region us-west-2 \
+    --credentials "${CUSTOMER_DIR}/acme-key.json" 2>&1) || fail "ca provider register failed: ${own}"
+OWN_ID=$(jq -r '.ID // empty' <<<"$own")
+assert_not_empty "$OWN_ID" "the key provider of acme"
+assert_not_empty "$(jq -r '.ExternalID // empty' <<<"$own")" "the external ID of the key provider"
+assert_not_contains "$own" "ci-only-not-a-secret" "the answer of ca provider register"
+own_issuer() {
+    alice --o json ca issuer register --project "$L2_P" --label own --type Issuing \
+        --cn "CI Acme Own CA" "${aia_urls[@]}" --key-provider acme-kms
+}
+assert_fails_with "a key provider that is not verified" "the key provider is not verified" own_issuer
+verified=$(alice --o json ca provider verify "$OWN_ID" 2>&1) || fail "ca provider verify failed: ${verified}"
+assert_not_empty "$(jq -r '.VerifiedAt // empty' <<<"$verified")" "the time of the verification"
+providers=$(alice --o json ca providers 2>&1) || fail "ca providers of acme failed: ${providers}"
+assert_eq "acme-kms" "$(jq -r '.Providers[0].Name' <<<"$providers")" "the first key provider of acme"
+issuer=$(own_issuer 2>&1) || fail "an issuer in the KMS of acme failed: ${issuer}"
+assert_eq "$OWN_ID" "$(jq -r '.KeyProviderID' <<<"$issuer")" "the key provider of the issuer"
+assert_fails_with "deleting a key provider that has a key" "the key provider has the key of an issuer" \
+    alice ca provider delete "$OWN_ID"
+listed=$(alice --o json ca provider list 2>&1) || fail "ca provider list failed: ${listed}"
+assert_not_contains "$listed" "ci-only-not-a-secret" "the answer of ca provider list"
+
+info "the key provider is of acme alone, and goes after its last key"
+alice auth org "$OFFLINE_ORG" >/dev/null || fail "switching to offline-org failed"
+assert_fails_with "the key provider of another org" "key provider not found" \
+    alice ca provider verify "$OWN_ID"
+assert_fails_with "a Security officer registers no key provider" "insufficient role" \
+    bob ca provider list
+alice auth org "$ACME_ORG" >/dev/null || fail "switching to acme failed"
+alice ca issuer delete --project "$L2_P" "$(jq -r '.ID' <<<"$issuer")" >/dev/null || fail "ca issuer delete failed"
+alice ca provider delete "$OWN_ID" >/dev/null || fail "ca provider delete failed"
+listed=$(alice --o json ca provider list 2>&1) || fail "ca provider list failed: ${listed}"
+assert_eq "0" "$(jq -r '.Providers // [] | length' <<<"$listed")" "the key providers of acme"
+
+# ---------------------------------------------------------------------------
 # the operator: the lists across the orgs, and support of the customer
 # ---------------------------------------------------------------------------
 

@@ -164,7 +164,20 @@ func (s *Service) issuerError(ctx context.Context, err error) error {
 	logger.ContextKV(ctx, xlog.ERROR,
 		"reason", "create_issuer",
 		"err", err.Error())
-	return httperror.WrapWithCtx(ctx, err, "failed to create issuer")
+	return signingError(ctx, err, "failed to create issuer")
+}
+
+// issuerKeyError maps a failure to import or activate an issuer: its
+// certificate or its key URI is the client's, and a key provider that fails is
+// not. What the provider said is logged, and not returned.
+func (s *Service) issuerKeyError(ctx context.Context, err error, msg string) error {
+	if !core.IsProviderError(err) {
+		return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "%s: %s", msg, err.Error())
+	}
+	logger.ContextKV(ctx, xlog.ERROR,
+		"reason", "issuer_key",
+		"err", err.Error())
+	return httperror.NewGrpcFromCtx(ctx, codes.Internal, "%s: the key provider does not give the key", msg)
 }
 
 // registerIssuer inserts a root and its anchor together.

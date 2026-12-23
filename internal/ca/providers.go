@@ -3,6 +3,8 @@ package ca
 import (
 	"slices"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
@@ -27,8 +29,30 @@ type KeyProvider struct {
 	// Orgs lists the IDs of the orgs that may use the provider; empty admits
 	// every org
 	Orgs []uint64
-	// Provider generates and holds the keys
+	// Provider generates and holds the keys. It is nil in a provider of an
+	// org that Keys.Providers lists, which only describes it.
 	Provider cryptoprov.Provider
+
+	// RowID is the ID of the key_provider row of a provider of an org; zero
+	// for a provider of the deployment
+	RowID uint64
+	// Version is the updated_at of the row the provider was loaded from
+	Version time.Time
+	// retired is set when a provider of an org was replaced or dropped: what
+	// was built with it is built again
+	retired atomic.Bool
+}
+
+// Retired reports whether the provider is no longer the one of its row in
+// this instance: its credentials were replaced, or it left the memory. Its
+// signers work for a short time only.
+func (p *KeyProvider) Retired() bool {
+	return p != nil && p.retired.Load()
+}
+
+// isNamedBy reports whether the key URI names the crypto provider
+func (p *KeyProvider) isNamedBy(puri cryptoprov.PrivateKeyURI) bool {
+	return p.Provider.Manufacturer() == puri.Manufacturer() && p.Provider.Model() == puri.Model()
 }
 
 // NewKeyProvider returns the key provider of the crypto provider under the
@@ -90,6 +114,10 @@ func (p *KeyProvider) Admits(orgID xdb.ID, typ pb.AuthorityType_Enum) bool {
 
 // Kind returns the kind of the provider, as the API reports it
 func (p *KeyProvider) Kind() pb.KeyProviderKind_Enum {
+	if p.RowID != 0 {
+		// an org brings an account of a cloud, and nothing else
+		return pb.KeyProviderKind_KMS
+	}
 	switch p.Provider.Type() {
 	case cryptoprov.ProviderTypeAWS, cryptoprov.ProviderTypeGCP:
 		return pb.KeyProviderKind_KMS
@@ -102,14 +130,18 @@ func (p *KeyProvider) Kind() pb.KeyProviderKind_Enum {
 }
 
 // Pb returns the API message of the provider: its name, description, kind
-// and types, and nothing of its configuration
+// and types, the ID of one of an org, and nothing of its configuration
 func (p *KeyProvider) Pb() *pb.KeyProvider {
-	return &pb.KeyProvider{
+	res := &pb.KeyProvider{
 		Name:        p.Name,
 		Description: p.Description,
 		Kind:        p.Kind(),
 		Types:       slices.Clone(p.Types),
 	}
+	if p.RowID != 0 {
+		res.ID = xdb.NewID(p.RowID).String()
+	}
+	return res
 }
 
 // sameCryptoProvider reports whether the two crypto providers are the same

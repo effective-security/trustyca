@@ -30,6 +30,9 @@ types:
   trustyca.issuer.config: JSON
   trustyca.issuer.status: pb.IssuerStatus_Enum
   trustyca.issuer.type: pb.AuthorityType_Enum
+  trustyca.key_provider.cloud: pb.KeyProviderCloud_Enum
+  trustyca.key_provider.config: JSON
+  trustyca.key_provider.status: pb.KeyProviderStatus_Enum
   trustyca.login.provider: pb.IDP_Enum
   trustyca.membership.role: pb.Role_Enum
   trustyca.org.status: pb.ItemStatus_Enum

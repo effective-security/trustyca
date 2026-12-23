@@ -80,6 +80,10 @@ func TestLoadConfig(t *testing.T) {
 		assert.Empty(t, kp.Orgs, kp.Name)
 	}
 	assert.NotEqual(t, issuing.Config, root.Config)
+	assert.Equal(t, OrgKeyProviders{
+		Enabled:     true,
+		AWSEndpoint: "http://localhost:54551",
+	}, c.CA.OrgKeyProviders)
 	assert.Equal(t, []string{"SoftHSM"}, c.CA.PKCS11Manufacturers)
 	assert.Empty(t, c.CryptoProv.Default)
 	assert.Empty(t, c.CryptoProv.Providers)
@@ -314,6 +318,10 @@ func TestLoadCitestOverride(t *testing.T) {
 	assert.Equal(t, "kms", kms.Name)
 	assert.FileExists(t, kms.Config)
 	assert.True(t, strings.HasSuffix(kms.Config, "/kms/aws-dev-kms.citest.yaml"))
+	assert.Equal(t, OrgKeyProviders{
+		Enabled:     true,
+		AWSEndpoint: "http://kms.local.trustyca.io:54551",
+	}, c.CA.OrgKeyProviders)
 	assert.Empty(t, kms.Types)
 	assert.Empty(t, kms.Orgs)
 	assert.Empty(t, c.CryptoProv.Default)
@@ -409,6 +417,7 @@ func TestLoadCitestOfflineOverride(t *testing.T) {
 	assert.Equal(t, "offline", kms.Name)
 	assert.FileExists(t, kms.Config)
 	assert.True(t, strings.HasSuffix(kms.Config, "/kms/aws-dev-kms.citest-offline.yaml"))
+	assert.Equal(t, OrgKeyProviders{}, c.CA.OrgKeyProviders)
 	assert.Equal(t, []string{"Root", "Intermediate"}, kms.Types)
 	assert.Empty(t, kms.Orgs)
 	assert.False(t, c.CA.AllowSoftwareKeys)

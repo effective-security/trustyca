@@ -74,7 +74,7 @@ func newTestCA(t *testing.T, ctrl *gomock.Controller) *testCA {
 		Label:    testRootLabel,
 		Type:     pb.AuthorityType_Root,
 		Subject:  &csr.X509Subject{CommonName: "Task Root"},
-		Provider: prov,
+		Provider: software,
 	}, testRootLabel, profile)
 	require.NoError(t, err)
 	root.ID = xdb.NewID(10)

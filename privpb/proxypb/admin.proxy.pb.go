@@ -457,6 +457,186 @@ func (s *postproxyAdminClient) GetKeyProviders(ctx context.Context, req *privpb.
 	return &res, nil
 }
 
+// RegisterKeyProvider registers a key provider of the org, its own
+// account of a cloud key management service (CA.RegisterKeyProvider)
+func (s *proxyAdminServer) RegisterKeyProvider(ctx context.Context, req *privpb.RegisterKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.RegisterKeyProvider(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RegisterKeyProvider registers a key provider of the org, its own
+// account of a cloud key management service (CA.RegisterKeyProvider)
+func (s *proxyAdminClient) RegisterKeyProvider(ctx context.Context, req *privpb.RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.RegisterKeyProvider(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RegisterKeyProvider registers a key provider of the org, its own
+// account of a cloud key management service (CA.RegisterKeyProvider)
+func (s *postproxyAdminClient) RegisterKeyProvider(ctx context.Context, req *privpb.RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	var res pb.OrgKeyProvider
+	path := privpb.Admin_RegisterKeyProvider_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// VerifyKeyProvider signs in to the account of a key provider of the
+// org and makes it Active (CA.VerifyKeyProvider)
+func (s *proxyAdminServer) VerifyKeyProvider(ctx context.Context, req *privpb.VerifyKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.VerifyKeyProvider(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// VerifyKeyProvider signs in to the account of a key provider of the
+// org and makes it Active (CA.VerifyKeyProvider)
+func (s *proxyAdminClient) VerifyKeyProvider(ctx context.Context, req *privpb.VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.VerifyKeyProvider(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// VerifyKeyProvider signs in to the account of a key provider of the
+// org and makes it Active (CA.VerifyKeyProvider)
+func (s *postproxyAdminClient) VerifyKeyProvider(ctx context.Context, req *privpb.VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	var res pb.OrgKeyProvider
+	path := privpb.Admin_VerifyKeyProvider_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// UpdateKeyProvider replaces the credentials of a key provider of the
+// org (CA.UpdateKeyProvider)
+func (s *proxyAdminServer) UpdateKeyProvider(ctx context.Context, req *privpb.UpdateKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.UpdateKeyProvider(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// UpdateKeyProvider replaces the credentials of a key provider of the
+// org (CA.UpdateKeyProvider)
+func (s *proxyAdminClient) UpdateKeyProvider(ctx context.Context, req *privpb.UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.UpdateKeyProvider(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// UpdateKeyProvider replaces the credentials of a key provider of the
+// org (CA.UpdateKeyProvider)
+func (s *postproxyAdminClient) UpdateKeyProvider(ctx context.Context, req *privpb.UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	var res pb.OrgKeyProvider
+	path := privpb.Admin_UpdateKeyProvider_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// DeleteKeyProvider removes a key provider of the org that no issuer
+// has its key in (CA.DeleteKeyProvider)
+func (s *proxyAdminServer) DeleteKeyProvider(ctx context.Context, req *privpb.DeleteKeyProviderRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.DeleteKeyProvider(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// DeleteKeyProvider removes a key provider of the org that no issuer
+// has its key in (CA.DeleteKeyProvider)
+func (s *proxyAdminClient) DeleteKeyProvider(ctx context.Context, req *privpb.DeleteKeyProviderRequest) (*emptypb.Empty, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.DeleteKeyProvider(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// DeleteKeyProvider removes a key provider of the org that no issuer
+// has its key in (CA.DeleteKeyProvider)
+func (s *postproxyAdminClient) DeleteKeyProvider(ctx context.Context, req *privpb.DeleteKeyProviderRequest) (*emptypb.Empty, error) {
+	var res emptypb.Empty
+	path := privpb.Admin_DeleteKeyProvider_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetOrgKeyProviders returns every key provider of the org, without its
+// secret credentials (CA.GetOrgKeyProviders)
+func (s *proxyAdminServer) GetOrgKeyProviders(ctx context.Context, req *privpb.GetOrgKeyProvidersRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvidersResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetOrgKeyProviders(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetOrgKeyProviders returns every key provider of the org, without its
+// secret credentials (CA.GetOrgKeyProviders)
+func (s *proxyAdminClient) GetOrgKeyProviders(ctx context.Context, req *privpb.GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetOrgKeyProviders(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetOrgKeyProviders returns every key provider of the org, without its
+// secret credentials (CA.GetOrgKeyProviders)
+func (s *postproxyAdminClient) GetOrgKeyProviders(ctx context.Context, req *privpb.GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error) {
+	var res pb.OrgKeyProvidersResponse
+	path := privpb.Admin_GetOrgKeyProviders_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 // GetServerMetadata returns the configured public addresses of the
 // issuers (CA.GetServerMetadata). Admin may omit OrgID.
 func (s *proxyAdminServer) GetServerMetadata(ctx context.Context, req *privpb.GetServerMetadataRequest, opts ...grpc.CallOption) (*pb.ServerMetadata, error) {

@@ -13,6 +13,7 @@ DROP TABLE IF EXISTS trustyca.revoked;
 DROP TABLE IF EXISTS trustyca.certificate;
 DROP TABLE IF EXISTS trustyca.certificate_profile;
 DROP TABLE IF EXISTS trustyca.issuer;
+DROP TABLE IF EXISTS trustyca.key_provider;
 DROP TABLE IF EXISTS trustyca.root_certificate;
 
 -- Access layer

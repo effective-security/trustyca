@@ -42,8 +42,8 @@ GROUP BY status`,
 		{
 			query.RegisterIssuer, nil,
 			`INSERT INTO trustyca.issuer 
-( id, org_id, project_id, label, type, status, parent_id, skid, ikid, serial_number, subject, issuer, sha256, not_before, not_after, pem, chain_pem, root_pem, csr_pem, key_provider, key_id, key_protected, config, crl_number, crl_sign, created_at, updated_at 
-) VALUES ( $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, Now(), Now() 
+( id, org_id, project_id, label, type, status, parent_id, skid, ikid, serial_number, subject, issuer, sha256, not_before, not_after, pem, chain_pem, root_pem, csr_pem, key_provider_id, key_provider, key_id, key_protected, config, crl_number, crl_sign, created_at, updated_at 
+) VALUES ( $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, Now(), Now() 
 ) 
 RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 		},

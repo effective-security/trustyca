@@ -20,7 +20,8 @@
 // project. The sentinel errors of the CA tables (ErrAlreadyRevoked,
 // ErrStaleCrlNumber, ErrRootConflict, ErrCeremonyState, ErrOrgScopeRequired,
 // ErrOrgRequired, ErrUpstreamCertificate, ErrIssuerKeyConflict,
-// ErrFormerUpstream, ErrIssuerInUse) are compared with errors.Is.
+// ErrFormerUpstream, ErrIssuerInUse, ErrKeyProviderChanged,
+// ErrKeyProviderInUse, ErrTooManyKeyProviders) are compared with errors.Is.
 //
 // A ceremony changes only through moves that carry their condition in the
 // statement: DecideCeremony counts the approvals of a pending ceremony in a
@@ -28,6 +29,11 @@
 // execution and CompleteCeremony ends it by that lease. A move that finds
 // the ceremony in another state fails with ErrCeremonyState, and a second
 // decision of the same person with a violation of UniqueCeremonyApproval.
+//
+// The key providers of an org change under a lock of the org that an authority
+// operation shares (WithAuthorityTx), so none changes while an issuer is
+// registered under it. UpdateKeyProvider stores credentials over the version
+// of the row, and with the issuer, they were checked against.
 //
 // An issuer row with the status External is what an org has of an upstream
 // CA: a CA above one of its issuers whose key is in another tier. The

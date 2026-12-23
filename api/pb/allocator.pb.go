@@ -153,6 +153,36 @@ var methods = map[string]*MethodInfo{
 		Scopes:       []string{"ca:read"},
 	},
 
+	CA_RegisterKeyProvider_FullMethodName: {
+		Allocator:    func() any { return new(RegisterKeyProviderRequest) },
+		AllowedRoles: []string{"Owner"},
+		Scopes:       []string{"ca:write"},
+	},
+
+	CA_VerifyKeyProvider_FullMethodName: {
+		Allocator:    func() any { return new(VerifyKeyProviderRequest) },
+		AllowedRoles: []string{"Owner"},
+		Scopes:       []string{"ca:write"},
+	},
+
+	CA_UpdateKeyProvider_FullMethodName: {
+		Allocator:    func() any { return new(UpdateKeyProviderRequest) },
+		AllowedRoles: []string{"Owner"},
+		Scopes:       []string{"ca:write"},
+	},
+
+	CA_DeleteKeyProvider_FullMethodName: {
+		Allocator:    func() any { return new(DeleteKeyProviderRequest) },
+		AllowedRoles: []string{"Owner"},
+		Scopes:       []string{"ca:write"},
+	},
+
+	CA_GetOrgKeyProviders_FullMethodName: {
+		Allocator:    func() any { return new(GetOrgKeyProvidersRequest) },
+		AllowedRoles: []string{"Owner"},
+		Scopes:       []string{"ca:read"},
+	},
+
 	CA_GetServerMetadata_FullMethodName: {
 		Allocator:    func() any { return new(GetServerMetadataRequest) },
 		AllowedRoles: []string{"Viewer", "APIKey"},

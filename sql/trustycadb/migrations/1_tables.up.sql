@@ -383,8 +383,49 @@ CREATE INDEX IF NOT EXISTS idx_root_certificate_notafter
     (not_after);
 
 --
+-- Key providers of the orgs: a cloud KMS account of an org that keeps the
+-- keys of its issuers, for the org and all its projects (no project_id).
+-- The providers of the deployment are its configuration and have no row.
+-- config is JSON of model.KeyProviderConfig: the region or the key ring, the
+-- ARN of a role and the public name of the credentials. credentials has the
+-- secret ones wrapped by the data protection provider, bound to the id and
+-- the org of the row; NULL for a role, which has no secret, and while the
+-- org gave none.
+-- external_id is the one the service chose for the roles of the row (AWS):
+-- it never comes from the org and never changes.
+-- updated_at is the version of the row: a change is stored only over the
+-- version it was checked against, and each change makes a later one.
+--
+CREATE TABLE IF NOT EXISTS trustyca.key_provider
+(
+    id BIGINT NOT NULL,
+    org_id BIGINT NOT NULL,
+    name VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
+    description VARCHAR(1024) COLLATE pg_catalog."default" NOT NULL DEFAULT '',
+    cloud INTEGER NOT NULL,
+    status INTEGER NOT NULL,
+    types BIGINT[] NOT NULL DEFAULT '{}'::bigint[],
+    config JSONB NOT NULL DEFAULT '{}',
+    external_id VARCHAR(64) COLLATE pg_catalog."default" NOT NULL DEFAULT '',
+    credentials TEXT COLLATE pg_catalog."default" NULL,
+    verified_at TIMESTAMP(3) WITH TIME ZONE NULL,
+    created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT key_provider_pkey PRIMARY KEY (id),
+    CONSTRAINT unique_key_provider_org_name UNIQUE (org_id, name),
+    -- allows the composite FK of issuer, which guarantees that an issuer
+    -- names a key provider of its own org
+    CONSTRAINT unique_key_provider_org_id UNIQUE (org_id, id)
+);
+
+ALTER TABLE trustyca.key_provider
+    OWNER TO trustyca;
+
+--
 -- Issuers (Root, Intermediate and Issuing CAs owned by a tenant)
 --
+-- key_provider_id is the key provider of the org that holds the key; NULL is
+-- a provider of the deployment. It selects the provider, never the key URI.
 -- key_provider/key_id reference the private key in a crypto provider
 -- (AWS KMS, GCP KMS, PKCS#11). key_protected holds dataprotection-wrapped
 -- key material only for software keys (dev/test or imported keys).
@@ -425,6 +466,7 @@ CREATE TABLE IF NOT EXISTS trustyca.issuer
     chain_pem TEXT COLLATE pg_catalog."default" NOT NULL DEFAULT '',
     root_pem TEXT COLLATE pg_catalog."default" NOT NULL DEFAULT '',
     csr_pem TEXT COLLATE pg_catalog."default" NOT NULL DEFAULT '',
+    key_provider_id BIGINT NULL,
     key_provider VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
     key_id VARCHAR(260) COLLATE pg_catalog."default" NOT NULL,
     key_protected TEXT COLLATE pg_catalog."default" NULL,
@@ -434,11 +476,20 @@ CREATE TABLE IF NOT EXISTS trustyca.issuer
     created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT issuer_pkey PRIMARY KEY (id),
-    CONSTRAINT unique_issuer_org_project_label UNIQUE NULLS NOT DISTINCT (org_id, project_id, label)
+    CONSTRAINT unique_issuer_org_project_label UNIQUE NULLS NOT DISTINCT (org_id, project_id, label),
+    CONSTRAINT fk_issuer_key_provider FOREIGN KEY (org_id, key_provider_id)
+        REFERENCES trustyca.key_provider (org_id, id)
 );
 
 ALTER TABLE trustyca.issuer
     OWNER TO trustyca;
+
+-- the issuers of a key provider of an org: the check of its deletion and of
+-- its new credentials
+CREATE INDEX IF NOT EXISTS idx_issuer_key_provider
+    ON trustyca.issuer USING btree
+    (org_id, key_provider_id)
+    WHERE key_provider_id IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS unique_issuer_skid
     ON trustyca.issuer USING btree

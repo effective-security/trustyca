@@ -228,7 +228,7 @@ func TestCrlPublisher_PublishCrl_Errors(t *testing.T) {
 		Label:    "PENDING",
 		Type:     pb.AuthorityType_Issuing,
 		Subject:  &csr.X509Subject{CommonName: "Pending CA"},
-		Provider: f.prov,
+		Provider: f.kp,
 	})
 	require.NoError(t, err)
 	pending, err = f.db.RegisterIssuer(f.ctx, pending, nil)
@@ -307,7 +307,7 @@ func TestCrlPublisher_PublishCrls(t *testing.T) {
 		Label:    "PENDING",
 		Type:     pb.AuthorityType_Issuing,
 		Subject:  &csr.X509Subject{CommonName: "Pending CA"},
-		Provider: f.prov,
+		Provider: f.kp,
 	})
 	require.NoError(t, err)
 	_, err = f.db.RegisterIssuer(f.ctx, pending, nil)

@@ -47,6 +47,10 @@ ca:
       types:
         - Root
         - Intermediate
+  # no org brings a key provider: the instance is not on the network
+  org_key_providers:
+    enabled: false
+    aws_endpoint: ""
   # every key of the instance is in its KMS
   allow_software_keys: false
   # the instance is not on the network: the certificates its authorities

@@ -60,6 +60,37 @@ func (s *Service) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvidersRe
 	return forward(ctx, s, req, privpb.BackendServer.GetKeyProviders)
 }
 
+// RegisterKeyProvider registers a key provider of the org
+// (Backend.RegisterKeyProvider)
+func (s *Service) RegisterKeyProvider(ctx context.Context, req *pb.RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	return forward(ctx, s, req, privpb.BackendServer.RegisterKeyProvider)
+}
+
+// VerifyKeyProvider checks the credentials of a key provider of the org and
+// makes it Active
+// (Backend.VerifyKeyProvider)
+func (s *Service) VerifyKeyProvider(ctx context.Context, req *pb.VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	return forward(ctx, s, req, privpb.BackendServer.VerifyKeyProvider)
+}
+
+// UpdateKeyProvider replaces the credentials of a key provider of the org
+// (Backend.UpdateKeyProvider)
+func (s *Service) UpdateKeyProvider(ctx context.Context, req *pb.UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	return forward(ctx, s, req, privpb.BackendServer.UpdateKeyProvider)
+}
+
+// DeleteKeyProvider removes a key provider of the org that no issuer uses
+// (Backend.DeleteKeyProvider)
+func (s *Service) DeleteKeyProvider(ctx context.Context, req *pb.DeleteKeyProviderRequest) (*emptypb.Empty, error) {
+	return forward(ctx, s, req, privpb.BackendServer.DeleteKeyProvider)
+}
+
+// GetOrgKeyProviders returns every key provider of the org
+// (Backend.GetOrgKeyProviders)
+func (s *Service) GetOrgKeyProviders(ctx context.Context, req *pb.GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error) {
+	return forward(ctx, s, req, privpb.BackendServer.GetOrgKeyProviders)
+}
+
 // GetServerMetadata returns the public addresses the server configures for
 // the issuers (Backend.GetServerMetadata)
 func (s *Service) GetServerMetadata(ctx context.Context, req *pb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {

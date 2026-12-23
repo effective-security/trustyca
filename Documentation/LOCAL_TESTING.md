@@ -74,6 +74,9 @@ The operator configures what every org shares (`etc/dev/trustyca-config.yaml`):
 - `ca.key_providers`: where the keys of the issuers live. The dev stack has
   `root` (the KMS emulator `kms2`) for the Root and Intermediate types, and
   `issuing` (`kms1`) for the Issuing and STIR/SHAKEN types.
+- `ca.org_key_providers`: whether an org may bring its own cloud KMS account
+  (`trustyca ca provider`). The dev stack allows it, with the emulator `kms1`
+  in the place of AWS, so any access key works there and a role does not.
 - `ca.profile_catalog`: the templates an org copies its profiles from
   ([etc/dev/profiles](../etc/dev/profiles/README.md)).
 - `identity_map.jwt_dpop.roles.trustyca-admin`: the emails of the operators.

@@ -141,15 +141,82 @@ func (m *MockCAServer) DeleteIssuer(ctx context.Context, req *pb.DeleteIssuerReq
 }
 
 // GetKeyProviders returns the key providers the org can keep the keys
-// of its issuers in, in the order of preference of the server: the first
-// one that takes the authority type is used when a RegisterIssuerRequest
-// names none. A provider the org may not use is not returned.
+// of its issuers in, in the order of preference: its own ones that are
+// Active, then those of the server. The first one that takes the
+// authority type is used when a RegisterIssuerRequest names none. A
+// provider the org may not use is not returned, and neither is one of the
+// server that has the name of a provider of the org: a name selects the
+// one of the org.
 
 func (m *MockCAServer) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
 	if m.Err != nil {
 		return nil, m.Err
 	}
 	return m.next().(*pb.KeyProvidersResponse), nil
+}
+
+// RegisterKeyProvider registers a key provider of the org: its own
+// account of a cloud key management service, which keeps the keys of the
+// issuers of the org and its projects. The provider is Pending until
+// VerifyKeyProvider; the answer has the external ID and the trust policy
+// that the role of an AWS account needs. It is refused where the
+// deployment does not enable the key providers of orgs.
+
+func (m *MockCAServer) RegisterKeyProvider(ctx context.Context, req *pb.RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.OrgKeyProvider), nil
+}
+
+// VerifyKeyProvider signs in to the account of a key provider of the org
+// and lists one key, which makes the provider Active. The role of an AWS
+// account must be denied without its external ID, or another org that
+// knows its ARN could use it. The right to make a key and to sign shows
+// with the first issuer only.
+
+func (m *MockCAServer) VerifyKeyProvider(ctx context.Context, req *pb.VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.OrgKeyProvider), nil
+}
+
+// UpdateKeyProvider replaces the credentials of a key provider of the
+// org, after the checks of VerifyKeyProvider. The AWS account is the one
+// of the first verification, whether an issuer has its key there or not:
+// the credentials of another account are refused, and it is registered as
+// another provider. When an issuer has its key in the provider, the new
+// credentials must also reach that key. Nothing else of a provider
+// changes.
+
+func (m *MockCAServer) UpdateKeyProvider(ctx context.Context, req *pb.UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.OrgKeyProvider), nil
+}
+
+// DeleteKeyProvider removes a key provider of the org with its
+// credentials. It is refused while an issuer that is not Destroyed has
+// its key there. No key in the account of the org is touched.
+
+func (m *MockCAServer) DeleteKeyProvider(ctx context.Context, req *pb.DeleteKeyProviderRequest) (*emptypb.Empty, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*emptypb.Empty), nil
+}
+
+// GetOrgKeyProviders returns every key provider of the org, the Pending
+// ones too, without the secret credentials. GetKeyProviders returns what
+// a new issuer can use.
+
+func (m *MockCAServer) GetOrgKeyProviders(ctx context.Context, req *pb.GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.OrgKeyProvidersResponse), nil
 }
 
 // GetServerMetadata returns what the deployment tells the people who

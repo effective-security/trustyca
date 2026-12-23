@@ -220,6 +220,7 @@ func (p *Provider) registerUpstreamIssuer(ctx context.Context, im *model.Issuer)
 		im.ChainPem,
 		im.RootPem,
 		im.CsrPem,
+		im.KeyProviderID,
 		im.KeyProvider,
 		im.KeyID,
 		im.KeyProtected,

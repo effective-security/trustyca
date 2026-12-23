@@ -772,6 +772,7 @@ func (p *InviteResult) GetTableInfo() *xdbschema.TableInfo {
 // Primary key: id
 // Indexes:
 //
+//	idx_issuer_key_provider: [org_id,key_provider_id]
 //	idx_issuer_notafter: [not_after]
 //	idx_issuer_org_project_status: [org_id,project_id,status]
 //	idx_issuer_parent: [parent_id]
@@ -784,7 +785,7 @@ type Issuer struct {
 	// ID represents 'id' column of 'bigint'
 	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
 	// OrgID represents 'org_id' column of 'bigint'
-	OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
+	OrgID xdb.ID `db:"org_id,int8,index,fk:trustyca.key_provider.org_id" json:",omitempty"`
 	// ProjectID represents 'project_id' column of 'bigint'
 	ProjectID xdb.ID `db:"project_id,int8,null,index" json:",omitempty"`
 	// Label represents 'label' column of 'character varying'
@@ -819,6 +820,8 @@ type Issuer struct {
 	RootPem string `db:"root_pem,text" json:",omitempty"`
 	// CsrPem represents 'csr_pem' column of 'text'
 	CsrPem string `db:"csr_pem,text" json:",omitempty"`
+	// KeyProviderID represents 'key_provider_id' column of 'bigint'
+	KeyProviderID xdb.ID `db:"key_provider_id,int8,null,index,fk:trustyca.key_provider.id" json:",omitempty"`
 	// KeyProvider represents 'key_provider' column of 'character varying'
 	KeyProvider string `db:"key_provider,varchar,max:64" json:",omitempty"`
 	// KeyID represents 'key_id' column of 'character varying'
@@ -859,6 +862,7 @@ func (m *Issuer) ScanRow(rows xdb.Row) error {
 		&m.ChainPem,
 		&m.RootPem,
 		&m.CsrPem,
+		&m.KeyProviderID,
 		&m.KeyProvider,
 		&m.KeyID,
 		&m.KeyProtected,
@@ -898,6 +902,91 @@ func (p *IssuerResult) SetResultWithCursor(rows []*Issuer, hasNextPage bool, cur
 
 func (p *IssuerResult) GetTableInfo() *xdbschema.TableInfo {
 	return &schema.IssuerTableInfo
+}
+
+// KeyProvider represents one row from table 'trustyca.key_provider'.
+// Primary key: id
+// Indexes:
+//
+//	key_provider_pkey: PRIMARY UNIQUE [id]
+//	unique_key_provider_org_id: UNIQUE [org_id,id]
+//	unique_key_provider_org_name: UNIQUE [org_id,name]
+type KeyProvider struct {
+	// ID represents 'id' column of 'bigint'
+	ID xdb.ID `db:"id,int8,index,primary" json:",omitempty"`
+	// OrgID represents 'org_id' column of 'bigint'
+	OrgID xdb.ID `db:"org_id,int8,index" json:",omitempty"`
+	// Name represents 'name' column of 'character varying'
+	Name string `db:"name,varchar,max:64,index" json:",omitempty"`
+	// Description represents 'description' column of 'character varying'
+	Description string `db:"description,varchar,max:1024" json:",omitempty"`
+	// Cloud represents 'cloud' column of 'integer'
+	Cloud pb.KeyProviderCloud_Enum `db:"cloud,int4" json:",omitempty"`
+	// Status represents 'status' column of 'integer'
+	Status pb.KeyProviderStatus_Enum `db:"status,int4" json:",omitempty"`
+	// Types represents 'types' column of 'ARRAY'
+	Types pq.Int64Array `db:"types,_int8" json:",omitempty"`
+	// Config represents 'config' column of 'jsonb'
+	Config JSON `db:"config,jsonb" json:",omitempty"`
+	// ExternalID represents 'external_id' column of 'character varying'
+	ExternalID string `db:"external_id,varchar,max:64" json:",omitempty"`
+	// Credentials represents 'credentials' column of 'text'
+	Credentials xdb.NULLString `db:"credentials,text,null" json:",omitempty"`
+	// VerifiedAt represents 'verified_at' column of 'timestamp with time zone'
+	VerifiedAt xdb.Time `db:"verified_at,timestamptz,null" json:",omitempty"`
+	// CreatedAt represents 'created_at' column of 'timestamp with time zone'
+	CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
+	// UpdatedAt represents 'updated_at' column of 'timestamp with time zone'
+	UpdatedAt xdb.Time `db:"updated_at,timestamptz" json:",omitempty"`
+}
+
+// ScanRow scans one row for key_provider.
+func (m *KeyProvider) ScanRow(rows xdb.Row) error {
+	err := rows.Scan(
+		&m.ID,
+		&m.OrgID,
+		&m.Name,
+		&m.Description,
+		&m.Cloud,
+		&m.Status,
+		&m.Types,
+		&m.Config,
+		&m.ExternalID,
+		&m.Credentials,
+		&m.VerifiedAt,
+		&m.CreatedAt,
+		&m.UpdatedAt,
+	)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+type KeyProviderSlice []*KeyProvider
+type KeyProviderResult struct {
+	Rows        KeyProviderSlice
+	NextOffset  uint32
+	HasNextPage bool
+	Cursor      string
+}
+
+func (p *KeyProviderResult) SetResult(rows []*KeyProvider, hasNextPage bool, nextOffset uint32) {
+	p.Rows = rows
+	p.NextOffset = nextOffset
+	p.HasNextPage = hasNextPage
+}
+
+func (p *KeyProviderResult) SetResultWithCursor(rows []*KeyProvider, hasNextPage bool, cursor func(lastRow *KeyProvider) string) {
+	p.Rows = rows
+	p.HasNextPage = hasNextPage
+	if hasNextPage && len(rows) > 0 {
+		p.Cursor = cursor(rows[len(rows)-1])
+	}
+}
+
+func (p *KeyProviderResult) GetTableInfo() *xdbschema.TableInfo {
+	return &schema.KeyProviderTableInfo
 }
 
 // LastCrl represents one row from table 'trustyca.last_crl'.

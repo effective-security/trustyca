@@ -100,6 +100,17 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(x \*DeleteIssuerRequest\) String\(\) string](<#DeleteIssuerRequest.String>)
   - [func \(msg \*DeleteIssuerRequest\) UnmarshalJSON\(b \[\]byte\) error](<#DeleteIssuerRequest.UnmarshalJSON>)
   - [func \(m \*DeleteIssuerRequest\) Validate\(ctx context.Context\) error](<#DeleteIssuerRequest.Validate>)
+- [type DeleteKeyProviderRequest](<#DeleteKeyProviderRequest>)
+  - [func \(\*DeleteKeyProviderRequest\) Descriptor\(\) \(\[\]byte, \[\]int\)](<#DeleteKeyProviderRequest.Descriptor>)
+  - [func \(x \*DeleteKeyProviderRequest\) GetID\(\) string](<#DeleteKeyProviderRequest.GetID>)
+  - [func \(x \*DeleteKeyProviderRequest\) GetOrgID\(\) string](<#DeleteKeyProviderRequest.GetOrgID>)
+  - [func \(msg \*DeleteKeyProviderRequest\) MarshalJSON\(\) \(\[\]byte, error\)](<#DeleteKeyProviderRequest.MarshalJSON>)
+  - [func \(\*DeleteKeyProviderRequest\) ProtoMessage\(\)](<#DeleteKeyProviderRequest.ProtoMessage>)
+  - [func \(x \*DeleteKeyProviderRequest\) ProtoReflect\(\) protoreflect.Message](<#DeleteKeyProviderRequest.ProtoReflect>)
+  - [func \(x \*DeleteKeyProviderRequest\) Reset\(\)](<#DeleteKeyProviderRequest.Reset>)
+  - [func \(x \*DeleteKeyProviderRequest\) String\(\) string](<#DeleteKeyProviderRequest.String>)
+  - [func \(msg \*DeleteKeyProviderRequest\) UnmarshalJSON\(b \[\]byte\) error](<#DeleteKeyProviderRequest.UnmarshalJSON>)
+  - [func \(m \*DeleteKeyProviderRequest\) Validate\(ctx context.Context\) error](<#DeleteKeyProviderRequest.Validate>)
 - [type DeleteProfileRequest](<#DeleteProfileRequest>)
   - [func \(\*DeleteProfileRequest\) Descriptor\(\) \(\[\]byte, \[\]int\)](<#DeleteProfileRequest.Descriptor>)
   - [func \(x \*DeleteProfileRequest\) GetID\(\) string](<#DeleteProfileRequest.GetID>)
@@ -187,6 +198,16 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(x \*GetKeyProvidersRequest\) String\(\) string](<#GetKeyProvidersRequest.String>)
   - [func \(msg \*GetKeyProvidersRequest\) UnmarshalJSON\(b \[\]byte\) error](<#GetKeyProvidersRequest.UnmarshalJSON>)
   - [func \(m \*GetKeyProvidersRequest\) Validate\(ctx context.Context\) error](<#GetKeyProvidersRequest.Validate>)
+- [type GetOrgKeyProvidersRequest](<#GetOrgKeyProvidersRequest>)
+  - [func \(\*GetOrgKeyProvidersRequest\) Descriptor\(\) \(\[\]byte, \[\]int\)](<#GetOrgKeyProvidersRequest.Descriptor>)
+  - [func \(x \*GetOrgKeyProvidersRequest\) GetOrgID\(\) string](<#GetOrgKeyProvidersRequest.GetOrgID>)
+  - [func \(msg \*GetOrgKeyProvidersRequest\) MarshalJSON\(\) \(\[\]byte, error\)](<#GetOrgKeyProvidersRequest.MarshalJSON>)
+  - [func \(\*GetOrgKeyProvidersRequest\) ProtoMessage\(\)](<#GetOrgKeyProvidersRequest.ProtoMessage>)
+  - [func \(x \*GetOrgKeyProvidersRequest\) ProtoReflect\(\) protoreflect.Message](<#GetOrgKeyProvidersRequest.ProtoReflect>)
+  - [func \(x \*GetOrgKeyProvidersRequest\) Reset\(\)](<#GetOrgKeyProvidersRequest.Reset>)
+  - [func \(x \*GetOrgKeyProvidersRequest\) String\(\) string](<#GetOrgKeyProvidersRequest.String>)
+  - [func \(msg \*GetOrgKeyProvidersRequest\) UnmarshalJSON\(b \[\]byte\) error](<#GetOrgKeyProvidersRequest.UnmarshalJSON>)
+  - [func \(m \*GetOrgKeyProvidersRequest\) Validate\(ctx context.Context\) error](<#GetOrgKeyProvidersRequest.Validate>)
 - [type GetPolicyRequest](<#GetPolicyRequest>)
   - [func \(\*GetPolicyRequest\) Descriptor\(\) \(\[\]byte, \[\]int\)](<#GetPolicyRequest.Descriptor>)
   - [func \(x \*GetPolicyRequest\) GetOrgID\(\) string](<#GetPolicyRequest.GetOrgID>)
@@ -259,6 +280,7 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(x \*ImportIssuerRequest\) GetConfig\(\) \*pb.IssuerConfig](<#ImportIssuerRequest.GetConfig>)
   - [func \(x \*ImportIssuerRequest\) GetIntermediates\(\) string](<#ImportIssuerRequest.GetIntermediates>)
   - [func \(x \*ImportIssuerRequest\) GetKeyPem\(\) string](<#ImportIssuerRequest.GetKeyPem>)
+  - [func \(x \*ImportIssuerRequest\) GetKeyProvider\(\) string](<#ImportIssuerRequest.GetKeyProvider>)
   - [func \(x \*ImportIssuerRequest\) GetKeyURI\(\) string](<#ImportIssuerRequest.GetKeyURI>)
   - [func \(x \*ImportIssuerRequest\) GetLabel\(\) string](<#ImportIssuerRequest.GetLabel>)
   - [func \(x \*ImportIssuerRequest\) GetOrgID\(\) string](<#ImportIssuerRequest.GetOrgID>)
@@ -461,6 +483,23 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(x \*RegisterIssuerRequest\) String\(\) string](<#RegisterIssuerRequest.String>)
   - [func \(msg \*RegisterIssuerRequest\) UnmarshalJSON\(b \[\]byte\) error](<#RegisterIssuerRequest.UnmarshalJSON>)
   - [func \(m \*RegisterIssuerRequest\) Validate\(ctx context.Context\) error](<#RegisterIssuerRequest.Validate>)
+- [type RegisterKeyProviderRequest](<#RegisterKeyProviderRequest>)
+  - [func \(\*RegisterKeyProviderRequest\) Descriptor\(\) \(\[\]byte, \[\]int\)](<#RegisterKeyProviderRequest.Descriptor>)
+  - [func \(x \*RegisterKeyProviderRequest\) GetCloud\(\) pb.KeyProviderCloud\_Enum](<#RegisterKeyProviderRequest.GetCloud>)
+  - [func \(x \*RegisterKeyProviderRequest\) GetCredentials\(\) \*pb.KeyProviderCredentials](<#RegisterKeyProviderRequest.GetCredentials>)
+  - [func \(x \*RegisterKeyProviderRequest\) GetDescription\(\) string](<#RegisterKeyProviderRequest.GetDescription>)
+  - [func \(x \*RegisterKeyProviderRequest\) GetKeyRing\(\) string](<#RegisterKeyProviderRequest.GetKeyRing>)
+  - [func \(x \*RegisterKeyProviderRequest\) GetName\(\) string](<#RegisterKeyProviderRequest.GetName>)
+  - [func \(x \*RegisterKeyProviderRequest\) GetOrgID\(\) string](<#RegisterKeyProviderRequest.GetOrgID>)
+  - [func \(x \*RegisterKeyProviderRequest\) GetRegion\(\) string](<#RegisterKeyProviderRequest.GetRegion>)
+  - [func \(x \*RegisterKeyProviderRequest\) GetTypes\(\) \[\]pb.AuthorityType\_Enum](<#RegisterKeyProviderRequest.GetTypes>)
+  - [func \(msg \*RegisterKeyProviderRequest\) MarshalJSON\(\) \(\[\]byte, error\)](<#RegisterKeyProviderRequest.MarshalJSON>)
+  - [func \(\*RegisterKeyProviderRequest\) ProtoMessage\(\)](<#RegisterKeyProviderRequest.ProtoMessage>)
+  - [func \(x \*RegisterKeyProviderRequest\) ProtoReflect\(\) protoreflect.Message](<#RegisterKeyProviderRequest.ProtoReflect>)
+  - [func \(x \*RegisterKeyProviderRequest\) Reset\(\)](<#RegisterKeyProviderRequest.Reset>)
+  - [func \(x \*RegisterKeyProviderRequest\) String\(\) string](<#RegisterKeyProviderRequest.String>)
+  - [func \(msg \*RegisterKeyProviderRequest\) UnmarshalJSON\(b \[\]byte\) error](<#RegisterKeyProviderRequest.UnmarshalJSON>)
+  - [func \(m \*RegisterKeyProviderRequest\) Validate\(ctx context.Context\) error](<#RegisterKeyProviderRequest.Validate>)
 - [type RegisterProfileRequest](<#RegisterProfileRequest>)
   - [func \(\*RegisterProfileRequest\) Descriptor\(\) \(\[\]byte, \[\]int\)](<#RegisterProfileRequest.Descriptor>)
   - [func \(x \*RegisterProfileRequest\) GetOrgID\(\) string](<#RegisterProfileRequest.GetOrgID>)
@@ -574,6 +613,7 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(UnimplementedAdminServer\) CancelCeremony\(context.Context, \*CancelCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedAdminServer.CancelCeremony>)
   - [func \(UnimplementedAdminServer\) CreateCeremony\(context.Context, \*CreateCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedAdminServer.CreateCeremony>)
   - [func \(UnimplementedAdminServer\) DeleteIssuer\(context.Context, \*DeleteIssuerRequest\) \(\*emptypb.Empty, error\)](<#UnimplementedAdminServer.DeleteIssuer>)
+  - [func \(UnimplementedAdminServer\) DeleteKeyProvider\(context.Context, \*DeleteKeyProviderRequest\) \(\*emptypb.Empty, error\)](<#UnimplementedAdminServer.DeleteKeyProvider>)
   - [func \(UnimplementedAdminServer\) DeleteProfile\(context.Context, \*DeleteProfileRequest\) \(\*emptypb.Empty, error\)](<#UnimplementedAdminServer.DeleteProfile>)
   - [func \(UnimplementedAdminServer\) ExecuteCeremony\(context.Context, \*ExecuteCeremonyRequest\) \(\*pb.ExecuteCeremonyResponse, error\)](<#UnimplementedAdminServer.ExecuteCeremony>)
   - [func \(UnimplementedAdminServer\) GetCRL\(context.Context, \*GetCrlRequest\) \(\*pb.CrlResponse, error\)](<#UnimplementedAdminServer.GetCRL>)
@@ -581,6 +621,7 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(UnimplementedAdminServer\) GetCertificate\(context.Context, \*GetCertificateRequest\) \(\*pb.CertificateResponse, error\)](<#UnimplementedAdminServer.GetCertificate>)
   - [func \(UnimplementedAdminServer\) GetIssuer\(context.Context, \*GetIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedAdminServer.GetIssuer>)
   - [func \(UnimplementedAdminServer\) GetKeyProviders\(context.Context, \*GetKeyProvidersRequest\) \(\*pb.KeyProvidersResponse, error\)](<#UnimplementedAdminServer.GetKeyProviders>)
+  - [func \(UnimplementedAdminServer\) GetOrgKeyProviders\(context.Context, \*GetOrgKeyProvidersRequest\) \(\*pb.OrgKeyProvidersResponse, error\)](<#UnimplementedAdminServer.GetOrgKeyProviders>)
   - [func \(UnimplementedAdminServer\) GetPolicy\(context.Context, \*GetPolicyRequest\) \(\*pb.ApprovalPolicy, error\)](<#UnimplementedAdminServer.GetPolicy>)
   - [func \(UnimplementedAdminServer\) GetProfile\(context.Context, \*GetProfileRequest\) \(\*pb.CertProfile, error\)](<#UnimplementedAdminServer.GetProfile>)
   - [func \(UnimplementedAdminServer\) GetProfileTemplates\(context.Context, \*GetProfileTemplatesRequest\) \(\*pb.ProfileTemplatesResponse, error\)](<#UnimplementedAdminServer.GetProfileTemplates>)
@@ -597,6 +638,7 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(UnimplementedAdminServer\) ListRoots\(context.Context, \*ListRootsRequest\) \(\*pb.RootsResponse, error\)](<#UnimplementedAdminServer.ListRoots>)
   - [func \(UnimplementedAdminServer\) PublishCrls\(context.Context, \*PublishCrlsRequest\) \(\*pb.CrlsResponse, error\)](<#UnimplementedAdminServer.PublishCrls>)
   - [func \(UnimplementedAdminServer\) RegisterIssuer\(context.Context, \*RegisterIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedAdminServer.RegisterIssuer>)
+  - [func \(UnimplementedAdminServer\) RegisterKeyProvider\(context.Context, \*RegisterKeyProviderRequest\) \(\*pb.OrgKeyProvider, error\)](<#UnimplementedAdminServer.RegisterKeyProvider>)
   - [func \(UnimplementedAdminServer\) RegisterProfile\(context.Context, \*RegisterProfileRequest\) \(\*pb.CertProfile, error\)](<#UnimplementedAdminServer.RegisterProfile>)
   - [func \(UnimplementedAdminServer\) RegisterRoot\(context.Context, \*RegisterRootRequest\) \(\*pb.RootCertificate, error\)](<#UnimplementedAdminServer.RegisterRoot>)
   - [func \(UnimplementedAdminServer\) RejectCeremony\(context.Context, \*RejectCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedAdminServer.RejectCeremony>)
@@ -604,12 +646,15 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(UnimplementedAdminServer\) SetPolicy\(context.Context, \*SetPolicyRequest\) \(\*pb.ApprovalPolicy, error\)](<#UnimplementedAdminServer.SetPolicy>)
   - [func \(UnimplementedAdminServer\) SignIssuerCertificate\(context.Context, \*SignIssuerCertificateRequest\) \(\*pb.IssuerCertificateResponse, error\)](<#UnimplementedAdminServer.SignIssuerCertificate>)
   - [func \(UnimplementedAdminServer\) UpdateIssuer\(context.Context, \*UpdateIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedAdminServer.UpdateIssuer>)
+  - [func \(UnimplementedAdminServer\) UpdateKeyProvider\(context.Context, \*UpdateKeyProviderRequest\) \(\*pb.OrgKeyProvider, error\)](<#UnimplementedAdminServer.UpdateKeyProvider>)
+  - [func \(UnimplementedAdminServer\) VerifyKeyProvider\(context.Context, \*VerifyKeyProviderRequest\) \(\*pb.OrgKeyProvider, error\)](<#UnimplementedAdminServer.VerifyKeyProvider>)
 - [type UnimplementedBackendServer](<#UnimplementedBackendServer>)
   - [func \(UnimplementedBackendServer\) ActivateIssuer\(context.Context, \*ActivateIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedBackendServer.ActivateIssuer>)
   - [func \(UnimplementedBackendServer\) ApproveCeremony\(context.Context, \*ApproveCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedBackendServer.ApproveCeremony>)
   - [func \(UnimplementedBackendServer\) CancelCeremony\(context.Context, \*CancelCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedBackendServer.CancelCeremony>)
   - [func \(UnimplementedBackendServer\) CreateCeremony\(context.Context, \*CreateCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedBackendServer.CreateCeremony>)
   - [func \(UnimplementedBackendServer\) DeleteIssuer\(context.Context, \*DeleteIssuerRequest\) \(\*emptypb.Empty, error\)](<#UnimplementedBackendServer.DeleteIssuer>)
+  - [func \(UnimplementedBackendServer\) DeleteKeyProvider\(context.Context, \*DeleteKeyProviderRequest\) \(\*emptypb.Empty, error\)](<#UnimplementedBackendServer.DeleteKeyProvider>)
   - [func \(UnimplementedBackendServer\) DeleteProfile\(context.Context, \*DeleteProfileRequest\) \(\*emptypb.Empty, error\)](<#UnimplementedBackendServer.DeleteProfile>)
   - [func \(UnimplementedBackendServer\) ExecuteCeremony\(context.Context, \*ExecuteCeremonyRequest\) \(\*pb.ExecuteCeremonyResponse, error\)](<#UnimplementedBackendServer.ExecuteCeremony>)
   - [func \(UnimplementedBackendServer\) GetCRL\(context.Context, \*GetCrlRequest\) \(\*pb.CrlResponse, error\)](<#UnimplementedBackendServer.GetCRL>)
@@ -617,6 +662,7 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(UnimplementedBackendServer\) GetCertificate\(context.Context, \*GetCertificateRequest\) \(\*pb.CertificateResponse, error\)](<#UnimplementedBackendServer.GetCertificate>)
   - [func \(UnimplementedBackendServer\) GetIssuer\(context.Context, \*GetIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedBackendServer.GetIssuer>)
   - [func \(UnimplementedBackendServer\) GetKeyProviders\(context.Context, \*GetKeyProvidersRequest\) \(\*pb.KeyProvidersResponse, error\)](<#UnimplementedBackendServer.GetKeyProviders>)
+  - [func \(UnimplementedBackendServer\) GetOrgKeyProviders\(context.Context, \*GetOrgKeyProvidersRequest\) \(\*pb.OrgKeyProvidersResponse, error\)](<#UnimplementedBackendServer.GetOrgKeyProviders>)
   - [func \(UnimplementedBackendServer\) GetPolicy\(context.Context, \*GetPolicyRequest\) \(\*pb.ApprovalPolicy, error\)](<#UnimplementedBackendServer.GetPolicy>)
   - [func \(UnimplementedBackendServer\) GetProfile\(context.Context, \*GetProfileRequest\) \(\*pb.CertProfile, error\)](<#UnimplementedBackendServer.GetProfile>)
   - [func \(UnimplementedBackendServer\) GetProfileTemplates\(context.Context, \*GetProfileTemplatesRequest\) \(\*pb.ProfileTemplatesResponse, error\)](<#UnimplementedBackendServer.GetProfileTemplates>)
@@ -632,6 +678,7 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(UnimplementedBackendServer\) ListRoots\(context.Context, \*ListRootsRequest\) \(\*pb.RootsResponse, error\)](<#UnimplementedBackendServer.ListRoots>)
   - [func \(UnimplementedBackendServer\) PublishCrls\(context.Context, \*PublishCrlsRequest\) \(\*pb.CrlsResponse, error\)](<#UnimplementedBackendServer.PublishCrls>)
   - [func \(UnimplementedBackendServer\) RegisterIssuer\(context.Context, \*RegisterIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedBackendServer.RegisterIssuer>)
+  - [func \(UnimplementedBackendServer\) RegisterKeyProvider\(context.Context, \*RegisterKeyProviderRequest\) \(\*pb.OrgKeyProvider, error\)](<#UnimplementedBackendServer.RegisterKeyProvider>)
   - [func \(UnimplementedBackendServer\) RegisterProfile\(context.Context, \*RegisterProfileRequest\) \(\*pb.CertProfile, error\)](<#UnimplementedBackendServer.RegisterProfile>)
   - [func \(UnimplementedBackendServer\) RegisterRoot\(context.Context, \*RegisterRootRequest\) \(\*pb.RootCertificate, error\)](<#UnimplementedBackendServer.RegisterRoot>)
   - [func \(UnimplementedBackendServer\) RejectCeremony\(context.Context, \*RejectCeremonyRequest\) \(\*pb.Ceremony, error\)](<#UnimplementedBackendServer.RejectCeremony>)
@@ -642,6 +689,8 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(UnimplementedBackendServer\) SignOCSP\(context.Context, \*pb.OCSPRequest\) \(\*pb.OCSPResponse, error\)](<#UnimplementedBackendServer.SignOCSP>)
   - [func \(UnimplementedBackendServer\) UpdateCertificateLabel\(context.Context, \*UpdateCertificateLabelRequest\) \(\*pb.CertificateResponse, error\)](<#UnimplementedBackendServer.UpdateCertificateLabel>)
   - [func \(UnimplementedBackendServer\) UpdateIssuer\(context.Context, \*UpdateIssuerRequest\) \(\*pb.Issuer, error\)](<#UnimplementedBackendServer.UpdateIssuer>)
+  - [func \(UnimplementedBackendServer\) UpdateKeyProvider\(context.Context, \*UpdateKeyProviderRequest\) \(\*pb.OrgKeyProvider, error\)](<#UnimplementedBackendServer.UpdateKeyProvider>)
+  - [func \(UnimplementedBackendServer\) VerifyKeyProvider\(context.Context, \*VerifyKeyProviderRequest\) \(\*pb.OrgKeyProvider, error\)](<#UnimplementedBackendServer.VerifyKeyProvider>)
 - [type UnsafeAdminServer](<#UnsafeAdminServer>)
 - [type UnsafeBackendServer](<#UnsafeBackendServer>)
 - [type UpdateCertificateLabelRequest](<#UpdateCertificateLabelRequest>)
@@ -672,6 +721,29 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(x \*UpdateIssuerRequest\) String\(\) string](<#UpdateIssuerRequest.String>)
   - [func \(msg \*UpdateIssuerRequest\) UnmarshalJSON\(b \[\]byte\) error](<#UpdateIssuerRequest.UnmarshalJSON>)
   - [func \(m \*UpdateIssuerRequest\) Validate\(ctx context.Context\) error](<#UpdateIssuerRequest.Validate>)
+- [type UpdateKeyProviderRequest](<#UpdateKeyProviderRequest>)
+  - [func \(\*UpdateKeyProviderRequest\) Descriptor\(\) \(\[\]byte, \[\]int\)](<#UpdateKeyProviderRequest.Descriptor>)
+  - [func \(x \*UpdateKeyProviderRequest\) GetCredentials\(\) \*pb.KeyProviderCredentials](<#UpdateKeyProviderRequest.GetCredentials>)
+  - [func \(x \*UpdateKeyProviderRequest\) GetID\(\) string](<#UpdateKeyProviderRequest.GetID>)
+  - [func \(x \*UpdateKeyProviderRequest\) GetOrgID\(\) string](<#UpdateKeyProviderRequest.GetOrgID>)
+  - [func \(msg \*UpdateKeyProviderRequest\) MarshalJSON\(\) \(\[\]byte, error\)](<#UpdateKeyProviderRequest.MarshalJSON>)
+  - [func \(\*UpdateKeyProviderRequest\) ProtoMessage\(\)](<#UpdateKeyProviderRequest.ProtoMessage>)
+  - [func \(x \*UpdateKeyProviderRequest\) ProtoReflect\(\) protoreflect.Message](<#UpdateKeyProviderRequest.ProtoReflect>)
+  - [func \(x \*UpdateKeyProviderRequest\) Reset\(\)](<#UpdateKeyProviderRequest.Reset>)
+  - [func \(x \*UpdateKeyProviderRequest\) String\(\) string](<#UpdateKeyProviderRequest.String>)
+  - [func \(msg \*UpdateKeyProviderRequest\) UnmarshalJSON\(b \[\]byte\) error](<#UpdateKeyProviderRequest.UnmarshalJSON>)
+  - [func \(m \*UpdateKeyProviderRequest\) Validate\(ctx context.Context\) error](<#UpdateKeyProviderRequest.Validate>)
+- [type VerifyKeyProviderRequest](<#VerifyKeyProviderRequest>)
+  - [func \(\*VerifyKeyProviderRequest\) Descriptor\(\) \(\[\]byte, \[\]int\)](<#VerifyKeyProviderRequest.Descriptor>)
+  - [func \(x \*VerifyKeyProviderRequest\) GetID\(\) string](<#VerifyKeyProviderRequest.GetID>)
+  - [func \(x \*VerifyKeyProviderRequest\) GetOrgID\(\) string](<#VerifyKeyProviderRequest.GetOrgID>)
+  - [func \(msg \*VerifyKeyProviderRequest\) MarshalJSON\(\) \(\[\]byte, error\)](<#VerifyKeyProviderRequest.MarshalJSON>)
+  - [func \(\*VerifyKeyProviderRequest\) ProtoMessage\(\)](<#VerifyKeyProviderRequest.ProtoMessage>)
+  - [func \(x \*VerifyKeyProviderRequest\) ProtoReflect\(\) protoreflect.Message](<#VerifyKeyProviderRequest.ProtoReflect>)
+  - [func \(x \*VerifyKeyProviderRequest\) Reset\(\)](<#VerifyKeyProviderRequest.Reset>)
+  - [func \(x \*VerifyKeyProviderRequest\) String\(\) string](<#VerifyKeyProviderRequest.String>)
+  - [func \(msg \*VerifyKeyProviderRequest\) UnmarshalJSON\(b \[\]byte\) error](<#VerifyKeyProviderRequest.UnmarshalJSON>)
+  - [func \(m \*VerifyKeyProviderRequest\) Validate\(ctx context.Context\) error](<#VerifyKeyProviderRequest.Validate>)
 
 
 ## Constants
@@ -691,6 +763,11 @@ const (
     Admin_SignIssuerCertificate_FullMethodName = "/privpb.Admin/SignIssuerCertificate"
     Admin_DeleteIssuer_FullMethodName          = "/privpb.Admin/DeleteIssuer"
     Admin_GetKeyProviders_FullMethodName       = "/privpb.Admin/GetKeyProviders"
+    Admin_RegisterKeyProvider_FullMethodName   = "/privpb.Admin/RegisterKeyProvider"
+    Admin_VerifyKeyProvider_FullMethodName     = "/privpb.Admin/VerifyKeyProvider"
+    Admin_UpdateKeyProvider_FullMethodName     = "/privpb.Admin/UpdateKeyProvider"
+    Admin_DeleteKeyProvider_FullMethodName     = "/privpb.Admin/DeleteKeyProvider"
+    Admin_GetOrgKeyProviders_FullMethodName    = "/privpb.Admin/GetOrgKeyProviders"
     Admin_GetServerMetadata_FullMethodName     = "/privpb.Admin/GetServerMetadata"
     Admin_GetIssuer_FullMethodName             = "/privpb.Admin/GetIssuer"
     Admin_RegisterRoot_FullMethodName          = "/privpb.Admin/RegisterRoot"
@@ -729,6 +806,11 @@ const (
     Backend_SignIssuerCertificate_FullMethodName   = "/privpb.Backend/SignIssuerCertificate"
     Backend_DeleteIssuer_FullMethodName            = "/privpb.Backend/DeleteIssuer"
     Backend_GetKeyProviders_FullMethodName         = "/privpb.Backend/GetKeyProviders"
+    Backend_RegisterKeyProvider_FullMethodName     = "/privpb.Backend/RegisterKeyProvider"
+    Backend_VerifyKeyProvider_FullMethodName       = "/privpb.Backend/VerifyKeyProvider"
+    Backend_UpdateKeyProvider_FullMethodName       = "/privpb.Backend/UpdateKeyProvider"
+    Backend_DeleteKeyProvider_FullMethodName       = "/privpb.Backend/DeleteKeyProvider"
+    Backend_GetOrgKeyProviders_FullMethodName      = "/privpb.Backend/GetOrgKeyProviders"
     Backend_GetServerMetadata_FullMethodName       = "/privpb.Backend/GetServerMetadata"
     Backend_GetIssuer_FullMethodName               = "/privpb.Backend/GetIssuer"
     Backend_ListIssuers_FullMethodName             = "/privpb.Backend/ListIssuers"
@@ -885,6 +967,26 @@ var Admin_ServiceDesc = grpc.ServiceDesc{
         {
             MethodName: "GetKeyProviders",
             Handler:    _Admin_GetKeyProviders_Handler,
+        },
+        {
+            MethodName: "RegisterKeyProvider",
+            Handler:    _Admin_RegisterKeyProvider_Handler,
+        },
+        {
+            MethodName: "VerifyKeyProvider",
+            Handler:    _Admin_VerifyKeyProvider_Handler,
+        },
+        {
+            MethodName: "UpdateKeyProvider",
+            Handler:    _Admin_UpdateKeyProvider_Handler,
+        },
+        {
+            MethodName: "DeleteKeyProvider",
+            Handler:    _Admin_DeleteKeyProvider_Handler,
+        },
+        {
+            MethodName: "GetOrgKeyProviders",
+            Handler:    _Admin_GetOrgKeyProviders_Handler,
         },
         {
             MethodName: "GetServerMetadata",
@@ -1151,6 +1253,26 @@ var Backend_ServiceDesc = grpc.ServiceDesc{
         {
             MethodName: "GetKeyProviders",
             Handler:    _Backend_GetKeyProviders_Handler,
+        },
+        {
+            MethodName: "RegisterKeyProvider",
+            Handler:    _Backend_RegisterKeyProvider_Handler,
+        },
+        {
+            MethodName: "VerifyKeyProvider",
+            Handler:    _Backend_VerifyKeyProvider_Handler,
+        },
+        {
+            MethodName: "UpdateKeyProvider",
+            Handler:    _Backend_UpdateKeyProvider_Handler,
+        },
+        {
+            MethodName: "DeleteKeyProvider",
+            Handler:    _Backend_DeleteKeyProvider_Handler,
+        },
+        {
+            MethodName: "GetOrgKeyProviders",
+            Handler:    _Backend_GetOrgKeyProviders_Handler,
         },
         {
             MethodName: "GetServerMetadata",
@@ -2864,6 +2986,40 @@ that scope; the issuer must belong to it.`,
 }
 ```
 
+<a name="DeleteKeyProviderRequest_MessageDescription"></a>
+
+```go
+var DeleteKeyProviderRequest_MessageDescription = &api.MessageDescription{
+    Name:     "DeleteKeyProviderRequest",
+    Display:  "Delete Key Provider Request",
+    FullName: "privpb.DeleteKeyProviderRequest",
+    Documentation: `DeleteKeyProviderRequest specifies the key provider to delete
+with the org named explicitly: the request of Backend.DeleteKeyProvider`,
+    Fields: []*api.FieldMeta{
+        {
+            Name:          "OrgID",
+            FullName:      "privpb.DeleteKeyProviderRequest.OrgID",
+            Display:       "Org ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Required:      true,
+            Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+        },
+        {
+            Name:          "ID",
+            FullName:      "privpb.DeleteKeyProviderRequest.ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Required:      true,
+            Documentation: `ID of the key provider`,
+        },
+    },
+}
+```
+
 <a name="DeleteProfileRequest_MessageDescription"></a>
 
 ```go
@@ -3307,6 +3463,31 @@ authority type; Unknown returns all`,
 }
 ```
 
+<a name="GetOrgKeyProvidersRequest_MessageDescription"></a>
+
+```go
+var GetOrgKeyProvidersRequest_MessageDescription = &api.MessageDescription{
+    Name:     "GetOrgKeyProvidersRequest",
+    Display:  "Get Org Key Providers Request",
+    FullName: "privpb.GetOrgKeyProvidersRequest",
+    Documentation: `GetOrgKeyProvidersRequest specifies the key providers of the org
+with the org named explicitly: the request of Backend.GetOrgKeyProviders`,
+    Fields: []*api.FieldMeta{
+        {
+            Name:          "OrgID",
+            FullName:      "privpb.GetOrgKeyProvidersRequest.OrgID",
+            Display:       "Org ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Required:      true,
+            Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+        },
+    },
+}
+```
+
 <a name="GetPolicyRequest_MessageDescription"></a>
 
 ```go
@@ -3613,6 +3794,17 @@ It is stored protected by the data protection provider.`,
             StructName:    "pb.IssuerConfig",
             SearchType:    "flat_object",
             Documentation: `Config provides runtime settings`,
+        },
+        {
+            Name:          "KeyProvider",
+            FullName:      "privpb.ImportIssuerRequest.KeyProvider",
+            Display:       "Key Provider",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `KeyProvider names the key provider that has the key of the KeyURI, as
+GetKeyProviders lists it; empty for a provider of the deployment,
+which the KeyURI finds`,
         },
     },
 }
@@ -4119,6 +4311,16 @@ as RequestSha256`,
             Documentation: `KeyProvider is the crypto provider holding the private key`,
         },
         {
+            Name:          "KeyProviderID",
+            FullName:      "pb.Issuer.KeyProviderID",
+            Display:       "Key Provider ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `KeyProviderID is the ID of the key provider of the org that holds the
+key; empty for a provider of the deployment`,
+        },
+        {
             Name:          "Config",
             FullName:      "pb.Issuer.Config",
             Type:          "struct",
@@ -4228,6 +4430,62 @@ var JsonUnmarshalOptions = protojson.UnmarshalOptions{
 }
 ```
 
+<a name="KeyProviderCredentials_MessageDescription"></a>
+
+```go
+var KeyProviderCredentials_MessageDescription = &api.MessageDescription{
+    Name:     "KeyProviderCredentials",
+    Display:  "Key Provider Credentials",
+    FullName: "pb.KeyProviderCredentials",
+    Documentation: `KeyProviderCredentials are what the service signs in to the cloud account
+of an org with: the credentials of one form. The secret ones are stored
+wrapped, and are never returned.`,
+    Fields: []*api.FieldMeta{
+        {
+            Name:          "RoleARN",
+            FullName:      "pb.KeyProviderCredentials.RoleARN",
+            Display:       "Role ARN",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `RoleARN is the ARN of an AWS IAM role that the service assumes with
+the external ID of the provider: the form to prefer, since the
+service stores no secret of the org. The trust policy of the role
+must require the external ID.`,
+        },
+        {
+            Name:          "AccessKeyID",
+            FullName:      "pb.KeyProviderCredentials.AccessKeyID",
+            Display:       "Access Key ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `AccessKeyID is the ID of an AWS access key of an IAM user, with its
+SecretAccessKey. A temporary key is refused: it is not renewed.`,
+        },
+        {
+            Name:          "SecretAccessKey",
+            FullName:      "pb.KeyProviderCredentials.SecretAccessKey",
+            Display:       "Secret Access Key",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `SecretAccessKey is the secret of the AWS access key`,
+        },
+        {
+            Name:          "ServiceAccountKey",
+            FullName:      "pb.KeyProviderCredentials.ServiceAccountKey",
+            Display:       "Service Account Key",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `ServiceAccountKey is the content of the JSON key file of a Google
+Cloud service account`,
+        },
+    },
+}
+```
+
 <a name="KeyProvider_MessageDescription"></a>
 
 ```go
@@ -4273,6 +4531,15 @@ of an Issuer`,
             EnumDescription: pb.AuthorityType_Enum_EnumDescription,
             Documentation: `Types lists the authority types whose keys the provider takes; empty
 when it takes every type`,
+        },
+        {
+            Name:          "ID",
+            FullName:      "pb.KeyProvider.ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `ID of a provider of the org (OrgKeyProvider); empty for a provider of
+the deployment`,
         },
     },
 }
@@ -5096,6 +5363,198 @@ var OCSPResponse_MessageDescription = &api.MessageDescription{
 }
 ```
 
+<a name="OrgKeyProvider_MessageDescription"></a>
+
+```go
+var OrgKeyProvider_MessageDescription = &api.MessageDescription{
+    Name:     "OrgKeyProvider",
+    Display:  "Org Key Provider",
+    FullName: "pb.OrgKeyProvider",
+    Documentation: `OrgKeyProvider describes a key provider of an org: its own account of a
+cloud key management service, for the org and all its projects. Its secret
+credentials are never returned.`,
+    Fields: []*api.FieldMeta{
+        {
+            Name:          "ID",
+            FullName:      "pb.OrgKeyProvider.ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `ID of the provider`,
+        },
+        {
+            Name:          "OrgID",
+            FullName:      "pb.OrgKeyProvider.OrgID",
+            Display:       "Org ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `OrgID of the owning org`,
+        },
+        {
+            Name:          "Name",
+            FullName:      "pb.OrgKeyProvider.Name",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `Name of the provider, unique in the org: the KeyProvider of a
+RegisterIssuerRequest, of an ImportIssuerRequest and of an Issuer`,
+        },
+        {
+            Name:          "Description",
+            FullName:      "pb.OrgKeyProvider.Description",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `Description of the provider`,
+        },
+        {
+            Name:            "Cloud",
+            FullName:        "pb.OrgKeyProvider.Cloud",
+            Type:            "int32",
+            SearchType:      "integer",
+            SearchOptions:   api.SearchOption_Sortable,
+            EnumDescription: pb.KeyProviderCloud_Enum_EnumDescription,
+            Documentation:   `Cloud of the account`,
+        },
+        {
+            Name:            "Status",
+            FullName:        "pb.OrgKeyProvider.Status",
+            Type:            "int32",
+            SearchType:      "integer",
+            SearchOptions:   api.SearchOption_Sortable,
+            EnumDescription: pb.KeyProviderStatus_Enum_EnumDescription,
+            Documentation:   `Status of the provider`,
+        },
+        {
+            Name:            "Types",
+            FullName:        "pb.OrgKeyProvider.Types",
+            Type:            "[]int32",
+            SearchType:      "integer",
+            SearchOptions:   api.SearchOption_Sortable,
+            EnumDescription: pb.AuthorityType_Enum_EnumDescription,
+            Documentation: `Types lists the authority types whose keys the provider takes; empty
+when it takes every type`,
+        },
+        {
+            Name:          "Region",
+            FullName:      "pb.OrgKeyProvider.Region",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `Region of an AWS provider`,
+        },
+        {
+            Name:          "KeyRing",
+            FullName:      "pb.OrgKeyProvider.KeyRing",
+            Display:       "Key Ring",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `KeyRing of a Google Cloud provider:
+projects/{project}/locations/{location}/keyRings/{ring}`,
+        },
+        {
+            Name:          "Identity",
+            FullName:      "pb.OrgKeyProvider.Identity",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `Identity is what the service signs in to the account as: the ARN of
+the role, the ID of the access key, or the email of the service
+account; empty while the provider has no credentials`,
+        },
+        {
+            Name:          "ExternalID",
+            FullName:      "pb.OrgKeyProvider.ExternalID",
+            Display:       "External ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `ExternalID is the external ID that the trust policy of the role of an
+AWS provider must require. The service chose it, and it does not
+change.`,
+        },
+        {
+            Name:          "TrustPolicy",
+            FullName:      "pb.OrgKeyProvider.TrustPolicy",
+            Display:       "Trust Policy",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `TrustPolicy is the trust policy to install on the role of an AWS
+provider, in JSON; empty when the deployment admits no role`,
+        },
+        {
+            Name:          "Manufacturer",
+            FullName:      "pb.OrgKeyProvider.Manufacturer",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `Manufacturer is the manufacturer attribute of the URI of a key in the
+provider (ImportIssuerRequest.KeyURI)`,
+        },
+        {
+            Name:          "Model",
+            FullName:      "pb.OrgKeyProvider.Model",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `Model is the model attribute of the URI of a key in the provider`,
+        },
+        {
+            Name:          "VerifiedAt",
+            FullName:      "pb.OrgKeyProvider.VerifiedAt",
+            Display:       "Verified At",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `VerifiedAt is when the credentials were verified last, in RFC3339
+format`,
+        },
+        {
+            Name:          "CreatedAt",
+            FullName:      "pb.OrgKeyProvider.CreatedAt",
+            Display:       "Created At",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `CreatedAt in RFC3339 format`,
+        },
+        {
+            Name:          "UpdatedAt",
+            FullName:      "pb.OrgKeyProvider.UpdatedAt",
+            Display:       "Updated At",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `UpdatedAt in RFC3339 format`,
+        },
+    },
+}
+```
+
+<a name="OrgKeyProvidersResponse_MessageDescription"></a>
+
+```go
+var OrgKeyProvidersResponse_MessageDescription = &api.MessageDescription{
+    Name:          "OrgKeyProvidersResponse",
+    Display:       "Org Key Providers Response",
+    FullName:      "pb.OrgKeyProvidersResponse",
+    Documentation: `OrgKeyProvidersResponse returns the key providers of an org, oldest first`,
+    Fields: []*api.FieldMeta{
+        {
+            Name:          "Providers",
+            FullName:      "pb.OrgKeyProvidersResponse.Providers",
+            Type:          "[]struct",
+            StructName:    "pb.OrgKeyProvider",
+            SearchType:    "flat_object",
+            Documentation: `Providers of the org`,
+        },
+    },
+}
+```
+
 <a name="Org_MessageDescription"></a>
 
 ```go
@@ -5513,6 +5972,100 @@ certificate. Required when ParentID is set or Type is Root.`,
             StructName:    "pb.X509Extension",
             SearchType:    "flat_object",
             Documentation: `Extensions specifies additional extensions for the issuer certificate`,
+        },
+    },
+}
+```
+
+<a name="RegisterKeyProviderRequest_MessageDescription"></a>
+
+```go
+var RegisterKeyProviderRequest_MessageDescription = &api.MessageDescription{
+    Name:     "RegisterKeyProviderRequest",
+    Display:  "Register Key Provider Request",
+    FullName: "privpb.RegisterKeyProviderRequest",
+    Documentation: `RegisterKeyProviderRequest specifies a key provider of the org
+with the org named explicitly: the request of Backend.RegisterKeyProvider`,
+    Fields: []*api.FieldMeta{
+        {
+            Name:          "OrgID",
+            FullName:      "privpb.RegisterKeyProviderRequest.OrgID",
+            Display:       "Org ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Required:      true,
+            Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+        },
+        {
+            Name:          "Name",
+            FullName:      "privpb.RegisterKeyProviderRequest.Name",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Required:      true,
+            Max:           64,
+            Documentation: `Name of the provider, unique in the org: letters, digits, '.', '_' and
+'-'. The name of a provider of the deployment that the org can use is
+refused.`,
+        },
+        {
+            Name:          "Description",
+            FullName:      "privpb.RegisterKeyProviderRequest.Description",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Max:           1024,
+            Documentation: `Description of the provider`,
+        },
+        {
+            Name:            "Cloud",
+            FullName:        "privpb.RegisterKeyProviderRequest.Cloud",
+            Type:            "int32",
+            SearchType:      "integer",
+            SearchOptions:   api.SearchOption_Sortable,
+            EnumDescription: pb.KeyProviderCloud_Enum_EnumDescription,
+            Required:        true,
+            Documentation:   `Cloud of the account`,
+        },
+        {
+            Name:          "Region",
+            FullName:      "privpb.RegisterKeyProviderRequest.Region",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `Region of an AWS provider, e.g. us-west-2`,
+        },
+        {
+            Name:          "KeyRing",
+            FullName:      "privpb.RegisterKeyProviderRequest.KeyRing",
+            Display:       "Key Ring",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `KeyRing of a Google Cloud provider:
+projects/{project}/locations/{location}/keyRings/{ring}`,
+        },
+        {
+            Name:            "Types",
+            FullName:        "privpb.RegisterKeyProviderRequest.Types",
+            Type:            "[]int32",
+            SearchType:      "integer",
+            SearchOptions:   api.SearchOption_Sortable,
+            EnumDescription: pb.AuthorityType_Enum_EnumDescription,
+            Documentation: `Types lists the authority types whose keys the provider takes; empty
+takes every type`,
+        },
+        {
+            Name:       "Credentials",
+            FullName:   "privpb.RegisterKeyProviderRequest.Credentials",
+            Type:       "struct",
+            StructName: "pb.KeyProviderCredentials",
+            SearchType: "flat_object",
+            Documentation: `Credentials of the account. They may be left out, to learn the
+external ID and the trust policy before the role is made;
+UpdateKeyProvider sets them.`,
         },
     },
 }
@@ -6532,6 +7085,83 @@ that scope; the issuer must belong to it.`,
 }
 ```
 
+<a name="UpdateKeyProviderRequest_MessageDescription"></a>
+
+```go
+var UpdateKeyProviderRequest_MessageDescription = &api.MessageDescription{
+    Name:     "UpdateKeyProviderRequest",
+    Display:  "Update Key Provider Request",
+    FullName: "privpb.UpdateKeyProviderRequest",
+    Documentation: `UpdateKeyProviderRequest specifies the new credentials of a key provider
+with the org named explicitly: the request of Backend.UpdateKeyProvider`,
+    Fields: []*api.FieldMeta{
+        {
+            Name:          "OrgID",
+            FullName:      "privpb.UpdateKeyProviderRequest.OrgID",
+            Display:       "Org ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Required:      true,
+            Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+        },
+        {
+            Name:          "ID",
+            FullName:      "privpb.UpdateKeyProviderRequest.ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Required:      true,
+            Documentation: `ID of the key provider`,
+        },
+        {
+            Name:          "Credentials",
+            FullName:      "privpb.UpdateKeyProviderRequest.Credentials",
+            Type:          "struct",
+            StructName:    "pb.KeyProviderCredentials",
+            SearchType:    "flat_object",
+            Required:      true,
+            Documentation: `Credentials replace those of the provider; they may be of another form`,
+        },
+    },
+}
+```
+
+<a name="VerifyKeyProviderRequest_MessageDescription"></a>
+
+```go
+var VerifyKeyProviderRequest_MessageDescription = &api.MessageDescription{
+    Name:     "VerifyKeyProviderRequest",
+    Display:  "Verify Key Provider Request",
+    FullName: "privpb.VerifyKeyProviderRequest",
+    Documentation: `VerifyKeyProviderRequest specifies the key provider to verify
+with the org named explicitly: the request of Backend.VerifyKeyProvider`,
+    Fields: []*api.FieldMeta{
+        {
+            Name:          "OrgID",
+            FullName:      "privpb.VerifyKeyProviderRequest.OrgID",
+            Display:       "Org ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Required:      true,
+            Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+        },
+        {
+            Name:          "ID",
+            FullName:      "privpb.VerifyKeyProviderRequest.ID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Required:      true,
+            Documentation: `ID of the key provider`,
+        },
+    },
+}
+```
+
 <a name="X509Extension_MessageDescription"></a>
 
 ```go
@@ -6663,7 +7293,7 @@ var X509Subject_MessageDescription = &api.MessageDescription{
 ```
 
 <a name="CreateMessage"></a>
-## func [CreateMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5522>)
+## func [CreateMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6029>)
 
 ```go
 func CreateMessage(fullname string) any
@@ -6681,7 +7311,7 @@ func GetAdminMethodsInfo() map[string]*MethodInfo
 GetAdminMethodsInfo returns the methods info for the admin service. It filters out the methods that are not prefixed with "/privpb.Admin/".
 
 <a name="GetMessageDescription"></a>
-## func [GetMessageDescription](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5530>)
+## func [GetMessageDescription](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6037>)
 
 ```go
 func GetMessageDescription(fullname string) *api.MessageDescription
@@ -6690,7 +7320,7 @@ func GetMessageDescription(fullname string) *api.MessageDescription
 
 
 <a name="GetMessageDescriptions"></a>
-## func [GetMessageDescriptions](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5506>)
+## func [GetMessageDescriptions](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6013>)
 
 ```go
 func GetMessageDescriptions() map[string]*api.MessageDescription
@@ -6726,7 +7356,7 @@ func MarshalJSON(v any) ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="RegisterAdminServer"></a>
-## func [RegisterAdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L757>)
+## func [RegisterAdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L857>)
 
 ```go
 func RegisterAdminServer(s grpc.ServiceRegistrar, srv AdminServer)
@@ -6735,7 +7365,7 @@ func RegisterAdminServer(s grpc.ServiceRegistrar, srv AdminServer)
 
 
 <a name="RegisterBackendServer"></a>
-## func [RegisterBackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L813>)
+## func [RegisterBackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L913>)
 
 ```go
 func RegisterBackendServer(s grpc.ServiceRegistrar, srv BackendServer)
@@ -6744,7 +7374,7 @@ func RegisterBackendServer(s grpc.ServiceRegistrar, srv BackendServer)
 
 
 <a name="ActivateIssuerRequest"></a>
-## type [ActivateIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L380-L399>)
+## type [ActivateIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L736-L755>)
 
 ActivateIssuerRequest specifies the externally signed certificate for a Pending issuer with the org named explicitly: the request of Backend.ActivateIssuer
 
@@ -6771,7 +7401,7 @@ type ActivateIssuerRequest struct {
 ```
 
 <a name="ActivateIssuerRequest.Descriptor"></a>
-### func \(\*ActivateIssuerRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L427>)
+### func \(\*ActivateIssuerRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L783>)
 
 ```go
 func (*ActivateIssuerRequest) Descriptor() ([]byte, []int)
@@ -6780,7 +7410,7 @@ func (*ActivateIssuerRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ActivateIssuerRequest.ProtoReflect.Descriptor instead.
 
 <a name="ActivateIssuerRequest.GetCertificate"></a>
-### func \(\*ActivateIssuerRequest\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L445>)
+### func \(\*ActivateIssuerRequest\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L801>)
 
 ```go
 func (x *ActivateIssuerRequest) GetCertificate() string
@@ -6789,7 +7419,7 @@ func (x *ActivateIssuerRequest) GetCertificate() string
 
 
 <a name="ActivateIssuerRequest.GetID"></a>
-### func \(\*ActivateIssuerRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L438>)
+### func \(\*ActivateIssuerRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L794>)
 
 ```go
 func (x *ActivateIssuerRequest) GetID() string
@@ -6798,7 +7428,7 @@ func (x *ActivateIssuerRequest) GetID() string
 
 
 <a name="ActivateIssuerRequest.GetIntermediates"></a>
-### func \(\*ActivateIssuerRequest\) [GetIntermediates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L452>)
+### func \(\*ActivateIssuerRequest\) [GetIntermediates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L808>)
 
 ```go
 func (x *ActivateIssuerRequest) GetIntermediates() string
@@ -6807,7 +7437,7 @@ func (x *ActivateIssuerRequest) GetIntermediates() string
 
 
 <a name="ActivateIssuerRequest.GetOrgID"></a>
-### func \(\*ActivateIssuerRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L431>)
+### func \(\*ActivateIssuerRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L787>)
 
 ```go
 func (x *ActivateIssuerRequest) GetOrgID() string
@@ -6816,7 +7446,7 @@ func (x *ActivateIssuerRequest) GetOrgID() string
 
 
 <a name="ActivateIssuerRequest.GetProjectID"></a>
-### func \(\*ActivateIssuerRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L466>)
+### func \(\*ActivateIssuerRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L822>)
 
 ```go
 func (x *ActivateIssuerRequest) GetProjectID() string
@@ -6825,7 +7455,7 @@ func (x *ActivateIssuerRequest) GetProjectID() string
 
 
 <a name="ActivateIssuerRequest.GetRoot"></a>
-### func \(\*ActivateIssuerRequest\) [GetRoot](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L459>)
+### func \(\*ActivateIssuerRequest\) [GetRoot](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L815>)
 
 ```go
 func (x *ActivateIssuerRequest) GetRoot() string
@@ -6834,7 +7464,7 @@ func (x *ActivateIssuerRequest) GetRoot() string
 
 
 <a name="ActivateIssuerRequest.MarshalJSON"></a>
-### func \(\*ActivateIssuerRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L37>)
+### func \(\*ActivateIssuerRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L87>)
 
 ```go
 func (msg *ActivateIssuerRequest) MarshalJSON() ([]byte, error)
@@ -6843,7 +7473,7 @@ func (msg *ActivateIssuerRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ActivateIssuerRequest.ProtoMessage"></a>
-### func \(\*ActivateIssuerRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L412>)
+### func \(\*ActivateIssuerRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L768>)
 
 ```go
 func (*ActivateIssuerRequest) ProtoMessage()
@@ -6852,7 +7482,7 @@ func (*ActivateIssuerRequest) ProtoMessage()
 
 
 <a name="ActivateIssuerRequest.ProtoReflect"></a>
-### func \(\*ActivateIssuerRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L414>)
+### func \(\*ActivateIssuerRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L770>)
 
 ```go
 func (x *ActivateIssuerRequest) ProtoReflect() protoreflect.Message
@@ -6861,7 +7491,7 @@ func (x *ActivateIssuerRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ActivateIssuerRequest.Reset"></a>
-### func \(\*ActivateIssuerRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L401>)
+### func \(\*ActivateIssuerRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L757>)
 
 ```go
 func (x *ActivateIssuerRequest) Reset()
@@ -6870,7 +7500,7 @@ func (x *ActivateIssuerRequest) Reset()
 
 
 <a name="ActivateIssuerRequest.String"></a>
-### func \(\*ActivateIssuerRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L408>)
+### func \(\*ActivateIssuerRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L764>)
 
 ```go
 func (x *ActivateIssuerRequest) String() string
@@ -6879,7 +7509,7 @@ func (x *ActivateIssuerRequest) String() string
 
 
 <a name="ActivateIssuerRequest.UnmarshalJSON"></a>
-### func \(\*ActivateIssuerRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L42>)
+### func \(\*ActivateIssuerRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L92>)
 
 ```go
 func (msg *ActivateIssuerRequest) UnmarshalJSON(b []byte) error
@@ -6888,7 +7518,7 @@ func (msg *ActivateIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ActivateIssuerRequest.Validate"></a>
-### func \(\*ActivateIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5385>)
+### func \(\*ActivateIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5877>)
 
 ```go
 func (m *ActivateIssuerRequest) Validate(ctx context.Context) error
@@ -6897,7 +7527,7 @@ func (m *ActivateIssuerRequest) Validate(ctx context.Context) error
 
 
 <a name="AdminClient"></a>
-## type [AdminClient](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L69-L168>)
+## type [AdminClient](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L74-L188>)
 
 AdminClient is the client API for Admin service.
 
@@ -6942,6 +7572,21 @@ type AdminClient interface {
     DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
     // GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
     GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error)
+    // RegisterKeyProvider registers a key provider of the org, its own
+    // account of a cloud key management service (CA.RegisterKeyProvider)
+    RegisterKeyProvider(ctx context.Context, in *RegisterKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error)
+    // VerifyKeyProvider signs in to the account of a key provider of the
+    // org and makes it Active (CA.VerifyKeyProvider)
+    VerifyKeyProvider(ctx context.Context, in *VerifyKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error)
+    // UpdateKeyProvider replaces the credentials of a key provider of the
+    // org (CA.UpdateKeyProvider)
+    UpdateKeyProvider(ctx context.Context, in *UpdateKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error)
+    // DeleteKeyProvider removes a key provider of the org that no issuer
+    // has its key in (CA.DeleteKeyProvider)
+    DeleteKeyProvider(ctx context.Context, in *DeleteKeyProviderRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+    // GetOrgKeyProviders returns every key provider of the org, without its
+    // secret credentials (CA.GetOrgKeyProviders)
+    GetOrgKeyProviders(ctx context.Context, in *GetOrgKeyProvidersRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvidersResponse, error)
     // GetServerMetadata returns the configured public addresses of the
     // issuers (CA.GetServerMetadata). Admin may omit OrgID.
     GetServerMetadata(ctx context.Context, in *GetServerMetadataRequest, opts ...grpc.CallOption) (*pb.ServerMetadata, error)
@@ -7009,7 +7654,7 @@ type AdminClient interface {
 ```
 
 <a name="NewAdminClient"></a>
-### func [NewAdminClient](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L174>)
+### func [NewAdminClient](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L194>)
 
 ```go
 func NewAdminClient(cc grpc.ClientConnInterface) AdminClient
@@ -7018,7 +7663,7 @@ func NewAdminClient(cc grpc.ClientConnInterface) AdminClient
 
 
 <a name="AdminServer"></a>
-## type [AdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L535-L634>)
+## type [AdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L605-L719>)
 
 AdminServer is the server API for Admin service. All implementations should embed UnimplementedAdminServer for forward compatibility.
 
@@ -7061,6 +7706,21 @@ type AdminServer interface {
     DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
     // GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
     GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
+    // RegisterKeyProvider registers a key provider of the org, its own
+    // account of a cloud key management service (CA.RegisterKeyProvider)
+    RegisterKeyProvider(context.Context, *RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error)
+    // VerifyKeyProvider signs in to the account of a key provider of the
+    // org and makes it Active (CA.VerifyKeyProvider)
+    VerifyKeyProvider(context.Context, *VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error)
+    // UpdateKeyProvider replaces the credentials of a key provider of the
+    // org (CA.UpdateKeyProvider)
+    UpdateKeyProvider(context.Context, *UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error)
+    // DeleteKeyProvider removes a key provider of the org that no issuer
+    // has its key in (CA.DeleteKeyProvider)
+    DeleteKeyProvider(context.Context, *DeleteKeyProviderRequest) (*emptypb.Empty, error)
+    // GetOrgKeyProviders returns every key provider of the org, without its
+    // secret credentials (CA.GetOrgKeyProviders)
+    GetOrgKeyProviders(context.Context, *GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error)
     // GetServerMetadata returns the configured public addresses of the
     // issuers (CA.GetServerMetadata). Admin may omit OrgID.
     GetServerMetadata(context.Context, *GetServerMetadataRequest) (*pb.ServerMetadata, error)
@@ -7128,7 +7788,7 @@ type AdminServer interface {
 ```
 
 <a name="ApproveCeremonyRequest"></a>
-## type [ApproveCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2666-L2684>)
+## type [ApproveCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3022-L3040>)
 
 ApproveCeremonyRequest specifies the approval of the caller with the org named explicitly: the request of Backend.ApproveCeremony
 
@@ -7154,7 +7814,7 @@ type ApproveCeremonyRequest struct {
 ```
 
 <a name="ApproveCeremonyRequest.Descriptor"></a>
-### func \(\*ApproveCeremonyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2712>)
+### func \(\*ApproveCeremonyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3068>)
 
 ```go
 func (*ApproveCeremonyRequest) Descriptor() ([]byte, []int)
@@ -7163,7 +7823,7 @@ func (*ApproveCeremonyRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ApproveCeremonyRequest.ProtoReflect.Descriptor instead.
 
 <a name="ApproveCeremonyRequest.GetComment"></a>
-### func \(\*ApproveCeremonyRequest\) [GetComment](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2744>)
+### func \(\*ApproveCeremonyRequest\) [GetComment](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3100>)
 
 ```go
 func (x *ApproveCeremonyRequest) GetComment() string
@@ -7172,7 +7832,7 @@ func (x *ApproveCeremonyRequest) GetComment() string
 
 
 <a name="ApproveCeremonyRequest.GetDigest"></a>
-### func \(\*ApproveCeremonyRequest\) [GetDigest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2737>)
+### func \(\*ApproveCeremonyRequest\) [GetDigest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3093>)
 
 ```go
 func (x *ApproveCeremonyRequest) GetDigest() string
@@ -7181,7 +7841,7 @@ func (x *ApproveCeremonyRequest) GetDigest() string
 
 
 <a name="ApproveCeremonyRequest.GetID"></a>
-### func \(\*ApproveCeremonyRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2723>)
+### func \(\*ApproveCeremonyRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3079>)
 
 ```go
 func (x *ApproveCeremonyRequest) GetID() string
@@ -7190,7 +7850,7 @@ func (x *ApproveCeremonyRequest) GetID() string
 
 
 <a name="ApproveCeremonyRequest.GetOrgID"></a>
-### func \(\*ApproveCeremonyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2716>)
+### func \(\*ApproveCeremonyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3072>)
 
 ```go
 func (x *ApproveCeremonyRequest) GetOrgID() string
@@ -7199,7 +7859,7 @@ func (x *ApproveCeremonyRequest) GetOrgID() string
 
 
 <a name="ApproveCeremonyRequest.GetProjectID"></a>
-### func \(\*ApproveCeremonyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2730>)
+### func \(\*ApproveCeremonyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3086>)
 
 ```go
 func (x *ApproveCeremonyRequest) GetProjectID() string
@@ -7208,7 +7868,7 @@ func (x *ApproveCeremonyRequest) GetProjectID() string
 
 
 <a name="ApproveCeremonyRequest.MarshalJSON"></a>
-### func \(\*ApproveCeremonyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L307>)
+### func \(\*ApproveCeremonyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L357>)
 
 ```go
 func (msg *ApproveCeremonyRequest) MarshalJSON() ([]byte, error)
@@ -7217,7 +7877,7 @@ func (msg *ApproveCeremonyRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ApproveCeremonyRequest.ProtoMessage"></a>
-### func \(\*ApproveCeremonyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2697>)
+### func \(\*ApproveCeremonyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3053>)
 
 ```go
 func (*ApproveCeremonyRequest) ProtoMessage()
@@ -7226,7 +7886,7 @@ func (*ApproveCeremonyRequest) ProtoMessage()
 
 
 <a name="ApproveCeremonyRequest.ProtoReflect"></a>
-### func \(\*ApproveCeremonyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2699>)
+### func \(\*ApproveCeremonyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3055>)
 
 ```go
 func (x *ApproveCeremonyRequest) ProtoReflect() protoreflect.Message
@@ -7235,7 +7895,7 @@ func (x *ApproveCeremonyRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ApproveCeremonyRequest.Reset"></a>
-### func \(\*ApproveCeremonyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2686>)
+### func \(\*ApproveCeremonyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3042>)
 
 ```go
 func (x *ApproveCeremonyRequest) Reset()
@@ -7244,7 +7904,7 @@ func (x *ApproveCeremonyRequest) Reset()
 
 
 <a name="ApproveCeremonyRequest.String"></a>
-### func \(\*ApproveCeremonyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2693>)
+### func \(\*ApproveCeremonyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3049>)
 
 ```go
 func (x *ApproveCeremonyRequest) String() string
@@ -7253,7 +7913,7 @@ func (x *ApproveCeremonyRequest) String() string
 
 
 <a name="ApproveCeremonyRequest.UnmarshalJSON"></a>
-### func \(\*ApproveCeremonyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L312>)
+### func \(\*ApproveCeremonyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L362>)
 
 ```go
 func (msg *ApproveCeremonyRequest) UnmarshalJSON(b []byte) error
@@ -7262,7 +7922,7 @@ func (msg *ApproveCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ApproveCeremonyRequest.Validate"></a>
-### func \(\*ApproveCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5388>)
+### func \(\*ApproveCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5880>)
 
 ```go
 func (m *ApproveCeremonyRequest) Validate(ctx context.Context) error
@@ -7271,7 +7931,7 @@ func (m *ApproveCeremonyRequest) Validate(ctx context.Context) error
 
 
 <a name="BackendClient"></a>
-## type [BackendClient](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L80-L184>)
+## type [BackendClient](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L85-L204>)
 
 BackendClient is the client API for Backend service.
 
@@ -7304,6 +7964,21 @@ type BackendClient interface {
     DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
     // GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
     GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error)
+    // RegisterKeyProvider registers a key provider of the org, its own
+    // account of a cloud key management service (CA.RegisterKeyProvider)
+    RegisterKeyProvider(ctx context.Context, in *RegisterKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error)
+    // VerifyKeyProvider signs in to the account of a key provider of the
+    // org and makes it Active (CA.VerifyKeyProvider)
+    VerifyKeyProvider(ctx context.Context, in *VerifyKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error)
+    // UpdateKeyProvider replaces the credentials of a key provider of the
+    // org (CA.UpdateKeyProvider)
+    UpdateKeyProvider(ctx context.Context, in *UpdateKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error)
+    // DeleteKeyProvider removes a key provider of the org that no issuer
+    // has its key in (CA.DeleteKeyProvider)
+    DeleteKeyProvider(ctx context.Context, in *DeleteKeyProviderRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+    // GetOrgKeyProviders returns every key provider of the org, without its
+    // secret credentials (CA.GetOrgKeyProviders)
+    GetOrgKeyProviders(ctx context.Context, in *GetOrgKeyProvidersRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvidersResponse, error)
     // GetServerMetadata returns the configured public addresses of the
     // issuers (CA.GetServerMetadata). Admin may omit OrgID.
     GetServerMetadata(ctx context.Context, in *GetServerMetadataRequest, opts ...grpc.CallOption) (*pb.ServerMetadata, error)
@@ -7388,7 +8063,7 @@ type BackendClient interface {
 ```
 
 <a name="NewBackendClient"></a>
-### func [NewBackendClient](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L190>)
+### func [NewBackendClient](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L210>)
 
 ```go
 func NewBackendClient(cc grpc.ClientConnInterface) BackendClient
@@ -7397,7 +8072,7 @@ func NewBackendClient(cc grpc.ClientConnInterface) BackendClient
 
 
 <a name="BackendServer"></a>
-## type [BackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L580-L684>)
+## type [BackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L650-L769>)
 
 BackendServer is the server API for Backend service. All implementations should embed UnimplementedBackendServer for forward compatibility.
 
@@ -7428,6 +8103,21 @@ type BackendServer interface {
     DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
     // GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
     GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
+    // RegisterKeyProvider registers a key provider of the org, its own
+    // account of a cloud key management service (CA.RegisterKeyProvider)
+    RegisterKeyProvider(context.Context, *RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error)
+    // VerifyKeyProvider signs in to the account of a key provider of the
+    // org and makes it Active (CA.VerifyKeyProvider)
+    VerifyKeyProvider(context.Context, *VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error)
+    // UpdateKeyProvider replaces the credentials of a key provider of the
+    // org (CA.UpdateKeyProvider)
+    UpdateKeyProvider(context.Context, *UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error)
+    // DeleteKeyProvider removes a key provider of the org that no issuer
+    // has its key in (CA.DeleteKeyProvider)
+    DeleteKeyProvider(context.Context, *DeleteKeyProviderRequest) (*emptypb.Empty, error)
+    // GetOrgKeyProviders returns every key provider of the org, without its
+    // secret credentials (CA.GetOrgKeyProviders)
+    GetOrgKeyProviders(context.Context, *GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error)
     // GetServerMetadata returns the configured public addresses of the
     // issuers (CA.GetServerMetadata). Admin may omit OrgID.
     GetServerMetadata(context.Context, *GetServerMetadataRequest) (*pb.ServerMetadata, error)
@@ -7512,7 +8202,7 @@ type BackendServer interface {
 ```
 
 <a name="CancelCeremonyRequest"></a>
-## type [CancelCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2828-L2839>)
+## type [CancelCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3184-L3195>)
 
 CancelCeremonyRequest specifies a ceremony to withdraw with the org named explicitly: the request of Backend.CancelCeremony
 
@@ -7531,7 +8221,7 @@ type CancelCeremonyRequest struct {
 ```
 
 <a name="CancelCeremonyRequest.Descriptor"></a>
-### func \(\*CancelCeremonyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2867>)
+### func \(\*CancelCeremonyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3223>)
 
 ```go
 func (*CancelCeremonyRequest) Descriptor() ([]byte, []int)
@@ -7540,7 +8230,7 @@ func (*CancelCeremonyRequest) Descriptor() ([]byte, []int)
 Deprecated: Use CancelCeremonyRequest.ProtoReflect.Descriptor instead.
 
 <a name="CancelCeremonyRequest.GetID"></a>
-### func \(\*CancelCeremonyRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2878>)
+### func \(\*CancelCeremonyRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3234>)
 
 ```go
 func (x *CancelCeremonyRequest) GetID() string
@@ -7549,7 +8239,7 @@ func (x *CancelCeremonyRequest) GetID() string
 
 
 <a name="CancelCeremonyRequest.GetOrgID"></a>
-### func \(\*CancelCeremonyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2871>)
+### func \(\*CancelCeremonyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3227>)
 
 ```go
 func (x *CancelCeremonyRequest) GetOrgID() string
@@ -7558,7 +8248,7 @@ func (x *CancelCeremonyRequest) GetOrgID() string
 
 
 <a name="CancelCeremonyRequest.GetProjectID"></a>
-### func \(\*CancelCeremonyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2885>)
+### func \(\*CancelCeremonyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3241>)
 
 ```go
 func (x *CancelCeremonyRequest) GetProjectID() string
@@ -7567,7 +8257,7 @@ func (x *CancelCeremonyRequest) GetProjectID() string
 
 
 <a name="CancelCeremonyRequest.MarshalJSON"></a>
-### func \(\*CancelCeremonyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L327>)
+### func \(\*CancelCeremonyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L377>)
 
 ```go
 func (msg *CancelCeremonyRequest) MarshalJSON() ([]byte, error)
@@ -7576,7 +8266,7 @@ func (msg *CancelCeremonyRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="CancelCeremonyRequest.ProtoMessage"></a>
-### func \(\*CancelCeremonyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2852>)
+### func \(\*CancelCeremonyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3208>)
 
 ```go
 func (*CancelCeremonyRequest) ProtoMessage()
@@ -7585,7 +8275,7 @@ func (*CancelCeremonyRequest) ProtoMessage()
 
 
 <a name="CancelCeremonyRequest.ProtoReflect"></a>
-### func \(\*CancelCeremonyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2854>)
+### func \(\*CancelCeremonyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3210>)
 
 ```go
 func (x *CancelCeremonyRequest) ProtoReflect() protoreflect.Message
@@ -7594,7 +8284,7 @@ func (x *CancelCeremonyRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="CancelCeremonyRequest.Reset"></a>
-### func \(\*CancelCeremonyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2841>)
+### func \(\*CancelCeremonyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3197>)
 
 ```go
 func (x *CancelCeremonyRequest) Reset()
@@ -7603,7 +8293,7 @@ func (x *CancelCeremonyRequest) Reset()
 
 
 <a name="CancelCeremonyRequest.String"></a>
-### func \(\*CancelCeremonyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2848>)
+### func \(\*CancelCeremonyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3204>)
 
 ```go
 func (x *CancelCeremonyRequest) String() string
@@ -7612,7 +8302,7 @@ func (x *CancelCeremonyRequest) String() string
 
 
 <a name="CancelCeremonyRequest.UnmarshalJSON"></a>
-### func \(\*CancelCeremonyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L332>)
+### func \(\*CancelCeremonyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L382>)
 
 ```go
 func (msg *CancelCeremonyRequest) UnmarshalJSON(b []byte) error
@@ -7621,7 +8311,7 @@ func (msg *CancelCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="CancelCeremonyRequest.Validate"></a>
-### func \(\*CancelCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5391>)
+### func \(\*CancelCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5883>)
 
 ```go
 func (m *CancelCeremonyRequest) Validate(ctx context.Context) error
@@ -7639,7 +8329,7 @@ type CheckAccessFunc func(ctx context.Context, req any, action string) error
 ```
 
 <a name="CreateCeremonyRequest"></a>
-## type [CreateCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2530-L2562>)
+## type [CreateCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2886-L2918>)
 
 CreateCeremonyRequest specifies the operation of a ceremony with the org named explicitly: the request of Backend.CreateCeremony. The org of an operation is always the OrgID of this request: the OrgID inside an operation is ignored and replaced by it.
 
@@ -7679,7 +8369,7 @@ type CreateCeremonyRequest struct {
 ```
 
 <a name="CreateCeremonyRequest.Descriptor"></a>
-### func \(\*CreateCeremonyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2590>)
+### func \(\*CreateCeremonyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2946>)
 
 ```go
 func (*CreateCeremonyRequest) Descriptor() ([]byte, []int)
@@ -7688,7 +8378,7 @@ func (*CreateCeremonyRequest) Descriptor() ([]byte, []int)
 Deprecated: Use CreateCeremonyRequest.ProtoReflect.Descriptor instead.
 
 <a name="CreateCeremonyRequest.GetDescription"></a>
-### func \(\*CreateCeremonyRequest\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2615>)
+### func \(\*CreateCeremonyRequest\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2971>)
 
 ```go
 func (x *CreateCeremonyRequest) GetDescription() string
@@ -7697,7 +8387,7 @@ func (x *CreateCeremonyRequest) GetDescription() string
 
 
 <a name="CreateCeremonyRequest.GetIssuerActivation"></a>
-### func \(\*CreateCeremonyRequest\) [GetIssuerActivation](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2636>)
+### func \(\*CreateCeremonyRequest\) [GetIssuerActivation](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2992>)
 
 ```go
 func (x *CreateCeremonyRequest) GetIssuerActivation() *ActivateIssuerRequest
@@ -7706,7 +8396,7 @@ func (x *CreateCeremonyRequest) GetIssuerActivation() *ActivateIssuerRequest
 
 
 <a name="CreateCeremonyRequest.GetIssuerCertificate"></a>
-### func \(\*CreateCeremonyRequest\) [GetIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2629>)
+### func \(\*CreateCeremonyRequest\) [GetIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2985>)
 
 ```go
 func (x *CreateCeremonyRequest) GetIssuerCertificate() *SignIssuerCertificateRequest
@@ -7715,7 +8405,7 @@ func (x *CreateCeremonyRequest) GetIssuerCertificate() *SignIssuerCertificateReq
 
 
 <a name="CreateCeremonyRequest.GetIssuerDestruction"></a>
-### func \(\*CreateCeremonyRequest\) [GetIssuerDestruction](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2650>)
+### func \(\*CreateCeremonyRequest\) [GetIssuerDestruction](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3006>)
 
 ```go
 func (x *CreateCeremonyRequest) GetIssuerDestruction() *UpdateIssuerRequest
@@ -7724,7 +8414,7 @@ func (x *CreateCeremonyRequest) GetIssuerDestruction() *UpdateIssuerRequest
 
 
 <a name="CreateCeremonyRequest.GetIssuerImport"></a>
-### func \(\*CreateCeremonyRequest\) [GetIssuerImport](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2643>)
+### func \(\*CreateCeremonyRequest\) [GetIssuerImport](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2999>)
 
 ```go
 func (x *CreateCeremonyRequest) GetIssuerImport() *ImportIssuerRequest
@@ -7733,7 +8423,7 @@ func (x *CreateCeremonyRequest) GetIssuerImport() *ImportIssuerRequest
 
 
 <a name="CreateCeremonyRequest.GetIssuerKey"></a>
-### func \(\*CreateCeremonyRequest\) [GetIssuerKey](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2622>)
+### func \(\*CreateCeremonyRequest\) [GetIssuerKey](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2978>)
 
 ```go
 func (x *CreateCeremonyRequest) GetIssuerKey() *RegisterIssuerRequest
@@ -7742,7 +8432,7 @@ func (x *CreateCeremonyRequest) GetIssuerKey() *RegisterIssuerRequest
 
 
 <a name="CreateCeremonyRequest.GetLabel"></a>
-### func \(\*CreateCeremonyRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2608>)
+### func \(\*CreateCeremonyRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2964>)
 
 ```go
 func (x *CreateCeremonyRequest) GetLabel() string
@@ -7751,7 +8441,7 @@ func (x *CreateCeremonyRequest) GetLabel() string
 
 
 <a name="CreateCeremonyRequest.GetOrgID"></a>
-### func \(\*CreateCeremonyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2594>)
+### func \(\*CreateCeremonyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2950>)
 
 ```go
 func (x *CreateCeremonyRequest) GetOrgID() string
@@ -7760,7 +8450,7 @@ func (x *CreateCeremonyRequest) GetOrgID() string
 
 
 <a name="CreateCeremonyRequest.GetPolicyChange"></a>
-### func \(\*CreateCeremonyRequest\) [GetPolicyChange](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2657>)
+### func \(\*CreateCeremonyRequest\) [GetPolicyChange](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3013>)
 
 ```go
 func (x *CreateCeremonyRequest) GetPolicyChange() *SetPolicyRequest
@@ -7769,7 +8459,7 @@ func (x *CreateCeremonyRequest) GetPolicyChange() *SetPolicyRequest
 
 
 <a name="CreateCeremonyRequest.GetProjectID"></a>
-### func \(\*CreateCeremonyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2601>)
+### func \(\*CreateCeremonyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2957>)
 
 ```go
 func (x *CreateCeremonyRequest) GetProjectID() string
@@ -7778,7 +8468,7 @@ func (x *CreateCeremonyRequest) GetProjectID() string
 
 
 <a name="CreateCeremonyRequest.MarshalJSON"></a>
-### func \(\*CreateCeremonyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L297>)
+### func \(\*CreateCeremonyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L347>)
 
 ```go
 func (msg *CreateCeremonyRequest) MarshalJSON() ([]byte, error)
@@ -7787,7 +8477,7 @@ func (msg *CreateCeremonyRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="CreateCeremonyRequest.ProtoMessage"></a>
-### func \(\*CreateCeremonyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2575>)
+### func \(\*CreateCeremonyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2931>)
 
 ```go
 func (*CreateCeremonyRequest) ProtoMessage()
@@ -7796,7 +8486,7 @@ func (*CreateCeremonyRequest) ProtoMessage()
 
 
 <a name="CreateCeremonyRequest.ProtoReflect"></a>
-### func \(\*CreateCeremonyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2577>)
+### func \(\*CreateCeremonyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2933>)
 
 ```go
 func (x *CreateCeremonyRequest) ProtoReflect() protoreflect.Message
@@ -7805,7 +8495,7 @@ func (x *CreateCeremonyRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="CreateCeremonyRequest.Reset"></a>
-### func \(\*CreateCeremonyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2564>)
+### func \(\*CreateCeremonyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2920>)
 
 ```go
 func (x *CreateCeremonyRequest) Reset()
@@ -7814,7 +8504,7 @@ func (x *CreateCeremonyRequest) Reset()
 
 
 <a name="CreateCeremonyRequest.String"></a>
-### func \(\*CreateCeremonyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2571>)
+### func \(\*CreateCeremonyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2927>)
 
 ```go
 func (x *CreateCeremonyRequest) String() string
@@ -7823,7 +8513,7 @@ func (x *CreateCeremonyRequest) String() string
 
 
 <a name="CreateCeremonyRequest.UnmarshalJSON"></a>
-### func \(\*CreateCeremonyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L302>)
+### func \(\*CreateCeremonyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L352>)
 
 ```go
 func (msg *CreateCeremonyRequest) UnmarshalJSON(b []byte) error
@@ -7832,7 +8522,7 @@ func (msg *CreateCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="CreateCeremonyRequest.Validate"></a>
-### func \(\*CreateCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5394>)
+### func \(\*CreateCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5886>)
 
 ```go
 func (m *CreateCeremonyRequest) Validate(ctx context.Context) error
@@ -7841,7 +8531,7 @@ func (m *CreateCeremonyRequest) Validate(ctx context.Context) error
 
 
 <a name="DeleteIssuerRequest"></a>
-## type [DeleteIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1364-L1377>)
+## type [DeleteIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1720-L1733>)
 
 DeleteIssuerRequest specifies a Pending or an External issuer to remove, with the org named explicitly: the request of Backend.DeleteIssuer
 
@@ -7862,7 +8552,7 @@ type DeleteIssuerRequest struct {
 ```
 
 <a name="DeleteIssuerRequest.Descriptor"></a>
-### func \(\*DeleteIssuerRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1405>)
+### func \(\*DeleteIssuerRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1761>)
 
 ```go
 func (*DeleteIssuerRequest) Descriptor() ([]byte, []int)
@@ -7871,7 +8561,7 @@ func (*DeleteIssuerRequest) Descriptor() ([]byte, []int)
 Deprecated: Use DeleteIssuerRequest.ProtoReflect.Descriptor instead.
 
 <a name="DeleteIssuerRequest.GetID"></a>
-### func \(\*DeleteIssuerRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1416>)
+### func \(\*DeleteIssuerRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1772>)
 
 ```go
 func (x *DeleteIssuerRequest) GetID() string
@@ -7880,7 +8570,7 @@ func (x *DeleteIssuerRequest) GetID() string
 
 
 <a name="DeleteIssuerRequest.GetOrgID"></a>
-### func \(\*DeleteIssuerRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1409>)
+### func \(\*DeleteIssuerRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1765>)
 
 ```go
 func (x *DeleteIssuerRequest) GetOrgID() string
@@ -7889,7 +8579,7 @@ func (x *DeleteIssuerRequest) GetOrgID() string
 
 
 <a name="DeleteIssuerRequest.GetProjectID"></a>
-### func \(\*DeleteIssuerRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1423>)
+### func \(\*DeleteIssuerRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1779>)
 
 ```go
 func (x *DeleteIssuerRequest) GetProjectID() string
@@ -7898,7 +8588,7 @@ func (x *DeleteIssuerRequest) GetProjectID() string
 
 
 <a name="DeleteIssuerRequest.MarshalJSON"></a>
-### func \(\*DeleteIssuerRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L157>)
+### func \(\*DeleteIssuerRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L207>)
 
 ```go
 func (msg *DeleteIssuerRequest) MarshalJSON() ([]byte, error)
@@ -7907,7 +8597,7 @@ func (msg *DeleteIssuerRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="DeleteIssuerRequest.ProtoMessage"></a>
-### func \(\*DeleteIssuerRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1390>)
+### func \(\*DeleteIssuerRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1746>)
 
 ```go
 func (*DeleteIssuerRequest) ProtoMessage()
@@ -7916,7 +8606,7 @@ func (*DeleteIssuerRequest) ProtoMessage()
 
 
 <a name="DeleteIssuerRequest.ProtoReflect"></a>
-### func \(\*DeleteIssuerRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1392>)
+### func \(\*DeleteIssuerRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1748>)
 
 ```go
 func (x *DeleteIssuerRequest) ProtoReflect() protoreflect.Message
@@ -7925,7 +8615,7 @@ func (x *DeleteIssuerRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="DeleteIssuerRequest.Reset"></a>
-### func \(\*DeleteIssuerRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1379>)
+### func \(\*DeleteIssuerRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1735>)
 
 ```go
 func (x *DeleteIssuerRequest) Reset()
@@ -7934,7 +8624,7 @@ func (x *DeleteIssuerRequest) Reset()
 
 
 <a name="DeleteIssuerRequest.String"></a>
-### func \(\*DeleteIssuerRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1386>)
+### func \(\*DeleteIssuerRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1742>)
 
 ```go
 func (x *DeleteIssuerRequest) String() string
@@ -7943,7 +8633,7 @@ func (x *DeleteIssuerRequest) String() string
 
 
 <a name="DeleteIssuerRequest.UnmarshalJSON"></a>
-### func \(\*DeleteIssuerRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L162>)
+### func \(\*DeleteIssuerRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L212>)
 
 ```go
 func (msg *DeleteIssuerRequest) UnmarshalJSON(b []byte) error
@@ -7952,7 +8642,7 @@ func (msg *DeleteIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="DeleteIssuerRequest.Validate"></a>
-### func \(\*DeleteIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5397>)
+### func \(\*DeleteIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5889>)
 
 ```go
 func (m *DeleteIssuerRequest) Validate(ctx context.Context) error
@@ -7960,8 +8650,115 @@ func (m *DeleteIssuerRequest) Validate(ctx context.Context) error
 
 
 
+<a name="DeleteKeyProviderRequest"></a>
+## type [DeleteKeyProviderRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L488-L497>)
+
+DeleteKeyProviderRequest specifies the key provider to delete with the org named explicitly: the request of Backend.DeleteKeyProvider
+
+```go
+type DeleteKeyProviderRequest struct {
+
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+    // ID of the key provider
+    ID  string `protobuf:"bytes,2,opt,name=ID,proto3" json:"ID,omitempty"`
+    // contains filtered or unexported fields
+}
+```
+
+<a name="DeleteKeyProviderRequest.Descriptor"></a>
+### func \(\*DeleteKeyProviderRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L525>)
+
+```go
+func (*DeleteKeyProviderRequest) Descriptor() ([]byte, []int)
+```
+
+Deprecated: Use DeleteKeyProviderRequest.ProtoReflect.Descriptor instead.
+
+<a name="DeleteKeyProviderRequest.GetID"></a>
+### func \(\*DeleteKeyProviderRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L536>)
+
+```go
+func (x *DeleteKeyProviderRequest) GetID() string
+```
+
+
+
+<a name="DeleteKeyProviderRequest.GetOrgID"></a>
+### func \(\*DeleteKeyProviderRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L529>)
+
+```go
+func (x *DeleteKeyProviderRequest) GetOrgID() string
+```
+
+
+
+<a name="DeleteKeyProviderRequest.MarshalJSON"></a>
+### func \(\*DeleteKeyProviderRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L57>)
+
+```go
+func (msg *DeleteKeyProviderRequest) MarshalJSON() ([]byte, error)
+```
+
+MarshalJSON implements json.Marshaler
+
+<a name="DeleteKeyProviderRequest.ProtoMessage"></a>
+### func \(\*DeleteKeyProviderRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L510>)
+
+```go
+func (*DeleteKeyProviderRequest) ProtoMessage()
+```
+
+
+
+<a name="DeleteKeyProviderRequest.ProtoReflect"></a>
+### func \(\*DeleteKeyProviderRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L512>)
+
+```go
+func (x *DeleteKeyProviderRequest) ProtoReflect() protoreflect.Message
+```
+
+
+
+<a name="DeleteKeyProviderRequest.Reset"></a>
+### func \(\*DeleteKeyProviderRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L499>)
+
+```go
+func (x *DeleteKeyProviderRequest) Reset()
+```
+
+
+
+<a name="DeleteKeyProviderRequest.String"></a>
+### func \(\*DeleteKeyProviderRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L506>)
+
+```go
+func (x *DeleteKeyProviderRequest) String() string
+```
+
+
+
+<a name="DeleteKeyProviderRequest.UnmarshalJSON"></a>
+### func \(\*DeleteKeyProviderRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L62>)
+
+```go
+func (msg *DeleteKeyProviderRequest) UnmarshalJSON(b []byte) error
+```
+
+UnmarshalJSON implements json.Unmarshaler
+
+<a name="DeleteKeyProviderRequest.Validate"></a>
+### func \(\*DeleteKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5892>)
+
+```go
+func (m *DeleteKeyProviderRequest) Validate(ctx context.Context) error
+```
+
+
+
 <a name="DeleteProfileRequest"></a>
-## type [DeleteProfileRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1432-L1445>)
+## type [DeleteProfileRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1788-L1801>)
 
 DeleteProfileRequest deletes a profile with the org named explicitly: the request of Backend.DeleteProfile
 
@@ -7982,7 +8779,7 @@ type DeleteProfileRequest struct {
 ```
 
 <a name="DeleteProfileRequest.Descriptor"></a>
-### func \(\*DeleteProfileRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1473>)
+### func \(\*DeleteProfileRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1829>)
 
 ```go
 func (*DeleteProfileRequest) Descriptor() ([]byte, []int)
@@ -7991,7 +8788,7 @@ func (*DeleteProfileRequest) Descriptor() ([]byte, []int)
 Deprecated: Use DeleteProfileRequest.ProtoReflect.Descriptor instead.
 
 <a name="DeleteProfileRequest.GetID"></a>
-### func \(\*DeleteProfileRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1484>)
+### func \(\*DeleteProfileRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1840>)
 
 ```go
 func (x *DeleteProfileRequest) GetID() string
@@ -8000,7 +8797,7 @@ func (x *DeleteProfileRequest) GetID() string
 
 
 <a name="DeleteProfileRequest.GetOrgID"></a>
-### func \(\*DeleteProfileRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1477>)
+### func \(\*DeleteProfileRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1833>)
 
 ```go
 func (x *DeleteProfileRequest) GetOrgID() string
@@ -8009,7 +8806,7 @@ func (x *DeleteProfileRequest) GetOrgID() string
 
 
 <a name="DeleteProfileRequest.GetProjectID"></a>
-### func \(\*DeleteProfileRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1491>)
+### func \(\*DeleteProfileRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1847>)
 
 ```go
 func (x *DeleteProfileRequest) GetProjectID() string
@@ -8018,7 +8815,7 @@ func (x *DeleteProfileRequest) GetProjectID() string
 
 
 <a name="DeleteProfileRequest.MarshalJSON"></a>
-### func \(\*DeleteProfileRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L167>)
+### func \(\*DeleteProfileRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L217>)
 
 ```go
 func (msg *DeleteProfileRequest) MarshalJSON() ([]byte, error)
@@ -8027,7 +8824,7 @@ func (msg *DeleteProfileRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="DeleteProfileRequest.ProtoMessage"></a>
-### func \(\*DeleteProfileRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1458>)
+### func \(\*DeleteProfileRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1814>)
 
 ```go
 func (*DeleteProfileRequest) ProtoMessage()
@@ -8036,7 +8833,7 @@ func (*DeleteProfileRequest) ProtoMessage()
 
 
 <a name="DeleteProfileRequest.ProtoReflect"></a>
-### func \(\*DeleteProfileRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1460>)
+### func \(\*DeleteProfileRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1816>)
 
 ```go
 func (x *DeleteProfileRequest) ProtoReflect() protoreflect.Message
@@ -8045,7 +8842,7 @@ func (x *DeleteProfileRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="DeleteProfileRequest.Reset"></a>
-### func \(\*DeleteProfileRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1447>)
+### func \(\*DeleteProfileRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1803>)
 
 ```go
 func (x *DeleteProfileRequest) Reset()
@@ -8054,7 +8851,7 @@ func (x *DeleteProfileRequest) Reset()
 
 
 <a name="DeleteProfileRequest.String"></a>
-### func \(\*DeleteProfileRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1454>)
+### func \(\*DeleteProfileRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1810>)
 
 ```go
 func (x *DeleteProfileRequest) String() string
@@ -8063,7 +8860,7 @@ func (x *DeleteProfileRequest) String() string
 
 
 <a name="DeleteProfileRequest.UnmarshalJSON"></a>
-### func \(\*DeleteProfileRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L172>)
+### func \(\*DeleteProfileRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L222>)
 
 ```go
 func (msg *DeleteProfileRequest) UnmarshalJSON(b []byte) error
@@ -8072,7 +8869,7 @@ func (msg *DeleteProfileRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="DeleteProfileRequest.Validate"></a>
-### func \(\*DeleteProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5400>)
+### func \(\*DeleteProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5895>)
 
 ```go
 func (m *DeleteProfileRequest) Validate(ctx context.Context) error
@@ -8081,7 +8878,7 @@ func (m *DeleteProfileRequest) Validate(ctx context.Context) error
 
 
 <a name="ExecuteCeremonyRequest"></a>
-## type [ExecuteCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2894-L2905>)
+## type [ExecuteCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3250-L3261>)
 
 ExecuteCeremonyRequest specifies an Approved ceremony to run with the org named explicitly: the request of Backend.ExecuteCeremony
 
@@ -8100,7 +8897,7 @@ type ExecuteCeremonyRequest struct {
 ```
 
 <a name="ExecuteCeremonyRequest.Descriptor"></a>
-### func \(\*ExecuteCeremonyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2933>)
+### func \(\*ExecuteCeremonyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3289>)
 
 ```go
 func (*ExecuteCeremonyRequest) Descriptor() ([]byte, []int)
@@ -8109,7 +8906,7 @@ func (*ExecuteCeremonyRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ExecuteCeremonyRequest.ProtoReflect.Descriptor instead.
 
 <a name="ExecuteCeremonyRequest.GetID"></a>
-### func \(\*ExecuteCeremonyRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2944>)
+### func \(\*ExecuteCeremonyRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3300>)
 
 ```go
 func (x *ExecuteCeremonyRequest) GetID() string
@@ -8118,7 +8915,7 @@ func (x *ExecuteCeremonyRequest) GetID() string
 
 
 <a name="ExecuteCeremonyRequest.GetOrgID"></a>
-### func \(\*ExecuteCeremonyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2937>)
+### func \(\*ExecuteCeremonyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3293>)
 
 ```go
 func (x *ExecuteCeremonyRequest) GetOrgID() string
@@ -8127,7 +8924,7 @@ func (x *ExecuteCeremonyRequest) GetOrgID() string
 
 
 <a name="ExecuteCeremonyRequest.GetProjectID"></a>
-### func \(\*ExecuteCeremonyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2951>)
+### func \(\*ExecuteCeremonyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3307>)
 
 ```go
 func (x *ExecuteCeremonyRequest) GetProjectID() string
@@ -8136,7 +8933,7 @@ func (x *ExecuteCeremonyRequest) GetProjectID() string
 
 
 <a name="ExecuteCeremonyRequest.MarshalJSON"></a>
-### func \(\*ExecuteCeremonyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L337>)
+### func \(\*ExecuteCeremonyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L387>)
 
 ```go
 func (msg *ExecuteCeremonyRequest) MarshalJSON() ([]byte, error)
@@ -8145,7 +8942,7 @@ func (msg *ExecuteCeremonyRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ExecuteCeremonyRequest.ProtoMessage"></a>
-### func \(\*ExecuteCeremonyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2918>)
+### func \(\*ExecuteCeremonyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3274>)
 
 ```go
 func (*ExecuteCeremonyRequest) ProtoMessage()
@@ -8154,7 +8951,7 @@ func (*ExecuteCeremonyRequest) ProtoMessage()
 
 
 <a name="ExecuteCeremonyRequest.ProtoReflect"></a>
-### func \(\*ExecuteCeremonyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2920>)
+### func \(\*ExecuteCeremonyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3276>)
 
 ```go
 func (x *ExecuteCeremonyRequest) ProtoReflect() protoreflect.Message
@@ -8163,7 +8960,7 @@ func (x *ExecuteCeremonyRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ExecuteCeremonyRequest.Reset"></a>
-### func \(\*ExecuteCeremonyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2907>)
+### func \(\*ExecuteCeremonyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3263>)
 
 ```go
 func (x *ExecuteCeremonyRequest) Reset()
@@ -8172,7 +8969,7 @@ func (x *ExecuteCeremonyRequest) Reset()
 
 
 <a name="ExecuteCeremonyRequest.String"></a>
-### func \(\*ExecuteCeremonyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2914>)
+### func \(\*ExecuteCeremonyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3270>)
 
 ```go
 func (x *ExecuteCeremonyRequest) String() string
@@ -8181,7 +8978,7 @@ func (x *ExecuteCeremonyRequest) String() string
 
 
 <a name="ExecuteCeremonyRequest.UnmarshalJSON"></a>
-### func \(\*ExecuteCeremonyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L342>)
+### func \(\*ExecuteCeremonyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L392>)
 
 ```go
 func (msg *ExecuteCeremonyRequest) UnmarshalJSON(b []byte) error
@@ -8190,7 +8987,7 @@ func (msg *ExecuteCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ExecuteCeremonyRequest.Validate"></a>
-### func \(\*ExecuteCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5403>)
+### func \(\*ExecuteCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5898>)
 
 ```go
 func (m *ExecuteCeremonyRequest) Validate(ctx context.Context) error
@@ -8199,7 +8996,7 @@ func (m *ExecuteCeremonyRequest) Validate(ctx context.Context) error
 
 
 <a name="GetCeremonyRequest"></a>
-## type [GetCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2960-L2971>)
+## type [GetCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3316-L3327>)
 
 GetCeremonyRequest specifies a ceremony with the org named explicitly: the request of Backend.GetCeremony
 
@@ -8218,7 +9015,7 @@ type GetCeremonyRequest struct {
 ```
 
 <a name="GetCeremonyRequest.Descriptor"></a>
-### func \(\*GetCeremonyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2999>)
+### func \(\*GetCeremonyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3355>)
 
 ```go
 func (*GetCeremonyRequest) Descriptor() ([]byte, []int)
@@ -8227,7 +9024,7 @@ func (*GetCeremonyRequest) Descriptor() ([]byte, []int)
 Deprecated: Use GetCeremonyRequest.ProtoReflect.Descriptor instead.
 
 <a name="GetCeremonyRequest.GetID"></a>
-### func \(\*GetCeremonyRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3010>)
+### func \(\*GetCeremonyRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3366>)
 
 ```go
 func (x *GetCeremonyRequest) GetID() string
@@ -8236,7 +9033,7 @@ func (x *GetCeremonyRequest) GetID() string
 
 
 <a name="GetCeremonyRequest.GetOrgID"></a>
-### func \(\*GetCeremonyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3003>)
+### func \(\*GetCeremonyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3359>)
 
 ```go
 func (x *GetCeremonyRequest) GetOrgID() string
@@ -8245,7 +9042,7 @@ func (x *GetCeremonyRequest) GetOrgID() string
 
 
 <a name="GetCeremonyRequest.GetProjectID"></a>
-### func \(\*GetCeremonyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3017>)
+### func \(\*GetCeremonyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3373>)
 
 ```go
 func (x *GetCeremonyRequest) GetProjectID() string
@@ -8254,7 +9051,7 @@ func (x *GetCeremonyRequest) GetProjectID() string
 
 
 <a name="GetCeremonyRequest.MarshalJSON"></a>
-### func \(\*GetCeremonyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L347>)
+### func \(\*GetCeremonyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L397>)
 
 ```go
 func (msg *GetCeremonyRequest) MarshalJSON() ([]byte, error)
@@ -8263,7 +9060,7 @@ func (msg *GetCeremonyRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="GetCeremonyRequest.ProtoMessage"></a>
-### func \(\*GetCeremonyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2984>)
+### func \(\*GetCeremonyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3340>)
 
 ```go
 func (*GetCeremonyRequest) ProtoMessage()
@@ -8272,7 +9069,7 @@ func (*GetCeremonyRequest) ProtoMessage()
 
 
 <a name="GetCeremonyRequest.ProtoReflect"></a>
-### func \(\*GetCeremonyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2986>)
+### func \(\*GetCeremonyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3342>)
 
 ```go
 func (x *GetCeremonyRequest) ProtoReflect() protoreflect.Message
@@ -8281,7 +9078,7 @@ func (x *GetCeremonyRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="GetCeremonyRequest.Reset"></a>
-### func \(\*GetCeremonyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2973>)
+### func \(\*GetCeremonyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3329>)
 
 ```go
 func (x *GetCeremonyRequest) Reset()
@@ -8290,7 +9087,7 @@ func (x *GetCeremonyRequest) Reset()
 
 
 <a name="GetCeremonyRequest.String"></a>
-### func \(\*GetCeremonyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2980>)
+### func \(\*GetCeremonyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3336>)
 
 ```go
 func (x *GetCeremonyRequest) String() string
@@ -8299,7 +9096,7 @@ func (x *GetCeremonyRequest) String() string
 
 
 <a name="GetCeremonyRequest.UnmarshalJSON"></a>
-### func \(\*GetCeremonyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L352>)
+### func \(\*GetCeremonyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L402>)
 
 ```go
 func (msg *GetCeremonyRequest) UnmarshalJSON(b []byte) error
@@ -8308,7 +9105,7 @@ func (msg *GetCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetCeremonyRequest.Validate"></a>
-### func \(\*GetCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5406>)
+### func \(\*GetCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5901>)
 
 ```go
 func (m *GetCeremonyRequest) Validate(ctx context.Context) error
@@ -8317,7 +9114,7 @@ func (m *GetCeremonyRequest) Validate(ctx context.Context) error
 
 
 <a name="GetCertificateRequest"></a>
-## type [GetCertificateRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1748-L1763>)
+## type [GetCertificateRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2104-L2119>)
 
 GetCertificateRequest specifies certificate by ID, SKID, Sha256 or issuer and serial number with the org named explicitly: the request of Backend.GetCertificate
 
@@ -8340,7 +9137,7 @@ type GetCertificateRequest struct {
 ```
 
 <a name="GetCertificateRequest.Descriptor"></a>
-### func \(\*GetCertificateRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1791>)
+### func \(\*GetCertificateRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2147>)
 
 ```go
 func (*GetCertificateRequest) Descriptor() ([]byte, []int)
@@ -8349,7 +9146,7 @@ func (*GetCertificateRequest) Descriptor() ([]byte, []int)
 Deprecated: Use GetCertificateRequest.ProtoReflect.Descriptor instead.
 
 <a name="GetCertificateRequest.GetID"></a>
-### func \(\*GetCertificateRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1802>)
+### func \(\*GetCertificateRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2158>)
 
 ```go
 func (x *GetCertificateRequest) GetID() string
@@ -8358,7 +9155,7 @@ func (x *GetCertificateRequest) GetID() string
 
 
 <a name="GetCertificateRequest.GetIssuerSerial"></a>
-### func \(\*GetCertificateRequest\) [GetIssuerSerial](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1823>)
+### func \(\*GetCertificateRequest\) [GetIssuerSerial](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2179>)
 
 ```go
 func (x *GetCertificateRequest) GetIssuerSerial() *pb.IssuerSerial
@@ -8367,7 +9164,7 @@ func (x *GetCertificateRequest) GetIssuerSerial() *pb.IssuerSerial
 
 
 <a name="GetCertificateRequest.GetOrgID"></a>
-### func \(\*GetCertificateRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1795>)
+### func \(\*GetCertificateRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2151>)
 
 ```go
 func (x *GetCertificateRequest) GetOrgID() string
@@ -8376,7 +9173,7 @@ func (x *GetCertificateRequest) GetOrgID() string
 
 
 <a name="GetCertificateRequest.GetSKID"></a>
-### func \(\*GetCertificateRequest\) [GetSKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1809>)
+### func \(\*GetCertificateRequest\) [GetSKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2165>)
 
 ```go
 func (x *GetCertificateRequest) GetSKID() string
@@ -8385,7 +9182,7 @@ func (x *GetCertificateRequest) GetSKID() string
 
 
 <a name="GetCertificateRequest.GetSha256"></a>
-### func \(\*GetCertificateRequest\) [GetSha256](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1816>)
+### func \(\*GetCertificateRequest\) [GetSha256](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2172>)
 
 ```go
 func (x *GetCertificateRequest) GetSha256() string
@@ -8394,7 +9191,7 @@ func (x *GetCertificateRequest) GetSha256() string
 
 
 <a name="GetCertificateRequest.MarshalJSON"></a>
-### func \(\*GetCertificateRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L197>)
+### func \(\*GetCertificateRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L247>)
 
 ```go
 func (msg *GetCertificateRequest) MarshalJSON() ([]byte, error)
@@ -8403,7 +9200,7 @@ func (msg *GetCertificateRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="GetCertificateRequest.ProtoMessage"></a>
-### func \(\*GetCertificateRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1776>)
+### func \(\*GetCertificateRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2132>)
 
 ```go
 func (*GetCertificateRequest) ProtoMessage()
@@ -8412,7 +9209,7 @@ func (*GetCertificateRequest) ProtoMessage()
 
 
 <a name="GetCertificateRequest.ProtoReflect"></a>
-### func \(\*GetCertificateRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1778>)
+### func \(\*GetCertificateRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2134>)
 
 ```go
 func (x *GetCertificateRequest) ProtoReflect() protoreflect.Message
@@ -8421,7 +9218,7 @@ func (x *GetCertificateRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="GetCertificateRequest.Reset"></a>
-### func \(\*GetCertificateRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1765>)
+### func \(\*GetCertificateRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2121>)
 
 ```go
 func (x *GetCertificateRequest) Reset()
@@ -8430,7 +9227,7 @@ func (x *GetCertificateRequest) Reset()
 
 
 <a name="GetCertificateRequest.String"></a>
-### func \(\*GetCertificateRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1772>)
+### func \(\*GetCertificateRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2128>)
 
 ```go
 func (x *GetCertificateRequest) String() string
@@ -8439,7 +9236,7 @@ func (x *GetCertificateRequest) String() string
 
 
 <a name="GetCertificateRequest.UnmarshalJSON"></a>
-### func \(\*GetCertificateRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L202>)
+### func \(\*GetCertificateRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L252>)
 
 ```go
 func (msg *GetCertificateRequest) UnmarshalJSON(b []byte) error
@@ -8448,7 +9245,7 @@ func (msg *GetCertificateRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetCertificateRequest.Validate"></a>
-### func \(\*GetCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5409>)
+### func \(\*GetCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5904>)
 
 ```go
 func (m *GetCertificateRequest) Validate(ctx context.Context) error
@@ -8457,7 +9254,7 @@ func (m *GetCertificateRequest) Validate(ctx context.Context) error
 
 
 <a name="GetCrlRequest"></a>
-## type [GetCrlRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2140-L2149>)
+## type [GetCrlRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2496-L2505>)
 
 GetCrlRequest specifies CRL request by IKID with the org named explicitly: the request of Backend.GetCRL
 
@@ -8474,7 +9271,7 @@ type GetCrlRequest struct {
 ```
 
 <a name="GetCrlRequest.Descriptor"></a>
-### func \(\*GetCrlRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2177>)
+### func \(\*GetCrlRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2533>)
 
 ```go
 func (*GetCrlRequest) Descriptor() ([]byte, []int)
@@ -8483,7 +9280,7 @@ func (*GetCrlRequest) Descriptor() ([]byte, []int)
 Deprecated: Use GetCrlRequest.ProtoReflect.Descriptor instead.
 
 <a name="GetCrlRequest.GetIKID"></a>
-### func \(\*GetCrlRequest\) [GetIKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2188>)
+### func \(\*GetCrlRequest\) [GetIKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2544>)
 
 ```go
 func (x *GetCrlRequest) GetIKID() string
@@ -8492,7 +9289,7 @@ func (x *GetCrlRequest) GetIKID() string
 
 
 <a name="GetCrlRequest.GetOrgID"></a>
-### func \(\*GetCrlRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2181>)
+### func \(\*GetCrlRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2537>)
 
 ```go
 func (x *GetCrlRequest) GetOrgID() string
@@ -8501,7 +9298,7 @@ func (x *GetCrlRequest) GetOrgID() string
 
 
 <a name="GetCrlRequest.MarshalJSON"></a>
-### func \(\*GetCrlRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L237>)
+### func \(\*GetCrlRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L287>)
 
 ```go
 func (msg *GetCrlRequest) MarshalJSON() ([]byte, error)
@@ -8510,7 +9307,7 @@ func (msg *GetCrlRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="GetCrlRequest.ProtoMessage"></a>
-### func \(\*GetCrlRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2162>)
+### func \(\*GetCrlRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2518>)
 
 ```go
 func (*GetCrlRequest) ProtoMessage()
@@ -8519,7 +9316,7 @@ func (*GetCrlRequest) ProtoMessage()
 
 
 <a name="GetCrlRequest.ProtoReflect"></a>
-### func \(\*GetCrlRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2164>)
+### func \(\*GetCrlRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2520>)
 
 ```go
 func (x *GetCrlRequest) ProtoReflect() protoreflect.Message
@@ -8528,7 +9325,7 @@ func (x *GetCrlRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="GetCrlRequest.Reset"></a>
-### func \(\*GetCrlRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2151>)
+### func \(\*GetCrlRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2507>)
 
 ```go
 func (x *GetCrlRequest) Reset()
@@ -8537,7 +9334,7 @@ func (x *GetCrlRequest) Reset()
 
 
 <a name="GetCrlRequest.String"></a>
-### func \(\*GetCrlRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2158>)
+### func \(\*GetCrlRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2514>)
 
 ```go
 func (x *GetCrlRequest) String() string
@@ -8546,7 +9343,7 @@ func (x *GetCrlRequest) String() string
 
 
 <a name="GetCrlRequest.UnmarshalJSON"></a>
-### func \(\*GetCrlRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L242>)
+### func \(\*GetCrlRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L292>)
 
 ```go
 func (msg *GetCrlRequest) UnmarshalJSON(b []byte) error
@@ -8555,7 +9352,7 @@ func (msg *GetCrlRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetCrlRequest.Validate"></a>
-### func \(\*GetCrlRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5412>)
+### func \(\*GetCrlRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5907>)
 
 ```go
 func (m *GetCrlRequest) Validate(ctx context.Context) error
@@ -8564,7 +9361,7 @@ func (m *GetCrlRequest) Validate(ctx context.Context) error
 
 
 <a name="GetIssuerRequest"></a>
-## type [GetIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L475-L490>)
+## type [GetIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L831-L846>)
 
 GetIssuerRequest specifies an issuer by ID, label or IKID with the org named explicitly: the request of Backend.GetIssuer
 
@@ -8587,7 +9384,7 @@ type GetIssuerRequest struct {
 ```
 
 <a name="GetIssuerRequest.Descriptor"></a>
-### func \(\*GetIssuerRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L518>)
+### func \(\*GetIssuerRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L874>)
 
 ```go
 func (*GetIssuerRequest) Descriptor() ([]byte, []int)
@@ -8596,7 +9393,7 @@ func (*GetIssuerRequest) Descriptor() ([]byte, []int)
 Deprecated: Use GetIssuerRequest.ProtoReflect.Descriptor instead.
 
 <a name="GetIssuerRequest.GetID"></a>
-### func \(\*GetIssuerRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L536>)
+### func \(\*GetIssuerRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L892>)
 
 ```go
 func (x *GetIssuerRequest) GetID() string
@@ -8605,7 +9402,7 @@ func (x *GetIssuerRequest) GetID() string
 
 
 <a name="GetIssuerRequest.GetIKID"></a>
-### func \(\*GetIssuerRequest\) [GetIKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L550>)
+### func \(\*GetIssuerRequest\) [GetIKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L906>)
 
 ```go
 func (x *GetIssuerRequest) GetIKID() string
@@ -8614,7 +9411,7 @@ func (x *GetIssuerRequest) GetIKID() string
 
 
 <a name="GetIssuerRequest.GetLabel"></a>
-### func \(\*GetIssuerRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L543>)
+### func \(\*GetIssuerRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L899>)
 
 ```go
 func (x *GetIssuerRequest) GetLabel() string
@@ -8623,7 +9420,7 @@ func (x *GetIssuerRequest) GetLabel() string
 
 
 <a name="GetIssuerRequest.GetOrgID"></a>
-### func \(\*GetIssuerRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L522>)
+### func \(\*GetIssuerRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L878>)
 
 ```go
 func (x *GetIssuerRequest) GetOrgID() string
@@ -8632,7 +9429,7 @@ func (x *GetIssuerRequest) GetOrgID() string
 
 
 <a name="GetIssuerRequest.GetProjectID"></a>
-### func \(\*GetIssuerRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L529>)
+### func \(\*GetIssuerRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L885>)
 
 ```go
 func (x *GetIssuerRequest) GetProjectID() string
@@ -8641,7 +9438,7 @@ func (x *GetIssuerRequest) GetProjectID() string
 
 
 <a name="GetIssuerRequest.MarshalJSON"></a>
-### func \(\*GetIssuerRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L47>)
+### func \(\*GetIssuerRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L97>)
 
 ```go
 func (msg *GetIssuerRequest) MarshalJSON() ([]byte, error)
@@ -8650,7 +9447,7 @@ func (msg *GetIssuerRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="GetIssuerRequest.ProtoMessage"></a>
-### func \(\*GetIssuerRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L503>)
+### func \(\*GetIssuerRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L859>)
 
 ```go
 func (*GetIssuerRequest) ProtoMessage()
@@ -8659,7 +9456,7 @@ func (*GetIssuerRequest) ProtoMessage()
 
 
 <a name="GetIssuerRequest.ProtoReflect"></a>
-### func \(\*GetIssuerRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L505>)
+### func \(\*GetIssuerRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L861>)
 
 ```go
 func (x *GetIssuerRequest) ProtoReflect() protoreflect.Message
@@ -8668,7 +9465,7 @@ func (x *GetIssuerRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="GetIssuerRequest.Reset"></a>
-### func \(\*GetIssuerRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L492>)
+### func \(\*GetIssuerRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L848>)
 
 ```go
 func (x *GetIssuerRequest) Reset()
@@ -8677,7 +9474,7 @@ func (x *GetIssuerRequest) Reset()
 
 
 <a name="GetIssuerRequest.String"></a>
-### func \(\*GetIssuerRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L499>)
+### func \(\*GetIssuerRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L855>)
 
 ```go
 func (x *GetIssuerRequest) String() string
@@ -8686,7 +9483,7 @@ func (x *GetIssuerRequest) String() string
 
 
 <a name="GetIssuerRequest.UnmarshalJSON"></a>
-### func \(\*GetIssuerRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L52>)
+### func \(\*GetIssuerRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L102>)
 
 ```go
 func (msg *GetIssuerRequest) UnmarshalJSON(b []byte) error
@@ -8695,7 +9492,7 @@ func (msg *GetIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetIssuerRequest.Validate"></a>
-### func \(\*GetIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5415>)
+### func \(\*GetIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5910>)
 
 ```go
 func (m *GetIssuerRequest) Validate(ctx context.Context) error
@@ -8813,7 +9610,7 @@ func (msg *GetKeyProvidersRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetKeyProvidersRequest.Validate"></a>
-### func \(\*GetKeyProvidersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5418>)
+### func \(\*GetKeyProvidersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5913>)
 
 ```go
 func (m *GetKeyProvidersRequest) Validate(ctx context.Context) error
@@ -8821,8 +9618,104 @@ func (m *GetKeyProvidersRequest) Validate(ctx context.Context) error
 
 
 
+<a name="GetOrgKeyProvidersRequest"></a>
+## type [GetOrgKeyProvidersRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L545-L552>)
+
+GetOrgKeyProvidersRequest specifies the key providers of the org with the org named explicitly: the request of Backend.GetOrgKeyProviders
+
+```go
+type GetOrgKeyProvidersRequest struct {
+
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+    // contains filtered or unexported fields
+}
+```
+
+<a name="GetOrgKeyProvidersRequest.Descriptor"></a>
+### func \(\*GetOrgKeyProvidersRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L580>)
+
+```go
+func (*GetOrgKeyProvidersRequest) Descriptor() ([]byte, []int)
+```
+
+Deprecated: Use GetOrgKeyProvidersRequest.ProtoReflect.Descriptor instead.
+
+<a name="GetOrgKeyProvidersRequest.GetOrgID"></a>
+### func \(\*GetOrgKeyProvidersRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L584>)
+
+```go
+func (x *GetOrgKeyProvidersRequest) GetOrgID() string
+```
+
+
+
+<a name="GetOrgKeyProvidersRequest.MarshalJSON"></a>
+### func \(\*GetOrgKeyProvidersRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L67>)
+
+```go
+func (msg *GetOrgKeyProvidersRequest) MarshalJSON() ([]byte, error)
+```
+
+MarshalJSON implements json.Marshaler
+
+<a name="GetOrgKeyProvidersRequest.ProtoMessage"></a>
+### func \(\*GetOrgKeyProvidersRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L565>)
+
+```go
+func (*GetOrgKeyProvidersRequest) ProtoMessage()
+```
+
+
+
+<a name="GetOrgKeyProvidersRequest.ProtoReflect"></a>
+### func \(\*GetOrgKeyProvidersRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L567>)
+
+```go
+func (x *GetOrgKeyProvidersRequest) ProtoReflect() protoreflect.Message
+```
+
+
+
+<a name="GetOrgKeyProvidersRequest.Reset"></a>
+### func \(\*GetOrgKeyProvidersRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L554>)
+
+```go
+func (x *GetOrgKeyProvidersRequest) Reset()
+```
+
+
+
+<a name="GetOrgKeyProvidersRequest.String"></a>
+### func \(\*GetOrgKeyProvidersRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L561>)
+
+```go
+func (x *GetOrgKeyProvidersRequest) String() string
+```
+
+
+
+<a name="GetOrgKeyProvidersRequest.UnmarshalJSON"></a>
+### func \(\*GetOrgKeyProvidersRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L72>)
+
+```go
+func (msg *GetOrgKeyProvidersRequest) UnmarshalJSON(b []byte) error
+```
+
+UnmarshalJSON implements json.Unmarshaler
+
+<a name="GetOrgKeyProvidersRequest.Validate"></a>
+### func \(\*GetOrgKeyProvidersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5916>)
+
+```go
+func (m *GetOrgKeyProvidersRequest) Validate(ctx context.Context) error
+```
+
+
+
 <a name="GetPolicyRequest"></a>
-## type [GetPolicyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2392-L2401>)
+## type [GetPolicyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2748-L2757>)
 
 GetPolicyRequest specifies the scope whose policy is returned with the org named explicitly: the request of Backend.GetPolicy
 
@@ -8839,7 +9732,7 @@ type GetPolicyRequest struct {
 ```
 
 <a name="GetPolicyRequest.Descriptor"></a>
-### func \(\*GetPolicyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2429>)
+### func \(\*GetPolicyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2785>)
 
 ```go
 func (*GetPolicyRequest) Descriptor() ([]byte, []int)
@@ -8848,7 +9741,7 @@ func (*GetPolicyRequest) Descriptor() ([]byte, []int)
 Deprecated: Use GetPolicyRequest.ProtoReflect.Descriptor instead.
 
 <a name="GetPolicyRequest.GetOrgID"></a>
-### func \(\*GetPolicyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2433>)
+### func \(\*GetPolicyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2789>)
 
 ```go
 func (x *GetPolicyRequest) GetOrgID() string
@@ -8857,7 +9750,7 @@ func (x *GetPolicyRequest) GetOrgID() string
 
 
 <a name="GetPolicyRequest.GetProjectID"></a>
-### func \(\*GetPolicyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2440>)
+### func \(\*GetPolicyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2796>)
 
 ```go
 func (x *GetPolicyRequest) GetProjectID() string
@@ -8866,7 +9759,7 @@ func (x *GetPolicyRequest) GetProjectID() string
 
 
 <a name="GetPolicyRequest.MarshalJSON"></a>
-### func \(\*GetPolicyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L277>)
+### func \(\*GetPolicyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L327>)
 
 ```go
 func (msg *GetPolicyRequest) MarshalJSON() ([]byte, error)
@@ -8875,7 +9768,7 @@ func (msg *GetPolicyRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="GetPolicyRequest.ProtoMessage"></a>
-### func \(\*GetPolicyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2414>)
+### func \(\*GetPolicyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2770>)
 
 ```go
 func (*GetPolicyRequest) ProtoMessage()
@@ -8884,7 +9777,7 @@ func (*GetPolicyRequest) ProtoMessage()
 
 
 <a name="GetPolicyRequest.ProtoReflect"></a>
-### func \(\*GetPolicyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2416>)
+### func \(\*GetPolicyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2772>)
 
 ```go
 func (x *GetPolicyRequest) ProtoReflect() protoreflect.Message
@@ -8893,7 +9786,7 @@ func (x *GetPolicyRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="GetPolicyRequest.Reset"></a>
-### func \(\*GetPolicyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2403>)
+### func \(\*GetPolicyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2759>)
 
 ```go
 func (x *GetPolicyRequest) Reset()
@@ -8902,7 +9795,7 @@ func (x *GetPolicyRequest) Reset()
 
 
 <a name="GetPolicyRequest.String"></a>
-### func \(\*GetPolicyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2410>)
+### func \(\*GetPolicyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2766>)
 
 ```go
 func (x *GetPolicyRequest) String() string
@@ -8911,7 +9804,7 @@ func (x *GetPolicyRequest) String() string
 
 
 <a name="GetPolicyRequest.UnmarshalJSON"></a>
-### func \(\*GetPolicyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L282>)
+### func \(\*GetPolicyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L332>)
 
 ```go
 func (msg *GetPolicyRequest) UnmarshalJSON(b []byte) error
@@ -8920,7 +9813,7 @@ func (msg *GetPolicyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetPolicyRequest.Validate"></a>
-### func \(\*GetPolicyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5421>)
+### func \(\*GetPolicyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5919>)
 
 ```go
 func (m *GetPolicyRequest) Validate(ctx context.Context) error
@@ -8929,7 +9822,7 @@ func (m *GetPolicyRequest) Validate(ctx context.Context) error
 
 
 <a name="GetProfileRequest"></a>
-## type [GetProfileRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1065-L1078>)
+## type [GetProfileRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1421-L1434>)
 
 GetProfileRequest specifies a profile by ID or label with the org named explicitly: the request of Backend.GetProfile
 
@@ -8950,7 +9843,7 @@ type GetProfileRequest struct {
 ```
 
 <a name="GetProfileRequest.Descriptor"></a>
-### func \(\*GetProfileRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1106>)
+### func \(\*GetProfileRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1462>)
 
 ```go
 func (*GetProfileRequest) Descriptor() ([]byte, []int)
@@ -8959,7 +9852,7 @@ func (*GetProfileRequest) Descriptor() ([]byte, []int)
 Deprecated: Use GetProfileRequest.ProtoReflect.Descriptor instead.
 
 <a name="GetProfileRequest.GetID"></a>
-### func \(\*GetProfileRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1124>)
+### func \(\*GetProfileRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1480>)
 
 ```go
 func (x *GetProfileRequest) GetID() string
@@ -8968,7 +9861,7 @@ func (x *GetProfileRequest) GetID() string
 
 
 <a name="GetProfileRequest.GetLabel"></a>
-### func \(\*GetProfileRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1131>)
+### func \(\*GetProfileRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1487>)
 
 ```go
 func (x *GetProfileRequest) GetLabel() string
@@ -8977,7 +9870,7 @@ func (x *GetProfileRequest) GetLabel() string
 
 
 <a name="GetProfileRequest.GetOrgID"></a>
-### func \(\*GetProfileRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1110>)
+### func \(\*GetProfileRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1466>)
 
 ```go
 func (x *GetProfileRequest) GetOrgID() string
@@ -8986,7 +9879,7 @@ func (x *GetProfileRequest) GetOrgID() string
 
 
 <a name="GetProfileRequest.GetProjectID"></a>
-### func \(\*GetProfileRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1117>)
+### func \(\*GetProfileRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1473>)
 
 ```go
 func (x *GetProfileRequest) GetProjectID() string
@@ -8995,7 +9888,7 @@ func (x *GetProfileRequest) GetProjectID() string
 
 
 <a name="GetProfileRequest.MarshalJSON"></a>
-### func \(\*GetProfileRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L127>)
+### func \(\*GetProfileRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L177>)
 
 ```go
 func (msg *GetProfileRequest) MarshalJSON() ([]byte, error)
@@ -9004,7 +9897,7 @@ func (msg *GetProfileRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="GetProfileRequest.ProtoMessage"></a>
-### func \(\*GetProfileRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1091>)
+### func \(\*GetProfileRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1447>)
 
 ```go
 func (*GetProfileRequest) ProtoMessage()
@@ -9013,7 +9906,7 @@ func (*GetProfileRequest) ProtoMessage()
 
 
 <a name="GetProfileRequest.ProtoReflect"></a>
-### func \(\*GetProfileRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1093>)
+### func \(\*GetProfileRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1449>)
 
 ```go
 func (x *GetProfileRequest) ProtoReflect() protoreflect.Message
@@ -9022,7 +9915,7 @@ func (x *GetProfileRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="GetProfileRequest.Reset"></a>
-### func \(\*GetProfileRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1080>)
+### func \(\*GetProfileRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1436>)
 
 ```go
 func (x *GetProfileRequest) Reset()
@@ -9031,7 +9924,7 @@ func (x *GetProfileRequest) Reset()
 
 
 <a name="GetProfileRequest.String"></a>
-### func \(\*GetProfileRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1087>)
+### func \(\*GetProfileRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1443>)
 
 ```go
 func (x *GetProfileRequest) String() string
@@ -9040,7 +9933,7 @@ func (x *GetProfileRequest) String() string
 
 
 <a name="GetProfileRequest.UnmarshalJSON"></a>
-### func \(\*GetProfileRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L132>)
+### func \(\*GetProfileRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L182>)
 
 ```go
 func (msg *GetProfileRequest) UnmarshalJSON(b []byte) error
@@ -9049,7 +9942,7 @@ func (msg *GetProfileRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetProfileRequest.Validate"></a>
-### func \(\*GetProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5424>)
+### func \(\*GetProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5922>)
 
 ```go
 func (m *GetProfileRequest) Validate(ctx context.Context) error
@@ -9058,7 +9951,7 @@ func (m *GetProfileRequest) Validate(ctx context.Context) error
 
 
 <a name="GetProfileTemplatesRequest"></a>
-## type [GetProfileTemplatesRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1018-L1024>)
+## type [GetProfileTemplatesRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1374-L1380>)
 
 GetProfileTemplatesRequest specifies a request for the profile catalog
 
@@ -9072,7 +9965,7 @@ type GetProfileTemplatesRequest struct {
 ```
 
 <a name="GetProfileTemplatesRequest.Descriptor"></a>
-### func \(\*GetProfileTemplatesRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1052>)
+### func \(\*GetProfileTemplatesRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1408>)
 
 ```go
 func (*GetProfileTemplatesRequest) Descriptor() ([]byte, []int)
@@ -9081,7 +9974,7 @@ func (*GetProfileTemplatesRequest) Descriptor() ([]byte, []int)
 Deprecated: Use GetProfileTemplatesRequest.ProtoReflect.Descriptor instead.
 
 <a name="GetProfileTemplatesRequest.GetOrgID"></a>
-### func \(\*GetProfileTemplatesRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1056>)
+### func \(\*GetProfileTemplatesRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1412>)
 
 ```go
 func (x *GetProfileTemplatesRequest) GetOrgID() string
@@ -9090,7 +9983,7 @@ func (x *GetProfileTemplatesRequest) GetOrgID() string
 
 
 <a name="GetProfileTemplatesRequest.MarshalJSON"></a>
-### func \(\*GetProfileTemplatesRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L117>)
+### func \(\*GetProfileTemplatesRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L167>)
 
 ```go
 func (msg *GetProfileTemplatesRequest) MarshalJSON() ([]byte, error)
@@ -9099,7 +9992,7 @@ func (msg *GetProfileTemplatesRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="GetProfileTemplatesRequest.ProtoMessage"></a>
-### func \(\*GetProfileTemplatesRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1037>)
+### func \(\*GetProfileTemplatesRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1393>)
 
 ```go
 func (*GetProfileTemplatesRequest) ProtoMessage()
@@ -9108,7 +10001,7 @@ func (*GetProfileTemplatesRequest) ProtoMessage()
 
 
 <a name="GetProfileTemplatesRequest.ProtoReflect"></a>
-### func \(\*GetProfileTemplatesRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1039>)
+### func \(\*GetProfileTemplatesRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1395>)
 
 ```go
 func (x *GetProfileTemplatesRequest) ProtoReflect() protoreflect.Message
@@ -9117,7 +10010,7 @@ func (x *GetProfileTemplatesRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="GetProfileTemplatesRequest.Reset"></a>
-### func \(\*GetProfileTemplatesRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1026>)
+### func \(\*GetProfileTemplatesRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1382>)
 
 ```go
 func (x *GetProfileTemplatesRequest) Reset()
@@ -9126,7 +10019,7 @@ func (x *GetProfileTemplatesRequest) Reset()
 
 
 <a name="GetProfileTemplatesRequest.String"></a>
-### func \(\*GetProfileTemplatesRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1033>)
+### func \(\*GetProfileTemplatesRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1389>)
 
 ```go
 func (x *GetProfileTemplatesRequest) String() string
@@ -9135,7 +10028,7 @@ func (x *GetProfileTemplatesRequest) String() string
 
 
 <a name="GetProfileTemplatesRequest.UnmarshalJSON"></a>
-### func \(\*GetProfileTemplatesRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L122>)
+### func \(\*GetProfileTemplatesRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L172>)
 
 ```go
 func (msg *GetProfileTemplatesRequest) UnmarshalJSON(b []byte) error
@@ -9144,7 +10037,7 @@ func (msg *GetProfileTemplatesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetProfileTemplatesRequest.Validate"></a>
-### func \(\*GetProfileTemplatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5427>)
+### func \(\*GetProfileTemplatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5925>)
 
 ```go
 func (m *GetProfileTemplatesRequest) Validate(ctx context.Context) error
@@ -9153,7 +10046,7 @@ func (m *GetProfileTemplatesRequest) Validate(ctx context.Context) error
 
 
 <a name="GetServerMetadataRequest"></a>
-## type [GetServerMetadataRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L971-L978>)
+## type [GetServerMetadataRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1327-L1334>)
 
 GetServerMetadataRequest specifies a request for the metadata of the server
 
@@ -9168,7 +10061,7 @@ type GetServerMetadataRequest struct {
 ```
 
 <a name="GetServerMetadataRequest.Descriptor"></a>
-### func \(\*GetServerMetadataRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1006>)
+### func \(\*GetServerMetadataRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1362>)
 
 ```go
 func (*GetServerMetadataRequest) Descriptor() ([]byte, []int)
@@ -9177,7 +10070,7 @@ func (*GetServerMetadataRequest) Descriptor() ([]byte, []int)
 Deprecated: Use GetServerMetadataRequest.ProtoReflect.Descriptor instead.
 
 <a name="GetServerMetadataRequest.GetOrgID"></a>
-### func \(\*GetServerMetadataRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1010>)
+### func \(\*GetServerMetadataRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1366>)
 
 ```go
 func (x *GetServerMetadataRequest) GetOrgID() string
@@ -9186,7 +10079,7 @@ func (x *GetServerMetadataRequest) GetOrgID() string
 
 
 <a name="GetServerMetadataRequest.MarshalJSON"></a>
-### func \(\*GetServerMetadataRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L107>)
+### func \(\*GetServerMetadataRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L157>)
 
 ```go
 func (msg *GetServerMetadataRequest) MarshalJSON() ([]byte, error)
@@ -9195,7 +10088,7 @@ func (msg *GetServerMetadataRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="GetServerMetadataRequest.ProtoMessage"></a>
-### func \(\*GetServerMetadataRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L991>)
+### func \(\*GetServerMetadataRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1347>)
 
 ```go
 func (*GetServerMetadataRequest) ProtoMessage()
@@ -9204,7 +10097,7 @@ func (*GetServerMetadataRequest) ProtoMessage()
 
 
 <a name="GetServerMetadataRequest.ProtoReflect"></a>
-### func \(\*GetServerMetadataRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L993>)
+### func \(\*GetServerMetadataRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1349>)
 
 ```go
 func (x *GetServerMetadataRequest) ProtoReflect() protoreflect.Message
@@ -9213,7 +10106,7 @@ func (x *GetServerMetadataRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="GetServerMetadataRequest.Reset"></a>
-### func \(\*GetServerMetadataRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L980>)
+### func \(\*GetServerMetadataRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1336>)
 
 ```go
 func (x *GetServerMetadataRequest) Reset()
@@ -9222,7 +10115,7 @@ func (x *GetServerMetadataRequest) Reset()
 
 
 <a name="GetServerMetadataRequest.String"></a>
-### func \(\*GetServerMetadataRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L987>)
+### func \(\*GetServerMetadataRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1343>)
 
 ```go
 func (x *GetServerMetadataRequest) String() string
@@ -9231,7 +10124,7 @@ func (x *GetServerMetadataRequest) String() string
 
 
 <a name="GetServerMetadataRequest.UnmarshalJSON"></a>
-### func \(\*GetServerMetadataRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L112>)
+### func \(\*GetServerMetadataRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L162>)
 
 ```go
 func (msg *GetServerMetadataRequest) UnmarshalJSON(b []byte) error
@@ -9240,7 +10133,7 @@ func (msg *GetServerMetadataRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetServerMetadataRequest.Validate"></a>
-### func \(\*GetServerMetadataRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5430>)
+### func \(\*GetServerMetadataRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5928>)
 
 ```go
 func (m *GetServerMetadataRequest) Validate(ctx context.Context) error
@@ -9249,7 +10142,7 @@ func (m *GetServerMetadataRequest) Validate(ctx context.Context) error
 
 
 <a name="GetSummaryRequest"></a>
-## type [GetSummaryRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2334-L2344>)
+## type [GetSummaryRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2690-L2700>)
 
 GetSummaryRequest specifies the scope of the summary with the org named explicitly: the request of Backend.GetSummary
 
@@ -9267,7 +10160,7 @@ type GetSummaryRequest struct {
 ```
 
 <a name="GetSummaryRequest.Descriptor"></a>
-### func \(\*GetSummaryRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2372>)
+### func \(\*GetSummaryRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2728>)
 
 ```go
 func (*GetSummaryRequest) Descriptor() ([]byte, []int)
@@ -9276,7 +10169,7 @@ func (*GetSummaryRequest) Descriptor() ([]byte, []int)
 Deprecated: Use GetSummaryRequest.ProtoReflect.Descriptor instead.
 
 <a name="GetSummaryRequest.GetOrgID"></a>
-### func \(\*GetSummaryRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2376>)
+### func \(\*GetSummaryRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2732>)
 
 ```go
 func (x *GetSummaryRequest) GetOrgID() string
@@ -9285,7 +10178,7 @@ func (x *GetSummaryRequest) GetOrgID() string
 
 
 <a name="GetSummaryRequest.GetProjectID"></a>
-### func \(\*GetSummaryRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2383>)
+### func \(\*GetSummaryRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2739>)
 
 ```go
 func (x *GetSummaryRequest) GetProjectID() string
@@ -9294,7 +10187,7 @@ func (x *GetSummaryRequest) GetProjectID() string
 
 
 <a name="GetSummaryRequest.MarshalJSON"></a>
-### func \(\*GetSummaryRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L267>)
+### func \(\*GetSummaryRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L317>)
 
 ```go
 func (msg *GetSummaryRequest) MarshalJSON() ([]byte, error)
@@ -9303,7 +10196,7 @@ func (msg *GetSummaryRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="GetSummaryRequest.ProtoMessage"></a>
-### func \(\*GetSummaryRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2357>)
+### func \(\*GetSummaryRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2713>)
 
 ```go
 func (*GetSummaryRequest) ProtoMessage()
@@ -9312,7 +10205,7 @@ func (*GetSummaryRequest) ProtoMessage()
 
 
 <a name="GetSummaryRequest.ProtoReflect"></a>
-### func \(\*GetSummaryRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2359>)
+### func \(\*GetSummaryRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2715>)
 
 ```go
 func (x *GetSummaryRequest) ProtoReflect() protoreflect.Message
@@ -9321,7 +10214,7 @@ func (x *GetSummaryRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="GetSummaryRequest.Reset"></a>
-### func \(\*GetSummaryRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2346>)
+### func \(\*GetSummaryRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2702>)
 
 ```go
 func (x *GetSummaryRequest) Reset()
@@ -9330,7 +10223,7 @@ func (x *GetSummaryRequest) Reset()
 
 
 <a name="GetSummaryRequest.String"></a>
-### func \(\*GetSummaryRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2353>)
+### func \(\*GetSummaryRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2709>)
 
 ```go
 func (x *GetSummaryRequest) String() string
@@ -9339,7 +10232,7 @@ func (x *GetSummaryRequest) String() string
 
 
 <a name="GetSummaryRequest.UnmarshalJSON"></a>
-### func \(\*GetSummaryRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L272>)
+### func \(\*GetSummaryRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L322>)
 
 ```go
 func (msg *GetSummaryRequest) UnmarshalJSON(b []byte) error
@@ -9348,7 +10241,7 @@ func (msg *GetSummaryRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetSummaryRequest.Validate"></a>
-### func \(\*GetSummaryRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5433>)
+### func \(\*GetSummaryRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5931>)
 
 ```go
 func (m *GetSummaryRequest) Validate(ctx context.Context) error
@@ -9357,7 +10250,7 @@ func (m *GetSummaryRequest) Validate(ctx context.Context) error
 
 
 <a name="ImportCrlRequest"></a>
-## type [ImportCrlRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2197-L2207>)
+## type [ImportCrlRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2553-L2563>)
 
 ImportCrlRequest carries the CRL of an upstream CA with the org named explicitly: the request of Backend.ImportCrl
 
@@ -9375,7 +10268,7 @@ type ImportCrlRequest struct {
 ```
 
 <a name="ImportCrlRequest.Descriptor"></a>
-### func \(\*ImportCrlRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2235>)
+### func \(\*ImportCrlRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2591>)
 
 ```go
 func (*ImportCrlRequest) Descriptor() ([]byte, []int)
@@ -9384,7 +10277,7 @@ func (*ImportCrlRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ImportCrlRequest.ProtoReflect.Descriptor instead.
 
 <a name="ImportCrlRequest.GetCrl"></a>
-### func \(\*ImportCrlRequest\) [GetCrl](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2246>)
+### func \(\*ImportCrlRequest\) [GetCrl](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2602>)
 
 ```go
 func (x *ImportCrlRequest) GetCrl() string
@@ -9393,7 +10286,7 @@ func (x *ImportCrlRequest) GetCrl() string
 
 
 <a name="ImportCrlRequest.GetOrgID"></a>
-### func \(\*ImportCrlRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2239>)
+### func \(\*ImportCrlRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2595>)
 
 ```go
 func (x *ImportCrlRequest) GetOrgID() string
@@ -9402,7 +10295,7 @@ func (x *ImportCrlRequest) GetOrgID() string
 
 
 <a name="ImportCrlRequest.MarshalJSON"></a>
-### func \(\*ImportCrlRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L247>)
+### func \(\*ImportCrlRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L297>)
 
 ```go
 func (msg *ImportCrlRequest) MarshalJSON() ([]byte, error)
@@ -9411,7 +10304,7 @@ func (msg *ImportCrlRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ImportCrlRequest.ProtoMessage"></a>
-### func \(\*ImportCrlRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2220>)
+### func \(\*ImportCrlRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2576>)
 
 ```go
 func (*ImportCrlRequest) ProtoMessage()
@@ -9420,7 +10313,7 @@ func (*ImportCrlRequest) ProtoMessage()
 
 
 <a name="ImportCrlRequest.ProtoReflect"></a>
-### func \(\*ImportCrlRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2222>)
+### func \(\*ImportCrlRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2578>)
 
 ```go
 func (x *ImportCrlRequest) ProtoReflect() protoreflect.Message
@@ -9429,7 +10322,7 @@ func (x *ImportCrlRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ImportCrlRequest.Reset"></a>
-### func \(\*ImportCrlRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2209>)
+### func \(\*ImportCrlRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2565>)
 
 ```go
 func (x *ImportCrlRequest) Reset()
@@ -9438,7 +10331,7 @@ func (x *ImportCrlRequest) Reset()
 
 
 <a name="ImportCrlRequest.String"></a>
-### func \(\*ImportCrlRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2216>)
+### func \(\*ImportCrlRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2572>)
 
 ```go
 func (x *ImportCrlRequest) String() string
@@ -9447,7 +10340,7 @@ func (x *ImportCrlRequest) String() string
 
 
 <a name="ImportCrlRequest.UnmarshalJSON"></a>
-### func \(\*ImportCrlRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L252>)
+### func \(\*ImportCrlRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L302>)
 
 ```go
 func (msg *ImportCrlRequest) UnmarshalJSON(b []byte) error
@@ -9456,7 +10349,7 @@ func (msg *ImportCrlRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ImportCrlRequest.Validate"></a>
-### func \(\*ImportCrlRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5436>)
+### func \(\*ImportCrlRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5934>)
 
 ```go
 func (m *ImportCrlRequest) Validate(ctx context.Context) error
@@ -9465,7 +10358,7 @@ func (m *ImportCrlRequest) Validate(ctx context.Context) error
 
 
 <a name="ImportIssuerRequest"></a>
-## type [ImportIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L248-L275>)
+## type [ImportIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L593-L624>)
 
 ImportIssuerRequest specifies a request to import an existing issuer with the org named explicitly: the request of Backend.ImportIssuer
 
@@ -9495,12 +10388,16 @@ type ImportIssuerRequest struct {
     KeyPem string `protobuf:"bytes,9,opt,name=KeyPem,proto3" json:"KeyPem,omitempty"`
     // Config provides runtime settings
     Config *pb.IssuerConfig `protobuf:"bytes,10,opt,name=Config,proto3" json:"Config,omitempty"`
+    // KeyProvider names the key provider that has the key of the KeyURI, as
+    // GetKeyProviders lists it; empty for a provider of the deployment,
+    // which the KeyURI finds
+    KeyProvider string `protobuf:"bytes,11,opt,name=KeyProvider,proto3" json:"KeyProvider,omitempty"`
     // contains filtered or unexported fields
 }
 ```
 
 <a name="ImportIssuerRequest.Descriptor"></a>
-### func \(\*ImportIssuerRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L303>)
+### func \(\*ImportIssuerRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L652>)
 
 ```go
 func (*ImportIssuerRequest) Descriptor() ([]byte, []int)
@@ -9509,7 +10406,7 @@ func (*ImportIssuerRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ImportIssuerRequest.ProtoReflect.Descriptor instead.
 
 <a name="ImportIssuerRequest.GetCertificate"></a>
-### func \(\*ImportIssuerRequest\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L335>)
+### func \(\*ImportIssuerRequest\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L684>)
 
 ```go
 func (x *ImportIssuerRequest) GetCertificate() string
@@ -9518,7 +10415,7 @@ func (x *ImportIssuerRequest) GetCertificate() string
 
 
 <a name="ImportIssuerRequest.GetConfig"></a>
-### func \(\*ImportIssuerRequest\) [GetConfig](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L370>)
+### func \(\*ImportIssuerRequest\) [GetConfig](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L719>)
 
 ```go
 func (x *ImportIssuerRequest) GetConfig() *pb.IssuerConfig
@@ -9527,7 +10424,7 @@ func (x *ImportIssuerRequest) GetConfig() *pb.IssuerConfig
 
 
 <a name="ImportIssuerRequest.GetIntermediates"></a>
-### func \(\*ImportIssuerRequest\) [GetIntermediates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L342>)
+### func \(\*ImportIssuerRequest\) [GetIntermediates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L691>)
 
 ```go
 func (x *ImportIssuerRequest) GetIntermediates() string
@@ -9536,7 +10433,7 @@ func (x *ImportIssuerRequest) GetIntermediates() string
 
 
 <a name="ImportIssuerRequest.GetKeyPem"></a>
-### func \(\*ImportIssuerRequest\) [GetKeyPem](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L363>)
+### func \(\*ImportIssuerRequest\) [GetKeyPem](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L712>)
 
 ```go
 func (x *ImportIssuerRequest) GetKeyPem() string
@@ -9544,8 +10441,17 @@ func (x *ImportIssuerRequest) GetKeyPem() string
 
 
 
+<a name="ImportIssuerRequest.GetKeyProvider"></a>
+### func \(\*ImportIssuerRequest\) [GetKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L726>)
+
+```go
+func (x *ImportIssuerRequest) GetKeyProvider() string
+```
+
+
+
 <a name="ImportIssuerRequest.GetKeyURI"></a>
-### func \(\*ImportIssuerRequest\) [GetKeyURI](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L356>)
+### func \(\*ImportIssuerRequest\) [GetKeyURI](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L705>)
 
 ```go
 func (x *ImportIssuerRequest) GetKeyURI() string
@@ -9554,7 +10460,7 @@ func (x *ImportIssuerRequest) GetKeyURI() string
 
 
 <a name="ImportIssuerRequest.GetLabel"></a>
-### func \(\*ImportIssuerRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L321>)
+### func \(\*ImportIssuerRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L670>)
 
 ```go
 func (x *ImportIssuerRequest) GetLabel() string
@@ -9563,7 +10469,7 @@ func (x *ImportIssuerRequest) GetLabel() string
 
 
 <a name="ImportIssuerRequest.GetOrgID"></a>
-### func \(\*ImportIssuerRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L307>)
+### func \(\*ImportIssuerRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L656>)
 
 ```go
 func (x *ImportIssuerRequest) GetOrgID() string
@@ -9572,7 +10478,7 @@ func (x *ImportIssuerRequest) GetOrgID() string
 
 
 <a name="ImportIssuerRequest.GetProjectID"></a>
-### func \(\*ImportIssuerRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L314>)
+### func \(\*ImportIssuerRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L663>)
 
 ```go
 func (x *ImportIssuerRequest) GetProjectID() string
@@ -9581,7 +10487,7 @@ func (x *ImportIssuerRequest) GetProjectID() string
 
 
 <a name="ImportIssuerRequest.GetRoot"></a>
-### func \(\*ImportIssuerRequest\) [GetRoot](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L349>)
+### func \(\*ImportIssuerRequest\) [GetRoot](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L698>)
 
 ```go
 func (x *ImportIssuerRequest) GetRoot() string
@@ -9590,7 +10496,7 @@ func (x *ImportIssuerRequest) GetRoot() string
 
 
 <a name="ImportIssuerRequest.GetType"></a>
-### func \(\*ImportIssuerRequest\) [GetType](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L328>)
+### func \(\*ImportIssuerRequest\) [GetType](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L677>)
 
 ```go
 func (x *ImportIssuerRequest) GetType() pb.AuthorityType_Enum
@@ -9599,7 +10505,7 @@ func (x *ImportIssuerRequest) GetType() pb.AuthorityType_Enum
 
 
 <a name="ImportIssuerRequest.MarshalJSON"></a>
-### func \(\*ImportIssuerRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L27>)
+### func \(\*ImportIssuerRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L77>)
 
 ```go
 func (msg *ImportIssuerRequest) MarshalJSON() ([]byte, error)
@@ -9608,7 +10514,7 @@ func (msg *ImportIssuerRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ImportIssuerRequest.ProtoMessage"></a>
-### func \(\*ImportIssuerRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L288>)
+### func \(\*ImportIssuerRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L637>)
 
 ```go
 func (*ImportIssuerRequest) ProtoMessage()
@@ -9617,7 +10523,7 @@ func (*ImportIssuerRequest) ProtoMessage()
 
 
 <a name="ImportIssuerRequest.ProtoReflect"></a>
-### func \(\*ImportIssuerRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L290>)
+### func \(\*ImportIssuerRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L639>)
 
 ```go
 func (x *ImportIssuerRequest) ProtoReflect() protoreflect.Message
@@ -9626,7 +10532,7 @@ func (x *ImportIssuerRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ImportIssuerRequest.Reset"></a>
-### func \(\*ImportIssuerRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L277>)
+### func \(\*ImportIssuerRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L626>)
 
 ```go
 func (x *ImportIssuerRequest) Reset()
@@ -9635,7 +10541,7 @@ func (x *ImportIssuerRequest) Reset()
 
 
 <a name="ImportIssuerRequest.String"></a>
-### func \(\*ImportIssuerRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L284>)
+### func \(\*ImportIssuerRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L633>)
 
 ```go
 func (x *ImportIssuerRequest) String() string
@@ -9644,7 +10550,7 @@ func (x *ImportIssuerRequest) String() string
 
 
 <a name="ImportIssuerRequest.UnmarshalJSON"></a>
-### func \(\*ImportIssuerRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L32>)
+### func \(\*ImportIssuerRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L82>)
 
 ```go
 func (msg *ImportIssuerRequest) UnmarshalJSON(b []byte) error
@@ -9653,7 +10559,7 @@ func (msg *ImportIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ImportIssuerRequest.Validate"></a>
-### func \(\*ImportIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5439>)
+### func \(\*ImportIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5937>)
 
 ```go
 func (m *ImportIssuerRequest) Validate(ctx context.Context) error
@@ -9829,7 +10735,7 @@ func (msg *ListAllCertificatesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListAllCertificatesRequest.Validate"></a>
-### func \(\*ListAllCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5442>)
+### func \(\*ListAllCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5940>)
 
 ```go
 func (m *ListAllCertificatesRequest) Validate(ctx context.Context) error
@@ -10018,7 +10924,7 @@ func (msg *ListAllIssuersRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListAllIssuersRequest.Validate"></a>
-### func \(\*ListAllIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5445>)
+### func \(\*ListAllIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5943>)
 
 ```go
 func (m *ListAllIssuersRequest) Validate(ctx context.Context) error
@@ -10027,7 +10933,7 @@ func (m *ListAllIssuersRequest) Validate(ctx context.Context) error
 
 
 <a name="ListCeremoniesRequest"></a>
-## type [ListCeremoniesRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3025-L3046>)
+## type [ListCeremoniesRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3381-L3402>)
 
 ListCeremoniesRequest specifies a paginated list of ceremonies
 
@@ -10056,7 +10962,7 @@ type ListCeremoniesRequest struct {
 ```
 
 <a name="ListCeremoniesRequest.Descriptor"></a>
-### func \(\*ListCeremoniesRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3074>)
+### func \(\*ListCeremoniesRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3430>)
 
 ```go
 func (*ListCeremoniesRequest) Descriptor() ([]byte, []int)
@@ -10065,7 +10971,7 @@ func (*ListCeremoniesRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ListCeremoniesRequest.ProtoReflect.Descriptor instead.
 
 <a name="ListCeremoniesRequest.GetCursor"></a>
-### func \(\*ListCeremoniesRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3113>)
+### func \(\*ListCeremoniesRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3469>)
 
 ```go
 func (x *ListCeremoniesRequest) GetCursor() string
@@ -10074,7 +10980,7 @@ func (x *ListCeremoniesRequest) GetCursor() string
 
 
 <a name="ListCeremoniesRequest.GetLimit"></a>
-### func \(\*ListCeremoniesRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3106>)
+### func \(\*ListCeremoniesRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3462>)
 
 ```go
 func (x *ListCeremoniesRequest) GetLimit() uint32
@@ -10083,7 +10989,7 @@ func (x *ListCeremoniesRequest) GetLimit() uint32
 
 
 <a name="ListCeremoniesRequest.GetOrgID"></a>
-### func \(\*ListCeremoniesRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3078>)
+### func \(\*ListCeremoniesRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3434>)
 
 ```go
 func (x *ListCeremoniesRequest) GetOrgID() string
@@ -10092,7 +10998,7 @@ func (x *ListCeremoniesRequest) GetOrgID() string
 
 
 <a name="ListCeremoniesRequest.GetProjectID"></a>
-### func \(\*ListCeremoniesRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3085>)
+### func \(\*ListCeremoniesRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3441>)
 
 ```go
 func (x *ListCeremoniesRequest) GetProjectID() string
@@ -10101,7 +11007,7 @@ func (x *ListCeremoniesRequest) GetProjectID() string
 
 
 <a name="ListCeremoniesRequest.GetStatus"></a>
-### func \(\*ListCeremoniesRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3092>)
+### func \(\*ListCeremoniesRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3448>)
 
 ```go
 func (x *ListCeremoniesRequest) GetStatus() pb.CeremonyStatus_Enum
@@ -10110,7 +11016,7 @@ func (x *ListCeremoniesRequest) GetStatus() pb.CeremonyStatus_Enum
 
 
 <a name="ListCeremoniesRequest.GetType"></a>
-### func \(\*ListCeremoniesRequest\) [GetType](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3099>)
+### func \(\*ListCeremoniesRequest\) [GetType](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3455>)
 
 ```go
 func (x *ListCeremoniesRequest) GetType() pb.CeremonyType_Enum
@@ -10119,7 +11025,7 @@ func (x *ListCeremoniesRequest) GetType() pb.CeremonyType_Enum
 
 
 <a name="ListCeremoniesRequest.MarshalJSON"></a>
-### func \(\*ListCeremoniesRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L357>)
+### func \(\*ListCeremoniesRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L407>)
 
 ```go
 func (msg *ListCeremoniesRequest) MarshalJSON() ([]byte, error)
@@ -10128,7 +11034,7 @@ func (msg *ListCeremoniesRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ListCeremoniesRequest.ProtoMessage"></a>
-### func \(\*ListCeremoniesRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3059>)
+### func \(\*ListCeremoniesRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3415>)
 
 ```go
 func (*ListCeremoniesRequest) ProtoMessage()
@@ -10137,7 +11043,7 @@ func (*ListCeremoniesRequest) ProtoMessage()
 
 
 <a name="ListCeremoniesRequest.ProtoReflect"></a>
-### func \(\*ListCeremoniesRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3061>)
+### func \(\*ListCeremoniesRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3417>)
 
 ```go
 func (x *ListCeremoniesRequest) ProtoReflect() protoreflect.Message
@@ -10146,7 +11052,7 @@ func (x *ListCeremoniesRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ListCeremoniesRequest.Reset"></a>
-### func \(\*ListCeremoniesRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3048>)
+### func \(\*ListCeremoniesRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3404>)
 
 ```go
 func (x *ListCeremoniesRequest) Reset()
@@ -10155,7 +11061,7 @@ func (x *ListCeremoniesRequest) Reset()
 
 
 <a name="ListCeremoniesRequest.String"></a>
-### func \(\*ListCeremoniesRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3055>)
+### func \(\*ListCeremoniesRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3411>)
 
 ```go
 func (x *ListCeremoniesRequest) String() string
@@ -10164,7 +11070,7 @@ func (x *ListCeremoniesRequest) String() string
 
 
 <a name="ListCeremoniesRequest.UnmarshalJSON"></a>
-### func \(\*ListCeremoniesRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L362>)
+### func \(\*ListCeremoniesRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L412>)
 
 ```go
 func (msg *ListCeremoniesRequest) UnmarshalJSON(b []byte) error
@@ -10173,7 +11079,7 @@ func (msg *ListCeremoniesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListCeremoniesRequest.Validate"></a>
-### func \(\*ListCeremoniesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5448>)
+### func \(\*ListCeremoniesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5946>)
 
 ```go
 func (m *ListCeremoniesRequest) Validate(ctx context.Context) error
@@ -10182,7 +11088,7 @@ func (m *ListCeremoniesRequest) Validate(ctx context.Context) error
 
 
 <a name="ListCertificatesRequest"></a>
-## type [ListCertificatesRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1833-L1858>)
+## type [ListCertificatesRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2189-L2214>)
 
 ListCertificatesRequest specifies a paginated list of certificates, sorted by ID descending \(newest first\) with the org named explicitly: the request of Backend.ListCertificates
 
@@ -10215,7 +11121,7 @@ type ListCertificatesRequest struct {
 ```
 
 <a name="ListCertificatesRequest.Descriptor"></a>
-### func \(\*ListCertificatesRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1886>)
+### func \(\*ListCertificatesRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2242>)
 
 ```go
 func (*ListCertificatesRequest) Descriptor() ([]byte, []int)
@@ -10224,7 +11130,7 @@ func (*ListCertificatesRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ListCertificatesRequest.ProtoReflect.Descriptor instead.
 
 <a name="ListCertificatesRequest.GetCursor"></a>
-### func \(\*ListCertificatesRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1939>)
+### func \(\*ListCertificatesRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2295>)
 
 ```go
 func (x *ListCertificatesRequest) GetCursor() string
@@ -10233,7 +11139,7 @@ func (x *ListCertificatesRequest) GetCursor() string
 
 
 <a name="ListCertificatesRequest.GetExpiringBefore"></a>
-### func \(\*ListCertificatesRequest\) [GetExpiringBefore](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1925>)
+### func \(\*ListCertificatesRequest\) [GetExpiringBefore](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2281>)
 
 ```go
 func (x *ListCertificatesRequest) GetExpiringBefore() string
@@ -10242,7 +11148,7 @@ func (x *ListCertificatesRequest) GetExpiringBefore() string
 
 
 <a name="ListCertificatesRequest.GetIKID"></a>
-### func \(\*ListCertificatesRequest\) [GetIKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1904>)
+### func \(\*ListCertificatesRequest\) [GetIKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2260>)
 
 ```go
 func (x *ListCertificatesRequest) GetIKID() string
@@ -10251,7 +11157,7 @@ func (x *ListCertificatesRequest) GetIKID() string
 
 
 <a name="ListCertificatesRequest.GetLimit"></a>
-### func \(\*ListCertificatesRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1932>)
+### func \(\*ListCertificatesRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2288>)
 
 ```go
 func (x *ListCertificatesRequest) GetLimit() uint32
@@ -10260,7 +11166,7 @@ func (x *ListCertificatesRequest) GetLimit() uint32
 
 
 <a name="ListCertificatesRequest.GetOrgID"></a>
-### func \(\*ListCertificatesRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1890>)
+### func \(\*ListCertificatesRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2246>)
 
 ```go
 func (x *ListCertificatesRequest) GetOrgID() string
@@ -10269,7 +11175,7 @@ func (x *ListCertificatesRequest) GetOrgID() string
 
 
 <a name="ListCertificatesRequest.GetProfile"></a>
-### func \(\*ListCertificatesRequest\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1911>)
+### func \(\*ListCertificatesRequest\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2267>)
 
 ```go
 func (x *ListCertificatesRequest) GetProfile() string
@@ -10278,7 +11184,7 @@ func (x *ListCertificatesRequest) GetProfile() string
 
 
 <a name="ListCertificatesRequest.GetProjectID"></a>
-### func \(\*ListCertificatesRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1897>)
+### func \(\*ListCertificatesRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2253>)
 
 ```go
 func (x *ListCertificatesRequest) GetProjectID() string
@@ -10287,7 +11193,7 @@ func (x *ListCertificatesRequest) GetProjectID() string
 
 
 <a name="ListCertificatesRequest.GetStatus"></a>
-### func \(\*ListCertificatesRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1918>)
+### func \(\*ListCertificatesRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2274>)
 
 ```go
 func (x *ListCertificatesRequest) GetStatus() pb.CertificateStatus_Enum
@@ -10296,7 +11202,7 @@ func (x *ListCertificatesRequest) GetStatus() pb.CertificateStatus_Enum
 
 
 <a name="ListCertificatesRequest.MarshalJSON"></a>
-### func \(\*ListCertificatesRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L207>)
+### func \(\*ListCertificatesRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L257>)
 
 ```go
 func (msg *ListCertificatesRequest) MarshalJSON() ([]byte, error)
@@ -10305,7 +11211,7 @@ func (msg *ListCertificatesRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ListCertificatesRequest.ProtoMessage"></a>
-### func \(\*ListCertificatesRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1871>)
+### func \(\*ListCertificatesRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2227>)
 
 ```go
 func (*ListCertificatesRequest) ProtoMessage()
@@ -10314,7 +11220,7 @@ func (*ListCertificatesRequest) ProtoMessage()
 
 
 <a name="ListCertificatesRequest.ProtoReflect"></a>
-### func \(\*ListCertificatesRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1873>)
+### func \(\*ListCertificatesRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2229>)
 
 ```go
 func (x *ListCertificatesRequest) ProtoReflect() protoreflect.Message
@@ -10323,7 +11229,7 @@ func (x *ListCertificatesRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ListCertificatesRequest.Reset"></a>
-### func \(\*ListCertificatesRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1860>)
+### func \(\*ListCertificatesRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2216>)
 
 ```go
 func (x *ListCertificatesRequest) Reset()
@@ -10332,7 +11238,7 @@ func (x *ListCertificatesRequest) Reset()
 
 
 <a name="ListCertificatesRequest.String"></a>
-### func \(\*ListCertificatesRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1867>)
+### func \(\*ListCertificatesRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2223>)
 
 ```go
 func (x *ListCertificatesRequest) String() string
@@ -10341,7 +11247,7 @@ func (x *ListCertificatesRequest) String() string
 
 
 <a name="ListCertificatesRequest.UnmarshalJSON"></a>
-### func \(\*ListCertificatesRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L212>)
+### func \(\*ListCertificatesRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L262>)
 
 ```go
 func (msg *ListCertificatesRequest) UnmarshalJSON(b []byte) error
@@ -10350,7 +11256,7 @@ func (msg *ListCertificatesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListCertificatesRequest.Validate"></a>
-### func \(\*ListCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5451>)
+### func \(\*ListCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5949>)
 
 ```go
 func (m *ListCertificatesRequest) Validate(ctx context.Context) error
@@ -10359,7 +11265,7 @@ func (m *ListCertificatesRequest) Validate(ctx context.Context) error
 
 
 <a name="ListIssuersRequest"></a>
-## type [ListIssuersRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L559-L585>)
+## type [ListIssuersRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L915-L941>)
 
 ListIssuersRequest specifies a paginated list of issuers with the org named explicitly: the request of Backend.ListIssuers
 
@@ -10393,7 +11299,7 @@ type ListIssuersRequest struct {
 ```
 
 <a name="ListIssuersRequest.Descriptor"></a>
-### func \(\*ListIssuersRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L613>)
+### func \(\*ListIssuersRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L969>)
 
 ```go
 func (*ListIssuersRequest) Descriptor() ([]byte, []int)
@@ -10402,7 +11308,7 @@ func (*ListIssuersRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ListIssuersRequest.ProtoReflect.Descriptor instead.
 
 <a name="ListIssuersRequest.GetCursor"></a>
-### func \(\*ListIssuersRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L652>)
+### func \(\*ListIssuersRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1008>)
 
 ```go
 func (x *ListIssuersRequest) GetCursor() string
@@ -10411,7 +11317,7 @@ func (x *ListIssuersRequest) GetCursor() string
 
 
 <a name="ListIssuersRequest.GetIDs"></a>
-### func \(\*ListIssuersRequest\) [GetIDs](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L659>)
+### func \(\*ListIssuersRequest\) [GetIDs](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1015>)
 
 ```go
 func (x *ListIssuersRequest) GetIDs() []string
@@ -10420,7 +11326,7 @@ func (x *ListIssuersRequest) GetIDs() []string
 
 
 <a name="ListIssuersRequest.GetIKIDs"></a>
-### func \(\*ListIssuersRequest\) [GetIKIDs](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L666>)
+### func \(\*ListIssuersRequest\) [GetIKIDs](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1022>)
 
 ```go
 func (x *ListIssuersRequest) GetIKIDs() []string
@@ -10429,7 +11335,7 @@ func (x *ListIssuersRequest) GetIKIDs() []string
 
 
 <a name="ListIssuersRequest.GetLimit"></a>
-### func \(\*ListIssuersRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L645>)
+### func \(\*ListIssuersRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1001>)
 
 ```go
 func (x *ListIssuersRequest) GetLimit() uint32
@@ -10438,7 +11344,7 @@ func (x *ListIssuersRequest) GetLimit() uint32
 
 
 <a name="ListIssuersRequest.GetOrgID"></a>
-### func \(\*ListIssuersRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L617>)
+### func \(\*ListIssuersRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L973>)
 
 ```go
 func (x *ListIssuersRequest) GetOrgID() string
@@ -10447,7 +11353,7 @@ func (x *ListIssuersRequest) GetOrgID() string
 
 
 <a name="ListIssuersRequest.GetProjectID"></a>
-### func \(\*ListIssuersRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L624>)
+### func \(\*ListIssuersRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L980>)
 
 ```go
 func (x *ListIssuersRequest) GetProjectID() string
@@ -10456,7 +11362,7 @@ func (x *ListIssuersRequest) GetProjectID() string
 
 
 <a name="ListIssuersRequest.GetStatus"></a>
-### func \(\*ListIssuersRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L631>)
+### func \(\*ListIssuersRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L987>)
 
 ```go
 func (x *ListIssuersRequest) GetStatus() pb.IssuerStatus_Enum
@@ -10465,7 +11371,7 @@ func (x *ListIssuersRequest) GetStatus() pb.IssuerStatus_Enum
 
 
 <a name="ListIssuersRequest.GetType"></a>
-### func \(\*ListIssuersRequest\) [GetType](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L638>)
+### func \(\*ListIssuersRequest\) [GetType](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L994>)
 
 ```go
 func (x *ListIssuersRequest) GetType() pb.AuthorityType_Enum
@@ -10474,7 +11380,7 @@ func (x *ListIssuersRequest) GetType() pb.AuthorityType_Enum
 
 
 <a name="ListIssuersRequest.MarshalJSON"></a>
-### func \(\*ListIssuersRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L57>)
+### func \(\*ListIssuersRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L107>)
 
 ```go
 func (msg *ListIssuersRequest) MarshalJSON() ([]byte, error)
@@ -10483,7 +11389,7 @@ func (msg *ListIssuersRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ListIssuersRequest.ProtoMessage"></a>
-### func \(\*ListIssuersRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L598>)
+### func \(\*ListIssuersRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L954>)
 
 ```go
 func (*ListIssuersRequest) ProtoMessage()
@@ -10492,7 +11398,7 @@ func (*ListIssuersRequest) ProtoMessage()
 
 
 <a name="ListIssuersRequest.ProtoReflect"></a>
-### func \(\*ListIssuersRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L600>)
+### func \(\*ListIssuersRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L956>)
 
 ```go
 func (x *ListIssuersRequest) ProtoReflect() protoreflect.Message
@@ -10501,7 +11407,7 @@ func (x *ListIssuersRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ListIssuersRequest.Reset"></a>
-### func \(\*ListIssuersRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L587>)
+### func \(\*ListIssuersRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L943>)
 
 ```go
 func (x *ListIssuersRequest) Reset()
@@ -10510,7 +11416,7 @@ func (x *ListIssuersRequest) Reset()
 
 
 <a name="ListIssuersRequest.String"></a>
-### func \(\*ListIssuersRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L594>)
+### func \(\*ListIssuersRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L950>)
 
 ```go
 func (x *ListIssuersRequest) String() string
@@ -10519,7 +11425,7 @@ func (x *ListIssuersRequest) String() string
 
 
 <a name="ListIssuersRequest.UnmarshalJSON"></a>
-### func \(\*ListIssuersRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L62>)
+### func \(\*ListIssuersRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L112>)
 
 ```go
 func (msg *ListIssuersRequest) UnmarshalJSON(b []byte) error
@@ -10528,7 +11434,7 @@ func (msg *ListIssuersRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListIssuersRequest.Validate"></a>
-### func \(\*ListIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5454>)
+### func \(\*ListIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5952>)
 
 ```go
 func (m *ListIssuersRequest) Validate(ctx context.Context) error
@@ -10648,7 +11554,7 @@ func (msg *ListOrgsRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListOrgsRequest.Validate"></a>
-### func \(\*ListOrgsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5457>)
+### func \(\*ListOrgsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5955>)
 
 ```go
 func (m *ListOrgsRequest) Validate(ctx context.Context) error
@@ -10657,7 +11563,7 @@ func (m *ListOrgsRequest) Validate(ctx context.Context) error
 
 
 <a name="ListProfilesRequest"></a>
-## type [ListProfilesRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1139-L1161>)
+## type [ListProfilesRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1495-L1517>)
 
 ListProfilesRequest specifies a paginated list of profiles
 
@@ -10687,7 +11593,7 @@ type ListProfilesRequest struct {
 ```
 
 <a name="ListProfilesRequest.Descriptor"></a>
-### func \(\*ListProfilesRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1189>)
+### func \(\*ListProfilesRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1545>)
 
 ```go
 func (*ListProfilesRequest) Descriptor() ([]byte, []int)
@@ -10696,7 +11602,7 @@ func (*ListProfilesRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ListProfilesRequest.ProtoReflect.Descriptor instead.
 
 <a name="ListProfilesRequest.GetCursor"></a>
-### func \(\*ListProfilesRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1221>)
+### func \(\*ListProfilesRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1577>)
 
 ```go
 func (x *ListProfilesRequest) GetCursor() string
@@ -10705,7 +11611,7 @@ func (x *ListProfilesRequest) GetCursor() string
 
 
 <a name="ListProfilesRequest.GetIDs"></a>
-### func \(\*ListProfilesRequest\) [GetIDs](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1228>)
+### func \(\*ListProfilesRequest\) [GetIDs](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1584>)
 
 ```go
 func (x *ListProfilesRequest) GetIDs() []string
@@ -10714,7 +11620,7 @@ func (x *ListProfilesRequest) GetIDs() []string
 
 
 <a name="ListProfilesRequest.GetIssuerLabel"></a>
-### func \(\*ListProfilesRequest\) [GetIssuerLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1207>)
+### func \(\*ListProfilesRequest\) [GetIssuerLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1563>)
 
 ```go
 func (x *ListProfilesRequest) GetIssuerLabel() string
@@ -10723,7 +11629,7 @@ func (x *ListProfilesRequest) GetIssuerLabel() string
 
 
 <a name="ListProfilesRequest.GetLabels"></a>
-### func \(\*ListProfilesRequest\) [GetLabels](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1235>)
+### func \(\*ListProfilesRequest\) [GetLabels](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1591>)
 
 ```go
 func (x *ListProfilesRequest) GetLabels() []string
@@ -10732,7 +11638,7 @@ func (x *ListProfilesRequest) GetLabels() []string
 
 
 <a name="ListProfilesRequest.GetLimit"></a>
-### func \(\*ListProfilesRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1214>)
+### func \(\*ListProfilesRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1570>)
 
 ```go
 func (x *ListProfilesRequest) GetLimit() uint32
@@ -10741,7 +11647,7 @@ func (x *ListProfilesRequest) GetLimit() uint32
 
 
 <a name="ListProfilesRequest.GetOrgID"></a>
-### func \(\*ListProfilesRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1193>)
+### func \(\*ListProfilesRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1549>)
 
 ```go
 func (x *ListProfilesRequest) GetOrgID() string
@@ -10750,7 +11656,7 @@ func (x *ListProfilesRequest) GetOrgID() string
 
 
 <a name="ListProfilesRequest.GetProjectID"></a>
-### func \(\*ListProfilesRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1200>)
+### func \(\*ListProfilesRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1556>)
 
 ```go
 func (x *ListProfilesRequest) GetProjectID() string
@@ -10759,7 +11665,7 @@ func (x *ListProfilesRequest) GetProjectID() string
 
 
 <a name="ListProfilesRequest.MarshalJSON"></a>
-### func \(\*ListProfilesRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L137>)
+### func \(\*ListProfilesRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L187>)
 
 ```go
 func (msg *ListProfilesRequest) MarshalJSON() ([]byte, error)
@@ -10768,7 +11674,7 @@ func (msg *ListProfilesRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ListProfilesRequest.ProtoMessage"></a>
-### func \(\*ListProfilesRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1174>)
+### func \(\*ListProfilesRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1530>)
 
 ```go
 func (*ListProfilesRequest) ProtoMessage()
@@ -10777,7 +11683,7 @@ func (*ListProfilesRequest) ProtoMessage()
 
 
 <a name="ListProfilesRequest.ProtoReflect"></a>
-### func \(\*ListProfilesRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1176>)
+### func \(\*ListProfilesRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1532>)
 
 ```go
 func (x *ListProfilesRequest) ProtoReflect() protoreflect.Message
@@ -10786,7 +11692,7 @@ func (x *ListProfilesRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ListProfilesRequest.Reset"></a>
-### func \(\*ListProfilesRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1163>)
+### func \(\*ListProfilesRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1519>)
 
 ```go
 func (x *ListProfilesRequest) Reset()
@@ -10795,7 +11701,7 @@ func (x *ListProfilesRequest) Reset()
 
 
 <a name="ListProfilesRequest.String"></a>
-### func \(\*ListProfilesRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1170>)
+### func \(\*ListProfilesRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1526>)
 
 ```go
 func (x *ListProfilesRequest) String() string
@@ -10804,7 +11710,7 @@ func (x *ListProfilesRequest) String() string
 
 
 <a name="ListProfilesRequest.UnmarshalJSON"></a>
-### func \(\*ListProfilesRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L142>)
+### func \(\*ListProfilesRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L192>)
 
 ```go
 func (msg *ListProfilesRequest) UnmarshalJSON(b []byte) error
@@ -10813,7 +11719,7 @@ func (msg *ListProfilesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListProfilesRequest.Validate"></a>
-### func \(\*ListProfilesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5460>)
+### func \(\*ListProfilesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5958>)
 
 ```go
 func (m *ListProfilesRequest) Validate(ctx context.Context) error
@@ -10944,7 +11850,7 @@ func (msg *ListProjectsRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListProjectsRequest.Validate"></a>
-### func \(\*ListProjectsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5463>)
+### func \(\*ListProjectsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5961>)
 
 ```go
 func (m *ListProjectsRequest) Validate(ctx context.Context) error
@@ -10953,7 +11859,7 @@ func (m *ListProjectsRequest) Validate(ctx context.Context) error
 
 
 <a name="ListRevokedCertificatesRequest"></a>
-## type [ListRevokedCertificatesRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1949-L1966>)
+## type [ListRevokedCertificatesRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2305-L2322>)
 
 ListRevokedCertificatesRequest specifies a paginated list of revoked certificates, sorted by revocation ID descending with the org named explicitly: the request of Backend.ListRevokedCertificates
 
@@ -10978,7 +11884,7 @@ type ListRevokedCertificatesRequest struct {
 ```
 
 <a name="ListRevokedCertificatesRequest.Descriptor"></a>
-### func \(\*ListRevokedCertificatesRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1994>)
+### func \(\*ListRevokedCertificatesRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2350>)
 
 ```go
 func (*ListRevokedCertificatesRequest) Descriptor() ([]byte, []int)
@@ -10987,7 +11893,7 @@ func (*ListRevokedCertificatesRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ListRevokedCertificatesRequest.ProtoReflect.Descriptor instead.
 
 <a name="ListRevokedCertificatesRequest.GetCursor"></a>
-### func \(\*ListRevokedCertificatesRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2026>)
+### func \(\*ListRevokedCertificatesRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2382>)
 
 ```go
 func (x *ListRevokedCertificatesRequest) GetCursor() string
@@ -10996,7 +11902,7 @@ func (x *ListRevokedCertificatesRequest) GetCursor() string
 
 
 <a name="ListRevokedCertificatesRequest.GetIKID"></a>
-### func \(\*ListRevokedCertificatesRequest\) [GetIKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2012>)
+### func \(\*ListRevokedCertificatesRequest\) [GetIKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2368>)
 
 ```go
 func (x *ListRevokedCertificatesRequest) GetIKID() string
@@ -11005,7 +11911,7 @@ func (x *ListRevokedCertificatesRequest) GetIKID() string
 
 
 <a name="ListRevokedCertificatesRequest.GetLimit"></a>
-### func \(\*ListRevokedCertificatesRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2019>)
+### func \(\*ListRevokedCertificatesRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2375>)
 
 ```go
 func (x *ListRevokedCertificatesRequest) GetLimit() uint32
@@ -11014,7 +11920,7 @@ func (x *ListRevokedCertificatesRequest) GetLimit() uint32
 
 
 <a name="ListRevokedCertificatesRequest.GetOrgID"></a>
-### func \(\*ListRevokedCertificatesRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1998>)
+### func \(\*ListRevokedCertificatesRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2354>)
 
 ```go
 func (x *ListRevokedCertificatesRequest) GetOrgID() string
@@ -11023,7 +11929,7 @@ func (x *ListRevokedCertificatesRequest) GetOrgID() string
 
 
 <a name="ListRevokedCertificatesRequest.GetProjectID"></a>
-### func \(\*ListRevokedCertificatesRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2005>)
+### func \(\*ListRevokedCertificatesRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2361>)
 
 ```go
 func (x *ListRevokedCertificatesRequest) GetProjectID() string
@@ -11032,7 +11938,7 @@ func (x *ListRevokedCertificatesRequest) GetProjectID() string
 
 
 <a name="ListRevokedCertificatesRequest.MarshalJSON"></a>
-### func \(\*ListRevokedCertificatesRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L217>)
+### func \(\*ListRevokedCertificatesRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L267>)
 
 ```go
 func (msg *ListRevokedCertificatesRequest) MarshalJSON() ([]byte, error)
@@ -11041,7 +11947,7 @@ func (msg *ListRevokedCertificatesRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ListRevokedCertificatesRequest.ProtoMessage"></a>
-### func \(\*ListRevokedCertificatesRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1979>)
+### func \(\*ListRevokedCertificatesRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2335>)
 
 ```go
 func (*ListRevokedCertificatesRequest) ProtoMessage()
@@ -11050,7 +11956,7 @@ func (*ListRevokedCertificatesRequest) ProtoMessage()
 
 
 <a name="ListRevokedCertificatesRequest.ProtoReflect"></a>
-### func \(\*ListRevokedCertificatesRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1981>)
+### func \(\*ListRevokedCertificatesRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2337>)
 
 ```go
 func (x *ListRevokedCertificatesRequest) ProtoReflect() protoreflect.Message
@@ -11059,7 +11965,7 @@ func (x *ListRevokedCertificatesRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ListRevokedCertificatesRequest.Reset"></a>
-### func \(\*ListRevokedCertificatesRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1968>)
+### func \(\*ListRevokedCertificatesRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2324>)
 
 ```go
 func (x *ListRevokedCertificatesRequest) Reset()
@@ -11068,7 +11974,7 @@ func (x *ListRevokedCertificatesRequest) Reset()
 
 
 <a name="ListRevokedCertificatesRequest.String"></a>
-### func \(\*ListRevokedCertificatesRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1975>)
+### func \(\*ListRevokedCertificatesRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2331>)
 
 ```go
 func (x *ListRevokedCertificatesRequest) String() string
@@ -11077,7 +11983,7 @@ func (x *ListRevokedCertificatesRequest) String() string
 
 
 <a name="ListRevokedCertificatesRequest.UnmarshalJSON"></a>
-### func \(\*ListRevokedCertificatesRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L222>)
+### func \(\*ListRevokedCertificatesRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L272>)
 
 ```go
 func (msg *ListRevokedCertificatesRequest) UnmarshalJSON(b []byte) error
@@ -11086,7 +11992,7 @@ func (msg *ListRevokedCertificatesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListRevokedCertificatesRequest.Validate"></a>
-### func \(\*ListRevokedCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5466>)
+### func \(\*ListRevokedCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5964>)
 
 ```go
 func (m *ListRevokedCertificatesRequest) Validate(ctx context.Context) error
@@ -11095,7 +12001,7 @@ func (m *ListRevokedCertificatesRequest) Validate(ctx context.Context) error
 
 
 <a name="ListRootsRequest"></a>
-## type [ListRootsRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L826-L838>)
+## type [ListRootsRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1182-L1194>)
 
 ListRootsRequest specifies a list of trust anchors
 
@@ -11115,7 +12021,7 @@ type ListRootsRequest struct {
 ```
 
 <a name="ListRootsRequest.Descriptor"></a>
-### func \(\*ListRootsRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L866>)
+### func \(\*ListRootsRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1222>)
 
 ```go
 func (*ListRootsRequest) Descriptor() ([]byte, []int)
@@ -11124,7 +12030,7 @@ func (*ListRootsRequest) Descriptor() ([]byte, []int)
 Deprecated: Use ListRootsRequest.ProtoReflect.Descriptor instead.
 
 <a name="ListRootsRequest.GetCursor"></a>
-### func \(\*ListRootsRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L884>)
+### func \(\*ListRootsRequest\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1240>)
 
 ```go
 func (x *ListRootsRequest) GetCursor() string
@@ -11133,7 +12039,7 @@ func (x *ListRootsRequest) GetCursor() string
 
 
 <a name="ListRootsRequest.GetLimit"></a>
-### func \(\*ListRootsRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L877>)
+### func \(\*ListRootsRequest\) [GetLimit](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1233>)
 
 ```go
 func (x *ListRootsRequest) GetLimit() uint32
@@ -11142,7 +12048,7 @@ func (x *ListRootsRequest) GetLimit() uint32
 
 
 <a name="ListRootsRequest.GetOrgID"></a>
-### func \(\*ListRootsRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L870>)
+### func \(\*ListRootsRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1226>)
 
 ```go
 func (x *ListRootsRequest) GetOrgID() string
@@ -11151,7 +12057,7 @@ func (x *ListRootsRequest) GetOrgID() string
 
 
 <a name="ListRootsRequest.MarshalJSON"></a>
-### func \(\*ListRootsRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L87>)
+### func \(\*ListRootsRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L137>)
 
 ```go
 func (msg *ListRootsRequest) MarshalJSON() ([]byte, error)
@@ -11160,7 +12066,7 @@ func (msg *ListRootsRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ListRootsRequest.ProtoMessage"></a>
-### func \(\*ListRootsRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L851>)
+### func \(\*ListRootsRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1207>)
 
 ```go
 func (*ListRootsRequest) ProtoMessage()
@@ -11169,7 +12075,7 @@ func (*ListRootsRequest) ProtoMessage()
 
 
 <a name="ListRootsRequest.ProtoReflect"></a>
-### func \(\*ListRootsRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L853>)
+### func \(\*ListRootsRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1209>)
 
 ```go
 func (x *ListRootsRequest) ProtoReflect() protoreflect.Message
@@ -11178,7 +12084,7 @@ func (x *ListRootsRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="ListRootsRequest.Reset"></a>
-### func \(\*ListRootsRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L840>)
+### func \(\*ListRootsRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1196>)
 
 ```go
 func (x *ListRootsRequest) Reset()
@@ -11187,7 +12093,7 @@ func (x *ListRootsRequest) Reset()
 
 
 <a name="ListRootsRequest.String"></a>
-### func \(\*ListRootsRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L847>)
+### func \(\*ListRootsRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1203>)
 
 ```go
 func (x *ListRootsRequest) String() string
@@ -11196,7 +12102,7 @@ func (x *ListRootsRequest) String() string
 
 
 <a name="ListRootsRequest.UnmarshalJSON"></a>
-### func \(\*ListRootsRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L92>)
+### func \(\*ListRootsRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L142>)
 
 ```go
 func (msg *ListRootsRequest) UnmarshalJSON(b []byte) error
@@ -11205,7 +12111,7 @@ func (msg *ListRootsRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListRootsRequest.Validate"></a>
-### func \(\*ListRootsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5469>)
+### func \(\*ListRootsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5967>)
 
 ```go
 func (m *ListRootsRequest) Validate(ctx context.Context) error
@@ -11214,7 +12120,7 @@ func (m *ListRootsRequest) Validate(ctx context.Context) error
 
 
 <a name="MessageAllocator"></a>
-## type [MessageAllocator](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5186>)
+## type [MessageAllocator](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5662>)
 
 MessageAllocator defines constructor to allocate Protobuf message
 
@@ -11256,7 +12162,7 @@ func UnmarshalRequest(w http.ResponseWriter, r *http.Request) (any, *MethodInfo,
 UnmarshalRequest unmarshals JSON body of HTTP request to protobuf request
 
 <a name="PublishCrlsRequest"></a>
-## type [PublishCrlsRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2255-L2272>)
+## type [PublishCrlsRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2611-L2628>)
 
 PublishCrlsRequest allows to publish CRLs on demand with the org named explicitly: the request of Backend.PublishCrls
 
@@ -11281,7 +12187,7 @@ type PublishCrlsRequest struct {
 ```
 
 <a name="PublishCrlsRequest.Descriptor"></a>
-### func \(\*PublishCrlsRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2300>)
+### func \(\*PublishCrlsRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2656>)
 
 ```go
 func (*PublishCrlsRequest) Descriptor() ([]byte, []int)
@@ -11290,7 +12196,7 @@ func (*PublishCrlsRequest) Descriptor() ([]byte, []int)
 Deprecated: Use PublishCrlsRequest.ProtoReflect.Descriptor instead.
 
 <a name="PublishCrlsRequest.GetForce"></a>
-### func \(\*PublishCrlsRequest\) [GetForce](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2325>)
+### func \(\*PublishCrlsRequest\) [GetForce](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2681>)
 
 ```go
 func (x *PublishCrlsRequest) GetForce() bool
@@ -11299,7 +12205,7 @@ func (x *PublishCrlsRequest) GetForce() bool
 
 
 <a name="PublishCrlsRequest.GetIKID"></a>
-### func \(\*PublishCrlsRequest\) [GetIKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2318>)
+### func \(\*PublishCrlsRequest\) [GetIKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2674>)
 
 ```go
 func (x *PublishCrlsRequest) GetIKID() string
@@ -11308,7 +12214,7 @@ func (x *PublishCrlsRequest) GetIKID() string
 
 
 <a name="PublishCrlsRequest.GetOrgID"></a>
-### func \(\*PublishCrlsRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2304>)
+### func \(\*PublishCrlsRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2660>)
 
 ```go
 func (x *PublishCrlsRequest) GetOrgID() string
@@ -11317,7 +12223,7 @@ func (x *PublishCrlsRequest) GetOrgID() string
 
 
 <a name="PublishCrlsRequest.GetProjectID"></a>
-### func \(\*PublishCrlsRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2311>)
+### func \(\*PublishCrlsRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2667>)
 
 ```go
 func (x *PublishCrlsRequest) GetProjectID() string
@@ -11326,7 +12232,7 @@ func (x *PublishCrlsRequest) GetProjectID() string
 
 
 <a name="PublishCrlsRequest.MarshalJSON"></a>
-### func \(\*PublishCrlsRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L257>)
+### func \(\*PublishCrlsRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L307>)
 
 ```go
 func (msg *PublishCrlsRequest) MarshalJSON() ([]byte, error)
@@ -11335,7 +12241,7 @@ func (msg *PublishCrlsRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="PublishCrlsRequest.ProtoMessage"></a>
-### func \(\*PublishCrlsRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2285>)
+### func \(\*PublishCrlsRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2641>)
 
 ```go
 func (*PublishCrlsRequest) ProtoMessage()
@@ -11344,7 +12250,7 @@ func (*PublishCrlsRequest) ProtoMessage()
 
 
 <a name="PublishCrlsRequest.ProtoReflect"></a>
-### func \(\*PublishCrlsRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2287>)
+### func \(\*PublishCrlsRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2643>)
 
 ```go
 func (x *PublishCrlsRequest) ProtoReflect() protoreflect.Message
@@ -11353,7 +12259,7 @@ func (x *PublishCrlsRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="PublishCrlsRequest.Reset"></a>
-### func \(\*PublishCrlsRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2274>)
+### func \(\*PublishCrlsRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2630>)
 
 ```go
 func (x *PublishCrlsRequest) Reset()
@@ -11362,7 +12268,7 @@ func (x *PublishCrlsRequest) Reset()
 
 
 <a name="PublishCrlsRequest.String"></a>
-### func \(\*PublishCrlsRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2281>)
+### func \(\*PublishCrlsRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2637>)
 
 ```go
 func (x *PublishCrlsRequest) String() string
@@ -11371,7 +12277,7 @@ func (x *PublishCrlsRequest) String() string
 
 
 <a name="PublishCrlsRequest.UnmarshalJSON"></a>
-### func \(\*PublishCrlsRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L262>)
+### func \(\*PublishCrlsRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L312>)
 
 ```go
 func (msg *PublishCrlsRequest) UnmarshalJSON(b []byte) error
@@ -11380,7 +12286,7 @@ func (msg *PublishCrlsRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="PublishCrlsRequest.Validate"></a>
-### func \(\*PublishCrlsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5472>)
+### func \(\*PublishCrlsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5970>)
 
 ```go
 func (m *PublishCrlsRequest) Validate(ctx context.Context) error
@@ -11603,7 +12509,7 @@ func (msg *RegisterIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RegisterIssuerRequest.Validate"></a>
-### func \(\*RegisterIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5475>)
+### func \(\*RegisterIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5973>)
 
 ```go
 func (m *RegisterIssuerRequest) Validate(ctx context.Context) error
@@ -11611,8 +12517,187 @@ func (m *RegisterIssuerRequest) Validate(ctx context.Context) error
 
 
 
+<a name="RegisterKeyProviderRequest"></a>
+## type [RegisterKeyProviderRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L248-L275>)
+
+RegisterKeyProviderRequest specifies a key provider of the org with the org named explicitly: the request of Backend.RegisterKeyProvider
+
+```go
+type RegisterKeyProviderRequest struct {
+
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+    // Name of the provider, unique in the org: letters, digits, '.', '_' and
+    // '-'. The name of a provider of the deployment that the org can use is
+    // refused.
+    Name string `protobuf:"bytes,2,opt,name=Name,proto3" json:"Name,omitempty"`
+    // Description of the provider
+    Description string `protobuf:"bytes,3,opt,name=Description,proto3" json:"Description,omitempty"`
+    // Cloud of the account
+    Cloud pb.KeyProviderCloud_Enum `protobuf:"varint,4,opt,name=Cloud,proto3,enum=pb.KeyProviderCloud_Enum" json:"Cloud,omitempty"`
+    // Region of an AWS provider, e.g. us-west-2
+    Region string `protobuf:"bytes,5,opt,name=Region,proto3" json:"Region,omitempty"`
+    // KeyRing of a Google Cloud provider:
+    // projects/{project}/locations/{location}/keyRings/{ring}
+    KeyRing string `protobuf:"bytes,6,opt,name=KeyRing,proto3" json:"KeyRing,omitempty"`
+    // Types lists the authority types whose keys the provider takes; empty
+    // takes every type
+    Types []pb.AuthorityType_Enum `protobuf:"varint,7,rep,packed,name=Types,proto3,enum=pb.AuthorityType_Enum" json:"Types,omitempty"`
+    // Credentials of the account. They may be left out, to learn the
+    // external ID and the trust policy before the role is made;
+    // UpdateKeyProvider sets them.
+    Credentials *pb.KeyProviderCredentials `protobuf:"bytes,8,opt,name=Credentials,proto3" json:"Credentials,omitempty"`
+    // contains filtered or unexported fields
+}
+```
+
+<a name="RegisterKeyProviderRequest.Descriptor"></a>
+### func \(\*RegisterKeyProviderRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L303>)
+
+```go
+func (*RegisterKeyProviderRequest) Descriptor() ([]byte, []int)
+```
+
+Deprecated: Use RegisterKeyProviderRequest.ProtoReflect.Descriptor instead.
+
+<a name="RegisterKeyProviderRequest.GetCloud"></a>
+### func \(\*RegisterKeyProviderRequest\) [GetCloud](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L328>)
+
+```go
+func (x *RegisterKeyProviderRequest) GetCloud() pb.KeyProviderCloud_Enum
+```
+
+
+
+<a name="RegisterKeyProviderRequest.GetCredentials"></a>
+### func \(\*RegisterKeyProviderRequest\) [GetCredentials](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L356>)
+
+```go
+func (x *RegisterKeyProviderRequest) GetCredentials() *pb.KeyProviderCredentials
+```
+
+
+
+<a name="RegisterKeyProviderRequest.GetDescription"></a>
+### func \(\*RegisterKeyProviderRequest\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L321>)
+
+```go
+func (x *RegisterKeyProviderRequest) GetDescription() string
+```
+
+
+
+<a name="RegisterKeyProviderRequest.GetKeyRing"></a>
+### func \(\*RegisterKeyProviderRequest\) [GetKeyRing](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L342>)
+
+```go
+func (x *RegisterKeyProviderRequest) GetKeyRing() string
+```
+
+
+
+<a name="RegisterKeyProviderRequest.GetName"></a>
+### func \(\*RegisterKeyProviderRequest\) [GetName](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L314>)
+
+```go
+func (x *RegisterKeyProviderRequest) GetName() string
+```
+
+
+
+<a name="RegisterKeyProviderRequest.GetOrgID"></a>
+### func \(\*RegisterKeyProviderRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L307>)
+
+```go
+func (x *RegisterKeyProviderRequest) GetOrgID() string
+```
+
+
+
+<a name="RegisterKeyProviderRequest.GetRegion"></a>
+### func \(\*RegisterKeyProviderRequest\) [GetRegion](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L335>)
+
+```go
+func (x *RegisterKeyProviderRequest) GetRegion() string
+```
+
+
+
+<a name="RegisterKeyProviderRequest.GetTypes"></a>
+### func \(\*RegisterKeyProviderRequest\) [GetTypes](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L349>)
+
+```go
+func (x *RegisterKeyProviderRequest) GetTypes() []pb.AuthorityType_Enum
+```
+
+
+
+<a name="RegisterKeyProviderRequest.MarshalJSON"></a>
+### func \(\*RegisterKeyProviderRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L27>)
+
+```go
+func (msg *RegisterKeyProviderRequest) MarshalJSON() ([]byte, error)
+```
+
+MarshalJSON implements json.Marshaler
+
+<a name="RegisterKeyProviderRequest.ProtoMessage"></a>
+### func \(\*RegisterKeyProviderRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L288>)
+
+```go
+func (*RegisterKeyProviderRequest) ProtoMessage()
+```
+
+
+
+<a name="RegisterKeyProviderRequest.ProtoReflect"></a>
+### func \(\*RegisterKeyProviderRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L290>)
+
+```go
+func (x *RegisterKeyProviderRequest) ProtoReflect() protoreflect.Message
+```
+
+
+
+<a name="RegisterKeyProviderRequest.Reset"></a>
+### func \(\*RegisterKeyProviderRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L277>)
+
+```go
+func (x *RegisterKeyProviderRequest) Reset()
+```
+
+
+
+<a name="RegisterKeyProviderRequest.String"></a>
+### func \(\*RegisterKeyProviderRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L284>)
+
+```go
+func (x *RegisterKeyProviderRequest) String() string
+```
+
+
+
+<a name="RegisterKeyProviderRequest.UnmarshalJSON"></a>
+### func \(\*RegisterKeyProviderRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L32>)
+
+```go
+func (msg *RegisterKeyProviderRequest) UnmarshalJSON(b []byte) error
+```
+
+UnmarshalJSON implements json.Unmarshaler
+
+<a name="RegisterKeyProviderRequest.Validate"></a>
+### func \(\*RegisterKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5976>)
+
+```go
+func (m *RegisterKeyProviderRequest) Validate(ctx context.Context) error
+```
+
+
+
 <a name="RegisterProfileRequest"></a>
-## type [RegisterProfileRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L893-L909>)
+## type [RegisterProfileRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1249-L1265>)
 
 RegisterProfileRequest creates or replaces a profile with the org named explicitly: the request of Backend.RegisterProfile
 
@@ -11636,7 +12721,7 @@ type RegisterProfileRequest struct {
 ```
 
 <a name="RegisterProfileRequest.Descriptor"></a>
-### func \(\*RegisterProfileRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L937>)
+### func \(\*RegisterProfileRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1293>)
 
 ```go
 func (*RegisterProfileRequest) Descriptor() ([]byte, []int)
@@ -11645,7 +12730,7 @@ func (*RegisterProfileRequest) Descriptor() ([]byte, []int)
 Deprecated: Use RegisterProfileRequest.ProtoReflect.Descriptor instead.
 
 <a name="RegisterProfileRequest.GetOrgID"></a>
-### func \(\*RegisterProfileRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L941>)
+### func \(\*RegisterProfileRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1297>)
 
 ```go
 func (x *RegisterProfileRequest) GetOrgID() string
@@ -11654,7 +12739,7 @@ func (x *RegisterProfileRequest) GetOrgID() string
 
 
 <a name="RegisterProfileRequest.GetProfile"></a>
-### func \(\*RegisterProfileRequest\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L955>)
+### func \(\*RegisterProfileRequest\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1311>)
 
 ```go
 func (x *RegisterProfileRequest) GetProfile() *pb.CertProfile
@@ -11663,7 +12748,7 @@ func (x *RegisterProfileRequest) GetProfile() *pb.CertProfile
 
 
 <a name="RegisterProfileRequest.GetProjectID"></a>
-### func \(\*RegisterProfileRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L948>)
+### func \(\*RegisterProfileRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1304>)
 
 ```go
 func (x *RegisterProfileRequest) GetProjectID() string
@@ -11672,7 +12757,7 @@ func (x *RegisterProfileRequest) GetProjectID() string
 
 
 <a name="RegisterProfileRequest.GetTemplate"></a>
-### func \(\*RegisterProfileRequest\) [GetTemplate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L962>)
+### func \(\*RegisterProfileRequest\) [GetTemplate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1318>)
 
 ```go
 func (x *RegisterProfileRequest) GetTemplate() string
@@ -11681,7 +12766,7 @@ func (x *RegisterProfileRequest) GetTemplate() string
 
 
 <a name="RegisterProfileRequest.MarshalJSON"></a>
-### func \(\*RegisterProfileRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L97>)
+### func \(\*RegisterProfileRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L147>)
 
 ```go
 func (msg *RegisterProfileRequest) MarshalJSON() ([]byte, error)
@@ -11690,7 +12775,7 @@ func (msg *RegisterProfileRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="RegisterProfileRequest.ProtoMessage"></a>
-### func \(\*RegisterProfileRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L922>)
+### func \(\*RegisterProfileRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1278>)
 
 ```go
 func (*RegisterProfileRequest) ProtoMessage()
@@ -11699,7 +12784,7 @@ func (*RegisterProfileRequest) ProtoMessage()
 
 
 <a name="RegisterProfileRequest.ProtoReflect"></a>
-### func \(\*RegisterProfileRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L924>)
+### func \(\*RegisterProfileRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1280>)
 
 ```go
 func (x *RegisterProfileRequest) ProtoReflect() protoreflect.Message
@@ -11708,7 +12793,7 @@ func (x *RegisterProfileRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="RegisterProfileRequest.Reset"></a>
-### func \(\*RegisterProfileRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L911>)
+### func \(\*RegisterProfileRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1267>)
 
 ```go
 func (x *RegisterProfileRequest) Reset()
@@ -11717,7 +12802,7 @@ func (x *RegisterProfileRequest) Reset()
 
 
 <a name="RegisterProfileRequest.String"></a>
-### func \(\*RegisterProfileRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L918>)
+### func \(\*RegisterProfileRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1274>)
 
 ```go
 func (x *RegisterProfileRequest) String() string
@@ -11726,7 +12811,7 @@ func (x *RegisterProfileRequest) String() string
 
 
 <a name="RegisterProfileRequest.UnmarshalJSON"></a>
-### func \(\*RegisterProfileRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L102>)
+### func \(\*RegisterProfileRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L152>)
 
 ```go
 func (msg *RegisterProfileRequest) UnmarshalJSON(b []byte) error
@@ -11735,7 +12820,7 @@ func (msg *RegisterProfileRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RegisterProfileRequest.Validate"></a>
-### func \(\*RegisterProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5478>)
+### func \(\*RegisterProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5979>)
 
 ```go
 func (m *RegisterProfileRequest) Validate(ctx context.Context) error
@@ -11744,7 +12829,7 @@ func (m *RegisterProfileRequest) Validate(ctx context.Context) error
 
 
 <a name="RegisterRootRequest"></a>
-## type [RegisterRootRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L761-L772>)
+## type [RegisterRootRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1117-L1128>)
 
 RegisterRootRequest registers an external trust anchor with the org named explicitly: the request of Backend.RegisterRoot
 
@@ -11763,7 +12848,7 @@ type RegisterRootRequest struct {
 ```
 
 <a name="RegisterRootRequest.Descriptor"></a>
-### func \(\*RegisterRootRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L800>)
+### func \(\*RegisterRootRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1156>)
 
 ```go
 func (*RegisterRootRequest) Descriptor() ([]byte, []int)
@@ -11772,7 +12857,7 @@ func (*RegisterRootRequest) Descriptor() ([]byte, []int)
 Deprecated: Use RegisterRootRequest.ProtoReflect.Descriptor instead.
 
 <a name="RegisterRootRequest.GetOrgID"></a>
-### func \(\*RegisterRootRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L804>)
+### func \(\*RegisterRootRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1160>)
 
 ```go
 func (x *RegisterRootRequest) GetOrgID() string
@@ -11781,7 +12866,7 @@ func (x *RegisterRootRequest) GetOrgID() string
 
 
 <a name="RegisterRootRequest.GetPem"></a>
-### func \(\*RegisterRootRequest\) [GetPem](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L811>)
+### func \(\*RegisterRootRequest\) [GetPem](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1167>)
 
 ```go
 func (x *RegisterRootRequest) GetPem() string
@@ -11790,7 +12875,7 @@ func (x *RegisterRootRequest) GetPem() string
 
 
 <a name="RegisterRootRequest.GetTrust"></a>
-### func \(\*RegisterRootRequest\) [GetTrust](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L818>)
+### func \(\*RegisterRootRequest\) [GetTrust](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1174>)
 
 ```go
 func (x *RegisterRootRequest) GetTrust() pb.Trust_Enum
@@ -11799,7 +12884,7 @@ func (x *RegisterRootRequest) GetTrust() pb.Trust_Enum
 
 
 <a name="RegisterRootRequest.MarshalJSON"></a>
-### func \(\*RegisterRootRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L77>)
+### func \(\*RegisterRootRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L127>)
 
 ```go
 func (msg *RegisterRootRequest) MarshalJSON() ([]byte, error)
@@ -11808,7 +12893,7 @@ func (msg *RegisterRootRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="RegisterRootRequest.ProtoMessage"></a>
-### func \(\*RegisterRootRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L785>)
+### func \(\*RegisterRootRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1141>)
 
 ```go
 func (*RegisterRootRequest) ProtoMessage()
@@ -11817,7 +12902,7 @@ func (*RegisterRootRequest) ProtoMessage()
 
 
 <a name="RegisterRootRequest.ProtoReflect"></a>
-### func \(\*RegisterRootRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L787>)
+### func \(\*RegisterRootRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1143>)
 
 ```go
 func (x *RegisterRootRequest) ProtoReflect() protoreflect.Message
@@ -11826,7 +12911,7 @@ func (x *RegisterRootRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="RegisterRootRequest.Reset"></a>
-### func \(\*RegisterRootRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L774>)
+### func \(\*RegisterRootRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1130>)
 
 ```go
 func (x *RegisterRootRequest) Reset()
@@ -11835,7 +12920,7 @@ func (x *RegisterRootRequest) Reset()
 
 
 <a name="RegisterRootRequest.String"></a>
-### func \(\*RegisterRootRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L781>)
+### func \(\*RegisterRootRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1137>)
 
 ```go
 func (x *RegisterRootRequest) String() string
@@ -11844,7 +12929,7 @@ func (x *RegisterRootRequest) String() string
 
 
 <a name="RegisterRootRequest.UnmarshalJSON"></a>
-### func \(\*RegisterRootRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L82>)
+### func \(\*RegisterRootRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L132>)
 
 ```go
 func (msg *RegisterRootRequest) UnmarshalJSON(b []byte) error
@@ -11853,7 +12938,7 @@ func (msg *RegisterRootRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RegisterRootRequest.Validate"></a>
-### func \(\*RegisterRootRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5481>)
+### func \(\*RegisterRootRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5982>)
 
 ```go
 func (m *RegisterRootRequest) Validate(ctx context.Context) error
@@ -11862,7 +12947,7 @@ func (m *RegisterRootRequest) Validate(ctx context.Context) error
 
 
 <a name="RejectCeremonyRequest"></a>
-## type [RejectCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2753-L2766>)
+## type [RejectCeremonyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3109-L3122>)
 
 RejectCeremonyRequest specifies the refusal of the caller with the org named explicitly: the request of Backend.RejectCeremony
 
@@ -11883,7 +12968,7 @@ type RejectCeremonyRequest struct {
 ```
 
 <a name="RejectCeremonyRequest.Descriptor"></a>
-### func \(\*RejectCeremonyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2794>)
+### func \(\*RejectCeremonyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3150>)
 
 ```go
 func (*RejectCeremonyRequest) Descriptor() ([]byte, []int)
@@ -11892,7 +12977,7 @@ func (*RejectCeremonyRequest) Descriptor() ([]byte, []int)
 Deprecated: Use RejectCeremonyRequest.ProtoReflect.Descriptor instead.
 
 <a name="RejectCeremonyRequest.GetComment"></a>
-### func \(\*RejectCeremonyRequest\) [GetComment](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2819>)
+### func \(\*RejectCeremonyRequest\) [GetComment](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3175>)
 
 ```go
 func (x *RejectCeremonyRequest) GetComment() string
@@ -11901,7 +12986,7 @@ func (x *RejectCeremonyRequest) GetComment() string
 
 
 <a name="RejectCeremonyRequest.GetID"></a>
-### func \(\*RejectCeremonyRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2805>)
+### func \(\*RejectCeremonyRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3161>)
 
 ```go
 func (x *RejectCeremonyRequest) GetID() string
@@ -11910,7 +12995,7 @@ func (x *RejectCeremonyRequest) GetID() string
 
 
 <a name="RejectCeremonyRequest.GetOrgID"></a>
-### func \(\*RejectCeremonyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2798>)
+### func \(\*RejectCeremonyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3154>)
 
 ```go
 func (x *RejectCeremonyRequest) GetOrgID() string
@@ -11919,7 +13004,7 @@ func (x *RejectCeremonyRequest) GetOrgID() string
 
 
 <a name="RejectCeremonyRequest.GetProjectID"></a>
-### func \(\*RejectCeremonyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2812>)
+### func \(\*RejectCeremonyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3168>)
 
 ```go
 func (x *RejectCeremonyRequest) GetProjectID() string
@@ -11928,7 +13013,7 @@ func (x *RejectCeremonyRequest) GetProjectID() string
 
 
 <a name="RejectCeremonyRequest.MarshalJSON"></a>
-### func \(\*RejectCeremonyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L317>)
+### func \(\*RejectCeremonyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L367>)
 
 ```go
 func (msg *RejectCeremonyRequest) MarshalJSON() ([]byte, error)
@@ -11937,7 +13022,7 @@ func (msg *RejectCeremonyRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="RejectCeremonyRequest.ProtoMessage"></a>
-### func \(\*RejectCeremonyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2779>)
+### func \(\*RejectCeremonyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3135>)
 
 ```go
 func (*RejectCeremonyRequest) ProtoMessage()
@@ -11946,7 +13031,7 @@ func (*RejectCeremonyRequest) ProtoMessage()
 
 
 <a name="RejectCeremonyRequest.ProtoReflect"></a>
-### func \(\*RejectCeremonyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2781>)
+### func \(\*RejectCeremonyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3137>)
 
 ```go
 func (x *RejectCeremonyRequest) ProtoReflect() protoreflect.Message
@@ -11955,7 +13040,7 @@ func (x *RejectCeremonyRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="RejectCeremonyRequest.Reset"></a>
-### func \(\*RejectCeremonyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2768>)
+### func \(\*RejectCeremonyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3124>)
 
 ```go
 func (x *RejectCeremonyRequest) Reset()
@@ -11964,7 +13049,7 @@ func (x *RejectCeremonyRequest) Reset()
 
 
 <a name="RejectCeremonyRequest.String"></a>
-### func \(\*RejectCeremonyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2775>)
+### func \(\*RejectCeremonyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L3131>)
 
 ```go
 func (x *RejectCeremonyRequest) String() string
@@ -11973,7 +13058,7 @@ func (x *RejectCeremonyRequest) String() string
 
 
 <a name="RejectCeremonyRequest.UnmarshalJSON"></a>
-### func \(\*RejectCeremonyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L322>)
+### func \(\*RejectCeremonyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L372>)
 
 ```go
 func (msg *RejectCeremonyRequest) UnmarshalJSON(b []byte) error
@@ -11982,7 +13067,7 @@ func (msg *RejectCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RejectCeremonyRequest.Validate"></a>
-### func \(\*RejectCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5484>)
+### func \(\*RejectCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5985>)
 
 ```go
 func (m *RejectCeremonyRequest) Validate(ctx context.Context) error
@@ -12000,7 +13085,7 @@ type RequestAllocator func() any
 ```
 
 <a name="RevokeCertificateRequest"></a>
-## type [RevokeCertificateRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2035-L2057>)
+## type [RevokeCertificateRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2391-L2413>)
 
 RevokeCertificateRequest specifies revocation request with the org named explicitly: the request of Backend.RevokeCertificate
 
@@ -12030,7 +13115,7 @@ type RevokeCertificateRequest struct {
 ```
 
 <a name="RevokeCertificateRequest.Descriptor"></a>
-### func \(\*RevokeCertificateRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2085>)
+### func \(\*RevokeCertificateRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2441>)
 
 ```go
 func (*RevokeCertificateRequest) Descriptor() ([]byte, []int)
@@ -12039,7 +13124,7 @@ func (*RevokeCertificateRequest) Descriptor() ([]byte, []int)
 Deprecated: Use RevokeCertificateRequest.ProtoReflect.Descriptor instead.
 
 <a name="RevokeCertificateRequest.GetID"></a>
-### func \(\*RevokeCertificateRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2096>)
+### func \(\*RevokeCertificateRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2452>)
 
 ```go
 func (x *RevokeCertificateRequest) GetID() string
@@ -12048,7 +13133,7 @@ func (x *RevokeCertificateRequest) GetID() string
 
 
 <a name="RevokeCertificateRequest.GetIssuerSerial"></a>
-### func \(\*RevokeCertificateRequest\) [GetIssuerSerial](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2110>)
+### func \(\*RevokeCertificateRequest\) [GetIssuerSerial](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2466>)
 
 ```go
 func (x *RevokeCertificateRequest) GetIssuerSerial() *pb.IssuerSerial
@@ -12057,7 +13142,7 @@ func (x *RevokeCertificateRequest) GetIssuerSerial() *pb.IssuerSerial
 
 
 <a name="RevokeCertificateRequest.GetOrgID"></a>
-### func \(\*RevokeCertificateRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2089>)
+### func \(\*RevokeCertificateRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2445>)
 
 ```go
 func (x *RevokeCertificateRequest) GetOrgID() string
@@ -12066,7 +13151,7 @@ func (x *RevokeCertificateRequest) GetOrgID() string
 
 
 <a name="RevokeCertificateRequest.GetProjectID"></a>
-### func \(\*RevokeCertificateRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2131>)
+### func \(\*RevokeCertificateRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2487>)
 
 ```go
 func (x *RevokeCertificateRequest) GetProjectID() string
@@ -12075,7 +13160,7 @@ func (x *RevokeCertificateRequest) GetProjectID() string
 
 
 <a name="RevokeCertificateRequest.GetReason"></a>
-### func \(\*RevokeCertificateRequest\) [GetReason](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2117>)
+### func \(\*RevokeCertificateRequest\) [GetReason](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2473>)
 
 ```go
 func (x *RevokeCertificateRequest) GetReason() pb.ReasonCode_Enum
@@ -12084,7 +13169,7 @@ func (x *RevokeCertificateRequest) GetReason() pb.ReasonCode_Enum
 
 
 <a name="RevokeCertificateRequest.GetReasonText"></a>
-### func \(\*RevokeCertificateRequest\) [GetReasonText](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2124>)
+### func \(\*RevokeCertificateRequest\) [GetReasonText](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2480>)
 
 ```go
 func (x *RevokeCertificateRequest) GetReasonText() string
@@ -12093,7 +13178,7 @@ func (x *RevokeCertificateRequest) GetReasonText() string
 
 
 <a name="RevokeCertificateRequest.GetSKID"></a>
-### func \(\*RevokeCertificateRequest\) [GetSKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2103>)
+### func \(\*RevokeCertificateRequest\) [GetSKID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2459>)
 
 ```go
 func (x *RevokeCertificateRequest) GetSKID() string
@@ -12102,7 +13187,7 @@ func (x *RevokeCertificateRequest) GetSKID() string
 
 
 <a name="RevokeCertificateRequest.MarshalJSON"></a>
-### func \(\*RevokeCertificateRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L227>)
+### func \(\*RevokeCertificateRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L277>)
 
 ```go
 func (msg *RevokeCertificateRequest) MarshalJSON() ([]byte, error)
@@ -12111,7 +13196,7 @@ func (msg *RevokeCertificateRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="RevokeCertificateRequest.ProtoMessage"></a>
-### func \(\*RevokeCertificateRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2070>)
+### func \(\*RevokeCertificateRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2426>)
 
 ```go
 func (*RevokeCertificateRequest) ProtoMessage()
@@ -12120,7 +13205,7 @@ func (*RevokeCertificateRequest) ProtoMessage()
 
 
 <a name="RevokeCertificateRequest.ProtoReflect"></a>
-### func \(\*RevokeCertificateRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2072>)
+### func \(\*RevokeCertificateRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2428>)
 
 ```go
 func (x *RevokeCertificateRequest) ProtoReflect() protoreflect.Message
@@ -12129,7 +13214,7 @@ func (x *RevokeCertificateRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="RevokeCertificateRequest.Reset"></a>
-### func \(\*RevokeCertificateRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2059>)
+### func \(\*RevokeCertificateRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2415>)
 
 ```go
 func (x *RevokeCertificateRequest) Reset()
@@ -12138,7 +13223,7 @@ func (x *RevokeCertificateRequest) Reset()
 
 
 <a name="RevokeCertificateRequest.String"></a>
-### func \(\*RevokeCertificateRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2066>)
+### func \(\*RevokeCertificateRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2422>)
 
 ```go
 func (x *RevokeCertificateRequest) String() string
@@ -12147,7 +13232,7 @@ func (x *RevokeCertificateRequest) String() string
 
 
 <a name="RevokeCertificateRequest.UnmarshalJSON"></a>
-### func \(\*RevokeCertificateRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L232>)
+### func \(\*RevokeCertificateRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L282>)
 
 ```go
 func (msg *RevokeCertificateRequest) UnmarshalJSON(b []byte) error
@@ -12156,7 +13241,7 @@ func (msg *RevokeCertificateRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RevokeCertificateRequest.Validate"></a>
-### func \(\*RevokeCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5487>)
+### func \(\*RevokeCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5988>)
 
 ```go
 func (m *RevokeCertificateRequest) Validate(ctx context.Context) error
@@ -12165,7 +13250,7 @@ func (m *RevokeCertificateRequest) Validate(ctx context.Context) error
 
 
 <a name="SetPolicyRequest"></a>
-## type [SetPolicyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2449-L2466>)
+## type [SetPolicyRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2805-L2822>)
 
 SetPolicyRequest specifies the approval policy of the org or of a project with the org named explicitly: the request of Backend.SetPolicy
 
@@ -12190,7 +13275,7 @@ type SetPolicyRequest struct {
 ```
 
 <a name="SetPolicyRequest.Descriptor"></a>
-### func \(\*SetPolicyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2494>)
+### func \(\*SetPolicyRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2850>)
 
 ```go
 func (*SetPolicyRequest) Descriptor() ([]byte, []int)
@@ -12199,7 +13284,7 @@ func (*SetPolicyRequest) Descriptor() ([]byte, []int)
 Deprecated: Use SetPolicyRequest.ProtoReflect.Descriptor instead.
 
 <a name="SetPolicyRequest.GetApprovals"></a>
-### func \(\*SetPolicyRequest\) [GetApprovals](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2512>)
+### func \(\*SetPolicyRequest\) [GetApprovals](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2868>)
 
 ```go
 func (x *SetPolicyRequest) GetApprovals() uint32
@@ -12208,7 +13293,7 @@ func (x *SetPolicyRequest) GetApprovals() uint32
 
 
 <a name="SetPolicyRequest.GetCeremonyTTL"></a>
-### func \(\*SetPolicyRequest\) [GetCeremonyTTL](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2519>)
+### func \(\*SetPolicyRequest\) [GetCeremonyTTL](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2875>)
 
 ```go
 func (x *SetPolicyRequest) GetCeremonyTTL() string
@@ -12217,7 +13302,7 @@ func (x *SetPolicyRequest) GetCeremonyTTL() string
 
 
 <a name="SetPolicyRequest.GetOrgID"></a>
-### func \(\*SetPolicyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2498>)
+### func \(\*SetPolicyRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2854>)
 
 ```go
 func (x *SetPolicyRequest) GetOrgID() string
@@ -12226,7 +13311,7 @@ func (x *SetPolicyRequest) GetOrgID() string
 
 
 <a name="SetPolicyRequest.GetProjectID"></a>
-### func \(\*SetPolicyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2505>)
+### func \(\*SetPolicyRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2861>)
 
 ```go
 func (x *SetPolicyRequest) GetProjectID() string
@@ -12235,7 +13320,7 @@ func (x *SetPolicyRequest) GetProjectID() string
 
 
 <a name="SetPolicyRequest.MarshalJSON"></a>
-### func \(\*SetPolicyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L287>)
+### func \(\*SetPolicyRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L337>)
 
 ```go
 func (msg *SetPolicyRequest) MarshalJSON() ([]byte, error)
@@ -12244,7 +13329,7 @@ func (msg *SetPolicyRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="SetPolicyRequest.ProtoMessage"></a>
-### func \(\*SetPolicyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2479>)
+### func \(\*SetPolicyRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2835>)
 
 ```go
 func (*SetPolicyRequest) ProtoMessage()
@@ -12253,7 +13338,7 @@ func (*SetPolicyRequest) ProtoMessage()
 
 
 <a name="SetPolicyRequest.ProtoReflect"></a>
-### func \(\*SetPolicyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2481>)
+### func \(\*SetPolicyRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2837>)
 
 ```go
 func (x *SetPolicyRequest) ProtoReflect() protoreflect.Message
@@ -12262,7 +13347,7 @@ func (x *SetPolicyRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="SetPolicyRequest.Reset"></a>
-### func \(\*SetPolicyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2468>)
+### func \(\*SetPolicyRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2824>)
 
 ```go
 func (x *SetPolicyRequest) Reset()
@@ -12271,7 +13356,7 @@ func (x *SetPolicyRequest) Reset()
 
 
 <a name="SetPolicyRequest.String"></a>
-### func \(\*SetPolicyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2475>)
+### func \(\*SetPolicyRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2831>)
 
 ```go
 func (x *SetPolicyRequest) String() string
@@ -12280,7 +13365,7 @@ func (x *SetPolicyRequest) String() string
 
 
 <a name="SetPolicyRequest.UnmarshalJSON"></a>
-### func \(\*SetPolicyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L292>)
+### func \(\*SetPolicyRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L342>)
 
 ```go
 func (msg *SetPolicyRequest) UnmarshalJSON(b []byte) error
@@ -12289,7 +13374,7 @@ func (msg *SetPolicyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="SetPolicyRequest.Validate"></a>
-### func \(\*SetPolicyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5490>)
+### func \(\*SetPolicyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5991>)
 
 ```go
 func (m *SetPolicyRequest) Validate(ctx context.Context) error
@@ -12298,7 +13383,7 @@ func (m *SetPolicyRequest) Validate(ctx context.Context) error
 
 
 <a name="SignCertificateRequest"></a>
-## type [SignCertificateRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1500-L1536>)
+## type [SignCertificateRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1856-L1892>)
 
 SignCertificateRequest specifies certificate sign request with the org named explicitly: the request of Backend.SignCertificate
 
@@ -12342,7 +13427,7 @@ type SignCertificateRequest struct {
 ```
 
 <a name="SignCertificateRequest.Descriptor"></a>
-### func \(\*SignCertificateRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1564>)
+### func \(\*SignCertificateRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1920>)
 
 ```go
 func (*SignCertificateRequest) Descriptor() ([]byte, []int)
@@ -12351,7 +13436,7 @@ func (*SignCertificateRequest) Descriptor() ([]byte, []int)
 Deprecated: Use SignCertificateRequest.ProtoReflect.Descriptor instead.
 
 <a name="SignCertificateRequest.GetExtensions"></a>
-### func \(\*SignCertificateRequest\) [GetExtensions](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1638>)
+### func \(\*SignCertificateRequest\) [GetExtensions](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1994>)
 
 ```go
 func (x *SignCertificateRequest) GetExtensions() []*pb.X509Extension
@@ -12360,7 +13445,7 @@ func (x *SignCertificateRequest) GetExtensions() []*pb.X509Extension
 
 
 <a name="SignCertificateRequest.GetIssuerLabel"></a>
-### func \(\*SignCertificateRequest\) [GetIssuerLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1589>)
+### func \(\*SignCertificateRequest\) [GetIssuerLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1945>)
 
 ```go
 func (x *SignCertificateRequest) GetIssuerLabel() string
@@ -12369,7 +13454,7 @@ func (x *SignCertificateRequest) GetIssuerLabel() string
 
 
 <a name="SignCertificateRequest.GetLabel"></a>
-### func \(\*SignCertificateRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1645>)
+### func \(\*SignCertificateRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2001>)
 
 ```go
 func (x *SignCertificateRequest) GetLabel() string
@@ -12378,7 +13463,7 @@ func (x *SignCertificateRequest) GetLabel() string
 
 
 <a name="SignCertificateRequest.GetMetadata"></a>
-### func \(\*SignCertificateRequest\) [GetMetadata](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1652>)
+### func \(\*SignCertificateRequest\) [GetMetadata](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2008>)
 
 ```go
 func (x *SignCertificateRequest) GetMetadata() map[string]string
@@ -12387,7 +13472,7 @@ func (x *SignCertificateRequest) GetMetadata() map[string]string
 
 
 <a name="SignCertificateRequest.GetNotAfter"></a>
-### func \(\*SignCertificateRequest\) [GetNotAfter](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1631>)
+### func \(\*SignCertificateRequest\) [GetNotAfter](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1987>)
 
 ```go
 func (x *SignCertificateRequest) GetNotAfter() string
@@ -12396,7 +13481,7 @@ func (x *SignCertificateRequest) GetNotAfter() string
 
 
 <a name="SignCertificateRequest.GetNotBefore"></a>
-### func \(\*SignCertificateRequest\) [GetNotBefore](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1624>)
+### func \(\*SignCertificateRequest\) [GetNotBefore](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1980>)
 
 ```go
 func (x *SignCertificateRequest) GetNotBefore() string
@@ -12405,7 +13490,7 @@ func (x *SignCertificateRequest) GetNotBefore() string
 
 
 <a name="SignCertificateRequest.GetOrgID"></a>
-### func \(\*SignCertificateRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1568>)
+### func \(\*SignCertificateRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1924>)
 
 ```go
 func (x *SignCertificateRequest) GetOrgID() string
@@ -12414,7 +13499,7 @@ func (x *SignCertificateRequest) GetOrgID() string
 
 
 <a name="SignCertificateRequest.GetProfile"></a>
-### func \(\*SignCertificateRequest\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1582>)
+### func \(\*SignCertificateRequest\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1938>)
 
 ```go
 func (x *SignCertificateRequest) GetProfile() string
@@ -12423,7 +13508,7 @@ func (x *SignCertificateRequest) GetProfile() string
 
 
 <a name="SignCertificateRequest.GetProjectID"></a>
-### func \(\*SignCertificateRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1575>)
+### func \(\*SignCertificateRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1931>)
 
 ```go
 func (x *SignCertificateRequest) GetProjectID() string
@@ -12432,7 +13517,7 @@ func (x *SignCertificateRequest) GetProjectID() string
 
 
 <a name="SignCertificateRequest.GetRequest"></a>
-### func \(\*SignCertificateRequest\) [GetRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1603>)
+### func \(\*SignCertificateRequest\) [GetRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1959>)
 
 ```go
 func (x *SignCertificateRequest) GetRequest() []byte
@@ -12441,7 +13526,7 @@ func (x *SignCertificateRequest) GetRequest() []byte
 
 
 <a name="SignCertificateRequest.GetRequestFormat"></a>
-### func \(\*SignCertificateRequest\) [GetRequestFormat](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1596>)
+### func \(\*SignCertificateRequest\) [GetRequestFormat](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1952>)
 
 ```go
 func (x *SignCertificateRequest) GetRequestFormat() pb.EncodingFormat_Enum
@@ -12450,7 +13535,7 @@ func (x *SignCertificateRequest) GetRequestFormat() pb.EncodingFormat_Enum
 
 
 <a name="SignCertificateRequest.GetSAN"></a>
-### func \(\*SignCertificateRequest\) [GetSAN](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1610>)
+### func \(\*SignCertificateRequest\) [GetSAN](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1966>)
 
 ```go
 func (x *SignCertificateRequest) GetSAN() []string
@@ -12459,7 +13544,7 @@ func (x *SignCertificateRequest) GetSAN() []string
 
 
 <a name="SignCertificateRequest.GetSubject"></a>
-### func \(\*SignCertificateRequest\) [GetSubject](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1617>)
+### func \(\*SignCertificateRequest\) [GetSubject](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1973>)
 
 ```go
 func (x *SignCertificateRequest) GetSubject() *pb.X509Subject
@@ -12468,7 +13553,7 @@ func (x *SignCertificateRequest) GetSubject() *pb.X509Subject
 
 
 <a name="SignCertificateRequest.MarshalJSON"></a>
-### func \(\*SignCertificateRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L177>)
+### func \(\*SignCertificateRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L227>)
 
 ```go
 func (msg *SignCertificateRequest) MarshalJSON() ([]byte, error)
@@ -12477,7 +13562,7 @@ func (msg *SignCertificateRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="SignCertificateRequest.ProtoMessage"></a>
-### func \(\*SignCertificateRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1549>)
+### func \(\*SignCertificateRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1905>)
 
 ```go
 func (*SignCertificateRequest) ProtoMessage()
@@ -12486,7 +13571,7 @@ func (*SignCertificateRequest) ProtoMessage()
 
 
 <a name="SignCertificateRequest.ProtoReflect"></a>
-### func \(\*SignCertificateRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1551>)
+### func \(\*SignCertificateRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1907>)
 
 ```go
 func (x *SignCertificateRequest) ProtoReflect() protoreflect.Message
@@ -12495,7 +13580,7 @@ func (x *SignCertificateRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="SignCertificateRequest.Reset"></a>
-### func \(\*SignCertificateRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1538>)
+### func \(\*SignCertificateRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1894>)
 
 ```go
 func (x *SignCertificateRequest) Reset()
@@ -12504,7 +13589,7 @@ func (x *SignCertificateRequest) Reset()
 
 
 <a name="SignCertificateRequest.String"></a>
-### func \(\*SignCertificateRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1545>)
+### func \(\*SignCertificateRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1901>)
 
 ```go
 func (x *SignCertificateRequest) String() string
@@ -12513,7 +13598,7 @@ func (x *SignCertificateRequest) String() string
 
 
 <a name="SignCertificateRequest.UnmarshalJSON"></a>
-### func \(\*SignCertificateRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L182>)
+### func \(\*SignCertificateRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L232>)
 
 ```go
 func (msg *SignCertificateRequest) UnmarshalJSON(b []byte) error
@@ -12522,7 +13607,7 @@ func (msg *SignCertificateRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="SignCertificateRequest.Validate"></a>
-### func \(\*SignCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5493>)
+### func \(\*SignCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5994>)
 
 ```go
 func (m *SignCertificateRequest) Validate(ctx context.Context) error
@@ -12531,7 +13616,7 @@ func (m *SignCertificateRequest) Validate(ctx context.Context) error
 
 
 <a name="SignIssuerCertificateRequest"></a>
-## type [SignIssuerCertificateRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1245-L1274>)
+## type [SignIssuerCertificateRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1601-L1630>)
 
 SignIssuerCertificateRequest specifies the request of a subordinate CA and the issuer and CA profile that sign it, with the org named explicitly: the request of Backend.SignIssuerCertificate
 
@@ -12568,7 +13653,7 @@ type SignIssuerCertificateRequest struct {
 ```
 
 <a name="SignIssuerCertificateRequest.Descriptor"></a>
-### func \(\*SignIssuerCertificateRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1302>)
+### func \(\*SignIssuerCertificateRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1658>)
 
 ```go
 func (*SignIssuerCertificateRequest) Descriptor() ([]byte, []int)
@@ -12577,7 +13662,7 @@ func (*SignIssuerCertificateRequest) Descriptor() ([]byte, []int)
 Deprecated: Use SignIssuerCertificateRequest.ProtoReflect.Descriptor instead.
 
 <a name="SignIssuerCertificateRequest.GetIssuerID"></a>
-### func \(\*SignIssuerCertificateRequest\) [GetIssuerID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1320>)
+### func \(\*SignIssuerCertificateRequest\) [GetIssuerID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1676>)
 
 ```go
 func (x *SignIssuerCertificateRequest) GetIssuerID() string
@@ -12586,7 +13671,7 @@ func (x *SignIssuerCertificateRequest) GetIssuerID() string
 
 
 <a name="SignIssuerCertificateRequest.GetLabel"></a>
-### func \(\*SignIssuerCertificateRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1355>)
+### func \(\*SignIssuerCertificateRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1711>)
 
 ```go
 func (x *SignIssuerCertificateRequest) GetLabel() string
@@ -12595,7 +13680,7 @@ func (x *SignIssuerCertificateRequest) GetLabel() string
 
 
 <a name="SignIssuerCertificateRequest.GetNotAfter"></a>
-### func \(\*SignIssuerCertificateRequest\) [GetNotAfter](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1348>)
+### func \(\*SignIssuerCertificateRequest\) [GetNotAfter](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1704>)
 
 ```go
 func (x *SignIssuerCertificateRequest) GetNotAfter() string
@@ -12604,7 +13689,7 @@ func (x *SignIssuerCertificateRequest) GetNotAfter() string
 
 
 <a name="SignIssuerCertificateRequest.GetOrgID"></a>
-### func \(\*SignIssuerCertificateRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1306>)
+### func \(\*SignIssuerCertificateRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1662>)
 
 ```go
 func (x *SignIssuerCertificateRequest) GetOrgID() string
@@ -12613,7 +13698,7 @@ func (x *SignIssuerCertificateRequest) GetOrgID() string
 
 
 <a name="SignIssuerCertificateRequest.GetProfile"></a>
-### func \(\*SignIssuerCertificateRequest\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1327>)
+### func \(\*SignIssuerCertificateRequest\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1683>)
 
 ```go
 func (x *SignIssuerCertificateRequest) GetProfile() string
@@ -12622,7 +13707,7 @@ func (x *SignIssuerCertificateRequest) GetProfile() string
 
 
 <a name="SignIssuerCertificateRequest.GetProjectID"></a>
-### func \(\*SignIssuerCertificateRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1313>)
+### func \(\*SignIssuerCertificateRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1669>)
 
 ```go
 func (x *SignIssuerCertificateRequest) GetProjectID() string
@@ -12631,7 +13716,7 @@ func (x *SignIssuerCertificateRequest) GetProjectID() string
 
 
 <a name="SignIssuerCertificateRequest.GetRequest"></a>
-### func \(\*SignIssuerCertificateRequest\) [GetRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1334>)
+### func \(\*SignIssuerCertificateRequest\) [GetRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1690>)
 
 ```go
 func (x *SignIssuerCertificateRequest) GetRequest() string
@@ -12640,7 +13725,7 @@ func (x *SignIssuerCertificateRequest) GetRequest() string
 
 
 <a name="SignIssuerCertificateRequest.GetRequestSha256"></a>
-### func \(\*SignIssuerCertificateRequest\) [GetRequestSha256](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1341>)
+### func \(\*SignIssuerCertificateRequest\) [GetRequestSha256](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1697>)
 
 ```go
 func (x *SignIssuerCertificateRequest) GetRequestSha256() string
@@ -12649,7 +13734,7 @@ func (x *SignIssuerCertificateRequest) GetRequestSha256() string
 
 
 <a name="SignIssuerCertificateRequest.MarshalJSON"></a>
-### func \(\*SignIssuerCertificateRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L147>)
+### func \(\*SignIssuerCertificateRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L197>)
 
 ```go
 func (msg *SignIssuerCertificateRequest) MarshalJSON() ([]byte, error)
@@ -12658,7 +13743,7 @@ func (msg *SignIssuerCertificateRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="SignIssuerCertificateRequest.ProtoMessage"></a>
-### func \(\*SignIssuerCertificateRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1287>)
+### func \(\*SignIssuerCertificateRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1643>)
 
 ```go
 func (*SignIssuerCertificateRequest) ProtoMessage()
@@ -12667,7 +13752,7 @@ func (*SignIssuerCertificateRequest) ProtoMessage()
 
 
 <a name="SignIssuerCertificateRequest.ProtoReflect"></a>
-### func \(\*SignIssuerCertificateRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1289>)
+### func \(\*SignIssuerCertificateRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1645>)
 
 ```go
 func (x *SignIssuerCertificateRequest) ProtoReflect() protoreflect.Message
@@ -12676,7 +13761,7 @@ func (x *SignIssuerCertificateRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="SignIssuerCertificateRequest.Reset"></a>
-### func \(\*SignIssuerCertificateRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1276>)
+### func \(\*SignIssuerCertificateRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1632>)
 
 ```go
 func (x *SignIssuerCertificateRequest) Reset()
@@ -12685,7 +13770,7 @@ func (x *SignIssuerCertificateRequest) Reset()
 
 
 <a name="SignIssuerCertificateRequest.String"></a>
-### func \(\*SignIssuerCertificateRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1283>)
+### func \(\*SignIssuerCertificateRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1639>)
 
 ```go
 func (x *SignIssuerCertificateRequest) String() string
@@ -12694,7 +13779,7 @@ func (x *SignIssuerCertificateRequest) String() string
 
 
 <a name="SignIssuerCertificateRequest.UnmarshalJSON"></a>
-### func \(\*SignIssuerCertificateRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L152>)
+### func \(\*SignIssuerCertificateRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L202>)
 
 ```go
 func (msg *SignIssuerCertificateRequest) UnmarshalJSON(b []byte) error
@@ -12703,7 +13788,7 @@ func (msg *SignIssuerCertificateRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="SignIssuerCertificateRequest.Validate"></a>
-### func \(\*SignIssuerCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5496>)
+### func \(\*SignIssuerCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5997>)
 
 ```go
 func (m *SignIssuerCertificateRequest) Validate(ctx context.Context) error
@@ -12712,7 +13797,7 @@ func (m *SignIssuerCertificateRequest) Validate(ctx context.Context) error
 
 
 <a name="UnimplementedAdminServer"></a>
-## type [UnimplementedAdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L641>)
+## type [UnimplementedAdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L726>)
 
 UnimplementedAdminServer should be embedded to have forward compatible implementations.
 
@@ -12723,7 +13808,7 @@ type UnimplementedAdminServer struct{}
 ```
 
 <a name="UnimplementedAdminServer.ActivateIssuer"></a>
-### func \(UnimplementedAdminServer\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L661>)
+### func \(UnimplementedAdminServer\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L746>)
 
 ```go
 func (UnimplementedAdminServer) ActivateIssuer(context.Context, *ActivateIssuerRequest) (*pb.Issuer, error)
@@ -12732,7 +13817,7 @@ func (UnimplementedAdminServer) ActivateIssuer(context.Context, *ActivateIssuerR
 
 
 <a name="UnimplementedAdminServer.ApproveCeremony"></a>
-### func \(UnimplementedAdminServer\) [ApproveCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L730>)
+### func \(UnimplementedAdminServer\) [ApproveCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L830>)
 
 ```go
 func (UnimplementedAdminServer) ApproveCeremony(context.Context, *ApproveCeremonyRequest) (*pb.Ceremony, error)
@@ -12741,7 +13826,7 @@ func (UnimplementedAdminServer) ApproveCeremony(context.Context, *ApproveCeremon
 
 
 <a name="UnimplementedAdminServer.CancelCeremony"></a>
-### func \(UnimplementedAdminServer\) [CancelCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L736>)
+### func \(UnimplementedAdminServer\) [CancelCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L836>)
 
 ```go
 func (UnimplementedAdminServer) CancelCeremony(context.Context, *CancelCeremonyRequest) (*pb.Ceremony, error)
@@ -12750,7 +13835,7 @@ func (UnimplementedAdminServer) CancelCeremony(context.Context, *CancelCeremonyR
 
 
 <a name="UnimplementedAdminServer.CreateCeremony"></a>
-### func \(UnimplementedAdminServer\) [CreateCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L727>)
+### func \(UnimplementedAdminServer\) [CreateCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L827>)
 
 ```go
 func (UnimplementedAdminServer) CreateCeremony(context.Context, *CreateCeremonyRequest) (*pb.Ceremony, error)
@@ -12759,7 +13844,7 @@ func (UnimplementedAdminServer) CreateCeremony(context.Context, *CreateCeremonyR
 
 
 <a name="UnimplementedAdminServer.DeleteIssuer"></a>
-### func \(UnimplementedAdminServer\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L670>)
+### func \(UnimplementedAdminServer\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L755>)
 
 ```go
 func (UnimplementedAdminServer) DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
@@ -12767,8 +13852,17 @@ func (UnimplementedAdminServer) DeleteIssuer(context.Context, *DeleteIssuerReque
 
 
 
+<a name="UnimplementedAdminServer.DeleteKeyProvider"></a>
+### func \(UnimplementedAdminServer\) [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L770>)
+
+```go
+func (UnimplementedAdminServer) DeleteKeyProvider(context.Context, *DeleteKeyProviderRequest) (*emptypb.Empty, error)
+```
+
+
+
 <a name="UnimplementedAdminServer.DeleteProfile"></a>
-### func \(UnimplementedAdminServer\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L700>)
+### func \(UnimplementedAdminServer\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L800>)
 
 ```go
 func (UnimplementedAdminServer) DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error)
@@ -12777,7 +13871,7 @@ func (UnimplementedAdminServer) DeleteProfile(context.Context, *DeleteProfileReq
 
 
 <a name="UnimplementedAdminServer.ExecuteCeremony"></a>
-### func \(UnimplementedAdminServer\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L739>)
+### func \(UnimplementedAdminServer\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L839>)
 
 ```go
 func (UnimplementedAdminServer) ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error)
@@ -12786,7 +13880,7 @@ func (UnimplementedAdminServer) ExecuteCeremony(context.Context, *ExecuteCeremon
 
 
 <a name="UnimplementedAdminServer.GetCRL"></a>
-### func \(UnimplementedAdminServer\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L709>)
+### func \(UnimplementedAdminServer\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L809>)
 
 ```go
 func (UnimplementedAdminServer) GetCRL(context.Context, *GetCrlRequest) (*pb.CrlResponse, error)
@@ -12795,7 +13889,7 @@ func (UnimplementedAdminServer) GetCRL(context.Context, *GetCrlRequest) (*pb.Crl
 
 
 <a name="UnimplementedAdminServer.GetCeremony"></a>
-### func \(UnimplementedAdminServer\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L742>)
+### func \(UnimplementedAdminServer\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L842>)
 
 ```go
 func (UnimplementedAdminServer) GetCeremony(context.Context, *GetCeremonyRequest) (*pb.Ceremony, error)
@@ -12804,7 +13898,7 @@ func (UnimplementedAdminServer) GetCeremony(context.Context, *GetCeremonyRequest
 
 
 <a name="UnimplementedAdminServer.GetCertificate"></a>
-### func \(UnimplementedAdminServer\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L703>)
+### func \(UnimplementedAdminServer\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L803>)
 
 ```go
 func (UnimplementedAdminServer) GetCertificate(context.Context, *GetCertificateRequest) (*pb.CertificateResponse, error)
@@ -12813,7 +13907,7 @@ func (UnimplementedAdminServer) GetCertificate(context.Context, *GetCertificateR
 
 
 <a name="UnimplementedAdminServer.GetIssuer"></a>
-### func \(UnimplementedAdminServer\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L679>)
+### func \(UnimplementedAdminServer\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L779>)
 
 ```go
 func (UnimplementedAdminServer) GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error)
@@ -12822,7 +13916,7 @@ func (UnimplementedAdminServer) GetIssuer(context.Context, *GetIssuerRequest) (*
 
 
 <a name="UnimplementedAdminServer.GetKeyProviders"></a>
-### func \(UnimplementedAdminServer\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L673>)
+### func \(UnimplementedAdminServer\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L758>)
 
 ```go
 func (UnimplementedAdminServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
@@ -12830,8 +13924,17 @@ func (UnimplementedAdminServer) GetKeyProviders(context.Context, *GetKeyProvider
 
 
 
+<a name="UnimplementedAdminServer.GetOrgKeyProviders"></a>
+### func \(UnimplementedAdminServer\) [GetOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L773>)
+
+```go
+func (UnimplementedAdminServer) GetOrgKeyProviders(context.Context, *GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error)
+```
+
+
+
 <a name="UnimplementedAdminServer.GetPolicy"></a>
-### func \(UnimplementedAdminServer\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L721>)
+### func \(UnimplementedAdminServer\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L821>)
 
 ```go
 func (UnimplementedAdminServer) GetPolicy(context.Context, *GetPolicyRequest) (*pb.ApprovalPolicy, error)
@@ -12840,7 +13943,7 @@ func (UnimplementedAdminServer) GetPolicy(context.Context, *GetPolicyRequest) (*
 
 
 <a name="UnimplementedAdminServer.GetProfile"></a>
-### func \(UnimplementedAdminServer\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L694>)
+### func \(UnimplementedAdminServer\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L794>)
 
 ```go
 func (UnimplementedAdminServer) GetProfile(context.Context, *GetProfileRequest) (*pb.CertProfile, error)
@@ -12849,7 +13952,7 @@ func (UnimplementedAdminServer) GetProfile(context.Context, *GetProfileRequest) 
 
 
 <a name="UnimplementedAdminServer.GetProfileTemplates"></a>
-### func \(UnimplementedAdminServer\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L691>)
+### func \(UnimplementedAdminServer\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L791>)
 
 ```go
 func (UnimplementedAdminServer) GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error)
@@ -12858,7 +13961,7 @@ func (UnimplementedAdminServer) GetProfileTemplates(context.Context, *GetProfile
 
 
 <a name="UnimplementedAdminServer.GetServerMetadata"></a>
-### func \(UnimplementedAdminServer\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L676>)
+### func \(UnimplementedAdminServer\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L776>)
 
 ```go
 func (UnimplementedAdminServer) GetServerMetadata(context.Context, *GetServerMetadataRequest) (*pb.ServerMetadata, error)
@@ -12867,7 +13970,7 @@ func (UnimplementedAdminServer) GetServerMetadata(context.Context, *GetServerMet
 
 
 <a name="UnimplementedAdminServer.GetSummary"></a>
-### func \(UnimplementedAdminServer\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L718>)
+### func \(UnimplementedAdminServer\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L818>)
 
 ```go
 func (UnimplementedAdminServer) GetSummary(context.Context, *GetSummaryRequest) (*pb.SummaryResponse, error)
@@ -12876,7 +13979,7 @@ func (UnimplementedAdminServer) GetSummary(context.Context, *GetSummaryRequest) 
 
 
 <a name="UnimplementedAdminServer.ImportCrl"></a>
-### func \(UnimplementedAdminServer\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L715>)
+### func \(UnimplementedAdminServer\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L815>)
 
 ```go
 func (UnimplementedAdminServer) ImportCrl(context.Context, *ImportCrlRequest) (*pb.CrlResponse, error)
@@ -12885,7 +13988,7 @@ func (UnimplementedAdminServer) ImportCrl(context.Context, *ImportCrlRequest) (*
 
 
 <a name="UnimplementedAdminServer.ImportIssuer"></a>
-### func \(UnimplementedAdminServer\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L658>)
+### func \(UnimplementedAdminServer\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L743>)
 
 ```go
 func (UnimplementedAdminServer) ImportIssuer(context.Context, *ImportIssuerRequest) (*pb.Issuer, error)
@@ -12894,7 +13997,7 @@ func (UnimplementedAdminServer) ImportIssuer(context.Context, *ImportIssuerReque
 
 
 <a name="UnimplementedAdminServer.ListCeremonies"></a>
-### func \(UnimplementedAdminServer\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L745>)
+### func \(UnimplementedAdminServer\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L845>)
 
 ```go
 func (UnimplementedAdminServer) ListCeremonies(context.Context, *ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
@@ -12903,7 +14006,7 @@ func (UnimplementedAdminServer) ListCeremonies(context.Context, *ListCeremoniesR
 
 
 <a name="UnimplementedAdminServer.ListCertificates"></a>
-### func \(UnimplementedAdminServer\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L652>)
+### func \(UnimplementedAdminServer\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L737>)
 
 ```go
 func (UnimplementedAdminServer) ListCertificates(context.Context, *ListAllCertificatesRequest) (*pb.CertificatesResponse, error)
@@ -12912,7 +14015,7 @@ func (UnimplementedAdminServer) ListCertificates(context.Context, *ListAllCertif
 
 
 <a name="UnimplementedAdminServer.ListIssuers"></a>
-### func \(UnimplementedAdminServer\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L649>)
+### func \(UnimplementedAdminServer\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L734>)
 
 ```go
 func (UnimplementedAdminServer) ListIssuers(context.Context, *ListAllIssuersRequest) (*pb.IssuersResponse, error)
@@ -12921,7 +14024,7 @@ func (UnimplementedAdminServer) ListIssuers(context.Context, *ListAllIssuersRequ
 
 
 <a name="UnimplementedAdminServer.ListOrgs"></a>
-### func \(UnimplementedAdminServer\) [ListOrgs](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L643>)
+### func \(UnimplementedAdminServer\) [ListOrgs](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L728>)
 
 ```go
 func (UnimplementedAdminServer) ListOrgs(context.Context, *ListOrgsRequest) (*pb.OrgsResponse, error)
@@ -12930,7 +14033,7 @@ func (UnimplementedAdminServer) ListOrgs(context.Context, *ListOrgsRequest) (*pb
 
 
 <a name="UnimplementedAdminServer.ListProfiles"></a>
-### func \(UnimplementedAdminServer\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L697>)
+### func \(UnimplementedAdminServer\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L797>)
 
 ```go
 func (UnimplementedAdminServer) ListProfiles(context.Context, *ListProfilesRequest) (*pb.ProfilesResponse, error)
@@ -12939,7 +14042,7 @@ func (UnimplementedAdminServer) ListProfiles(context.Context, *ListProfilesReque
 
 
 <a name="UnimplementedAdminServer.ListProjects"></a>
-### func \(UnimplementedAdminServer\) [ListProjects](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L646>)
+### func \(UnimplementedAdminServer\) [ListProjects](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L731>)
 
 ```go
 func (UnimplementedAdminServer) ListProjects(context.Context, *ListProjectsRequest) (*pb.ProjectsResponse, error)
@@ -12948,7 +14051,7 @@ func (UnimplementedAdminServer) ListProjects(context.Context, *ListProjectsReque
 
 
 <a name="UnimplementedAdminServer.ListRoots"></a>
-### func \(UnimplementedAdminServer\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L685>)
+### func \(UnimplementedAdminServer\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L785>)
 
 ```go
 func (UnimplementedAdminServer) ListRoots(context.Context, *ListRootsRequest) (*pb.RootsResponse, error)
@@ -12957,7 +14060,7 @@ func (UnimplementedAdminServer) ListRoots(context.Context, *ListRootsRequest) (*
 
 
 <a name="UnimplementedAdminServer.PublishCrls"></a>
-### func \(UnimplementedAdminServer\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L712>)
+### func \(UnimplementedAdminServer\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L812>)
 
 ```go
 func (UnimplementedAdminServer) PublishCrls(context.Context, *PublishCrlsRequest) (*pb.CrlsResponse, error)
@@ -12966,7 +14069,7 @@ func (UnimplementedAdminServer) PublishCrls(context.Context, *PublishCrlsRequest
 
 
 <a name="UnimplementedAdminServer.RegisterIssuer"></a>
-### func \(UnimplementedAdminServer\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L655>)
+### func \(UnimplementedAdminServer\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L740>)
 
 ```go
 func (UnimplementedAdminServer) RegisterIssuer(context.Context, *RegisterIssuerRequest) (*pb.Issuer, error)
@@ -12974,8 +14077,17 @@ func (UnimplementedAdminServer) RegisterIssuer(context.Context, *RegisterIssuerR
 
 
 
+<a name="UnimplementedAdminServer.RegisterKeyProvider"></a>
+### func \(UnimplementedAdminServer\) [RegisterKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L761>)
+
+```go
+func (UnimplementedAdminServer) RegisterKeyProvider(context.Context, *RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error)
+```
+
+
+
 <a name="UnimplementedAdminServer.RegisterProfile"></a>
-### func \(UnimplementedAdminServer\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L688>)
+### func \(UnimplementedAdminServer\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L788>)
 
 ```go
 func (UnimplementedAdminServer) RegisterProfile(context.Context, *RegisterProfileRequest) (*pb.CertProfile, error)
@@ -12984,7 +14096,7 @@ func (UnimplementedAdminServer) RegisterProfile(context.Context, *RegisterProfil
 
 
 <a name="UnimplementedAdminServer.RegisterRoot"></a>
-### func \(UnimplementedAdminServer\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L682>)
+### func \(UnimplementedAdminServer\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L782>)
 
 ```go
 func (UnimplementedAdminServer) RegisterRoot(context.Context, *RegisterRootRequest) (*pb.RootCertificate, error)
@@ -12993,7 +14105,7 @@ func (UnimplementedAdminServer) RegisterRoot(context.Context, *RegisterRootReque
 
 
 <a name="UnimplementedAdminServer.RejectCeremony"></a>
-### func \(UnimplementedAdminServer\) [RejectCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L733>)
+### func \(UnimplementedAdminServer\) [RejectCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L833>)
 
 ```go
 func (UnimplementedAdminServer) RejectCeremony(context.Context, *RejectCeremonyRequest) (*pb.Ceremony, error)
@@ -13002,7 +14114,7 @@ func (UnimplementedAdminServer) RejectCeremony(context.Context, *RejectCeremonyR
 
 
 <a name="UnimplementedAdminServer.RevokeCertificate"></a>
-### func \(UnimplementedAdminServer\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L706>)
+### func \(UnimplementedAdminServer\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L806>)
 
 ```go
 func (UnimplementedAdminServer) RevokeCertificate(context.Context, *RevokeCertificateRequest) (*pb.RevokedCertificateResponse, error)
@@ -13011,7 +14123,7 @@ func (UnimplementedAdminServer) RevokeCertificate(context.Context, *RevokeCertif
 
 
 <a name="UnimplementedAdminServer.SetPolicy"></a>
-### func \(UnimplementedAdminServer\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L724>)
+### func \(UnimplementedAdminServer\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L824>)
 
 ```go
 func (UnimplementedAdminServer) SetPolicy(context.Context, *SetPolicyRequest) (*pb.ApprovalPolicy, error)
@@ -13020,7 +14132,7 @@ func (UnimplementedAdminServer) SetPolicy(context.Context, *SetPolicyRequest) (*
 
 
 <a name="UnimplementedAdminServer.SignIssuerCertificate"></a>
-### func \(UnimplementedAdminServer\) [SignIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L667>)
+### func \(UnimplementedAdminServer\) [SignIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L752>)
 
 ```go
 func (UnimplementedAdminServer) SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error)
@@ -13029,7 +14141,7 @@ func (UnimplementedAdminServer) SignIssuerCertificate(context.Context, *SignIssu
 
 
 <a name="UnimplementedAdminServer.UpdateIssuer"></a>
-### func \(UnimplementedAdminServer\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L664>)
+### func \(UnimplementedAdminServer\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L749>)
 
 ```go
 func (UnimplementedAdminServer) UpdateIssuer(context.Context, *UpdateIssuerRequest) (*pb.Issuer, error)
@@ -13037,8 +14149,26 @@ func (UnimplementedAdminServer) UpdateIssuer(context.Context, *UpdateIssuerReque
 
 
 
+<a name="UnimplementedAdminServer.UpdateKeyProvider"></a>
+### func \(UnimplementedAdminServer\) [UpdateKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L767>)
+
+```go
+func (UnimplementedAdminServer) UpdateKeyProvider(context.Context, *UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error)
+```
+
+
+
+<a name="UnimplementedAdminServer.VerifyKeyProvider"></a>
+### func \(UnimplementedAdminServer\) [VerifyKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L764>)
+
+```go
+func (UnimplementedAdminServer) VerifyKeyProvider(context.Context, *VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error)
+```
+
+
+
 <a name="UnimplementedBackendServer"></a>
-## type [UnimplementedBackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L691>)
+## type [UnimplementedBackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L776>)
 
 UnimplementedBackendServer should be embedded to have forward compatible implementations.
 
@@ -13049,7 +14179,7 @@ type UnimplementedBackendServer struct{}
 ```
 
 <a name="UnimplementedBackendServer.ActivateIssuer"></a>
-### func \(UnimplementedBackendServer\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L699>)
+### func \(UnimplementedBackendServer\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L784>)
 
 ```go
 func (UnimplementedBackendServer) ActivateIssuer(context.Context, *ActivateIssuerRequest) (*pb.Issuer, error)
@@ -13058,7 +14188,7 @@ func (UnimplementedBackendServer) ActivateIssuer(context.Context, *ActivateIssue
 
 
 <a name="UnimplementedBackendServer.ApproveCeremony"></a>
-### func \(UnimplementedBackendServer\) [ApproveCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L786>)
+### func \(UnimplementedBackendServer\) [ApproveCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L886>)
 
 ```go
 func (UnimplementedBackendServer) ApproveCeremony(context.Context, *ApproveCeremonyRequest) (*pb.Ceremony, error)
@@ -13067,7 +14197,7 @@ func (UnimplementedBackendServer) ApproveCeremony(context.Context, *ApproveCerem
 
 
 <a name="UnimplementedBackendServer.CancelCeremony"></a>
-### func \(UnimplementedBackendServer\) [CancelCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L792>)
+### func \(UnimplementedBackendServer\) [CancelCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L892>)
 
 ```go
 func (UnimplementedBackendServer) CancelCeremony(context.Context, *CancelCeremonyRequest) (*pb.Ceremony, error)
@@ -13076,7 +14206,7 @@ func (UnimplementedBackendServer) CancelCeremony(context.Context, *CancelCeremon
 
 
 <a name="UnimplementedBackendServer.CreateCeremony"></a>
-### func \(UnimplementedBackendServer\) [CreateCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L783>)
+### func \(UnimplementedBackendServer\) [CreateCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L883>)
 
 ```go
 func (UnimplementedBackendServer) CreateCeremony(context.Context, *CreateCeremonyRequest) (*pb.Ceremony, error)
@@ -13085,7 +14215,7 @@ func (UnimplementedBackendServer) CreateCeremony(context.Context, *CreateCeremon
 
 
 <a name="UnimplementedBackendServer.DeleteIssuer"></a>
-### func \(UnimplementedBackendServer\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L708>)
+### func \(UnimplementedBackendServer\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L793>)
 
 ```go
 func (UnimplementedBackendServer) DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
@@ -13093,8 +14223,17 @@ func (UnimplementedBackendServer) DeleteIssuer(context.Context, *DeleteIssuerReq
 
 
 
+<a name="UnimplementedBackendServer.DeleteKeyProvider"></a>
+### func \(UnimplementedBackendServer\) [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L808>)
+
+```go
+func (UnimplementedBackendServer) DeleteKeyProvider(context.Context, *DeleteKeyProviderRequest) (*emptypb.Empty, error)
+```
+
+
+
 <a name="UnimplementedBackendServer.DeleteProfile"></a>
-### func \(UnimplementedBackendServer\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L741>)
+### func \(UnimplementedBackendServer\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L841>)
 
 ```go
 func (UnimplementedBackendServer) DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error)
@@ -13103,7 +14242,7 @@ func (UnimplementedBackendServer) DeleteProfile(context.Context, *DeleteProfileR
 
 
 <a name="UnimplementedBackendServer.ExecuteCeremony"></a>
-### func \(UnimplementedBackendServer\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L795>)
+### func \(UnimplementedBackendServer\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L895>)
 
 ```go
 func (UnimplementedBackendServer) ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error)
@@ -13112,7 +14251,7 @@ func (UnimplementedBackendServer) ExecuteCeremony(context.Context, *ExecuteCerem
 
 
 <a name="UnimplementedBackendServer.GetCRL"></a>
-### func \(UnimplementedBackendServer\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L762>)
+### func \(UnimplementedBackendServer\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L862>)
 
 ```go
 func (UnimplementedBackendServer) GetCRL(context.Context, *GetCrlRequest) (*pb.CrlResponse, error)
@@ -13121,7 +14260,7 @@ func (UnimplementedBackendServer) GetCRL(context.Context, *GetCrlRequest) (*pb.C
 
 
 <a name="UnimplementedBackendServer.GetCeremony"></a>
-### func \(UnimplementedBackendServer\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L798>)
+### func \(UnimplementedBackendServer\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L898>)
 
 ```go
 func (UnimplementedBackendServer) GetCeremony(context.Context, *GetCeremonyRequest) (*pb.Ceremony, error)
@@ -13130,7 +14269,7 @@ func (UnimplementedBackendServer) GetCeremony(context.Context, *GetCeremonyReque
 
 
 <a name="UnimplementedBackendServer.GetCertificate"></a>
-### func \(UnimplementedBackendServer\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L747>)
+### func \(UnimplementedBackendServer\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L847>)
 
 ```go
 func (UnimplementedBackendServer) GetCertificate(context.Context, *GetCertificateRequest) (*pb.CertificateResponse, error)
@@ -13139,7 +14278,7 @@ func (UnimplementedBackendServer) GetCertificate(context.Context, *GetCertificat
 
 
 <a name="UnimplementedBackendServer.GetIssuer"></a>
-### func \(UnimplementedBackendServer\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L717>)
+### func \(UnimplementedBackendServer\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L817>)
 
 ```go
 func (UnimplementedBackendServer) GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error)
@@ -13148,7 +14287,7 @@ func (UnimplementedBackendServer) GetIssuer(context.Context, *GetIssuerRequest) 
 
 
 <a name="UnimplementedBackendServer.GetKeyProviders"></a>
-### func \(UnimplementedBackendServer\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L711>)
+### func \(UnimplementedBackendServer\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L796>)
 
 ```go
 func (UnimplementedBackendServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
@@ -13156,8 +14295,17 @@ func (UnimplementedBackendServer) GetKeyProviders(context.Context, *GetKeyProvid
 
 
 
+<a name="UnimplementedBackendServer.GetOrgKeyProviders"></a>
+### func \(UnimplementedBackendServer\) [GetOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L811>)
+
+```go
+func (UnimplementedBackendServer) GetOrgKeyProviders(context.Context, *GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error)
+```
+
+
+
 <a name="UnimplementedBackendServer.GetPolicy"></a>
-### func \(UnimplementedBackendServer\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L777>)
+### func \(UnimplementedBackendServer\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L877>)
 
 ```go
 func (UnimplementedBackendServer) GetPolicy(context.Context, *GetPolicyRequest) (*pb.ApprovalPolicy, error)
@@ -13166,7 +14314,7 @@ func (UnimplementedBackendServer) GetPolicy(context.Context, *GetPolicyRequest) 
 
 
 <a name="UnimplementedBackendServer.GetProfile"></a>
-### func \(UnimplementedBackendServer\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L735>)
+### func \(UnimplementedBackendServer\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L835>)
 
 ```go
 func (UnimplementedBackendServer) GetProfile(context.Context, *GetProfileRequest) (*pb.CertProfile, error)
@@ -13175,7 +14323,7 @@ func (UnimplementedBackendServer) GetProfile(context.Context, *GetProfileRequest
 
 
 <a name="UnimplementedBackendServer.GetProfileTemplates"></a>
-### func \(UnimplementedBackendServer\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L732>)
+### func \(UnimplementedBackendServer\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L832>)
 
 ```go
 func (UnimplementedBackendServer) GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error)
@@ -13184,7 +14332,7 @@ func (UnimplementedBackendServer) GetProfileTemplates(context.Context, *GetProfi
 
 
 <a name="UnimplementedBackendServer.GetServerMetadata"></a>
-### func \(UnimplementedBackendServer\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L714>)
+### func \(UnimplementedBackendServer\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L814>)
 
 ```go
 func (UnimplementedBackendServer) GetServerMetadata(context.Context, *GetServerMetadataRequest) (*pb.ServerMetadata, error)
@@ -13193,7 +14341,7 @@ func (UnimplementedBackendServer) GetServerMetadata(context.Context, *GetServerM
 
 
 <a name="UnimplementedBackendServer.GetSummary"></a>
-### func \(UnimplementedBackendServer\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L774>)
+### func \(UnimplementedBackendServer\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L874>)
 
 ```go
 func (UnimplementedBackendServer) GetSummary(context.Context, *GetSummaryRequest) (*pb.SummaryResponse, error)
@@ -13202,7 +14350,7 @@ func (UnimplementedBackendServer) GetSummary(context.Context, *GetSummaryRequest
 
 
 <a name="UnimplementedBackendServer.ImportCrl"></a>
-### func \(UnimplementedBackendServer\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L768>)
+### func \(UnimplementedBackendServer\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L868>)
 
 ```go
 func (UnimplementedBackendServer) ImportCrl(context.Context, *ImportCrlRequest) (*pb.CrlResponse, error)
@@ -13211,7 +14359,7 @@ func (UnimplementedBackendServer) ImportCrl(context.Context, *ImportCrlRequest) 
 
 
 <a name="UnimplementedBackendServer.ImportIssuer"></a>
-### func \(UnimplementedBackendServer\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L696>)
+### func \(UnimplementedBackendServer\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L781>)
 
 ```go
 func (UnimplementedBackendServer) ImportIssuer(context.Context, *ImportIssuerRequest) (*pb.Issuer, error)
@@ -13220,7 +14368,7 @@ func (UnimplementedBackendServer) ImportIssuer(context.Context, *ImportIssuerReq
 
 
 <a name="UnimplementedBackendServer.ListCeremonies"></a>
-### func \(UnimplementedBackendServer\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L801>)
+### func \(UnimplementedBackendServer\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L901>)
 
 ```go
 func (UnimplementedBackendServer) ListCeremonies(context.Context, *ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
@@ -13229,7 +14377,7 @@ func (UnimplementedBackendServer) ListCeremonies(context.Context, *ListCeremonie
 
 
 <a name="UnimplementedBackendServer.ListCertificates"></a>
-### func \(UnimplementedBackendServer\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L750>)
+### func \(UnimplementedBackendServer\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L850>)
 
 ```go
 func (UnimplementedBackendServer) ListCertificates(context.Context, *ListCertificatesRequest) (*pb.CertificatesResponse, error)
@@ -13238,7 +14386,7 @@ func (UnimplementedBackendServer) ListCertificates(context.Context, *ListCertifi
 
 
 <a name="UnimplementedBackendServer.ListIssuers"></a>
-### func \(UnimplementedBackendServer\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L720>)
+### func \(UnimplementedBackendServer\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L820>)
 
 ```go
 func (UnimplementedBackendServer) ListIssuers(context.Context, *ListIssuersRequest) (*pb.IssuersResponse, error)
@@ -13247,7 +14395,7 @@ func (UnimplementedBackendServer) ListIssuers(context.Context, *ListIssuersReque
 
 
 <a name="UnimplementedBackendServer.ListProfiles"></a>
-### func \(UnimplementedBackendServer\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L738>)
+### func \(UnimplementedBackendServer\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L838>)
 
 ```go
 func (UnimplementedBackendServer) ListProfiles(context.Context, *ListProfilesRequest) (*pb.ProfilesResponse, error)
@@ -13256,7 +14404,7 @@ func (UnimplementedBackendServer) ListProfiles(context.Context, *ListProfilesReq
 
 
 <a name="UnimplementedBackendServer.ListRevokedCertificates"></a>
-### func \(UnimplementedBackendServer\) [ListRevokedCertificates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L759>)
+### func \(UnimplementedBackendServer\) [ListRevokedCertificates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L859>)
 
 ```go
 func (UnimplementedBackendServer) ListRevokedCertificates(context.Context, *ListRevokedCertificatesRequest) (*pb.RevokedCertificatesResponse, error)
@@ -13265,7 +14413,7 @@ func (UnimplementedBackendServer) ListRevokedCertificates(context.Context, *List
 
 
 <a name="UnimplementedBackendServer.ListRoots"></a>
-### func \(UnimplementedBackendServer\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L726>)
+### func \(UnimplementedBackendServer\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L826>)
 
 ```go
 func (UnimplementedBackendServer) ListRoots(context.Context, *ListRootsRequest) (*pb.RootsResponse, error)
@@ -13274,7 +14422,7 @@ func (UnimplementedBackendServer) ListRoots(context.Context, *ListRootsRequest) 
 
 
 <a name="UnimplementedBackendServer.PublishCrls"></a>
-### func \(UnimplementedBackendServer\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L765>)
+### func \(UnimplementedBackendServer\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L865>)
 
 ```go
 func (UnimplementedBackendServer) PublishCrls(context.Context, *PublishCrlsRequest) (*pb.CrlsResponse, error)
@@ -13283,7 +14431,7 @@ func (UnimplementedBackendServer) PublishCrls(context.Context, *PublishCrlsReque
 
 
 <a name="UnimplementedBackendServer.RegisterIssuer"></a>
-### func \(UnimplementedBackendServer\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L693>)
+### func \(UnimplementedBackendServer\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L778>)
 
 ```go
 func (UnimplementedBackendServer) RegisterIssuer(context.Context, *RegisterIssuerRequest) (*pb.Issuer, error)
@@ -13291,8 +14439,17 @@ func (UnimplementedBackendServer) RegisterIssuer(context.Context, *RegisterIssue
 
 
 
+<a name="UnimplementedBackendServer.RegisterKeyProvider"></a>
+### func \(UnimplementedBackendServer\) [RegisterKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L799>)
+
+```go
+func (UnimplementedBackendServer) RegisterKeyProvider(context.Context, *RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error)
+```
+
+
+
 <a name="UnimplementedBackendServer.RegisterProfile"></a>
-### func \(UnimplementedBackendServer\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L729>)
+### func \(UnimplementedBackendServer\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L829>)
 
 ```go
 func (UnimplementedBackendServer) RegisterProfile(context.Context, *RegisterProfileRequest) (*pb.CertProfile, error)
@@ -13301,7 +14458,7 @@ func (UnimplementedBackendServer) RegisterProfile(context.Context, *RegisterProf
 
 
 <a name="UnimplementedBackendServer.RegisterRoot"></a>
-### func \(UnimplementedBackendServer\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L723>)
+### func \(UnimplementedBackendServer\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L823>)
 
 ```go
 func (UnimplementedBackendServer) RegisterRoot(context.Context, *RegisterRootRequest) (*pb.RootCertificate, error)
@@ -13310,7 +14467,7 @@ func (UnimplementedBackendServer) RegisterRoot(context.Context, *RegisterRootReq
 
 
 <a name="UnimplementedBackendServer.RejectCeremony"></a>
-### func \(UnimplementedBackendServer\) [RejectCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L789>)
+### func \(UnimplementedBackendServer\) [RejectCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L889>)
 
 ```go
 func (UnimplementedBackendServer) RejectCeremony(context.Context, *RejectCeremonyRequest) (*pb.Ceremony, error)
@@ -13319,7 +14476,7 @@ func (UnimplementedBackendServer) RejectCeremony(context.Context, *RejectCeremon
 
 
 <a name="UnimplementedBackendServer.RevokeCertificate"></a>
-### func \(UnimplementedBackendServer\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L756>)
+### func \(UnimplementedBackendServer\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L856>)
 
 ```go
 func (UnimplementedBackendServer) RevokeCertificate(context.Context, *RevokeCertificateRequest) (*pb.RevokedCertificateResponse, error)
@@ -13328,7 +14485,7 @@ func (UnimplementedBackendServer) RevokeCertificate(context.Context, *RevokeCert
 
 
 <a name="UnimplementedBackendServer.SetPolicy"></a>
-### func \(UnimplementedBackendServer\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L780>)
+### func \(UnimplementedBackendServer\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L880>)
 
 ```go
 func (UnimplementedBackendServer) SetPolicy(context.Context, *SetPolicyRequest) (*pb.ApprovalPolicy, error)
@@ -13337,7 +14494,7 @@ func (UnimplementedBackendServer) SetPolicy(context.Context, *SetPolicyRequest) 
 
 
 <a name="UnimplementedBackendServer.SignCertificate"></a>
-### func \(UnimplementedBackendServer\) [SignCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L744>)
+### func \(UnimplementedBackendServer\) [SignCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L844>)
 
 ```go
 func (UnimplementedBackendServer) SignCertificate(context.Context, *SignCertificateRequest) (*pb.CertificateResponse, error)
@@ -13346,7 +14503,7 @@ func (UnimplementedBackendServer) SignCertificate(context.Context, *SignCertific
 
 
 <a name="UnimplementedBackendServer.SignIssuerCertificate"></a>
-### func \(UnimplementedBackendServer\) [SignIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L705>)
+### func \(UnimplementedBackendServer\) [SignIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L790>)
 
 ```go
 func (UnimplementedBackendServer) SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error)
@@ -13355,7 +14512,7 @@ func (UnimplementedBackendServer) SignIssuerCertificate(context.Context, *SignIs
 
 
 <a name="UnimplementedBackendServer.SignOCSP"></a>
-### func \(UnimplementedBackendServer\) [SignOCSP](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L771>)
+### func \(UnimplementedBackendServer\) [SignOCSP](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L871>)
 
 ```go
 func (UnimplementedBackendServer) SignOCSP(context.Context, *pb.OCSPRequest) (*pb.OCSPResponse, error)
@@ -13364,7 +14521,7 @@ func (UnimplementedBackendServer) SignOCSP(context.Context, *pb.OCSPRequest) (*p
 
 
 <a name="UnimplementedBackendServer.UpdateCertificateLabel"></a>
-### func \(UnimplementedBackendServer\) [UpdateCertificateLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L753>)
+### func \(UnimplementedBackendServer\) [UpdateCertificateLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L853>)
 
 ```go
 func (UnimplementedBackendServer) UpdateCertificateLabel(context.Context, *UpdateCertificateLabelRequest) (*pb.CertificateResponse, error)
@@ -13373,7 +14530,7 @@ func (UnimplementedBackendServer) UpdateCertificateLabel(context.Context, *Updat
 
 
 <a name="UnimplementedBackendServer.UpdateIssuer"></a>
-### func \(UnimplementedBackendServer\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L702>)
+### func \(UnimplementedBackendServer\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L787>)
 
 ```go
 func (UnimplementedBackendServer) UpdateIssuer(context.Context, *UpdateIssuerRequest) (*pb.Issuer, error)
@@ -13381,8 +14538,26 @@ func (UnimplementedBackendServer) UpdateIssuer(context.Context, *UpdateIssuerReq
 
 
 
+<a name="UnimplementedBackendServer.UpdateKeyProvider"></a>
+### func \(UnimplementedBackendServer\) [UpdateKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L805>)
+
+```go
+func (UnimplementedBackendServer) UpdateKeyProvider(context.Context, *UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error)
+```
+
+
+
+<a name="UnimplementedBackendServer.VerifyKeyProvider"></a>
+### func \(UnimplementedBackendServer\) [VerifyKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L802>)
+
+```go
+func (UnimplementedBackendServer) VerifyKeyProvider(context.Context, *VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error)
+```
+
+
+
 <a name="UnsafeAdminServer"></a>
-## type [UnsafeAdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L753-L755>)
+## type [UnsafeAdminServer](<https://github.com/effective-security/trustyca/blob/main/privpb/admin_grpc.pb.go#L853-L855>)
 
 UnsafeAdminServer may be embedded to opt out of forward compatibility for this service. Use of this interface is not recommended, as added methods to AdminServer will result in compilation errors.
 
@@ -13393,7 +14568,7 @@ type UnsafeAdminServer interface {
 ```
 
 <a name="UnsafeBackendServer"></a>
-## type [UnsafeBackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L809-L811>)
+## type [UnsafeBackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L909-L911>)
 
 UnsafeBackendServer may be embedded to opt out of forward compatibility for this service. Use of this interface is not recommended, as added methods to BackendServer will result in compilation errors.
 
@@ -13404,7 +14579,7 @@ type UnsafeBackendServer interface {
 ```
 
 <a name="UpdateCertificateLabelRequest"></a>
-## type [UpdateCertificateLabelRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1661-L1678>)
+## type [UpdateCertificateLabelRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2017-L2034>)
 
 UpdateCertificateLabelRequest specifies certificate label update request with the org named explicitly: the request of Backend.UpdateCertificateLabel
 
@@ -13429,7 +14604,7 @@ type UpdateCertificateLabelRequest struct {
 ```
 
 <a name="UpdateCertificateLabelRequest.Descriptor"></a>
-### func \(\*UpdateCertificateLabelRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1706>)
+### func \(\*UpdateCertificateLabelRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2062>)
 
 ```go
 func (*UpdateCertificateLabelRequest) Descriptor() ([]byte, []int)
@@ -13438,7 +14613,7 @@ func (*UpdateCertificateLabelRequest) Descriptor() ([]byte, []int)
 Deprecated: Use UpdateCertificateLabelRequest.ProtoReflect.Descriptor instead.
 
 <a name="UpdateCertificateLabelRequest.GetID"></a>
-### func \(\*UpdateCertificateLabelRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1717>)
+### func \(\*UpdateCertificateLabelRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2073>)
 
 ```go
 func (x *UpdateCertificateLabelRequest) GetID() string
@@ -13447,7 +14622,7 @@ func (x *UpdateCertificateLabelRequest) GetID() string
 
 
 <a name="UpdateCertificateLabelRequest.GetLabel"></a>
-### func \(\*UpdateCertificateLabelRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1724>)
+### func \(\*UpdateCertificateLabelRequest\) [GetLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2080>)
 
 ```go
 func (x *UpdateCertificateLabelRequest) GetLabel() string
@@ -13456,7 +14631,7 @@ func (x *UpdateCertificateLabelRequest) GetLabel() string
 
 
 <a name="UpdateCertificateLabelRequest.GetMetadata"></a>
-### func \(\*UpdateCertificateLabelRequest\) [GetMetadata](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1731>)
+### func \(\*UpdateCertificateLabelRequest\) [GetMetadata](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2087>)
 
 ```go
 func (x *UpdateCertificateLabelRequest) GetMetadata() map[string]string
@@ -13465,7 +14640,7 @@ func (x *UpdateCertificateLabelRequest) GetMetadata() map[string]string
 
 
 <a name="UpdateCertificateLabelRequest.GetOrgID"></a>
-### func \(\*UpdateCertificateLabelRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1710>)
+### func \(\*UpdateCertificateLabelRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2066>)
 
 ```go
 func (x *UpdateCertificateLabelRequest) GetOrgID() string
@@ -13474,7 +14649,7 @@ func (x *UpdateCertificateLabelRequest) GetOrgID() string
 
 
 <a name="UpdateCertificateLabelRequest.GetProjectID"></a>
-### func \(\*UpdateCertificateLabelRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1738>)
+### func \(\*UpdateCertificateLabelRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2094>)
 
 ```go
 func (x *UpdateCertificateLabelRequest) GetProjectID() string
@@ -13483,7 +14658,7 @@ func (x *UpdateCertificateLabelRequest) GetProjectID() string
 
 
 <a name="UpdateCertificateLabelRequest.MarshalJSON"></a>
-### func \(\*UpdateCertificateLabelRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L187>)
+### func \(\*UpdateCertificateLabelRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L237>)
 
 ```go
 func (msg *UpdateCertificateLabelRequest) MarshalJSON() ([]byte, error)
@@ -13492,7 +14667,7 @@ func (msg *UpdateCertificateLabelRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="UpdateCertificateLabelRequest.ProtoMessage"></a>
-### func \(\*UpdateCertificateLabelRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1691>)
+### func \(\*UpdateCertificateLabelRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2047>)
 
 ```go
 func (*UpdateCertificateLabelRequest) ProtoMessage()
@@ -13501,7 +14676,7 @@ func (*UpdateCertificateLabelRequest) ProtoMessage()
 
 
 <a name="UpdateCertificateLabelRequest.ProtoReflect"></a>
-### func \(\*UpdateCertificateLabelRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1693>)
+### func \(\*UpdateCertificateLabelRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2049>)
 
 ```go
 func (x *UpdateCertificateLabelRequest) ProtoReflect() protoreflect.Message
@@ -13510,7 +14685,7 @@ func (x *UpdateCertificateLabelRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="UpdateCertificateLabelRequest.Reset"></a>
-### func \(\*UpdateCertificateLabelRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1680>)
+### func \(\*UpdateCertificateLabelRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2036>)
 
 ```go
 func (x *UpdateCertificateLabelRequest) Reset()
@@ -13519,7 +14694,7 @@ func (x *UpdateCertificateLabelRequest) Reset()
 
 
 <a name="UpdateCertificateLabelRequest.String"></a>
-### func \(\*UpdateCertificateLabelRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1687>)
+### func \(\*UpdateCertificateLabelRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L2043>)
 
 ```go
 func (x *UpdateCertificateLabelRequest) String() string
@@ -13528,7 +14703,7 @@ func (x *UpdateCertificateLabelRequest) String() string
 
 
 <a name="UpdateCertificateLabelRequest.UnmarshalJSON"></a>
-### func \(\*UpdateCertificateLabelRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L192>)
+### func \(\*UpdateCertificateLabelRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L242>)
 
 ```go
 func (msg *UpdateCertificateLabelRequest) UnmarshalJSON(b []byte) error
@@ -13537,7 +14712,7 @@ func (msg *UpdateCertificateLabelRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="UpdateCertificateLabelRequest.Validate"></a>
-### func \(\*UpdateCertificateLabelRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5499>)
+### func \(\*UpdateCertificateLabelRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6000>)
 
 ```go
 func (m *UpdateCertificateLabelRequest) Validate(ctx context.Context) error
@@ -13546,7 +14721,7 @@ func (m *UpdateCertificateLabelRequest) Validate(ctx context.Context) error
 
 
 <a name="UpdateIssuerRequest"></a>
-## type [UpdateIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L675-L692>)
+## type [UpdateIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1031-L1048>)
 
 UpdateIssuerRequest updates issuer config or status with the org named explicitly: the request of Backend.UpdateIssuer
 
@@ -13571,7 +14746,7 @@ type UpdateIssuerRequest struct {
 ```
 
 <a name="UpdateIssuerRequest.Descriptor"></a>
-### func \(\*UpdateIssuerRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L720>)
+### func \(\*UpdateIssuerRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1076>)
 
 ```go
 func (*UpdateIssuerRequest) Descriptor() ([]byte, []int)
@@ -13580,7 +14755,7 @@ func (*UpdateIssuerRequest) Descriptor() ([]byte, []int)
 Deprecated: Use UpdateIssuerRequest.ProtoReflect.Descriptor instead.
 
 <a name="UpdateIssuerRequest.GetConfig"></a>
-### func \(\*UpdateIssuerRequest\) [GetConfig](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L738>)
+### func \(\*UpdateIssuerRequest\) [GetConfig](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1094>)
 
 ```go
 func (x *UpdateIssuerRequest) GetConfig() *pb.IssuerConfig
@@ -13589,7 +14764,7 @@ func (x *UpdateIssuerRequest) GetConfig() *pb.IssuerConfig
 
 
 <a name="UpdateIssuerRequest.GetID"></a>
-### func \(\*UpdateIssuerRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L731>)
+### func \(\*UpdateIssuerRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1087>)
 
 ```go
 func (x *UpdateIssuerRequest) GetID() string
@@ -13598,7 +14773,7 @@ func (x *UpdateIssuerRequest) GetID() string
 
 
 <a name="UpdateIssuerRequest.GetOrgID"></a>
-### func \(\*UpdateIssuerRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L724>)
+### func \(\*UpdateIssuerRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1080>)
 
 ```go
 func (x *UpdateIssuerRequest) GetOrgID() string
@@ -13607,7 +14782,7 @@ func (x *UpdateIssuerRequest) GetOrgID() string
 
 
 <a name="UpdateIssuerRequest.GetProjectID"></a>
-### func \(\*UpdateIssuerRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L752>)
+### func \(\*UpdateIssuerRequest\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1108>)
 
 ```go
 func (x *UpdateIssuerRequest) GetProjectID() string
@@ -13616,7 +14791,7 @@ func (x *UpdateIssuerRequest) GetProjectID() string
 
 
 <a name="UpdateIssuerRequest.GetStatus"></a>
-### func \(\*UpdateIssuerRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L745>)
+### func \(\*UpdateIssuerRequest\) [GetStatus](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1101>)
 
 ```go
 func (x *UpdateIssuerRequest) GetStatus() pb.IssuerStatus_Enum
@@ -13625,7 +14800,7 @@ func (x *UpdateIssuerRequest) GetStatus() pb.IssuerStatus_Enum
 
 
 <a name="UpdateIssuerRequest.MarshalJSON"></a>
-### func \(\*UpdateIssuerRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L67>)
+### func \(\*UpdateIssuerRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L117>)
 
 ```go
 func (msg *UpdateIssuerRequest) MarshalJSON() ([]byte, error)
@@ -13634,7 +14809,7 @@ func (msg *UpdateIssuerRequest) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="UpdateIssuerRequest.ProtoMessage"></a>
-### func \(\*UpdateIssuerRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L705>)
+### func \(\*UpdateIssuerRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1061>)
 
 ```go
 func (*UpdateIssuerRequest) ProtoMessage()
@@ -13643,7 +14818,7 @@ func (*UpdateIssuerRequest) ProtoMessage()
 
 
 <a name="UpdateIssuerRequest.ProtoReflect"></a>
-### func \(\*UpdateIssuerRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L707>)
+### func \(\*UpdateIssuerRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1063>)
 
 ```go
 func (x *UpdateIssuerRequest) ProtoReflect() protoreflect.Message
@@ -13652,7 +14827,7 @@ func (x *UpdateIssuerRequest) ProtoReflect() protoreflect.Message
 
 
 <a name="UpdateIssuerRequest.Reset"></a>
-### func \(\*UpdateIssuerRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L694>)
+### func \(\*UpdateIssuerRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1050>)
 
 ```go
 func (x *UpdateIssuerRequest) Reset()
@@ -13661,7 +14836,7 @@ func (x *UpdateIssuerRequest) Reset()
 
 
 <a name="UpdateIssuerRequest.String"></a>
-### func \(\*UpdateIssuerRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L701>)
+### func \(\*UpdateIssuerRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L1057>)
 
 ```go
 func (x *UpdateIssuerRequest) String() string
@@ -13670,7 +14845,7 @@ func (x *UpdateIssuerRequest) String() string
 
 
 <a name="UpdateIssuerRequest.UnmarshalJSON"></a>
-### func \(\*UpdateIssuerRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L72>)
+### func \(\*UpdateIssuerRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L122>)
 
 ```go
 func (msg *UpdateIssuerRequest) UnmarshalJSON(b []byte) error
@@ -13679,10 +14854,235 @@ func (msg *UpdateIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="UpdateIssuerRequest.Validate"></a>
-### func \(\*UpdateIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5502>)
+### func \(\*UpdateIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6003>)
 
 ```go
 func (m *UpdateIssuerRequest) Validate(ctx context.Context) error
+```
+
+
+
+<a name="UpdateKeyProviderRequest"></a>
+## type [UpdateKeyProviderRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L422-L433>)
+
+UpdateKeyProviderRequest specifies the new credentials of a key provider with the org named explicitly: the request of Backend.UpdateKeyProvider
+
+```go
+type UpdateKeyProviderRequest struct {
+
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+    // ID of the key provider
+    ID  string `protobuf:"bytes,2,opt,name=ID,proto3" json:"ID,omitempty"`
+    // Credentials replace those of the provider; they may be of another form
+    Credentials *pb.KeyProviderCredentials `protobuf:"bytes,3,opt,name=Credentials,proto3" json:"Credentials,omitempty"`
+    // contains filtered or unexported fields
+}
+```
+
+<a name="UpdateKeyProviderRequest.Descriptor"></a>
+### func \(\*UpdateKeyProviderRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L461>)
+
+```go
+func (*UpdateKeyProviderRequest) Descriptor() ([]byte, []int)
+```
+
+Deprecated: Use UpdateKeyProviderRequest.ProtoReflect.Descriptor instead.
+
+<a name="UpdateKeyProviderRequest.GetCredentials"></a>
+### func \(\*UpdateKeyProviderRequest\) [GetCredentials](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L479>)
+
+```go
+func (x *UpdateKeyProviderRequest) GetCredentials() *pb.KeyProviderCredentials
+```
+
+
+
+<a name="UpdateKeyProviderRequest.GetID"></a>
+### func \(\*UpdateKeyProviderRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L472>)
+
+```go
+func (x *UpdateKeyProviderRequest) GetID() string
+```
+
+
+
+<a name="UpdateKeyProviderRequest.GetOrgID"></a>
+### func \(\*UpdateKeyProviderRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L465>)
+
+```go
+func (x *UpdateKeyProviderRequest) GetOrgID() string
+```
+
+
+
+<a name="UpdateKeyProviderRequest.MarshalJSON"></a>
+### func \(\*UpdateKeyProviderRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L47>)
+
+```go
+func (msg *UpdateKeyProviderRequest) MarshalJSON() ([]byte, error)
+```
+
+MarshalJSON implements json.Marshaler
+
+<a name="UpdateKeyProviderRequest.ProtoMessage"></a>
+### func \(\*UpdateKeyProviderRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L446>)
+
+```go
+func (*UpdateKeyProviderRequest) ProtoMessage()
+```
+
+
+
+<a name="UpdateKeyProviderRequest.ProtoReflect"></a>
+### func \(\*UpdateKeyProviderRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L448>)
+
+```go
+func (x *UpdateKeyProviderRequest) ProtoReflect() protoreflect.Message
+```
+
+
+
+<a name="UpdateKeyProviderRequest.Reset"></a>
+### func \(\*UpdateKeyProviderRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L435>)
+
+```go
+func (x *UpdateKeyProviderRequest) Reset()
+```
+
+
+
+<a name="UpdateKeyProviderRequest.String"></a>
+### func \(\*UpdateKeyProviderRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L442>)
+
+```go
+func (x *UpdateKeyProviderRequest) String() string
+```
+
+
+
+<a name="UpdateKeyProviderRequest.UnmarshalJSON"></a>
+### func \(\*UpdateKeyProviderRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L52>)
+
+```go
+func (msg *UpdateKeyProviderRequest) UnmarshalJSON(b []byte) error
+```
+
+UnmarshalJSON implements json.Unmarshaler
+
+<a name="UpdateKeyProviderRequest.Validate"></a>
+### func \(\*UpdateKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6006>)
+
+```go
+func (m *UpdateKeyProviderRequest) Validate(ctx context.Context) error
+```
+
+
+
+<a name="VerifyKeyProviderRequest"></a>
+## type [VerifyKeyProviderRequest](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L365-L374>)
+
+VerifyKeyProviderRequest specifies the key provider to verify with the org named explicitly: the request of Backend.VerifyKeyProvider
+
+```go
+type VerifyKeyProviderRequest struct {
+
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
+    // ID of the key provider
+    ID  string `protobuf:"bytes,2,opt,name=ID,proto3" json:"ID,omitempty"`
+    // contains filtered or unexported fields
+}
+```
+
+<a name="VerifyKeyProviderRequest.Descriptor"></a>
+### func \(\*VerifyKeyProviderRequest\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L402>)
+
+```go
+func (*VerifyKeyProviderRequest) Descriptor() ([]byte, []int)
+```
+
+Deprecated: Use VerifyKeyProviderRequest.ProtoReflect.Descriptor instead.
+
+<a name="VerifyKeyProviderRequest.GetID"></a>
+### func \(\*VerifyKeyProviderRequest\) [GetID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L413>)
+
+```go
+func (x *VerifyKeyProviderRequest) GetID() string
+```
+
+
+
+<a name="VerifyKeyProviderRequest.GetOrgID"></a>
+### func \(\*VerifyKeyProviderRequest\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L406>)
+
+```go
+func (x *VerifyKeyProviderRequest) GetOrgID() string
+```
+
+
+
+<a name="VerifyKeyProviderRequest.MarshalJSON"></a>
+### func \(\*VerifyKeyProviderRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L37>)
+
+```go
+func (msg *VerifyKeyProviderRequest) MarshalJSON() ([]byte, error)
+```
+
+MarshalJSON implements json.Marshaler
+
+<a name="VerifyKeyProviderRequest.ProtoMessage"></a>
+### func \(\*VerifyKeyProviderRequest\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L387>)
+
+```go
+func (*VerifyKeyProviderRequest) ProtoMessage()
+```
+
+
+
+<a name="VerifyKeyProviderRequest.ProtoReflect"></a>
+### func \(\*VerifyKeyProviderRequest\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L389>)
+
+```go
+func (x *VerifyKeyProviderRequest) ProtoReflect() protoreflect.Message
+```
+
+
+
+<a name="VerifyKeyProviderRequest.Reset"></a>
+### func \(\*VerifyKeyProviderRequest\) [Reset](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L376>)
+
+```go
+func (x *VerifyKeyProviderRequest) Reset()
+```
+
+
+
+<a name="VerifyKeyProviderRequest.String"></a>
+### func \(\*VerifyKeyProviderRequest\) [String](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L383>)
+
+```go
+func (x *VerifyKeyProviderRequest) String() string
+```
+
+
+
+<a name="VerifyKeyProviderRequest.UnmarshalJSON"></a>
+### func \(\*VerifyKeyProviderRequest\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L42>)
+
+```go
+func (msg *VerifyKeyProviderRequest) UnmarshalJSON(b []byte) error
+```
+
+UnmarshalJSON implements json.Unmarshaler
+
+<a name="VerifyKeyProviderRequest.Validate"></a>
+### func \(\*VerifyKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6009>)
+
+```go
+func (m *VerifyKeyProviderRequest) Validate(ctx context.Context) error
 ```
 
 

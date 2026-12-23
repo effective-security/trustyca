@@ -604,19 +604,70 @@ func (r *KeyProvidersResponse) Print(w io.Writer) {
 	table := createTable(w)
 	table.Header([]string{"Name", "Kind", "Types", "Description"})
 	for _, p := range r.Providers {
-		types := allAuthorityTypes
-		if len(p.Types) > 0 {
-			names := make([]string, 0, len(p.Types))
-			for _, t := range p.Types {
-				names = append(names, t.DisplayName())
-			}
-			types = strings.Join(names, ", ")
-		}
 		_ = table.Append([]string{
 			p.Name,
 			p.Kind.DisplayName(),
-			types,
+			authorityTypes(p.Types),
 			p.Description,
+		})
+	}
+	_ = table.Render()
+	fmt.Fprintln(w)
+}
+
+// authorityTypes names the authority types a key provider takes
+func authorityTypes(types []AuthorityType_Enum) string {
+	if len(types) == 0 {
+		return allAuthorityTypes
+	}
+	names := make([]string, 0, len(types))
+	for _, t := range types {
+		names = append(names, t.DisplayName())
+	}
+	return strings.Join(names, ", ")
+}
+
+func (r *OrgKeyProvider) Print(w io.Writer) {
+	table := createTableSimple(w)
+	_ = table.Append([]string{"ID", r.ID})
+	_ = table.Append([]string{"Org ID", r.OrgID})
+	_ = table.Append([]string{"Name", r.Name})
+	_ = table.Append([]string{"Description", r.Description})
+	_ = table.Append([]string{"Cloud", r.Cloud.DisplayName()})
+	_ = table.Append([]string{"Status", r.Status.DisplayName()})
+	_ = table.Append([]string{"Types", authorityTypes(r.Types)})
+	_ = table.Append([]string{"Location", cmp.Or(r.Region, r.KeyRing)})
+	_ = table.Append([]string{"Identity", r.Identity})
+	if r.ExternalID != "" {
+		_ = table.Append([]string{"External ID", r.ExternalID})
+	}
+	_ = table.Append([]string{"Key URI", fmt.Sprintf("manufacturer=%s;model=%s", r.Manufacturer, r.Model)})
+	_ = table.Append([]string{"Verified", format.Time(r.VerifiedAt)})
+	_ = table.Append([]string{"Created", format.Time(r.CreatedAt)})
+	_ = table.Append([]string{"Updated", format.Time(r.UpdatedAt)})
+	_ = table.Render()
+	fmt.Fprintln(w)
+	if r.TrustPolicy != "" {
+		// what the org installs on the role of its account
+		fmt.Fprintln(w, "Trust policy of the role:")
+		fmt.Fprintln(w, r.TrustPolicy)
+		fmt.Fprintln(w)
+	}
+}
+
+func (r *OrgKeyProvidersResponse) Print(w io.Writer) {
+	table := createTable(w)
+	table.Header([]string{"ID", "Name", "Cloud", "Status", "Types", "Location", "Identity", "Verified"})
+	for _, p := range r.Providers {
+		_ = table.Append([]string{
+			p.ID,
+			p.Name,
+			p.Cloud.DisplayName(),
+			p.Status.DisplayName(),
+			authorityTypes(p.Types),
+			cmp.Or(p.Region, p.KeyRing),
+			p.Identity,
+			format.Time(p.VerifiedAt),
 		})
 	}
 	_ = table.Render()

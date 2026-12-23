@@ -274,42 +274,44 @@ Indexes:
 Schema: trustyca
 Table: issuer
 
-┌─────┬───────────────┬──────────────────────────┬─────────────┬──────┬─────┬───────┬─────┐
-│ ORD │     NAME      │           TYPE           │     UDT     │ NULL │ MAX │ INDEX │ REF │
-├─────┼───────────────┼──────────────────────────┼─────────────┼──────┼─────┼───────┼─────┤
-│ 1   │ id            │ bigint                   │ int8        │      │     │ YES   │     │
-│ 2   │ org_id        │ bigint                   │ int8        │      │     │ YES   │     │
-│ 3   │ project_id    │ bigint                   │ int8        │ YES  │     │ YES   │     │
-│ 4   │ label         │ character varying        │ varchar     │      │ 64  │ YES   │     │
-│ 5   │ type          │ integer                  │ int4        │      │     │       │     │
-│ 6   │ status        │ integer                  │ int4        │      │     │ YES   │     │
-│ 7   │ parent_id     │ bigint                   │ int8        │ YES  │     │ YES   │     │
-│ 8   │ skid          │ character varying        │ varchar     │      │ 64  │ YES   │     │
-│ 9   │ ikid          │ character varying        │ varchar     │      │ 64  │       │     │
-│ 10  │ serial_number │ character varying        │ varchar     │      │ 64  │       │     │
-│ 11  │ subject       │ character varying        │ varchar     │      │ 260 │       │     │
-│ 12  │ issuer        │ character varying        │ varchar     │      │ 260 │       │     │
-│ 13  │ sha256        │ character varying        │ varchar     │      │ 64  │       │     │
-│ 14  │ not_before    │ timestamp with time zone │ timestamptz │ YES  │     │       │     │
-│ 15  │ not_after     │ timestamp with time zone │ timestamptz │ YES  │     │ YES   │     │
-│ 16  │ pem           │ text                     │ text        │      │     │       │     │
-│ 17  │ chain_pem     │ text                     │ text        │      │     │       │     │
-│ 18  │ root_pem      │ text                     │ text        │      │     │       │     │
-│ 19  │ csr_pem       │ text                     │ text        │      │     │       │     │
-│ 20  │ key_provider  │ character varying        │ varchar     │      │ 64  │       │     │
-│ 21  │ key_id        │ character varying        │ varchar     │      │ 260 │       │     │
-│ 22  │ key_protected │ text                     │ text        │ YES  │     │       │     │
-│ 23  │ config        │ jsonb                    │ jsonb       │      │     │       │     │
-│ 24  │ crl_number    │ bigint                   │ int8        │      │     │       │     │
-│ 25  │ crl_sign      │ boolean                  │ bool        │      │     │       │     │
-│ 26  │ created_at    │ timestamp with time zone │ timestamptz │      │     │       │     │
-│ 27  │ updated_at    │ timestamp with time zone │ timestamptz │      │     │       │     │
-└─────┴───────────────┴──────────────────────────┴─────────────┴──────┴─────┴───────┴─────┘
+┌─────┬─────────────────┬──────────────────────────┬─────────────┬──────┬─────┬───────┬──────────────────────────────┐
+│ ORD │      NAME       │           TYPE           │     UDT     │ NULL │ MAX │ INDEX │             REF              │
+├─────┼─────────────────┼──────────────────────────┼─────────────┼──────┼─────┼───────┼──────────────────────────────┤
+│ 1   │ id              │ bigint                   │ int8        │      │     │ YES   │                              │
+│ 2   │ org_id          │ bigint                   │ int8        │      │     │ YES   │ trustyca.key_provider.org_id │
+│ 3   │ project_id      │ bigint                   │ int8        │ YES  │     │ YES   │                              │
+│ 4   │ label           │ character varying        │ varchar     │      │ 64  │ YES   │                              │
+│ 5   │ type            │ integer                  │ int4        │      │     │       │                              │
+│ 6   │ status          │ integer                  │ int4        │      │     │ YES   │                              │
+│ 7   │ parent_id       │ bigint                   │ int8        │ YES  │     │ YES   │                              │
+│ 8   │ skid            │ character varying        │ varchar     │      │ 64  │ YES   │                              │
+│ 9   │ ikid            │ character varying        │ varchar     │      │ 64  │       │                              │
+│ 10  │ serial_number   │ character varying        │ varchar     │      │ 64  │       │                              │
+│ 11  │ subject         │ character varying        │ varchar     │      │ 260 │       │                              │
+│ 12  │ issuer          │ character varying        │ varchar     │      │ 260 │       │                              │
+│ 13  │ sha256          │ character varying        │ varchar     │      │ 64  │       │                              │
+│ 14  │ not_before      │ timestamp with time zone │ timestamptz │ YES  │     │       │                              │
+│ 15  │ not_after       │ timestamp with time zone │ timestamptz │ YES  │     │ YES   │                              │
+│ 16  │ pem             │ text                     │ text        │      │     │       │                              │
+│ 17  │ chain_pem       │ text                     │ text        │      │     │       │                              │
+│ 18  │ root_pem        │ text                     │ text        │      │     │       │                              │
+│ 19  │ csr_pem         │ text                     │ text        │      │     │       │                              │
+│ 20  │ key_provider_id │ bigint                   │ int8        │ YES  │     │ YES   │ trustyca.key_provider.id     │
+│ 21  │ key_provider    │ character varying        │ varchar     │      │ 64  │       │                              │
+│ 22  │ key_id          │ character varying        │ varchar     │      │ 260 │       │                              │
+│ 23  │ key_protected   │ text                     │ text        │ YES  │     │       │                              │
+│ 24  │ config          │ jsonb                    │ jsonb       │      │     │       │                              │
+│ 25  │ crl_number      │ bigint                   │ int8        │      │     │       │                              │
+│ 26  │ crl_sign        │ boolean                  │ bool        │      │     │       │                              │
+│ 27  │ created_at      │ timestamp with time zone │ timestamptz │      │     │       │                              │
+│ 28  │ updated_at      │ timestamp with time zone │ timestamptz │      │     │       │                              │
+└─────┴─────────────────┴──────────────────────────┴─────────────┴──────┴─────┴───────┴──────────────────────────────┘
 
 Indexes:
 ┌─────────────────────────────────┬─────────┬────────┬────────────────────────────┐
 │              NAME               │ PRIMARY │ UNIQUE │          COLUMNS           │
 ├─────────────────────────────────┼─────────┼────────┼────────────────────────────┤
+│ idx_issuer_key_provider         │         │        │ org_id, key_provider_id    │
 │ idx_issuer_notafter             │         │        │ not_after                  │
 │ idx_issuer_org_project_status   │         │        │ org_id, project_id, status │
 │ idx_issuer_parent               │         │        │ parent_id                  │
@@ -319,6 +321,36 @@ Indexes:
 │ unique_issuer_skid              │         │ YES    │ skid                       │
 │ unique_issuer_upstream          │         │ YES    │ org_id, skid               │
 └─────────────────────────────────┴─────────┴────────┴────────────────────────────┘
+
+Schema: trustyca
+Table: key_provider
+
+┌─────┬─────────────┬──────────────────────────┬─────────────┬──────┬──────┬───────┬─────┐
+│ ORD │    NAME     │           TYPE           │     UDT     │ NULL │ MAX  │ INDEX │ REF │
+├─────┼─────────────┼──────────────────────────┼─────────────┼──────┼──────┼───────┼─────┤
+│ 1   │ id          │ bigint                   │ int8        │      │      │ YES   │     │
+│ 2   │ org_id      │ bigint                   │ int8        │      │      │ YES   │     │
+│ 3   │ name        │ character varying        │ varchar     │      │ 64   │ YES   │     │
+│ 4   │ description │ character varying        │ varchar     │      │ 1024 │       │     │
+│ 5   │ cloud       │ integer                  │ int4        │      │      │       │     │
+│ 6   │ status      │ integer                  │ int4        │      │      │       │     │
+│ 7   │ types       │ ARRAY                    │ _int8       │      │      │       │     │
+│ 8   │ config      │ jsonb                    │ jsonb       │      │      │       │     │
+│ 9   │ external_id │ character varying        │ varchar     │      │ 64   │       │     │
+│ 10  │ credentials │ text                     │ text        │ YES  │      │       │     │
+│ 11  │ verified_at │ timestamp with time zone │ timestamptz │ YES  │      │       │     │
+│ 12  │ created_at  │ timestamp with time zone │ timestamptz │      │      │       │     │
+│ 13  │ updated_at  │ timestamp with time zone │ timestamptz │      │      │       │     │
+└─────┴─────────────┴──────────────────────────┴─────────────┴──────┴──────┴───────┴─────┘
+
+Indexes:
+┌──────────────────────────────┬─────────┬────────┬──────────────┐
+│             NAME             │ PRIMARY │ UNIQUE │   COLUMNS    │
+├──────────────────────────────┼─────────┼────────┼──────────────┤
+│ key_provider_pkey            │ YES     │ YES    │ id           │
+│ unique_key_provider_org_id   │         │ YES    │ org_id, id   │
+│ unique_key_provider_org_name │         │ YES    │ org_id, name │
+└──────────────────────────────┴─────────┴────────┴──────────────┘
 
 Schema: trustyca
 Table: last_crl

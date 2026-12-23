@@ -30,6 +30,10 @@ type AuthorityTx interface {
 	RegisterCertificate(ctx context.Context, m *model.Certificate, evt *model.Event) (*model.Certificate, error)
 	// SetPolicy replaces the policy for one scope.
 	SetPolicy(ctx context.Context, m *model.CaPolicy) (*model.CaPolicy, error)
+	// GetKeyProvider returns a key provider of the org. It does not change
+	// until the transaction ends, so an issuer is stored under the version
+	// that has its key.
+	GetKeyProvider(ctx context.Context, orgID, id uint64) (*model.KeyProvider, error)
 	// CompleteCeremony records the result under the current lease.
 	CompleteCeremony(ctx context.Context, req *query.CompleteCeremonyRequest) (*model.Ceremony, error)
 }

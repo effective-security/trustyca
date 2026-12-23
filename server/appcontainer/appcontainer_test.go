@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/pkg/tasks"
 	"github.com/effective-security/trustyca/api/client"
@@ -18,14 +20,17 @@ import (
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/guid"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/dig"
+	"go.uber.org/mock/gomock"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -183,7 +188,7 @@ func TestProvideCA_SoftwareKeys(t *testing.T) {
 	registry, err := provideCA(cfg, nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, registry.Keys().KeyProviders())
-	_, _, err = registry.Keys().ImportKey(context.Background(), "", []byte("key"), "label", nil)
+	_, _, err = registry.Keys().ImportKey(context.Background(), nil, "", []byte("key"), "label", nil)
 	assert.ErrorIs(t, err, ca.ErrSoftwareKeysDisabled)
 
 	// a development environment allows them, and has the software provider
@@ -195,8 +200,63 @@ func TestProvideCA_SoftwareKeys(t *testing.T) {
 	require.Len(t, providers, 1)
 	assert.Equal(t, ca.SoftwareKeyProvider, providers[0].Name)
 	assert.Equal(t, pb.KeyProviderKind_Software, providers[0].Kind())
-	_, _, err = registry.Keys().ImportKey(context.Background(), "", []byte("key"), "label", nil)
+	_, _, err = registry.Keys().ImportKey(context.Background(), nil, "", []byte("key"), "label", nil)
 	assert.NotErrorIs(t, err, ca.ErrSoftwareKeysDisabled, "refused for another reason: %v", err)
+}
+
+// TestRetireDelay covers how long a replaced key provider of an org stays
+// open: longer than the longest request of the listeners
+func TestRetireDelay(t *testing.T) {
+	t.Parallel()
+	listener := func(handler time.Duration) *gserver.Config {
+		c := &gserver.Config{}
+		c.Timeouts.Handler = handler
+		return c
+	}
+	cfg := &config.Configuration{}
+	assert.Zero(t, retireDelay(cfg), "the default of the ca package")
+	cfg.HTTPServers = map[string]*gserver.Config{"none": nil, "aia": listener(0)}
+	assert.Zero(t, retireDelay(cfg))
+	cfg.HTTPServers["wfe"] = listener(30 * time.Second)
+	cfg.HTTPServers["backend"] = listener(20 * time.Minute)
+	assert.Equal(t, 21*time.Minute, retireDelay(cfg))
+}
+
+// TestProvideCA_OrgKeyProviders covers the key providers of the orgs: they
+// need the data protection provider, and an emulator is not for production
+func TestProvideCA_OrgKeyProviders(t *testing.T) {
+	cfg := &config.Configuration{
+		Service: config.Service{Environment: config.EnvironmentProd},
+		CA: config.CA{
+			OrgKeyProviders: config.OrgKeyProviders{
+				Enabled:     true,
+				AWSEndpoint: "http://localhost:54551",
+			},
+		},
+	}
+	_, err := provideCA(cfg, nil, nil)
+	require.EqualError(t, err, "ca.org_key_providers.aws_endpoint is not allowed in the prod environment: it is the address of an emulator")
+	cfg.CA.OrgKeyProviders.AWSEndpoint = ""
+	_, err = provideCA(cfg, nil, nil)
+	require.ErrorContains(t, err, "ca.org_key_providers: ")
+
+	dp, err := dataprotection.NewSymmetric([]byte("the seed of the key provider tests"))
+	require.NoError(t, err)
+	caDb := mocktrustycadb.NewMockCaDb(gomock.NewController(t))
+	cfg.CA.OrgKeyProviders.AWSPrincipal = "*"
+	_, err = provideCA(cfg, dp, caDb)
+	require.ErrorContains(t, err, "invalid AWS principal")
+	cfg.CA.OrgKeyProviders.AWSPrincipal = "arn:aws:iam::123456789012:role/trustyca-signer"
+	registry, err := provideCA(cfg, dp, caDb)
+	require.NoError(t, err)
+	assert.NoError(t, registry.Keys().OrgProviders().CheckEnabled())
+
+	// off by default: the issuers that have their key in one still load
+	cfg.CA.OrgKeyProviders = config.OrgKeyProviders{}
+	registry, err = provideCA(cfg, dp, caDb)
+	require.NoError(t, err)
+	assert.NotNil(t, registry.Keys().OrgProviders())
+	assert.ErrorIs(t, registry.Keys().OrgProviders().CheckEnabled(), ca.ErrOrgKeyProvidersDisabled)
 }
 
 // TestProvideCA_ProfileCatalog covers the profile catalog of a
@@ -363,10 +423,10 @@ func TestLoadKeyProviders(t *testing.T) {
 	registry, err := provideCA(cfg, nil, nil)
 	require.NoError(t, err)
 	keys := registry.Keys()
-	p, err := keys.Provider("", org, pb.AuthorityType_Root)
+	p, err := keys.Provider(context.Background(), "", org, pb.AuthorityType_Root)
 	require.NoError(t, err)
 	assert.Equal(t, "root", p.Name)
-	p, err = keys.Provider("", xdb.NewID(78), pb.AuthorityType_Root)
+	p, err = keys.Provider(context.Background(), "", xdb.NewID(78), pb.AuthorityType_Root)
 	require.NoError(t, err)
 	assert.Equal(t, ca.SoftwareKeyProvider, p.Name, "the provider of another org is not offered")
 

@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/pkg/cache"
@@ -432,6 +433,27 @@ func loadKeyProviders(cfg *config.Configuration) ([]*ca.KeyProvider, error) {
 	return providers, nil
 }
 
+// retireGrace is how much longer than a request a replaced key provider of an
+// org still works
+const retireGrace = time.Minute
+
+// retireDelay returns how long a replaced key provider of an org still works:
+// longer than the longest request of the listeners (`timeouts.handler`),
+// which can hold an issuer built with it. Zero, the default of the ca
+// package, when no listener sets a limit.
+func retireDelay(cfg *config.Configuration) time.Duration {
+	var longest time.Duration
+	for _, srv := range cfg.HTTPServers {
+		if srv != nil {
+			longest = max(longest, srv.Timeouts.Handler)
+		}
+	}
+	if longest <= 0 {
+		return 0
+	}
+	return longest + retireGrace
+}
+
 // provideCA gives the CA service its issuer registry over the CA tables,
 // the key providers of the authorities, the data protection provider, the
 // profile catalog of `ca.profile_catalog` (a template that does not
@@ -445,6 +467,10 @@ func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.Ca
 	if cfg.CA.AllowSoftwareKeys && cfg.Service.Environment == config.EnvironmentProd {
 		return nil, errors.New("ca.allow_software_keys is not allowed in the prod environment: issuer keys must live in a crypto provider")
 	}
+	orgProviders := &cfg.CA.OrgKeyProviders
+	if orgProviders.AWSEndpoint != "" && cfg.Service.Environment == config.EnvironmentProd {
+		return nil, errors.New("ca.org_key_providers.aws_endpoint is not allowed in the prod environment: it is the address of an emulator")
+	}
 	providers, err := loadKeyProviders(cfg)
 	if err != nil {
 		return nil, err
@@ -455,6 +481,25 @@ func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.Ca
 	}
 	if !cfg.CA.AllowSoftwareKeys {
 		keys.DisableSoftwareKeys()
+	}
+	// an instance that takes no new provider of an org still signs with the
+	// issuers that have their key in one
+	if orgProviders.Enabled || (dp != nil && caDb != nil) {
+		own, err := ca.NewOrgKeyProviders(caDb, dp, ca.OrgKeyProvidersConfig{
+			Enabled:      orgProviders.Enabled,
+			AWSPrincipal: orgProviders.AWSPrincipal,
+			AWSEndpoint:  orgProviders.AWSEndpoint,
+			TTL:          cfg.CA.IssuerCacheTTL,
+			RetireDelay:  retireDelay(cfg),
+		})
+		if err != nil {
+			return nil, errors.WithMessage(err, "ca.org_key_providers")
+		}
+		keys.SetOrgProviders(own)
+		logger.KV(xlog.NOTICE,
+			"status", "org_key_providers",
+			"enabled", orgProviders.Enabled,
+			"aws_principal", orgProviders.AWSPrincipal)
 	}
 	var catalog *ca.Catalog
 	if dir := cfg.CA.ProfileCatalog; dir != "" {

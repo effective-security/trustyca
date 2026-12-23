@@ -89,11 +89,61 @@ service CA {
         option (es.api.scopes)        = "ca:write";
     }
     // GetKeyProviders returns the key providers the org can keep the keys
-    // of its issuers in, in the order of preference of the server: the first
-    // one that takes the authority type is used when a RegisterIssuerRequest
-    // names none. A provider the org may not use is not returned.
+    // of its issuers in, in the order of preference: its own ones that are
+    // Active, then those of the server. The first one that takes the
+    // authority type is used when a RegisterIssuerRequest names none. A
+    // provider the org may not use is not returned, and neither is one of the
+    // server that has the name of a provider of the org: a name selects the
+    // one of the org.
     rpc GetKeyProviders(GetKeyProvidersRequest) returns (KeyProvidersResponse) {
         option (es.api.allowed_roles) = "Admin";
+        option (es.api.scopes)        = "ca:read";
+    }
+    // RegisterKeyProvider registers a key provider of the org: its own
+    // account of a cloud key management service, which keeps the keys of the
+    // issuers of the org and its projects. The provider is Pending until
+    // VerifyKeyProvider; the answer has the external ID and the trust policy
+    // that the role of an AWS account needs. It is refused where the
+    // deployment does not enable the key providers of orgs.
+    rpc RegisterKeyProvider(RegisterKeyProviderRequest)
+        returns (OrgKeyProvider) {
+        option (es.api.allowed_roles) = "Owner";
+        option (es.api.scopes)        = "ca:write";
+    }
+    // VerifyKeyProvider signs in to the account of a key provider of the org
+    // and lists one key, which makes the provider Active. The role of an AWS
+    // account must be denied without its external ID, or another org that
+    // knows its ARN could use it. The right to make a key and to sign shows
+    // with the first issuer only.
+    rpc VerifyKeyProvider(VerifyKeyProviderRequest) returns (OrgKeyProvider) {
+        option (es.api.allowed_roles) = "Owner";
+        option (es.api.scopes)        = "ca:write";
+    }
+    // UpdateKeyProvider replaces the credentials of a key provider of the
+    // org, after the checks of VerifyKeyProvider. The AWS account is the one
+    // of the first verification, whether an issuer has its key there or not:
+    // the credentials of another account are refused, and it is registered as
+    // another provider. When an issuer has its key in the provider, the new
+    // credentials must also reach that key. Nothing else of a provider
+    // changes.
+    rpc UpdateKeyProvider(UpdateKeyProviderRequest) returns (OrgKeyProvider) {
+        option (es.api.allowed_roles) = "Owner";
+        option (es.api.scopes)        = "ca:write";
+    }
+    // DeleteKeyProvider removes a key provider of the org with its
+    // credentials. It is refused while an issuer that is not Destroyed has
+    // its key there. No key in the account of the org is touched.
+    rpc DeleteKeyProvider(DeleteKeyProviderRequest)
+        returns (google.protobuf.Empty) {
+        option (es.api.allowed_roles) = "Owner";
+        option (es.api.scopes)        = "ca:write";
+    }
+    // GetOrgKeyProviders returns every key provider of the org, the Pending
+    // ones too, without the secret credentials. GetKeyProviders returns what
+    // a new issuer can use.
+    rpc GetOrgKeyProviders(GetOrgKeyProvidersRequest)
+        returns (OrgKeyProvidersResponse) {
+        option (es.api.allowed_roles) = "Owner";
         option (es.api.scopes)        = "ca:read";
     }
     // GetServerMetadata returns what the deployment tells the people who
@@ -391,6 +441,73 @@ message KeyProvidersResponse {
     repeated KeyProvider Providers = 1 [json_name = "Providers"];
 }
 
+// RegisterKeyProviderRequest specifies a key provider of the org
+message RegisterKeyProviderRequest {
+    reserved 1;
+    reserved "OrgID";
+    // Name of the provider, unique in the org: letters, digits, '.', '_' and
+    // '-'. The name of a provider of the deployment that the org can use is
+    // refused.
+    string Name = 2
+        [json_name = "Name", (es.api.required) = true, (es.api.max) = 64];
+    // Description of the provider
+    string Description = 3 [json_name = "Description", (es.api.max) = 1024];
+    // Cloud of the account
+    KeyProviderCloud.Enum Cloud = 4
+        [json_name = "Cloud", (es.api.required) = true];
+    // Region of an AWS provider, e.g. us-west-2
+    string Region = 5 [json_name = "Region"];
+    // KeyRing of a Google Cloud provider:
+    // projects/{project}/locations/{location}/keyRings/{ring}
+    string KeyRing = 6 [json_name = "KeyRing"];
+    // Types lists the authority types whose keys the provider takes; empty
+    // takes every type
+    repeated AuthorityType.Enum Types = 7 [json_name = "Types"];
+    // Credentials of the account. They may be left out, to learn the
+    // external ID and the trust policy before the role is made;
+    // UpdateKeyProvider sets them.
+    KeyProviderCredentials Credentials = 8 [json_name = "Credentials"];
+}
+
+// VerifyKeyProviderRequest specifies the key provider to verify
+message VerifyKeyProviderRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ID of the key provider
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+}
+
+// UpdateKeyProviderRequest specifies the new credentials of a key provider
+message UpdateKeyProviderRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ID of the key provider
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // Credentials replace those of the provider; they may be of another form
+    KeyProviderCredentials Credentials = 3
+        [json_name = "Credentials", (es.api.required) = true];
+}
+
+// DeleteKeyProviderRequest specifies the key provider to delete
+message DeleteKeyProviderRequest {
+    reserved 1;
+    reserved "OrgID";
+    // ID of the key provider
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+}
+
+// GetOrgKeyProvidersRequest specifies the key providers of the org
+message GetOrgKeyProvidersRequest {
+    reserved 1;
+    reserved "OrgID";
+}
+
+// OrgKeyProvidersResponse returns the key providers of an org, oldest first
+message OrgKeyProvidersResponse {
+    // Providers of the org
+    repeated OrgKeyProvider Providers = 1 [json_name = "Providers"];
+}
+
 // GetServerMetadataRequest specifies a request for the metadata of the
 // server
 message GetServerMetadataRequest {
@@ -435,6 +552,10 @@ message ImportIssuerRequest {
     string KeyPem = 9 [json_name = "KeyPem", (es.api.required_or) = "KeyURI"];
     // Config provides runtime settings
     IssuerConfig Config = 10 [json_name = "Config"];
+    // KeyProvider names the key provider that has the key of the KeyURI, as
+    // GetKeyProviders lists it; empty for a provider of the deployment,
+    // which the KeyURI finds
+    string KeyProvider = 11 [json_name = "KeyProvider"];
 }
 
 // ActivateIssuerRequest specifies the externally signed certificate for a

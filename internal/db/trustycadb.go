@@ -177,6 +177,16 @@ type CaReadonlyDb interface {
 	// status without issuers has no entry
 	CountIssuers(ctx context.Context, req *query.CountIssuersRequest) (model.IssuerCounts, error)
 
+	// GetKeyProvider returns a key provider of the org, by ID
+	GetKeyProvider(ctx context.Context, orgID, id uint64) (*model.KeyProvider, error)
+	// GetOrgKeyProviders returns the key providers of the org, oldest first,
+	// at most model.MaxKeyProviders
+	GetOrgKeyProviders(ctx context.Context, orgID uint64) (model.KeyProviderSlice, error)
+	// GetKeyProviderIssuer returns the issuer whose key proves that
+	// credentials reach the account of the key provider: the newest Active
+	// one, else the newest one that is not Destroyed
+	GetKeyProviderIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
+
 	// GetRoot returns a trust anchor by ID
 	GetRoot(ctx context.Context, id uint64) (*model.RootCertificate, error)
 	// ListRoots lists trust anchors, newest first
@@ -309,6 +319,17 @@ type CaDb interface {
 	// while another org has the upstream CA
 	DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
 
+	// RegisterKeyProvider inserts a key provider of an org; one more than
+	// model.MaxKeyProviders fails with ErrTooManyKeyProviders
+	RegisterKeyProvider(ctx context.Context, m *model.KeyProvider) (*model.KeyProvider, error)
+	// UpdateKeyProvider stores the verified credentials of a key provider and
+	// makes it Active; it fails with ErrKeyProviderChanged when the row or
+	// the issuer they were checked against is not the current one
+	UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyProviderRequest) (*model.KeyProvider, error)
+	// DeleteKeyProvider deletes a key provider and returns its row; it fails
+	// with ErrKeyProviderInUse while an issuer that is not Destroyed names it
+	DeleteKeyProvider(ctx context.Context, orgID, id uint64) (*model.KeyProvider, error)
+
 	// RegisterRoot registers a trust anchor; the same certificate in the
 	// same scope updates its trust, in another scope fails with
 	// ErrRootConflict
@@ -407,6 +428,8 @@ const (
 	UniqueIssuerLabel       = pgsql.UniqueIssuerLabel
 	UniqueIssuerSkid        = pgsql.UniqueIssuerSkid
 	UniqueCertificatePrefix = pgsql.UniqueCertificatePrefix
+	// UniqueKeyProviderName is the name of a key provider in its org
+	UniqueKeyProviderName = pgsql.UniqueKeyProviderName
 	// UniqueCeremonyApproval is the decision of a person about a ceremony
 	UniqueCeremonyApproval = pgsql.UniqueCeremonyApproval
 )
@@ -443,6 +466,15 @@ var (
 	// ErrIssuerInUse is returned by DeleteUpstreamIssuer when an issuer of
 	// the org is under the upstream CA
 	ErrIssuerInUse = pgsql.ErrIssuerInUse
+	// ErrKeyProviderChanged is returned by UpdateKeyProvider when the
+	// credentials were checked against another state of the key provider
+	ErrKeyProviderChanged = pgsql.ErrKeyProviderChanged
+	// ErrKeyProviderInUse is returned by DeleteKeyProvider when an issuer
+	// that is not Destroyed names the key provider
+	ErrKeyProviderInUse = pgsql.ErrKeyProviderInUse
+	// ErrTooManyKeyProviders is returned by RegisterKeyProvider when the org
+	// has model.MaxKeyProviders of them
+	ErrTooManyKeyProviders = pgsql.ErrTooManyKeyProviders
 	// ErrCeremonyState is returned by a move of a ceremony that is not in
 	// the state the move starts from
 	ErrCeremonyState = pgsql.ErrCeremonyState

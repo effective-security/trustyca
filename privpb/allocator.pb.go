@@ -123,6 +123,31 @@ var methods = map[string]*MethodInfo{
 		CliCmd:    "ca providers",
 	},
 
+	Admin_RegisterKeyProvider_FullMethodName: {
+		Allocator: func() any { return new(RegisterKeyProviderRequest) },
+		CliCmd:    "ca provider register",
+	},
+
+	Admin_VerifyKeyProvider_FullMethodName: {
+		Allocator: func() any { return new(VerifyKeyProviderRequest) },
+		CliCmd:    "ca provider verify",
+	},
+
+	Admin_UpdateKeyProvider_FullMethodName: {
+		Allocator: func() any { return new(UpdateKeyProviderRequest) },
+		CliCmd:    "ca provider update",
+	},
+
+	Admin_DeleteKeyProvider_FullMethodName: {
+		Allocator: func() any { return new(DeleteKeyProviderRequest) },
+		CliCmd:    "ca provider delete",
+	},
+
+	Admin_GetOrgKeyProviders_FullMethodName: {
+		Allocator: func() any { return new(GetOrgKeyProvidersRequest) },
+		CliCmd:    "ca provider list",
+	},
+
 	Admin_GetServerMetadata_FullMethodName: {
 		Allocator: func() any { return new(GetServerMetadataRequest) },
 		CliCmd:    "ca metadata",
@@ -269,6 +294,26 @@ var methods = map[string]*MethodInfo{
 
 	Backend_GetKeyProviders_FullMethodName: {
 		Allocator: func() any { return new(GetKeyProvidersRequest) },
+	},
+
+	Backend_RegisterKeyProvider_FullMethodName: {
+		Allocator: func() any { return new(RegisterKeyProviderRequest) },
+	},
+
+	Backend_VerifyKeyProvider_FullMethodName: {
+		Allocator: func() any { return new(VerifyKeyProviderRequest) },
+	},
+
+	Backend_UpdateKeyProvider_FullMethodName: {
+		Allocator: func() any { return new(UpdateKeyProviderRequest) },
+	},
+
+	Backend_DeleteKeyProvider_FullMethodName: {
+		Allocator: func() any { return new(DeleteKeyProviderRequest) },
+	},
+
+	Backend_GetOrgKeyProviders_FullMethodName: {
+		Allocator: func() any { return new(GetOrgKeyProvidersRequest) },
 	},
 
 	Backend_GetServerMetadata_FullMethodName: {

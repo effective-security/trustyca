@@ -14,7 +14,6 @@ import (
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/authority"
 	"github.com/effective-security/xpki/v2/certutil"
-	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/csr"
 )
 
@@ -38,8 +37,8 @@ type IssuerRequest struct {
 	Extensions []csr.X509Extension
 	// KeySpec of the key to generate; nil takes the defaults
 	KeySpec *pb.KeySpec
-	// Provider generates and holds the key
-	Provider cryptoprov.Provider
+	// Provider generates and holds the key (Keys.Provider)
+	Provider *KeyProvider
 	// Config provides the runtime settings of the issuer
 	Config *pb.IssuerConfig
 }
@@ -70,7 +69,7 @@ func (q *IssuerRequest) validate() error {
 	if q.Subject == nil || (q.Subject.CommonName == "" && len(q.Subject.Names) == 0) {
 		return errors.New("subject is required")
 	}
-	if q.Provider == nil {
+	if q.Provider == nil || q.Provider.Provider == nil {
 		return errors.New("key provider is required")
 	}
 	return nil
@@ -136,7 +135,7 @@ func rootRequest(req *IssuerRequest, profileName string, profile *authority.Cert
 		return nil, nil, err
 	}
 	creq := req.certificateRequest()
-	creq.KeyRequest = csr.NewKeyRequest(req.Provider, req.keyLabel(), algo, size, csr.SigningKey)
+	creq.KeyRequest = csr.NewKeyRequest(req.Provider.Provider, req.keyLabel(), algo, size, csr.SigningKey)
 	cfg := &authority.Config{
 		Profiles: map[string]*authority.CertProfile{
 			profileName: profile,
@@ -155,7 +154,7 @@ func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileNam
 		return nil, err
 	}
 	keyLabel := req.keyLabel()
-	certPEM, _, key, err := authority.NewRoot(ctx, profileName, cfg, req.Provider, creq)
+	certPEM, _, key, err := authority.NewRoot(ctx, profileName, cfg, req.Provider.Provider, creq)
 	if err != nil {
 		return nil, errors.WithMessage(err, "unable to create root certificate")
 	}
@@ -362,6 +361,10 @@ type ImportRequest struct {
 	KeyURI string
 	// KeyPEM is the PEM encoded key, stored wrapped
 	KeyPEM string
+	// Provider is the key provider of the org that has the key of KeyURI
+	// (Keys.Provider); nil is a provider of the deployment, which KeyURI
+	// names
+	Provider *KeyProvider
 	// Config provides the runtime settings of the issuer
 	Config *pb.IssuerConfig
 }
@@ -405,12 +408,12 @@ func (k *Keys) ImportIssuer(ctx context.Context, req *ImportRequest) (*model.Iss
 		return nil, err
 	}
 	if req.KeyURI != "" {
-		err = k.checkKeyScope(ctx, req.KeyURI, req.OrgID, req.ProjectID, req.Type)
+		err = k.checkKeyScope(ctx, req.Provider, req.KeyURI, req.OrgID, req.ProjectID, req.Type)
 		if err != nil {
 			return nil, err
 		}
 	}
-	signer, ref, err := k.ImportKey(ctx, req.KeyURI, []byte(req.KeyPEM), KeyLabel(req.OrgID, req.ProjectID, req.Label), crt.PublicKey)
+	signer, ref, err := k.ImportKey(ctx, req.Provider, req.KeyURI, []byte(req.KeyPEM), KeyLabel(req.OrgID, req.ProjectID, req.Label), crt.PublicKey)
 	if err != nil {
 		return nil, err
 	}
@@ -437,7 +440,7 @@ func (k *Keys) ImportIssuer(ctx context.Context, req *ImportRequest) (*model.Iss
 // signed outside the CA, after verifying that the certificate is for the
 // key of the issuer, that its subject key identifier is derived from that
 // key (as ImportIssuer requires) and that its chain verifies; the DB
-// activates the row
+// activates the row. A key that does not load is ErrKeyUnavailable.
 func (k *Keys) ActivatedIssuer(ctx context.Context, row *model.Issuer, certPEM, intermediates, rootPEM string) (*model.Issuer, error) {
 	if row == nil || row.Status != pb.IssuerStatus_Pending {
 		return nil, errors.New("issuer is not pending")
@@ -454,7 +457,7 @@ func (k *Keys) ActivatedIssuer(ctx context.Context, row *model.Issuer, certPEM, 
 	}
 	signer, err := k.Signer(ctx, row)
 	if err != nil {
-		return nil, err
+		return nil, &keyError{cause: err}
 	}
 	if !PublicKeysEqual(signer.Public(), crt.PublicKey) {
 		return nil, errors.New("certificate does not match the key of the issuer")

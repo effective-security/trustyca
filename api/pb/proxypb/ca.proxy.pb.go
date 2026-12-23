@@ -364,9 +364,12 @@ func (s *postproxyCAClient) DeleteIssuer(ctx context.Context, req *pb.DeleteIssu
 }
 
 // GetKeyProviders returns the key providers the org can keep the keys
-// of its issuers in, in the order of preference of the server: the first
-// one that takes the authority type is used when a RegisterIssuerRequest
-// names none. A provider the org may not use is not returned.
+// of its issuers in, in the order of preference: its own ones that are
+// Active, then those of the server. The first one that takes the
+// authority type is used when a RegisterIssuerRequest names none. A
+// provider the org may not use is not returned, and neither is one of the
+// server that has the name of a provider of the org: a name selects the
+// one of the org.
 func (s *proxyCAServer) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -378,9 +381,12 @@ func (s *proxyCAServer) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvi
 }
 
 // GetKeyProviders returns the key providers the org can keep the keys
-// of its issuers in, in the order of preference of the server: the first
-// one that takes the authority type is used when a RegisterIssuerRequest
-// names none. A provider the org may not use is not returned.
+// of its issuers in, in the order of preference: its own ones that are
+// Active, then those of the server. The first one that takes the
+// authority type is used when a RegisterIssuerRequest names none. A
+// provider the org may not use is not returned, and neither is one of the
+// server that has the name of a provider of the org: a name selects the
+// one of the org.
 func (s *proxyCAClient) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -392,12 +398,237 @@ func (s *proxyCAClient) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvi
 }
 
 // GetKeyProviders returns the key providers the org can keep the keys
-// of its issuers in, in the order of preference of the server: the first
-// one that takes the authority type is used when a RegisterIssuerRequest
-// names none. A provider the org may not use is not returned.
+// of its issuers in, in the order of preference: its own ones that are
+// Active, then those of the server. The first one that takes the
+// authority type is used when a RegisterIssuerRequest names none. A
+// provider the org may not use is not returned, and neither is one of the
+// server that has the name of a provider of the org: a name selects the
+// one of the org.
 func (s *postproxyCAClient) GetKeyProviders(ctx context.Context, req *pb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
 	var res pb.KeyProvidersResponse
 	path := pb.CA_GetKeyProviders_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// RegisterKeyProvider registers a key provider of the org: its own
+// account of a cloud key management service, which keeps the keys of the
+// issuers of the org and its projects. The provider is Pending until
+// VerifyKeyProvider; the answer has the external ID and the trust policy
+// that the role of an AWS account needs. It is refused where the
+// deployment does not enable the key providers of orgs.
+func (s *proxyCAServer) RegisterKeyProvider(ctx context.Context, req *pb.RegisterKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.RegisterKeyProvider(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RegisterKeyProvider registers a key provider of the org: its own
+// account of a cloud key management service, which keeps the keys of the
+// issuers of the org and its projects. The provider is Pending until
+// VerifyKeyProvider; the answer has the external ID and the trust policy
+// that the role of an AWS account needs. It is refused where the
+// deployment does not enable the key providers of orgs.
+func (s *proxyCAClient) RegisterKeyProvider(ctx context.Context, req *pb.RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.RegisterKeyProvider(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// RegisterKeyProvider registers a key provider of the org: its own
+// account of a cloud key management service, which keeps the keys of the
+// issuers of the org and its projects. The provider is Pending until
+// VerifyKeyProvider; the answer has the external ID and the trust policy
+// that the role of an AWS account needs. It is refused where the
+// deployment does not enable the key providers of orgs.
+func (s *postproxyCAClient) RegisterKeyProvider(ctx context.Context, req *pb.RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	var res pb.OrgKeyProvider
+	path := pb.CA_RegisterKeyProvider_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// VerifyKeyProvider signs in to the account of a key provider of the org
+// and lists one key, which makes the provider Active. The role of an AWS
+// account must be denied without its external ID, or another org that
+// knows its ARN could use it. The right to make a key and to sign shows
+// with the first issuer only.
+func (s *proxyCAServer) VerifyKeyProvider(ctx context.Context, req *pb.VerifyKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.VerifyKeyProvider(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// VerifyKeyProvider signs in to the account of a key provider of the org
+// and lists one key, which makes the provider Active. The role of an AWS
+// account must be denied without its external ID, or another org that
+// knows its ARN could use it. The right to make a key and to sign shows
+// with the first issuer only.
+func (s *proxyCAClient) VerifyKeyProvider(ctx context.Context, req *pb.VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.VerifyKeyProvider(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// VerifyKeyProvider signs in to the account of a key provider of the org
+// and lists one key, which makes the provider Active. The role of an AWS
+// account must be denied without its external ID, or another org that
+// knows its ARN could use it. The right to make a key and to sign shows
+// with the first issuer only.
+func (s *postproxyCAClient) VerifyKeyProvider(ctx context.Context, req *pb.VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	var res pb.OrgKeyProvider
+	path := pb.CA_VerifyKeyProvider_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// UpdateKeyProvider replaces the credentials of a key provider of the
+// org, after the checks of VerifyKeyProvider. The AWS account is the one
+// of the first verification, whether an issuer has its key there or not:
+// the credentials of another account are refused, and it is registered as
+// another provider. When an issuer has its key in the provider, the new
+// credentials must also reach that key. Nothing else of a provider
+// changes.
+func (s *proxyCAServer) UpdateKeyProvider(ctx context.Context, req *pb.UpdateKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.UpdateKeyProvider(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// UpdateKeyProvider replaces the credentials of a key provider of the
+// org, after the checks of VerifyKeyProvider. The AWS account is the one
+// of the first verification, whether an issuer has its key there or not:
+// the credentials of another account are refused, and it is registered as
+// another provider. When an issuer has its key in the provider, the new
+// credentials must also reach that key. Nothing else of a provider
+// changes.
+func (s *proxyCAClient) UpdateKeyProvider(ctx context.Context, req *pb.UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.UpdateKeyProvider(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// UpdateKeyProvider replaces the credentials of a key provider of the
+// org, after the checks of VerifyKeyProvider. The AWS account is the one
+// of the first verification, whether an issuer has its key there or not:
+// the credentials of another account are refused, and it is registered as
+// another provider. When an issuer has its key in the provider, the new
+// credentials must also reach that key. Nothing else of a provider
+// changes.
+func (s *postproxyCAClient) UpdateKeyProvider(ctx context.Context, req *pb.UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	var res pb.OrgKeyProvider
+	path := pb.CA_UpdateKeyProvider_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// DeleteKeyProvider removes a key provider of the org with its
+// credentials. It is refused while an issuer that is not Destroyed has
+// its key there. No key in the account of the org is touched.
+func (s *proxyCAServer) DeleteKeyProvider(ctx context.Context, req *pb.DeleteKeyProviderRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.DeleteKeyProvider(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// DeleteKeyProvider removes a key provider of the org with its
+// credentials. It is refused while an issuer that is not Destroyed has
+// its key there. No key in the account of the org is touched.
+func (s *proxyCAClient) DeleteKeyProvider(ctx context.Context, req *pb.DeleteKeyProviderRequest) (*emptypb.Empty, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.DeleteKeyProvider(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// DeleteKeyProvider removes a key provider of the org with its
+// credentials. It is refused while an issuer that is not Destroyed has
+// its key there. No key in the account of the org is touched.
+func (s *postproxyCAClient) DeleteKeyProvider(ctx context.Context, req *pb.DeleteKeyProviderRequest) (*emptypb.Empty, error) {
+	var res emptypb.Empty
+	path := pb.CA_DeleteKeyProvider_FullMethodName
+	_, _, err := s.client.Post(ctx, path, req, &res)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// GetOrgKeyProviders returns every key provider of the org, the Pending
+// ones too, without the secret credentials. GetKeyProviders returns what
+// a new issuer can use.
+func (s *proxyCAServer) GetOrgKeyProviders(ctx context.Context, req *pb.GetOrgKeyProvidersRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvidersResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.srv.GetOrgKeyProviders(ctx, req)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetOrgKeyProviders returns every key provider of the org, the Pending
+// ones too, without the secret credentials. GetKeyProviders returns what
+// a new issuer can use.
+func (s *proxyCAClient) GetOrgKeyProviders(ctx context.Context, req *pb.GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error) {
+	// add correlation ID to outgoing RPC calls
+	ctx = correlation.WithMetaFromContext(ctx)
+	res, err := s.remote.GetOrgKeyProviders(ctx, req, s.callOpts...)
+	if err != nil {
+		return nil, httperror.NewFromPb(err)
+	}
+	return res, nil
+}
+
+// GetOrgKeyProviders returns every key provider of the org, the Pending
+// ones too, without the secret credentials. GetKeyProviders returns what
+// a new issuer can use.
+func (s *postproxyCAClient) GetOrgKeyProviders(ctx context.Context, req *pb.GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error) {
+	var res pb.OrgKeyProvidersResponse
+	path := pb.CA_GetOrgKeyProviders_FullMethodName
 	_, _, err := s.client.Post(ctx, path, req, &res)
 	if err != nil {
 		return nil, err

@@ -246,6 +246,18 @@ const (
 	// CrlImported indicates that the CRL of an upstream CA, signed by
 	// the tier that has its key, was imported
 	EventType_CrlImported EventType_Enum = 116
+	// KeyProviderRegistered indicates that an org registered a key
+	// provider of its own
+	EventType_KeyProviderRegistered EventType_Enum = 117
+	// KeyProviderVerified indicates that the credentials of a key
+	// provider of an org were verified
+	EventType_KeyProviderVerified EventType_Enum = 118
+	// KeyProviderUpdated indicates that the credentials of a key
+	// provider of an org were replaced
+	EventType_KeyProviderUpdated EventType_Enum = 119
+	// KeyProviderDeleted indicates that a key provider of an org was
+	// deleted
+	EventType_KeyProviderDeleted EventType_Enum = 120
 )
 
 // Enum value maps for EventType_Enum.
@@ -296,6 +308,10 @@ var (
 		114: "CeremonyCanceled",
 		115: "PolicyChanged",
 		116: "CrlImported",
+		117: "KeyProviderRegistered",
+		118: "KeyProviderVerified",
+		119: "KeyProviderUpdated",
+		120: "KeyProviderDeleted",
 	}
 	EventType_Enum_value = map[string]int32{
 		"Unknown":                  0,
@@ -343,6 +359,10 @@ var (
 		"CeremonyCanceled":         114,
 		"PolicyChanged":            115,
 		"CrlImported":              116,
+		"KeyProviderRegistered":    117,
+		"KeyProviderVerified":      118,
+		"KeyProviderUpdated":       119,
+		"KeyProviderDeleted":       120,
 	}
 )
 
@@ -865,8 +885,8 @@ const file_types_proto_rawDesc = "" +
 	"\x04Enum\x12\r\n" +
 	"\tUndefined\x10\x00\x12\a\n" +
 	"\x03Org\x10\x01\x12\v\n" +
-	"\aProject\x10\x02\x1a\x04\x88\xaf\x1a\x01\"\xb9\a\n" +
-	"\tEventType\"\xab\a\n" +
+	"\aProject\x10\x02\x1a\x04\x88\xaf\x1a\x01\"\x9d\b\n" +
+	"\tEventType\"\x8f\b\n" +
 	"\x04Enum\x12\v\n" +
 	"\aUnknown\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -917,7 +937,11 @@ const file_types_proto_rawDesc = "" +
 	"\x10CeremonyExecuted\x10q\x12\x14\n" +
 	"\x10CeremonyCanceled\x10r\x12\x11\n" +
 	"\rPolicyChanged\x10s\x12\x0f\n" +
-	"\vCrlImported\x10t\"\xc1\x02\n" +
+	"\vCrlImported\x10t\x12\x19\n" +
+	"\x15KeyProviderRegistered\x10u\x12\x17\n" +
+	"\x13KeyProviderVerified\x10v\x12\x16\n" +
+	"\x12KeyProviderUpdated\x10w\x12\x16\n" +
+	"\x12KeyProviderDeleted\x10x\"\xc1\x02\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02ID\x18\x01 \x01(\tR\x02ID\x12\x14\n" +
 	"\x05OrgID\x18\x02 \x01(\tR\x05OrgID\x12&\n" +

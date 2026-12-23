@@ -29,6 +29,11 @@ const (
 	Backend_SignIssuerCertificate_FullMethodName   = "/privpb.Backend/SignIssuerCertificate"
 	Backend_DeleteIssuer_FullMethodName            = "/privpb.Backend/DeleteIssuer"
 	Backend_GetKeyProviders_FullMethodName         = "/privpb.Backend/GetKeyProviders"
+	Backend_RegisterKeyProvider_FullMethodName     = "/privpb.Backend/RegisterKeyProvider"
+	Backend_VerifyKeyProvider_FullMethodName       = "/privpb.Backend/VerifyKeyProvider"
+	Backend_UpdateKeyProvider_FullMethodName       = "/privpb.Backend/UpdateKeyProvider"
+	Backend_DeleteKeyProvider_FullMethodName       = "/privpb.Backend/DeleteKeyProvider"
+	Backend_GetOrgKeyProviders_FullMethodName      = "/privpb.Backend/GetOrgKeyProviders"
 	Backend_GetServerMetadata_FullMethodName       = "/privpb.Backend/GetServerMetadata"
 	Backend_GetIssuer_FullMethodName               = "/privpb.Backend/GetIssuer"
 	Backend_ListIssuers_FullMethodName             = "/privpb.Backend/ListIssuers"
@@ -101,6 +106,21 @@ type BackendClient interface {
 	DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 	GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*pb.KeyProvidersResponse, error)
+	// RegisterKeyProvider registers a key provider of the org, its own
+	// account of a cloud key management service (CA.RegisterKeyProvider)
+	RegisterKeyProvider(ctx context.Context, in *RegisterKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error)
+	// VerifyKeyProvider signs in to the account of a key provider of the
+	// org and makes it Active (CA.VerifyKeyProvider)
+	VerifyKeyProvider(ctx context.Context, in *VerifyKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error)
+	// UpdateKeyProvider replaces the credentials of a key provider of the
+	// org (CA.UpdateKeyProvider)
+	UpdateKeyProvider(ctx context.Context, in *UpdateKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error)
+	// DeleteKeyProvider removes a key provider of the org that no issuer
+	// has its key in (CA.DeleteKeyProvider)
+	DeleteKeyProvider(ctx context.Context, in *DeleteKeyProviderRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// GetOrgKeyProviders returns every key provider of the org, without its
+	// secret credentials (CA.GetOrgKeyProviders)
+	GetOrgKeyProviders(ctx context.Context, in *GetOrgKeyProvidersRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvidersResponse, error)
 	// GetServerMetadata returns the configured public addresses of the
 	// issuers (CA.GetServerMetadata). Admin may omit OrgID.
 	GetServerMetadata(ctx context.Context, in *GetServerMetadataRequest, opts ...grpc.CallOption) (*pb.ServerMetadata, error)
@@ -255,6 +275,56 @@ func (c *backendClient) GetKeyProviders(ctx context.Context, in *GetKeyProviders
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(pb.KeyProvidersResponse)
 	err := c.cc.Invoke(ctx, Backend_GetKeyProviders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) RegisterKeyProvider(ctx context.Context, in *RegisterKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.OrgKeyProvider)
+	err := c.cc.Invoke(ctx, Backend_RegisterKeyProvider_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) VerifyKeyProvider(ctx context.Context, in *VerifyKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.OrgKeyProvider)
+	err := c.cc.Invoke(ctx, Backend_VerifyKeyProvider_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) UpdateKeyProvider(ctx context.Context, in *UpdateKeyProviderRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvider, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.OrgKeyProvider)
+	err := c.cc.Invoke(ctx, Backend_UpdateKeyProvider_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) DeleteKeyProvider(ctx context.Context, in *DeleteKeyProviderRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, Backend_DeleteKeyProvider_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *backendClient) GetOrgKeyProviders(ctx context.Context, in *GetOrgKeyProvidersRequest, opts ...grpc.CallOption) (*pb.OrgKeyProvidersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(pb.OrgKeyProvidersResponse)
+	err := c.cc.Invoke(ctx, Backend_GetOrgKeyProviders_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -601,6 +671,21 @@ type BackendServer interface {
 	DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
 	// GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 	GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
+	// RegisterKeyProvider registers a key provider of the org, its own
+	// account of a cloud key management service (CA.RegisterKeyProvider)
+	RegisterKeyProvider(context.Context, *RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error)
+	// VerifyKeyProvider signs in to the account of a key provider of the
+	// org and makes it Active (CA.VerifyKeyProvider)
+	VerifyKeyProvider(context.Context, *VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error)
+	// UpdateKeyProvider replaces the credentials of a key provider of the
+	// org (CA.UpdateKeyProvider)
+	UpdateKeyProvider(context.Context, *UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error)
+	// DeleteKeyProvider removes a key provider of the org that no issuer
+	// has its key in (CA.DeleteKeyProvider)
+	DeleteKeyProvider(context.Context, *DeleteKeyProviderRequest) (*emptypb.Empty, error)
+	// GetOrgKeyProviders returns every key provider of the org, without its
+	// secret credentials (CA.GetOrgKeyProviders)
+	GetOrgKeyProviders(context.Context, *GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error)
 	// GetServerMetadata returns the configured public addresses of the
 	// issuers (CA.GetServerMetadata). Admin may omit OrgID.
 	GetServerMetadata(context.Context, *GetServerMetadataRequest) (*pb.ServerMetadata, error)
@@ -710,6 +795,21 @@ func (UnimplementedBackendServer) DeleteIssuer(context.Context, *DeleteIssuerReq
 }
 func (UnimplementedBackendServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetKeyProviders not implemented")
+}
+func (UnimplementedBackendServer) RegisterKeyProvider(context.Context, *RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	return nil, status.Error(codes.Unimplemented, "method RegisterKeyProvider not implemented")
+}
+func (UnimplementedBackendServer) VerifyKeyProvider(context.Context, *VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	return nil, status.Error(codes.Unimplemented, "method VerifyKeyProvider not implemented")
+}
+func (UnimplementedBackendServer) UpdateKeyProvider(context.Context, *UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateKeyProvider not implemented")
+}
+func (UnimplementedBackendServer) DeleteKeyProvider(context.Context, *DeleteKeyProviderRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteKeyProvider not implemented")
+}
+func (UnimplementedBackendServer) GetOrgKeyProviders(context.Context, *GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetOrgKeyProviders not implemented")
 }
 func (UnimplementedBackendServer) GetServerMetadata(context.Context, *GetServerMetadataRequest) (*pb.ServerMetadata, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetServerMetadata not implemented")
@@ -943,6 +1043,96 @@ func _Backend_GetKeyProviders_Handler(srv any, ctx context.Context, dec func(any
 	}
 	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(BackendServer).GetKeyProviders(ctx, req.(*GetKeyProvidersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_RegisterKeyProvider_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(RegisterKeyProviderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).RegisterKeyProvider(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_RegisterKeyProvider_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).RegisterKeyProvider(ctx, req.(*RegisterKeyProviderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_VerifyKeyProvider_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(VerifyKeyProviderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).VerifyKeyProvider(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_VerifyKeyProvider_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).VerifyKeyProvider(ctx, req.(*VerifyKeyProviderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_UpdateKeyProvider_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(UpdateKeyProviderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).UpdateKeyProvider(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_UpdateKeyProvider_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).UpdateKeyProvider(ctx, req.(*UpdateKeyProviderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_DeleteKeyProvider_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(DeleteKeyProviderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).DeleteKeyProvider(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_DeleteKeyProvider_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).DeleteKeyProvider(ctx, req.(*DeleteKeyProviderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Backend_GetOrgKeyProviders_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetOrgKeyProvidersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackendServer).GetOrgKeyProviders(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backend_GetOrgKeyProviders_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(BackendServer).GetOrgKeyProviders(ctx, req.(*GetOrgKeyProvidersRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1521,6 +1711,26 @@ var Backend_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetKeyProviders",
 			Handler:    _Backend_GetKeyProviders_Handler,
+		},
+		{
+			MethodName: "RegisterKeyProvider",
+			Handler:    _Backend_RegisterKeyProvider_Handler,
+		},
+		{
+			MethodName: "VerifyKeyProvider",
+			Handler:    _Backend_VerifyKeyProvider_Handler,
+		},
+		{
+			MethodName: "UpdateKeyProvider",
+			Handler:    _Backend_UpdateKeyProvider_Handler,
+		},
+		{
+			MethodName: "DeleteKeyProvider",
+			Handler:    _Backend_DeleteKeyProvider_Handler,
+		},
+		{
+			MethodName: "GetOrgKeyProviders",
+			Handler:    _Backend_GetOrgKeyProviders_Handler,
 		},
 		{
 			MethodName: "GetServerMetadata",

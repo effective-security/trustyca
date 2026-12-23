@@ -63,7 +63,7 @@ func TestKeys_NewRootIssuer(t *testing.T) {
 			Label:    "ROOT",
 			Type:     pb.AuthorityType_Root,
 			Subject:  &csr.X509Subject{CommonName: "Org Root", Names: []csr.X509Name{{Organization: "Org"}}},
-			Provider: f.prov,
+			Provider: f.kp,
 			Config:   &pb.IssuerConfig{AllowedProfiles: []string{"CA"}},
 		}
 	}
@@ -182,7 +182,7 @@ func TestKeys_NewSignedIssuer(t *testing.T) {
 		Label:     "L3",
 		Type:      pb.AuthorityType_Issuing,
 		Subject:   &csr.X509Subject{CommonName: "L3 CA"},
-		Provider:  f.prov,
+		Provider:  f.kp,
 	}
 	refused, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: "SUB"})
 	require.NoError(t, err)
@@ -258,7 +258,7 @@ func TestKeys_NewSignedIssuer(t *testing.T) {
 		Label:    "L4",
 		Type:     pb.AuthorityType_Issuing,
 		Subject:  &csr.X509Subject{CommonName: "L4"},
-		Provider: f.prov,
+		Provider: f.kp,
 	}
 	_, err = f.keys.NewSignedIssuer(f.ctx, req, peer)
 	assert.EqualError(t, err, `profile "peer" is not a CA profile`)
@@ -289,7 +289,7 @@ func TestKeys_PendingAndActivate(t *testing.T) {
 		Type:     pb.AuthorityType_Issuing,
 		Subject:  &csr.X509Subject{CommonName: "Externally Signed", Names: []csr.X509Name{{Organization: "Org"}}},
 		SAN:      []string{"ca.example.com"},
-		Provider: f.prov,
+		Provider: f.kp,
 	}
 	pending, err := f.keys.NewPendingIssuer(f.ctx, req)
 	require.NoError(t, err)
@@ -386,7 +386,7 @@ func TestKeys_KeyIDDerived(t *testing.T) {
 		Label:    "CLAIMED",
 		Type:     pb.AuthorityType_Issuing,
 		Subject:  &csr.X509Subject{CommonName: "Claimed Key ID"},
-		Provider: f.prov,
+		Provider: f.kp,
 	})
 	require.NoError(t, err)
 	pending, err = f.db.RegisterIssuer(f.ctx, pending, nil)
@@ -662,7 +662,7 @@ func TestKeys_ImportIssuer_KeyScope(t *testing.T) {
 			err := importKey(xdbID(1), none, pin, cert)
 			require.ErrorIs(t, err, ca.ErrKeyURIWithPIN, pin)
 			assert.NotContains(t, err.Error(), "1234")
-			_, _, err = f.keys.ImportKey(f.ctx, pin, nil, label, nil)
+			_, _, err = f.keys.ImportKey(f.ctx, nil, pin, nil, label, nil)
 			require.ErrorIs(t, err, ca.ErrKeyURIWithPIN, pin)
 		}
 		// an attribute that only ends like one is not a PIN

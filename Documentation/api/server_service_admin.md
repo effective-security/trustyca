@@ -20,6 +20,7 @@ Package admin serves support lists and forwards operator CA calls to Backend.
   - [func \(s \*Service\) Close\(\)](<#Service.Close>)
   - [func \(s \*Service\) CreateCeremony\(ctx context.Context, req \*privpb.CreateCeremonyRequest\) \(\*pb.Ceremony, error\)](<#Service.CreateCeremony>)
   - [func \(s \*Service\) DeleteIssuer\(ctx context.Context, req \*privpb.DeleteIssuerRequest\) \(\*emptypb.Empty, error\)](<#Service.DeleteIssuer>)
+  - [func \(s \*Service\) DeleteKeyProvider\(ctx context.Context, req \*privpb.DeleteKeyProviderRequest\) \(\*emptypb.Empty, error\)](<#Service.DeleteKeyProvider>)
   - [func \(s \*Service\) DeleteProfile\(ctx context.Context, req \*privpb.DeleteProfileRequest\) \(\*emptypb.Empty, error\)](<#Service.DeleteProfile>)
   - [func \(s \*Service\) ExecuteCeremony\(ctx context.Context, req \*privpb.ExecuteCeremonyRequest\) \(\*pb.ExecuteCeremonyResponse, error\)](<#Service.ExecuteCeremony>)
   - [func \(s \*Service\) GetCRL\(ctx context.Context, req \*privpb.GetCrlRequest\) \(\*pb.CrlResponse, error\)](<#Service.GetCRL>)
@@ -27,6 +28,7 @@ Package admin serves support lists and forwards operator CA calls to Backend.
   - [func \(s \*Service\) GetCertificate\(ctx context.Context, req \*privpb.GetCertificateRequest\) \(\*pb.CertificateResponse, error\)](<#Service.GetCertificate>)
   - [func \(s \*Service\) GetIssuer\(ctx context.Context, req \*privpb.GetIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.GetIssuer>)
   - [func \(s \*Service\) GetKeyProviders\(ctx context.Context, req \*privpb.GetKeyProvidersRequest\) \(\*pb.KeyProvidersResponse, error\)](<#Service.GetKeyProviders>)
+  - [func \(s \*Service\) GetOrgKeyProviders\(ctx context.Context, req \*privpb.GetOrgKeyProvidersRequest\) \(\*pb.OrgKeyProvidersResponse, error\)](<#Service.GetOrgKeyProviders>)
   - [func \(s \*Service\) GetPolicy\(ctx context.Context, req \*privpb.GetPolicyRequest\) \(\*pb.ApprovalPolicy, error\)](<#Service.GetPolicy>)
   - [func \(s \*Service\) GetProfile\(ctx context.Context, req \*privpb.GetProfileRequest\) \(\*pb.CertProfile, error\)](<#Service.GetProfile>)
   - [func \(s \*Service\) GetProfileTemplates\(ctx context.Context, req \*privpb.GetProfileTemplatesRequest\) \(\*pb.ProfileTemplatesResponse, error\)](<#Service.GetProfileTemplates>)
@@ -46,6 +48,7 @@ Package admin serves support lists and forwards operator CA calls to Backend.
   - [func \(s \*Service\) PublishCrls\(ctx context.Context, req \*privpb.PublishCrlsRequest\) \(\*pb.CrlsResponse, error\)](<#Service.PublishCrls>)
   - [func \(s \*Service\) RegisterGRPC\(r \*grpc.Server\)](<#Service.RegisterGRPC>)
   - [func \(s \*Service\) RegisterIssuer\(ctx context.Context, req \*privpb.RegisterIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.RegisterIssuer>)
+  - [func \(s \*Service\) RegisterKeyProvider\(ctx context.Context, req \*privpb.RegisterKeyProviderRequest\) \(\*pb.OrgKeyProvider, error\)](<#Service.RegisterKeyProvider>)
   - [func \(s \*Service\) RegisterProfile\(ctx context.Context, req \*privpb.RegisterProfileRequest\) \(\*pb.CertProfile, error\)](<#Service.RegisterProfile>)
   - [func \(s \*Service\) RegisterRoot\(ctx context.Context, req \*privpb.RegisterRootRequest\) \(\*pb.RootCertificate, error\)](<#Service.RegisterRoot>)
   - [func \(s \*Service\) RegisterRoute\(r restserver.Router\)](<#Service.RegisterRoute>)
@@ -54,6 +57,8 @@ Package admin serves support lists and forwards operator CA calls to Backend.
   - [func \(s \*Service\) SetPolicy\(ctx context.Context, req \*privpb.SetPolicyRequest\) \(\*pb.ApprovalPolicy, error\)](<#Service.SetPolicy>)
   - [func \(s \*Service\) SignIssuerCertificate\(ctx context.Context, req \*privpb.SignIssuerCertificateRequest\) \(\*pb.IssuerCertificateResponse, error\)](<#Service.SignIssuerCertificate>)
   - [func \(s \*Service\) UpdateIssuer\(ctx context.Context, req \*privpb.UpdateIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.UpdateIssuer>)
+  - [func \(s \*Service\) UpdateKeyProvider\(ctx context.Context, req \*privpb.UpdateKeyProviderRequest\) \(\*pb.OrgKeyProvider, error\)](<#Service.UpdateKeyProvider>)
+  - [func \(s \*Service\) VerifyKeyProvider\(ctx context.Context, req \*privpb.VerifyKeyProviderRequest\) \(\*pb.OrgKeyProvider, error\)](<#Service.VerifyKeyProvider>)
 
 
 ## Constants
@@ -103,7 +108,7 @@ func (s *Service) AdminHTTPHandler() restserver.Handle
 AdminHTTPHandler serves the read\-only support lists.
 
 <a name="Service.ApproveCeremony"></a>
-### func \(\*Service\) [ApproveCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L149>)
+### func \(\*Service\) [ApproveCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L180>)
 
 ```go
 func (s *Service) ApproveCeremony(ctx context.Context, req *privpb.ApproveCeremonyRequest) (*pb.Ceremony, error)
@@ -112,7 +117,7 @@ func (s *Service) ApproveCeremony(ctx context.Context, req *privpb.ApproveCeremo
 ApproveCeremony records the approval of the caller \(Backend.ApproveCeremony\)
 
 <a name="Service.CancelCeremony"></a>
-### func \(\*Service\) [CancelCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L159>)
+### func \(\*Service\) [CancelCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L190>)
 
 ```go
 func (s *Service) CancelCeremony(ctx context.Context, req *privpb.CancelCeremonyRequest) (*pb.Ceremony, error)
@@ -130,7 +135,7 @@ func (s *Service) Close()
 Close the subservices and its resources
 
 <a name="Service.CreateCeremony"></a>
-### func \(\*Service\) [CreateCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L143>)
+### func \(\*Service\) [CreateCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L174>)
 
 ```go
 func (s *Service) CreateCeremony(ctx context.Context, req *privpb.CreateCeremonyRequest) (*pb.Ceremony, error)
@@ -147,8 +152,17 @@ func (s *Service) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequ
 
 DeleteIssuer removes a Pending issuer and destroys its key
 
+<a name="Service.DeleteKeyProvider"></a>
+### func \(\*Service\) [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L71>)
+
+```go
+func (s *Service) DeleteKeyProvider(ctx context.Context, req *privpb.DeleteKeyProviderRequest) (*emptypb.Empty, error)
+```
+
+DeleteKeyProvider removes a key provider of the org that no issuer uses \(Backend.DeleteKeyProvider\)
+
 <a name="Service.DeleteProfile"></a>
-### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L92>)
+### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L123>)
 
 ```go
 func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRequest) (*emptypb.Empty, error)
@@ -157,7 +171,7 @@ func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRe
 DeleteProfile deletes a profile of the org \(Backend.DeleteProfile\)
 
 <a name="Service.ExecuteCeremony"></a>
-### func \(\*Service\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L165>)
+### func \(\*Service\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L196>)
 
 ```go
 func (s *Service) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error)
@@ -166,7 +180,7 @@ func (s *Service) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremo
 ExecuteCeremony runs the frozen request of an Approved ceremony \(Backend.ExecuteCeremony\)
 
 <a name="Service.GetCRL"></a>
-### func \(\*Service\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L108>)
+### func \(\*Service\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L139>)
 
 ```go
 func (s *Service) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.CrlResponse, error)
@@ -175,7 +189,7 @@ func (s *Service) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.Cr
 GetCRL returns the current CRL of an issuer of the org \(Backend.GetCRL\)
 
 <a name="Service.GetCeremony"></a>
-### func \(\*Service\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L170>)
+### func \(\*Service\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L201>)
 
 ```go
 func (s *Service) GetCeremony(ctx context.Context, req *privpb.GetCeremonyRequest) (*pb.Ceremony, error)
@@ -184,7 +198,7 @@ func (s *Service) GetCeremony(ctx context.Context, req *privpb.GetCeremonyReques
 GetCeremony returns a ceremony with its record \(Backend.GetCeremony\)
 
 <a name="Service.GetCertificate"></a>
-### func \(\*Service\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L97>)
+### func \(\*Service\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L128>)
 
 ```go
 func (s *Service) GetCertificate(ctx context.Context, req *privpb.GetCertificateRequest) (*pb.CertificateResponse, error)
@@ -193,7 +207,7 @@ func (s *Service) GetCertificate(ctx context.Context, req *privpb.GetCertificate
 GetCertificate returns a certificate of the org \(Backend.GetCertificate\)
 
 <a name="Service.GetIssuer"></a>
-### func \(\*Service\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L57>)
+### func \(\*Service\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L88>)
 
 ```go
 func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (*pb.Issuer, error)
@@ -210,8 +224,17 @@ func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvide
 
 GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
 
+<a name="Service.GetOrgKeyProviders"></a>
+### func \(\*Service\) [GetOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L77>)
+
+```go
+func (s *Service) GetOrgKeyProviders(ctx context.Context, req *privpb.GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error)
+```
+
+GetOrgKeyProviders returns every key provider of the org \(Backend.GetOrgKeyProviders\)
+
 <a name="Service.GetPolicy"></a>
-### func \(\*Service\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L129>)
+### func \(\*Service\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L160>)
 
 ```go
 func (s *Service) GetPolicy(ctx context.Context, req *privpb.GetPolicyRequest) (*pb.ApprovalPolicy, error)
@@ -220,7 +243,7 @@ func (s *Service) GetPolicy(ctx context.Context, req *privpb.GetPolicyRequest) (
 GetPolicy returns the approval policy that applies to a scope \(Backend.GetPolicy\)
 
 <a name="Service.GetProfile"></a>
-### func \(\*Service\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L82>)
+### func \(\*Service\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L113>)
 
 ```go
 func (s *Service) GetProfile(ctx context.Context, req *privpb.GetProfileRequest) (*pb.CertProfile, error)
@@ -229,7 +252,7 @@ func (s *Service) GetProfile(ctx context.Context, req *privpb.GetProfileRequest)
 GetProfile returns a profile of the org \(Backend.GetProfile\)
 
 <a name="Service.GetProfileTemplates"></a>
-### func \(\*Service\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L77>)
+### func \(\*Service\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L108>)
 
 ```go
 func (s *Service) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error)
@@ -238,7 +261,7 @@ func (s *Service) GetProfileTemplates(ctx context.Context, req *privpb.GetProfil
 GetProfileTemplates returns the shared catalog. Admin may omit OrgID.
 
 <a name="Service.GetServerMetadata"></a>
-### func \(\*Service\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L52>)
+### func \(\*Service\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L83>)
 
 ```go
 func (s *Service) GetServerMetadata(ctx context.Context, req *privpb.GetServerMetadataRequest) (*pb.ServerMetadata, error)
@@ -247,7 +270,7 @@ func (s *Service) GetServerMetadata(ctx context.Context, req *privpb.GetServerMe
 GetServerMetadata returns the configured public addresses of the issuers. Admin may omit OrgID.
 
 <a name="Service.GetSummary"></a>
-### func \(\*Service\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L123>)
+### func \(\*Service\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L154>)
 
 ```go
 func (s *Service) GetSummary(ctx context.Context, req *privpb.GetSummaryRequest) (*pb.SummaryResponse, error)
@@ -256,7 +279,7 @@ func (s *Service) GetSummary(ctx context.Context, req *privpb.GetSummaryRequest)
 GetSummary returns the counts of the org's dashboard \(Backend.GetSummary\)
 
 <a name="Service.ImportCrl"></a>
-### func \(\*Service\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L118>)
+### func \(\*Service\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L149>)
 
 ```go
 func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (*pb.CrlResponse, error)
@@ -283,7 +306,7 @@ func (s *Service) IsReady() bool
 IsReady indicates that the service is ready to serve its end\-points
 
 <a name="Service.ListCeremonies"></a>
-### func \(\*Service\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L175>)
+### func \(\*Service\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L206>)
 
 ```go
 func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
@@ -319,7 +342,7 @@ func (s *Service) ListOrgs(ctx context.Context, req *privpb.ListOrgsRequest) (*p
 ListOrgs lists the orgs by name, paged by cursor
 
 <a name="Service.ListProfiles"></a>
-### func \(\*Service\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L87>)
+### func \(\*Service\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L118>)
 
 ```go
 func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error)
@@ -337,7 +360,7 @@ func (s *Service) ListProjects(ctx context.Context, req *privpb.ListProjectsRequ
 ListProjects lists the projects of an org, or of every org, by name, paged by cursor
 
 <a name="Service.ListRoots"></a>
-### func \(\*Service\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L67>)
+### func \(\*Service\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L98>)
 
 ```go
 func (s *Service) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (*pb.RootsResponse, error)
@@ -355,7 +378,7 @@ func (s *Service) Name() string
 Name returns the service name
 
 <a name="Service.PublishCrls"></a>
-### func \(\*Service\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L113>)
+### func \(\*Service\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L144>)
 
 ```go
 func (s *Service) PublishCrls(ctx context.Context, req *privpb.PublishCrlsRequest) (*pb.CrlsResponse, error)
@@ -381,8 +404,17 @@ func (s *Service) RegisterIssuer(ctx context.Context, req *privpb.RegisterIssuer
 
 RegisterIssuer creates an issuer of the org \(Backend.RegisterIssuer\)
 
+<a name="Service.RegisterKeyProvider"></a>
+### func \(\*Service\) [RegisterKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L52>)
+
+```go
+func (s *Service) RegisterKeyProvider(ctx context.Context, req *privpb.RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error)
+```
+
+RegisterKeyProvider registers a key provider of the org \(Backend.RegisterKeyProvider\)
+
 <a name="Service.RegisterProfile"></a>
-### func \(\*Service\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L72>)
+### func \(\*Service\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L103>)
 
 ```go
 func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfileRequest) (*pb.CertProfile, error)
@@ -391,7 +423,7 @@ func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfi
 RegisterProfile creates or replaces a profile \(Backend.RegisterProfile\)
 
 <a name="Service.RegisterRoot"></a>
-### func \(\*Service\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L62>)
+### func \(\*Service\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L93>)
 
 ```go
 func (s *Service) RegisterRoot(ctx context.Context, req *privpb.RegisterRootRequest) (*pb.RootCertificate, error)
@@ -409,7 +441,7 @@ func (s *Service) RegisterRoute(r restserver.Router)
 RegisterRoute adds the Admin API endpoints to the URL router
 
 <a name="Service.RejectCeremony"></a>
-### func \(\*Service\) [RejectCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L154>)
+### func \(\*Service\) [RejectCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L185>)
 
 ```go
 func (s *Service) RejectCeremony(ctx context.Context, req *privpb.RejectCeremonyRequest) (*pb.Ceremony, error)
@@ -418,7 +450,7 @@ func (s *Service) RejectCeremony(ctx context.Context, req *privpb.RejectCeremony
 RejectCeremony records the refusal of the caller \(Backend.RejectCeremony\)
 
 <a name="Service.RevokeCertificate"></a>
-### func \(\*Service\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L103>)
+### func \(\*Service\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L134>)
 
 ```go
 func (s *Service) RevokeCertificate(ctx context.Context, req *privpb.RevokeCertificateRequest) (*pb.RevokedCertificateResponse, error)
@@ -427,7 +459,7 @@ func (s *Service) RevokeCertificate(ctx context.Context, req *privpb.RevokeCerti
 RevokeCertificate revokes a certificate of the org \(Backend.RevokeCertificate\)
 
 <a name="Service.SetPolicy"></a>
-### func \(\*Service\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L135>)
+### func \(\*Service\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L166>)
 
 ```go
 func (s *Service) SetPolicy(ctx context.Context, req *privpb.SetPolicyRequest) (*pb.ApprovalPolicy, error)
@@ -452,5 +484,23 @@ func (s *Service) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequ
 ```
 
 UpdateIssuer changes the settings or the status of an issuer \(Backend.UpdateIssuer\)
+
+<a name="Service.UpdateKeyProvider"></a>
+### func \(\*Service\) [UpdateKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L65>)
+
+```go
+func (s *Service) UpdateKeyProvider(ctx context.Context, req *privpb.UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error)
+```
+
+UpdateKeyProvider replaces the credentials of a key provider of the org \(Backend.UpdateKeyProvider\)
+
+<a name="Service.VerifyKeyProvider"></a>
+### func \(\*Service\) [VerifyKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/forward.go#L59>)
+
+```go
+func (s *Service) VerifyKeyProvider(ctx context.Context, req *privpb.VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error)
+```
+
+VerifyKeyProvider checks the credentials of a key provider of the org and makes it Active \(Backend.VerifyKeyProvider\)
 
 Generated by [gomarkdoc](<https://github.com/princjef/gomarkdoc>)

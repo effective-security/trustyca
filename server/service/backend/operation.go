@@ -160,8 +160,6 @@ func (s *Service) runOperation(ctx context.Context, op operation, claim *model.C
 type registerIssuerOp struct {
 	s   *Service
 	req *core.IssuerRequest
-	// keyProvider is the name of the provider the key is made in
-	keyProvider string
 	// profileLabel is the CA profile that signs: of the root itself, or of
 	// the parent
 	profileLabel string
@@ -227,7 +225,7 @@ func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.Registe
 	if err != nil {
 		return nil, err
 	}
-	prov, err := s.registry.Keys().Provider(req.KeyProvider, orgID, req.Type)
+	prov, err := s.registry.Keys().Provider(ctx, req.KeyProvider, orgID, req.Type)
 	if err != nil {
 		return nil, s.keyProviderError(ctx, err, req.KeyProvider, req.Type)
 	}
@@ -243,10 +241,9 @@ func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.Registe
 			SAN:        req.SAN,
 			Extensions: extensions,
 			KeySpec:    req.KeySpec,
-			Provider:   prov.Provider,
+			Provider:   prov,
 			Config:     req.Config,
 		},
-		keyProvider:  prov.Name,
 		profileLabel: req.Profile,
 	}
 	switch {
@@ -332,7 +329,7 @@ func (op *registerIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, e
 		}
 	}
 	p.IssuerLabel = op.req.Label
-	p.KeyProvider = op.keyProvider
+	p.KeyProvider = op.req.Provider.Name
 	return p, nil
 }
 
@@ -342,8 +339,12 @@ func (op *registerIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, e
 func (op *registerIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error) {
 	s := op.s
 	keys := s.registry.Keys()
+	// before the key is made
+	err := s.checkKeyProvider(ctx, tx, op.req.OrgID, op.req.Provider)
+	if err != nil {
+		return nil, err
+	}
 	var row *model.Issuer
-	var err error
 	switch {
 	case op.parent != nil:
 		row, err = keys.NewSignedIssuer(ctx, op.req, op.parent)
@@ -408,6 +409,9 @@ type importIssuerOp struct {
 	s        *Service
 	row      *model.Issuer
 	upstream []*model.Issuer
+	// keyProvider is the provider of the org that has the key; nil when it is
+	// one of the deployment
+	keyProvider *core.KeyProvider
 }
 
 // prepareImportIssuer checks an ImportIssuer request: its fields, its
@@ -454,6 +458,16 @@ func (s *Service) prepareImportIssuer(ctx context.Context, req *privpb.ImportIss
 		return nil, err
 	}
 
+	var kp *core.KeyProvider
+	if req.KeyProvider != "" {
+		if req.KeyURI == "" {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "a key provider has the key of a key URI: key PEM is not allowed")
+		}
+		kp, err = s.registry.Keys().Provider(ctx, req.KeyProvider, orgID, req.Type)
+		if err != nil {
+			return nil, s.keyProviderError(ctx, err, req.KeyProvider, req.Type)
+		}
+	}
 	row, err := s.registry.Keys().ImportIssuer(ctx, &core.ImportRequest{
 		OrgID:         orgID,
 		ProjectID:     projectID,
@@ -464,10 +478,11 @@ func (s *Service) prepareImportIssuer(ctx context.Context, req *privpb.ImportIss
 		Root:          req.Root,
 		KeyURI:        req.KeyURI,
 		KeyPEM:        req.KeyPem,
+		Provider:      kp,
 		Config:        req.Config,
 	})
 	if err != nil {
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "failed to import issuer: %s", err.Error())
+		return nil, s.issuerKeyError(ctx, err, "failed to import issuer")
 	}
 	err = s.labelIsFree(ctx, orgID, projectID, label)
 	if err != nil {
@@ -482,9 +497,10 @@ func (s *Service) prepareImportIssuer(ctx context.Context, req *privpb.ImportIss
 		return nil, err
 	}
 	return &importIssuerOp{
-		s:        s,
-		row:      row,
-		upstream: upstream,
+		s:           s,
+		row:         row,
+		upstream:    upstream,
+		keyProvider: kp,
 	}, nil
 }
 
@@ -510,6 +526,10 @@ func (op *importIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, err
 // run registers the imported issuer
 func (op *importIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error) {
 	s := op.s
+	err := s.checkKeyProvider(ctx, tx, op.row.OrgID, op.keyProvider)
+	if err != nil {
+		return nil, err
+	}
 	registered, err := registerIssuer(ctx, tx, op.row)
 	if err != nil {
 		return nil, err
@@ -597,7 +617,7 @@ func (s *Service) prepareActivateIssuer(ctx context.Context, req *privpb.Activat
 	}
 	activated, err := s.registry.Keys().ActivatedIssuer(ctx, row, req.Certificate, req.Intermediates, req.Root)
 	if err != nil {
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "failed to activate issuer: %s", err.Error())
+		return nil, s.issuerKeyError(ctx, err, "failed to activate issuer")
 	}
 	upstream, err := upstreamIssuers(ctx, activated)
 	if err != nil {
@@ -950,7 +970,7 @@ func (op *signIssuerCertificateOp) signError(ctx context.Context, err error) err
 		return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument,
 			"failed to sign issuer certificate: %s", callerProfile(err, op.res, op.profile))
 	}
-	return httperror.WrapWithCtx(ctx, err, "failed to sign issuer certificate")
+	return signingError(ctx, err, "failed to sign issuer certificate")
 }
 
 // run signs the certificate of the subordinate and records it with its

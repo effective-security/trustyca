@@ -1905,6 +1905,59 @@ MIIBroot
 -----END CERTIFICATE-----
 
 
+- TestRpc/Test_KeyProviderCmd/json:
+{
+	"ID": "70",
+	"OrgID": "5",
+	"Name": "own-kms",
+	"Description": "the KMS of the org",
+	"Cloud": 1,
+	"Status": 2,
+	"Types": [
+		1,
+		3
+	],
+	"Region": "us-west-2",
+	"Identity": "arn:aws:iam::123456789012:role/trustyca",
+	"ExternalID": "0a1b2c3d",
+	"TrustPolicy": "{\n  \"Version\": \"2012-10-17\"\n}",
+	"Manufacturer": "AWSKMS",
+	"Model": "kp-70",
+	"VerifiedAt": "2026-01-02T00:00:00Z",
+	"CreatedAt": "2026-01-01T00:00:00Z",
+	"UpdatedAt": "2026-01-02T00:00:00Z"
+}
+
+- TestRpc/Test_KeyProviderCmd/txt:
+ ID          │ 70                                      
+ Org ID      │ 5                                       
+ Name        │ own-kms                                 
+ Description │ the KMS of the org                      
+ Cloud       │ AWS                                     
+ Status      │ Active                                  
+ Types       │ Root, Issuing                           
+ Location    │ us-west-2                               
+ Identity    │ arn:aws:iam::123456789012:role/trustyca 
+ External ID │ 0a1b2c3d                                
+ Key URI     │ manufacturer=AWSKMS;model=kp-70         
+ Verified    │ 2026-01-02T00:00:00Z                    
+ Created     │ 2026-01-01T00:00:00Z                    
+ Updated     │ 2026-01-02T00:00:00Z                    
+
+Trust policy of the role:
+{
+  "Version": "2012-10-17"
+}
+
+
+- TestRpc/Test_KeyProviderCmd/txt#2:
+┌────┬─────────┬───────┬────────┬───────────────┬───────────┬─────────────────────────────────────────┬──────────────────────┐
+│ ID │  NAME   │ CLOUD │ STATUS │     TYPES     │ LOCATION  │                IDENTITY                 │       VERIFIED       │
+├────┼─────────┼───────┼────────┼───────────────┼───────────┼─────────────────────────────────────────┼──────────────────────┤
+│ 70 │ own-kms │ AWS   │ Active │ Root, Issuing │ us-west-2 │ arn:aws:iam::123456789012:role/trustyca │ 2026-01-02T00:00:00Z │
+└────┴─────────┴───────┴────────┴───────────────┴───────────┴─────────────────────────────────────────┴──────────────────────┘
+
+
 - TestRpc/Test_KeyProvidersCmd/json:
 {
 	"Providers": [

@@ -64,7 +64,7 @@ cynos, whose console runs the same porto stack, and brought in line.
    PKCS#11 provider with cgo, so `make docker-build` compiles them in the
    golang image of the Debian release the images run on.
 
-## Phases 11 to 18: authorities owned by orgs
+## Phases 11 to 19: authorities owned by orgs
 
 Design: [authorities.md](design/authorities.md), accepted 2026-12-16. Each
 phase rewrites the sections of DESIGN.md, the README and the codemap that it
@@ -80,6 +80,7 @@ makes wrong.
 | 16    | Ceremonies and the approval policy | Section 5 | Done |
 | 17    | Container suite with two instances | Section 13.3 | Done |
 | 18    | Upstream CAs and their CRLs (follow-ups: ROADMAP RM-016) | Section 9 | Done |
+| 19    | Key providers of an org (not run against the real clouds: ROADMAP RM-013) | Section 6.3 | Done |
 
 ### Phase 11: key providers of the authorities
 
@@ -361,6 +362,41 @@ ceremony when it is created and when it is executed. The dev configuration
 offers the routes of its `aia` listener and lists none; the container suite
 runs both instances under a list (`test_customer.sh`, `test_tiers.sh`). The
 issuer forms of the console read it.
+
+### Phase 19: key providers of an org
+
+Done. It is built on `xpki` v2.1.349, which loads a key from a given provider,
+checks that a role requires its external ID and closes an AWS provider.
+
+1. Schema and DB: the `key_provider` table and `issuer.key_provider_id` in
+   `1_tables.up.sql` and its down migration, the generated model and schema;
+   `RegisterKeyProvider`, `GetKeyProvider`, `GetOrgKeyProviders`,
+   `GetKeyProviderIssuer`, `UpdateKeyProvider` and `DeleteKeyProvider` of the
+   DB, each in the org of the row. A change holds the lock of the org that an
+   authority operation shares.
+2. `internal/ca`: `OrgKeyProviders` loads a provider from its row with the
+   model `kp-<id>`, keeps it for `ca.issuer_cache_ttl`, and retires the one
+   that new credentials replace with the issuers built on it. Generating,
+   signing, importing, the check of the scope and destroying go through the
+   provider of the row.
+3. Verification: one key is listed, a role is checked for its external ID, the
+   AWS account is the one of the first verification, and the key of an issuer
+   in the provider is compared with its certificate.
+4. API: the methods of section 11 on `pb.CA`, `privpb.Backend` and
+   `privpb.Admin`, their events, `ImportIssuerRequest.KeyProvider`, the ID of
+   the provider in the digest of a ceremony, and `GetKeyProviders` with the
+   providers of the org first.
+5. Configuration: `ca.org_key_providers` (`enabled`, `aws_principal`, and
+   `aws_endpoint` for an emulator, which the prod environment refuses), off by
+   default and on in the dev configuration.
+6. CLIs: `trustyca ca provider ...` and `trustycactl ca provider ...`. A
+   secret is read from a file, never from a flag.
+7. Tests: two orgs with one cloud and one name over the two KMS emulators of
+   the local stack (`orgprovider_e2e_test.go`), and an access key against the
+   emulator of the container suite (`test_customer.sh`). The emulators have no
+   STS and no accounts: the role form and the account of an access key are
+   tested with fakes, and nothing
+   ran against the real services (ROADMAP RM-013).
 
 ## Open work
 

@@ -130,6 +130,17 @@ ca:
         - Intermediate
       # the IDs of the orgs that may use the provider; empty admits all
       # orgs: []
+  # the key providers the orgs bring: their own accounts of AWS KMS or Google
+  # Cloud KMS, registered by an Owner (RegisterKeyProvider). Off when the
+  # section is left out.
+  org_key_providers:
+    enabled: true
+    # the ARN of the IAM role or user the signing pods run as, for the trust
+    # policy of the role of an org; empty takes access keys only. Its own
+    # policies must have no condition on sts:ExternalId.
+    # aws_principal: arn:aws:iam::123456789012:role/trustyca-signer
+    # the KMS emulator kms1 of the local stack in place of AWS: refused in prod
+    aws_endpoint: http://localhost:54551
   # the public addresses the certificates of the issuers point at, one
   # section per URL template of the settings of an issuer: aia (AiaURL, the
   # issuer certificate), ocsp (OcspURL) and crl (CrlURL). The server answers
