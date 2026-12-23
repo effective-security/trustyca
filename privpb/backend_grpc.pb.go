@@ -170,8 +170,9 @@ type BackendClient interface {
 	// ImportCrl stores the CRL of an upstream CA of the org, signed by the
 	// tier that has its key (CA.ImportCrl)
 	ImportCrl(ctx context.Context, in *ImportCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error)
-	// SignOCSP signs the OCSP response of a DER request; the request
-	// names the issuer by its key hash, so it carries no tenant (CA.SignOCSP)
+	// SignOCSP signs the OCSP response of a DER request; the request names
+	// the issuer by its key hash, and by its key ID when the caller has it, so
+	// it carries no tenant (CA.SignOCSP)
 	SignOCSP(ctx context.Context, in *pb.OCSPRequest, opts ...grpc.CallOption) (*pb.OCSPResponse, error)
 	// GetSummary returns the counts of the issuers, certificates and CRLs
 	// of the org, or of one of its projects (CA.GetSummary)
@@ -735,8 +736,9 @@ type BackendServer interface {
 	// ImportCrl stores the CRL of an upstream CA of the org, signed by the
 	// tier that has its key (CA.ImportCrl)
 	ImportCrl(context.Context, *ImportCrlRequest) (*pb.CrlResponse, error)
-	// SignOCSP signs the OCSP response of a DER request; the request
-	// names the issuer by its key hash, so it carries no tenant (CA.SignOCSP)
+	// SignOCSP signs the OCSP response of a DER request; the request names
+	// the issuer by its key hash, and by its key ID when the caller has it, so
+	// it carries no tenant (CA.SignOCSP)
 	SignOCSP(context.Context, *pb.OCSPRequest) (*pb.OCSPResponse, error)
 	// GetSummary returns the counts of the issuers, certificates and CRLs
 	// of the org, or of one of its projects (CA.GetSummary)

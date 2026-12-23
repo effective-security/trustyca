@@ -5338,6 +5338,18 @@ var OCSPRequest_MessageDescription = &api.MessageDescription{
             Required:      true,
             Documentation: `Der provides DER encoded request`,
         },
+        {
+            Name:          "IKID",
+            FullName:      "pb.OCSPRequest.IKID",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `IKID specifies Issuer Key ID, as in the OCSP address of a certificate.
+It finds the issuer whatever hash the request names it by; an issuer
+that the hash of the request does not name is not found. Without it
+only a SHA-1 key hash finds every issuer: one that is named by another
+hash is found while the CA has it in memory.`,
+        },
     },
 }
 ```
@@ -7293,7 +7305,7 @@ var X509Subject_MessageDescription = &api.MessageDescription{
 ```
 
 <a name="CreateMessage"></a>
-## func [CreateMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6029>)
+## func [CreateMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6041>)
 
 ```go
 func CreateMessage(fullname string) any
@@ -7311,7 +7323,7 @@ func GetAdminMethodsInfo() map[string]*MethodInfo
 GetAdminMethodsInfo returns the methods info for the admin service. It filters out the methods that are not prefixed with "/privpb.Admin/".
 
 <a name="GetMessageDescription"></a>
-## func [GetMessageDescription](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6037>)
+## func [GetMessageDescription](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6049>)
 
 ```go
 func GetMessageDescription(fullname string) *api.MessageDescription
@@ -7320,7 +7332,7 @@ func GetMessageDescription(fullname string) *api.MessageDescription
 
 
 <a name="GetMessageDescriptions"></a>
-## func [GetMessageDescriptions](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6013>)
+## func [GetMessageDescriptions](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6025>)
 
 ```go
 func GetMessageDescriptions() map[string]*api.MessageDescription
@@ -7365,7 +7377,7 @@ func RegisterAdminServer(s grpc.ServiceRegistrar, srv AdminServer)
 
 
 <a name="RegisterBackendServer"></a>
-## func [RegisterBackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L913>)
+## func [RegisterBackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L915>)
 
 ```go
 func RegisterBackendServer(s grpc.ServiceRegistrar, srv BackendServer)
@@ -7518,7 +7530,7 @@ func (msg *ActivateIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ActivateIssuerRequest.Validate"></a>
-### func \(\*ActivateIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5877>)
+### func \(\*ActivateIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5889>)
 
 ```go
 func (m *ActivateIssuerRequest) Validate(ctx context.Context) error
@@ -7922,7 +7934,7 @@ func (msg *ApproveCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ApproveCeremonyRequest.Validate"></a>
-### func \(\*ApproveCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5880>)
+### func \(\*ApproveCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5892>)
 
 ```go
 func (m *ApproveCeremonyRequest) Validate(ctx context.Context) error
@@ -7931,7 +7943,7 @@ func (m *ApproveCeremonyRequest) Validate(ctx context.Context) error
 
 
 <a name="BackendClient"></a>
-## type [BackendClient](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L85-L204>)
+## type [BackendClient](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L85-L205>)
 
 BackendClient is the client API for Backend service.
 
@@ -8028,8 +8040,9 @@ type BackendClient interface {
     // ImportCrl stores the CRL of an upstream CA of the org, signed by the
     // tier that has its key (CA.ImportCrl)
     ImportCrl(ctx context.Context, in *ImportCrlRequest, opts ...grpc.CallOption) (*pb.CrlResponse, error)
-    // SignOCSP signs the OCSP response of a DER request; the request
-    // names the issuer by its key hash, so it carries no tenant (CA.SignOCSP)
+    // SignOCSP signs the OCSP response of a DER request; the request names
+    // the issuer by its key hash, and by its key ID when the caller has it, so
+    // it carries no tenant (CA.SignOCSP)
     SignOCSP(ctx context.Context, in *pb.OCSPRequest, opts ...grpc.CallOption) (*pb.OCSPResponse, error)
     // GetSummary returns the counts of the issuers, certificates and CRLs
     // of the org, or of one of its projects (CA.GetSummary)
@@ -8063,7 +8076,7 @@ type BackendClient interface {
 ```
 
 <a name="NewBackendClient"></a>
-### func [NewBackendClient](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L210>)
+### func [NewBackendClient](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L211>)
 
 ```go
 func NewBackendClient(cc grpc.ClientConnInterface) BackendClient
@@ -8072,7 +8085,7 @@ func NewBackendClient(cc grpc.ClientConnInterface) BackendClient
 
 
 <a name="BackendServer"></a>
-## type [BackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L650-L769>)
+## type [BackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L651-L771>)
 
 BackendServer is the server API for Backend service. All implementations should embed UnimplementedBackendServer for forward compatibility.
 
@@ -8167,8 +8180,9 @@ type BackendServer interface {
     // ImportCrl stores the CRL of an upstream CA of the org, signed by the
     // tier that has its key (CA.ImportCrl)
     ImportCrl(context.Context, *ImportCrlRequest) (*pb.CrlResponse, error)
-    // SignOCSP signs the OCSP response of a DER request; the request
-    // names the issuer by its key hash, so it carries no tenant (CA.SignOCSP)
+    // SignOCSP signs the OCSP response of a DER request; the request names
+    // the issuer by its key hash, and by its key ID when the caller has it, so
+    // it carries no tenant (CA.SignOCSP)
     SignOCSP(context.Context, *pb.OCSPRequest) (*pb.OCSPResponse, error)
     // GetSummary returns the counts of the issuers, certificates and CRLs
     // of the org, or of one of its projects (CA.GetSummary)
@@ -8311,7 +8325,7 @@ func (msg *CancelCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="CancelCeremonyRequest.Validate"></a>
-### func \(\*CancelCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5883>)
+### func \(\*CancelCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5895>)
 
 ```go
 func (m *CancelCeremonyRequest) Validate(ctx context.Context) error
@@ -8522,7 +8536,7 @@ func (msg *CreateCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="CreateCeremonyRequest.Validate"></a>
-### func \(\*CreateCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5886>)
+### func \(\*CreateCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5898>)
 
 ```go
 func (m *CreateCeremonyRequest) Validate(ctx context.Context) error
@@ -8642,7 +8656,7 @@ func (msg *DeleteIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="DeleteIssuerRequest.Validate"></a>
-### func \(\*DeleteIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5889>)
+### func \(\*DeleteIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5901>)
 
 ```go
 func (m *DeleteIssuerRequest) Validate(ctx context.Context) error
@@ -8749,7 +8763,7 @@ func (msg *DeleteKeyProviderRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="DeleteKeyProviderRequest.Validate"></a>
-### func \(\*DeleteKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5892>)
+### func \(\*DeleteKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5904>)
 
 ```go
 func (m *DeleteKeyProviderRequest) Validate(ctx context.Context) error
@@ -8869,7 +8883,7 @@ func (msg *DeleteProfileRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="DeleteProfileRequest.Validate"></a>
-### func \(\*DeleteProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5895>)
+### func \(\*DeleteProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5907>)
 
 ```go
 func (m *DeleteProfileRequest) Validate(ctx context.Context) error
@@ -8987,7 +9001,7 @@ func (msg *ExecuteCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ExecuteCeremonyRequest.Validate"></a>
-### func \(\*ExecuteCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5898>)
+### func \(\*ExecuteCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5910>)
 
 ```go
 func (m *ExecuteCeremonyRequest) Validate(ctx context.Context) error
@@ -9105,7 +9119,7 @@ func (msg *GetCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetCeremonyRequest.Validate"></a>
-### func \(\*GetCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5901>)
+### func \(\*GetCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5913>)
 
 ```go
 func (m *GetCeremonyRequest) Validate(ctx context.Context) error
@@ -9245,7 +9259,7 @@ func (msg *GetCertificateRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetCertificateRequest.Validate"></a>
-### func \(\*GetCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5904>)
+### func \(\*GetCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5916>)
 
 ```go
 func (m *GetCertificateRequest) Validate(ctx context.Context) error
@@ -9352,7 +9366,7 @@ func (msg *GetCrlRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetCrlRequest.Validate"></a>
-### func \(\*GetCrlRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5907>)
+### func \(\*GetCrlRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5919>)
 
 ```go
 func (m *GetCrlRequest) Validate(ctx context.Context) error
@@ -9492,7 +9506,7 @@ func (msg *GetIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetIssuerRequest.Validate"></a>
-### func \(\*GetIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5910>)
+### func \(\*GetIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5922>)
 
 ```go
 func (m *GetIssuerRequest) Validate(ctx context.Context) error
@@ -9610,7 +9624,7 @@ func (msg *GetKeyProvidersRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetKeyProvidersRequest.Validate"></a>
-### func \(\*GetKeyProvidersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5913>)
+### func \(\*GetKeyProvidersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5925>)
 
 ```go
 func (m *GetKeyProvidersRequest) Validate(ctx context.Context) error
@@ -9706,7 +9720,7 @@ func (msg *GetOrgKeyProvidersRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetOrgKeyProvidersRequest.Validate"></a>
-### func \(\*GetOrgKeyProvidersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5916>)
+### func \(\*GetOrgKeyProvidersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5928>)
 
 ```go
 func (m *GetOrgKeyProvidersRequest) Validate(ctx context.Context) error
@@ -9813,7 +9827,7 @@ func (msg *GetPolicyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetPolicyRequest.Validate"></a>
-### func \(\*GetPolicyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5919>)
+### func \(\*GetPolicyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5931>)
 
 ```go
 func (m *GetPolicyRequest) Validate(ctx context.Context) error
@@ -9942,7 +9956,7 @@ func (msg *GetProfileRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetProfileRequest.Validate"></a>
-### func \(\*GetProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5922>)
+### func \(\*GetProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5934>)
 
 ```go
 func (m *GetProfileRequest) Validate(ctx context.Context) error
@@ -10037,7 +10051,7 @@ func (msg *GetProfileTemplatesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetProfileTemplatesRequest.Validate"></a>
-### func \(\*GetProfileTemplatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5925>)
+### func \(\*GetProfileTemplatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5937>)
 
 ```go
 func (m *GetProfileTemplatesRequest) Validate(ctx context.Context) error
@@ -10133,7 +10147,7 @@ func (msg *GetServerMetadataRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetServerMetadataRequest.Validate"></a>
-### func \(\*GetServerMetadataRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5928>)
+### func \(\*GetServerMetadataRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5940>)
 
 ```go
 func (m *GetServerMetadataRequest) Validate(ctx context.Context) error
@@ -10241,7 +10255,7 @@ func (msg *GetSummaryRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetSummaryRequest.Validate"></a>
-### func \(\*GetSummaryRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5931>)
+### func \(\*GetSummaryRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5943>)
 
 ```go
 func (m *GetSummaryRequest) Validate(ctx context.Context) error
@@ -10349,7 +10363,7 @@ func (msg *ImportCrlRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ImportCrlRequest.Validate"></a>
-### func \(\*ImportCrlRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5934>)
+### func \(\*ImportCrlRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5946>)
 
 ```go
 func (m *ImportCrlRequest) Validate(ctx context.Context) error
@@ -10559,7 +10573,7 @@ func (msg *ImportIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ImportIssuerRequest.Validate"></a>
-### func \(\*ImportIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5937>)
+### func \(\*ImportIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5949>)
 
 ```go
 func (m *ImportIssuerRequest) Validate(ctx context.Context) error
@@ -10735,7 +10749,7 @@ func (msg *ListAllCertificatesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListAllCertificatesRequest.Validate"></a>
-### func \(\*ListAllCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5940>)
+### func \(\*ListAllCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5952>)
 
 ```go
 func (m *ListAllCertificatesRequest) Validate(ctx context.Context) error
@@ -10924,7 +10938,7 @@ func (msg *ListAllIssuersRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListAllIssuersRequest.Validate"></a>
-### func \(\*ListAllIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5943>)
+### func \(\*ListAllIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5955>)
 
 ```go
 func (m *ListAllIssuersRequest) Validate(ctx context.Context) error
@@ -11079,7 +11093,7 @@ func (msg *ListCeremoniesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListCeremoniesRequest.Validate"></a>
-### func \(\*ListCeremoniesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5946>)
+### func \(\*ListCeremoniesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5958>)
 
 ```go
 func (m *ListCeremoniesRequest) Validate(ctx context.Context) error
@@ -11256,7 +11270,7 @@ func (msg *ListCertificatesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListCertificatesRequest.Validate"></a>
-### func \(\*ListCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5949>)
+### func \(\*ListCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5961>)
 
 ```go
 func (m *ListCertificatesRequest) Validate(ctx context.Context) error
@@ -11434,7 +11448,7 @@ func (msg *ListIssuersRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListIssuersRequest.Validate"></a>
-### func \(\*ListIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5952>)
+### func \(\*ListIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5964>)
 
 ```go
 func (m *ListIssuersRequest) Validate(ctx context.Context) error
@@ -11554,7 +11568,7 @@ func (msg *ListOrgsRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListOrgsRequest.Validate"></a>
-### func \(\*ListOrgsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5955>)
+### func \(\*ListOrgsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5967>)
 
 ```go
 func (m *ListOrgsRequest) Validate(ctx context.Context) error
@@ -11719,7 +11733,7 @@ func (msg *ListProfilesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListProfilesRequest.Validate"></a>
-### func \(\*ListProfilesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5958>)
+### func \(\*ListProfilesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5970>)
 
 ```go
 func (m *ListProfilesRequest) Validate(ctx context.Context) error
@@ -11850,7 +11864,7 @@ func (msg *ListProjectsRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListProjectsRequest.Validate"></a>
-### func \(\*ListProjectsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5961>)
+### func \(\*ListProjectsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5973>)
 
 ```go
 func (m *ListProjectsRequest) Validate(ctx context.Context) error
@@ -11992,7 +12006,7 @@ func (msg *ListRevokedCertificatesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListRevokedCertificatesRequest.Validate"></a>
-### func \(\*ListRevokedCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5964>)
+### func \(\*ListRevokedCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5976>)
 
 ```go
 func (m *ListRevokedCertificatesRequest) Validate(ctx context.Context) error
@@ -12111,7 +12125,7 @@ func (msg *ListRootsRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListRootsRequest.Validate"></a>
-### func \(\*ListRootsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5967>)
+### func \(\*ListRootsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5979>)
 
 ```go
 func (m *ListRootsRequest) Validate(ctx context.Context) error
@@ -12120,7 +12134,7 @@ func (m *ListRootsRequest) Validate(ctx context.Context) error
 
 
 <a name="MessageAllocator"></a>
-## type [MessageAllocator](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5662>)
+## type [MessageAllocator](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5674>)
 
 MessageAllocator defines constructor to allocate Protobuf message
 
@@ -12286,7 +12300,7 @@ func (msg *PublishCrlsRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="PublishCrlsRequest.Validate"></a>
-### func \(\*PublishCrlsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5970>)
+### func \(\*PublishCrlsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5982>)
 
 ```go
 func (m *PublishCrlsRequest) Validate(ctx context.Context) error
@@ -12509,7 +12523,7 @@ func (msg *RegisterIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RegisterIssuerRequest.Validate"></a>
-### func \(\*RegisterIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5973>)
+### func \(\*RegisterIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5985>)
 
 ```go
 func (m *RegisterIssuerRequest) Validate(ctx context.Context) error
@@ -12688,7 +12702,7 @@ func (msg *RegisterKeyProviderRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RegisterKeyProviderRequest.Validate"></a>
-### func \(\*RegisterKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5976>)
+### func \(\*RegisterKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5988>)
 
 ```go
 func (m *RegisterKeyProviderRequest) Validate(ctx context.Context) error
@@ -12820,7 +12834,7 @@ func (msg *RegisterProfileRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RegisterProfileRequest.Validate"></a>
-### func \(\*RegisterProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5979>)
+### func \(\*RegisterProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5991>)
 
 ```go
 func (m *RegisterProfileRequest) Validate(ctx context.Context) error
@@ -12938,7 +12952,7 @@ func (msg *RegisterRootRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RegisterRootRequest.Validate"></a>
-### func \(\*RegisterRootRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5982>)
+### func \(\*RegisterRootRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5994>)
 
 ```go
 func (m *RegisterRootRequest) Validate(ctx context.Context) error
@@ -13067,7 +13081,7 @@ func (msg *RejectCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RejectCeremonyRequest.Validate"></a>
-### func \(\*RejectCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5985>)
+### func \(\*RejectCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5997>)
 
 ```go
 func (m *RejectCeremonyRequest) Validate(ctx context.Context) error
@@ -13241,7 +13255,7 @@ func (msg *RevokeCertificateRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RevokeCertificateRequest.Validate"></a>
-### func \(\*RevokeCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5988>)
+### func \(\*RevokeCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6000>)
 
 ```go
 func (m *RevokeCertificateRequest) Validate(ctx context.Context) error
@@ -13374,7 +13388,7 @@ func (msg *SetPolicyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="SetPolicyRequest.Validate"></a>
-### func \(\*SetPolicyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5991>)
+### func \(\*SetPolicyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6003>)
 
 ```go
 func (m *SetPolicyRequest) Validate(ctx context.Context) error
@@ -13607,7 +13621,7 @@ func (msg *SignCertificateRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="SignCertificateRequest.Validate"></a>
-### func \(\*SignCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5994>)
+### func \(\*SignCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6006>)
 
 ```go
 func (m *SignCertificateRequest) Validate(ctx context.Context) error
@@ -13788,7 +13802,7 @@ func (msg *SignIssuerCertificateRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="SignIssuerCertificateRequest.Validate"></a>
-### func \(\*SignIssuerCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5997>)
+### func \(\*SignIssuerCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6009>)
 
 ```go
 func (m *SignIssuerCertificateRequest) Validate(ctx context.Context) error
@@ -14168,7 +14182,7 @@ func (UnimplementedAdminServer) VerifyKeyProvider(context.Context, *VerifyKeyPro
 
 
 <a name="UnimplementedBackendServer"></a>
-## type [UnimplementedBackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L776>)
+## type [UnimplementedBackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L778>)
 
 UnimplementedBackendServer should be embedded to have forward compatible implementations.
 
@@ -14179,7 +14193,7 @@ type UnimplementedBackendServer struct{}
 ```
 
 <a name="UnimplementedBackendServer.ActivateIssuer"></a>
-### func \(UnimplementedBackendServer\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L784>)
+### func \(UnimplementedBackendServer\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L786>)
 
 ```go
 func (UnimplementedBackendServer) ActivateIssuer(context.Context, *ActivateIssuerRequest) (*pb.Issuer, error)
@@ -14188,7 +14202,7 @@ func (UnimplementedBackendServer) ActivateIssuer(context.Context, *ActivateIssue
 
 
 <a name="UnimplementedBackendServer.ApproveCeremony"></a>
-### func \(UnimplementedBackendServer\) [ApproveCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L886>)
+### func \(UnimplementedBackendServer\) [ApproveCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L888>)
 
 ```go
 func (UnimplementedBackendServer) ApproveCeremony(context.Context, *ApproveCeremonyRequest) (*pb.Ceremony, error)
@@ -14197,7 +14211,7 @@ func (UnimplementedBackendServer) ApproveCeremony(context.Context, *ApproveCerem
 
 
 <a name="UnimplementedBackendServer.CancelCeremony"></a>
-### func \(UnimplementedBackendServer\) [CancelCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L892>)
+### func \(UnimplementedBackendServer\) [CancelCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L894>)
 
 ```go
 func (UnimplementedBackendServer) CancelCeremony(context.Context, *CancelCeremonyRequest) (*pb.Ceremony, error)
@@ -14206,7 +14220,7 @@ func (UnimplementedBackendServer) CancelCeremony(context.Context, *CancelCeremon
 
 
 <a name="UnimplementedBackendServer.CreateCeremony"></a>
-### func \(UnimplementedBackendServer\) [CreateCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L883>)
+### func \(UnimplementedBackendServer\) [CreateCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L885>)
 
 ```go
 func (UnimplementedBackendServer) CreateCeremony(context.Context, *CreateCeremonyRequest) (*pb.Ceremony, error)
@@ -14215,7 +14229,7 @@ func (UnimplementedBackendServer) CreateCeremony(context.Context, *CreateCeremon
 
 
 <a name="UnimplementedBackendServer.DeleteIssuer"></a>
-### func \(UnimplementedBackendServer\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L793>)
+### func \(UnimplementedBackendServer\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L795>)
 
 ```go
 func (UnimplementedBackendServer) DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
@@ -14224,7 +14238,7 @@ func (UnimplementedBackendServer) DeleteIssuer(context.Context, *DeleteIssuerReq
 
 
 <a name="UnimplementedBackendServer.DeleteKeyProvider"></a>
-### func \(UnimplementedBackendServer\) [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L808>)
+### func \(UnimplementedBackendServer\) [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L810>)
 
 ```go
 func (UnimplementedBackendServer) DeleteKeyProvider(context.Context, *DeleteKeyProviderRequest) (*emptypb.Empty, error)
@@ -14233,7 +14247,7 @@ func (UnimplementedBackendServer) DeleteKeyProvider(context.Context, *DeleteKeyP
 
 
 <a name="UnimplementedBackendServer.DeleteProfile"></a>
-### func \(UnimplementedBackendServer\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L841>)
+### func \(UnimplementedBackendServer\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L843>)
 
 ```go
 func (UnimplementedBackendServer) DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error)
@@ -14242,7 +14256,7 @@ func (UnimplementedBackendServer) DeleteProfile(context.Context, *DeleteProfileR
 
 
 <a name="UnimplementedBackendServer.ExecuteCeremony"></a>
-### func \(UnimplementedBackendServer\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L895>)
+### func \(UnimplementedBackendServer\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L897>)
 
 ```go
 func (UnimplementedBackendServer) ExecuteCeremony(context.Context, *ExecuteCeremonyRequest) (*pb.ExecuteCeremonyResponse, error)
@@ -14251,7 +14265,7 @@ func (UnimplementedBackendServer) ExecuteCeremony(context.Context, *ExecuteCerem
 
 
 <a name="UnimplementedBackendServer.GetCRL"></a>
-### func \(UnimplementedBackendServer\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L862>)
+### func \(UnimplementedBackendServer\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L864>)
 
 ```go
 func (UnimplementedBackendServer) GetCRL(context.Context, *GetCrlRequest) (*pb.CrlResponse, error)
@@ -14260,7 +14274,7 @@ func (UnimplementedBackendServer) GetCRL(context.Context, *GetCrlRequest) (*pb.C
 
 
 <a name="UnimplementedBackendServer.GetCeremony"></a>
-### func \(UnimplementedBackendServer\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L898>)
+### func \(UnimplementedBackendServer\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L900>)
 
 ```go
 func (UnimplementedBackendServer) GetCeremony(context.Context, *GetCeremonyRequest) (*pb.Ceremony, error)
@@ -14269,7 +14283,7 @@ func (UnimplementedBackendServer) GetCeremony(context.Context, *GetCeremonyReque
 
 
 <a name="UnimplementedBackendServer.GetCertificate"></a>
-### func \(UnimplementedBackendServer\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L847>)
+### func \(UnimplementedBackendServer\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L849>)
 
 ```go
 func (UnimplementedBackendServer) GetCertificate(context.Context, *GetCertificateRequest) (*pb.CertificateResponse, error)
@@ -14278,7 +14292,7 @@ func (UnimplementedBackendServer) GetCertificate(context.Context, *GetCertificat
 
 
 <a name="UnimplementedBackendServer.GetIssuer"></a>
-### func \(UnimplementedBackendServer\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L817>)
+### func \(UnimplementedBackendServer\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L819>)
 
 ```go
 func (UnimplementedBackendServer) GetIssuer(context.Context, *GetIssuerRequest) (*pb.Issuer, error)
@@ -14287,7 +14301,7 @@ func (UnimplementedBackendServer) GetIssuer(context.Context, *GetIssuerRequest) 
 
 
 <a name="UnimplementedBackendServer.GetKeyProviders"></a>
-### func \(UnimplementedBackendServer\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L796>)
+### func \(UnimplementedBackendServer\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L798>)
 
 ```go
 func (UnimplementedBackendServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
@@ -14296,7 +14310,7 @@ func (UnimplementedBackendServer) GetKeyProviders(context.Context, *GetKeyProvid
 
 
 <a name="UnimplementedBackendServer.GetOrgKeyProviders"></a>
-### func \(UnimplementedBackendServer\) [GetOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L811>)
+### func \(UnimplementedBackendServer\) [GetOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L813>)
 
 ```go
 func (UnimplementedBackendServer) GetOrgKeyProviders(context.Context, *GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error)
@@ -14305,7 +14319,7 @@ func (UnimplementedBackendServer) GetOrgKeyProviders(context.Context, *GetOrgKey
 
 
 <a name="UnimplementedBackendServer.GetPolicy"></a>
-### func \(UnimplementedBackendServer\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L877>)
+### func \(UnimplementedBackendServer\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L879>)
 
 ```go
 func (UnimplementedBackendServer) GetPolicy(context.Context, *GetPolicyRequest) (*pb.ApprovalPolicy, error)
@@ -14314,7 +14328,7 @@ func (UnimplementedBackendServer) GetPolicy(context.Context, *GetPolicyRequest) 
 
 
 <a name="UnimplementedBackendServer.GetProfile"></a>
-### func \(UnimplementedBackendServer\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L835>)
+### func \(UnimplementedBackendServer\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L837>)
 
 ```go
 func (UnimplementedBackendServer) GetProfile(context.Context, *GetProfileRequest) (*pb.CertProfile, error)
@@ -14323,7 +14337,7 @@ func (UnimplementedBackendServer) GetProfile(context.Context, *GetProfileRequest
 
 
 <a name="UnimplementedBackendServer.GetProfileTemplates"></a>
-### func \(UnimplementedBackendServer\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L832>)
+### func \(UnimplementedBackendServer\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L834>)
 
 ```go
 func (UnimplementedBackendServer) GetProfileTemplates(context.Context, *GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error)
@@ -14332,7 +14346,7 @@ func (UnimplementedBackendServer) GetProfileTemplates(context.Context, *GetProfi
 
 
 <a name="UnimplementedBackendServer.GetServerMetadata"></a>
-### func \(UnimplementedBackendServer\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L814>)
+### func \(UnimplementedBackendServer\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L816>)
 
 ```go
 func (UnimplementedBackendServer) GetServerMetadata(context.Context, *GetServerMetadataRequest) (*pb.ServerMetadata, error)
@@ -14341,7 +14355,7 @@ func (UnimplementedBackendServer) GetServerMetadata(context.Context, *GetServerM
 
 
 <a name="UnimplementedBackendServer.GetSummary"></a>
-### func \(UnimplementedBackendServer\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L874>)
+### func \(UnimplementedBackendServer\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L876>)
 
 ```go
 func (UnimplementedBackendServer) GetSummary(context.Context, *GetSummaryRequest) (*pb.SummaryResponse, error)
@@ -14350,7 +14364,7 @@ func (UnimplementedBackendServer) GetSummary(context.Context, *GetSummaryRequest
 
 
 <a name="UnimplementedBackendServer.ImportCrl"></a>
-### func \(UnimplementedBackendServer\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L868>)
+### func \(UnimplementedBackendServer\) [ImportCrl](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L870>)
 
 ```go
 func (UnimplementedBackendServer) ImportCrl(context.Context, *ImportCrlRequest) (*pb.CrlResponse, error)
@@ -14359,7 +14373,7 @@ func (UnimplementedBackendServer) ImportCrl(context.Context, *ImportCrlRequest) 
 
 
 <a name="UnimplementedBackendServer.ImportIssuer"></a>
-### func \(UnimplementedBackendServer\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L781>)
+### func \(UnimplementedBackendServer\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L783>)
 
 ```go
 func (UnimplementedBackendServer) ImportIssuer(context.Context, *ImportIssuerRequest) (*pb.Issuer, error)
@@ -14368,7 +14382,7 @@ func (UnimplementedBackendServer) ImportIssuer(context.Context, *ImportIssuerReq
 
 
 <a name="UnimplementedBackendServer.ListCeremonies"></a>
-### func \(UnimplementedBackendServer\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L901>)
+### func \(UnimplementedBackendServer\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L903>)
 
 ```go
 func (UnimplementedBackendServer) ListCeremonies(context.Context, *ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
@@ -14377,7 +14391,7 @@ func (UnimplementedBackendServer) ListCeremonies(context.Context, *ListCeremonie
 
 
 <a name="UnimplementedBackendServer.ListCertificates"></a>
-### func \(UnimplementedBackendServer\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L850>)
+### func \(UnimplementedBackendServer\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L852>)
 
 ```go
 func (UnimplementedBackendServer) ListCertificates(context.Context, *ListCertificatesRequest) (*pb.CertificatesResponse, error)
@@ -14386,7 +14400,7 @@ func (UnimplementedBackendServer) ListCertificates(context.Context, *ListCertifi
 
 
 <a name="UnimplementedBackendServer.ListIssuers"></a>
-### func \(UnimplementedBackendServer\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L820>)
+### func \(UnimplementedBackendServer\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L822>)
 
 ```go
 func (UnimplementedBackendServer) ListIssuers(context.Context, *ListIssuersRequest) (*pb.IssuersResponse, error)
@@ -14395,7 +14409,7 @@ func (UnimplementedBackendServer) ListIssuers(context.Context, *ListIssuersReque
 
 
 <a name="UnimplementedBackendServer.ListProfiles"></a>
-### func \(UnimplementedBackendServer\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L838>)
+### func \(UnimplementedBackendServer\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L840>)
 
 ```go
 func (UnimplementedBackendServer) ListProfiles(context.Context, *ListProfilesRequest) (*pb.ProfilesResponse, error)
@@ -14404,7 +14418,7 @@ func (UnimplementedBackendServer) ListProfiles(context.Context, *ListProfilesReq
 
 
 <a name="UnimplementedBackendServer.ListRevokedCertificates"></a>
-### func \(UnimplementedBackendServer\) [ListRevokedCertificates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L859>)
+### func \(UnimplementedBackendServer\) [ListRevokedCertificates](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L861>)
 
 ```go
 func (UnimplementedBackendServer) ListRevokedCertificates(context.Context, *ListRevokedCertificatesRequest) (*pb.RevokedCertificatesResponse, error)
@@ -14413,7 +14427,7 @@ func (UnimplementedBackendServer) ListRevokedCertificates(context.Context, *List
 
 
 <a name="UnimplementedBackendServer.ListRoots"></a>
-### func \(UnimplementedBackendServer\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L826>)
+### func \(UnimplementedBackendServer\) [ListRoots](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L828>)
 
 ```go
 func (UnimplementedBackendServer) ListRoots(context.Context, *ListRootsRequest) (*pb.RootsResponse, error)
@@ -14422,7 +14436,7 @@ func (UnimplementedBackendServer) ListRoots(context.Context, *ListRootsRequest) 
 
 
 <a name="UnimplementedBackendServer.PublishCrls"></a>
-### func \(UnimplementedBackendServer\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L865>)
+### func \(UnimplementedBackendServer\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L867>)
 
 ```go
 func (UnimplementedBackendServer) PublishCrls(context.Context, *PublishCrlsRequest) (*pb.CrlsResponse, error)
@@ -14431,7 +14445,7 @@ func (UnimplementedBackendServer) PublishCrls(context.Context, *PublishCrlsReque
 
 
 <a name="UnimplementedBackendServer.RegisterIssuer"></a>
-### func \(UnimplementedBackendServer\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L778>)
+### func \(UnimplementedBackendServer\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L780>)
 
 ```go
 func (UnimplementedBackendServer) RegisterIssuer(context.Context, *RegisterIssuerRequest) (*pb.Issuer, error)
@@ -14440,7 +14454,7 @@ func (UnimplementedBackendServer) RegisterIssuer(context.Context, *RegisterIssue
 
 
 <a name="UnimplementedBackendServer.RegisterKeyProvider"></a>
-### func \(UnimplementedBackendServer\) [RegisterKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L799>)
+### func \(UnimplementedBackendServer\) [RegisterKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L801>)
 
 ```go
 func (UnimplementedBackendServer) RegisterKeyProvider(context.Context, *RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error)
@@ -14449,7 +14463,7 @@ func (UnimplementedBackendServer) RegisterKeyProvider(context.Context, *Register
 
 
 <a name="UnimplementedBackendServer.RegisterProfile"></a>
-### func \(UnimplementedBackendServer\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L829>)
+### func \(UnimplementedBackendServer\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L831>)
 
 ```go
 func (UnimplementedBackendServer) RegisterProfile(context.Context, *RegisterProfileRequest) (*pb.CertProfile, error)
@@ -14458,7 +14472,7 @@ func (UnimplementedBackendServer) RegisterProfile(context.Context, *RegisterProf
 
 
 <a name="UnimplementedBackendServer.RegisterRoot"></a>
-### func \(UnimplementedBackendServer\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L823>)
+### func \(UnimplementedBackendServer\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L825>)
 
 ```go
 func (UnimplementedBackendServer) RegisterRoot(context.Context, *RegisterRootRequest) (*pb.RootCertificate, error)
@@ -14467,7 +14481,7 @@ func (UnimplementedBackendServer) RegisterRoot(context.Context, *RegisterRootReq
 
 
 <a name="UnimplementedBackendServer.RejectCeremony"></a>
-### func \(UnimplementedBackendServer\) [RejectCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L889>)
+### func \(UnimplementedBackendServer\) [RejectCeremony](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L891>)
 
 ```go
 func (UnimplementedBackendServer) RejectCeremony(context.Context, *RejectCeremonyRequest) (*pb.Ceremony, error)
@@ -14476,7 +14490,7 @@ func (UnimplementedBackendServer) RejectCeremony(context.Context, *RejectCeremon
 
 
 <a name="UnimplementedBackendServer.RevokeCertificate"></a>
-### func \(UnimplementedBackendServer\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L856>)
+### func \(UnimplementedBackendServer\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L858>)
 
 ```go
 func (UnimplementedBackendServer) RevokeCertificate(context.Context, *RevokeCertificateRequest) (*pb.RevokedCertificateResponse, error)
@@ -14485,7 +14499,7 @@ func (UnimplementedBackendServer) RevokeCertificate(context.Context, *RevokeCert
 
 
 <a name="UnimplementedBackendServer.SetPolicy"></a>
-### func \(UnimplementedBackendServer\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L880>)
+### func \(UnimplementedBackendServer\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L882>)
 
 ```go
 func (UnimplementedBackendServer) SetPolicy(context.Context, *SetPolicyRequest) (*pb.ApprovalPolicy, error)
@@ -14494,7 +14508,7 @@ func (UnimplementedBackendServer) SetPolicy(context.Context, *SetPolicyRequest) 
 
 
 <a name="UnimplementedBackendServer.SignCertificate"></a>
-### func \(UnimplementedBackendServer\) [SignCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L844>)
+### func \(UnimplementedBackendServer\) [SignCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L846>)
 
 ```go
 func (UnimplementedBackendServer) SignCertificate(context.Context, *SignCertificateRequest) (*pb.CertificateResponse, error)
@@ -14503,7 +14517,7 @@ func (UnimplementedBackendServer) SignCertificate(context.Context, *SignCertific
 
 
 <a name="UnimplementedBackendServer.SignIssuerCertificate"></a>
-### func \(UnimplementedBackendServer\) [SignIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L790>)
+### func \(UnimplementedBackendServer\) [SignIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L792>)
 
 ```go
 func (UnimplementedBackendServer) SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error)
@@ -14512,7 +14526,7 @@ func (UnimplementedBackendServer) SignIssuerCertificate(context.Context, *SignIs
 
 
 <a name="UnimplementedBackendServer.SignOCSP"></a>
-### func \(UnimplementedBackendServer\) [SignOCSP](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L871>)
+### func \(UnimplementedBackendServer\) [SignOCSP](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L873>)
 
 ```go
 func (UnimplementedBackendServer) SignOCSP(context.Context, *pb.OCSPRequest) (*pb.OCSPResponse, error)
@@ -14521,7 +14535,7 @@ func (UnimplementedBackendServer) SignOCSP(context.Context, *pb.OCSPRequest) (*p
 
 
 <a name="UnimplementedBackendServer.UpdateCertificateLabel"></a>
-### func \(UnimplementedBackendServer\) [UpdateCertificateLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L853>)
+### func \(UnimplementedBackendServer\) [UpdateCertificateLabel](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L855>)
 
 ```go
 func (UnimplementedBackendServer) UpdateCertificateLabel(context.Context, *UpdateCertificateLabelRequest) (*pb.CertificateResponse, error)
@@ -14530,7 +14544,7 @@ func (UnimplementedBackendServer) UpdateCertificateLabel(context.Context, *Updat
 
 
 <a name="UnimplementedBackendServer.UpdateIssuer"></a>
-### func \(UnimplementedBackendServer\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L787>)
+### func \(UnimplementedBackendServer\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L789>)
 
 ```go
 func (UnimplementedBackendServer) UpdateIssuer(context.Context, *UpdateIssuerRequest) (*pb.Issuer, error)
@@ -14539,7 +14553,7 @@ func (UnimplementedBackendServer) UpdateIssuer(context.Context, *UpdateIssuerReq
 
 
 <a name="UnimplementedBackendServer.UpdateKeyProvider"></a>
-### func \(UnimplementedBackendServer\) [UpdateKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L805>)
+### func \(UnimplementedBackendServer\) [UpdateKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L807>)
 
 ```go
 func (UnimplementedBackendServer) UpdateKeyProvider(context.Context, *UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error)
@@ -14548,7 +14562,7 @@ func (UnimplementedBackendServer) UpdateKeyProvider(context.Context, *UpdateKeyP
 
 
 <a name="UnimplementedBackendServer.VerifyKeyProvider"></a>
-### func \(UnimplementedBackendServer\) [VerifyKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L802>)
+### func \(UnimplementedBackendServer\) [VerifyKeyProvider](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L804>)
 
 ```go
 func (UnimplementedBackendServer) VerifyKeyProvider(context.Context, *VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error)
@@ -14568,7 +14582,7 @@ type UnsafeAdminServer interface {
 ```
 
 <a name="UnsafeBackendServer"></a>
-## type [UnsafeBackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L909-L911>)
+## type [UnsafeBackendServer](<https://github.com/effective-security/trustyca/blob/main/privpb/backend_grpc.pb.go#L911-L913>)
 
 UnsafeBackendServer may be embedded to opt out of forward compatibility for this service. Use of this interface is not recommended, as added methods to BackendServer will result in compilation errors.
 
@@ -14712,7 +14726,7 @@ func (msg *UpdateCertificateLabelRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="UpdateCertificateLabelRequest.Validate"></a>
-### func \(\*UpdateCertificateLabelRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6000>)
+### func \(\*UpdateCertificateLabelRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6012>)
 
 ```go
 func (m *UpdateCertificateLabelRequest) Validate(ctx context.Context) error
@@ -14854,7 +14868,7 @@ func (msg *UpdateIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="UpdateIssuerRequest.Validate"></a>
-### func \(\*UpdateIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6003>)
+### func \(\*UpdateIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6015>)
 
 ```go
 func (m *UpdateIssuerRequest) Validate(ctx context.Context) error
@@ -14972,7 +14986,7 @@ func (msg *UpdateKeyProviderRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="UpdateKeyProviderRequest.Validate"></a>
-### func \(\*UpdateKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6006>)
+### func \(\*UpdateKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6018>)
 
 ```go
 func (m *UpdateKeyProviderRequest) Validate(ctx context.Context) error
@@ -15079,7 +15093,7 @@ func (msg *VerifyKeyProviderRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="VerifyKeyProviderRequest.Validate"></a>
-### func \(\*VerifyKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6009>)
+### func \(\*VerifyKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6021>)
 
 ```go
 func (m *VerifyKeyProviderRequest) Validate(ctx context.Context) error

@@ -48,6 +48,8 @@ type e2eEnv struct {
 	// the CA as the AIA identity
 	aiaURL string
 	http   *http.Client
+	// registry is the one of the CA: an empty one is a CA that just started
+	registry *core.Registry
 }
 
 // startE2E starts the CA and the AIA of the app container; they stop with
@@ -66,7 +68,10 @@ func startE2E(t *testing.T) *e2eEnv {
 		aiaURL: testutils.CreateURL("http", ""),
 		http:   &http.Client{Timeout: e2eHTTPTimeout},
 	}
-	require.NoError(t, container.Invoke(func(p db.Provider) { env.provider = p }))
+	require.NoError(t, container.Invoke(func(p db.Provider, r *core.Registry) {
+		env.provider = p
+		env.registry = r
+	}))
 
 	caServer, err := gserver.Start("AIATestCA", &gserver.Config{
 		ListenURLs: []string{testutils.CreateURL("http", "")},

@@ -120,9 +120,11 @@ func (s *testStore) getCrl(_ context.Context, ikid string) (*model.Crl, error) {
 // set on it is returned instead, and the calls are counted.
 type fakeCA struct {
 	privpb.UnimplementedBackendServer
-	ca       *testutils.TestCA
-	mu       sync.Mutex
-	calls    int
+	ca    *testutils.TestCA
+	mu    sync.Mutex
+	calls int
+	// ikid is the key identifier of the last request
+	ikid     string
 	fail     error
 	validity time.Duration
 	// garbage makes the fake return bytes that are not an OCSP response
@@ -158,6 +160,12 @@ func (f *fakeCA) setGarbage(on bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.garbage = on
+}
+
+func (f *fakeCA) lastIKID() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ikid
 }
 
 func (f *fakeCA) count() int {
@@ -203,6 +211,7 @@ func (f *fakeCA) SignOCSP(_ context.Context, req *pb.OCSPRequest) (*pb.OCSPRespo
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
+	f.ikid = req.IKID
 	if f.fail != nil {
 		return nil, f.fail
 	}

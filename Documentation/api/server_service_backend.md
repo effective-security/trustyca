@@ -472,7 +472,7 @@ func (s *Service) SetPolicy(ctx context.Context, req *privpb.SetPolicyRequest) (
 SetPolicy sets the approval policy of the org, or of a project \(Documentation/design/authorities.md section 5.1\). It is itself under the policy that applies to the scope: where that one asks for two or more approvals the call is refused and the change is the operation of a ceremony, so that one person cannot lower the number and then act alone.
 
 <a name="Service.SignCertificate"></a>
-### func \(\*Service\) [SignCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/signer.go#L54>)
+### func \(\*Service\) [SignCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/signer.go#L55>)
 
 ```go
 func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertificateRequest) (*pb.CertificateResponse, error)
@@ -490,7 +490,7 @@ func (s *Service) SignIssuerCertificate(ctx context.Context, req *privpb.SignIss
 SignIssuerCertificate signs the request of a subordinate CA whose key is outside the scope with a CA profile of an Active issuer of the org: the signing step between two tiers \(Documentation/design/authorities.md section 4.2\). It makes no key. The request must be signed by its own key and, when the caller gives the digest the people of the subordinate tier read out, have it; the chain of the signing issuer must leave room for a subordinate with the path length of the profile. The certificate is recorded with its issue event, in one transaction, in the scope of the signing issuer: it is listed there, and revoking it puts it on the CRL of that issuer. The answer is what ActivateIssuer takes. Where the approval policy of the scope of the signing issuer asks for two or more approvals the call is refused: the request is the operation of a ceremony.
 
 <a name="Service.SignOCSP"></a>
-### func \(\*Service\) [SignOCSP](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/signer.go#L169>)
+### func \(\*Service\) [SignOCSP](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/signer.go#L170>)
 
 ```go
 func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPResponse, error)

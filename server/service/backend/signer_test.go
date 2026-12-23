@@ -458,6 +458,90 @@ func TestService_SignOCSP(t *testing.T) {
 	assert.EqualError(t, err, "unexpected: unable to get revoked certificate")
 }
 
+// TestService_SignOCSP_IKID covers a request with the key identifier of the
+// issuer: it finds an issuer that is not in memory whatever hash the request
+// names it by, and the hash must be the one of that issuer
+func TestService_SignOCSP_IKID(t *testing.T) {
+	t.Parallel()
+	tca := newTestCA(t, gomock.NewController(t))
+	svc := tca.service()
+	ctx := serviceCtx("trustyca-aia")
+	leaf := tca.sign(t, "ikid.example.com")
+	ikid := tca.issuer.Skid
+	tca.cadb.EXPECT().GetCertificateByIssuerSerial(gomock.Any(), ikid, leaf.SerialNumber.String()).
+		Return(&model.Certificate{ID: xdb.NewID(7), Status: pb.CertificateStatus_Active}, nil).AnyTimes()
+	// another issuer that answers OCSP requests: only the hash of the request
+	// tells that it is not the one that signed the certificate
+	tca.addProfile(testOrgID(), xdb.ID(0), ocspProfileDef(testOCSPProfile))
+	answering := tca.newChild(t, tca.root, testCAProfile, testOrgID(), xdb.ID(0), "ANSWERING", pb.AuthorityType_Issuing, &pb.IssuerConfig{
+		AllowedProfiles:      []string{testOCSPProfile},
+		DelegatedOcspProfile: testOCSPProfile,
+	})
+	tca.cadb.EXPECT().GetCertificateByIssuerSerial(gomock.Any(), answering.Skid, gomock.Any()).
+		Return(nil, notFoundErr("certificate", answering.Skid)).AnyTimes()
+
+	request := func(hash crypto.Hash) []byte {
+		t.Helper()
+		der, err := ocsp.CreateRequest(leaf, tca.issuerCert, &ocsp.RequestOptions{Hash: hash})
+		require.NoError(t, err)
+		return der
+	}
+	// byName is a request that names the issuer by its name only
+	byName := func(hash crypto.Hash) []byte {
+		t.Helper()
+		parsed, err := ocsp.ParseRequest(request(hash))
+		require.NoError(t, err)
+		parsed.IssuerKeyHash = nil
+		der, err := parsed.Marshal()
+		require.NoError(t, err)
+		return der
+	}
+	for name, tc := range map[string]struct {
+		der []byte
+		// cold is whether the request finds the issuer without its key
+		// identifier when it is not in memory
+		cold bool
+	}{
+		"SHA-1":           {der: request(crypto.SHA1), cold: true},
+		"SHA-256":         {der: request(crypto.SHA256)},
+		"SHA-384":         {der: request(crypto.SHA384)},
+		"SHA-512":         {der: request(crypto.SHA512)},
+		"SHA-1 of name":   {der: byName(crypto.SHA1)},
+		"SHA-256 of name": {der: byName(crypto.SHA256)},
+	} {
+		tca.registry.Purge()
+		_, err := svc.SignOCSP(ctx, &pb.OCSPRequest{Der: tc.der})
+		if tc.cold {
+			require.NoError(t, err, name)
+		} else {
+			require.EqualError(t, err, "not_found: issuer not found", name)
+		}
+
+		tca.registry.Purge()
+		res, err := svc.SignOCSP(ctx, &pb.OCSPRequest{Der: tc.der, IKID: ikid})
+		require.NoError(t, err, name)
+		resp, err := ocsp.ParseResponseForCert(res.Der, leaf, tca.issuerCert)
+		require.NoError(t, err, name)
+		assert.Equal(t, ocsp.Good, resp.Status, name)
+
+		// the issuer is in memory now, and another key identifier, one of
+		// an issuer or of none, is not the issuer of the request
+		for _, other := range []string{answering.Skid, tca.root.Skid, "00", "not a key identifier"} {
+			_, err = svc.SignOCSP(ctx, &pb.OCSPRequest{Der: tc.der, IKID: other})
+			require.EqualError(t, err, "not_found: issuer not found", name)
+		}
+	}
+
+	// a request without any hash
+	parsed, err := ocsp.ParseRequest(request(crypto.SHA256))
+	require.NoError(t, err)
+	parsed.IssuerKeyHash, parsed.IssuerNameHash = nil, nil
+	der, err := parsed.Marshal()
+	require.NoError(t, err)
+	_, err = svc.SignOCSP(ctx, &pb.OCSPRequest{Der: der, IKID: ikid})
+	assert.EqualError(t, err, "bad_request: issuer not specified")
+}
+
 // TestService_SignOCSP_Delegated covers an issuer whose settings name a
 // delegated OCSP profile: the response is signed by a responder
 // certificate the issuer issued, not by the issuer key, and is valid for

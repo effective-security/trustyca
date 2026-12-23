@@ -98,7 +98,7 @@ Close the subservices and its resources
 func (s *Service) GetOcspHandler() restserver.Handle
 ```
 
-GetOcspHandler answers an OCSP request sent as the URL\-encoded base64 of its DER encoding in the path \(RFC 6960 A.1\); the issuer segment of the route by issuer is not needed to answer, the request carries the issuer
+GetOcspHandler answers an OCSP request sent as the URL\-encoded base64 of its DER encoding in the path \(RFC 6960 A.1\); the route by issuer has the key identifier of the issuer too, which goes to the CA with the request
 
 <a name="Service.IsReady"></a>
 ### func \(\*Service\) [IsReady](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L90>)
@@ -128,13 +128,13 @@ func (s *Service) Name() string
 Name returns the service name
 
 <a name="Service.OCSPHandler"></a>
-### func \(\*Service\) [OCSPHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia.go#L182>)
+### func \(\*Service\) [OCSPHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia.go#L183>)
 
 ```go
 func (s *Service) OCSPHandler() restserver.Handle
 ```
 
-OCSPHandler answers an OCSP request posted as the body, which is read up to maxOCSPRequestSize whatever the request declares
+OCSPHandler answers an OCSP request posted as the body, which is read up to maxOCSPRequestSize whatever the request declares; the route by issuer has the key identifier of the issuer too, as in GetOcspHandler
 
 <a name="Service.RegisterRoute"></a>
 ### func \(\*Service\) [RegisterRoute](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L106>)

@@ -3091,7 +3091,13 @@ func (x *ImportCrlRequest) GetCrl() string {
 type OCSPRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Der provides DER encoded request
-	Der           []byte `protobuf:"bytes,1,opt,name=Der,proto3" json:"Der,omitempty"`
+	Der []byte `protobuf:"bytes,1,opt,name=Der,proto3" json:"Der,omitempty"`
+	// IKID specifies Issuer Key ID, as in the OCSP address of a certificate.
+	// It finds the issuer whatever hash the request names it by; an issuer
+	// that the hash of the request does not name is not found. Without it
+	// only a SHA-1 key hash finds every issuer: one that is named by another
+	// hash is found while the CA has it in memory.
+	IKID          string `protobuf:"bytes,2,opt,name=IKID,proto3" json:"IKID,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3131,6 +3137,13 @@ func (x *OCSPRequest) GetDer() []byte {
 		return x.Der
 	}
 	return nil
+}
+
+func (x *OCSPRequest) GetIKID() string {
+	if x != nil {
+		return x.IKID
+	}
+	return ""
 }
 
 // OCSPResponse returns DER encoded OCSP response
@@ -5202,9 +5215,10 @@ const file_ca_proto_rawDesc = "" +
 	"\vCrlResponse\x12\x19\n" +
 	"\x03Crl\x18\x01 \x01(\v2\a.pb.CrlR\x03Crl\"7\n" +
 	"\x10ImportCrlRequest\x12\x16\n" +
-	"\x03Crl\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x03CrlJ\x04\b\x01\x10\x02R\x05OrgID\"%\n" +
+	"\x03Crl\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x03CrlJ\x04\b\x01\x10\x02R\x05OrgID\"9\n" +
 	"\vOCSPRequest\x12\x16\n" +
-	"\x03Der\x18\x01 \x01(\fB\x04\xe8\xf3\x18\x01R\x03Der\" \n" +
+	"\x03Der\x18\x01 \x01(\fB\x04\xe8\xf3\x18\x01R\x03Der\x12\x12\n" +
+	"\x04IKID\x18\x02 \x01(\tR\x04IKID\" \n" +
 	"\fOCSPResponse\x12\x10\n" +
 	"\x03Der\x18\x01 \x01(\fR\x03Der\">\n" +
 	"\x11GetSummaryRequest\x12\x1c\n" +

@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"bytes"
 	"context"
 	"encoding/pem"
 	"strings"
@@ -179,7 +180,7 @@ func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPRe
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid request")
 	}
 
-	issuer, err := s.ocspIssuer(ctx, ocspReq)
+	issuer, err := s.ocspIssuer(ctx, req.IKID, ocspReq)
 	if err != nil {
 		return nil, err
 	}
@@ -279,18 +280,27 @@ func (s *Service) resolve(ctx context.Context, orgID, projectID xdb.ID, profile,
 }
 
 // ocspIssuer resolves the issuer of an OCSP request by the hash of its key,
-// or of its name
-func (s *Service) ocspIssuer(ctx context.Context, ocspReq *ocsp.Request) (*authority.Issuer, error) {
+// or of its name. With the key identifier of the issuer (IKID) that is what
+// finds it, in memory or not, and the hash must be the one of that issuer:
+// the key identifier comes from the address of a public route.
+func (s *Service) ocspIssuer(ctx context.Context, ikid string, ocspReq *ocsp.Request) (*authority.Issuer, error) {
 	var issuer *authority.Issuer
 	var row *model.Issuer
 	var err error
+	alg := ocspReq.HashAlgorithm
+	byKey := len(ocspReq.IssuerKeyHash) > 0
 	switch {
-	case len(ocspReq.IssuerKeyHash) > 0:
-		issuer, row, err = s.registry.IssuerByKeyHash(ctx, ocspReq.HashAlgorithm, ocspReq.IssuerKeyHash)
-	case len(ocspReq.IssuerNameHash) > 0:
-		issuer, row, err = s.registry.IssuerByNameHash(ctx, ocspReq.HashAlgorithm, ocspReq.IssuerNameHash)
-	default:
+	case !byKey && len(ocspReq.IssuerNameHash) == 0:
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "issuer not specified")
+	case ikid != "":
+		issuer, row, err = s.registry.IssuerBySKID(ctx, ikid)
+		if err == nil && !isIssuerOf(issuer, ocspReq) {
+			err = errors.WithStack(core.ErrIssuerNotFound)
+		}
+	case byKey:
+		issuer, row, err = s.registry.IssuerByKeyHash(ctx, alg, ocspReq.IssuerKeyHash)
+	default:
+		issuer, row, err = s.registry.IssuerByNameHash(ctx, alg, ocspReq.IssuerNameHash)
 	}
 	if err != nil {
 		if errors.Is(err, core.ErrIssuerNotFound) || errors.Is(err, core.ErrIssuerNotActive) {
@@ -313,6 +323,15 @@ func (s *Service) ocspIssuer(ctx context.Context, ocspReq *ocsp.Request) (*autho
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 	}
 	return issuer, nil
+}
+
+// isIssuerOf reports whether the OCSP request names the issuer: by the hash of
+// its key, or of its name when the request has no hash of the key
+func isIssuerOf(issuer *authority.Issuer, ocspReq *ocsp.Request) bool {
+	if len(ocspReq.IssuerKeyHash) > 0 {
+		return bytes.Equal(issuer.KeyHash(ocspReq.HashAlgorithm), ocspReq.IssuerKeyHash)
+	}
+	return bytes.Equal(issuer.NameHash(ocspReq.HashAlgorithm), ocspReq.IssuerNameHash)
 }
 
 // callerProfile returns the message of a signing error with the profile as
