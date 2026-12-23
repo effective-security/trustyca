@@ -10,15 +10,20 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	core "github.com/effective-security/trustyca/internal/ca"
+	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xlog"
+	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
+	"github.com/effective-security/xpki/v2/csr"
 	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"golang.org/x/crypto/ocsp"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -98,13 +103,10 @@ func (p *failingKMS) uri(keyID string) string {
 	return "pkcs11:manufacturer=" + p.Manufacturer() + ";model=" + p.Model() + ";serial=1;type=private;id=" + keyID
 }
 
-// TestService_ProviderErrors covers a key provider that fails: its answer is
-// not the request's fault, and is not shown to the caller
-func TestService_ProviderErrors(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	tca := newTestCA(t, ctrl)
-	tca.addProfile(testOrgID(), xdb.ID(0), rootProfileDef(ceremonyRootProfile))
+// newKMSCA returns the CA of the tests with the KMS as its only key provider
+func newKMSCA(t *testing.T) (*testCA, *failingKMS) {
+	t.Helper()
+	tca := newTestCA(t, gomock.NewController(t))
 	kms := &failingKMS{Provider: inmemcrypto.NewProvider()}
 	kp, err := core.NewKeyProvider("kms", "", kms, nil, nil)
 	require.NoError(t, err)
@@ -114,6 +116,58 @@ func TestService_ProviderErrors(t *testing.T) {
 	require.NoError(t, err)
 	tca.registry = core.NewRegistry(tca.cadb, tca.keys, core.Options{})
 	tca.software = kp
+	return tca, kms
+}
+
+// TestService_ProviderErrors_OCSP covers a key provider that fails when the
+// OCSP responder of an issuer gets its certificate: the caller does not get
+// the answer, so the log has it. It is not parallel: the log formatter is
+// process-wide.
+func TestService_ProviderErrors_OCSP(t *testing.T) {
+	capture := &logCapture{}
+	prev := xlog.GetFormatter()
+	xlog.SetFormatter(xlog.NewStringFormatter(capture))
+	t.Cleanup(func() { xlog.SetFormatter(prev) })
+
+	tca, kms := newKMSCA(t)
+	tca.addProfile(testOrgID(), xdb.ID(0), ocspProfileDef(testOCSPProfile))
+	root := tca.newRoot(t, testOrgID(), xdb.ID(0), "KMS_ROOT")
+	tca.addProfile(testOrgID(), xdb.ID(0), caProfileDef("kms-ca", "KMS_ROOT"))
+	issuer := tca.newChild(t, root, "kms-ca", testOrgID(), xdb.ID(0), "KMS_OCSP", pb.AuthorityType_Issuing, &pb.IssuerConfig{
+		AllowedProfiles:      []string{testOCSPProfile},
+		DelegatedOcspProfile: testOCSPProfile,
+		OcspExpiry:           "1h",
+	})
+	tca.addProfile(testOrgID(), xdb.ID(0), peerProfileDef("kms-peer", "KMS_OCSP", "1h"))
+	res, err := tca.registry.Resolve(tca.ctx, &core.ResolveRequest{OrgID: testOrgID(), Profile: "kms-peer"})
+	require.NoError(t, err)
+	_, csrPEM := newCSR(t, "leaf.example.com")
+	leaf, _, err := res.Issuer.Sign(t.Context(), csr.SignRequest{Request: string(csrPEM), Profile: res.ProfileName})
+	require.NoError(t, err)
+	issuerCert, err := certutil.ParseFromPEM([]byte(issuer.Pem))
+	require.NoError(t, err)
+	der, err := ocsp.CreateRequest(leaf, issuerCert, nil)
+	require.NoError(t, err)
+	serial := leaf.SerialNumber.String()
+	tca.cadb.EXPECT().GetCertificateByIssuerSerial(gomock.Any(), issuer.Skid, serial).
+		Return(&model.Certificate{ID: xdb.NewID(6), Status: pb.CertificateStatus_Active}, nil)
+
+	kms.failed.Store(true)
+	_, err = tca.service().SignOCSP(serviceCtx("trustyca-aia"), &pb.OCSPRequest{Der: der})
+	assert.Equal(t, codes.Internal, status.Code(err), "%v", err)
+	assert.Equal(t, "unable to sign OCSP", status.Convert(err).Message())
+	logs := capture.String()
+	assert.Contains(t, logs, "reason=sign_ocsp")
+	assert.Contains(t, logs, serial)
+	assert.Contains(t, logs, providerMarker)
+}
+
+// TestService_ProviderErrors covers a key provider that fails: its answer is
+// not the request's fault, and is not shown to the caller
+func TestService_ProviderErrors(t *testing.T) {
+	t.Parallel()
+	tca, kms := newKMSCA(t)
+	tca.addProfile(testOrgID(), xdb.ID(0), rootProfileDef(ceremonyRootProfile))
 	svc := tca.service()
 	ctx := testCtx("42", testOrgID().String())
 
@@ -123,7 +177,7 @@ func TestService_ProviderErrors(t *testing.T) {
 	_, csrPEM := newCSR(t, "leaf.example.com")
 	storeCertificate(tca)
 	sign := &privpb.SignCertificateRequest{Profile: "kms-peer", Request: csrPEM}
-	_, err = svc.SignCertificate(ctx, sign)
+	_, err := svc.SignCertificate(ctx, sign)
 	require.NoError(t, err)
 
 	imported := &privpb.ImportIssuerRequest{

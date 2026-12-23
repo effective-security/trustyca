@@ -636,8 +636,8 @@ pods reach the KMS and the STS of the regions of the orgs.
   not `Destroyed` names the provider. It never touches a key in the account
   of the org.
 - The instance that makes a change drops the provider and the issuers it has
-  in memory; the former provider is closed a minute later, after the
-  signatures that run. Another instance signs with the former credentials
+  in memory; the former provider is closed a minute after the longest request
+  of the listeners (`timeouts.handler`) can have ended. Another instance signs with the former credentials
   until `ca.issuer_cache_ttl` has passed (ROADMAP RM-007). To stop the service
   at once, an org ends the access in its cloud account.
 

@@ -224,6 +224,11 @@ func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPRe
 
 	der, err := issuer.SignOCSP(ctx, oreq)
 	if err != nil {
+		logger.ContextKV(ctx, xlog.ERROR,
+			"reason", "sign_ocsp",
+			"ikid", ikid,
+			"serial", serial,
+			"err", err.Error())
 		return nil, signingError(ctx, err, "unable to sign OCSP")
 	}
 	metricskey.CAOcspSigned.IncrCounter(1, ikid, oreq.Status)
@@ -353,8 +358,9 @@ func subjectOf(subject *pb.X509Subject) *csr.X509Subject {
 }
 
 // signingError returns the status of a signing error that is not the
-// request's. The answer of a key provider is Internal: its text would be read
-// as a status of the caller, such as not found or a bad request.
+// request's; the caller logs the error. The answer of a key provider is
+// Internal: its text would be read as a status of the caller, such as not
+// found or a bad request.
 func signingError(ctx context.Context, err error, msg string) error {
 	if core.IsProviderError(err) {
 		return httperror.NewGrpcFromCtx(ctx, codes.Internal, "%s", msg)

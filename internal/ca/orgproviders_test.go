@@ -347,7 +347,7 @@ func TestOrgKeyProviders_Config(t *testing.T) {
 	_, err = ca.NewOrgKeyProviders(&providerRows{}, dp, ca.OrgKeyProvidersConfig{AWSEndpoint: "http://kms,Region=x"})
 	require.Error(t, err)
 
-	for _, principal := range []string{"*", "trustyca", "arn:aws:iam::*:role/x", "arn:aws:s3:::bucket"} {
+	for _, principal := range []string{"*", "trustyca", "arn:aws:iam::*:role/x", "arn:aws:s3:::bucket", "arn:aws:iam::123456789012:root"} {
 		_, err = ca.NewOrgKeyProviders(&providerRows{}, dp, ca.OrgKeyProvidersConfig{AWSPrincipal: principal})
 		require.ErrorContains(t, err, "invalid AWS principal", principal)
 	}

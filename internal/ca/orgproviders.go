@@ -42,9 +42,10 @@ const (
 	maxCredentialLen = 16 * 1024
 	// verifyTimeout bounds the requests that verify a key provider
 	verifyTimeout = 45 * time.Second
-	// retireDelay is how long a replaced provider still works: the
-	// operations that hold an issuer built with it end in that time
-	retireDelay = time.Minute
+	// retireDelay is how long a replaced provider still works when the
+	// deployment sets no other time: longer than the request limit of the
+	// sample configuration (2 minutes)
+	retireDelay = 5 * time.Minute
 
 	// The attributes of the token configuration of a provider
 	attrRegion      = "Region="
@@ -59,9 +60,9 @@ var (
 	awsRegionRE  = regexp.MustCompile(`^[a-z]{2,4}(-[a-z]{1,16}){1,3}-[0-9]{1,2}$`)
 	gcpKeyRingRE = regexp.MustCompile(`^projects/[a-z0-9][a-z0-9.:-]{0,99}/locations/[a-z0-9-]{1,63}/keyRings/[a-zA-Z0-9_-]{1,63}$`)
 	awsKeyIDRE   = regexp.MustCompile(`^[A-Z0-9]{16,128}$`)
-	// awsPrincipalRE is one identity of an account, or the account: never
-	// every AWS account
-	awsPrincipalRE = regexp.MustCompile(`^arn:aws(-[a-z]+)*:iam::[0-9]{12}:(root|(role|user)/[!-~]{1,576})$`)
+	// awsPrincipalRE is one role or user: with the root of an account every
+	// identity of the account could take the roles of the orgs
+	awsPrincipalRE = regexp.MustCompile(`^arn:aws(-[a-z]+)*:iam::[0-9]{12}:(role|user)/[!-~]{1,576}$`)
 	awsRoleRE      = regexp.MustCompile(`^arn:aws(-[a-z]+)*:iam::[0-9]{12}:role/([!-~]+/)?[a-zA-Z0-9_+=,.@-]{1,64}$`)
 )
 
@@ -101,8 +102,9 @@ type OrgKeyProvidersConfig struct {
 	// the STS of the region. With AWSEndpoint it is always the same one: an
 	// emulator has no STS and takes any access key.
 	Account func(ctx context.Context, region string, creds *cryptoprov.AWSCredentials) (string, error)
-	// RetireDelay is how long a replaced provider still works. Zero is one
-	// minute.
+	// RetireDelay is how long a replaced provider still works: a closed one
+	// refuses to sign, so it is longer than a request runs, which can hold an
+	// issuer built with it. Zero is five minutes.
 	RetireDelay time.Duration
 }
 

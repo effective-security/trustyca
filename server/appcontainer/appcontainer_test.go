@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/pkg/tasks"
 	"github.com/effective-security/trustyca/api/client"
@@ -200,6 +202,24 @@ func TestProvideCA_SoftwareKeys(t *testing.T) {
 	assert.Equal(t, pb.KeyProviderKind_Software, providers[0].Kind())
 	_, _, err = registry.Keys().ImportKey(context.Background(), nil, "", []byte("key"), "label", nil)
 	assert.NotErrorIs(t, err, ca.ErrSoftwareKeysDisabled, "refused for another reason: %v", err)
+}
+
+// TestRetireDelay covers how long a replaced key provider of an org stays
+// open: longer than the longest request of the listeners
+func TestRetireDelay(t *testing.T) {
+	t.Parallel()
+	listener := func(handler time.Duration) *gserver.Config {
+		c := &gserver.Config{}
+		c.Timeouts.Handler = handler
+		return c
+	}
+	cfg := &config.Configuration{}
+	assert.Zero(t, retireDelay(cfg), "the default of the ca package")
+	cfg.HTTPServers = map[string]*gserver.Config{"none": nil, "aia": listener(0)}
+	assert.Zero(t, retireDelay(cfg))
+	cfg.HTTPServers["wfe"] = listener(30 * time.Second)
+	cfg.HTTPServers["backend"] = listener(20 * time.Minute)
+	assert.Equal(t, 21*time.Minute, retireDelay(cfg))
 }
 
 // TestProvideCA_OrgKeyProviders covers the key providers of the orgs: they
