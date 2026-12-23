@@ -8,6 +8,7 @@ import (
 	"crypto/x509/pkix"
 	"database/sql"
 	"encoding/asn1"
+	"encoding/hex"
 	"encoding/pem"
 	"math/big"
 	"net/http"
@@ -220,6 +221,9 @@ func (f *fakeCA) SignOCSP(_ context.Context, req *pb.OCSPRequest) (*pb.OCSPRespo
 		return nil, httperror.NewGrpc(codes.InvalidArgument, "invalid request")
 	}
 	if string(ocspReq.IssuerKeyHash) != string(f.issuerKeyHash(ocspReq.HashAlgorithm)) {
+		return nil, httperror.NewGrpc(codes.NotFound, "issuer not found")
+	}
+	if req.IKID != "" && req.IKID != hex.EncodeToString(f.ca.Cert.SubjectKeyId) {
 		return nil, httperror.NewGrpc(codes.NotFound, "issuer not found")
 	}
 	if f.garbage {

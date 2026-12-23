@@ -532,9 +532,28 @@ func TestService_SignOCSP_IKID(t *testing.T) {
 		}
 	}
 
-	// a request without any hash
+	// a request whose hashes are of two issuers names neither of them
 	parsed, err := ocsp.ParseRequest(request(crypto.SHA256))
 	require.NoError(t, err)
+	keyHash, nameHash := parsed.IssuerKeyHash, parsed.IssuerNameHash
+	answeringCert, err := certutil.ParseFromPEM([]byte(answering.Pem))
+	require.NoError(t, err)
+	otherReq, err := ocsp.CreateRequest(leaf, answeringCert, &ocsp.RequestOptions{Hash: crypto.SHA256})
+	require.NoError(t, err)
+	otherParsed, err := ocsp.ParseRequest(otherReq)
+	require.NoError(t, err)
+	for name, hashes := range map[string][2][]byte{
+		"another name": {keyHash, otherParsed.IssuerNameHash},
+		"another key":  {otherParsed.IssuerKeyHash, nameHash},
+	} {
+		parsed.IssuerKeyHash, parsed.IssuerNameHash = hashes[0], hashes[1]
+		der, err := parsed.Marshal()
+		require.NoError(t, err)
+		_, err = svc.SignOCSP(ctx, &pb.OCSPRequest{Der: der, IKID: ikid})
+		assert.EqualError(t, err, "not_found: issuer not found", name)
+	}
+
+	// a request without any hash
 	parsed.IssuerKeyHash, parsed.IssuerNameHash = nil, nil
 	der, err := parsed.Marshal()
 	require.NoError(t, err)

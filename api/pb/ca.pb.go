@@ -3094,9 +3094,10 @@ type OCSPRequest struct {
 	Der []byte `protobuf:"bytes,1,opt,name=Der,proto3" json:"Der,omitempty"`
 	// IKID specifies Issuer Key ID, as in the OCSP address of a certificate.
 	// It finds the issuer whatever hash the request names it by; an issuer
-	// that the hash of the request does not name is not found. Without it
-	// only a SHA-1 key hash finds every issuer: one that is named by another
-	// hash is found while the CA has it in memory.
+	// that the hashes of the request do not name is not found. Without it an
+	// issuer is found while the CA has it in memory, and otherwise only by a
+	// SHA-1 key hash that is its key identifier: an imported issuer, or one
+	// that another CA certified, can have a key identifier of another form.
 	IKID          string `protobuf:"bytes,2,opt,name=IKID,proto3" json:"IKID,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

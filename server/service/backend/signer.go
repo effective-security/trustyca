@@ -281,7 +281,7 @@ func (s *Service) resolve(ctx context.Context, orgID, projectID xdb.ID, profile,
 
 // ocspIssuer resolves the issuer of an OCSP request by the hash of its key,
 // or of its name. With the key identifier of the issuer (IKID) that is what
-// finds it, in memory or not, and the hash must be the one of that issuer:
+// finds it, in memory or not, and the hashes must be the ones of that issuer:
 // the key identifier comes from the address of a public route.
 func (s *Service) ocspIssuer(ctx context.Context, ikid string, ocspReq *ocsp.Request) (*authority.Issuer, error) {
 	var issuer *authority.Issuer
@@ -325,13 +325,13 @@ func (s *Service) ocspIssuer(ctx context.Context, ikid string, ocspReq *ocsp.Req
 	return issuer, nil
 }
 
-// isIssuerOf reports whether the OCSP request names the issuer: by the hash of
-// its key, or of its name when the request has no hash of the key
+// isIssuerOf reports whether the OCSP request names the issuer: the hash of the
+// key and the hash of the name are both of it, where the request has them
 func isIssuerOf(issuer *authority.Issuer, ocspReq *ocsp.Request) bool {
-	if len(ocspReq.IssuerKeyHash) > 0 {
-		return bytes.Equal(issuer.KeyHash(ocspReq.HashAlgorithm), ocspReq.IssuerKeyHash)
-	}
-	return bytes.Equal(issuer.NameHash(ocspReq.HashAlgorithm), ocspReq.IssuerNameHash)
+	alg := ocspReq.HashAlgorithm
+	keyHash, nameHash := ocspReq.IssuerKeyHash, ocspReq.IssuerNameHash
+	return (len(keyHash) == 0 || bytes.Equal(issuer.KeyHash(alg), keyHash)) &&
+		(len(nameHash) == 0 || bytes.Equal(issuer.NameHash(alg), nameHash))
 }
 
 // callerProfile returns the message of a signing error with the profile as

@@ -10,8 +10,13 @@ import (
 )
 
 // ocspKey identifies an OCSP request by the SHA-256 of its DER encoding, so
-// that a request with a nonce is never answered from the cache of another
-type ocspKey [sha256.Size]byte
+// that a request with a nonce is never answered from the cache of another, and
+// by the key identifier of the route: the CA checks that it is the issuer of
+// the request, and two issuers can have the name that a request has the hash of
+type ocspKey struct {
+	ikid string
+	der  [sha256.Size]byte
+}
 
 // ocspEntry is a signed OCSP response the CA produced, kept until its
 // NextUpdate
@@ -24,7 +29,7 @@ type ocspEntry struct {
 }
 
 // ocspCache keeps the most recently used OCSP responses in memory, keyed by
-// the hash of the request
+// the issuer of the route and the hash of the request
 type ocspCache struct {
 	entries *lru.Cache[ocspKey, *ocspEntry]
 }
@@ -38,9 +43,13 @@ func newOcspCache(size int) (*ocspCache, error) {
 	return &ocspCache{entries: entries}, nil
 }
 
-// keyOf returns the cache key of a DER request
-func keyOf(der []byte) ocspKey {
-	return sha256.Sum256(der)
+// keyOf returns the cache key of a DER request to the route of the issuer; the
+// key identifier is empty for a route without one
+func keyOf(ikid string, der []byte) ocspKey {
+	return ocspKey{
+		ikid: ikid,
+		der:  sha256.Sum256(der),
+	}
 }
 
 // get returns the cached response of the request when it is still valid at

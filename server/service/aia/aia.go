@@ -204,9 +204,9 @@ func (s *Service) OCSPHandler() restserver.Handle {
 // issuer the CA does not serve is unauthorized with 404, a CA that cannot
 // be reached is tryLater with 503, and any other failure is internalError
 // with 500; the error responses are not cached. ikid is the key identifier
-// of the route, empty when it has none: the CA finds the issuer with it. The
-// cache does not need it, since a response is for the issuer and the serial
-// number that the request itself names.
+// of the route, empty when it has none: the CA finds the issuer with it
+// and refuses a request for another one, so a response is cached for the route
+// it was asked on.
 func (s *Service) ocspResponse(w http.ResponseWriter, r *http.Request, ikid string, requestBody []byte) {
 	ctx := r.Context()
 	wh := w.Header()
@@ -221,7 +221,7 @@ func (s *Service) ocspResponse(w http.ResponseWriter, r *http.Request, ikid stri
 	serial := ocspReq.SerialNumber.String()
 
 	now := time.Now()
-	key := keyOf(requestBody)
+	key := keyOf(ikid, requestBody)
 	if e, ok := s.cache.get(key, now); ok {
 		metricskey.AIACacheHit.IncrCounter(1, cacheMetricOCSP)
 		metricskey.AIADownloadSuccessOCSP.IncrCounter(1)
