@@ -1,12 +1,13 @@
 # Authorities: tiers, onboarding and key ceremonies
 
 **Status:** accepted 2026-12-16. It is built in phases: [PLAN.md](../PLAN.md),
-11 to 18, has what is done. [DESIGN.md](DESIGN.md) describes the service as
+11 to 19, has what is done. [DESIGN.md](DESIGN.md) describes the service as
 it runs; a phase rewrites the sections of DESIGN.md that it makes wrong, in
 the same change.
 
 It replaces the platform bootstrap (DESIGN.md sections 5.1 and 5.2), the org
-onboarding of section 6, and ROADMAP RM-011. It gives RM-012 its design.
+onboarding of section 6, and ROADMAP RM-011. It gives RM-012 and RM-013
+their design.
 
 ## 1. Why
 
@@ -51,6 +52,7 @@ Taken with Denis on 2026-12-16.
 | D6 | A shared profile is a template: an org copies it and owns the copy |
 | D7 | The CRLs and certificates of upstream CAs (RM-012) are designed here and built as a later phase (phase 18, section 9) |
 | D8 | This document is reviewed once, then the phases are built without a stop |
+| D9 | Taken on 2026-12-23: an org brings its own cloud KMS account (section 6.3). The ID of its provider row selects the provider, never the key URI. An HSM of an org stays a setting of the operator |
 
 ## 3. The model
 
@@ -514,13 +516,155 @@ PKCS#11, software) and the types it takes. Nothing of the configuration: no
 endpoint, no path, no PIN. The list is the configuration's and short, so it
 has no pages.
 
-### 6.3 A provider of an org (later)
+### 6.3 A provider of an org
 
-An org that brings its own HSM or cloud account is not built now. The
-shape: a row of the org with the token configuration wrapped by the data
-protection provider (a PIN, or cloud credentials that are not those of the
-pod), loaded for that org only. `xpki` needs a way to give a provider its
-own credentials first; it is a request to `xpki` and ROADMAP RM-013 here.
+**Status:** accepted (D9, 2026-12-23) and built: PLAN.md phase 19. ROADMAP
+RM-013 has what is open. Nothing ran against the real AWS and Google services.
+
+An org keeps the keys of its issuers in its own cloud account. It holds the
+keys and can end the access of the service, while the service runs the CA.
+`xpki` v2.1 loads a KMS provider with credentials that are not those of the
+pod (`cryptoprov.LoadProviderWithCredentials`) and never falls back to the
+identity of the pod.
+
+**What an org can bring**
+
+| Cloud | Credentials | What the service stores |
+| ----- | ----------- | ----------------------- |
+| AWS KMS | An IAM role that the signing pod assumes, with an external ID that the service chose | The ARN and the external ID, no secret of the org |
+| AWS KMS | An access key | The key, wrapped |
+| Google Cloud KMS | A service account key | The key, wrapped |
+
+Refused: a Google account that the identity of the pod impersonates (Google
+has no external ID, so an org could name the account of another), a
+temporary AWS key (it is not renewed), and an access key together with a
+role. A PKCS#11 module is a library loaded into the pod, so it never comes
+from an org: the HSM of an org stays an entry of `ca.key_providers` that the
+operator limits with `orgs` (section 6.2).
+
+**Which provider a key is in**
+
+`Keys` finds a provider by the manufacturer and the model of the key URI. Two
+orgs that both bring `AWSKMS` have the same ones, and a caller writes the URI
+of an import.
+
+- `issuer.key_provider_id` names the `key_provider` row of the issuer; empty
+  is a provider of the deployment, which works as today. The row, checked
+  against the org, selects the provider. The URI only names the key in it.
+- The service sets the model: `kp-<ID of the row>`. It is unique in the
+  deployment and is never used again.
+- A provider of an org is never found by its names. A key is loaded from the
+  provider of the row (`cryptoprov.NewSignerFrom`), so a URI cannot reach the
+  provider of another org. A URI whose manufacturer or model is not the one of
+  the provider is refused before any request to a KMS.
+
+| Approach | Trade-off | |
+| -------- | --------- | - |
+| The ID of the row on the issuer, and a key loaded from the provider of that row | Needs a column, and every use of a key goes through the row | Chosen |
+| `OrgID/ProjectID` in the model, in one `Crypto` | No column. An org with two accounts of one cloud has a collision, and a model that is unique does not stop a caller who writes the model of another org in a URI | No |
+| A provider ID in `xpki` | An ID is no authorization either: the check of the org stays here. `xpki` loads a key from a given provider instead, which needs no lookup | No |
+
+**Setup**
+
+1. `RegisterKeyProvider` (name, cloud, region or key ring, credentials,
+   authority types) makes a `Pending` row. For a role the answer has the
+   external ID, 256 random bits that stay with the row, and the
+   trust policy to install, with the principal of the signing pod
+   (`ca.org_key_providers.aws_principal`; without it a role is refused).
+2. `UpdateKeyProvider` with the ARN of the role that has the policy, or
+   `VerifyKeyProvider` when the credentials came with the registration. Both
+   load the provider and list one key. For a role they first ask for it
+   without an external ID and with a random one, and both must be denied
+   (`awskmscrypto.CheckRoleExternalID`): otherwise any org that knows the ARN
+   could use the role. The first of them that succeeds records the AWS account:
+   the one in the ARN of the role, or what STS says of the access key
+   (`GetCallerIdentity`, which needs no permission). Then the provider is
+   `Active`. A listing does not prove
+   the right to create a key or to sign; the first issuer does.
+
+The region and the key ring have a strict form. They end up in the
+comma-separated `Attributes` of the token configuration and in a host name,
+so a free value could add an `Endpoint` and take the credentials elsewhere.
+Endpoints are never taken from a request: `ca.org_key_providers.aws_endpoint`
+is the emulator of a development deployment, and the prod environment refuses
+it.
+
+The IAM policies of the signing pods must have no condition on
+`sts:ExternalId`. Such a condition denies the two requests of step 2 whatever
+the trust policy of the org says, and an open role would pass the check. The
+pods reach the KMS and the STS of the regions of the orgs.
+
+**Use**
+
+- `GetKeyProviders` lists the `Active` providers of the org, for the org and
+  all its projects, before those of the deployment. An issuer that names no
+  provider gets the first one that takes its type, so the own one of the org.
+- An org has at most 32 providers. A name is unique in the org and is not
+  `inmem` or the name of a provider of the deployment that the org may use. A
+  provider of the deployment that gets the same name later does not change an
+  issuer: its row has the ID. For that org the name stays the one of its own
+  provider, also while that one is `Pending` or does not take the authority
+  type: the one of the deployment is neither listed nor used, so no key is made
+  in another KMS than the caller named.
+- `ImportIssuerRequest.KeyProvider` names the provider; empty is one of the
+  deployment, found by the URI as today. The label of the key must start with
+  the scope, as in section 6.2.
+- When the provider fails, the operation fails. No other provider is tried. The
+  answer of the cloud is logged, and the caller gets `Internal` without it.
+- A ceremony binds the provider: its digest has the ID of the row. A provider
+  that is replaced by another one of the same name after the approvals is
+  refused at the execution. New credentials of the same provider are not, since
+  they are of the same account.
+- The change of a provider and an operation on an authority exclude each other
+  by the lock of the org. An operation that was prepared with a provider that
+  has changed since makes no key: it is refused as a precondition, and the
+  next try uses the new one.
+
+**Changes**
+
+- `UpdateKeyProvider` replaces the credentials after the checks of
+  `VerifyKeyProvider`. They must be of the AWS account the provider was first
+  verified with, whether it has an issuer or not: a ceremony that was approved
+  before the first issuer would otherwise make its key in another account. The
+  key ring of a Google Cloud provider names its project. When the provider has
+  issuers, both methods also load the key of the newest `Active` one, else of the newest that is not
+  `Destroyed`, and compare it with the certificate, so that the credentials of
+  another account are refused. Credentials that fail a check are not stored.
+  The name, the cloud, the region and the key ring never change: another
+  account or region is another provider.
+- `DeleteKeyProvider` is refused as a precondition while an issuer that is
+  not `Destroyed` names the provider. It never touches a key in the account
+  of the org.
+- The instance that makes a change drops the provider and the issuers it has
+  in memory; the former provider is closed a minute later, after the
+  signatures that run. Another instance signs with the former credentials
+  until `ca.issuer_cache_ttl` has passed (ROADMAP RM-007). To stop the service
+  at once, an org ends the access in its cloud account.
+
+**Who**
+
+The methods are for an `Owner`, without an API key, and an operator names the
+org. They are not under the approval policy: they make no key and sign
+nothing, and the operations on the issuers in the provider stay under it. Each
+writes an event of the org, without the credentials.
+
+**The credentials**
+
+They are wrapped by the data protection provider with the row, and are never
+returned, logged, or written in an event or a ceremony. Two limits stay:
+
+- They pass through the web pod in the request, and a web pod has the data
+  protection key until RM-008 gives the signing plane its own. Whoever
+  controls a web pod and reads the database can unwrap them. A role has
+  nothing to unwrap, so it is the form to recommend.
+- The trust policy of a role is checked when the provider is verified or
+  updated. An org that opens it later is not noticed.
+
+The feature is off by default (`ca.org_key_providers.enabled`). Turning it off
+again stops new use: no provider is registered, verified or updated, and no
+issuer is made in one. The issuers that have their key in one still sign, as
+the wrapped software keys do under `ca.allow_software_keys: false`, and a
+provider can still be listed and deleted.
 
 ## 7. Profile catalog
 
@@ -766,12 +910,16 @@ New and changed methods of `pb.CA`, each with its counterpart in
 | `ApproveCeremony`, `RejectCeremony` | `Security` (no API key) | |
 | `GetCeremony`, `ListCeremonies` | `Viewer` (no API key) | |
 | `ImportCrl` | `Admin,Security,APIKey` with `ca:write` | No |
+| `RegisterKeyProvider`, `VerifyKeyProvider`, `UpdateKeyProvider`, `DeleteKeyProvider`, `GetOrgKeyProviders` (section 6.3) | `Owner` (no API key) | No |
 
 `ListCeremonies` takes `Limit` and `Cursor` and answers `NextPage`, as every
 list, with the approvals of each ceremony and without its request;
 `GetCeremony` has both. `GetKeyProviders`, `GetProfileTemplates` and
 `GetServerMetadata` return what the deployment configures, a bounded set,
-whole. The settings of an issuer (`Config` of `RegisterIssuer`,
+whole. `GetOrgKeyProviders` returns every provider of the org, the
+`Pending` ones too, with its settings and external ID and without its
+credentials; the number of providers of an org is limited, so it has no pages.
+The settings of an issuer (`Config` of `RegisterIssuer`,
 `ImportIssuer` and `UpdateIssuer`) name the listed URL templates only when
 the deployment lists them (DESIGN.md section 5.6), in a ceremony too: the
 check runs when it is created and again when it is executed.
@@ -793,6 +941,8 @@ there is no new migration (PLAN.md, Notes).
 | `ceremony` | `org_id`, `project_id`, `type`, `status`, `label`, `description`, `request` (BYTEA: the frozen request as it was encoded; not JSONB, which rewrites the text and would change the digest), `digest`, `preview` (JSONB), `required`, `requested_by`, `requester`, `ref_id` (what it made), `error`, `expires_at`, `locked_until` (the lease of an execution that runs; empty otherwise), `executed_at`, `executed_by`, `created_at`, `updated_at` | `(org_id, id DESC)` and `(org_id, project_id, id DESC)` for the lists, which filter by status. No key to `org` or `project`: it is a record, like a certificate. `Expired` is never stored: it is the status of a row that waits past `expires_at` |
 | `ceremony_approval` | `ceremony_id`, `org_id`, `principal` (who, by identity), `email`, `decision`, `comment`, `digest`, `created_at` | `UNIQUE (ceremony_id, principal)`; rows are never changed |
 | `issuer` | `status` gets `External`; `key_provider` is the name of the provider. `UNIQUE (skid)` holds for the rows that are not `External`, and `UNIQUE (org_id, skid)` for those that are: one issuer of the deployment has a key, and each org has one row of an upstream CA (section 9) | `(skid)` for the lookups by key identifier |
+| `key_provider` | `id`, `org_id`, `name`, `description`, `cloud`, `status` (`Pending`, `Active`), `types`, `config` (JSONB: the region or the key ring, the ARN of a role), `external_id`, `credentials` (wrapped, empty for a role), `verified_at`, `created_at`, `updated_at` | `UNIQUE (org_id, name)`, `UNIQUE (org_id, id)`. No `project_id`: a provider is for the org and all its projects |
+| `issuer` (section 6.3) | `key_provider_id`, nullable: empty is a provider of the deployment. `key_provider` keeps the name | Composite key `(org_id, key_provider_id)` to `key_provider (org_id, id)`, so an issuer cannot name the provider of another org. Deleting a provider clears it on the `Destroyed` issuers, in one transaction. An index for the check of a deletion |
 | `last_crl` | `ikid`, `crl_number`, `this_update`, `pem_sha256`, `created_at`, `updated_at`: the last CRL imported for an upstream CA, kept after the last `External` row of it is removed (section 9) | Primary key `ikid`. No `org_id`: the deployment has one CRL for a key identifier. Rows are never deleted |
 | `certificate_profile` | No column: the name of the template a copy came from is in `config` (`CertProfile.Template`), since nothing in the database refers to a template | |
 | `issuer` | `crl_sign`: the certificate has the cRLSign key usage; an issuer without it publishes no CRL (a STIR/SHAKEN CA) | |
@@ -881,6 +1031,7 @@ org has.
 | Sign a CA request (the parent tier, when it is an org here) | A ceremony of `IssuerCertificate`, with its preview |
 | Ceremonies: the list, the review with the preview and the digests, approve, reject, execute, the record | `ListCeremonies`, `GetCeremony`, `ApproveCeremony`, `RejectCeremony`, `ExecuteCeremony` |
 | Key provider of a new issuer | `GetKeyProviders` |
+| Key providers of the org: register, the trust policy to install, verify, replace the credentials, delete | `GetOrgKeyProviders`, `RegisterKeyProvider`, `VerifyKeyProvider`, `UpdateKeyProvider`, `DeleteKeyProvider` |
 | AIA, OCSP and CRL addresses of a new issuer: the template to offer, the ones to choose from, or a free field | `GetServerMetadata` (`IssuerURLs`, by `Mode`) |
 | Profiles: the catalog, and adopting a template | `GetProfileTemplates`, `RegisterProfile` with `Template` |
 | Upstream CAs and their CRLs | `ListIssuers` with the status `External`, `ImportCrl`, `GetCRL`, `DeleteIssuer` |
@@ -970,7 +1121,7 @@ Choices made while writing this, each with what I would do.
 
 ## 17. Phases
 
-[PLAN.md](../PLAN.md) has them, 11 to 18, each ending green:
+[PLAN.md](../PLAN.md) has them, 11 to 19, each ending green:
 
 | Phase | Content |
 | ----- | ------- |
@@ -982,5 +1133,6 @@ Choices made while writing this, each with what I would do.
 | 16 | Ceremonies and the policy |
 | 17 | The container suite with two instances |
 | 18 | Upstream CAs: `External` issuers and `ImportCrl` (RM-012) |
+| 19 | Key providers of an org (RM-013) |
 
 Then the console, in `trustyca-ui` (section 14).

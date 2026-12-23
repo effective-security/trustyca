@@ -524,6 +524,7 @@ var InviteTableInfo = xdbschema.TableInfo{
 <a name="Issuer"></a>Issuer provides column definitions for table 'trustyca.issuer'. Primary key: id Indexes:
 
 ```
+idx_issuer_key_provider: [org_id,key_provider_id]
 idx_issuer_notafter: [not_after]
 idx_issuer_org_project_status: [org_id,project_id,status]
 idx_issuer_parent: [parent_id]
@@ -536,63 +537,65 @@ unique_issuer_upstream: UNIQUE [org_id,skid]
 
 ```go
 var Issuer = struct {
-    Table        *xdbschema.TableInfo
-    ID           xdbschema.Column // id bigint
-    OrgID        xdbschema.Column // org_id bigint
-    ProjectID    xdbschema.Column // project_id bigint
-    Label        xdbschema.Column // label character varying
-    Type         xdbschema.Column // type integer
-    Status       xdbschema.Column // status integer
-    ParentID     xdbschema.Column // parent_id bigint
-    Skid         xdbschema.Column // skid character varying
-    Ikid         xdbschema.Column // ikid character varying
-    SerialNumber xdbschema.Column // serial_number character varying
-    Subject      xdbschema.Column // subject character varying
-    Issuer       xdbschema.Column // issuer character varying
-    Sha256       xdbschema.Column // sha256 character varying
-    NotBefore    xdbschema.Column // not_before timestamp with time zone
-    NotAfter     xdbschema.Column // not_after timestamp with time zone
-    Pem          xdbschema.Column // pem text
-    ChainPem     xdbschema.Column // chain_pem text
-    RootPem      xdbschema.Column // root_pem text
-    CsrPem       xdbschema.Column // csr_pem text
-    KeyProvider  xdbschema.Column // key_provider character varying
-    KeyID        xdbschema.Column // key_id character varying
-    KeyProtected xdbschema.Column // key_protected text
-    Config       xdbschema.Column // config jsonb
-    CrlNumber    xdbschema.Column // crl_number bigint
-    CrlSign      xdbschema.Column // crl_sign boolean
-    CreatedAt    xdbschema.Column // created_at timestamp with time zone
-    UpdatedAt    xdbschema.Column // updated_at timestamp with time zone
+    Table         *xdbschema.TableInfo
+    ID            xdbschema.Column // id bigint
+    OrgID         xdbschema.Column // org_id bigint
+    ProjectID     xdbschema.Column // project_id bigint
+    Label         xdbschema.Column // label character varying
+    Type          xdbschema.Column // type integer
+    Status        xdbschema.Column // status integer
+    ParentID      xdbschema.Column // parent_id bigint
+    Skid          xdbschema.Column // skid character varying
+    Ikid          xdbschema.Column // ikid character varying
+    SerialNumber  xdbschema.Column // serial_number character varying
+    Subject       xdbschema.Column // subject character varying
+    Issuer        xdbschema.Column // issuer character varying
+    Sha256        xdbschema.Column // sha256 character varying
+    NotBefore     xdbschema.Column // not_before timestamp with time zone
+    NotAfter      xdbschema.Column // not_after timestamp with time zone
+    Pem           xdbschema.Column // pem text
+    ChainPem      xdbschema.Column // chain_pem text
+    RootPem       xdbschema.Column // root_pem text
+    CsrPem        xdbschema.Column // csr_pem text
+    KeyProviderID xdbschema.Column // key_provider_id bigint
+    KeyProvider   xdbschema.Column // key_provider character varying
+    KeyID         xdbschema.Column // key_id character varying
+    KeyProtected  xdbschema.Column // key_protected text
+    Config        xdbschema.Column // config jsonb
+    CrlNumber     xdbschema.Column // crl_number bigint
+    CrlSign       xdbschema.Column // crl_sign boolean
+    CreatedAt     xdbschema.Column // created_at timestamp with time zone
+    UpdatedAt     xdbschema.Column // updated_at timestamp with time zone
 }{
-    Table:        &IssuerTableInfo,
-    ID:           xdbschema.Column{Name: "id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
-    OrgID:        xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
-    ProjectID:    xdbschema.Column{Name: "project_id", Position: 3, Type: "bigint", UdtType: "int8", Nullable: true},
-    Label:        xdbschema.Column{Name: "label", Position: 4, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    Type:         xdbschema.Column{Name: "type", Position: 5, Type: "integer", UdtType: "int4", Nullable: false},
-    Status:       xdbschema.Column{Name: "status", Position: 6, Type: "integer", UdtType: "int4", Nullable: false},
-    ParentID:     xdbschema.Column{Name: "parent_id", Position: 7, Type: "bigint", UdtType: "int8", Nullable: true},
-    Skid:         xdbschema.Column{Name: "skid", Position: 8, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    Ikid:         xdbschema.Column{Name: "ikid", Position: 9, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    SerialNumber: xdbschema.Column{Name: "serial_number", Position: 10, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    Subject:      xdbschema.Column{Name: "subject", Position: 11, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 260},
-    Issuer:       xdbschema.Column{Name: "issuer", Position: 12, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 260},
-    Sha256:       xdbschema.Column{Name: "sha256", Position: 13, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    NotBefore:    xdbschema.Column{Name: "not_before", Position: 14, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
-    NotAfter:     xdbschema.Column{Name: "not_after", Position: 15, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
-    Pem:          xdbschema.Column{Name: "pem", Position: 16, Type: "text", UdtType: "text", Nullable: false},
-    ChainPem:     xdbschema.Column{Name: "chain_pem", Position: 17, Type: "text", UdtType: "text", Nullable: false},
-    RootPem:      xdbschema.Column{Name: "root_pem", Position: 18, Type: "text", UdtType: "text", Nullable: false},
-    CsrPem:       xdbschema.Column{Name: "csr_pem", Position: 19, Type: "text", UdtType: "text", Nullable: false},
-    KeyProvider:  xdbschema.Column{Name: "key_provider", Position: 20, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    KeyID:        xdbschema.Column{Name: "key_id", Position: 21, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 260},
-    KeyProtected: xdbschema.Column{Name: "key_protected", Position: 22, Type: "text", UdtType: "text", Nullable: true},
-    Config:       xdbschema.Column{Name: "config", Position: 23, Type: "jsonb", UdtType: "jsonb", Nullable: false},
-    CrlNumber:    xdbschema.Column{Name: "crl_number", Position: 24, Type: "bigint", UdtType: "int8", Nullable: false},
-    CrlSign:      xdbschema.Column{Name: "crl_sign", Position: 25, Type: "boolean", UdtType: "bool", Nullable: false},
-    CreatedAt:    xdbschema.Column{Name: "created_at", Position: 26, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
-    UpdatedAt:    xdbschema.Column{Name: "updated_at", Position: 27, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    Table:         &IssuerTableInfo,
+    ID:            xdbschema.Column{Name: "id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
+    OrgID:         xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
+    ProjectID:     xdbschema.Column{Name: "project_id", Position: 3, Type: "bigint", UdtType: "int8", Nullable: true},
+    Label:         xdbschema.Column{Name: "label", Position: 4, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    Type:          xdbschema.Column{Name: "type", Position: 5, Type: "integer", UdtType: "int4", Nullable: false},
+    Status:        xdbschema.Column{Name: "status", Position: 6, Type: "integer", UdtType: "int4", Nullable: false},
+    ParentID:      xdbschema.Column{Name: "parent_id", Position: 7, Type: "bigint", UdtType: "int8", Nullable: true},
+    Skid:          xdbschema.Column{Name: "skid", Position: 8, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    Ikid:          xdbschema.Column{Name: "ikid", Position: 9, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    SerialNumber:  xdbschema.Column{Name: "serial_number", Position: 10, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    Subject:       xdbschema.Column{Name: "subject", Position: 11, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 260},
+    Issuer:        xdbschema.Column{Name: "issuer", Position: 12, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 260},
+    Sha256:        xdbschema.Column{Name: "sha256", Position: 13, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    NotBefore:     xdbschema.Column{Name: "not_before", Position: 14, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
+    NotAfter:      xdbschema.Column{Name: "not_after", Position: 15, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
+    Pem:           xdbschema.Column{Name: "pem", Position: 16, Type: "text", UdtType: "text", Nullable: false},
+    ChainPem:      xdbschema.Column{Name: "chain_pem", Position: 17, Type: "text", UdtType: "text", Nullable: false},
+    RootPem:       xdbschema.Column{Name: "root_pem", Position: 18, Type: "text", UdtType: "text", Nullable: false},
+    CsrPem:        xdbschema.Column{Name: "csr_pem", Position: 19, Type: "text", UdtType: "text", Nullable: false},
+    KeyProviderID: xdbschema.Column{Name: "key_provider_id", Position: 20, Type: "bigint", UdtType: "int8", Nullable: true},
+    KeyProvider:   xdbschema.Column{Name: "key_provider", Position: 21, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    KeyID:         xdbschema.Column{Name: "key_id", Position: 22, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 260},
+    KeyProtected:  xdbschema.Column{Name: "key_protected", Position: 23, Type: "text", UdtType: "text", Nullable: true},
+    Config:        xdbschema.Column{Name: "config", Position: 24, Type: "jsonb", UdtType: "jsonb", Nullable: false},
+    CrlNumber:     xdbschema.Column{Name: "crl_number", Position: 25, Type: "bigint", UdtType: "int8", Nullable: false},
+    CrlSign:       xdbschema.Column{Name: "crl_sign", Position: 26, Type: "boolean", UdtType: "bool", Nullable: false},
+    CreatedAt:     xdbschema.Column{Name: "created_at", Position: 27, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    UpdatedAt:     xdbschema.Column{Name: "updated_at", Position: 28, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
 }
 ```
 
@@ -604,8 +607,64 @@ var IssuerTableInfo = xdbschema.TableInfo{
     Schema:     "trustyca",
     Name:       "issuer",
     PrimaryKey: "id",
-    Columns:    []string{"id", "org_id", "project_id", "label", "type", "status", "parent_id", "skid", "ikid", "serial_number", "subject", "issuer", "sha256", "not_before", "not_after", "pem", "chain_pem", "root_pem", "csr_pem", "key_provider", "key_id", "key_protected", "config", "crl_number", "crl_sign", "created_at", "updated_at"},
-    Indexes:    []string{"idx_issuer_notafter", "idx_issuer_org_project_status", "idx_issuer_parent", "idx_issuer_skid", "issuer_pkey", "unique_issuer_org_project_label", "unique_issuer_skid", "unique_issuer_upstream"},
+    Columns:    []string{"id", "org_id", "project_id", "label", "type", "status", "parent_id", "skid", "ikid", "serial_number", "subject", "issuer", "sha256", "not_before", "not_after", "pem", "chain_pem", "root_pem", "csr_pem", "key_provider_id", "key_provider", "key_id", "key_protected", "config", "crl_number", "crl_sign", "created_at", "updated_at"},
+    Indexes:    []string{"idx_issuer_key_provider", "idx_issuer_notafter", "idx_issuer_org_project_status", "idx_issuer_parent", "idx_issuer_skid", "issuer_pkey", "unique_issuer_org_project_label", "unique_issuer_skid", "unique_issuer_upstream"},
+    Dialect:    xsql.Postgres,
+}
+```
+
+<a name="KeyProvider"></a>KeyProvider provides column definitions for table 'trustyca.key\_provider'. Primary key: id Indexes:
+
+```
+key_provider_pkey: PRIMARY UNIQUE [id]
+unique_key_provider_org_id: UNIQUE [org_id,id]
+unique_key_provider_org_name: UNIQUE [org_id,name]
+```
+
+```go
+var KeyProvider = struct {
+    Table       *xdbschema.TableInfo
+    ID          xdbschema.Column // id bigint
+    OrgID       xdbschema.Column // org_id bigint
+    Name        xdbschema.Column // name character varying
+    Description xdbschema.Column // description character varying
+    Cloud       xdbschema.Column // cloud integer
+    Status      xdbschema.Column // status integer
+    Types       xdbschema.Column // types ARRAY
+    Config      xdbschema.Column // config jsonb
+    ExternalID  xdbschema.Column // external_id character varying
+    Credentials xdbschema.Column // credentials text
+    VerifiedAt  xdbschema.Column // verified_at timestamp with time zone
+    CreatedAt   xdbschema.Column // created_at timestamp with time zone
+    UpdatedAt   xdbschema.Column // updated_at timestamp with time zone
+}{
+    Table:       &KeyProviderTableInfo,
+    ID:          xdbschema.Column{Name: "id", Position: 1, Type: "bigint", UdtType: "int8", Nullable: false},
+    OrgID:       xdbschema.Column{Name: "org_id", Position: 2, Type: "bigint", UdtType: "int8", Nullable: false},
+    Name:        xdbschema.Column{Name: "name", Position: 3, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    Description: xdbschema.Column{Name: "description", Position: 4, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 1024},
+    Cloud:       xdbschema.Column{Name: "cloud", Position: 5, Type: "integer", UdtType: "int4", Nullable: false},
+    Status:      xdbschema.Column{Name: "status", Position: 6, Type: "integer", UdtType: "int4", Nullable: false},
+    Types:       xdbschema.Column{Name: "types", Position: 7, Type: "ARRAY", UdtType: "_int8", Nullable: false},
+    Config:      xdbschema.Column{Name: "config", Position: 8, Type: "jsonb", UdtType: "jsonb", Nullable: false},
+    ExternalID:  xdbschema.Column{Name: "external_id", Position: 9, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    Credentials: xdbschema.Column{Name: "credentials", Position: 10, Type: "text", UdtType: "text", Nullable: true},
+    VerifiedAt:  xdbschema.Column{Name: "verified_at", Position: 11, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
+    CreatedAt:   xdbschema.Column{Name: "created_at", Position: 12, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    UpdatedAt:   xdbschema.Column{Name: "updated_at", Position: 13, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+}
+```
+
+<a name="KeyProviderTableInfo"></a>KeyProviderTableInfo provides table info for 'key\_provider'
+
+```go
+var KeyProviderTableInfo = xdbschema.TableInfo{
+    SchemaName: "trustyca.key_provider",
+    Schema:     "trustyca",
+    Name:       "key_provider",
+    PrimaryKey: "id",
+    Columns:    []string{"id", "org_id", "name", "description", "cloud", "status", "types", "config", "external_id", "credentials", "verified_at", "created_at", "updated_at"},
+    Indexes:    []string{"key_provider_pkey", "unique_key_provider_org_id", "unique_key_provider_org_name"},
     Dialect:    xsql.Postgres,
 }
 ```
@@ -1148,6 +1207,7 @@ var TrustycadbTables = map[string]*xdbschema.TableInfo{
     "event":                  &EventTableInfo,
     "invite":                 &InviteTableInfo,
     "issuer":                 &IssuerTableInfo,
+    "key_provider":           &KeyProviderTableInfo,
     "last_crl":               &LastCrlTableInfo,
     "login":                  &LoginTableInfo,
     "membership":             &MembershipTableInfo,

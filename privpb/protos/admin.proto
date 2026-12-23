@@ -86,6 +86,41 @@ service Admin {
         option (es.api.cli_cmd) = "ca providers";
     }
 
+    // RegisterKeyProvider registers a key provider of the org, its own
+    // account of a cloud key management service (CA.RegisterKeyProvider)
+    rpc RegisterKeyProvider(RegisterKeyProviderRequest)
+        returns (pb.OrgKeyProvider) {
+        option (es.api.cli_cmd) = "ca provider register";
+    }
+
+    // VerifyKeyProvider signs in to the account of a key provider of the
+    // org and makes it Active (CA.VerifyKeyProvider)
+    rpc VerifyKeyProvider(VerifyKeyProviderRequest)
+        returns (pb.OrgKeyProvider) {
+        option (es.api.cli_cmd) = "ca provider verify";
+    }
+
+    // UpdateKeyProvider replaces the credentials of a key provider of the
+    // org (CA.UpdateKeyProvider)
+    rpc UpdateKeyProvider(UpdateKeyProviderRequest)
+        returns (pb.OrgKeyProvider) {
+        option (es.api.cli_cmd) = "ca provider update";
+    }
+
+    // DeleteKeyProvider removes a key provider of the org that no issuer
+    // has its key in (CA.DeleteKeyProvider)
+    rpc DeleteKeyProvider(DeleteKeyProviderRequest)
+        returns (google.protobuf.Empty) {
+        option (es.api.cli_cmd) = "ca provider delete";
+    }
+
+    // GetOrgKeyProviders returns every key provider of the org, without its
+    // secret credentials (CA.GetOrgKeyProviders)
+    rpc GetOrgKeyProviders(GetOrgKeyProvidersRequest)
+        returns (pb.OrgKeyProvidersResponse) {
+        option (es.api.cli_cmd) = "ca provider list";
+    }
+
     // GetServerMetadata returns the configured public addresses of the
     // issuers (CA.GetServerMetadata). Admin may omit OrgID.
     rpc GetServerMetadata(GetServerMetadataRequest)

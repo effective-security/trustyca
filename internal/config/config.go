@@ -198,6 +198,27 @@ type KeyProvider struct {
 	Orgs []string `json:"orgs,omitempty" yaml:"orgs,omitempty"`
 }
 
+// OrgKeyProviders specifies the key providers the orgs bring
+// (RegisterKeyProvider)
+type OrgKeyProviders struct {
+	// Enabled lets an Owner register the cloud account of the org, and its
+	// new issuers use it. Turned off again, the issuers that have their key
+	// there still sign, and a provider can be listed and deleted.
+	Enabled bool `json:"enabled" yaml:"enabled"`
+
+	// AWSPrincipal is the ARN of the IAM role or user the signing pods run
+	// as: the trust policy an org installs on its role names it. Empty takes
+	// no role of an org, only access keys. The policies of this principal must
+	// have no condition on sts:ExternalId: the service checks that the role of
+	// an org refuses another external ID, and a refusal of its own policy
+	// would look the same.
+	AWSPrincipal string `json:"aws_principal,omitempty" yaml:"aws_principal,omitempty"`
+
+	// AWSEndpoint is the address of a KMS emulator that takes the place of
+	// AWS KMS, for development. A prod environment refuses to start with it.
+	AWSEndpoint string `json:"aws_endpoint,omitempty" yaml:"aws_endpoint,omitempty"`
+}
+
 // CA specifies the Certification Authority configuration
 type CA struct {
 	// KeyProviders lists the key providers of the authorities, in the order
@@ -206,6 +227,10 @@ type CA struct {
 	// are different, since a key URI names its provider by them. With
 	// AllowSoftwareKeys the software provider `inmem` is added last.
 	KeyProviders []KeyProvider `json:"key_providers,omitempty" yaml:"key_providers,omitempty"`
+
+	// OrgKeyProviders specifies the key providers the orgs bring: their own
+	// accounts of a cloud key management service. Off by default.
+	OrgKeyProviders OrgKeyProviders `json:"org_key_providers" yaml:"org_key_providers"`
 
 	// PKCS11Manufacturers specifies the list of supported manufactures of
 	// the PKCS11 tokens of the key providers

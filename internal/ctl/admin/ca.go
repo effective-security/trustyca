@@ -11,6 +11,7 @@ type CACmd struct {
 	Ceremony  CeremonyCmd     `cmd:"" help:"ceremony commands: the approvals of an operation on an authority"`
 	Policy    PolicyCmd       `cmd:"" help:"approval policy commands: how many people an operation on an authority requires"`
 	Providers KeyProvidersCmd `cmd:"" help:"list the available key providers, optionally filtered by org"`
+	Provider  KeyProviderCmd  `cmd:"" help:"key provider commands: the cloud accounts an org brings for the keys of its issuers"`
 	Metadata  MetadataCmd     `cmd:"" help:"print the server metadata: the URL templates the server offers and accepts for the AIA, OCSP and CRL addresses of an issuer"`
 	Profile   ProfileCmd      `cmd:"" help:"certificate profile commands"`
 	Root      RootCmd         `cmd:"" help:"trust anchor commands"`

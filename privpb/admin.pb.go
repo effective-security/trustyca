@@ -442,7 +442,7 @@ const file_admin_proto_rawDesc = "" +
 	"\aProfile\x18\b \x01(\tR\aProfile\x122\n" +
 	"\x06Status\x18\t \x01(\x0e2\x1a.pb.CertificateStatus.EnumR\x06Status\x12&\n" +
 	"\x0eExpiringBefore\x18\n" +
-	" \x01(\tR\x0eExpiringBeforeJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06R\x06OffsetR\bPlatform2\xd6\x17\n" +
+	" \x01(\tR\x0eExpiringBeforeJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06R\x06OffsetR\bPlatform2\xd3\x1b\n" +
 	"\x05Admin\x12B\n" +
 	"\bListOrgs\x12\x17.privpb.ListOrgsRequest\x1a\x10.pb.OrgsResponse\"\v\x82C\borg list\x12R\n" +
 	"\fListProjects\x12\x1b.privpb.ListProjectsRequest\x1a\x14.pb.ProjectsResponse\"\x0f\x82C\fproject list\x12T\n" +
@@ -458,7 +458,12 @@ const file_admin_proto_rawDesc = "" +
 	".pb.Issuer\"\x14\x82C\x11ca issuer archive\x12o\n" +
 	"\x15SignIssuerCertificate\x12$.privpb.SignIssuerCertificateRequest\x1a\x1d.pb.IssuerCertificateResponse\"\x11\x82C\x0eca issuer sign\x12X\n" +
 	"\fDeleteIssuer\x12\x1b.privpb.DeleteIssuerRequest\x1a\x16.google.protobuf.Empty\"\x13\x82C\x10ca issuer delete\x12\\\n" +
-	"\x0fGetKeyProviders\x12\x1e.privpb.GetKeyProvidersRequest\x1a\x18.pb.KeyProvidersResponse\"\x0f\x82C\fca providers\x12Y\n" +
+	"\x0fGetKeyProviders\x12\x1e.privpb.GetKeyProvidersRequest\x1a\x18.pb.KeyProvidersResponse\"\x0f\x82C\fca providers\x12f\n" +
+	"\x13RegisterKeyProvider\x12\".privpb.RegisterKeyProviderRequest\x1a\x12.pb.OrgKeyProvider\"\x17\x82C\x14ca provider register\x12`\n" +
+	"\x11VerifyKeyProvider\x12 .privpb.VerifyKeyProviderRequest\x1a\x12.pb.OrgKeyProvider\"\x15\x82C\x12ca provider verify\x12`\n" +
+	"\x11UpdateKeyProvider\x12 .privpb.UpdateKeyProviderRequest\x1a\x12.pb.OrgKeyProvider\"\x15\x82C\x12ca provider update\x12d\n" +
+	"\x11DeleteKeyProvider\x12 .privpb.DeleteKeyProviderRequest\x1a\x16.google.protobuf.Empty\"\x15\x82C\x12ca provider delete\x12i\n" +
+	"\x12GetOrgKeyProviders\x12!.privpb.GetOrgKeyProvidersRequest\x1a\x1b.pb.OrgKeyProvidersResponse\"\x13\x82C\x10ca provider list\x12Y\n" +
 	"\x11GetServerMetadata\x12 .privpb.GetServerMetadataRequest\x1a\x12.pb.ServerMetadata\"\x0e\x82C\vca metadata\x12C\n" +
 	"\tGetIssuer\x12\x18.privpb.GetIssuerRequest\x1a\n" +
 	".pb.Issuer\"\x10\x82C\rca issuer get\x12U\n" +
@@ -518,53 +523,60 @@ var file_admin_proto_goTypes = []any{
 	(*SignIssuerCertificateRequest)(nil),  // 12: privpb.SignIssuerCertificateRequest
 	(*DeleteIssuerRequest)(nil),           // 13: privpb.DeleteIssuerRequest
 	(*GetKeyProvidersRequest)(nil),        // 14: privpb.GetKeyProvidersRequest
-	(*GetServerMetadataRequest)(nil),      // 15: privpb.GetServerMetadataRequest
-	(*GetIssuerRequest)(nil),              // 16: privpb.GetIssuerRequest
-	(*RegisterRootRequest)(nil),           // 17: privpb.RegisterRootRequest
-	(*ListRootsRequest)(nil),              // 18: privpb.ListRootsRequest
-	(*RegisterProfileRequest)(nil),        // 19: privpb.RegisterProfileRequest
-	(*GetProfileTemplatesRequest)(nil),    // 20: privpb.GetProfileTemplatesRequest
-	(*GetProfileRequest)(nil),             // 21: privpb.GetProfileRequest
-	(*ListProfilesRequest)(nil),           // 22: privpb.ListProfilesRequest
-	(*DeleteProfileRequest)(nil),          // 23: privpb.DeleteProfileRequest
-	(*GetCertificateRequest)(nil),         // 24: privpb.GetCertificateRequest
-	(*RevokeCertificateRequest)(nil),      // 25: privpb.RevokeCertificateRequest
-	(*GetCrlRequest)(nil),                 // 26: privpb.GetCrlRequest
-	(*PublishCrlsRequest)(nil),            // 27: privpb.PublishCrlsRequest
-	(*ImportCrlRequest)(nil),              // 28: privpb.ImportCrlRequest
-	(*GetSummaryRequest)(nil),             // 29: privpb.GetSummaryRequest
-	(*GetPolicyRequest)(nil),              // 30: privpb.GetPolicyRequest
-	(*SetPolicyRequest)(nil),              // 31: privpb.SetPolicyRequest
-	(*CreateCeremonyRequest)(nil),         // 32: privpb.CreateCeremonyRequest
-	(*ApproveCeremonyRequest)(nil),        // 33: privpb.ApproveCeremonyRequest
-	(*RejectCeremonyRequest)(nil),         // 34: privpb.RejectCeremonyRequest
-	(*CancelCeremonyRequest)(nil),         // 35: privpb.CancelCeremonyRequest
-	(*ExecuteCeremonyRequest)(nil),        // 36: privpb.ExecuteCeremonyRequest
-	(*GetCeremonyRequest)(nil),            // 37: privpb.GetCeremonyRequest
-	(*ListCeremoniesRequest)(nil),         // 38: privpb.ListCeremoniesRequest
-	(*pb.OrgsResponse)(nil),               // 39: pb.OrgsResponse
-	(*pb.ProjectsResponse)(nil),           // 40: pb.ProjectsResponse
-	(*pb.IssuersResponse)(nil),            // 41: pb.IssuersResponse
-	(*pb.CertificatesResponse)(nil),       // 42: pb.CertificatesResponse
-	(*pb.Issuer)(nil),                     // 43: pb.Issuer
-	(*pb.IssuerCertificateResponse)(nil),  // 44: pb.IssuerCertificateResponse
-	(*emptypb.Empty)(nil),                 // 45: google.protobuf.Empty
-	(*pb.KeyProvidersResponse)(nil),       // 46: pb.KeyProvidersResponse
-	(*pb.ServerMetadata)(nil),             // 47: pb.ServerMetadata
-	(*pb.RootCertificate)(nil),            // 48: pb.RootCertificate
-	(*pb.RootsResponse)(nil),              // 49: pb.RootsResponse
-	(*pb.CertProfile)(nil),                // 50: pb.CertProfile
-	(*pb.ProfileTemplatesResponse)(nil),   // 51: pb.ProfileTemplatesResponse
-	(*pb.ProfilesResponse)(nil),           // 52: pb.ProfilesResponse
-	(*pb.CertificateResponse)(nil),        // 53: pb.CertificateResponse
-	(*pb.RevokedCertificateResponse)(nil), // 54: pb.RevokedCertificateResponse
-	(*pb.CrlResponse)(nil),                // 55: pb.CrlResponse
-	(*pb.CrlsResponse)(nil),               // 56: pb.CrlsResponse
-	(*pb.SummaryResponse)(nil),            // 57: pb.SummaryResponse
-	(*pb.ApprovalPolicy)(nil),             // 58: pb.ApprovalPolicy
-	(*pb.Ceremony)(nil),                   // 59: pb.Ceremony
-	(*pb.ExecuteCeremonyResponse)(nil),    // 60: pb.ExecuteCeremonyResponse
-	(*pb.CeremoniesResponse)(nil),         // 61: pb.CeremoniesResponse
+	(*RegisterKeyProviderRequest)(nil),    // 15: privpb.RegisterKeyProviderRequest
+	(*VerifyKeyProviderRequest)(nil),      // 16: privpb.VerifyKeyProviderRequest
+	(*UpdateKeyProviderRequest)(nil),      // 17: privpb.UpdateKeyProviderRequest
+	(*DeleteKeyProviderRequest)(nil),      // 18: privpb.DeleteKeyProviderRequest
+	(*GetOrgKeyProvidersRequest)(nil),     // 19: privpb.GetOrgKeyProvidersRequest
+	(*GetServerMetadataRequest)(nil),      // 20: privpb.GetServerMetadataRequest
+	(*GetIssuerRequest)(nil),              // 21: privpb.GetIssuerRequest
+	(*RegisterRootRequest)(nil),           // 22: privpb.RegisterRootRequest
+	(*ListRootsRequest)(nil),              // 23: privpb.ListRootsRequest
+	(*RegisterProfileRequest)(nil),        // 24: privpb.RegisterProfileRequest
+	(*GetProfileTemplatesRequest)(nil),    // 25: privpb.GetProfileTemplatesRequest
+	(*GetProfileRequest)(nil),             // 26: privpb.GetProfileRequest
+	(*ListProfilesRequest)(nil),           // 27: privpb.ListProfilesRequest
+	(*DeleteProfileRequest)(nil),          // 28: privpb.DeleteProfileRequest
+	(*GetCertificateRequest)(nil),         // 29: privpb.GetCertificateRequest
+	(*RevokeCertificateRequest)(nil),      // 30: privpb.RevokeCertificateRequest
+	(*GetCrlRequest)(nil),                 // 31: privpb.GetCrlRequest
+	(*PublishCrlsRequest)(nil),            // 32: privpb.PublishCrlsRequest
+	(*ImportCrlRequest)(nil),              // 33: privpb.ImportCrlRequest
+	(*GetSummaryRequest)(nil),             // 34: privpb.GetSummaryRequest
+	(*GetPolicyRequest)(nil),              // 35: privpb.GetPolicyRequest
+	(*SetPolicyRequest)(nil),              // 36: privpb.SetPolicyRequest
+	(*CreateCeremonyRequest)(nil),         // 37: privpb.CreateCeremonyRequest
+	(*ApproveCeremonyRequest)(nil),        // 38: privpb.ApproveCeremonyRequest
+	(*RejectCeremonyRequest)(nil),         // 39: privpb.RejectCeremonyRequest
+	(*CancelCeremonyRequest)(nil),         // 40: privpb.CancelCeremonyRequest
+	(*ExecuteCeremonyRequest)(nil),        // 41: privpb.ExecuteCeremonyRequest
+	(*GetCeremonyRequest)(nil),            // 42: privpb.GetCeremonyRequest
+	(*ListCeremoniesRequest)(nil),         // 43: privpb.ListCeremoniesRequest
+	(*pb.OrgsResponse)(nil),               // 44: pb.OrgsResponse
+	(*pb.ProjectsResponse)(nil),           // 45: pb.ProjectsResponse
+	(*pb.IssuersResponse)(nil),            // 46: pb.IssuersResponse
+	(*pb.CertificatesResponse)(nil),       // 47: pb.CertificatesResponse
+	(*pb.Issuer)(nil),                     // 48: pb.Issuer
+	(*pb.IssuerCertificateResponse)(nil),  // 49: pb.IssuerCertificateResponse
+	(*emptypb.Empty)(nil),                 // 50: google.protobuf.Empty
+	(*pb.KeyProvidersResponse)(nil),       // 51: pb.KeyProvidersResponse
+	(*pb.OrgKeyProvider)(nil),             // 52: pb.OrgKeyProvider
+	(*pb.OrgKeyProvidersResponse)(nil),    // 53: pb.OrgKeyProvidersResponse
+	(*pb.ServerMetadata)(nil),             // 54: pb.ServerMetadata
+	(*pb.RootCertificate)(nil),            // 55: pb.RootCertificate
+	(*pb.RootsResponse)(nil),              // 56: pb.RootsResponse
+	(*pb.CertProfile)(nil),                // 57: pb.CertProfile
+	(*pb.ProfileTemplatesResponse)(nil),   // 58: pb.ProfileTemplatesResponse
+	(*pb.ProfilesResponse)(nil),           // 59: pb.ProfilesResponse
+	(*pb.CertificateResponse)(nil),        // 60: pb.CertificateResponse
+	(*pb.RevokedCertificateResponse)(nil), // 61: pb.RevokedCertificateResponse
+	(*pb.CrlResponse)(nil),                // 62: pb.CrlResponse
+	(*pb.CrlsResponse)(nil),               // 63: pb.CrlsResponse
+	(*pb.SummaryResponse)(nil),            // 64: pb.SummaryResponse
+	(*pb.ApprovalPolicy)(nil),             // 65: pb.ApprovalPolicy
+	(*pb.Ceremony)(nil),                   // 66: pb.Ceremony
+	(*pb.ExecuteCeremonyResponse)(nil),    // 67: pb.ExecuteCeremonyResponse
+	(*pb.CeremoniesResponse)(nil),         // 68: pb.CeremoniesResponse
 }
 var file_admin_proto_depIdxs = []int32{
 	4,  // 0: privpb.ListOrgsRequest.Status:type_name -> pb.ItemStatus.Enum
@@ -583,67 +595,77 @@ var file_admin_proto_depIdxs = []int32{
 	12, // 13: privpb.Admin.SignIssuerCertificate:input_type -> privpb.SignIssuerCertificateRequest
 	13, // 14: privpb.Admin.DeleteIssuer:input_type -> privpb.DeleteIssuerRequest
 	14, // 15: privpb.Admin.GetKeyProviders:input_type -> privpb.GetKeyProvidersRequest
-	15, // 16: privpb.Admin.GetServerMetadata:input_type -> privpb.GetServerMetadataRequest
-	16, // 17: privpb.Admin.GetIssuer:input_type -> privpb.GetIssuerRequest
-	17, // 18: privpb.Admin.RegisterRoot:input_type -> privpb.RegisterRootRequest
-	18, // 19: privpb.Admin.ListRoots:input_type -> privpb.ListRootsRequest
-	19, // 20: privpb.Admin.RegisterProfile:input_type -> privpb.RegisterProfileRequest
-	20, // 21: privpb.Admin.GetProfileTemplates:input_type -> privpb.GetProfileTemplatesRequest
-	21, // 22: privpb.Admin.GetProfile:input_type -> privpb.GetProfileRequest
-	22, // 23: privpb.Admin.ListProfiles:input_type -> privpb.ListProfilesRequest
-	23, // 24: privpb.Admin.DeleteProfile:input_type -> privpb.DeleteProfileRequest
-	24, // 25: privpb.Admin.GetCertificate:input_type -> privpb.GetCertificateRequest
-	25, // 26: privpb.Admin.RevokeCertificate:input_type -> privpb.RevokeCertificateRequest
-	26, // 27: privpb.Admin.GetCRL:input_type -> privpb.GetCrlRequest
-	27, // 28: privpb.Admin.PublishCrls:input_type -> privpb.PublishCrlsRequest
-	28, // 29: privpb.Admin.ImportCrl:input_type -> privpb.ImportCrlRequest
-	29, // 30: privpb.Admin.GetSummary:input_type -> privpb.GetSummaryRequest
-	30, // 31: privpb.Admin.GetPolicy:input_type -> privpb.GetPolicyRequest
-	31, // 32: privpb.Admin.SetPolicy:input_type -> privpb.SetPolicyRequest
-	32, // 33: privpb.Admin.CreateCeremony:input_type -> privpb.CreateCeremonyRequest
-	33, // 34: privpb.Admin.ApproveCeremony:input_type -> privpb.ApproveCeremonyRequest
-	34, // 35: privpb.Admin.RejectCeremony:input_type -> privpb.RejectCeremonyRequest
-	35, // 36: privpb.Admin.CancelCeremony:input_type -> privpb.CancelCeremonyRequest
-	36, // 37: privpb.Admin.ExecuteCeremony:input_type -> privpb.ExecuteCeremonyRequest
-	37, // 38: privpb.Admin.GetCeremony:input_type -> privpb.GetCeremonyRequest
-	38, // 39: privpb.Admin.ListCeremonies:input_type -> privpb.ListCeremoniesRequest
-	39, // 40: privpb.Admin.ListOrgs:output_type -> pb.OrgsResponse
-	40, // 41: privpb.Admin.ListProjects:output_type -> pb.ProjectsResponse
-	41, // 42: privpb.Admin.ListIssuers:output_type -> pb.IssuersResponse
-	42, // 43: privpb.Admin.ListCertificates:output_type -> pb.CertificatesResponse
-	43, // 44: privpb.Admin.RegisterIssuer:output_type -> pb.Issuer
-	43, // 45: privpb.Admin.ImportIssuer:output_type -> pb.Issuer
-	43, // 46: privpb.Admin.ActivateIssuer:output_type -> pb.Issuer
-	43, // 47: privpb.Admin.UpdateIssuer:output_type -> pb.Issuer
-	44, // 48: privpb.Admin.SignIssuerCertificate:output_type -> pb.IssuerCertificateResponse
-	45, // 49: privpb.Admin.DeleteIssuer:output_type -> google.protobuf.Empty
-	46, // 50: privpb.Admin.GetKeyProviders:output_type -> pb.KeyProvidersResponse
-	47, // 51: privpb.Admin.GetServerMetadata:output_type -> pb.ServerMetadata
-	43, // 52: privpb.Admin.GetIssuer:output_type -> pb.Issuer
-	48, // 53: privpb.Admin.RegisterRoot:output_type -> pb.RootCertificate
-	49, // 54: privpb.Admin.ListRoots:output_type -> pb.RootsResponse
-	50, // 55: privpb.Admin.RegisterProfile:output_type -> pb.CertProfile
-	51, // 56: privpb.Admin.GetProfileTemplates:output_type -> pb.ProfileTemplatesResponse
-	50, // 57: privpb.Admin.GetProfile:output_type -> pb.CertProfile
-	52, // 58: privpb.Admin.ListProfiles:output_type -> pb.ProfilesResponse
-	45, // 59: privpb.Admin.DeleteProfile:output_type -> google.protobuf.Empty
-	53, // 60: privpb.Admin.GetCertificate:output_type -> pb.CertificateResponse
-	54, // 61: privpb.Admin.RevokeCertificate:output_type -> pb.RevokedCertificateResponse
-	55, // 62: privpb.Admin.GetCRL:output_type -> pb.CrlResponse
-	56, // 63: privpb.Admin.PublishCrls:output_type -> pb.CrlsResponse
-	55, // 64: privpb.Admin.ImportCrl:output_type -> pb.CrlResponse
-	57, // 65: privpb.Admin.GetSummary:output_type -> pb.SummaryResponse
-	58, // 66: privpb.Admin.GetPolicy:output_type -> pb.ApprovalPolicy
-	58, // 67: privpb.Admin.SetPolicy:output_type -> pb.ApprovalPolicy
-	59, // 68: privpb.Admin.CreateCeremony:output_type -> pb.Ceremony
-	59, // 69: privpb.Admin.ApproveCeremony:output_type -> pb.Ceremony
-	59, // 70: privpb.Admin.RejectCeremony:output_type -> pb.Ceremony
-	59, // 71: privpb.Admin.CancelCeremony:output_type -> pb.Ceremony
-	60, // 72: privpb.Admin.ExecuteCeremony:output_type -> pb.ExecuteCeremonyResponse
-	59, // 73: privpb.Admin.GetCeremony:output_type -> pb.Ceremony
-	61, // 74: privpb.Admin.ListCeremonies:output_type -> pb.CeremoniesResponse
-	40, // [40:75] is the sub-list for method output_type
-	5,  // [5:40] is the sub-list for method input_type
+	15, // 16: privpb.Admin.RegisterKeyProvider:input_type -> privpb.RegisterKeyProviderRequest
+	16, // 17: privpb.Admin.VerifyKeyProvider:input_type -> privpb.VerifyKeyProviderRequest
+	17, // 18: privpb.Admin.UpdateKeyProvider:input_type -> privpb.UpdateKeyProviderRequest
+	18, // 19: privpb.Admin.DeleteKeyProvider:input_type -> privpb.DeleteKeyProviderRequest
+	19, // 20: privpb.Admin.GetOrgKeyProviders:input_type -> privpb.GetOrgKeyProvidersRequest
+	20, // 21: privpb.Admin.GetServerMetadata:input_type -> privpb.GetServerMetadataRequest
+	21, // 22: privpb.Admin.GetIssuer:input_type -> privpb.GetIssuerRequest
+	22, // 23: privpb.Admin.RegisterRoot:input_type -> privpb.RegisterRootRequest
+	23, // 24: privpb.Admin.ListRoots:input_type -> privpb.ListRootsRequest
+	24, // 25: privpb.Admin.RegisterProfile:input_type -> privpb.RegisterProfileRequest
+	25, // 26: privpb.Admin.GetProfileTemplates:input_type -> privpb.GetProfileTemplatesRequest
+	26, // 27: privpb.Admin.GetProfile:input_type -> privpb.GetProfileRequest
+	27, // 28: privpb.Admin.ListProfiles:input_type -> privpb.ListProfilesRequest
+	28, // 29: privpb.Admin.DeleteProfile:input_type -> privpb.DeleteProfileRequest
+	29, // 30: privpb.Admin.GetCertificate:input_type -> privpb.GetCertificateRequest
+	30, // 31: privpb.Admin.RevokeCertificate:input_type -> privpb.RevokeCertificateRequest
+	31, // 32: privpb.Admin.GetCRL:input_type -> privpb.GetCrlRequest
+	32, // 33: privpb.Admin.PublishCrls:input_type -> privpb.PublishCrlsRequest
+	33, // 34: privpb.Admin.ImportCrl:input_type -> privpb.ImportCrlRequest
+	34, // 35: privpb.Admin.GetSummary:input_type -> privpb.GetSummaryRequest
+	35, // 36: privpb.Admin.GetPolicy:input_type -> privpb.GetPolicyRequest
+	36, // 37: privpb.Admin.SetPolicy:input_type -> privpb.SetPolicyRequest
+	37, // 38: privpb.Admin.CreateCeremony:input_type -> privpb.CreateCeremonyRequest
+	38, // 39: privpb.Admin.ApproveCeremony:input_type -> privpb.ApproveCeremonyRequest
+	39, // 40: privpb.Admin.RejectCeremony:input_type -> privpb.RejectCeremonyRequest
+	40, // 41: privpb.Admin.CancelCeremony:input_type -> privpb.CancelCeremonyRequest
+	41, // 42: privpb.Admin.ExecuteCeremony:input_type -> privpb.ExecuteCeremonyRequest
+	42, // 43: privpb.Admin.GetCeremony:input_type -> privpb.GetCeremonyRequest
+	43, // 44: privpb.Admin.ListCeremonies:input_type -> privpb.ListCeremoniesRequest
+	44, // 45: privpb.Admin.ListOrgs:output_type -> pb.OrgsResponse
+	45, // 46: privpb.Admin.ListProjects:output_type -> pb.ProjectsResponse
+	46, // 47: privpb.Admin.ListIssuers:output_type -> pb.IssuersResponse
+	47, // 48: privpb.Admin.ListCertificates:output_type -> pb.CertificatesResponse
+	48, // 49: privpb.Admin.RegisterIssuer:output_type -> pb.Issuer
+	48, // 50: privpb.Admin.ImportIssuer:output_type -> pb.Issuer
+	48, // 51: privpb.Admin.ActivateIssuer:output_type -> pb.Issuer
+	48, // 52: privpb.Admin.UpdateIssuer:output_type -> pb.Issuer
+	49, // 53: privpb.Admin.SignIssuerCertificate:output_type -> pb.IssuerCertificateResponse
+	50, // 54: privpb.Admin.DeleteIssuer:output_type -> google.protobuf.Empty
+	51, // 55: privpb.Admin.GetKeyProviders:output_type -> pb.KeyProvidersResponse
+	52, // 56: privpb.Admin.RegisterKeyProvider:output_type -> pb.OrgKeyProvider
+	52, // 57: privpb.Admin.VerifyKeyProvider:output_type -> pb.OrgKeyProvider
+	52, // 58: privpb.Admin.UpdateKeyProvider:output_type -> pb.OrgKeyProvider
+	50, // 59: privpb.Admin.DeleteKeyProvider:output_type -> google.protobuf.Empty
+	53, // 60: privpb.Admin.GetOrgKeyProviders:output_type -> pb.OrgKeyProvidersResponse
+	54, // 61: privpb.Admin.GetServerMetadata:output_type -> pb.ServerMetadata
+	48, // 62: privpb.Admin.GetIssuer:output_type -> pb.Issuer
+	55, // 63: privpb.Admin.RegisterRoot:output_type -> pb.RootCertificate
+	56, // 64: privpb.Admin.ListRoots:output_type -> pb.RootsResponse
+	57, // 65: privpb.Admin.RegisterProfile:output_type -> pb.CertProfile
+	58, // 66: privpb.Admin.GetProfileTemplates:output_type -> pb.ProfileTemplatesResponse
+	57, // 67: privpb.Admin.GetProfile:output_type -> pb.CertProfile
+	59, // 68: privpb.Admin.ListProfiles:output_type -> pb.ProfilesResponse
+	50, // 69: privpb.Admin.DeleteProfile:output_type -> google.protobuf.Empty
+	60, // 70: privpb.Admin.GetCertificate:output_type -> pb.CertificateResponse
+	61, // 71: privpb.Admin.RevokeCertificate:output_type -> pb.RevokedCertificateResponse
+	62, // 72: privpb.Admin.GetCRL:output_type -> pb.CrlResponse
+	63, // 73: privpb.Admin.PublishCrls:output_type -> pb.CrlsResponse
+	62, // 74: privpb.Admin.ImportCrl:output_type -> pb.CrlResponse
+	64, // 75: privpb.Admin.GetSummary:output_type -> pb.SummaryResponse
+	65, // 76: privpb.Admin.GetPolicy:output_type -> pb.ApprovalPolicy
+	65, // 77: privpb.Admin.SetPolicy:output_type -> pb.ApprovalPolicy
+	66, // 78: privpb.Admin.CreateCeremony:output_type -> pb.Ceremony
+	66, // 79: privpb.Admin.ApproveCeremony:output_type -> pb.Ceremony
+	66, // 80: privpb.Admin.RejectCeremony:output_type -> pb.Ceremony
+	66, // 81: privpb.Admin.CancelCeremony:output_type -> pb.Ceremony
+	67, // 82: privpb.Admin.ExecuteCeremony:output_type -> pb.ExecuteCeremonyResponse
+	66, // 83: privpb.Admin.GetCeremony:output_type -> pb.Ceremony
+	68, // 84: privpb.Admin.ListCeremonies:output_type -> pb.CeremoniesResponse
+	45, // [45:85] is the sub-list for method output_type
+	5,  // [5:45] is the sub-list for method input_type
 	5,  // [5:5] is the sub-list for extension type_name
 	5,  // [5:5] is the sub-list for extension extendee
 	0,  // [0:5] is the sub-list for field type_name

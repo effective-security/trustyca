@@ -46,6 +46,26 @@ service Backend {
     // GetKeyProviders lists available providers. Admin may omit OrgID for all orgs.
     rpc GetKeyProviders(GetKeyProvidersRequest)
         returns (pb.KeyProvidersResponse);
+    // RegisterKeyProvider registers a key provider of the org, its own
+    // account of a cloud key management service (CA.RegisterKeyProvider)
+    rpc RegisterKeyProvider(RegisterKeyProviderRequest)
+        returns (pb.OrgKeyProvider);
+    // VerifyKeyProvider signs in to the account of a key provider of the
+    // org and makes it Active (CA.VerifyKeyProvider)
+    rpc VerifyKeyProvider(VerifyKeyProviderRequest)
+        returns (pb.OrgKeyProvider);
+    // UpdateKeyProvider replaces the credentials of a key provider of the
+    // org (CA.UpdateKeyProvider)
+    rpc UpdateKeyProvider(UpdateKeyProviderRequest)
+        returns (pb.OrgKeyProvider);
+    // DeleteKeyProvider removes a key provider of the org that no issuer
+    // has its key in (CA.DeleteKeyProvider)
+    rpc DeleteKeyProvider(DeleteKeyProviderRequest)
+        returns (google.protobuf.Empty);
+    // GetOrgKeyProviders returns every key provider of the org, without its
+    // secret credentials (CA.GetOrgKeyProviders)
+    rpc GetOrgKeyProviders(GetOrgKeyProvidersRequest)
+        returns (pb.OrgKeyProvidersResponse);
     // GetServerMetadata returns the configured public addresses of the
     // issuers (CA.GetServerMetadata). Admin may omit OrgID.
     rpc GetServerMetadata(GetServerMetadataRequest)
@@ -186,6 +206,77 @@ message GetKeyProvidersRequest {
     pb.AuthorityType.Enum Type = 3 [json_name = "Type"];
 }
 
+// RegisterKeyProviderRequest specifies a key provider of the org
+// with the org named explicitly: the request of Backend.RegisterKeyProvider
+message RegisterKeyProviderRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // Name of the provider, unique in the org: letters, digits, '.', '_' and
+    // '-'. The name of a provider of the deployment that the org can use is
+    // refused.
+    string Name = 2
+        [json_name = "Name", (es.api.required) = true, (es.api.max) = 64];
+    // Description of the provider
+    string Description = 3 [json_name = "Description", (es.api.max) = 1024];
+    // Cloud of the account
+    pb.KeyProviderCloud.Enum Cloud = 4
+        [json_name = "Cloud", (es.api.required) = true];
+    // Region of an AWS provider, e.g. us-west-2
+    string Region = 5 [json_name = "Region"];
+    // KeyRing of a Google Cloud provider:
+    // projects/{project}/locations/{location}/keyRings/{ring}
+    string KeyRing = 6 [json_name = "KeyRing"];
+    // Types lists the authority types whose keys the provider takes; empty
+    // takes every type
+    repeated pb.AuthorityType.Enum Types = 7 [json_name = "Types"];
+    // Credentials of the account. They may be left out, to learn the
+    // external ID and the trust policy before the role is made;
+    // UpdateKeyProvider sets them.
+    pb.KeyProviderCredentials Credentials = 8 [json_name = "Credentials"];
+}
+
+// VerifyKeyProviderRequest specifies the key provider to verify
+// with the org named explicitly: the request of Backend.VerifyKeyProvider
+message VerifyKeyProviderRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ID of the key provider
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+}
+
+// UpdateKeyProviderRequest specifies the new credentials of a key provider
+// with the org named explicitly: the request of Backend.UpdateKeyProvider
+message UpdateKeyProviderRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ID of the key provider
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+    // Credentials replace those of the provider; they may be of another form
+    pb.KeyProviderCredentials Credentials = 3
+        [json_name = "Credentials", (es.api.required) = true];
+}
+
+// DeleteKeyProviderRequest specifies the key provider to delete
+// with the org named explicitly: the request of Backend.DeleteKeyProvider
+message DeleteKeyProviderRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+    // ID of the key provider
+    string ID = 2 [json_name = "ID", (es.api.required) = true];
+}
+
+// GetOrgKeyProvidersRequest specifies the key providers of the org
+// with the org named explicitly: the request of Backend.GetOrgKeyProviders
+message GetOrgKeyProvidersRequest {
+    // OrgID of the owning org: the org of the token of the caller the CA
+    // service forwards, or the org a service identity names
+    string OrgID = 1 [json_name = "OrgID", (es.api.required) = true];
+}
+
 // ImportIssuerRequest specifies a request to import an existing issuer
 // with the org named explicitly: the request of Backend.ImportIssuer
 message ImportIssuerRequest {
@@ -215,6 +306,10 @@ message ImportIssuerRequest {
     string KeyPem = 9 [json_name = "KeyPem", (es.api.required_or) = "KeyURI"];
     // Config provides runtime settings
     pb.IssuerConfig Config = 10 [json_name = "Config"];
+    // KeyProvider names the key provider that has the key of the KeyURI, as
+    // GetKeyProviders lists it; empty for a provider of the deployment,
+    // which the KeyURI finds
+    string KeyProvider = 11 [json_name = "KeyProvider"];
 }
 
 // ActivateIssuerRequest specifies the externally signed certificate for a

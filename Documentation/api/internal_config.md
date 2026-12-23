@@ -23,6 +23,7 @@ Package config loads listener, service client and application settings.
 - [type CryptoProv](<#CryptoProv>)
 - [type IssuerURLs](<#IssuerURLs>)
 - [type KeyProvider](<#KeyProvider>)
+- [type OrgKeyProviders](<#OrgKeyProviders>)
 - [type Retention](<#Retention>)
 - [type SQL](<#SQL>)
 - [type Service](<#Service>)
@@ -104,7 +105,7 @@ func LoadWithOverride(configFile, configOverride string, config any, sc configlo
 LoadWithOverride will load the configuration from the named config and optional override file
 
 <a name="AIA"></a>
-## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L292-L298>)
+## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L317-L323>)
 
 AIA specifies the Authority Information Access service configuration: the public, read\-only service over plain HTTP that serves the issuer certificates, CRLs and OCSP responses the issued certificates point at. It holds no keys: OCSP requests are forwarded to the backend service, in process when it runs in the same process, else with the \`aia\` service client \(\`clients\`, \`server\_url.backend\`\).
 
@@ -151,7 +152,7 @@ type Auth struct {
 ```
 
 <a name="CA"></a>
-## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L202-L248>)
+## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L223-L273>)
 
 CA specifies the Certification Authority configuration
 
@@ -163,6 +164,10 @@ type CA struct {
     // are different, since a key URI names its provider by them. With
     // AllowSoftwareKeys the software provider `inmem` is added last.
     KeyProviders []KeyProvider `json:"key_providers,omitempty" yaml:"key_providers,omitempty"`
+
+    // OrgKeyProviders specifies the key providers the orgs bring: their own
+    // accounts of a cloud key management service. Off by default.
+    OrgKeyProviders OrgKeyProviders `json:"org_key_providers" yaml:"org_key_providers"`
 
     // PKCS11Manufacturers specifies the list of supported manufactures of
     // the PKCS11 tokens of the key providers
@@ -299,7 +304,7 @@ type CryptoProv struct {
 ```
 
 <a name="IssuerURLs"></a>
-## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L258-L267>)
+## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L283-L292>)
 
 IssuerURLs specifies the public addresses the issuers of the deployment put in the certificates they sign, one section per URL template of the settings of an issuer \(pb.IssuerConfig\). They are what GetServerMetadata answers and what RegisterIssuer, ImportIssuer and UpdateIssuer enforce, so the signing pod reads them; nothing of them is derived from a request or from a listener. The instance of an offline tier names the addresses of the online one that publishes its certificates and CRLs. A template that is no http or https URL fails the start.
 
@@ -343,8 +348,34 @@ type KeyProvider struct {
 }
 ```
 
+<a name="OrgKeyProviders"></a>
+## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L203-L220>)
+
+OrgKeyProviders specifies the key providers the orgs bring \(RegisterKeyProvider\)
+
+```go
+type OrgKeyProviders struct {
+    // Enabled lets an Owner register the cloud account of the org, and its
+    // new issuers use it. Turned off again, the issuers that have their key
+    // there still sign, and a provider can be listed and deleted.
+    Enabled bool `json:"enabled" yaml:"enabled"`
+
+    // AWSPrincipal is the ARN of the IAM role or user the signing pods run
+    // as: the trust policy an org installs on its role names it. Empty takes
+    // no role of an org, only access keys. The policies of this principal must
+    // have no condition on sts:ExternalId: the service checks that the role of
+    // an org refuses another external ID, and a refusal of its own policy
+    // would look the same.
+    AWSPrincipal string `json:"aws_principal,omitempty" yaml:"aws_principal,omitempty"`
+
+    // AWSEndpoint is the address of a KMS emulator that takes the place of
+    // AWS KMS, for development. A prod environment refuses to start with it.
+    AWSEndpoint string `json:"aws_endpoint,omitempty" yaml:"aws_endpoint,omitempty"`
+}
+```
+
 <a name="Retention"></a>
-## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L301-L306>)
+## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L326-L331>)
 
 Retention specifies the retention of expired certificates
 
@@ -431,7 +462,7 @@ type Task struct {
 ```
 
 <a name="URLTemplates"></a>
-## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L274-L284>)
+## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L299-L309>)
 
 URLTemplates specifies the URL templates of one public address of the issuers. A template names the issuer with \`:ISSUER\_ID\`, which the CA replaces with the Subject Key Identifier of the issuer; write it so, since the configuration loader expands \`$\{ISSUER\_ID\}\` as an environment variable.
 

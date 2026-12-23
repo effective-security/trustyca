@@ -570,6 +570,25 @@ func Test_CheckAccess(t *testing.T) {
 		assert.EqualError(t, err, "forbidden: project mismatch, action: /pb.Orgs/GetProject")
 	})
 
+	t.Run("key_providers_owner_only", func(t *testing.T) {
+		owner := requestCtx(identityFor(ownerID().String(), org, "Owner"))
+		admin := requestCtx(identityFor(adminID().String(), org, "Admin"))
+		key := requestCtx(apiKeyIdentity("778", org, "", "*"))
+		for _, method := range []string{
+			pb.CA_RegisterKeyProvider_FullMethodName,
+			pb.CA_VerifyKeyProvider_FullMethodName,
+			pb.CA_UpdateKeyProvider_FullMethodName,
+			pb.CA_DeleteKeyProvider_FullMethodName,
+			pb.CA_GetOrgKeyProviders_FullMethodName,
+		} {
+			assert.NoError(t, authctx.CheckAccess(owner, a, &emptypb.Empty{}, method))
+			err := authctx.CheckAccess(admin, a, &emptypb.Empty{}, method)
+			assert.EqualError(t, err, "forbidden: insufficient role, action: "+method)
+			err = authctx.CheckAccess(key, a, &emptypb.Empty{}, method)
+			assert.EqualError(t, err, "forbidden: API key not allowed, action: "+method)
+		}
+	})
+
 	t.Run("scoped_user_token", func(t *testing.T) {
 		c := map[string]any{
 			"sub":                ownerID().String(),

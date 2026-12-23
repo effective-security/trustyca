@@ -33,7 +33,7 @@ func (m *Issuer) Validate() error {
 		return err
 	}
 	if m.Status == pb.IssuerStatus_External {
-		if m.KeyProvider != "" || m.KeyID != "" || m.KeyProtected != "" {
+		if m.KeyProvider != "" || m.KeyID != "" || m.KeyProtected != "" || !m.KeyProviderID.IsZero() {
 			return errors.New("invalid key: an upstream CA has no key in the deployment")
 		}
 		return m.validateCertificate()
@@ -43,6 +43,9 @@ func (m *Issuer) Validate() error {
 	}
 	if err := validateLength("key ID", m.KeyID, MaxLenForName, true); err != nil {
 		return err
+	}
+	if !m.KeyProviderID.IsZero() && m.KeyProtected != "" {
+		return errors.New("invalid key: a key provider of an org keeps the key itself")
 	}
 	if m.Status == pb.IssuerStatus_Pending {
 		if m.CsrPem == "" {
@@ -186,6 +189,7 @@ func (m *Issuer) Pb() (*pb.Issuer, error) {
 		Csr:           m.CsrPem,
 		CsrSha256:     RequestSha256(m.CsrPem),
 		KeyProvider:   m.KeyProvider,
+		KeyProviderID: m.KeyProviderID.String(),
 		Config:        cfg,
 		CrlNumber:     strconv.FormatInt(m.CrlNumber, 10),
 		CrlSign:       m.CrlSign,

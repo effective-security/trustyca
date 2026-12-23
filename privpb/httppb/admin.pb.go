@@ -83,6 +83,21 @@ func GetAdminHTTPHandler(s privpb.AdminServer, withAccessCheck privpb.CheckAcces
 		case privpb.Admin_GetKeyProviders_FullMethodName:
 			res, err = s.GetKeyProviders(ctx, req.(*privpb.GetKeyProvidersRequest))
 
+		case privpb.Admin_RegisterKeyProvider_FullMethodName:
+			res, err = s.RegisterKeyProvider(ctx, req.(*privpb.RegisterKeyProviderRequest))
+
+		case privpb.Admin_VerifyKeyProvider_FullMethodName:
+			res, err = s.VerifyKeyProvider(ctx, req.(*privpb.VerifyKeyProviderRequest))
+
+		case privpb.Admin_UpdateKeyProvider_FullMethodName:
+			res, err = s.UpdateKeyProvider(ctx, req.(*privpb.UpdateKeyProviderRequest))
+
+		case privpb.Admin_DeleteKeyProvider_FullMethodName:
+			res, err = s.DeleteKeyProvider(ctx, req.(*privpb.DeleteKeyProviderRequest))
+
+		case privpb.Admin_GetOrgKeyProviders_FullMethodName:
+			res, err = s.GetOrgKeyProviders(ctx, req.(*privpb.GetOrgKeyProvidersRequest))
+
 		case privpb.Admin_GetServerMetadata_FullMethodName:
 			res, err = s.GetServerMetadata(ctx, req.(*privpb.GetServerMetadataRequest))
 

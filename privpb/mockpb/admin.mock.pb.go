@@ -162,6 +162,56 @@ func (m *MockAdminServer) GetKeyProviders(ctx context.Context, req *privpb.GetKe
 	return m.next().(*pb.KeyProvidersResponse), nil
 }
 
+// RegisterKeyProvider registers a key provider of the org, its own
+// account of a cloud key management service (CA.RegisterKeyProvider)
+
+func (m *MockAdminServer) RegisterKeyProvider(ctx context.Context, req *privpb.RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.OrgKeyProvider), nil
+}
+
+// VerifyKeyProvider signs in to the account of a key provider of the
+// org and makes it Active (CA.VerifyKeyProvider)
+
+func (m *MockAdminServer) VerifyKeyProvider(ctx context.Context, req *privpb.VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.OrgKeyProvider), nil
+}
+
+// UpdateKeyProvider replaces the credentials of a key provider of the
+// org (CA.UpdateKeyProvider)
+
+func (m *MockAdminServer) UpdateKeyProvider(ctx context.Context, req *privpb.UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.OrgKeyProvider), nil
+}
+
+// DeleteKeyProvider removes a key provider of the org that no issuer
+// has its key in (CA.DeleteKeyProvider)
+
+func (m *MockAdminServer) DeleteKeyProvider(ctx context.Context, req *privpb.DeleteKeyProviderRequest) (*emptypb.Empty, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*emptypb.Empty), nil
+}
+
+// GetOrgKeyProviders returns every key provider of the org, without its
+// secret credentials (CA.GetOrgKeyProviders)
+
+func (m *MockAdminServer) GetOrgKeyProviders(ctx context.Context, req *privpb.GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	return m.next().(*pb.OrgKeyProvidersResponse), nil
+}
+
 // GetServerMetadata returns the configured public addresses of the
 // issuers (CA.GetServerMetadata). Admin may omit OrgID.
 

@@ -38,10 +38,12 @@ const (
 // fixture is a CA over the fake DB, the inmem crypto provider and a
 // symmetric data protection provider
 type fixture struct {
-	t        testing.TB
-	ctx      context.Context
-	db       *fakeDb
-	prov     cryptoprov.Provider
+	t    testing.TB
+	ctx  context.Context
+	db   *fakeDb
+	prov cryptoprov.Provider
+	// kp is the key provider of prov
+	kp       *ca.KeyProvider
 	keys     *ca.Keys
 	registry *ca.Registry
 }
@@ -58,6 +60,7 @@ func newFixture(t testing.TB) *fixture {
 		ctx:      context.Background(),
 		db:       fdb,
 		prov:     prov,
+		kp:       keys.KeyProviders()[0],
 		keys:     keys,
 		registry: ca.NewRegistry(fdb, keys, ca.Options{}),
 	}
@@ -163,7 +166,7 @@ func (f *fixture) root(orgID, projectID xdb.ID, label string, cfg *pb.IssuerConf
 		Label:     label,
 		Type:      pb.AuthorityType_Root,
 		Subject:   &csr.X509Subject{CommonName: label + " Root"},
-		Provider:  f.prov,
+		Provider:  f.kp,
 		Config:    cfg,
 	}, rootProfile, profile)
 	require.NoError(f.t, err)
@@ -191,7 +194,7 @@ func (f *fixture) child(parent *model.Issuer, caProfileLabel string, orgID, proj
 		Label:     label,
 		Type:      typ,
 		Subject:   &csr.X509Subject{CommonName: label + " CA"},
-		Provider:  f.prov,
+		Provider:  f.kp,
 		Config:    cfg,
 	}, res)
 	require.NoError(f.t, err)

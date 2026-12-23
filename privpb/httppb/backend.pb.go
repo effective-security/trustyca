@@ -72,6 +72,21 @@ func GetBackendHTTPHandler(s privpb.BackendServer, withAccessCheck privpb.CheckA
 		case privpb.Backend_GetKeyProviders_FullMethodName:
 			res, err = s.GetKeyProviders(ctx, req.(*privpb.GetKeyProvidersRequest))
 
+		case privpb.Backend_RegisterKeyProvider_FullMethodName:
+			res, err = s.RegisterKeyProvider(ctx, req.(*privpb.RegisterKeyProviderRequest))
+
+		case privpb.Backend_VerifyKeyProvider_FullMethodName:
+			res, err = s.VerifyKeyProvider(ctx, req.(*privpb.VerifyKeyProviderRequest))
+
+		case privpb.Backend_UpdateKeyProvider_FullMethodName:
+			res, err = s.UpdateKeyProvider(ctx, req.(*privpb.UpdateKeyProviderRequest))
+
+		case privpb.Backend_DeleteKeyProvider_FullMethodName:
+			res, err = s.DeleteKeyProvider(ctx, req.(*privpb.DeleteKeyProviderRequest))
+
+		case privpb.Backend_GetOrgKeyProviders_FullMethodName:
+			res, err = s.GetOrgKeyProviders(ctx, req.(*privpb.GetOrgKeyProvidersRequest))
+
 		case privpb.Backend_GetServerMetadata_FullMethodName:
 			res, err = s.GetServerMetadata(ctx, req.(*privpb.GetServerMetadataRequest))
 

@@ -309,7 +309,7 @@ func (f *fixture) catalogRoot(catalog *ca.Catalog, orgID xdb.ID, template, label
 		Label:    label,
 		Type:     typ,
 		Subject:  &csr.X509Subject{CommonName: label + " Root"},
-		Provider: f.prov,
+		Provider: f.kp,
 	}, template, profile)
 	require.NoError(f.t, err)
 	crt, err := certutil.ParseFromPEM([]byte(m.Pem))
@@ -386,7 +386,7 @@ func TestCatalog_Hierarchy(t *testing.T) {
 		Label:    "below",
 		Type:     pb.AuthorityType_Issuing,
 		Subject:  &csr.X509Subject{CommonName: "below"},
-		Provider: f.prov,
+		Provider: f.kp,
 	}, res)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "disallows a subordinate CA")

@@ -28,6 +28,11 @@ const (
 	CA_SignIssuerCertificate_FullMethodName   = "/pb.CA/SignIssuerCertificate"
 	CA_DeleteIssuer_FullMethodName            = "/pb.CA/DeleteIssuer"
 	CA_GetKeyProviders_FullMethodName         = "/pb.CA/GetKeyProviders"
+	CA_RegisterKeyProvider_FullMethodName     = "/pb.CA/RegisterKeyProvider"
+	CA_VerifyKeyProvider_FullMethodName       = "/pb.CA/VerifyKeyProvider"
+	CA_UpdateKeyProvider_FullMethodName       = "/pb.CA/UpdateKeyProvider"
+	CA_DeleteKeyProvider_FullMethodName       = "/pb.CA/DeleteKeyProvider"
+	CA_GetOrgKeyProviders_FullMethodName      = "/pb.CA/GetOrgKeyProviders"
 	CA_GetServerMetadata_FullMethodName       = "/pb.CA/GetServerMetadata"
 	CA_GetIssuer_FullMethodName               = "/pb.CA/GetIssuer"
 	CA_ListIssuers_FullMethodName             = "/pb.CA/ListIssuers"
@@ -122,10 +127,42 @@ type CAClient interface {
 	// CRL with it.
 	DeleteIssuer(ctx context.Context, in *DeleteIssuerRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// GetKeyProviders returns the key providers the org can keep the keys
-	// of its issuers in, in the order of preference of the server: the first
-	// one that takes the authority type is used when a RegisterIssuerRequest
-	// names none. A provider the org may not use is not returned.
+	// of its issuers in, in the order of preference: its own ones that are
+	// Active, then those of the server. The first one that takes the
+	// authority type is used when a RegisterIssuerRequest names none. A
+	// provider the org may not use is not returned, and neither is one of the
+	// server that has the name of a provider of the org: a name selects the
+	// one of the org.
 	GetKeyProviders(ctx context.Context, in *GetKeyProvidersRequest, opts ...grpc.CallOption) (*KeyProvidersResponse, error)
+	// RegisterKeyProvider registers a key provider of the org: its own
+	// account of a cloud key management service, which keeps the keys of the
+	// issuers of the org and its projects. The provider is Pending until
+	// VerifyKeyProvider; the answer has the external ID and the trust policy
+	// that the role of an AWS account needs. It is refused where the
+	// deployment does not enable the key providers of orgs.
+	RegisterKeyProvider(ctx context.Context, in *RegisterKeyProviderRequest, opts ...grpc.CallOption) (*OrgKeyProvider, error)
+	// VerifyKeyProvider signs in to the account of a key provider of the org
+	// and lists one key, which makes the provider Active. The role of an AWS
+	// account must be denied without its external ID, or another org that
+	// knows its ARN could use it. The right to make a key and to sign shows
+	// with the first issuer only.
+	VerifyKeyProvider(ctx context.Context, in *VerifyKeyProviderRequest, opts ...grpc.CallOption) (*OrgKeyProvider, error)
+	// UpdateKeyProvider replaces the credentials of a key provider of the
+	// org, after the checks of VerifyKeyProvider. The AWS account is the one
+	// of the first verification, whether an issuer has its key there or not:
+	// the credentials of another account are refused, and it is registered as
+	// another provider. When an issuer has its key in the provider, the new
+	// credentials must also reach that key. Nothing else of a provider
+	// changes.
+	UpdateKeyProvider(ctx context.Context, in *UpdateKeyProviderRequest, opts ...grpc.CallOption) (*OrgKeyProvider, error)
+	// DeleteKeyProvider removes a key provider of the org with its
+	// credentials. It is refused while an issuer that is not Destroyed has
+	// its key there. No key in the account of the org is touched.
+	DeleteKeyProvider(ctx context.Context, in *DeleteKeyProviderRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// GetOrgKeyProviders returns every key provider of the org, the Pending
+	// ones too, without the secret credentials. GetKeyProviders returns what
+	// a new issuer can use.
+	GetOrgKeyProviders(ctx context.Context, in *GetOrgKeyProvidersRequest, opts ...grpc.CallOption) (*OrgKeyProvidersResponse, error)
 	// GetServerMetadata returns what the deployment tells the people who
 	// set up an issuer: the public addresses its operator configured for
 	// the certificates of an issuer to point at (the AIA issuer certificate,
@@ -311,6 +348,56 @@ func (c *cAClient) GetKeyProviders(ctx context.Context, in *GetKeyProvidersReque
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(KeyProvidersResponse)
 	err := c.cc.Invoke(ctx, CA_GetKeyProviders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) RegisterKeyProvider(ctx context.Context, in *RegisterKeyProviderRequest, opts ...grpc.CallOption) (*OrgKeyProvider, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OrgKeyProvider)
+	err := c.cc.Invoke(ctx, CA_RegisterKeyProvider_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) VerifyKeyProvider(ctx context.Context, in *VerifyKeyProviderRequest, opts ...grpc.CallOption) (*OrgKeyProvider, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OrgKeyProvider)
+	err := c.cc.Invoke(ctx, CA_VerifyKeyProvider_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) UpdateKeyProvider(ctx context.Context, in *UpdateKeyProviderRequest, opts ...grpc.CallOption) (*OrgKeyProvider, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OrgKeyProvider)
+	err := c.cc.Invoke(ctx, CA_UpdateKeyProvider_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) DeleteKeyProvider(ctx context.Context, in *DeleteKeyProviderRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, CA_DeleteKeyProvider_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cAClient) GetOrgKeyProviders(ctx context.Context, in *GetOrgKeyProvidersRequest, opts ...grpc.CallOption) (*OrgKeyProvidersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OrgKeyProvidersResponse)
+	err := c.cc.Invoke(ctx, CA_GetOrgKeyProviders_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -679,10 +766,42 @@ type CAServer interface {
 	// CRL with it.
 	DeleteIssuer(context.Context, *DeleteIssuerRequest) (*emptypb.Empty, error)
 	// GetKeyProviders returns the key providers the org can keep the keys
-	// of its issuers in, in the order of preference of the server: the first
-	// one that takes the authority type is used when a RegisterIssuerRequest
-	// names none. A provider the org may not use is not returned.
+	// of its issuers in, in the order of preference: its own ones that are
+	// Active, then those of the server. The first one that takes the
+	// authority type is used when a RegisterIssuerRequest names none. A
+	// provider the org may not use is not returned, and neither is one of the
+	// server that has the name of a provider of the org: a name selects the
+	// one of the org.
 	GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*KeyProvidersResponse, error)
+	// RegisterKeyProvider registers a key provider of the org: its own
+	// account of a cloud key management service, which keeps the keys of the
+	// issuers of the org and its projects. The provider is Pending until
+	// VerifyKeyProvider; the answer has the external ID and the trust policy
+	// that the role of an AWS account needs. It is refused where the
+	// deployment does not enable the key providers of orgs.
+	RegisterKeyProvider(context.Context, *RegisterKeyProviderRequest) (*OrgKeyProvider, error)
+	// VerifyKeyProvider signs in to the account of a key provider of the org
+	// and lists one key, which makes the provider Active. The role of an AWS
+	// account must be denied without its external ID, or another org that
+	// knows its ARN could use it. The right to make a key and to sign shows
+	// with the first issuer only.
+	VerifyKeyProvider(context.Context, *VerifyKeyProviderRequest) (*OrgKeyProvider, error)
+	// UpdateKeyProvider replaces the credentials of a key provider of the
+	// org, after the checks of VerifyKeyProvider. The AWS account is the one
+	// of the first verification, whether an issuer has its key there or not:
+	// the credentials of another account are refused, and it is registered as
+	// another provider. When an issuer has its key in the provider, the new
+	// credentials must also reach that key. Nothing else of a provider
+	// changes.
+	UpdateKeyProvider(context.Context, *UpdateKeyProviderRequest) (*OrgKeyProvider, error)
+	// DeleteKeyProvider removes a key provider of the org with its
+	// credentials. It is refused while an issuer that is not Destroyed has
+	// its key there. No key in the account of the org is touched.
+	DeleteKeyProvider(context.Context, *DeleteKeyProviderRequest) (*emptypb.Empty, error)
+	// GetOrgKeyProviders returns every key provider of the org, the Pending
+	// ones too, without the secret credentials. GetKeyProviders returns what
+	// a new issuer can use.
+	GetOrgKeyProviders(context.Context, *GetOrgKeyProvidersRequest) (*OrgKeyProvidersResponse, error)
 	// GetServerMetadata returns what the deployment tells the people who
 	// set up an issuer: the public addresses its operator configured for
 	// the certificates of an issuer to point at (the AIA issuer certificate,
@@ -823,6 +942,21 @@ func (UnimplementedCAServer) DeleteIssuer(context.Context, *DeleteIssuerRequest)
 }
 func (UnimplementedCAServer) GetKeyProviders(context.Context, *GetKeyProvidersRequest) (*KeyProvidersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetKeyProviders not implemented")
+}
+func (UnimplementedCAServer) RegisterKeyProvider(context.Context, *RegisterKeyProviderRequest) (*OrgKeyProvider, error) {
+	return nil, status.Error(codes.Unimplemented, "method RegisterKeyProvider not implemented")
+}
+func (UnimplementedCAServer) VerifyKeyProvider(context.Context, *VerifyKeyProviderRequest) (*OrgKeyProvider, error) {
+	return nil, status.Error(codes.Unimplemented, "method VerifyKeyProvider not implemented")
+}
+func (UnimplementedCAServer) UpdateKeyProvider(context.Context, *UpdateKeyProviderRequest) (*OrgKeyProvider, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateKeyProvider not implemented")
+}
+func (UnimplementedCAServer) DeleteKeyProvider(context.Context, *DeleteKeyProviderRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteKeyProvider not implemented")
+}
+func (UnimplementedCAServer) GetOrgKeyProviders(context.Context, *GetOrgKeyProvidersRequest) (*OrgKeyProvidersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetOrgKeyProviders not implemented")
 }
 func (UnimplementedCAServer) GetServerMetadata(context.Context, *GetServerMetadataRequest) (*ServerMetadata, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetServerMetadata not implemented")
@@ -1056,6 +1190,96 @@ func _CA_GetKeyProviders_Handler(srv any, ctx context.Context, dec func(any) err
 	}
 	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(CAServer).GetKeyProviders(ctx, req.(*GetKeyProvidersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_RegisterKeyProvider_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(RegisterKeyProviderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).RegisterKeyProvider(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_RegisterKeyProvider_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).RegisterKeyProvider(ctx, req.(*RegisterKeyProviderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_VerifyKeyProvider_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(VerifyKeyProviderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).VerifyKeyProvider(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_VerifyKeyProvider_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).VerifyKeyProvider(ctx, req.(*VerifyKeyProviderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_UpdateKeyProvider_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(UpdateKeyProviderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).UpdateKeyProvider(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_UpdateKeyProvider_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).UpdateKeyProvider(ctx, req.(*UpdateKeyProviderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_DeleteKeyProvider_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(DeleteKeyProviderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).DeleteKeyProvider(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_DeleteKeyProvider_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).DeleteKeyProvider(ctx, req.(*DeleteKeyProviderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CA_GetOrgKeyProviders_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+	in := new(GetOrgKeyProvidersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CAServer).GetOrgKeyProviders(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CA_GetOrgKeyProviders_FullMethodName,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(CAServer).GetOrgKeyProviders(ctx, req.(*GetOrgKeyProvidersRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1634,6 +1858,26 @@ var CA_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetKeyProviders",
 			Handler:    _CA_GetKeyProviders_Handler,
+		},
+		{
+			MethodName: "RegisterKeyProvider",
+			Handler:    _CA_RegisterKeyProvider_Handler,
+		},
+		{
+			MethodName: "VerifyKeyProvider",
+			Handler:    _CA_VerifyKeyProvider_Handler,
+		},
+		{
+			MethodName: "UpdateKeyProvider",
+			Handler:    _CA_UpdateKeyProvider_Handler,
+		},
+		{
+			MethodName: "DeleteKeyProvider",
+			Handler:    _CA_DeleteKeyProvider_Handler,
+		},
+		{
+			MethodName: "GetOrgKeyProviders",
+			Handler:    _CA_GetOrgKeyProviders_Handler,
 		},
 		{
 			MethodName: "GetServerMetadata",

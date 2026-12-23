@@ -19,9 +19,11 @@ defer p.Close()
 issuer, err := p.FindIssuer(ctx, orgID, projectID, "L2_CA")
 ```
 
-New runs the SQL migrations of the migrations directory. The DB layer is plain CRUD: it never imports the authorization code, and the caller verifies that a row returned by ID belongs to the caller's org and project. The sentinel errors of the CA tables \(ErrAlreadyRevoked, ErrStaleCrlNumber, ErrRootConflict, ErrCeremonyState, ErrOrgScopeRequired, ErrOrgRequired, ErrUpstreamCertificate, ErrIssuerKeyConflict, ErrFormerUpstream, ErrIssuerInUse\) are compared with errors.Is.
+New runs the SQL migrations of the migrations directory. The DB layer is plain CRUD: it never imports the authorization code, and the caller verifies that a row returned by ID belongs to the caller's org and project. The sentinel errors of the CA tables \(ErrAlreadyRevoked, ErrStaleCrlNumber, ErrRootConflict, ErrCeremonyState, ErrOrgScopeRequired, ErrOrgRequired, ErrUpstreamCertificate, ErrIssuerKeyConflict, ErrFormerUpstream, ErrIssuerInUse, ErrKeyProviderChanged, ErrKeyProviderInUse, ErrTooManyKeyProviders\) are compared with errors.Is.
 
 A ceremony changes only through moves that carry their condition in the statement: DecideCeremony counts the approvals of a pending ceremony in a transaction that locks its row, ClaimCeremony takes the lease of an execution and CompleteCeremony ends it by that lease. A move that finds the ceremony in another state fails with ErrCeremonyState, and a second decision of the same person with a violation of UniqueCeremonyApproval.
+
+The key providers of an org change under a lock of the org that an authority operation shares \(WithAuthorityTx\), so none changes while an issuer is registered under it. UpdateKeyProvider stores credentials over the version of the row, and with the issuer, they were checked against.
 
 An issuer row with the status External is what an org has of an upstream CA: a CA above one of its issuers whose key is in another tier. The deployment serves one certificate and one CRL for a key identifier, so the statements that decide between an issuer with a key and the upstream CAs of orgs run under a lock of that key identifier: RegisterUpstreamIssuers \(ErrUpstreamCertificate for another certificate of a registered key identifier\), RegisterIssuer and ActivateIssuer \(ErrIssuerKeyConflict\), ImportCrl \(ErrStaleCrlNumber for a CRL that is not newer, as a StaleCrlError that names the last one\) and DeleteUpstreamIssuer \(ErrIssuerInUse while an issuer of the org is under the CA\). The CRL goes with the last row orgs have of the CA and a record of it stays: ImportCrl then takes that same CRL again, once, or a newer one, and an older or a different one is stale. The key of that CA is not taken into the deployment then \(ErrFormerUpstream\): the record has no revocations, so the CRL cannot be continued.
 
@@ -49,6 +51,8 @@ const (
     UniqueIssuerLabel       = pgsql.UniqueIssuerLabel
     UniqueIssuerSkid        = pgsql.UniqueIssuerSkid
     UniqueCertificatePrefix = pgsql.UniqueCertificatePrefix
+    // UniqueKeyProviderName is the name of a key provider in its org
+    UniqueKeyProviderName = pgsql.UniqueKeyProviderName
     // UniqueCeremonyApproval is the decision of a person about a ceremony
     UniqueCeremonyApproval = pgsql.UniqueCeremonyApproval
 )
@@ -83,6 +87,15 @@ var (
     // ErrIssuerInUse is returned by DeleteUpstreamIssuer when an issuer of
     // the org is under the upstream CA
     ErrIssuerInUse = pgsql.ErrIssuerInUse
+    // ErrKeyProviderChanged is returned by UpdateKeyProvider when the
+    // credentials were checked against another state of the key provider
+    ErrKeyProviderChanged = pgsql.ErrKeyProviderChanged
+    // ErrKeyProviderInUse is returned by DeleteKeyProvider when an issuer
+    // that is not Destroyed names the key provider
+    ErrKeyProviderInUse = pgsql.ErrKeyProviderInUse
+    // ErrTooManyKeyProviders is returned by RegisterKeyProvider when the org
+    // has model.MaxKeyProviders of them
+    ErrTooManyKeyProviders = pgsql.ErrTooManyKeyProviders
     // ErrCeremonyState is returned by a move of a ceremony that is not in
     // the state the move starts from
     ErrCeremonyState = pgsql.ErrCeremonyState
@@ -96,7 +109,7 @@ var (
 ```
 
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L417>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L440>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
@@ -105,7 +118,7 @@ func IsUniqueViolation(err error, prefix string) bool
 IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix \(empty for any\), so that a caller maps a conflict without parsing the message
 
 <a name="AuthorityTx"></a>
-## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L259>)
+## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L269>)
 
 AuthorityTx exposes the writes that can commit with a ceremony result.
 
@@ -114,7 +127,7 @@ type AuthorityTx = pgsql.AuthorityTx
 ```
 
 <a name="CaDb"></a>
-## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L270-L401>)
+## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L280-L422>)
 
 CaDb defines an interface for CRUD operations on the CA tables. Every mutation of an existing row names the org of the row, so a row of another org is not found or not deleted. State changes that must agree are one transaction: a certificate and its issue event, a root issuer and its trust anchor, a revocation and the certificate status, a CRL and the issuer's CRL number.
 
@@ -160,6 +173,17 @@ type CaDb interface {
     // issuer of the org is under fails with ErrIssuerInUse. The CRL stays
     // while another org has the upstream CA
     DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
+
+    // RegisterKeyProvider inserts a key provider of an org; one more than
+    // model.MaxKeyProviders fails with ErrTooManyKeyProviders
+    RegisterKeyProvider(ctx context.Context, m *model.KeyProvider) (*model.KeyProvider, error)
+    // UpdateKeyProvider stores the verified credentials of a key provider and
+    // makes it Active; it fails with ErrKeyProviderChanged when the row or
+    // the issuer they were checked against is not the current one
+    UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyProviderRequest) (*model.KeyProvider, error)
+    // DeleteKeyProvider deletes a key provider and returns its row; it fails
+    // with ErrKeyProviderInUse while an issuer that is not Destroyed names it
+    DeleteKeyProvider(ctx context.Context, orgID, id uint64) (*model.KeyProvider, error)
 
     // RegisterRoot registers a trust anchor; the same certificate in the
     // same scope updates its trust, in another scope fails with
@@ -254,7 +278,7 @@ type CaDb interface {
 ```
 
 <a name="CaReadonlyDb"></a>
-## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L150-L256>)
+## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L150-L266>)
 
 CaReadonlyDb defines an interface for Read operations on the CA tables: issuers, trust anchors, profiles, certificates, revocations and CRLs. Every row belongs to an org \(org\_id is NOT NULL\). A Get by ID returns the row of any scope and the caller verifies its org and project; a Find by label requires the org \(ErrOrgRequired\); a List names its org scope \(OrgID or AllOrgs\) or fails with ErrOrgScopeRequired.
 
@@ -288,6 +312,16 @@ type CaReadonlyDb interface {
     // org, one of its projects or the visible projects of the request; a
     // status without issuers has no entry
     CountIssuers(ctx context.Context, req *query.CountIssuersRequest) (model.IssuerCounts, error)
+
+    // GetKeyProvider returns a key provider of the org, by ID
+    GetKeyProvider(ctx context.Context, orgID, id uint64) (*model.KeyProvider, error)
+    // GetOrgKeyProviders returns the key providers of the org, oldest first,
+    // at most model.MaxKeyProviders
+    GetOrgKeyProviders(ctx context.Context, orgID uint64) (model.KeyProviderSlice, error)
+    // GetKeyProviderIssuer returns the issuer whose key proves that
+    // credentials reach the account of the key provider: the newest Active
+    // one, else the newest one that is not Destroyed
+    GetKeyProviderIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
 
     // GetRoot returns a trust anchor by ID
     GetRoot(ctx context.Context, id uint64) (*model.RootCertificate, error)
@@ -502,7 +536,7 @@ type OrgsReadonlyDb interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L458-L463>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L490-L495>)
 
 Provider provides complete DB access
 
@@ -516,7 +550,7 @@ type Provider interface {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L466>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L498>)
 
 ```go
 func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)
@@ -525,7 +559,7 @@ func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int,
 New creates a Provider instance
 
 <a name="StaleCrlError"></a>
-## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L263>)
+## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L273>)
 
 StaleCrlError is the ErrStaleCrlNumber of ImportCrl, with the number and the time of the last CRL that was imported for the upstream CA
 

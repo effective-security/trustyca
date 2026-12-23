@@ -203,6 +203,18 @@ message EventType {
         // CrlImported indicates that the CRL of an upstream CA, signed by
         // the tier that has its key, was imported
         CrlImported = 116;
+        // KeyProviderRegistered indicates that an org registered a key
+        // provider of its own
+        KeyProviderRegistered = 117;
+        // KeyProviderVerified indicates that the credentials of a key
+        // provider of an org were verified
+        KeyProviderVerified = 118;
+        // KeyProviderUpdated indicates that the credentials of a key
+        // provider of an org were replaced
+        KeyProviderUpdated = 119;
+        // KeyProviderDeleted indicates that a key provider of an org was
+        // deleted
+        KeyProviderDeleted = 120;
     }
 }
 

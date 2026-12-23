@@ -177,7 +177,7 @@ func TestRegistry_Resolve_Status(t *testing.T) {
 		Label:    "P1",
 		Type:     pb.AuthorityType_Issuing,
 		Subject:  &csr.X509Subject{CommonName: "Pending"},
-		Provider: f.prov,
+		Provider: f.kp,
 	})
 	require.NoError(t, err)
 	_, err = f.db.RegisterIssuer(f.ctx, pending, nil)

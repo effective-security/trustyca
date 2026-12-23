@@ -122,7 +122,7 @@ func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertifica
 		if isSignRequestError(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "failed to sign certificate: %s", callerProfile(err, res, req.Profile))
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to sign certificate")
+		return nil, signingError(ctx, err, "failed to sign certificate")
 	}
 	metricskey.CACertIssued.IncrCounter(1, issuer.Label(), req.Profile, orgID.String())
 
@@ -224,7 +224,7 @@ func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPRe
 
 	der, err := issuer.SignOCSP(ctx, oreq)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to sign OCSP")
+		return nil, signingError(ctx, err, "unable to sign OCSP")
 	}
 	metricskey.CAOcspSigned.IncrCounter(1, ikid, oreq.Status)
 
@@ -352,8 +352,22 @@ func subjectOf(subject *pb.X509Subject) *csr.X509Subject {
 	return res
 }
 
-// isSignRequestError returns true when the signing error is the request's
+// signingError returns the status of a signing error that is not the
+// request's. The answer of a key provider is Internal: its text would be read
+// as a status of the caller, such as not found or a bad request.
+func signingError(ctx context.Context, err error, msg string) error {
+	if core.IsProviderError(err) {
+		return httperror.NewGrpcFromCtx(ctx, codes.Internal, "%s", msg)
+	}
+	return httperror.WrapWithCtx(ctx, err, msg)
+}
+
+// isSignRequestError returns true when the signing error is the request's. The
+// answer of a key provider is not, whatever words it has.
 func isSignRequestError(err error) bool {
+	if core.IsProviderError(err) {
+		return false
+	}
 	msg := err.Error()
 	for _, marker := range signRequestErrorMarkers {
 		if strings.Contains(msg, marker) {

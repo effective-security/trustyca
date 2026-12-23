@@ -680,8 +680,10 @@ func (r *caRows) deleteProfile(_ context.Context, orgID, id uint64) (int64, erro
 // the profiles of org 1 created through internal/ca with the inmem crypto
 // provider. The mutations of the mock DB are expected by each test.
 type testCA struct {
-	ctx        context.Context
-	prov       cryptoprov.Provider
+	ctx  context.Context
+	prov cryptoprov.Provider
+	// software is the key provider of prov
+	software   *core.KeyProvider
 	keys       *core.Keys
 	registry   *core.Registry
 	cadb       *mocktrustycadb.MockCaDb
@@ -798,6 +800,7 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	tca := &testCA{
 		ctx:        ctx,
 		prov:       prov,
+		software:   software,
 		keys:       keys,
 		registry:   registry,
 		cadb:       cadb,
@@ -852,7 +855,7 @@ func (tca *testCA) newRoot(t testing.TB, orgID, projectID xdb.ID, label string) 
 		Label:     label,
 		Type:      pb.AuthorityType_Root,
 		Subject:   &csr.X509Subject{CommonName: label + " Root"},
-		Provider:  tca.prov,
+		Provider:  tca.software,
 	}, testRootProfile, profile)
 	require.NoError(t, err)
 	return tca.rows.addIssuer(m)
@@ -870,7 +873,7 @@ func (tca *testCA) newMLDSARoot(t testing.TB, orgID, projectID xdb.ID, label str
 		Type:      pb.AuthorityType_Root,
 		Subject:   &csr.X509Subject{CommonName: label + " Root"},
 		KeySpec:   &pb.KeySpec{Algo: core.KeyAlgoMLDSA, Size: csr.MLDSA44},
-		Provider:  tca.prov,
+		Provider:  tca.software,
 	}, testRootProfile, profile)
 	require.NoError(t, err)
 	return tca.rows.addIssuer(m)
@@ -893,7 +896,7 @@ func (tca *testCA) newChild(t testing.TB, parent *model.Issuer, caProfile string
 		Label:     label,
 		Type:      typ,
 		Subject:   &csr.X509Subject{CommonName: label + " CA"},
-		Provider:  tca.prov,
+		Provider:  tca.software,
 		Config:    cfg,
 	}, res)
 	require.NoError(t, err)
@@ -909,7 +912,7 @@ func (tca *testCA) newPending(t testing.TB, orgID, projectID xdb.ID, label strin
 		Label:     label,
 		Type:      pb.AuthorityType_Issuing,
 		Subject:   &csr.X509Subject{CommonName: label + " CA"},
-		Provider:  tca.prov,
+		Provider:  tca.software,
 	})
 	require.NoError(t, err)
 	return tca.rows.addIssuer(m)

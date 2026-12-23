@@ -75,6 +75,7 @@ func RegisterUpstreamIssuer(args ...any) (string, string) {
 			Set(schema.Issuer.ChainPem.Name, nil).
 			Set(schema.Issuer.RootPem.Name, nil).
 			Set(schema.Issuer.CsrPem.Name, nil).
+			Set(schema.Issuer.KeyProviderID.Name, nil).
 			Set(schema.Issuer.KeyProvider.Name, nil).
 			Set(schema.Issuer.KeyID.Name, nil).
 			Set(schema.Issuer.KeyProtected.Name, nil).

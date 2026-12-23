@@ -1657,6 +1657,16 @@ as RequestSha256`,
 			Documentation: `KeyProvider is the crypto provider holding the private key`,
 		},
 		{
+			Name:          "KeyProviderID",
+			FullName:      "pb.Issuer.KeyProviderID",
+			Display:       "Key Provider ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `KeyProviderID is the ID of the key provider of the org that holds the
+key; empty for a provider of the deployment`,
+		},
+		{
 			Name:          "Config",
 			FullName:      "pb.Issuer.Config",
 			Type:          "struct",
@@ -2068,6 +2078,67 @@ of an Issuer`,
 			Documentation: `Types lists the authority types whose keys the provider takes; empty
 when it takes every type`,
 		},
+		{
+			Name:          "ID",
+			FullName:      "pb.KeyProvider.ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ID of a provider of the org (OrgKeyProvider); empty for a provider of
+the deployment`,
+		},
+	},
+}
+
+var KeyProviderCredentials_MessageDescription = &api.MessageDescription{
+	Name:     "KeyProviderCredentials",
+	Display:  "Key Provider Credentials",
+	FullName: "pb.KeyProviderCredentials",
+	Documentation: `KeyProviderCredentials are what the service signs in to the cloud account
+of an org with: the credentials of one form. The secret ones are stored
+wrapped, and are never returned.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "RoleARN",
+			FullName:      "pb.KeyProviderCredentials.RoleARN",
+			Display:       "Role ARN",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `RoleARN is the ARN of an AWS IAM role that the service assumes with
+the external ID of the provider: the form to prefer, since the
+service stores no secret of the org. The trust policy of the role
+must require the external ID.`,
+		},
+		{
+			Name:          "AccessKeyID",
+			FullName:      "pb.KeyProviderCredentials.AccessKeyID",
+			Display:       "Access Key ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `AccessKeyID is the ID of an AWS access key of an IAM user, with its
+SecretAccessKey. A temporary key is refused: it is not renewed.`,
+		},
+		{
+			Name:          "SecretAccessKey",
+			FullName:      "pb.KeyProviderCredentials.SecretAccessKey",
+			Display:       "Secret Access Key",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `SecretAccessKey is the secret of the AWS access key`,
+		},
+		{
+			Name:          "ServiceAccountKey",
+			FullName:      "pb.KeyProviderCredentials.ServiceAccountKey",
+			Display:       "Service Account Key",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ServiceAccountKey is the content of the JSON key file of a Google
+Cloud service account`,
+		},
 	},
 }
 
@@ -2219,6 +2290,190 @@ var Org_MessageDescription = &api.MessageDescription{
 			SearchType:      "integer",
 			SearchOptions:   api.SearchOption_Sortable,
 			EnumDescription: pb.ItemStatus_Enum_EnumDescription,
+		},
+	},
+}
+
+var OrgKeyProvider_MessageDescription = &api.MessageDescription{
+	Name:     "OrgKeyProvider",
+	Display:  "Org Key Provider",
+	FullName: "pb.OrgKeyProvider",
+	Documentation: `OrgKeyProvider describes a key provider of an org: its own account of a
+cloud key management service, for the org and all its projects. Its secret
+credentials are never returned.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "ID",
+			FullName:      "pb.OrgKeyProvider.ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ID of the provider`,
+		},
+		{
+			Name:          "OrgID",
+			FullName:      "pb.OrgKeyProvider.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `OrgID of the owning org`,
+		},
+		{
+			Name:          "Name",
+			FullName:      "pb.OrgKeyProvider.Name",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Name of the provider, unique in the org: the KeyProvider of a
+RegisterIssuerRequest, of an ImportIssuerRequest and of an Issuer`,
+		},
+		{
+			Name:          "Description",
+			FullName:      "pb.OrgKeyProvider.Description",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Description of the provider`,
+		},
+		{
+			Name:            "Cloud",
+			FullName:        "pb.OrgKeyProvider.Cloud",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.KeyProviderCloud_Enum_EnumDescription,
+			Documentation:   `Cloud of the account`,
+		},
+		{
+			Name:            "Status",
+			FullName:        "pb.OrgKeyProvider.Status",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.KeyProviderStatus_Enum_EnumDescription,
+			Documentation:   `Status of the provider`,
+		},
+		{
+			Name:            "Types",
+			FullName:        "pb.OrgKeyProvider.Types",
+			Type:            "[]int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.AuthorityType_Enum_EnumDescription,
+			Documentation: `Types lists the authority types whose keys the provider takes; empty
+when it takes every type`,
+		},
+		{
+			Name:          "Region",
+			FullName:      "pb.OrgKeyProvider.Region",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Region of an AWS provider`,
+		},
+		{
+			Name:          "KeyRing",
+			FullName:      "pb.OrgKeyProvider.KeyRing",
+			Display:       "Key Ring",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `KeyRing of a Google Cloud provider:
+projects/{project}/locations/{location}/keyRings/{ring}`,
+		},
+		{
+			Name:          "Identity",
+			FullName:      "pb.OrgKeyProvider.Identity",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Identity is what the service signs in to the account as: the ARN of
+the role, the ID of the access key, or the email of the service
+account; empty while the provider has no credentials`,
+		},
+		{
+			Name:          "ExternalID",
+			FullName:      "pb.OrgKeyProvider.ExternalID",
+			Display:       "External ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ExternalID is the external ID that the trust policy of the role of an
+AWS provider must require. The service chose it, and it does not
+change.`,
+		},
+		{
+			Name:          "TrustPolicy",
+			FullName:      "pb.OrgKeyProvider.TrustPolicy",
+			Display:       "Trust Policy",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `TrustPolicy is the trust policy to install on the role of an AWS
+provider, in JSON; empty when the deployment admits no role`,
+		},
+		{
+			Name:          "Manufacturer",
+			FullName:      "pb.OrgKeyProvider.Manufacturer",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Manufacturer is the manufacturer attribute of the URI of a key in the
+provider (ImportIssuerRequest.KeyURI)`,
+		},
+		{
+			Name:          "Model",
+			FullName:      "pb.OrgKeyProvider.Model",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Model is the model attribute of the URI of a key in the provider`,
+		},
+		{
+			Name:          "VerifiedAt",
+			FullName:      "pb.OrgKeyProvider.VerifiedAt",
+			Display:       "Verified At",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `VerifiedAt is when the credentials were verified last, in RFC3339
+format`,
+		},
+		{
+			Name:          "CreatedAt",
+			FullName:      "pb.OrgKeyProvider.CreatedAt",
+			Display:       "Created At",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `CreatedAt in RFC3339 format`,
+		},
+		{
+			Name:          "UpdatedAt",
+			FullName:      "pb.OrgKeyProvider.UpdatedAt",
+			Display:       "Updated At",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `UpdatedAt in RFC3339 format`,
+		},
+	},
+}
+
+var OrgKeyProvidersResponse_MessageDescription = &api.MessageDescription{
+	Name:          "OrgKeyProvidersResponse",
+	Display:       "Org Key Providers Response",
+	FullName:      "pb.OrgKeyProvidersResponse",
+	Documentation: `OrgKeyProvidersResponse returns the key providers of an org, oldest first`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "Providers",
+			FullName:      "pb.OrgKeyProvidersResponse.Providers",
+			Type:          "[]struct",
+			StructName:    "pb.OrgKeyProvider",
+			SearchType:    "flat_object",
+			Documentation: `Providers of the org`,
 		},
 	},
 }
@@ -3110,6 +3365,36 @@ that scope; the issuer must belong to it.`,
 	},
 }
 
+var DeleteKeyProviderRequest_MessageDescription = &api.MessageDescription{
+	Name:     "DeleteKeyProviderRequest",
+	Display:  "Delete Key Provider Request",
+	FullName: "privpb.DeleteKeyProviderRequest",
+	Documentation: `DeleteKeyProviderRequest specifies the key provider to delete
+with the org named explicitly: the request of Backend.DeleteKeyProvider`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.DeleteKeyProviderRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ID",
+			FullName:      "privpb.DeleteKeyProviderRequest.ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `ID of the key provider`,
+		},
+	},
+}
+
 var DeleteProfileRequest_MessageDescription = &api.MessageDescription{
 	Name:     "DeleteProfileRequest",
 	Display:  "Delete Profile Request",
@@ -3412,6 +3697,27 @@ authority type; Unknown returns all`,
 	},
 }
 
+var GetOrgKeyProvidersRequest_MessageDescription = &api.MessageDescription{
+	Name:     "GetOrgKeyProvidersRequest",
+	Display:  "Get Org Key Providers Request",
+	FullName: "privpb.GetOrgKeyProvidersRequest",
+	Documentation: `GetOrgKeyProvidersRequest specifies the key providers of the org
+with the org named explicitly: the request of Backend.GetOrgKeyProviders`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.GetOrgKeyProvidersRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+	},
+}
+
 var GetPolicyRequest_MessageDescription = &api.MessageDescription{
 	Name:     "GetPolicyRequest",
 	Display:  "Get Policy Request",
@@ -3691,6 +3997,17 @@ It is stored protected by the data protection provider.`,
 			StructName:    "pb.IssuerConfig",
 			SearchType:    "flat_object",
 			Documentation: `Config provides runtime settings`,
+		},
+		{
+			Name:          "KeyProvider",
+			FullName:      "privpb.ImportIssuerRequest.KeyProvider",
+			Display:       "Key Provider",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `KeyProvider names the key provider that has the key of the KeyURI, as
+GetKeyProviders lists it; empty for a provider of the deployment,
+which the KeyURI finds`,
 		},
 	},
 }
@@ -4525,6 +4842,96 @@ certificate. Required when ParentID is set or Type is Root.`,
 	},
 }
 
+var RegisterKeyProviderRequest_MessageDescription = &api.MessageDescription{
+	Name:     "RegisterKeyProviderRequest",
+	Display:  "Register Key Provider Request",
+	FullName: "privpb.RegisterKeyProviderRequest",
+	Documentation: `RegisterKeyProviderRequest specifies a key provider of the org
+with the org named explicitly: the request of Backend.RegisterKeyProvider`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.RegisterKeyProviderRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "Name",
+			FullName:      "privpb.RegisterKeyProviderRequest.Name",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Max:           64,
+			Documentation: `Name of the provider, unique in the org: letters, digits, '.', '_' and
+'-'. The name of a provider of the deployment that the org can use is
+refused.`,
+		},
+		{
+			Name:          "Description",
+			FullName:      "privpb.RegisterKeyProviderRequest.Description",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Max:           1024,
+			Documentation: `Description of the provider`,
+		},
+		{
+			Name:            "Cloud",
+			FullName:        "privpb.RegisterKeyProviderRequest.Cloud",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.KeyProviderCloud_Enum_EnumDescription,
+			Required:        true,
+			Documentation:   `Cloud of the account`,
+		},
+		{
+			Name:          "Region",
+			FullName:      "privpb.RegisterKeyProviderRequest.Region",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Region of an AWS provider, e.g. us-west-2`,
+		},
+		{
+			Name:          "KeyRing",
+			FullName:      "privpb.RegisterKeyProviderRequest.KeyRing",
+			Display:       "Key Ring",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `KeyRing of a Google Cloud provider:
+projects/{project}/locations/{location}/keyRings/{ring}`,
+		},
+		{
+			Name:            "Types",
+			FullName:        "privpb.RegisterKeyProviderRequest.Types",
+			Type:            "[]int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.AuthorityType_Enum_EnumDescription,
+			Documentation: `Types lists the authority types whose keys the provider takes; empty
+takes every type`,
+		},
+		{
+			Name:       "Credentials",
+			FullName:   "privpb.RegisterKeyProviderRequest.Credentials",
+			Type:       "struct",
+			StructName: "pb.KeyProviderCredentials",
+			SearchType: "flat_object",
+			Documentation: `Credentials of the account. They may be left out, to learn the
+external ID and the trust policy before the role is made;
+UpdateKeyProvider sets them.`,
+		},
+	},
+}
+
 var RegisterProfileRequest_MessageDescription = &api.MessageDescription{
 	Name:     "RegisterProfileRequest",
 	Display:  "Register Profile Request",
@@ -5182,6 +5589,75 @@ that scope; the issuer must belong to it.`,
 	},
 }
 
+var UpdateKeyProviderRequest_MessageDescription = &api.MessageDescription{
+	Name:     "UpdateKeyProviderRequest",
+	Display:  "Update Key Provider Request",
+	FullName: "privpb.UpdateKeyProviderRequest",
+	Documentation: `UpdateKeyProviderRequest specifies the new credentials of a key provider
+with the org named explicitly: the request of Backend.UpdateKeyProvider`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.UpdateKeyProviderRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ID",
+			FullName:      "privpb.UpdateKeyProviderRequest.ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `ID of the key provider`,
+		},
+		{
+			Name:          "Credentials",
+			FullName:      "privpb.UpdateKeyProviderRequest.Credentials",
+			Type:          "struct",
+			StructName:    "pb.KeyProviderCredentials",
+			SearchType:    "flat_object",
+			Required:      true,
+			Documentation: `Credentials replace those of the provider; they may be of another form`,
+		},
+	},
+}
+
+var VerifyKeyProviderRequest_MessageDescription = &api.MessageDescription{
+	Name:     "VerifyKeyProviderRequest",
+	Display:  "Verify Key Provider Request",
+	FullName: "privpb.VerifyKeyProviderRequest",
+	Documentation: `VerifyKeyProviderRequest specifies the key provider to verify
+with the org named explicitly: the request of Backend.VerifyKeyProvider`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "OrgID",
+			FullName:      "privpb.VerifyKeyProviderRequest.OrgID",
+			Display:       "Org ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `OrgID of the owning org: the org of the token of the caller the CA
+service forwards, or the org a service identity names`,
+		},
+		{
+			Name:          "ID",
+			FullName:      "privpb.VerifyKeyProviderRequest.ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Required:      true,
+			Documentation: `ID of the key provider`,
+		},
+	},
+}
+
 // MessageAllocator defines constructor to allocate Protobuf message
 type MessageAllocator func() any
 
@@ -5219,12 +5695,15 @@ var (
 		"pb.IssuerURLs":                                      IssuerURLs_MessageDescription,
 		"pb.IssuersResponse":                                 IssuersResponse_MessageDescription,
 		"pb.KeyProvider":                                     KeyProvider_MessageDescription,
+		"pb.KeyProviderCredentials":                          KeyProviderCredentials_MessageDescription,
 		"pb.KeyProvidersResponse":                            KeyProvidersResponse_MessageDescription,
 		"pb.KeySpec":                                         KeySpec_MessageDescription,
 		"pb.NextPage":                                        NextPage_MessageDescription,
 		"pb.OCSPRequest":                                     OCSPRequest_MessageDescription,
 		"pb.OCSPResponse":                                    OCSPResponse_MessageDescription,
 		"pb.Org":                                             Org_MessageDescription,
+		"pb.OrgKeyProvider":                                  OrgKeyProvider_MessageDescription,
+		"pb.OrgKeyProvidersResponse":                         OrgKeyProvidersResponse_MessageDescription,
 		"pb.OrgsResponse":                                    OrgsResponse_MessageDescription,
 		"pb.ProfileTemplatesResponse":                        ProfileTemplatesResponse_MessageDescription,
 		"pb.ProfilesResponse":                                ProfilesResponse_MessageDescription,
@@ -5245,6 +5724,7 @@ var (
 		"privpb.CancelCeremonyRequest":                       CancelCeremonyRequest_MessageDescription,
 		"privpb.CreateCeremonyRequest":                       CreateCeremonyRequest_MessageDescription,
 		"privpb.DeleteIssuerRequest":                         DeleteIssuerRequest_MessageDescription,
+		"privpb.DeleteKeyProviderRequest":                    DeleteKeyProviderRequest_MessageDescription,
 		"privpb.DeleteProfileRequest":                        DeleteProfileRequest_MessageDescription,
 		"privpb.ExecuteCeremonyRequest":                      ExecuteCeremonyRequest_MessageDescription,
 		"privpb.GetCeremonyRequest":                          GetCeremonyRequest_MessageDescription,
@@ -5252,6 +5732,7 @@ var (
 		"privpb.GetCrlRequest":                               GetCrlRequest_MessageDescription,
 		"privpb.GetIssuerRequest":                            GetIssuerRequest_MessageDescription,
 		"privpb.GetKeyProvidersRequest":                      GetKeyProvidersRequest_MessageDescription,
+		"privpb.GetOrgKeyProvidersRequest":                   GetOrgKeyProvidersRequest_MessageDescription,
 		"privpb.GetPolicyRequest":                            GetPolicyRequest_MessageDescription,
 		"privpb.GetProfileRequest":                           GetProfileRequest_MessageDescription,
 		"privpb.GetProfileTemplatesRequest":                  GetProfileTemplatesRequest_MessageDescription,
@@ -5271,6 +5752,7 @@ var (
 		"privpb.ListRootsRequest":                            ListRootsRequest_MessageDescription,
 		"privpb.PublishCrlsRequest":                          PublishCrlsRequest_MessageDescription,
 		"privpb.RegisterIssuerRequest":                       RegisterIssuerRequest_MessageDescription,
+		"privpb.RegisterKeyProviderRequest":                  RegisterKeyProviderRequest_MessageDescription,
 		"privpb.RegisterProfileRequest":                      RegisterProfileRequest_MessageDescription,
 		"privpb.RegisterRootRequest":                         RegisterRootRequest_MessageDescription,
 		"privpb.RejectCeremonyRequest":                       RejectCeremonyRequest_MessageDescription,
@@ -5282,6 +5764,8 @@ var (
 		"privpb.UpdateCertificateLabelRequest":               UpdateCertificateLabelRequest_MessageDescription,
 		"privpb.UpdateCertificateLabelRequest.MetadataEntry": UpdateCertificateLabelRequest_MetadataEntry_MessageDescription,
 		"privpb.UpdateIssuerRequest":                         UpdateIssuerRequest_MessageDescription,
+		"privpb.UpdateKeyProviderRequest":                    UpdateKeyProviderRequest_MessageDescription,
+		"privpb.VerifyKeyProviderRequest":                    VerifyKeyProviderRequest_MessageDescription,
 	}
 
 	messageAllocators = map[string]MessageAllocator{
@@ -5316,12 +5800,15 @@ var (
 		"pb.IssuerURLs":                                      func() any { return new(pb.IssuerURLs) },
 		"pb.IssuersResponse":                                 func() any { return new(pb.IssuersResponse) },
 		"pb.KeyProvider":                                     func() any { return new(pb.KeyProvider) },
+		"pb.KeyProviderCredentials":                          func() any { return new(pb.KeyProviderCredentials) },
 		"pb.KeyProvidersResponse":                            func() any { return new(pb.KeyProvidersResponse) },
 		"pb.KeySpec":                                         func() any { return new(pb.KeySpec) },
 		"pb.NextPage":                                        func() any { return new(pb.NextPage) },
 		"pb.OCSPRequest":                                     func() any { return new(pb.OCSPRequest) },
 		"pb.OCSPResponse":                                    func() any { return new(pb.OCSPResponse) },
 		"pb.Org":                                             func() any { return new(pb.Org) },
+		"pb.OrgKeyProvider":                                  func() any { return new(pb.OrgKeyProvider) },
+		"pb.OrgKeyProvidersResponse":                         func() any { return new(pb.OrgKeyProvidersResponse) },
 		"pb.OrgsResponse":                                    func() any { return new(pb.OrgsResponse) },
 		"pb.ProfileTemplatesResponse":                        func() any { return new(pb.ProfileTemplatesResponse) },
 		"pb.ProfilesResponse":                                func() any { return new(pb.ProfilesResponse) },
@@ -5342,6 +5829,7 @@ var (
 		"privpb.CancelCeremonyRequest":                       func() any { return new(CancelCeremonyRequest) },
 		"privpb.CreateCeremonyRequest":                       func() any { return new(CreateCeremonyRequest) },
 		"privpb.DeleteIssuerRequest":                         func() any { return new(DeleteIssuerRequest) },
+		"privpb.DeleteKeyProviderRequest":                    func() any { return new(DeleteKeyProviderRequest) },
 		"privpb.DeleteProfileRequest":                        func() any { return new(DeleteProfileRequest) },
 		"privpb.ExecuteCeremonyRequest":                      func() any { return new(ExecuteCeremonyRequest) },
 		"privpb.GetCeremonyRequest":                          func() any { return new(GetCeremonyRequest) },
@@ -5349,6 +5837,7 @@ var (
 		"privpb.GetCrlRequest":                               func() any { return new(GetCrlRequest) },
 		"privpb.GetIssuerRequest":                            func() any { return new(GetIssuerRequest) },
 		"privpb.GetKeyProvidersRequest":                      func() any { return new(GetKeyProvidersRequest) },
+		"privpb.GetOrgKeyProvidersRequest":                   func() any { return new(GetOrgKeyProvidersRequest) },
 		"privpb.GetPolicyRequest":                            func() any { return new(GetPolicyRequest) },
 		"privpb.GetProfileRequest":                           func() any { return new(GetProfileRequest) },
 		"privpb.GetProfileTemplatesRequest":                  func() any { return new(GetProfileTemplatesRequest) },
@@ -5368,6 +5857,7 @@ var (
 		"privpb.ListRootsRequest":                            func() any { return new(ListRootsRequest) },
 		"privpb.PublishCrlsRequest":                          func() any { return new(PublishCrlsRequest) },
 		"privpb.RegisterIssuerRequest":                       func() any { return new(RegisterIssuerRequest) },
+		"privpb.RegisterKeyProviderRequest":                  func() any { return new(RegisterKeyProviderRequest) },
 		"privpb.RegisterProfileRequest":                      func() any { return new(RegisterProfileRequest) },
 		"privpb.RegisterRootRequest":                         func() any { return new(RegisterRootRequest) },
 		"privpb.RejectCeremonyRequest":                       func() any { return new(RejectCeremonyRequest) },
@@ -5379,6 +5869,8 @@ var (
 		"privpb.UpdateCertificateLabelRequest":               func() any { return new(UpdateCertificateLabelRequest) },
 		"privpb.UpdateCertificateLabelRequest.MetadataEntry": func() any { return make(map[string]string) },
 		"privpb.UpdateIssuerRequest":                         func() any { return new(UpdateIssuerRequest) },
+		"privpb.UpdateKeyProviderRequest":                    func() any { return new(UpdateKeyProviderRequest) },
+		"privpb.VerifyKeyProviderRequest":                    func() any { return new(VerifyKeyProviderRequest) },
 	}
 )
 
@@ -5396,6 +5888,9 @@ func (m *CreateCeremonyRequest) Validate(ctx context.Context) error {
 }
 func (m *DeleteIssuerRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, DeleteIssuerRequest_MessageDescription)
+}
+func (m *DeleteKeyProviderRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, DeleteKeyProviderRequest_MessageDescription)
 }
 func (m *DeleteProfileRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, DeleteProfileRequest_MessageDescription)
@@ -5417,6 +5912,9 @@ func (m *GetIssuerRequest) Validate(ctx context.Context) error {
 }
 func (m *GetKeyProvidersRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, GetKeyProvidersRequest_MessageDescription)
+}
+func (m *GetOrgKeyProvidersRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, GetOrgKeyProvidersRequest_MessageDescription)
 }
 func (m *GetPolicyRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, GetPolicyRequest_MessageDescription)
@@ -5475,6 +5973,9 @@ func (m *PublishCrlsRequest) Validate(ctx context.Context) error {
 func (m *RegisterIssuerRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, RegisterIssuerRequest_MessageDescription)
 }
+func (m *RegisterKeyProviderRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, RegisterKeyProviderRequest_MessageDescription)
+}
 func (m *RegisterProfileRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, RegisterProfileRequest_MessageDescription)
 }
@@ -5501,6 +6002,12 @@ func (m *UpdateCertificateLabelRequest) Validate(ctx context.Context) error {
 }
 func (m *UpdateIssuerRequest) Validate(ctx context.Context) error {
 	return api.ValidateRequest(ctx, m, UpdateIssuerRequest_MessageDescription)
+}
+func (m *UpdateKeyProviderRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, UpdateKeyProviderRequest_MessageDescription)
+}
+func (m *VerifyKeyProviderRequest) Validate(ctx context.Context) error {
+	return api.ValidateRequest(ctx, m, VerifyKeyProviderRequest_MessageDescription)
 }
 
 func GetMessageDescriptions() map[string]*api.MessageDescription {

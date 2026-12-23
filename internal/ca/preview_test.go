@@ -46,7 +46,7 @@ func TestPreviewRootIssuer(t *testing.T) {
 			Label:    "ROOT",
 			Type:     pb.AuthorityType_Root,
 			Subject:  &csr.X509Subject{CommonName: "Org Root", Names: []csr.X509Name{{Organization: "Org"}}},
-			Provider: f.prov,
+			Provider: f.kp,
 		}
 	}
 
@@ -111,7 +111,7 @@ func TestPreviewSignedIssuer(t *testing.T) {
 			Label:    label,
 			Type:     pb.AuthorityType_Intermediate,
 			Subject:  &csr.X509Subject{CommonName: label + " CA", Names: []csr.X509Name{{Organization: "Org"}}},
-			Provider: f.prov,
+			Provider: f.kp,
 		}
 	}
 

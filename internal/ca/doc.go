@@ -37,6 +37,15 @@
 // ActivatedIssuer build the rows the service registers, and SignSubordinate
 // signs the request of a CA whose key is in another tier.
 //
+// OrgKeyProviders are the key providers the orgs bring, each an account of a
+// cloud KMS that is signed in to with the credentials of the org. A provider
+// is selected by the ID of its row in the org of the issuer, never by a key
+// URI (Documentation/design/authorities.md section 6.3):
+//
+//	own, err := ca.NewOrgKeyProviders(caDb, dataProtection, ca.OrgKeyProvidersConfig{Enabled: true})
+//	keys.SetOrgProviders(own)
+//	providers, err := keys.Providers(ctx, orgID, pb.AuthorityType_Issuing) // those of the org first
+//
 // Catalog is the profile catalog of a deployment: the templates an org
 // copies its profiles from. A template signs nothing, and the registry never
 // resolves one; Catalog.Profile returns the definition of a copy, which the

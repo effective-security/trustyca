@@ -138,6 +138,41 @@ func TestPrintPb(t *testing.T) {
 		})
 	})
 
+	t.Run("OrgKeyProvider", func(t *testing.T) {
+		t.Parallel()
+		aws := &pb.OrgKeyProvider{
+			ID:           "70",
+			OrgID:        "5",
+			Name:         "own-kms",
+			Description:  "the KMS of the org",
+			Cloud:        pb.KeyProviderCloud_AWS,
+			Status:       pb.KeyProviderStatus_Active,
+			Types:        []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Issuing},
+			Region:       "us-west-2",
+			Identity:     "arn:aws:iam::123456789012:role/trustyca",
+			ExternalID:   "0a1b2c3d",
+			TrustPolicy:  "{\n  \"Version\": \"2012-10-17\"\n}",
+			Manufacturer: "AWSKMS",
+			Model:        "kp-70",
+			VerifiedAt:   "2026-01-02T00:00:00Z",
+			CreatedAt:    "2026-01-01T00:00:00Z",
+			UpdatedAt:    "2026-01-02T00:00:00Z",
+		}
+		capturePrint(aws)
+		capturePrint(&pb.OrgKeyProvidersResponse{
+			Providers: []*pb.OrgKeyProvider{
+				aws,
+				{
+					ID:      "71",
+					Name:    "google",
+					Cloud:   pb.KeyProviderCloud_GCP,
+					Status:  pb.KeyProviderStatus_Pending,
+					KeyRing: "projects/acme/locations/global/keyRings/ca",
+				},
+			},
+		})
+	})
+
 	t.Run("ServerMetadata", func(t *testing.T) {
 		t.Parallel()
 		capturePrint(&pb.ServerMetadata{

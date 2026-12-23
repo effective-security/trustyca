@@ -111,7 +111,7 @@ func TestPostQuantum_Hierarchy(t *testing.T) {
 		Type:     pb.AuthorityType_Root,
 		Subject:  &csr.X509Subject{CommonName: "PQ Root"},
 		KeySpec:  &pb.KeySpec{Algo: "ML-DSA", Size: 87},
-		Provider: f.prov,
+		Provider: f.kp,
 		Config:   ocspConfig(caProfile),
 	}
 	rootRow, err := f.keys.NewRootIssuer(f.ctx, rootReq, rootProfile, rootProfileDefinition)
@@ -143,7 +143,7 @@ func TestPostQuantum_Hierarchy(t *testing.T) {
 		Type:     pb.AuthorityType_Issuing,
 		Subject:  &csr.X509Subject{CommonName: "PQ Issuing CA"},
 		KeySpec:  &pb.KeySpec{Algo: "mldsa", Size: 65},
-		Provider: f.prov,
+		Provider: f.kp,
 		Config:   ocspConfig(),
 	}, parent)
 	require.NoError(t, err)
@@ -216,7 +216,7 @@ func TestPostQuantum_Hierarchy(t *testing.T) {
 		Label:    "EC_UNDER_PQ",
 		Type:     pb.AuthorityType_Issuing,
 		Subject:  &csr.X509Subject{CommonName: "EC under PQ"},
-		Provider: f.prov,
+		Provider: f.kp,
 		Config:   ecOCSP,
 	})
 	require.NoError(t, err)
@@ -286,7 +286,7 @@ func TestPostQuantum_OCSPSigner(t *testing.T) {
 			Type:     typ,
 			Subject:  &csr.X509Subject{CommonName: label},
 			KeySpec:  &pb.KeySpec{Algo: "ML-DSA", Size: 44},
-			Provider: f.prov,
+			Provider: f.kp,
 			Config:   cfg,
 		}
 	}

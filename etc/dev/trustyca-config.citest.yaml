@@ -55,6 +55,10 @@ ca:
     - name: kms
       description: KMS emulator of the integration test stack
       config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.citest.yaml
+  # the accounts of the orgs are in the emulator of the stack too
+  org_key_providers:
+    enabled: true
+    aws_endpoint: http://kms.local.trustyca.io:54551
   # the public addresses of the issuers are the routes of the aia listener
   # of the web pod, under the name the test runner reaches it by, and the
   # settings of an issuer name no other: the tests check the refusal

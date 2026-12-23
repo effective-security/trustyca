@@ -99,7 +99,7 @@ func TestKeys_Generate(t *testing.T) {
 	f := newFixture(t)
 	keyLabel := ca.KeyLabel(xdb.NewID(1), xdb.ID(0), "L2")
 
-	csrPEM, signer, ref, err := f.keys.Generate(f.ctx, f.prov, keyLabel, nil, &csr.CertificateRequest{CommonName: "Generated"})
+	csrPEM, signer, ref, err := f.keys.Generate(f.ctx, f.kp, keyLabel, nil, &csr.CertificateRequest{CommonName: "Generated"})
 	require.NoError(t, err)
 	assert.Equal(t, ca.SoftwareKeyProvider, ref.Provider)
 	assert.Equal(t, keyLabel, ref.KeyID)
@@ -121,17 +121,17 @@ func TestKeys_Generate(t *testing.T) {
 	assert.True(t, ca.PublicKeysEqual(signer.Public(), loaded.Public()))
 
 	// RSA
-	_, signer, _, err = f.keys.Generate(f.ctx, f.prov, keyLabel, &pb.KeySpec{Algo: "RSA", Size: 2048}, &csr.CertificateRequest{CommonName: "RSA"})
+	_, signer, _, err = f.keys.Generate(f.ctx, f.kp, keyLabel, &pb.KeySpec{Algo: "RSA", Size: 2048}, &csr.CertificateRequest{CommonName: "RSA"})
 	require.NoError(t, err)
 	assert.Equal(t, "*rsa.PublicKey", fmt.Sprintf("%T", signer.Public()))
 
 	// invalid spec
-	_, _, _, err = f.keys.Generate(f.ctx, f.prov, keyLabel, &pb.KeySpec{Algo: "DSA"}, &csr.CertificateRequest{CommonName: "x"})
+	_, _, _, err = f.keys.Generate(f.ctx, f.kp, keyLabel, &pb.KeySpec{Algo: "DSA"}, &csr.CertificateRequest{CommonName: "x"})
 	assert.EqualError(t, err, "unsupported key algorithm: DSA")
 
 	// a key can only be wrapped with a data protection provider
 	keys := newKeys(t, nil, f.prov)
-	_, _, _, err = keys.Generate(f.ctx, f.prov, keyLabel, nil, &csr.CertificateRequest{CommonName: "x"})
+	_, _, _, err = keys.Generate(f.ctx, f.kp, keyLabel, nil, &csr.CertificateRequest{CommonName: "x"})
 	assert.EqualError(t, err, "data protection provider is not configured")
 }
 
@@ -145,7 +145,7 @@ func TestKeys_Signer(t *testing.T) {
 	keyID, _, err := f.prov.IdentifyKey(t.Context(), priv)
 	require.NoError(t, err)
 	uri := inmemURI(f.prov, keyID)
-	ref, err := f.keys.KeyRefFromExport(f.ctx, f.prov, "label", []byte(uri+"\n"))
+	ref, err := f.keys.KeyRefFromExport(f.ctx, f.kp, "label", []byte(uri+"\n"))
 	require.NoError(t, err)
 	assert.Equal(t, &ca.KeyRef{Provider: inmemcrypto.ProviderName, KeyID: uri}, ref)
 	row := &model.Issuer{ID: xdb.NewID(1)}
@@ -170,7 +170,7 @@ func TestKeys_Signer(t *testing.T) {
 	assert.ErrorContains(t, err, "unable to unprotect key of issuer 5")
 
 	// a key wrapped with another secret
-	_, _, ref, err = f.keys.Generate(f.ctx, f.prov, "label", nil, &csr.CertificateRequest{CommonName: "x"})
+	_, _, ref, err = f.keys.Generate(f.ctx, f.kp, "label", nil, &csr.CertificateRequest{CommonName: "x"})
 	require.NoError(t, err)
 	ref.Apply(row)
 	otherDp, err := dataprotection.NewSymmetric([]byte("other-seed"))
@@ -185,9 +185,9 @@ func TestKeys_Signer(t *testing.T) {
 	assert.EqualError(t, err, "data protection provider is not configured")
 	_, err = none.Signer(f.ctx, &model.Issuer{ID: xdb.NewID(6), KeyID: uri})
 	assert.EqualError(t, err, "crypto providers are not configured")
-	_, err = none.Provider("", xdbID(1), pb.AuthorityType_Issuing)
+	_, err = none.Provider(t.Context(), "", xdbID(1), pb.AuthorityType_Issuing)
 	assert.ErrorIs(t, err, ca.ErrKeyProviderNotFound)
-	_, _, err = none.ImportKey(f.ctx, uri, nil, "label", signer.Public())
+	_, _, err = none.ImportKey(f.ctx, nil, uri, nil, "label", signer.Public())
 	assert.ErrorIs(t, err, ca.ErrKeyProviderNotFound)
 	assert.NoError(t, none.Destroy(f.ctx, row), "a software key needs no provider")
 	assert.EqualError(t, none.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(7), KeyID: uri}), "crypto providers are not configured")
@@ -198,7 +198,7 @@ func TestKeys_Provider(t *testing.T) {
 	f := newFixture(t)
 	org := xdbID(1)
 	for _, name := range []string{"", "inmem"} {
-		p, err := f.keys.Provider(name, org, pb.AuthorityType_Root)
+		p, err := f.keys.Provider(t.Context(), name, org, pb.AuthorityType_Root)
 		require.NoError(t, err, name)
 		assert.Same(t, f.prov, p.Provider, name)
 		assert.Equal(t, "inmem", p.Name)
@@ -207,7 +207,7 @@ func TestKeys_Provider(t *testing.T) {
 	// a provider is named as the configuration names it, not by its
 	// manufacturer and model
 	for _, name := range []string{"AWSKMS", "inmem/inmem", "INMEM"} {
-		_, err := f.keys.Provider(name, org, pb.AuthorityType_Root)
+		_, err := f.keys.Provider(t.Context(), name, org, pb.AuthorityType_Root)
 		require.ErrorIs(t, err, ca.ErrKeyProviderNotFound, name)
 		assert.ErrorContains(t, err, name)
 	}
@@ -302,6 +302,19 @@ func TestNewKeyProvider(t *testing.T) {
 	}
 }
 
+// names returns the names of the key providers the org can use, in the order
+// of preference
+func names(t testing.TB, keys *ca.Keys, orgID xdb.ID, typ pb.AuthorityType_Enum) []string {
+	t.Helper()
+	list, err := keys.Providers(t.Context(), orgID, typ)
+	require.NoError(t, err)
+	res := make([]string, 0, len(list))
+	for _, p := range list {
+		res = append(res, p.Name)
+	}
+	return res
+}
+
 // TestKeys_ProviderSelection covers the choice of the key provider of an
 // issuer: the order of the list is the preference, and a provider that does
 // not take the type or admit the org does not exist for the caller
@@ -319,17 +332,10 @@ func TestKeys_ProviderSelection(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []*ca.KeyProvider{dedicated, root, issuing, software}, keys.KeyProviders())
 
-	names := func(list []*ca.KeyProvider) []string {
-		res := make([]string, 0, len(list))
-		for _, p := range list {
-			res = append(res, p.Name)
-		}
-		return res
-	}
-	assert.Equal(t, []string{"acme-hsm", "root", "issuing", "inmem"}, names(keys.Providers(acme, pb.AuthorityType_Unknown)))
-	assert.Equal(t, []string{"root", "issuing", "inmem"}, names(keys.Providers(other, pb.AuthorityType_Unknown)))
-	assert.Equal(t, []string{"acme-hsm", "root", "inmem"}, names(keys.Providers(acme, pb.AuthorityType_Root)))
-	assert.Equal(t, []string{"issuing", "inmem"}, names(keys.Providers(other, pb.AuthorityType_Shaken)))
+	assert.Equal(t, []string{"acme-hsm", "root", "issuing", "inmem"}, names(t, keys, acme, pb.AuthorityType_Unknown))
+	assert.Equal(t, []string{"root", "issuing", "inmem"}, names(t, keys, other, pb.AuthorityType_Unknown))
+	assert.Equal(t, []string{"acme-hsm", "root", "inmem"}, names(t, keys, acme, pb.AuthorityType_Root))
+	assert.Equal(t, []string{"issuing", "inmem"}, names(t, keys, other, pb.AuthorityType_Shaken))
 
 	for _, tc := range []struct {
 		name string
@@ -355,7 +361,7 @@ func TestKeys_ProviderSelection(t *testing.T) {
 		{name: "acme-hsm", org: xdb.ID(0), typ: pb.AuthorityType_Root},
 		{name: "nope", org: acme, typ: pb.AuthorityType_Root},
 	} {
-		p, err := keys.Provider(tc.name, tc.org, tc.typ)
+		p, err := keys.Provider(t.Context(), tc.name, tc.org, tc.typ)
 		if tc.exp == "" {
 			require.ErrorIs(t, err, ca.ErrKeyProviderNotFound, "%s for %s", tc.name, tc.typ)
 			assert.EqualError(t, err, tc.name+": key provider not found", "the reason does not show")
@@ -368,10 +374,10 @@ func TestKeys_ProviderSelection(t *testing.T) {
 	// software keys disabled: the software provider is not offered, and a
 	// request that names it is told why
 	keys.DisableSoftwareKeys()
-	assert.Equal(t, []string{"root", "issuing"}, names(keys.Providers(other, pb.AuthorityType_Unknown)))
-	_, err = keys.Provider(ca.SoftwareKeyProvider, other, pb.AuthorityType_Issuing)
+	assert.Equal(t, []string{"root", "issuing"}, names(t, keys, other, pb.AuthorityType_Unknown))
+	_, err = keys.Provider(t.Context(), ca.SoftwareKeyProvider, other, pb.AuthorityType_Issuing)
 	assert.ErrorIs(t, err, ca.ErrSoftwareKeysDisabled)
-	p, err := keys.Provider("", other, pb.AuthorityType_Issuing)
+	p, err := keys.Provider(t.Context(), "", other, pb.AuthorityType_Issuing)
 	require.NoError(t, err)
 	assert.Equal(t, "issuing", p.Name)
 
@@ -379,10 +385,10 @@ func TestKeys_ProviderSelection(t *testing.T) {
 	only, err := ca.NewKeys([]*ca.KeyProvider{software, root}, nil)
 	require.NoError(t, err)
 	only.DisableSoftwareKeys()
-	_, err = only.Provider("", other, pb.AuthorityType_Issuing)
+	_, err = only.Provider(t.Context(), "", other, pb.AuthorityType_Issuing)
 	require.ErrorIs(t, err, ca.ErrKeyProviderNotFound)
 	assert.EqualError(t, err, "no key provider for Issuing: key provider not found")
-	p, err = only.Provider("", other, pb.AuthorityType_Root)
+	p, err = only.Provider(t.Context(), "", other, pb.AuthorityType_Root)
 	require.NoError(t, err)
 	assert.Equal(t, "root", p.Name, "the software provider is skipped")
 }
@@ -426,11 +432,12 @@ func TestKeys_ProvidersRace(t *testing.T) {
 				typ = pb.AuthorityType_Issuing
 			}
 			for range 200 {
-				p, err := keys.Provider("", org, typ)
+				p, err := keys.Provider(t.Context(), "", org, typ)
 				if assert.NoError(t, err) {
 					assert.Contains(t, p.Pb().Types, typ)
 				}
-				list := keys.Providers(org, pb.AuthorityType_Unknown)
+				list, err := keys.Providers(t.Context(), org, pb.AuthorityType_Unknown)
+				assert.NoError(t, err)
 				assert.Len(t, list, 2)
 				// the result is the caller's: changing it changes nothing
 				list[0] = nil
@@ -452,24 +459,24 @@ func TestKeys_ImportKey(t *testing.T) {
 	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
 
-	signer, ref, err := f.keys.ImportKey(f.ctx, "", keyPEM, "label", &key.PublicKey)
+	signer, ref, err := f.keys.ImportKey(f.ctx, nil, "", keyPEM, "label", &key.PublicKey)
 	require.NoError(t, err)
 	assert.True(t, ca.PublicKeysEqual(&key.PublicKey, signer.Public()))
 	assert.Equal(t, ca.SoftwareKeyProvider, ref.Provider)
 	assert.Equal(t, "label", ref.KeyID)
 	assert.NotEmpty(t, ref.Protected)
 
-	_, _, err = f.keys.ImportKey(f.ctx, "", keyPEM, "label", &other.PublicKey)
+	_, _, err = f.keys.ImportKey(f.ctx, nil, "", keyPEM, "label", &other.PublicKey)
 	assert.EqualError(t, err, "key does not match the certificate")
-	_, _, err = f.keys.ImportKey(f.ctx, "", nil, "label", &key.PublicKey)
+	_, _, err = f.keys.ImportKey(f.ctx, nil, "", nil, "label", &key.PublicKey)
 	assert.EqualError(t, err, "key is required")
-	_, _, err = f.keys.ImportKey(f.ctx, "", []byte("junk"), "label", &key.PublicKey)
+	_, _, err = f.keys.ImportKey(f.ctx, nil, "", []byte("junk"), "label", &key.PublicKey)
 	assert.ErrorContains(t, err, "invalid key")
-	_, _, err = f.keys.ImportKey(f.ctx, "https://kms/key", nil, "label", &key.PublicKey)
+	_, _, err = f.keys.ImportKey(f.ctx, nil, "https://kms/key", nil, "label", &key.PublicKey)
 	assert.EqualError(t, err, "invalid key URI")
-	_, _, err = f.keys.ImportKey(f.ctx, "pkcs11:manufacturer=inmem", nil, "label", &key.PublicKey)
+	_, _, err = f.keys.ImportKey(f.ctx, nil, "pkcs11:manufacturer=inmem", nil, "label", &key.PublicKey)
 	assert.ErrorContains(t, err, "invalid key URI")
-	_, _, err = f.keys.ImportKey(f.ctx, inmemURI(f.prov, "nope"), nil, "label", &key.PublicKey)
+	_, _, err = f.keys.ImportKey(f.ctx, nil, inmemURI(f.prov, "nope"), nil, "label", &key.PublicKey)
 	assert.ErrorContains(t, err, "unable to load key")
 
 	// a key by URI
@@ -478,11 +485,11 @@ func TestKeys_ImportKey(t *testing.T) {
 	keyID, _, err := f.prov.IdentifyKey(t.Context(), priv)
 	require.NoError(t, err)
 	uri := inmemURI(f.prov, keyID)
-	signer, ref, err = f.keys.ImportKey(f.ctx, uri, nil, "label", priv.(crypto.Signer).Public())
+	signer, ref, err = f.keys.ImportKey(f.ctx, nil, uri, nil, "label", priv.(crypto.Signer).Public())
 	require.NoError(t, err)
 	assert.Equal(t, &ca.KeyRef{Provider: inmemcrypto.ProviderName, KeyID: uri}, ref)
 	assert.True(t, ca.PublicKeysEqual(priv.(crypto.Signer).Public(), signer.Public()))
-	_, _, err = f.keys.ImportKey(f.ctx, uri, nil, "label", &other.PublicKey)
+	_, _, err = f.keys.ImportKey(f.ctx, nil, uri, nil, "label", &other.PublicKey)
 	assert.EqualError(t, err, "key does not match the certificate")
 
 	// the inmem provider manages keys: a URI key is destroyed in it, and a
@@ -490,7 +497,7 @@ func TestKeys_ImportKey(t *testing.T) {
 	row := &model.Issuer{ID: xdb.NewID(1)}
 	ref.Apply(row)
 	require.NoError(t, f.keys.Destroy(f.ctx, row))
-	_, _, err = f.keys.ImportKey(f.ctx, uri, nil, "label", priv.(crypto.Signer).Public())
+	_, _, err = f.keys.ImportKey(f.ctx, nil, uri, nil, "label", priv.(crypto.Signer).Public())
 	assert.ErrorContains(t, err, "unable to load key")
 	err = f.keys.Destroy(f.ctx, row)
 	assert.ErrorContains(t, err, "unable to destroy key of issuer 1")
@@ -499,7 +506,7 @@ func TestKeys_ImportKey(t *testing.T) {
 	assert.ErrorContains(t, f.keys.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(2), KeyID: "pkcs11:manufacturer=x"}), "invalid key URI of issuer 2")
 	assert.ErrorContains(t, f.keys.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(3), KeyID: strings.Replace(uri, "manufacturer=inmem", "manufacturer=AWSKMS", 1)}), "key provider of issuer 3")
 
-	_, err = f.keys.KeyRefFromExport(f.ctx, f.prov, "label", []byte("  "))
+	_, err = f.keys.KeyRefFromExport(f.ctx, f.kp, "label", []byte("  "))
 	assert.EqualError(t, err, "exported key is empty")
 }
 
@@ -525,14 +532,14 @@ func TestKeys_SoftwareKeysDisabled(t *testing.T) {
 	keyLabel := ca.KeyLabel(xdbID(1), xdbID(0), "NOSOFT")
 
 	// the inmem provider exports key material: refused
-	_, _, _, err = keys.Generate(f.ctx, f.prov, keyLabel, nil, &csr.CertificateRequest{CommonName: "x"})
+	_, _, _, err = keys.Generate(f.ctx, f.kp, keyLabel, nil, &csr.CertificateRequest{CommonName: "x"})
 	require.ErrorIs(t, err, ca.ErrSoftwareKeysDisabled)
 
 	// a PEM key: refused before it is parsed
 	root := testutils.NewTestCA(t, "No Software Root", nil)
-	_, _, err = keys.ImportKey(f.ctx, "", []byte(keyPEM(t, root.Key)), keyLabel, root.Cert.PublicKey)
+	_, _, err = keys.ImportKey(f.ctx, nil, "", []byte(keyPEM(t, root.Key)), keyLabel, root.Cert.PublicKey)
 	require.ErrorIs(t, err, ca.ErrSoftwareKeysDisabled)
-	_, _, err = keys.ImportKey(f.ctx, "", []byte("not a key"), keyLabel, root.Cert.PublicKey)
+	_, _, err = keys.ImportKey(f.ctx, nil, "", []byte("not a key"), keyLabel, root.Cert.PublicKey)
 	require.ErrorIs(t, err, ca.ErrSoftwareKeysDisabled)
 
 	// the wrapped key of a registered row still loads
@@ -542,6 +549,6 @@ func TestKeys_SoftwareKeysDisabled(t *testing.T) {
 	assert.NotNil(t, signer)
 
 	// allowed by default
-	_, _, _, err = f.keys.Generate(f.ctx, f.prov, keyLabel, nil, &csr.CertificateRequest{CommonName: "x"})
+	_, _, _, err = f.keys.Generate(f.ctx, f.kp, keyLabel, nil, &csr.CertificateRequest{CommonName: "x"})
 	require.NoError(t, err)
 }

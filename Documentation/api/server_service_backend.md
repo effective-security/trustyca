@@ -35,6 +35,7 @@ res, err := svc.SignCertificate(ctx, &privpb.SignCertificateRequest{
   - [func \(s \*Service\) Close\(\)](<#Service.Close>)
   - [func \(s \*Service\) CreateCeremony\(ctx context.Context, req \*privpb.CreateCeremonyRequest\) \(\*pb.Ceremony, error\)](<#Service.CreateCeremony>)
   - [func \(s \*Service\) DeleteIssuer\(ctx context.Context, req \*privpb.DeleteIssuerRequest\) \(\*emptypb.Empty, error\)](<#Service.DeleteIssuer>)
+  - [func \(s \*Service\) DeleteKeyProvider\(ctx context.Context, req \*privpb.DeleteKeyProviderRequest\) \(\*emptypb.Empty, error\)](<#Service.DeleteKeyProvider>)
   - [func \(s \*Service\) DeleteProfile\(ctx context.Context, req \*privpb.DeleteProfileRequest\) \(\*emptypb.Empty, error\)](<#Service.DeleteProfile>)
   - [func \(s \*Service\) ExecuteCeremony\(ctx context.Context, req \*privpb.ExecuteCeremonyRequest\) \(\*pb.ExecuteCeremonyResponse, error\)](<#Service.ExecuteCeremony>)
   - [func \(s \*Service\) GetCRL\(ctx context.Context, req \*privpb.GetCrlRequest\) \(\*pb.CrlResponse, error\)](<#Service.GetCRL>)
@@ -42,6 +43,7 @@ res, err := svc.SignCertificate(ctx, &privpb.SignCertificateRequest{
   - [func \(s \*Service\) GetCertificate\(ctx context.Context, req \*privpb.GetCertificateRequest\) \(\*pb.CertificateResponse, error\)](<#Service.GetCertificate>)
   - [func \(s \*Service\) GetIssuer\(ctx context.Context, req \*privpb.GetIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.GetIssuer>)
   - [func \(s \*Service\) GetKeyProviders\(ctx context.Context, req \*privpb.GetKeyProvidersRequest\) \(\*pb.KeyProvidersResponse, error\)](<#Service.GetKeyProviders>)
+  - [func \(s \*Service\) GetOrgKeyProviders\(ctx context.Context, req \*privpb.GetOrgKeyProvidersRequest\) \(\*pb.OrgKeyProvidersResponse, error\)](<#Service.GetOrgKeyProviders>)
   - [func \(s \*Service\) GetPolicy\(ctx context.Context, req \*privpb.GetPolicyRequest\) \(\*pb.ApprovalPolicy, error\)](<#Service.GetPolicy>)
   - [func \(s \*Service\) GetProfile\(ctx context.Context, req \*privpb.GetProfileRequest\) \(\*pb.CertProfile, error\)](<#Service.GetProfile>)
   - [func \(s \*Service\) GetProfileTemplates\(ctx context.Context, req \*privpb.GetProfileTemplatesRequest\) \(\*pb.ProfileTemplatesResponse, error\)](<#Service.GetProfileTemplates>)
@@ -60,6 +62,7 @@ res, err := svc.SignCertificate(ctx, &privpb.SignCertificateRequest{
   - [func \(s \*Service\) PublishCrls\(ctx context.Context, req \*privpb.PublishCrlsRequest\) \(\*pb.CrlsResponse, error\)](<#Service.PublishCrls>)
   - [func \(s \*Service\) RegisterGRPC\(r \*grpc.Server\)](<#Service.RegisterGRPC>)
   - [func \(s \*Service\) RegisterIssuer\(ctx context.Context, req \*privpb.RegisterIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.RegisterIssuer>)
+  - [func \(s \*Service\) RegisterKeyProvider\(ctx context.Context, req \*privpb.RegisterKeyProviderRequest\) \(\*pb.OrgKeyProvider, error\)](<#Service.RegisterKeyProvider>)
   - [func \(s \*Service\) RegisterProfile\(ctx context.Context, req \*privpb.RegisterProfileRequest\) \(\*pb.CertProfile, error\)](<#Service.RegisterProfile>)
   - [func \(s \*Service\) RegisterRoot\(ctx context.Context, req \*privpb.RegisterRootRequest\) \(\*pb.RootCertificate, error\)](<#Service.RegisterRoot>)
   - [func \(s \*Service\) RejectCeremony\(ctx context.Context, req \*privpb.RejectCeremonyRequest\) \(\*pb.Ceremony, error\)](<#Service.RejectCeremony>)
@@ -70,6 +73,8 @@ res, err := svc.SignCertificate(ctx, &privpb.SignCertificateRequest{
   - [func \(s \*Service\) SignOCSP\(ctx context.Context, req \*pb.OCSPRequest\) \(\*pb.OCSPResponse, error\)](<#Service.SignOCSP>)
   - [func \(s \*Service\) UpdateCertificateLabel\(ctx context.Context, req \*privpb.UpdateCertificateLabelRequest\) \(\*pb.CertificateResponse, error\)](<#Service.UpdateCertificateLabel>)
   - [func \(s \*Service\) UpdateIssuer\(ctx context.Context, req \*privpb.UpdateIssuerRequest\) \(\*pb.Issuer, error\)](<#Service.UpdateIssuer>)
+  - [func \(s \*Service\) UpdateKeyProvider\(ctx context.Context, req \*privpb.UpdateKeyProviderRequest\) \(\*pb.OrgKeyProvider, error\)](<#Service.UpdateKeyProvider>)
+  - [func \(s \*Service\) VerifyKeyProvider\(ctx context.Context, req \*privpb.VerifyKeyProviderRequest\) \(\*pb.OrgKeyProvider, error\)](<#Service.VerifyKeyProvider>)
 
 
 ## Constants
@@ -169,6 +174,15 @@ func (s *Service) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequ
 
 DeleteIssuer removes a Pending issuer of the org: the request that was never signed is given up. The row goes first, with the status as a condition, so an issuer activated in the meantime is kept; then its key is destroyed in its provider, and its label is free again. A key the provider does not destroy does not bring the row back: the failure is logged and the event of the deletion says that the key is left. An issuer that was ever Active is never deleted: UpdateIssuer archives and destroys it. An External issuer, the row of an upstream CA, has no key here and is removed once no issuer of the org is under it \(deleteUpstreamIssuer\). A request that names a project deletes an issuer of that project only.
 
+<a name="Service.DeleteKeyProvider"></a>
+### func \(\*Service\) [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L172>)
+
+```go
+func (s *Service) DeleteKeyProvider(ctx context.Context, req *privpb.DeleteKeyProviderRequest) (*emptypb.Empty, error)
+```
+
+DeleteKeyProvider removes a key provider of the org with its credentials, when no issuer that is not Destroyed has its key there. It touches no key, and works when the deployment turned the key providers of orgs off.
+
 <a name="Service.DeleteProfile"></a>
 ### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L233>)
 
@@ -215,7 +229,7 @@ func (s *Service) GetCertificate(ctx context.Context, req *privpb.GetCertificate
 GetCertificate returns a certificate of the org by its ID, its Subject Key Identifier \(the newest one of the key\), its SHA\-256 thumbprint, or the key identifier of its issuer and its serial number. A certificate of another org, or of a project the caller cannot read, is not found.
 
 <a name="Service.GetIssuer"></a>
-### func \(\*Service\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L203>)
+### func \(\*Service\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L216>)
 
 ```go
 func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (*pb.Issuer, error)
@@ -224,13 +238,22 @@ func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (
 GetIssuer returns an issuer of the org by ID, by label resolved in the project then in the org, or by IKID. An issuer found by ID or IKID must be of a project the caller can read, or org\-wide \(tenantScope.RowAccess\).
 
 <a name="Service.GetKeyProviders"></a>
-### func \(\*Service\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/provider.go#L18>)
+### func \(\*Service\) [GetKeyProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/provider.go#L20>)
 
 ```go
 func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvidersRequest) (*pb.KeyProvidersResponse, error)
 ```
 
-GetKeyProviders lists enabled providers in preference order. An operator may omit the org to see all providers for the selected authority type. The response exposes only names, descriptions, kinds and types.
+GetKeyProviders lists enabled providers in preference order: the Active ones of the org, then those of the deployment. An operator may omit the org to see all providers of the deployment for the selected authority type. The response exposes only names, descriptions, kinds and types, and the ID of a provider of the org.
+
+<a name="Service.GetOrgKeyProviders"></a>
+### func \(\*Service\) [GetOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L197>)
+
+```go
+func (s *Service) GetOrgKeyProviders(ctx context.Context, req *privpb.GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error)
+```
+
+GetOrgKeyProviders returns every key provider of the org, oldest first, without the secret credentials
 
 <a name="Service.GetPolicy"></a>
 ### func \(\*Service\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/policy.go#L46>)
@@ -323,7 +346,7 @@ func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListCertific
 ListCertificates returns the certificates of the org, newest first: of the project of the request, or of the org\-wide scope and every project the caller may read \(DESIGN.md section 3.3\)
 
 <a name="Service.ListIssuers"></a>
-### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L248>)
+### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L261>)
 
 ```go
 func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListIssuersRequest) (*pb.IssuersResponse, error)
@@ -393,6 +416,15 @@ func (s *Service) RegisterIssuer(ctx context.Context, req *privpb.RegisterIssuer
 ```
 
 RegisterIssuer creates an issuer of the org \(DESIGN.md section 5.2\): a self\-signed root when the type is Root, an issuer signed by the parent when ParentID is set, otherwise a Pending issuer with its CSR. The key is generated in the key provider the request names, or in the first one that admits the org and takes the type, and never leaves it; a software key is stored wrapped. Where the approval policy of the scope asks for two or more approvals the call is refused: the request is the operation of a ceremony \(CreateCeremony\).
+
+<a name="Service.RegisterKeyProvider"></a>
+### func \(\*Service\) [RegisterKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L32>)
+
+```go
+func (s *Service) RegisterKeyProvider(ctx context.Context, req *privpb.RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error)
+```
+
+RegisterKeyProvider registers a key provider of the org: its own account of a cloud key management service \(Documentation/design/authorities.md section 6.3\). It is Pending until VerifyKeyProvider, and nothing is asked of the cloud. The methods on the key providers of an org are not under its approval policy: they make no key and sign nothing.
 
 <a name="Service.RegisterProfile"></a>
 ### func \(\*Service\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L80>)
@@ -483,5 +515,23 @@ func (s *Service) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequ
 ```
 
 UpdateIssuer replaces the runtime settings of an issuer of the org, or moves it along its lifecycle: Active to Archived, Archived to Destroyed. Destroying an issuer removes its key from the crypto provider when the provider manages keys, and clears a wrapped software key. A request that names a project changes an issuer of that project only. The destruction is under the approval policy of the scope of the issuer: where it asks for two or more approvals the call is refused, and the request is the operation of a ceremony. The settings and the archival are not.
+
+<a name="Service.UpdateKeyProvider"></a>
+### func \(\*Service\) [UpdateKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L104>)
+
+```go
+func (s *Service) UpdateKeyProvider(ctx context.Context, req *privpb.UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error)
+```
+
+UpdateKeyProvider replaces the credentials of a key provider of the org, after the checks of VerifyKeyProvider. Credentials that fail a check are not stored.
+
+<a name="Service.VerifyKeyProvider"></a>
+### func \(\*Service\) [VerifyKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L83>)
+
+```go
+func (s *Service) VerifyKeyProvider(ctx context.Context, req *privpb.VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error)
+```
+
+VerifyKeyProvider checks the credentials of a key provider of the org against its cloud account and makes the provider Active
 
 Generated by [gomarkdoc](<https://github.com/princjef/gomarkdoc>)

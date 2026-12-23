@@ -166,6 +166,7 @@ type IssuerImportCmd struct {
 	Intermediates           string `help:"the PEM file of the intermediate CA certificates"`
 	Root                    string `help:"the PEM file of the root CA certificate"`
 	KeyURI                  string `name:"key-uri" help:"the URI of the key in a crypto provider, e.g. pkcs11:...; its label there starts with trustyca/{org}/{project}/, with 0 for no project"`
+	KeyProvider             string `help:"the name of the key provider of the org that has the key of --key-uri; empty for a provider of the server"`
 	KeyFile                 string `help:"the PEM file of the private key, stored protected by the service; not with --ceremony, which stores its request"`
 	cliflags.IssuerSettings `embed:""`
 	CeremonyFlags           `embed:""`
@@ -179,6 +180,9 @@ func (a *IssuerImportCmd) Run(app App) error {
 	}
 	if (a.KeyURI == "") == (a.KeyFile == "") {
 		return errors.New("one of --key-uri and --key-file is required")
+	}
+	if a.KeyProvider != "" && a.KeyURI == "" {
+		return errors.New("--key-provider requires --key-uri")
 	}
 	if a.Ceremony && a.KeyFile != "" {
 		return errors.New("a ceremony takes no private key: import the key by --key-uri")
@@ -209,6 +213,7 @@ func (a *IssuerImportCmd) Run(app App) error {
 		Root:          root,
 		KeyURI:        a.KeyURI,
 		KeyPem:        key,
+		KeyProvider:   a.KeyProvider,
 		Config:        a.Config(),
 	}
 	if a.Ceremony {

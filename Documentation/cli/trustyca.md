@@ -102,6 +102,14 @@ Commands:
                                   authority requires
   ca providers                    list the key providers the selected org can
                                   keep the keys of its issuers in
+  ca provider register            register a key provider: an AWS KMS or a
+                                  Google Cloud KMS account of the org
+  ca provider verify              check the credentials of a key provider
+                                  against its account and make it active
+  ca provider update              replace the credentials of a key provider
+  ca provider delete              remove a key provider that no issuer has its
+                                  key in
+  ca provider list                list the key providers of the org
   ca metadata                     print the server metadata: the URL templates
                                   the server offers and accepts for the AIA,
                                   OCSP and CRL addresses of an issuer

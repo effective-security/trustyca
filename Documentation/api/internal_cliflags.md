@@ -29,15 +29,21 @@ The files of a signing step are reserved before the call and written after it \(
 - [func CheckCertificateDigest\(certPEM, expected string\) error](<#CheckCertificateDigest>)
 - [func LoadProfile\(file, label string\) \(\*pb.CertProfile, error\)](<#LoadProfile>)
 - [func ParseAuthorityType\(val string\) \(pb.AuthorityType\_Enum, error\)](<#ParseAuthorityType>)
+- [func ParseAuthorityTypes\(vals \[\]string\) \(\[\]pb.AuthorityType\_Enum, error\)](<#ParseAuthorityTypes>)
 - [func ParseCeremonyStatus\(val string\) \(pb.CeremonyStatus\_Enum, error\)](<#ParseCeremonyStatus>)
 - [func ParseCeremonyType\(val string\) \(pb.CeremonyType\_Enum, error\)](<#ParseCeremonyType>)
 - [func ParseCertificateStatus\(val string\) \(pb.CertificateStatus\_Enum, error\)](<#ParseCertificateStatus>)
+- [func ParseCloud\(val string\) \(pb.KeyProviderCloud\_Enum, error\)](<#ParseCloud>)
 - [func ParseIssuerStatus\(val string\) \(pb.IssuerStatus\_Enum, error\)](<#ParseIssuerStatus>)
 - [func ParseReason\(val string\) \(pb.ReasonCode\_Enum, error\)](<#ParseReason>)
 - [func ParseRequiredAuthorityType\(val string\) \(pb.AuthorityType\_Enum, error\)](<#ParseRequiredAuthorityType>)
 - [func ParseTrust\(val string\) \(pb.Trust\_Enum, error\)](<#ParseTrust>)
 - [func ReadPEM\(path, what string\) \(string, error\)](<#ReadPEM>)
 - [func WriteSigned\(files \*clioutput.Files, res \*pb.IssuerCertificateResponse\) error](<#WriteSigned>)
+- [type AccountFlags](<#AccountFlags>)
+- [type CredentialFlags](<#CredentialFlags>)
+  - [func \(f \*CredentialFlags\) Request\(\) \(\*pb.KeyProviderCredentials, error\)](<#CredentialFlags.Request>)
+  - [func \(f \*CredentialFlags\) RequiredRequest\(\) \(\*pb.KeyProviderCredentials, error\)](<#CredentialFlags.RequiredRequest>)
 - [type IssuerSettings](<#IssuerSettings>)
   - [func \(f \*IssuerSettings\) Config\(\) \*pb.IssuerConfig](<#IssuerSettings.Config>)
 - [type KeyFlags](<#KeyFlags>)
@@ -79,6 +85,15 @@ func ParseAuthorityType(val string) (pb.AuthorityType_Enum, error)
 
 ParseAuthorityType parses an authority type of a flag; empty is Unknown, which filters nothing
 
+<a name="ParseAuthorityTypes"></a>
+## func [ParseAuthorityTypes](<https://github.com/effective-security/trustyca/blob/main/internal/cliflags/keyprovider.go#L109>)
+
+```go
+func ParseAuthorityTypes(vals []string) ([]pb.AuthorityType_Enum, error)
+```
+
+ParseAuthorityTypes parses the authority types of a flag
+
 <a name="ParseCeremonyStatus"></a>
 ## func [ParseCeremonyStatus](<https://github.com/effective-security/trustyca/blob/main/internal/cliflags/parse.go#L49>)
 
@@ -105,6 +120,15 @@ func ParseCertificateStatus(val string) (pb.CertificateStatus_Enum, error)
 ```
 
 ParseCertificateStatus parses a certificate status of a flag; empty is Unknown, which filters nothing
+
+<a name="ParseCloud"></a>
+## func [ParseCloud](<https://github.com/effective-security/trustyca/blob/main/internal/cliflags/keyprovider.go#L100>)
+
+```go
+func ParseCloud(val string) (pb.KeyProviderCloud_Enum, error)
+```
+
+ParseCloud parses the required cloud of a key provider
 
 <a name="ParseIssuerStatus"></a>
 ## func [ParseIssuerStatus](<https://github.com/effective-security/trustyca/blob/main/internal/cliflags/parse.go#L10>)
@@ -159,6 +183,52 @@ func WriteSigned(files *clioutput.Files, res *pb.IssuerCertificateResponse) erro
 ```
 
 WriteSigned writes the certificate of a signing step to the reserved files, and keeps the certificate ID in the error for recovery
+
+<a name="AccountFlags"></a>
+## type [AccountFlags](<https://github.com/effective-security/trustyca/blob/main/internal/cliflags/keyprovider.go#L90-L97>)
+
+AccountFlags describe the cloud account of a new key provider
+
+```go
+type AccountFlags struct {
+    Name        string   `required:"" help:"the name of the key provider, unique in the org"`
+    Description string   `help:"the description of the key provider"`
+    Cloud       string   `required:"" help:"the cloud of the account: AWS|GCP"`
+    Region      string   `help:"the region of an AWS account, e.g. us-west-2"`
+    KeyRing     string   `help:"the key ring of a Google Cloud account: projects/{project}/locations/{location}/keyRings/{ring}"`
+    Types       []string `name:"type" help:"the authority types whose keys the provider takes: Root|Intermediate|Issuing|Shaken|ShakenDelegated; every type when empty"`
+}
+```
+
+<a name="CredentialFlags"></a>
+## type [CredentialFlags](<https://github.com/effective-security/trustyca/blob/main/internal/cliflags/keyprovider.go#L20-L23>)
+
+CredentialFlags are the credentials of a key provider of an org. A secret is read from a file and is never a flag: the arguments of a command are in the history of the shell and in the list of the processes.
+
+```go
+type CredentialFlags struct {
+    RoleARN     string `name:"role-arn" xor:"credentials" help:"the ARN of the AWS IAM role the service assumes, with the external ID and the trust policy of the provider"`
+    Credentials string `xor:"credentials" help:"the JSON file of the credentials: the output of 'aws iam create-access-key', or the key file of a Google Cloud service account; delete the file after it is sent"`
+}
+```
+
+<a name="CredentialFlags.Request"></a>
+### func \(\*CredentialFlags\) [Request](<https://github.com/effective-security/trustyca/blob/main/internal/cliflags/keyprovider.go#L33>)
+
+```go
+func (f *CredentialFlags) Request() (*pb.KeyProviderCredentials, error)
+```
+
+Request returns the credentials as the API carries them, or nil when no flag is set. No error has the content of the file.
+
+<a name="CredentialFlags.RequiredRequest"></a>
+### func \(\*CredentialFlags\) [RequiredRequest](<https://github.com/effective-security/trustyca/blob/main/internal/cliflags/keyprovider.go#L78>)
+
+```go
+func (f *CredentialFlags) RequiredRequest() (*pb.KeyProviderCredentials, error)
+```
+
+RequiredRequest is Request for a command that replaces credentials
 
 <a name="IssuerSettings"></a>
 ## type [IssuerSettings](<https://github.com/effective-security/trustyca/blob/main/internal/cliflags/flags.go#L25-L35>)

@@ -121,6 +121,7 @@ func (p *Provider) registerIssuer(ctx context.Context, im *model.Issuer) (*model
 		im.ChainPem,
 		im.RootPem,
 		im.CsrPem,
+		im.KeyProviderID,
 		im.KeyProvider,
 		im.KeyID,
 		im.KeyProtected,

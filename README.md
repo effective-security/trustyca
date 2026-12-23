@@ -522,6 +522,25 @@ stack: `issuing` (`kms1`) for the issuing and STIR/SHAKEN authorities, and
 deployment keeps the tiers that sign CA certificates apart.
 `trustyca ca providers` lists what the selected org can use, and
 `trustycactl ca providers --org <id>` what any org can use.
+
+An org can bring its own AWS KMS or Google Cloud KMS account
+(`ca.org_key_providers`, off unless configured). An Owner registers it, and the
+issuers of the org keep their keys there:
+
+```sh
+# an AWS role: the answer has the external ID and the trust policy to install
+trustyca ca provider register --name acme-kms --cloud AWS --region us-west-2
+trustyca ca provider update $PROVIDER_ID --role-arn arn:aws:iam::123456789012:role/trustyca
+
+# or an access key, or the key file of a Google service account
+trustyca ca provider register --name acme-kms --cloud AWS --region us-west-2 --credentials key.json
+trustyca ca provider verify $PROVIDER_ID
+```
+
+Prefer the role: the service then stores no secret of the org.
+[authorities.md](Documentation/design/authorities.md) section 6.3 has the
+details, with the one rule for the IAM policy of the signing pods.
+
 `crypto_provider` is for the keys of the service itself (a token signing key
 named by its URI), and is empty in the dev configuration.
 

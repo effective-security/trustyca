@@ -61,6 +61,27 @@ var (
 	// (KeyProvider.Admits): a provider of others is not told from one that
 	// does not exist
 	ErrKeyProviderNotFound = errors.New("key provider not found")
+	// ErrOrgKeyProvidersDisabled is returned by OrgKeyProviders when the
+	// deployment does not take key providers of orgs
+	// (ca.org_key_providers.enabled)
+	ErrOrgKeyProvidersDisabled = errors.New("the server does not take key providers of orgs")
+	// ErrKeyProviderNotActive is returned when an org uses a key provider of
+	// its own whose credentials were not verified
+	ErrKeyProviderNotActive = errors.New("the key provider is not verified")
+	// ErrInvalidKeyProvider is what a key provider of an org is refused with
+	// for its settings or for the form of its credentials, before any
+	// request to its cloud
+	ErrInvalidKeyProvider = errors.New("invalid key provider")
+	// ErrKeyProviderAccess is what the credentials of a key provider of an
+	// org are refused with when its cloud account does not take them, takes
+	// them without the external ID, or does not give the key of an issuer
+	ErrKeyProviderAccess = errors.New("the credentials of the key provider are not accepted")
+	// ErrKeyUnavailable is what errors.Is reports for a failure to load a key
+	// that is not of the request: its key provider, or the data protection
+	// provider, did not give it. Such an error keeps the message of its cause
+	// (keyError), which can have details of the provider: it is for the log,
+	// not for the caller (IsProviderError).
+	ErrKeyUnavailable = errors.New("the key is not available")
 	// ErrRootNotSelfSigned is returned by Keys when the root of the chain of
 	// an issuer certificate does not sign itself: the verification of a
 	// chain takes the root the caller names as given, so only a root whose
@@ -131,6 +152,44 @@ func crlNotNewer(format string, args ...any) error {
 		kind:  ErrCrlNotNewer,
 		cause: errors.Errorf(ErrCrlNotNewer.Error()+": "+format, args...),
 	}
+}
+
+// keyError is a failure to load a key. It has the message of its cause and is
+// ErrKeyUnavailable for errors.Is.
+type keyError struct {
+	cause error
+}
+
+// Error returns the message of the cause
+func (e *keyError) Error() string {
+	return e.cause.Error()
+}
+
+// Unwrap returns the cause
+func (e *keyError) Unwrap() error {
+	return e.cause
+}
+
+// Is reports whether the target is ErrKeyUnavailable
+func (e *keyError) Is(target error) bool {
+	return target == ErrKeyUnavailable
+}
+
+// IsProviderError reports whether the error is a failure of a key provider: a
+// key that did not load (ErrKeyUnavailable), or an answer of a cloud to a
+// request to make a key or to sign. The caller did not cause it, whatever its
+// message says, and does not get the message: it can name the account and the
+// identity of the service.
+func IsProviderError(err error) bool {
+	if errors.Is(err, ErrKeyUnavailable) || cloudCode(err) != noCloudCode {
+		return true
+	}
+	// a request of the AWS SDK that got no answer
+	var op interface {
+		Service() string
+		Operation() string
+	}
+	return errors.As(err, &op)
 }
 
 // issuerRequestError is an error the request of a subordinate CA causes. It

@@ -57,7 +57,7 @@ func (f *fixture) pending(orgID, projectID xdb.ID, label string, typ pb.Authorit
 		Label:     label,
 		Type:      typ,
 		Subject:   &csr.X509Subject{CommonName: label + " CA", Names: []csr.X509Name{{Organization: "Tier " + label}}},
-		Provider:  f.prov,
+		Provider:  f.kp,
 	})
 	require.NoError(f.t, err)
 	row, err := f.db.RegisterIssuer(f.ctx, m, nil)

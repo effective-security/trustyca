@@ -35,13 +35,18 @@ func bindRequest(typ pb.CeremonyType_Enum, request proto.Message, op operation) 
 		SignerProvider, Skid, Fingerprint, Chain, Root string
 		Config                                         *pb.IssuerConfig
 		TTL                                            int64
+		// ProviderID is the row of the key provider of the org: another
+		// provider under the same name needs new approvals. It is left out
+		// for a provider of the deployment, whose requests keep their digest.
+		ProviderID uint64 `json:",omitempty"`
 	}{Type: typ}
 	var issuer *model.Issuer
 	switch o := op.(type) {
 	case *registerIssuerOp:
-		inputs.Provider = o.keyProvider
-		inputs.Manufacturer = o.req.Provider.Manufacturer()
-		inputs.Model = o.req.Provider.Model()
+		inputs.Provider = o.req.Provider.Name
+		inputs.Manufacturer = o.req.Provider.Provider.Manufacturer()
+		inputs.Model = o.req.Provider.Provider.Model()
+		inputs.ProviderID = o.req.Provider.RowID
 		if o.parent != nil {
 			issuer = o.parent.Row
 			inputs.Profile = pbconv.ProfileToPb(o.profileLabel, o.parent.Profile)
@@ -53,6 +58,7 @@ func bindRequest(typ pb.CeremonyType_Enum, request proto.Message, op operation) 
 		inputs.Profile = pbconv.ProfileToPb(o.profile, o.res.Profile)
 	case *importIssuerOp:
 		issuer = o.row
+		inputs.ProviderID = o.row.KeyProviderID.UInt64()
 	case *activateIssuerOp:
 		issuer = o.activated
 	case *updateIssuerOp:

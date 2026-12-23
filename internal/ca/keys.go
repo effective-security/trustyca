@@ -129,6 +129,9 @@ type KeyRef struct {
 	// Provider is the name of the key provider that holds the key
 	// (KeyProvider.Name), or SoftwareKeyProvider
 	Provider string
+	// ProviderID is the row of a key provider of the org
+	// (KeyProvider.RowID); zero for a provider of the deployment
+	ProviderID uint64
 	// KeyID is the URI of the key in its provider, or the key label of a
 	// software key
 	KeyID string
@@ -140,6 +143,10 @@ type KeyRef struct {
 // Apply sets the key columns of the issuer row
 func (r *KeyRef) Apply(m *model.Issuer) {
 	m.KeyProvider = r.Provider
+	m.KeyProviderID = xdb.ID(0)
+	if r.ProviderID != 0 {
+		m.KeyProviderID = xdb.NewID(r.ProviderID)
+	}
 	m.KeyID = r.KeyID
 	m.KeyProtected = xdb.NULLString(r.Protected)
 }
@@ -159,6 +166,9 @@ type Keys struct {
 	// softwareKeys allows keys that no crypto provider holds, which are
 	// stored wrapped; off in production
 	softwareKeys bool
+	// orgs has the key providers the orgs bring; nil when the instance has
+	// none. It is set before the first use of Keys.
+	orgs *OrgKeyProviders
 }
 
 // NewKeys returns the key management over the key providers of the
@@ -175,6 +185,10 @@ func NewKeys(providers []*KeyProvider, dp dataprotection.Provider) (*Keys, error
 	for _, p := range providers {
 		if p == nil || p.Provider == nil {
 			return nil, errors.New("key provider is required")
+		}
+		if strings.HasPrefix(p.Provider.Model(), orgProviderModelPrefix) {
+			// a key URI with such a model is of a provider of an org
+			return nil, errors.Errorf("key provider %s: a model with the prefix %s is reserved", p.Name, orgProviderModelPrefix)
 		}
 		for _, other := range k.providers {
 			if other.Name == p.Name {
@@ -208,7 +222,29 @@ func (k *Keys) DisableSoftwareKeys() {
 	k.softwareKeys = false
 }
 
-// KeyProviders returns every key provider, in the order of preference
+// SetOrgProviders adds the key providers the orgs bring. It is called once,
+// before the first use of Keys.
+func (k *Keys) SetOrgProviders(orgs *OrgKeyProviders) {
+	k.orgs = orgs
+}
+
+// OrgProviders returns the key providers the orgs bring; nil when the
+// instance has none
+func (k *Keys) OrgProviders() *OrgKeyProviders {
+	return k.orgs
+}
+
+// ReservedName reports whether a key provider of the org cannot have the
+// name: it is the name of a provider of the deployment that the org can
+// use, or of the software keys
+func (k *Keys) ReservedName(name string, orgID xdb.ID) bool {
+	return name == SoftwareKeyProvider || slices.ContainsFunc(k.providers, func(p *KeyProvider) bool {
+		return p.Name == name && p.AdmitsOrg(orgID)
+	})
+}
+
+// KeyProviders returns every key provider of the deployment, in the order of
+// preference
 func (k *Keys) KeyProviders() []*KeyProvider {
 	return slices.Clone(k.providers)
 }
@@ -220,10 +256,44 @@ func (k *Keys) AvailableProviders(typ pb.AuthorityType_Enum) []*KeyProvider {
 }
 
 // Providers returns the key providers the org may keep a key of the
-// authority type in, in the order of preference; Unknown asks for every
-// type. A software provider is left out when software keys are disabled.
-func (k *Keys) Providers(orgID xdb.ID, typ pb.AuthorityType_Enum) []*KeyProvider {
-	return k.providersFor(typ, &orgID)
+// authority type in, in the order of preference: its own ones that are
+// Active, then those of the deployment. Unknown asks for every type. A
+// software provider is left out when software keys are disabled, and so is a
+// provider of the deployment whose name one of the org has (hasName): the
+// name of each one listed selects it. The providers of the org are
+// descriptions only: Provider loads one.
+func (k *Keys) Providers(ctx context.Context, orgID xdb.ID, typ pb.AuthorityType_Enum) ([]*KeyProvider, error) {
+	var list []*KeyProvider
+	rows, err := k.orgs.rows(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if row.Status != pb.KeyProviderStatus_Active {
+			continue
+		}
+		p := describeOrgProvider(row)
+		if p.TakesType(typ) {
+			list = append(list, p)
+		}
+	}
+	for _, p := range k.providersFor(typ, &orgID) {
+		if !hasName(rows, p.Name) {
+			list = append(list, p)
+		}
+	}
+	return list, nil
+}
+
+// hasName reports whether the org has a key provider with the name, in any
+// status and for any authority type. The name is then the one of the org
+// only: a provider of the deployment that got it later (ReservedName refuses
+// the other order) is not used in its place, since a caller who names the KMS
+// of the org must not get a key in another one.
+func hasName(rows model.KeyProviderSlice, name string) bool {
+	return slices.ContainsFunc(rows, func(row *model.KeyProvider) bool {
+		return row.Name == name
+	})
 }
 
 func (k *Keys) providersFor(typ pb.AuthorityType_Enum, orgID *xdb.ID) []*KeyProvider {
@@ -237,17 +307,39 @@ func (k *Keys) providersFor(typ pb.AuthorityType_Enum, orgID *xdb.ID) []*KeyProv
 }
 
 // Provider returns the key provider an issuer of the org and the authority
-// type keeps its key in: the one with the name, or the first of the list
-// that admits them when the name is empty. A provider that does not exist,
-// one that does not admit the org or does not take the type, and no provider
-// at all are the same ErrKeyProviderNotFound, so that the providers of
-// others do not show.
-func (k *Keys) Provider(name string, orgID xdb.ID, typ pb.AuthorityType_Enum) (*KeyProvider, error) {
+// type keeps its key in: the one with the name, or the first that admits
+// them when the name is empty. The providers of the org come before those of
+// the deployment. A provider that does not exist, one that does not admit the
+// org or does not take the type, and no provider at all are the same
+// ErrKeyProviderNotFound, so that the providers of others do not show; a
+// provider of the org that is Pending is ErrKeyProviderNotActive. A name the
+// org has is never the one of the deployment (hasName). A provider of the org
+// that does not load is an error, and no other one is tried.
+func (k *Keys) Provider(ctx context.Context, name string, orgID xdb.ID, typ pb.AuthorityType_Enum) (*KeyProvider, error) {
+	rows, err := k.orgs.rows(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if name != "" && row.Name != name {
+			continue
+		}
+		if !describeOrgProvider(row).TakesType(typ) {
+			continue
+		}
+		if row.Status != pb.KeyProviderStatus_Active {
+			if name != "" {
+				return nil, errors.WithMessage(ErrKeyProviderNotActive, name)
+			}
+			continue
+		}
+		return k.orgs.load(ctx, row)
+	}
 	for _, p := range k.providers {
 		if name != "" && p.Name != name {
 			continue
 		}
-		if !p.Admits(orgID, typ) {
+		if !p.Admits(orgID, typ) || hasName(rows, p.Name) {
 			continue
 		}
 		if !k.usable(p) {
@@ -270,35 +362,47 @@ func (k *Keys) usable(p *KeyProvider) bool {
 	return k.softwareKeys || p.Kind() != pb.KeyProviderKind_Software
 }
 
-// providerOf returns the key provider of a crypto provider
-func (k *Keys) providerOf(prov cryptoprov.Provider) (*KeyProvider, error) {
-	for _, p := range k.providers {
-		if sameCryptoProvider(p.Provider, prov) {
-			return p, nil
+// providerOfURI returns the key provider that has the key of a URI: kp, the
+// provider of the org the caller names, when the URI names it too, or the
+// provider of the deployment that the URI names when kp is nil. A URI never
+// selects the provider of an org.
+func (k *Keys) providerOfURI(kp *KeyProvider, puri cryptoprov.PrivateKeyURI) (*KeyProvider, error) {
+	if kp != nil {
+		if kp.isNamedBy(puri) {
+			return kp, nil
+		}
+	} else {
+		for _, p := range k.providers {
+			if p.isNamedBy(puri) {
+				return p, nil
+			}
 		}
 	}
-	return nil, errors.WithMessagef(ErrKeyProviderNotFound, "%s/%s", prov.Manufacturer(), prov.Model())
+	return nil, errors.WithMessagef(ErrKeyProviderNotFound, "%s/%s", puri.Manufacturer(), puri.Model())
 }
 
-// providerOfURI returns the key provider a key URI names
-func (k *Keys) providerOfURI(puri cryptoprov.PrivateKeyURI) (*KeyProvider, error) {
-	manufacturer, model := puri.Manufacturer(), puri.Model()
-	for _, p := range k.providers {
-		if p.Provider.Manufacturer() == manufacturer && p.Provider.Model() == model {
-			return p, nil
-		}
+// orgProviderOf returns the key provider of the org that the issuer row
+// names; nil when the key is in a provider of the deployment
+func (k *Keys) orgProviderOf(ctx context.Context, m *model.Issuer) (*KeyProvider, error) {
+	if m.KeyProviderID.IsZero() {
+		return nil, nil
 	}
-	return nil, errors.WithMessagef(ErrKeyProviderNotFound, "%s/%s", manufacturer, model)
+	kp, err := k.orgs.byID(ctx, m.OrgID.UInt64(), m.KeyProviderID.UInt64())
+	if err != nil {
+		return nil, errors.WithMessagef(err, "key provider of issuer %s", idString(m.ID))
+	}
+	return kp, nil
 }
 
 // Generate generates the key of an issuer in the provider, with the label
 // and specification, and signs the certificate request with it. It returns
 // the PEM encoded CSR, the signer and the reference to store on the row.
-func (k *Keys) Generate(ctx context.Context, prov cryptoprov.Provider, keyLabel string, spec *pb.KeySpec, req *csr.CertificateRequest) ([]byte, crypto.Signer, *KeyRef, error) {
+func (k *Keys) Generate(ctx context.Context, kp *KeyProvider, keyLabel string, spec *pb.KeySpec, req *csr.CertificateRequest) ([]byte, crypto.Signer, *KeyRef, error) {
 	algo, size, err := KeySpec(spec)
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	prov := kp.Provider
 	c := csr.NewProvider(prov)
 	req.KeyRequest = c.NewKeyRequest(keyLabel, algo, size, csr.SigningKey)
 	csrPEM, priv, keyID, err := c.GenerateKeyAndRequest(ctx, req)
@@ -316,7 +420,7 @@ func (k *Keys) Generate(ctx context.Context, prov cryptoprov.Provider, keyLabel 
 	if len(exported) == 0 {
 		exported = []byte(uri)
 	}
-	ref, err := k.KeyRefFromExport(ctx, prov, keyLabel, exported)
+	ref, err := k.KeyRefFromExport(ctx, kp, keyLabel, exported)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -327,20 +431,20 @@ func (k *Keys) Generate(ctx context.Context, prov cryptoprov.Provider, keyLabel 
 // (cryptoprov.KeyGenerator.ExportKey, or the key authority.NewRoot returns):
 // a key URI references the key in the provider, key material is wrapped
 // and the reference carries the key label
-func (k *Keys) KeyRefFromExport(ctx context.Context, prov cryptoprov.Provider, keyLabel string, exported []byte) (*KeyRef, error) {
+func (k *Keys) KeyRefFromExport(ctx context.Context, kp *KeyProvider, keyLabel string, exported []byte) (*KeyRef, error) {
 	key := strings.TrimSpace(string(exported))
 	if key == "" {
 		return nil, errors.New("exported key is empty")
 	}
 	if IsKeyURI(key) {
-		kp, err := k.providerOf(prov)
-		if err != nil {
-			return nil, err
-		}
 		return &KeyRef{
-			Provider: kp.Name,
-			KeyID:    key,
+			Provider:   kp.Name,
+			ProviderID: kp.RowID,
+			KeyID:      key,
 		}, nil
+	}
+	if kp.RowID != 0 {
+		return nil, errors.Errorf("key provider %s exported the key", kp.Name)
 	}
 	if !k.softwareKeys {
 		return nil, errors.WithStack(ErrSoftwareKeysDisabled)
@@ -370,8 +474,28 @@ func (k *Keys) ProtectKey(ctx context.Context, keyPEM []byte) (string, error) {
 }
 
 // Signer returns the signer of an issuer row: the wrapped software key, or
-// the key its URI references in a crypto provider
+// the key its URI references in the key provider of the org that the row
+// names, or in the provider of the deployment that the URI names
 func (k *Keys) Signer(ctx context.Context, m *model.Issuer) (crypto.Signer, error) {
+	kp, err := k.orgProviderOf(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	return k.signer(ctx, kp, m)
+}
+
+// signer is Signer with the key provider of the org the row names, nil for a
+// provider of the deployment
+func (k *Keys) signer(ctx context.Context, kp *KeyProvider, m *model.Issuer) (crypto.Signer, error) {
+	if kp != nil {
+		// the provider refuses a URI that names another one before any
+		// request
+		signer, err := cryptoprov.NewSignerFrom(ctx, kp.Provider, m.KeyID)
+		if err != nil {
+			return nil, errors.WithMessagef(err, "unable to load key of issuer %s", idString(m.ID))
+		}
+		return signer, nil
+	}
 	if protected := m.KeyProtected.String(); protected != "" {
 		if k.dp == nil {
 			return nil, errors.New("data protection provider is not configured")
@@ -404,10 +528,12 @@ func (k *Keys) Signer(ctx context.Context, m *model.Issuer) (crypto.Signer, erro
 }
 
 // ImportKey returns the signer and the reference of an existing key: by its
-// URI in a crypto provider, or as PEM, which is wrapped. The key must be the
-// private key of the public key. Whose key it is is not checked here:
-// ImportIssuer does it for an org.
-func (k *Keys) ImportKey(ctx context.Context, keyURI string, keyPEM []byte, keyLabel string, pub crypto.PublicKey) (crypto.Signer, *KeyRef, error) {
+// URI in a crypto provider, or as PEM, which is wrapped. kp is the key
+// provider of the org that has the key of the URI; nil is a provider of the
+// deployment, which the URI names. The key must be the private key of the
+// public key. Whose key it is is not checked here: ImportIssuer does it for
+// an org. A provider that does not give the key is ErrKeyUnavailable.
+func (k *Keys) ImportKey(ctx context.Context, kp *KeyProvider, keyURI string, keyPEM []byte, keyLabel string, pub crypto.PublicKey) (crypto.Signer, *KeyRef, error) {
 	var signer crypto.Signer
 	var ref *KeyRef
 	switch {
@@ -423,19 +549,23 @@ func (k *Keys) ImportKey(ctx context.Context, keyURI string, keyPEM []byte, keyL
 		if err != nil {
 			return nil, nil, errors.WithMessage(err, "invalid key URI")
 		}
-		kp, err := k.providerOfURI(puri)
+		kp, err = k.providerOfURI(kp, puri)
 		if err != nil {
 			return nil, nil, err
 		}
-		signer, err = k.crypto.NewSignerFromPEM(ctx, []byte(keyURI))
+		signer, err = cryptoprov.NewSignerFrom(ctx, kp.Provider, keyURI)
 		if err != nil {
-			return nil, nil, errors.WithMessage(err, "unable to load key")
+			return nil, nil, &keyError{cause: errors.WithMessage(err, "unable to load key")}
 		}
 		ref = &KeyRef{
-			Provider: kp.Name,
-			KeyID:    keyURI,
+			Provider:   kp.Name,
+			ProviderID: kp.RowID,
+			KeyID:      keyURI,
 		}
 	case len(keyPEM) > 0:
+		if kp != nil {
+			return nil, nil, errors.New("a key provider takes the URI of a key it has, not a PEM key")
+		}
 		if !k.softwareKeys {
 			return nil, nil, errors.WithStack(ErrSoftwareKeysDisabled)
 		}
@@ -446,7 +576,7 @@ func (k *Keys) ImportKey(ctx context.Context, keyURI string, keyPEM []byte, keyL
 		}
 		protected, err := k.ProtectKey(ctx, keyPEM)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, &keyError{cause: err}
 		}
 		ref = &KeyRef{
 			Provider:  SoftwareKeyProvider,
@@ -469,8 +599,10 @@ func (k *Keys) ImportKey(ctx context.Context, keyURI string, keyPEM []byte, keyL
 // certificate says nothing of the owner. A key of another scope, a key the
 // provider does not have and a provider that does not admit the org or the
 // type are the same ErrKeyNotInScope, so that the keys and the providers of
-// others do not show.
-func (k *Keys) checkKeyScope(ctx context.Context, keyURI string, orgID, projectID xdb.ID, typ pb.AuthorityType_Enum) error {
+// others do not show. A provider that fails is ErrKeyUnavailable. The same holds for the provider kp of the org, when the
+// caller names one: its account can have the keys of other systems, and of
+// other projects.
+func (k *Keys) checkKeyScope(ctx context.Context, kp *KeyProvider, keyURI string, orgID, projectID xdb.ID, typ pb.AuthorityType_Enum) error {
 	keyURI = strings.TrimSpace(keyURI)
 	if !IsKeyURI(keyURI) {
 		return errors.New("invalid key URI")
@@ -486,7 +618,7 @@ func (k *Keys) checkKeyScope(ctx context.Context, keyURI string, orgID, projectI
 	notInScope := func() error {
 		return errors.WithMessagef(ErrKeyNotInScope, "the label of the key in its provider must start with %s", scope)
 	}
-	kp, err := k.providerOfURI(puri)
+	kp, err = k.providerOfURI(kp, puri)
 	if err != nil || !kp.Admits(orgID, typ) {
 		logger.ContextKV(ctx, xlog.WARNING,
 			"reason", "key_provider_not_admitted",
@@ -495,16 +627,17 @@ func (k *Keys) checkKeyScope(ctx context.Context, keyURI string, orgID, projectI
 			"type", typ.String())
 		return notInScope()
 	}
-	prov, priv, err := k.crypto.LoadPrivateKey(ctx, []byte(keyURI))
+	prov := kp.Provider
+	priv, err := cryptoprov.LoadPrivateKeyFrom(ctx, prov, keyURI)
 	if err != nil {
 		if errors.Is(err, cryptoprov.ErrKeyNotFound) {
 			return notInScope()
 		}
-		return errors.WithMessage(err, "unable to load key")
+		return &keyError{cause: errors.WithMessage(err, "unable to load key")}
 	}
 	_, label, err := prov.IdentifyKey(ctx, priv)
 	if err != nil {
-		return errors.WithMessage(err, "unable to identify key")
+		return &keyError{cause: errors.WithMessage(err, "unable to identify key")}
 	}
 	prefix := scope
 	if prov.Type() == cryptoprov.ProviderTypeGCP {
@@ -545,12 +678,9 @@ func (k *Keys) Destroy(ctx context.Context, m *model.Issuer) error {
 	if err != nil {
 		return errors.WithMessagef(err, "invalid key URI of issuer %s", idString(m.ID))
 	}
-	if k.crypto == nil {
-		return errors.New("crypto providers are not configured")
-	}
-	prov, err := k.crypto.ByManufacturer(puri.Manufacturer(), puri.Model())
+	prov, err := k.cryptoProviderOf(ctx, m, puri)
 	if err != nil {
-		return errors.WithMessagef(err, "key provider of issuer %s", idString(m.ID))
+		return err
 	}
 	km, ok := prov.(cryptoprov.KeyManager)
 	if !ok {
@@ -561,6 +691,30 @@ func (k *Keys) Destroy(ctx context.Context, m *model.Issuer) error {
 		return errors.WithMessagef(err, "unable to destroy key of issuer %s", idString(m.ID))
 	}
 	return nil
+}
+
+// cryptoProviderOf returns the crypto provider that has the key of an issuer
+// row, whose URI is puri
+func (k *Keys) cryptoProviderOf(ctx context.Context, m *model.Issuer, puri cryptoprov.PrivateKeyURI) (cryptoprov.Provider, error) {
+	kp, err := k.orgProviderOf(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	if kp != nil {
+		_, err = k.providerOfURI(kp, puri)
+		if err != nil {
+			return nil, errors.WithMessagef(err, "key provider of issuer %s", idString(m.ID))
+		}
+		return kp.Provider, nil
+	}
+	if k.crypto == nil {
+		return nil, errors.New("crypto providers are not configured")
+	}
+	prov, err := k.crypto.ByManufacturer(puri.Manufacturer(), puri.Model())
+	if err != nil {
+		return nil, errors.WithMessagef(err, "key provider of issuer %s", idString(m.ID))
+	}
+	return prov, nil
 }
 
 // PublicKeysEqual reports whether the two public keys are the same key

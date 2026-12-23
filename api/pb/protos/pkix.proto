@@ -191,6 +191,33 @@ message KeyProviderKind {
     }
 }
 
+message KeyProviderCloud {
+    // KeyProviderCloud defines the cloud whose key management service the
+    // key provider of an org is an account of
+    enum Enum {
+        // Unknown indicates that the cloud is unknown
+        Unknown = 0;
+        // AWS indicates AWS KMS
+        AWS = 1;
+        // GCP indicates Google Cloud KMS
+        GCP = 2;
+    }
+}
+
+message KeyProviderStatus {
+    // KeyProviderStatus defines the status of the key provider of an org
+    enum Enum {
+        // Unknown indicates that the status is unknown
+        Unknown = 0;
+        // Pending indicates that the provider was registered and its
+        // credentials were not verified: it keeps no key
+        Pending = 1;
+        // Active indicates that the credentials were verified and the
+        // provider can keep the keys of issuers
+        Active = 2;
+    }
+}
+
 message IssuerURLMode {
     // IssuerURLMode defines how the server treats one of the URL templates
     // of an IssuerConfig (AiaURL, OcspURL or CrlURL)
@@ -583,6 +610,78 @@ message KeyProvider {
     // Types lists the authority types whose keys the provider takes; empty
     // when it takes every type
     repeated AuthorityType.Enum Types = 4 [json_name = "Types"];
+    // ID of a provider of the org (OrgKeyProvider); empty for a provider of
+    // the deployment
+    string ID = 5 [json_name = "ID"];
+}
+
+// KeyProviderCredentials are what the service signs in to the cloud account
+// of an org with: the credentials of one form. The secret ones are stored
+// wrapped, and are never returned.
+message KeyProviderCredentials {
+    // RoleARN is the ARN of an AWS IAM role that the service assumes with
+    // the external ID of the provider: the form to prefer, since the
+    // service stores no secret of the org. The trust policy of the role
+    // must require the external ID.
+    string RoleARN = 1 [json_name = "RoleARN"];
+    // AccessKeyID is the ID of an AWS access key of an IAM user, with its
+    // SecretAccessKey. A temporary key is refused: it is not renewed.
+    string AccessKeyID = 2 [json_name = "AccessKeyID"];
+    // SecretAccessKey is the secret of the AWS access key
+    string SecretAccessKey = 3 [json_name = "SecretAccessKey"];
+    // ServiceAccountKey is the content of the JSON key file of a Google
+    // Cloud service account
+    string ServiceAccountKey = 4 [json_name = "ServiceAccountKey"];
+}
+
+// OrgKeyProvider describes a key provider of an org: its own account of a
+// cloud key management service, for the org and all its projects. Its secret
+// credentials are never returned.
+message OrgKeyProvider {
+    // ID of the provider
+    string ID = 1 [json_name = "ID"];
+    // OrgID of the owning org
+    string OrgID = 2 [json_name = "OrgID"];
+    // Name of the provider, unique in the org: the KeyProvider of a
+    // RegisterIssuerRequest, of an ImportIssuerRequest and of an Issuer
+    string Name = 3 [json_name = "Name"];
+    // Description of the provider
+    string Description = 4 [json_name = "Description"];
+    // Cloud of the account
+    KeyProviderCloud.Enum Cloud = 5 [json_name = "Cloud"];
+    // Status of the provider
+    KeyProviderStatus.Enum Status = 6 [json_name = "Status"];
+    // Types lists the authority types whose keys the provider takes; empty
+    // when it takes every type
+    repeated AuthorityType.Enum Types = 7 [json_name = "Types"];
+    // Region of an AWS provider
+    string Region = 8 [json_name = "Region"];
+    // KeyRing of a Google Cloud provider:
+    // projects/{project}/locations/{location}/keyRings/{ring}
+    string KeyRing = 9 [json_name = "KeyRing"];
+    // Identity is what the service signs in to the account as: the ARN of
+    // the role, the ID of the access key, or the email of the service
+    // account; empty while the provider has no credentials
+    string Identity = 10 [json_name = "Identity"];
+    // ExternalID is the external ID that the trust policy of the role of an
+    // AWS provider must require. The service chose it, and it does not
+    // change.
+    string ExternalID = 11 [json_name = "ExternalID"];
+    // TrustPolicy is the trust policy to install on the role of an AWS
+    // provider, in JSON; empty when the deployment admits no role
+    string TrustPolicy = 12 [json_name = "TrustPolicy"];
+    // Manufacturer is the manufacturer attribute of the URI of a key in the
+    // provider (ImportIssuerRequest.KeyURI)
+    string Manufacturer = 13 [json_name = "Manufacturer"];
+    // Model is the model attribute of the URI of a key in the provider
+    string Model = 14 [json_name = "Model"];
+    // VerifiedAt is when the credentials were verified last, in RFC3339
+    // format
+    string VerifiedAt = 15 [json_name = "VerifiedAt"];
+    // CreatedAt in RFC3339 format
+    string CreatedAt = 16 [json_name = "CreatedAt"];
+    // UpdatedAt in RFC3339 format
+    string UpdatedAt = 17 [json_name = "UpdatedAt"];
 }
 
 // Issuer provides issuing authority information.
@@ -634,6 +733,9 @@ message Issuer {
     string CsrSha256 = 27 [json_name = "CsrSha256"];
     // KeyProvider is the crypto provider holding the private key
     string KeyProvider = 20 [json_name = "KeyProvider"];
+    // KeyProviderID is the ID of the key provider of the org that holds the
+    // key; empty for a provider of the deployment
+    string KeyProviderID = 28 [json_name = "KeyProviderID"];
     // Config provides runtime settings
     IssuerConfig Config = 21 [json_name = "Config"];
     // Profiles specifies the list of profile labels the issuer supports

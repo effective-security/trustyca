@@ -104,6 +104,9 @@ type issuerEntry struct {
 	row     *model.Issuer
 	issuer  *authority.Issuer
 	allowed []string
+	// provider is the key provider of the org that has the key; nil for a
+	// provider of the deployment
+	provider *KeyProvider
 }
 
 // ResolveRequest names the issuer and the profile of a sign request
@@ -289,7 +292,7 @@ func (r *Registry) Issuer(ctx context.Context, row *model.Issuer) (*authority.Is
 // Archived issuer, since an Archived one still answers for its certificates
 func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Issuer, *model.Issuer, error) {
 	for _, e := range r.issuers.Values() {
-		if e.row.Skid == skid {
+		if e.row.Skid == skid && !e.provider.Retired() {
 			return e.issuer, e.row, nil
 		}
 	}
@@ -315,28 +318,46 @@ func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Is
 // algorithm; a SHA-1 hash is also the Subject Key Identifier of a CA
 // certificate this CA issued (RFC 5280 method 1), so it is looked up in the
 // DB. A certificate of an issuer that is not in memory and whose key
-// identifier is not its SHA-1 key hash is not found.
+// identifier is not its SHA-1 key hash is not found. An issuer whose key
+// provider was replaced is built again.
 func (r *Registry) IssuerByKeyHash(ctx context.Context, alg crypto.Hash, hash []byte) (*authority.Issuer, *model.Issuer, error) {
-	for _, e := range r.issuers.Values() {
-		if bytes.Equal(e.issuer.KeyHash(alg), hash) {
-			return e.issuer, e.row, nil
-		}
+	issuer, row, err := r.issuerInMemory(ctx, func(issuer *authority.Issuer) bool {
+		return bytes.Equal(issuer.KeyHash(alg), hash)
+	})
+	if alg == crypto.SHA1 && errors.Is(err, ErrIssuerNotFound) {
+		return r.IssuerBySKID(ctx, hex.EncodeToString(hash))
 	}
-	if alg != crypto.SHA1 {
-		return nil, nil, errors.WithStack(ErrIssuerNotFound)
-	}
-	return r.IssuerBySKID(ctx, hex.EncodeToString(hash))
+	return issuer, row, err
 }
 
 // IssuerByNameHash returns the issuer whose subject name has the hash, as
-// an OCSP request may identify it; only the issuers in memory are matched
-func (r *Registry) IssuerByNameHash(_ context.Context, alg crypto.Hash, hash []byte) (*authority.Issuer, *model.Issuer, error) {
+// an OCSP request may identify it; only the issuers in memory are matched, and
+// one whose key provider was replaced is built again
+func (r *Registry) IssuerByNameHash(ctx context.Context, alg crypto.Hash, hash []byte) (*authority.Issuer, *model.Issuer, error) {
+	return r.issuerInMemory(ctx, func(issuer *authority.Issuer) bool {
+		return bytes.Equal(issuer.NameHash(alg), hash)
+	})
+}
+
+// issuerInMemory returns the issuer in memory that matches. One whose key
+// provider was replaced, or left the memory, only says which issuer it is:
+// the DB has no index of the hashes, so the entry is what finds the row, which
+// is read and built again.
+func (r *Registry) issuerInMemory(ctx context.Context, match func(issuer *authority.Issuer) bool) (*authority.Issuer, *model.Issuer, error) {
+	var retired *issuerEntry
 	for _, e := range r.issuers.Values() {
-		if bytes.Equal(e.issuer.NameHash(alg), hash) {
+		if !match(e.issuer) {
+			continue
+		}
+		if !e.provider.Retired() {
 			return e.issuer, e.row, nil
 		}
+		retired = e
 	}
-	return nil, nil, errors.WithStack(ErrIssuerNotFound)
+	if retired == nil {
+		return nil, nil, errors.WithStack(ErrIssuerNotFound)
+	}
+	return r.IssuerBySKID(ctx, retired.row.Skid)
 }
 
 // InvalidateIssuer drops the issuer and the resolutions of its label from
@@ -369,16 +390,17 @@ func (r *Registry) Len() int {
 }
 
 // entry returns the built issuer of the row, building it under the lock of
-// its ID when it is not in memory or the row is newer than the build
+// its ID when it is not in memory, the row is newer than the build, or the
+// key provider of the org it was built with was replaced
 func (r *Registry) entry(ctx context.Context, row *model.Issuer) (*issuerEntry, error) {
 	id := row.ID.UInt64()
-	if e, ok := r.issuers.Get(id); ok && !newer(row, e.row) {
+	if e, ok := r.issuers.Get(id); ok && e.serves(row) {
 		return e, nil
 	}
 	mu := &r.builds[id%buildLocks]
 	mu.Lock()
 	defer mu.Unlock()
-	if e, ok := r.issuers.Get(id); ok && !newer(row, e.row) {
+	if e, ok := r.issuers.Get(id); ok && e.serves(row) {
 		return e, nil
 	}
 	e, err := r.build(ctx, row)
@@ -387,6 +409,11 @@ func (r *Registry) entry(ctx context.Context, row *model.Issuer) (*issuerEntry, 
 	}
 	r.issuers.Add(id, e)
 	return e, nil
+}
+
+// serves returns true when the built issuer is the one of the row
+func (e *issuerEntry) serves(row *model.Issuer) bool {
+	return !newer(row, e.row) && !e.provider.Retired()
 }
 
 // newer returns true when the row was updated after the built one
@@ -430,7 +457,11 @@ func (r *Registry) build(ctx context.Context, row *model.Issuer) (*issuerEntry, 
 		}
 		acfg.Profiles[name] = ap
 	}
-	signer, err := r.keys.Signer(ctx, row)
+	kp, err := r.keys.orgProviderOf(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	signer, err := r.keys.signer(ctx, kp, row)
 	if err != nil {
 		return nil, err
 	}
@@ -446,9 +477,10 @@ func (r *Registry) build(ctx context.Context, row *model.Issuer) (*issuerEntry, 
 		"issuer", row.Label,
 		"skid", row.Skid)
 	return &issuerEntry{
-		row:     row,
-		issuer:  issuer,
-		allowed: cfg.AllowedProfiles,
+		row:      row,
+		issuer:   issuer,
+		allowed:  cfg.AllowedProfiles,
+		provider: kp,
 	}, nil
 }
 
