@@ -260,7 +260,9 @@ func (s *Service) orgProviderPb(ctx context.Context, row *model.KeyProvider) (*p
 }
 
 // orgProviderError maps a failure of the key providers of the orgs. The
-// messages of these errors have no secret and no answer of a cloud.
+// messages it returns have no secret and no answer of a cloud. A provider
+// that does not load is Internal, whatever its error says: the words of an
+// SDK would be read as a status of the caller.
 func (s *Service) orgProviderError(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, core.ErrOrgKeyProvidersDisabled), errors.Is(err, core.ErrInvalidKeyProvider):
@@ -271,7 +273,7 @@ func (s *Service) orgProviderError(ctx context.Context, err error) error {
 	logger.ContextKV(ctx, xlog.ERROR,
 		"reason", "org_key_provider",
 		"err", err.Error())
-	return httperror.WrapWithCtx(ctx, err, "unable to use key provider")
+	return httperror.NewGrpcFromCtx(ctx, codes.Internal, "unable to use key provider")
 }
 
 // keyProviderEvent logs a change of a key provider and records it for the

@@ -54,7 +54,8 @@ func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvide
 
 // keyProviderError maps a failure to select the key provider of an issuer:
 // a provider that does not exist, or that the org or the authority type may
-// not use, is the client's and is not told apart
+// not use, is the client's and is not told apart. One that does not load is
+// Internal, whatever its error says.
 func (s *Service) keyProviderError(ctx context.Context, err error, name string, typ pb.AuthorityType_Enum) error {
 	switch {
 	case errors.Is(err, core.ErrSoftwareKeysDisabled):
@@ -70,5 +71,5 @@ func (s *Service) keyProviderError(ctx context.Context, err error, name string, 
 	logger.ContextKV(ctx, xlog.ERROR,
 		"reason", "key_provider",
 		"err", err.Error())
-	return httperror.WrapWithCtx(ctx, err, "unable to select key provider")
+	return httperror.NewGrpcFromCtx(ctx, codes.Internal, "unable to select key provider")
 }

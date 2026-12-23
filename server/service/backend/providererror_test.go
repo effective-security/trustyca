@@ -162,6 +162,22 @@ func TestService_ProviderErrors_OCSP(t *testing.T) {
 	assert.Contains(t, logs, providerMarker)
 }
 
+// TestService_ProviderErrors_Load covers a key provider of an org that does
+// not load: the text of its error is no status of the caller
+func TestService_ProviderErrors_Load(t *testing.T) {
+	t.Parallel()
+	svc := &Service{}
+	for _, text := range []string{"invalid endpoint", "not found", "request timeout", (&kmsRefusal{}).Error()} {
+		cause := errors.New(text)
+		err := svc.orgProviderError(t.Context(), cause)
+		assert.Equal(t, codes.Internal, status.Code(err), text)
+		assert.Equal(t, "unable to use key provider", status.Convert(err).Message())
+		err = svc.keyProviderError(t.Context(), cause, "kms", pb.AuthorityType_Root)
+		assert.Equal(t, codes.Internal, status.Code(err), text)
+		assert.Equal(t, "unable to select key provider", status.Convert(err).Message())
+	}
+}
+
 // TestService_ProviderErrors covers a key provider that fails: its answer is
 // not the request's fault, and is not shown to the caller
 func TestService_ProviderErrors(t *testing.T) {
