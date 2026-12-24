@@ -336,6 +336,7 @@ func (op *registerIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, e
 	}
 	p.IssuerLabel = op.req.Label
 	p.KeyProvider = op.req.Provider.Name
+	previewReplaced(p, op.replaces)
 	return p, nil
 }
 
@@ -547,6 +548,7 @@ func (op *importIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, err
 	}
 	p.IssuerLabel = op.row.Label
 	p.KeyProvider = op.row.KeyProvider
+	previewReplaced(p, op.replaces)
 	return p, nil
 }
 
@@ -696,6 +698,7 @@ func (op *activateIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, e
 	p.IssuerID = op.row.ID.String()
 	p.IssuerLabel = op.row.Label
 	p.KeyProvider = op.row.KeyProvider
+	previewReplaced(p, op.replaces)
 	return p, nil
 }
 

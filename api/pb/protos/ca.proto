@@ -1278,6 +1278,12 @@ message CeremonyPreview {
     string SignerID = 19 [json_name = "SignerID"];
     // SignerLabel of the issuer that signs
     string SignerLabel = 20 [json_name = "SignerLabel"];
+    // ReplaceID is the ID of the Active issuer with the label, which is
+    // Archived when the ceremony is executed; empty when it replaces none
+    string ReplaceID = 21 [json_name = "ReplaceID"];
+    // ReplaceSha256 is the SHA-256 of the DER of the certificate of the
+    // issuer it replaces, in hex
+    string ReplaceSha256 = 22 [json_name = "ReplaceSha256"];
 }
 
 // CeremonyApproval is the decision of one person about a ceremony. It is

@@ -111,6 +111,16 @@ func inheritedConfig(ctx context.Context, active *model.Issuer) (*pb.IssuerConfi
 	return cfg, nil
 }
 
+// previewReplaced shows the approvers the issuer that the operation replaces,
+// if any, by the digest of its certificate too
+func previewReplaced(p *pb.CeremonyPreview, old *model.Issuer) {
+	if old == nil {
+		return
+	}
+	p.ReplaceID = old.ID.String()
+	p.ReplaceSha256 = old.Sha256
+}
+
 // archiveReplaced archives the issuer that the operation replaces, if any,
 // before the new one takes its label. It is refused when another call changed
 // it since it was checked.

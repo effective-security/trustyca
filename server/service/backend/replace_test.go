@@ -2,6 +2,10 @@ package backend
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"testing"
 	"time"
 
@@ -11,6 +15,7 @@ import (
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/effective-security/xpki/v2/dataprotection"
@@ -44,7 +49,7 @@ func newRenewal(t *testing.T, store bool) *renewal {
 		Provider:     kept,
 		KeyManager:   kept,
 		manufacturer: "TEST-" + renewalKeys,
-		kind:         cryptoprov.ProviderTypeGCP,
+		kind:         cryptoprov.ProviderTypeAWS,
 	}, nil, nil)
 	require.NoError(t, err)
 	tca.keys, err = core.NewKeys([]*core.KeyProvider{kp, tca.software}, dp)
@@ -504,4 +509,156 @@ func TestService_ReplaceIssuer_Failed(t *testing.T) {
 	assert.EqualError(t, err, "unexpected: failed to register issuer")
 	assert.Zero(t, r.keyCount(t))
 	assert.Zero(t, r.events.count(pb.EventType_IssuerUpdated))
+}
+
+// importByURI returns the import of an issuer whose key is in the provider
+// already, as a ceremony takes it
+func (r *renewal) importByURI(t *testing.T, label string) *privpb.ImportIssuerRequest {
+	t.Helper()
+	key, err := r.kept.GenerateKey(r.ctx, &cryptoprov.GenerateKeyRequest{
+		Label: core.KeyLabel(testOrgID(), xdb.ID(0), label),
+		Type:  certutil.KeyTypeECDSA,
+		Size:  256,
+	})
+	require.NoError(t, err)
+	keyID, _, err := r.kept.IdentifyKey(r.ctx, key)
+	require.NoError(t, err)
+	uri, _, err := r.keys.KeyProviders()[0].Provider.ExportKey(r.ctx, keyID)
+	require.NoError(t, err)
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
+		Subject: pkix.Name{CommonName: "Imported CA"},
+	}, key)
+	require.NoError(t, err)
+	offline := testutils.NewTestCA(t, "Offline Root", nil)
+	crt := offline.SignCA(t, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})))
+	return &privpb.ImportIssuerRequest{
+		Label:       label,
+		Type:        pb.AuthorityType_Issuing,
+		Certificate: testutils.CertPEM(crt),
+		Root:        testutils.CertPEM(offline.Cert),
+		KeyURI:      uri,
+	}
+}
+
+// TestService_Ceremony_Replace covers a renewal under approvals: they are for
+// the issuer that is replaced and for the settings the new one gets
+func TestService_Ceremony_Replace(t *testing.T) {
+	t.Parallel()
+	operations := []struct {
+		name   string
+		config bool
+		req    func(t *testing.T, r *renewal) *privpb.CreateCeremonyRequest
+	}{
+		{
+			name:   "register",
+			config: true,
+			req: func(_ *testing.T, r *renewal) *privpb.CreateCeremonyRequest {
+				return &privpb.CreateCeremonyRequest{IssuerKey: &privpb.RegisterIssuerRequest{
+					Label:     testIssuerLabel,
+					Type:      pb.AuthorityType_Issuing,
+					Subject:   &pb.X509Subject{CommonName: "Renewed CA"},
+					ParentID:  r.root.ID.String(),
+					Profile:   testCAProfile,
+					ReplaceID: r.issuer.ID.String(),
+				}}
+			},
+		},
+		{
+			name: "activate",
+			req: func(t *testing.T, r *renewal) *privpb.CreateCeremonyRequest {
+				pending := r.newPending(t, testOrgID(), xdb.ID(0), testIssuerLabel)
+				offline := testutils.NewTestCA(t, "Offline Root", nil)
+				return &privpb.CreateCeremonyRequest{IssuerActivation: &privpb.ActivateIssuerRequest{
+					ID:          pending.ID.String(),
+					Certificate: testutils.CertPEM(offline.SignCA(t, pending.CsrPem)),
+					Root:        testutils.CertPEM(offline.Cert),
+					ReplaceID:   r.issuer.ID.String(),
+				}}
+			},
+		},
+		{
+			name:   "import",
+			config: true,
+			req: func(t *testing.T, r *renewal) *privpb.CreateCeremonyRequest {
+				req := r.importByURI(t, testIssuerLabel)
+				req.ReplaceID = r.issuer.ID.String()
+				return &privpb.CreateCeremonyRequest{IssuerImport: req}
+			},
+		},
+	}
+	for _, op := range operations {
+		create := func(t *testing.T) (*renewal, *pb.Ceremony) {
+			t.Helper()
+			r := newRenewal(t, true)
+			c, err := r.svc.CreateCeremony(r.ctx, op.req(t, r))
+			require.NoError(t, err)
+			assert.Equal(t, r.issuer.ID.String(), c.Preview.ReplaceID)
+			assert.Equal(t, r.issuer.Sha256, c.Preview.ReplaceSha256)
+			assert.Equal(t, r.issuer.ID.String(), frozen(t, c)["ReplaceID"])
+			assert.Equal(t, pb.IssuerStatus_Active, r.status(t, r.issuer.ID), "nothing is replaced yet")
+			return r, c
+		}
+		t.Run(op.name+"/executed", func(t *testing.T) {
+			t.Parallel()
+			r, c := create(t)
+			if op.config {
+				cfg, ok := frozen(t, c)["Config"].(map[string]any)
+				require.True(t, ok, "the approvers see the settings: %s", c.Request)
+				assert.Equal(t, []any{testOCSPProfile}, cfg["AllowedProfiles"])
+			}
+			// what changes after the approval is not what was approved
+			r.rows.update(r.issuer.ID, func(m *model.Issuer) {
+				require.NoError(t, m.SetConfig(&pb.IssuerConfig{CrlExpiry: "1h"}))
+			})
+			done, err := r.svc.ExecuteCeremony(r.ctx, &privpb.ExecuteCeremonyRequest{ID: c.ID})
+			require.NoError(t, err)
+			assert.Equal(t, pb.IssuerStatus_Active, done.Issuer.Status)
+			assert.Equal(t, pb.IssuerStatus_Archived, r.status(t, r.issuer.ID))
+			if op.config {
+				assert.Equal(t, []string{testOCSPProfile}, done.Issuer.Config.AllowedProfiles)
+				assert.Empty(t, done.Issuer.Config.CrlExpiry)
+			}
+		})
+		t.Run(op.name+"/archived since", func(t *testing.T) {
+			t.Parallel()
+			r, c := create(t)
+			r.rows.update(r.issuer.ID, func(m *model.Issuer) { m.Status = pb.IssuerStatus_Archived })
+			keys := r.keyCount(t)
+			_, err := r.svc.ExecuteCeremony(r.ctx, &privpb.ExecuteCeremonyRequest{ID: c.ID})
+			assert.EqualError(t, err, "conflict: issuer 5004 is not the active issuer with the label L2_CA")
+			assert.Equal(t, keys, r.keyCount(t))
+		})
+	}
+
+	// an old issuer without settings gives empty ones, which are frozen too:
+	// later changes to it do not follow
+	t.Run("no settings", func(t *testing.T) {
+		t.Parallel()
+		r := newRenewal(t, true)
+		r.rows.setIssuerConfig(r.issuer.ID, "")
+		c, err := r.svc.CreateCeremony(r.ctx, operations[0].req(t, r))
+		require.NoError(t, err)
+		r.rows.setIssuerConfig(r.issuer.ID, `{"CrlExpiry":"1h"}`)
+		done, err := r.svc.ExecuteCeremony(r.ctx, &privpb.ExecuteCeremonyRequest{ID: c.ID})
+		require.NoError(t, err)
+		assert.True(t, proto.Equal(new(pb.IssuerConfig), done.Issuer.Config), "%v", done.Issuer.Config)
+	})
+
+	// a request approved for a free label does not get, at its execution, the
+	// settings of an issuer that has the label since
+	t.Run("active since", func(t *testing.T) {
+		t.Parallel()
+		r := newRenewal(t, true)
+		c, err := r.svc.CreateCeremony(r.ctx, &privpb.CreateCeremonyRequest{IssuerKey: &privpb.RegisterIssuerRequest{
+			Label:   "LATER",
+			Type:    pb.AuthorityType_Issuing,
+			Subject: &pb.X509Subject{CommonName: "Later CA"},
+		}})
+		require.NoError(t, err)
+		assert.Empty(t, c.Preview.ReplaceID)
+		r.newRoot(t, testOrgID(), xdb.ID(0), "LATER")
+		_, err = r.svc.ExecuteCeremony(r.ctx, &privpb.ExecuteCeremonyRequest{ID: c.ID})
+		assert.EqualError(t, err, "conflict: the ceremony inputs changed, create a new ceremony")
+		assert.Zero(t, r.keyCount(t))
+	})
 }

@@ -639,6 +639,26 @@ step, or the parent of an issuer made with its certificate`,
 			SearchOptions: api.SearchOption_Sortable,
 			Documentation: `SignerLabel of the issuer that signs`,
 		},
+		{
+			Name:          "ReplaceID",
+			FullName:      "pb.CeremonyPreview.ReplaceID",
+			Display:       "Replace ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ReplaceID is the ID of the Active issuer with the label, which is
+Archived when the ceremony is executed; empty when it replaces none`,
+		},
+		{
+			Name:          "ReplaceSha256",
+			FullName:      "pb.CeremonyPreview.ReplaceSha256",
+			Display:       "Replace Sha 256",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ReplaceSha256 is the SHA-256 of the DER of the certificate of the
+issuer it replaces, in hex`,
+		},
 	},
 }
 

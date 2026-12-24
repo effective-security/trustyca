@@ -3882,7 +3882,13 @@ type CeremonyPreview struct {
 	// step, or the parent of an issuer made with its certificate
 	SignerID string `protobuf:"bytes,19,opt,name=SignerID,proto3" json:"SignerID,omitempty"`
 	// SignerLabel of the issuer that signs
-	SignerLabel   string `protobuf:"bytes,20,opt,name=SignerLabel,proto3" json:"SignerLabel,omitempty"`
+	SignerLabel string `protobuf:"bytes,20,opt,name=SignerLabel,proto3" json:"SignerLabel,omitempty"`
+	// ReplaceID is the ID of the Active issuer with the label, which is
+	// Archived when the ceremony is executed; empty when it replaces none
+	ReplaceID string `protobuf:"bytes,21,opt,name=ReplaceID,proto3" json:"ReplaceID,omitempty"`
+	// ReplaceSha256 is the SHA-256 of the DER of the certificate of the
+	// issuer it replaces, in hex
+	ReplaceSha256 string `protobuf:"bytes,22,opt,name=ReplaceSha256,proto3" json:"ReplaceSha256,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4053,6 +4059,20 @@ func (x *CeremonyPreview) GetSignerID() string {
 func (x *CeremonyPreview) GetSignerLabel() string {
 	if x != nil {
 		return x.SignerLabel
+	}
+	return ""
+}
+
+func (x *CeremonyPreview) GetReplaceID() string {
+	if x != nil {
+		return x.ReplaceID
+	}
+	return ""
+}
+
+func (x *CeremonyPreview) GetReplaceSha256() string {
+	if x != nil {
+		return x.ReplaceSha256
 	}
 	return ""
 }
@@ -5297,7 +5317,7 @@ const file_ca_proto_rawDesc = "" +
 	"\x10SetPolicyRequest\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12\"\n" +
 	"\tApprovals\x18\x03 \x01(\rB\x04\xe8\xf3\x18\x01R\tApprovals\x12 \n" +
-	"\vCeremonyTTL\x18\x04 \x01(\tR\vCeremonyTTLJ\x04\b\x01\x10\x02R\x05OrgID\"\xe9\x04\n" +
+	"\vCeremonyTTL\x18\x04 \x01(\tR\vCeremonyTTLJ\x04\b\x01\x10\x02R\x05OrgID\"\xad\x05\n" +
 	"\x0fCeremonyPreview\x12\x18\n" +
 	"\aSubject\x18\x01 \x01(\tR\aSubject\x12\x16\n" +
 	"\x06Issuer\x18\x02 \x01(\tR\x06Issuer\x12\x1c\n" +
@@ -5321,7 +5341,9 @@ const file_ca_proto_rawDesc = "" +
 	"\rRequestSha256\x18\x11 \x01(\tR\rRequestSha256\x12\x16\n" +
 	"\x06Sha256\x18\x12 \x01(\tR\x06Sha256\x12\x1a\n" +
 	"\bSignerID\x18\x13 \x01(\tR\bSignerID\x12 \n" +
-	"\vSignerLabel\x18\x14 \x01(\tR\vSignerLabel\"\xcd\x01\n" +
+	"\vSignerLabel\x18\x14 \x01(\tR\vSignerLabel\x12\x1c\n" +
+	"\tReplaceID\x18\x15 \x01(\tR\tReplaceID\x12$\n" +
+	"\rReplaceSha256\x18\x16 \x01(\tR\rReplaceSha256\"\xcd\x01\n" +
 	"\x10CeremonyApproval\x12\x1c\n" +
 	"\tPrincipal\x18\x01 \x01(\tR\tPrincipal\x12\x14\n" +
 	"\x05Email\x18\x02 \x01(\tR\x05Email\x125\n" +
