@@ -279,10 +279,10 @@ func (s *Service) resolve(ctx context.Context, orgID, projectID xdb.ID, profile,
 	return nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "unable to load issuer")
 }
 
-// ocspIssuer resolves the issuer of an OCSP request by the hash of its key,
-// or of its name. With the key identifier of the issuer (IKID) that is what
-// finds it, in memory or not, and the hashes must be the ones of that issuer:
-// the key identifier comes from the address of a public route.
+// ocspIssuer resolves the issuer of an OCSP request by its key identifier
+// (IKID) when the request has one, from the address of a public route, and
+// otherwise by the hash of its key or of its name. Every hash in the request
+// must be the one of that issuer.
 func (s *Service) ocspIssuer(ctx context.Context, ikid string, ocspReq *ocsp.Request) (*authority.Issuer, error) {
 	var issuer *authority.Issuer
 	var row *model.Issuer
@@ -294,13 +294,13 @@ func (s *Service) ocspIssuer(ctx context.Context, ikid string, ocspReq *ocsp.Req
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "issuer not specified")
 	case ikid != "":
 		issuer, row, err = s.registry.IssuerBySKID(ctx, ikid)
-		if err == nil && !isIssuerOf(issuer, ocspReq) {
-			err = errors.WithStack(core.ErrIssuerNotFound)
-		}
 	case byKey:
 		issuer, row, err = s.registry.IssuerByKeyHash(ctx, alg, ocspReq.IssuerKeyHash)
 	default:
 		issuer, row, err = s.registry.IssuerByNameHash(ctx, alg, ocspReq.IssuerNameHash)
+	}
+	if err == nil && !isIssuerOf(issuer, ocspReq) {
+		err = errors.WithStack(core.ErrIssuerNotFound)
 	}
 	if err != nil {
 		if errors.Is(err, core.ErrIssuerNotFound) || errors.Is(err, core.ErrIssuerNotActive) {
