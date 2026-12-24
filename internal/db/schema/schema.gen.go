@@ -647,7 +647,7 @@ var Invite = struct {
 //	idx_issuer_parent: [parent_id]
 //	idx_issuer_skid: [skid]
 //	issuer_pkey: PRIMARY UNIQUE [id]
-//	unique_issuer_org_project_label: UNIQUE [org_id,project_id,label]
+//	unique_issuer_org_project_label: UNIQUE [org_id,project_id,label,status]
 //	unique_issuer_skid: UNIQUE [skid]
 //	unique_issuer_upstream: UNIQUE [org_id,skid]
 var Issuer = struct {

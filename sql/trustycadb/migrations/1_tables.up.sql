@@ -444,6 +444,9 @@ ALTER TABLE trustyca.key_provider
 -- External row for a skid. Orgs under the same upstream CA have a row each,
 -- with the same certificate: the service refuses another certificate for a
 -- registered skid, and adds no External row for a skid that has a key here.
+-- label is shared by an issuer and the ones it replaced: a scope has one
+-- Active (2), one Pending (1) and one External (5) issuer with a label, and
+-- any number of Archived and Destroyed ones.
 --
 CREATE TABLE IF NOT EXISTS trustyca.issuer
 (
@@ -476,7 +479,6 @@ CREATE TABLE IF NOT EXISTS trustyca.issuer
     created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT issuer_pkey PRIMARY KEY (id),
-    CONSTRAINT unique_issuer_org_project_label UNIQUE NULLS NOT DISTINCT (org_id, project_id, label),
     CONSTRAINT fk_issuer_key_provider FOREIGN KEY (org_id, key_provider_id)
         REFERENCES trustyca.key_provider (org_id, id)
 );
@@ -490,6 +492,12 @@ CREATE INDEX IF NOT EXISTS idx_issuer_key_provider
     ON trustyca.issuer USING btree
     (org_id, key_provider_id)
     WHERE key_provider_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS unique_issuer_org_project_label
+    ON trustyca.issuer USING btree
+    (org_id, project_id, label COLLATE pg_catalog."default", status)
+    NULLS NOT DISTINCT
+    WHERE status IN (1, 2, 5);
 
 CREATE UNIQUE INDEX IF NOT EXISTS unique_issuer_skid
     ON trustyca.issuer USING btree

@@ -217,6 +217,21 @@ func (p *Provider) ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.
 	})
 }
 
+// ArchiveIssuer moves an Active issuer of the org to Archived, for the issuer
+// that replaces it. The issuer is reported as not found when it does not
+// exist, is not Active or is not of the org: one that was archived or
+// replaced in the meantime is not replaced again.
+func (p *Provider) ArchiveIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error) {
+	q, name := query.SetIssuerStatus()
+	defer DbMeasureQuerySince(name, time.Now())
+
+	res, err := xdb.QueryRow[model.Issuer](ctx, p, q, pb.IssuerStatus_Archived, id, pb.IssuerStatus_Active, orgID)
+	if err != nil {
+		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, id)
+	}
+	return res, nil
+}
+
 // GetIssuer returns an issuer by ID
 func (p *Provider) GetIssuer(ctx context.Context, id uint64) (*model.Issuer, error) {
 	q, name := query.GetRowByID(&schema.IssuerTableInfo)
@@ -230,8 +245,10 @@ func (p *Provider) GetIssuer(ctx context.Context, id uint64) (*model.Issuer, err
 }
 
 // FindIssuer returns the issuer of the exact scope and label: the org is
-// required (query.ErrOrgRequired), a zero projectID is the org scope. The
-// resolution of a label through the scopes is the caller's.
+// required (query.ErrOrgRequired), a zero projectID is the org scope. Of the
+// issuers that share the label it is the Active one, else the Pending one,
+// else the newest. The resolution of a label through the scopes is the
+// caller's.
 func (p *Provider) FindIssuer(ctx context.Context, orgID, projectID uint64, label string) (*model.Issuer, error) {
 	req := &query.FindIssuerRequest{
 		OrgID:     orgID,
@@ -251,6 +268,29 @@ func (p *Provider) FindIssuer(ctx context.Context, orgID, projectID uint64, labe
 		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, fmt.Sprintf("%d/%d/%s", orgID, projectID, label))
 	}
 	return res, nil
+}
+
+// GetLabelIssuers returns the issuers that hold the label in the exact scope:
+// the Active one, then the Pending one; empty when the label is free
+func (p *Provider) GetLabelIssuers(ctx context.Context, orgID, projectID uint64, label string) (model.IssuerSlice, error) {
+	req := &query.GetLabelIssuersRequest{
+		OrgID:     orgID,
+		ProjectID: projectID,
+		Label:     label,
+	}
+	err := xdb.Validate(req)
+	if err != nil {
+		return nil, err
+	}
+	qp := req.QueryParams()
+	q, name := query.GetLabelIssuers(qp)
+	defer DbMeasureQuerySince(name, time.Now())
+
+	rows, err := xdb.ExecuteListQuery[model.Issuer](ctx, p, q, qp.Args()...)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return rows, nil
 }
 
 // GetIssuerBySKID returns the issuer by its Subject Key Identifier, which is

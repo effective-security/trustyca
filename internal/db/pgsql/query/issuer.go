@@ -2,6 +2,7 @@ package query
 
 import (
 	"encoding/json"
+	"strconv"
 
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/schema"
@@ -136,6 +137,24 @@ func ActivateIssuer(args ...any) (string, string) {
 	})
 }
 
+// SetIssuerStatus returns SQL query to move an issuer from one status to
+// another: the current status is part of the condition, so an issuer that
+// changed in the meantime is kept. The arguments are the new status, the
+// issuer ID, the current status and the org of the issuer.
+func SetIssuerStatus(args ...any) (string, string) {
+	const key = "SetIssuerStatus"
+	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
+		return schema.IssuerTableInfo.
+			Update().
+			Set(schema.Issuer.Status.Name, nil).
+			SetExpr(schema.Issuer.UpdatedAt.Name, exprNow).
+			Where(schema.Issuer.ID.Name+" = ?", nil).
+			Where(schema.Issuer.Status.Name+" = ?", nil).
+			Where(orgIsExpr, nil).
+			Returning(schema.IssuerTableInfo.AllColumns())
+	})
+}
+
 // DeleteIssuerByStatus returns SQL query to delete an issuer that has a
 // status and to return its row: the status is part of the condition, so a
 // Pending issuer activated in the meantime is kept. The arguments are the
@@ -190,7 +209,18 @@ func (r *FindIssuerRequest) QueryParams() xdb.QueryParams {
 	return b
 }
 
-// FindIssuer returns SQL query to find an issuer by scope and label
+// issuerActive and issuerPending are the statuses of the issuers that hold a
+// label, as the statements spell them: the partial unique index of the labels
+// is written with the numbers
+var (
+	issuerActive  = strconv.Itoa(int(pb.IssuerStatus_Active))
+	issuerPending = strconv.Itoa(int(pb.IssuerStatus_Pending))
+)
+
+// FindIssuer returns SQL query to find an issuer by scope and label. The
+// first row is the answer: a renewed issuer shares its label with the ones it
+// replaced, so the Active issuer comes first, then the Pending one, then the
+// newest of the others.
 func FindIssuer(args ...any) (string, string) {
 	p := xdb.GetQueryParams(args...)
 	key := p.Name()
@@ -198,6 +228,47 @@ func FindIssuer(args ...any) (string, string) {
 		q := schema.IssuerTableInfo.Select()
 		whereTenancy(q, p, schema.Issuer.OrgID.Position, schema.Issuer.ProjectID.Position)
 		q.Where(schema.Issuer.Label.Name+" = ?", nil)
+		q.OrderBy(
+			"("+schema.Issuer.Status.Name+" = "+issuerActive+") DESC",
+			"("+schema.Issuer.Status.Name+" = "+issuerPending+") DESC",
+			schema.Issuer.ID.Name+" DESC")
+		return q
+	})
+}
+
+// GetLabelIssuersRequest specifies the issuers that hold a label in its
+// exact scope: the org is required, a zero ProjectID is the org scope
+type GetLabelIssuersRequest struct {
+	OrgID     uint64
+	ProjectID uint64
+	Label     string
+}
+
+// Validate returns ErrOrgRequired when the request names no org
+func (r *GetLabelIssuersRequest) Validate() error {
+	return CheckOrg(r.OrgID)
+}
+
+// QueryParams returns the query params builder
+func (r *GetLabelIssuersRequest) QueryParams() xdb.QueryParams {
+	b := xdb.NewQueryParams("GetLabelIssuers")
+	setTenancy(b, schema.Issuer.OrgID.Position, schema.Issuer.ProjectID.Position, r.OrgID, r.ProjectID)
+	b.Set(schema.Issuer.Label.Position, r.Label)
+	return b
+}
+
+// GetLabelIssuers returns SQL query to get the Active and the Pending issuer
+// of a scope and label, the Active one first: at most two rows, by the
+// unique_issuer_org_project_label index
+func GetLabelIssuers(args ...any) (string, string) {
+	p := xdb.GetQueryParams(args...)
+	key := p.Name()
+	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
+		q := schema.IssuerTableInfo.Select()
+		whereTenancy(q, p, schema.Issuer.OrgID.Position, schema.Issuer.ProjectID.Position)
+		q.Where(schema.Issuer.Label.Name+" = ?", nil)
+		q.Where(schema.Issuer.Status.Name + " IN (" + issuerActive + ", " + issuerPending + ")")
+		q.OrderBy("(" + schema.Issuer.Status.Name + " = " + issuerActive + ") DESC")
 		return q
 	})
 }

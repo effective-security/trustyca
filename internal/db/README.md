@@ -308,19 +308,19 @@ Table: issuer
 └─────┴─────────────────┴──────────────────────────┴─────────────┴──────┴─────┴───────┴──────────────────────────────┘
 
 Indexes:
-┌─────────────────────────────────┬─────────┬────────┬────────────────────────────┐
-│              NAME               │ PRIMARY │ UNIQUE │          COLUMNS           │
-├─────────────────────────────────┼─────────┼────────┼────────────────────────────┤
-│ idx_issuer_key_provider         │         │        │ org_id, key_provider_id    │
-│ idx_issuer_notafter             │         │        │ not_after                  │
-│ idx_issuer_org_project_status   │         │        │ org_id, project_id, status │
-│ idx_issuer_parent               │         │        │ parent_id                  │
-│ idx_issuer_skid                 │         │        │ skid                       │
-│ issuer_pkey                     │ YES     │ YES    │ id                         │
-│ unique_issuer_org_project_label │         │ YES    │ org_id, project_id, label  │
-│ unique_issuer_skid              │         │ YES    │ skid                       │
-│ unique_issuer_upstream          │         │ YES    │ org_id, skid               │
-└─────────────────────────────────┴─────────┴────────┴────────────────────────────┘
+┌─────────────────────────────────┬─────────┬────────┬───────────────────────────────────┐
+│              NAME               │ PRIMARY │ UNIQUE │              COLUMNS              │
+├─────────────────────────────────┼─────────┼────────┼───────────────────────────────────┤
+│ idx_issuer_key_provider         │         │        │ org_id, key_provider_id           │
+│ idx_issuer_notafter             │         │        │ not_after                         │
+│ idx_issuer_org_project_status   │         │        │ org_id, project_id, status        │
+│ idx_issuer_parent               │         │        │ parent_id                         │
+│ idx_issuer_skid                 │         │        │ skid                              │
+│ issuer_pkey                     │ YES     │ YES    │ id                                │
+│ unique_issuer_org_project_label │         │ YES    │ org_id, project_id, label, status │
+│ unique_issuer_skid              │         │ YES    │ skid                              │
+│ unique_issuer_upstream          │         │ YES    │ org_id, skid                      │
+└─────────────────────────────────┴─────────┴────────┴───────────────────────────────────┘
 
 Schema: trustyca
 Table: key_provider
