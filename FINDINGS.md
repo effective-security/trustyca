@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-061.
+not, since an item is removed when it is fixed. The next free ID is F-063.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -25,6 +25,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-053 | internal/db/pgsql: RegisterUpstreamIssuers, ImportCrl; internal/ca: KeyIDDerived                                                  | One key with identifiers of two methods is two upstream CAs with two CRLs           | correctness | LOW      | Needs Decision |
 | F-059 | internal/ca: Keys.NewSignedIssuer | A key stays in its provider when the parent does not sign the certificate of the new issuer | correctness | LOW      | Open           |
 | F-060 | internal/ca: Registry.FindIssuer, InvalidateIssuer | A lookup that runs during a renewal can cache the replaced issuer after the invalidation | correctness | LOW      | Open           |
+| F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
+| F-062 | server/service/backend: prepareUpdateIssuer, DeleteProfile | A settings change or the removal of a profile can leave an issuer the CA cannot load | correctness | MEDIUM   | Open           |
 
 ## Details
 
@@ -167,3 +169,26 @@ issuer until `ca.issuer_cache_ttl` passes, as another instance may
 (`Documentation/design/issuer-renewal.md`, section 5). Such a certificate is
 valid and its revocation is published. Fix, if wanted: a generation counter that
 the invalidation raises and the add compares.
+
+### F-061: One key can be the key of two issuers
+
+`unique_issuer_skid` compares key identifiers, and `KeyIDDerived` accepts several
+for one key. An org can so import a key it already has an issuer for, with a
+certificate that names the key by another method, under another label or after the
+first issuer was archived. Both work, but `Keys.Destroy` of one removes the key in
+the provider, and the other signs nothing any more, not even its CRL. A renewal
+refuses it for the issuer it replaces (`checkNewKey`), and no other import does.
+Fix: a column with the SHA-256 of the SubjectPublicKeyInfo and a unique index on
+it, which F-053 needs too, or a lookup of every identifier of the key at the
+import. The first changes the schema.
+
+### F-062: A responder profile that is gone stops the issuer
+
+`Registry.build` refuses an issuer whose `DelegatedOcspProfile` is missing, not
+bound to it or not a responder profile, so it signs no certificate and no CRL
+either. A renewal checks this before it replaces an issuer
+(`Registry.CheckResponder`). `UpdateIssuer` does not check the new settings, and
+`DeleteProfile` and `RegisterProfile` do not look for the issuers that name the
+profile. Correcting the settings or the profile repairs it. Fix: call
+`CheckResponder` for the settings of an Active or Archived issuer, and refuse to
+delete a profile that an issuer names as its responder.

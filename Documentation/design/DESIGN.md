@@ -847,7 +847,9 @@ Renewing an issuer means making a new issuer with a new key (new SKID) under
 the label of the old one, which is archived in the same transaction
 ([issuer-renewal.md](issuer-renewal.md)). Reusing a key would give two
 certificates the same SKID and make `/v1/crl/{ikid}` ambiguous, so
-`UNIQUE (skid)` forbids it.
+`UNIQUE (skid)` forbids it. A certificate that names the key of the replaced
+issuer by another identifier is refused too: destroying that issuer would
+destroy the key of both.
 
 - In one scope a label has at most one `Active` and one `Pending` issuer, and
   any number of `Archived` and `Destroyed` ones. A signature takes the
@@ -858,7 +860,10 @@ certificates the same SKID and make `/v1/crl/{ikid}` ambiguous, so
   the request is a conflict that names the issuer, so none is replaced by
   accident. A `Pending` issuer replaces nothing: its activation does.
 - A registration or an import without a `Config` takes the settings of the
-  `Active` issuer of the label.
+  `Active` issuer of the label. An address that is only of that issuer is not
+  copied: the request then needs a `Config`.
+- An issuer the CA could not load for its `DelegatedOcspProfile` replaces none:
+  it would sign nothing.
 - The replaced issuer keeps its CRL and OCSP. Destroying its key is a
   separate step, after its certificates have expired.
 - Another backend instance may sign with the replaced issuer until

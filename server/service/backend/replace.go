@@ -2,15 +2,19 @@ package backend
 
 import (
 	"context"
+	"strings"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
+	core "github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
+	"github.com/effective-security/xpki/v2/certutil"
 	"google.golang.org/grpc/codes"
 )
 
@@ -90,7 +94,9 @@ func (s *Service) replacedIssuer(ctx context.Context, orgID xdb.ID, held *labelH
 // label. It is empty, and not nil, when that issuer has none. An AIA or CRL
 // address without the issuer in it may be the one of the old issuer, where the
 // new certificates would find the certificate or the CRL of another key, so it
-// is not copied; an OCSP request names its issuer.
+// is not copied. An OCSP request names its issuer, so one address may serve
+// several issuers and is copied, unless it has the key identifier of the old
+// issuer: that address answers for no other one.
 func inheritedConfig(ctx context.Context, active *model.Issuer) (*pb.IssuerConfig, error) {
 	cfg, err := active.GetConfig()
 	if err != nil {
@@ -108,7 +114,53 @@ func inheritedConfig(ctx context.Context, active *model.Issuer) (*pb.IssuerConfi
 				"invalid config: %s of issuer %s is one fixed address, which is not copied: the request needs a Config", address.name, active.ID.String())
 		}
 	}
+	if strings.Contains(strings.ToLower(cfg.OcspURL), strings.ToLower(active.Skid)) {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument,
+			"invalid config: OcspURL of issuer %s is the address of that issuer, which is not copied: the request needs a Config", active.ID.String())
+	}
 	return cfg, nil
+}
+
+// checkNewKey refuses a certificate for the key of the issuer that the
+// operation replaces, if any: the replaced issuer keeps its key until it is
+// destroyed, which would take the key of the new one. The keys are compared and
+// not their identifiers, since one key has several.
+func checkNewKey(ctx context.Context, old, row *model.Issuer) error {
+	if old == nil {
+		return nil
+	}
+	oldCrt, err := certutil.ParseFromPEM([]byte(old.Pem))
+	if err != nil {
+		return httperror.WrapWithCtx(ctx, err, "invalid issuer certificate")
+	}
+	crt, err := certutil.ParseFromPEM([]byte(row.Pem))
+	if err != nil {
+		return httperror.WrapWithCtx(ctx, err, "invalid issuer certificate")
+	}
+	if core.PublicKeysEqual(oldCrt.PublicKey, crt.PublicKey) {
+		return httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "issuer key is already registered: a renewal needs a new key")
+	}
+	return nil
+}
+
+// checkResponder refuses the settings of an issuer that replaces another one,
+// if any, when the CA could not load it for its delegated OCSP responder: it
+// would sign nothing, and the replaced issuer does not come back. The settings
+// are the ones of the request, or the ones a Pending issuer has.
+func (s *Service) checkResponder(ctx context.Context, old, row *model.Issuer) error {
+	if old == nil {
+		return nil
+	}
+	err := s.registry.CheckResponder(ctx, row)
+	switch {
+	case err == nil:
+		return nil
+	case !errors.Is(err, core.ErrInvalidIssuerRequest):
+		return httperror.WrapWithCtx(ctx, err, "unable to check the settings of the issuer")
+	case row.Status == pb.IssuerStatus_Pending:
+		return preconditionFailed(ctx, "invalid config of issuer %s: %s", row.ID.String(), err.Error())
+	}
+	return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid config: %s", err.Error())
 }
 
 // previewReplaced shows the approvers the issuer that the operation replaces,

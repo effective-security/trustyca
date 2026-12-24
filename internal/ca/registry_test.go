@@ -1,6 +1,7 @@
 package ca_test
 
 import (
+	"cmp"
 	"crypto"
 	"crypto/sha256"
 	"crypto/x509"
@@ -13,6 +14,7 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
+	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
@@ -583,6 +585,101 @@ func TestRegistry_DelegatedOCSP(t *testing.T) {
 	f.profile(org, xdb.ID(0), peerProfileDef("p5", "L5", "1h"))
 	_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: "p5"})
 	assert.ErrorContains(t, err, `invalid OcspExpiry: "soon" is not a duration`)
+}
+
+// TestRegistry_CheckResponder checks the settings of an issuer that has no
+// certificate and no key yet: what is refused is what does not load
+func TestRegistry_CheckResponder(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	org, project := xdb.NewID(1), xdb.NewID(201)
+	f.profile(org, xdb.ID(0), ocspProfileDef("any"))
+	f.profile(org, project, ocspProfileDef("of-project"))
+	bound := ocspProfileDef("bound")
+	bound.IssuerLabel = "RENEWED"
+	f.profile(org, xdb.ID(0), bound)
+	f.profile(org, xdb.ID(0), peerProfileDef("peer", "RENEWED", "168h"))
+	short := ocspProfileDef("short")
+	short.IssuerLabel = "RENEWED"
+	short.Expiry = "2h"
+	f.profile(org, xdb.ID(0), short)
+
+	tests := []struct {
+		name      string
+		projectID xdb.ID
+		label     string
+		config    *pb.IssuerConfig
+		err       string
+	}{
+		{
+			name: "no settings",
+		},
+		{
+			name:   "no responder",
+			config: &pb.IssuerConfig{AllowedProfiles: []string{"nope"}},
+		},
+		{
+			name:   "allowed",
+			config: &pb.IssuerConfig{AllowedProfiles: []string{"any"}, DelegatedOcspProfile: "any"},
+		},
+		{
+			name:   "bound to the label",
+			config: &pb.IssuerConfig{DelegatedOcspProfile: "bound"},
+		},
+		{
+			name:      "of the org for a project",
+			projectID: project,
+			config:    &pb.IssuerConfig{DelegatedOcspProfile: "bound"},
+		},
+		{
+			name:   "not allowed",
+			config: &pb.IssuerConfig{DelegatedOcspProfile: "any"},
+			err:    `delegated OCSP profile "any" is not bound to the issuer`,
+		},
+		{
+			name:   "bound to another label",
+			label:  "OTHER",
+			config: &pb.IssuerConfig{AllowedProfiles: []string{"bound"}, DelegatedOcspProfile: "bound"},
+			err:    `delegated OCSP profile "bound" is not bound to the issuer`,
+		},
+		{
+			name:   "of a project for the org",
+			config: &pb.IssuerConfig{AllowedProfiles: []string{"of-project"}, DelegatedOcspProfile: "of-project"},
+			err:    `delegated OCSP profile "of-project" is not found`,
+		},
+		{
+			name:   "not a responder",
+			config: &pb.IssuerConfig{DelegatedOcspProfile: "peer"},
+			err:    `issuer "RENEWED": delegated_ocsp_profile "peer" extended key usage must include "ocsp signing"`,
+		},
+		{
+			name:   "shorter than the responses",
+			config: &pb.IssuerConfig{DelegatedOcspProfile: "short", OcspExpiry: "8h"},
+			err:    `issuer "RENEWED": delegated_ocsp_profile "short" expiry 2h0m0s must exceed ocsp_expiry 8h0m0s`,
+		},
+		{
+			name:   "an invalid duration",
+			config: &pb.IssuerConfig{DelegatedOcspProfile: "bound", OcspExpiry: "soon"},
+			err:    `invalid OcspExpiry: "soon" is not a duration`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			row := &model.Issuer{
+				OrgID:     org,
+				ProjectID: tc.projectID,
+				Label:     cmp.Or(tc.label, "RENEWED"),
+			}
+			require.NoError(t, row.SetConfig(tc.config))
+			err := f.registry.CheckResponder(f.ctx, row)
+			if tc.err == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorIs(t, err, ca.ErrInvalidIssuerRequest)
+			assert.ErrorContains(t, err, tc.err)
+		})
+	}
 }
 
 func TestRegistry_Concurrent(t *testing.T) {

@@ -79,11 +79,18 @@ have the same role (Admin) and scope (`ca:write`).
 | An Active issuer | an ID that is not visible in the scope | 404 |
 | An Active issuer | the ID of another issuer of the scope | 409 |
 | An Active issuer of another type | its ID | 400: archive it first |
+| An Active issuer with the key of the new one | its ID | 409: a renewal needs a new key |
 
 **A Pending issuer** is registered next to the Active one without a
 `ReplaceID`, since it replaces nothing yet; one that has it is 400. The
 activation names the issuer to replace. A second Pending issuer under a label
 is 409 `issuer label is already registered`, as today.
+
+**The key is a new one.** An import, or an activation, whose certificate has the
+public key of the replaced issuer is refused. Destroying the replaced issuer
+later would destroy the key of the new one too. The keys are compared, not their
+identifiers: a certificate can name one key by several (RFC 5280, RFC 7093), and
+`UNIQUE (skid)` sees only equal ones.
 
 A renewal with a parent of another tier, start to end:
 
@@ -117,7 +124,20 @@ request with a `Config` is taken as it is, not merged.
 - A copied `AiaURL` or `CrlURL` without `:ISSUER_ID` is 400. It is one fixed
   address, and may be the one of the old issuer: the new certificates would
   then point at the CRL of another key. A request that wants it gives the
-  `Config`. A fixed `OcspURL` is copied, since an OCSP request names its issuer.
+  `Config`.
+- A fixed `OcspURL` is copied, since an OCSP request names its issuer and one
+  responder can serve several. One that has the key identifier of the old issuer
+  (`/v1/ocspi/{ikid}`) is 400: that address answers for no other issuer, and the
+  addresses in issued certificates cannot be corrected.
+
+**The CA must be able to load the new issuer.** An issuer whose
+`DelegatedOcspProfile` is missing, does not bind to it or is not the profile of a
+responder is not loaded, and signs nothing. Before an issuer is replaced, the
+profile is resolved and checked as it is when the issuer is loaded
+(`Registry.CheckResponder`): for a registration and an import with the settings of
+the request (400), for an activation with the ones the Pending issuer has (409,
+`UpdateIssuer` corrects them). An issuer that replaces none is not checked, so
+its profiles may be registered after it.
 
 ## 5. How it works
 
@@ -204,7 +224,7 @@ URI, never by its label, and `ImportIssuer` checks the scope part only.
 
 ## 7. Limits
 
-- **There is no way back.** Archived is final, and the key of an Archived
+- **There is no way back.** Archived is final, and the certificate of an Archived
   issuer cannot be registered again. A bad renewal is repaired by another one.
   The certificate, its chain and its key are checked before the commit, as
   today; the trust of the clients in a new root is not something the CA can
@@ -220,7 +240,10 @@ URI, never by its label, and `ImportIssuer` checks the scope part only.
 - Service: every row of the table in section 4 for the three methods; a failure
   after the archival leaves the old issuer Active and destroys the new key; two
   renewals at the same time under the race detector; the copied settings, with a
-  profile bound to `*`; a fixed address of each kind.
+  profile bound to `*`; a fixed address of each kind, with the OCSP answer for a
+  certificate of the new issuer; the key of the old issuer under another
+  identifier; a responder profile that does not load, after which the old issuer
+  still signs.
 - Ceremonies: the preview, and the copied settings in the request; an execution
   after the old issuer was archived (refused), and after its settings changed
   (the approved ones are used).

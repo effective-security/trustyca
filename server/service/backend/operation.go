@@ -174,8 +174,9 @@ type registerIssuerOp struct {
 // prepareRegisterIssuer checks a RegisterIssuer request: its fields, its
 // scope, the key provider, the parent and the CA profile, and that the
 // label is free in the scope or the request names the Active issuer that has
-// it, so that no key is made for an issuer that cannot be registered. A
-// request without settings gets the ones of the Active issuer with the label.
+// it, and that the CA can load an issuer that replaces another one, so that no
+// key is made for an issuer that cannot be registered or cannot sign. A request
+// without settings gets the ones of the Active issuer with the label.
 func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.RegisterIssuerRequest) (*registerIssuerOp, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -246,6 +247,19 @@ func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.Registe
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid config: %s", err.Error())
 	}
 	if err := s.checkIssuerURLs(ctx, req.Config, nil); err != nil {
+		return nil, err
+	}
+	candidate := &model.Issuer{
+		OrgID:     orgID,
+		ProjectID: projectID,
+		Label:     label,
+	}
+	err = candidate.SetConfig(req.Config)
+	if err != nil {
+		return nil, httperror.WrapWithCtx(ctx, err, "invalid config")
+	}
+	err = s.checkResponder(ctx, replaces, candidate)
+	if err != nil {
 		return nil, err
 	}
 	prov, err := s.registry.Keys().Provider(ctx, req.KeyProvider, orgID, req.Type)
@@ -432,8 +446,8 @@ type importIssuerOp struct {
 // prepareImportIssuer checks an ImportIssuer request: its fields, its
 // scope, that the chain verifies and that the key is the one of the
 // certificate, in a provider that admits the org, and that the label is
-// free or the request names the Active issuer that has it. A request without
-// settings gets the ones of that issuer.
+// free or the request names the Active issuer that has it, which has another
+// key. A request without settings gets the ones of that issuer.
 func (s *Service) prepareImportIssuer(ctx context.Context, req *privpb.ImportIssuerRequest) (*importIssuerOp, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -514,6 +528,14 @@ func (s *Service) prepareImportIssuer(ctx context.Context, req *privpb.ImportIss
 	})
 	if err != nil {
 		return nil, s.issuerKeyError(ctx, err, "failed to import issuer")
+	}
+	err = checkNewKey(ctx, replaces, row)
+	if err != nil {
+		return nil, err
+	}
+	err = s.checkResponder(ctx, replaces, row)
+	if err != nil {
+		return nil, err
 	}
 	upstream, err := upstreamIssuers(ctx, row)
 	if err != nil {
@@ -625,7 +647,8 @@ type activateIssuerOp struct {
 // prepareActivateIssuer checks an ActivateIssuer request: the issuer is a
 // Pending one of the scope the caller may activate, the request names the
 // Active issuer that has its label, if any, and the certificate is for its
-// key, with a chain that verifies
+// key, with a chain that verifies. When it replaces an issuer, the key is not
+// the one of that issuer and the CA can load it with the settings it has.
 func (s *Service) prepareActivateIssuer(ctx context.Context, req *privpb.ActivateIssuerRequest) (*activateIssuerOp, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -663,6 +686,14 @@ func (s *Service) prepareActivateIssuer(ctx context.Context, req *privpb.Activat
 	activated, err := s.registry.Keys().ActivatedIssuer(ctx, row, req.Certificate, req.Intermediates, req.Root)
 	if err != nil {
 		return nil, s.issuerKeyError(ctx, err, "failed to activate issuer")
+	}
+	err = checkNewKey(ctx, replaces, activated)
+	if err != nil {
+		return nil, err
+	}
+	err = s.checkResponder(ctx, replaces, row)
+	if err != nil {
+		return nil, err
 	}
 	upstream, err := upstreamIssuers(ctx, activated)
 	if err != nil {

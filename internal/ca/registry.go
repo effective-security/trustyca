@@ -5,7 +5,14 @@ import (
 	"cmp"
 	"context"
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
+	"encoding/pem"
+	"math/big"
 	"slices"
 	"strconv"
 	"sync"
@@ -461,22 +468,17 @@ func (r *Registry) build(ctx context.Context, row *model.Issuer) (*issuerEntry, 
 		return nil, errors.WithMessagef(err, "invalid config of issuer %s", id)
 	}
 	if name := acfg.AIA.DelegatedOCSPProfile; name != "" {
-		p, err := r.FindProfile(ctx, row.OrgID, row.ProjectID, name)
-		if err != nil {
-			if errors.Is(err, ErrProfileNotFound) {
-				// the profile of the request exists: a responder profile the
-				// issuer names and that is missing is the issuer's failure,
-				// not one the caller fixes by changing the request
-				return nil, errors.Errorf("delegated OCSP profile %q of issuer %s is not found", name, id)
-			}
-			return nil, errors.WithMessagef(err, "delegated OCSP profile %q of issuer %s", name, id)
-		}
-		if !profileBinds(p, row, cfg.AllowedProfiles) {
+		ap, err := r.responderProfile(ctx, row, cfg)
+		// the profile of the request exists: a responder profile the issuer
+		// names and that is missing or not bound to it is the issuer's
+		// failure, not one the caller fixes by changing the request
+		switch {
+		case errors.Is(err, ErrProfileNotFound):
+			return nil, errors.Errorf("delegated OCSP profile %q of issuer %s is not found", name, id)
+		case errors.Is(err, ErrProfileNotAllowed):
 			return nil, errors.Errorf("delegated OCSP profile %q is not bound to issuer %s", name, id)
-		}
-		ap, err := AuthorityProfile(p)
-		if err != nil {
-			return nil, err
+		case err != nil:
+			return nil, errors.WithMessagef(err, "delegated OCSP profile %q of issuer %s", name, id)
 		}
 		acfg.Profiles[name] = ap
 	}
@@ -505,6 +507,88 @@ func (r *Registry) build(ctx context.Context, row *model.Issuer) (*issuerEntry, 
 		allowed:  cfg.AllowedProfiles,
 		provider: kp,
 	}, nil
+}
+
+// responderProfile returns the profile of the delegated OCSP responder that
+// the settings of the issuer name, resolved in the scope of the issuer. It is
+// ErrProfileNotFound, or ErrProfileNotAllowed when the profile does not bind to
+// the issuer.
+func (r *Registry) responderProfile(ctx context.Context, row *model.Issuer, cfg *pb.IssuerConfig) (*authority.CertProfile, error) {
+	p, err := r.FindProfile(ctx, row.OrgID, row.ProjectID, cfg.DelegatedOcspProfile)
+	if err != nil {
+		return nil, err
+	}
+	if !profileBinds(p, row, cfg.AllowedProfiles) {
+		return nil, errors.WithStack(ErrProfileNotAllowed)
+	}
+	return AuthorityProfile(p)
+}
+
+// CheckResponder checks that the registry can load an issuer with the scope,
+// the label and the settings of the row, as far as its delegated OCSP
+// responder goes: an issuer it cannot load signs nothing, not only no OCSP
+// response. The profile resolves and binds as when the issuer is loaded, and
+// the authority accepts it as the one of a responder. The row needs no
+// certificate and no key yet. What the settings or the profile cause is
+// ErrInvalidIssuerRequest.
+func (r *Registry) CheckResponder(ctx context.Context, row *model.Issuer) error {
+	cfg, err := row.GetConfig()
+	if err != nil {
+		return err
+	}
+	name := cfg.DelegatedOcspProfile
+	if name == "" {
+		return nil
+	}
+	profile, err := r.responderProfile(ctx, row, cfg)
+	switch {
+	case errors.Is(err, ErrProfileNotFound):
+		return invalidIssuerRequest("delegated OCSP profile %q is not found", name)
+	case errors.Is(err, ErrProfileNotAllowed):
+		return invalidIssuerRequest("delegated OCSP profile %q is not bound to the issuer", name)
+	case err != nil:
+		return errors.WithMessagef(err, "delegated OCSP profile %q", name)
+	}
+	acfg, err := pbconv.IssuerConfigFromPb(row.Label, cfg)
+	if err != nil {
+		return invalidIssuerRequest("%s", err.Error())
+	}
+	acfg.Profiles[name] = profile
+	// the rules of the authority for the profile run only when it creates an
+	// issuer, so it creates one with a key of its own that is dropped
+	certPEM, signer, err := throwawayCA()
+	if err != nil {
+		return err
+	}
+	_, err = createIssuer(acfg, certPEM, nil, nil, signer)
+	if err != nil {
+		return invalidIssuerRequest("%s", err.Error())
+	}
+	return nil
+}
+
+// throwawayCA returns a self-signed CA certificate and its key, which sign
+// nothing: they stand for an issuer whose settings are checked
+func throwawayCA() ([]byte, crypto.Signer, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, nil, errors.WithMessage(err, "unable to generate key")
+	}
+	now := time.Now()
+	template := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "Settings Check"},
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.Add(time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
+	if err != nil {
+		return nil, nil, errors.WithMessage(err, "unable to create certificate")
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), key, nil
 }
 
 // profileBinds reports whether the profile binds to the issuer: by its
