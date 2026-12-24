@@ -30,6 +30,7 @@ CEREMONY_REJECTED=3
 CEREMONY_EXECUTED=6
 ISSUER_PENDING=1
 ISSUER_ACTIVE=2
+ISSUER_ARCHIVED=3
 ISSUER_EXTERNAL=5
 # the mode of an address the server configures nothing for
 TIER_URL_UNCONFIGURED=1
@@ -383,10 +384,12 @@ assert_eq "${TRUSTYCA_AIA_URL}/v1/ocspi/${ISSUING_SKID}" "$OCSP_URL" "the OCSP U
 # the answer is signed by a responder certificate of the issuing CA, which
 # verifies to the root through the tiers between
 cat "${TIER_DIR}/untrusted.pem" "${TIER_DIR}/issuing.root.pem" >"${TIER_DIR}/hierarchy.pem"
-# ocsp_status <name> [hash] prints the answer for the certificate of <name>;
-# the request names the issuer by the hash, SHA-1 when it is left out
+# ocsp_status <name> [hash] [issuer] prints the answer for the certificate of
+# <name>, at the URL it carries; the request names the issuer, issuing when it
+# is left out, by the hash, SHA-1 when it is left out
 ocsp_status() {
-    openssl ocsp "-${2:-sha1}" -issuer "${TIER_DIR}/issuing.pem" -cert "${TIER_DIR}/$1.pem" -url "$OCSP_URL" \
+    openssl ocsp "-${2:-sha1}" -issuer "${TIER_DIR}/${3:-issuing}.pem" -cert "${TIER_DIR}/$1.pem" \
+        -url "$(openssl x509 -in "${TIER_DIR}/$1.pem" -noout -ocsp_uri)" \
         -CAfile "${TIER_DIR}/hierarchy.pem" -no_nonce 2>&1
 }
 answer=$(ocsp_status edge) || fail "the OCSP request failed: ${answer}"
@@ -492,9 +495,10 @@ assert_eq "$L1_CRL_NUMBER" "$(jq -r '.Crl.Number' <<<"$shown")" "the number of t
 
 # verify_revocation <name> verifies the certificate of <name> as a relying
 # party that checks every tier of the chain against the CRLs it fetched
+chain_crls=(issuing l1.served root.served)
 verify_revocation() {
     local crl
-    for crl in issuing l1.served root.served; do
+    for crl in "${chain_crls[@]}"; do
         openssl crl -inform DER -in "${TIER_DIR}/${crl}.crl"
     done >"${TIER_DIR}/crls.pem"
     openssl verify -crl_check_all -CAfile "${TIER_DIR}/issuing.root.pem" -untrusted "${TIER_DIR}/untrusted.pem" \
@@ -504,6 +508,96 @@ verified=$(verify_revocation edge) || fail "the chain does not verify with the C
 assert_contains "$verified" "edge.pem: OK" "the certificate with the CRLs of every tier"
 assert_fails_with "the revoked certificate with the CRLs of every tier" "certificate revoked" \
     verify_revocation gone
+
+# ---------------------------------------------------------------------------
+# the renewal of the issuing CA: another key under its label, signed by the
+# offline L1 CA, which replaces it when it is activated
+# ---------------------------------------------------------------------------
+
+info "a second issuing CA waits under the label of the first, which signs until it is replaced"
+register_renewal() {
+    trustycactl_as operator --o json ca issuer register --org "$TENANT_ORG" \
+        --label issuing --type Issuing --cn "CI Tenant Issuing CA 2" --organization "CI" "$@"
+}
+assert_fails_with "a pending issuer that names the one to replace" "a Pending issuer replaces nothing" \
+    register_renewal --replace "$ISSUING_ID"
+pending=$(register_renewal 2>&1) || fail "ca issuer register of the renewal failed: ${pending}"
+RENEWED_ID=$(jq -r '.ID' <<<"$pending")
+RENEWED_REQUEST_SHA256=$(jq -r '.CsrSha256 // empty' <<<"$pending")
+assert_eq "$ISSUER_PENDING" "$(jq -r '.Status' <<<"$pending")" "the status of the renewal before its certificate"
+assert_ne "$ISSUING_ID" "$RENEWED_ID" "the renewal is an issuer of its own"
+assert_fails_with "a second pending issuer with the label" "already" register_renewal
+trustycactl_as operator ca issuer request --org "$TENANT_ORG" "$RENEWED_ID" --out "${TIER_DIR}/renewed.csr" >/dev/null ||
+    fail "ca issuer request of the renewal failed"
+ceremony=$(offline_ctl operator --o json ca issuer sign --org "$ROOT_ORG" --issuer "$L1_ID" --profile issuing_ca \
+    --request "${TIER_DIR}/renewed.csr" --sha256 "$RENEWED_REQUEST_SHA256" --label "the renewed issuing CA of the tenant" \
+    --ceremony --description "the renewal of the issuing CA of the tenant" 2>&1) ||
+    fail "the ceremony of the renewal was not created: ${ceremony}"
+signed=$(approve_and_execute "$ceremony" --certificate "${TIER_DIR}/renewed.pem" \
+    --intermediates "${TIER_DIR}/renewed.chain.pem" --root "${TIER_DIR}/renewed.root.pem" 2>&1) ||
+    fail "the ceremony of the renewal failed: ${signed}"
+RENEWED_SHA256=$(jq -r '.IssuerCertificate.Certificate.Sha256 // empty' <<<"$signed")
+
+# sign_server <name> has the tenant sign a server certificate by the label of
+# the issuing CA, and prints the key identifier of the issuer that signed
+sign_server() {
+    local res
+    new_server_request "$1" || return 1
+    res=$(trustyca_as user2 --o json ca cert sign --profile server --csr "${TIER_DIR}/$1.csr" \
+        --san "$1.ci.example.com" --label "$1" --out "${TIER_DIR}/$1.pem" 2>&1) || {
+        echo "$res" >&2
+        return 1
+    }
+    jq -r '.Certificate.IKID' <<<"$res"
+}
+signer=$(sign_server before) || fail "cert sign before the activation failed"
+assert_eq "$ISSUING_SKID" "$signer" "the issuer of a certificate before the activation"
+
+info "the activation replaces the issuing CA: it names the issuer that it archives"
+activate_renewal() {
+    trustycactl_as operator --o json ca issuer activate --org "$TENANT_ORG" "$RENEWED_ID" --sha256 "$RENEWED_SHA256" \
+        --certificate "${TIER_DIR}/renewed.pem" --intermediates "${TIER_DIR}/renewed.chain.pem" \
+        --root "${TIER_DIR}/renewed.root.pem" "$@"
+}
+assert_fails_with "an activation that does not name the active issuer" "issuer label is already registered" \
+    activate_renewal
+activated=$(activate_renewal --replace "$ISSUING_ID" 2>&1) || fail "the activation of the renewal failed: ${activated}"
+assert_eq "$ISSUER_ACTIVE" "$(jq -r '.Status' <<<"$activated")" "the status of the renewed issuing CA"
+RENEWED_SKID=$(jq -r '.SKID' <<<"$activated")
+assert_ne "$ISSUING_SKID" "$RENEWED_SKID" "the renewed issuing CA has a key of its own"
+assert_eq "ocsp" "$(jq -r '.Config.DelegatedOcspProfile' <<<"$activated")" "the settings of the replaced issuer"
+shown=$(trustycactl_as operator --o json ca issuer get --org "$TENANT_ORG" "$ISSUING_ID" 2>&1) ||
+    fail "ca issuer get of the replaced issuer failed: ${shown}"
+assert_eq "$ISSUER_ARCHIVED" "$(jq -r '.Status' <<<"$shown")" "the status of the replaced issuer"
+# the profile names the issuing CA by its label: nothing changes for the
+# tenant
+signer=$(sign_server after) || fail "cert sign after the activation failed"
+assert_eq "$RENEWED_SKID" "$signer" "the issuer of a certificate after the activation"
+
+info "the certificates of both issuers verify, and the replaced one answers for its own"
+cat "${TIER_DIR}/renewed.pem" >>"${TIER_DIR}/untrusted.pem"
+cat "${TIER_DIR}/renewed.pem" >>"${TIER_DIR}/hierarchy.pem"
+for ikid in "$ISSUING_SKID" "$RENEWED_SKID"; do
+    trustycactl_as operator ca crl publish --org "$TENANT_ORG" --ikid "$ikid" --force >/dev/null ||
+        fail "ca crl publish of ${ikid} failed"
+done
+for name in issuing:before renewed:after; do
+    url=$(openssl x509 -in "${TIER_DIR}/${name#*:}.pem" -noout -ext crlDistributionPoints | grep -o 'http[^ ]*' | head -1)
+    curl --silent --show-error --fail --max-time 30 -o "${TIER_DIR}/${name%:*}.crl" "$url" ||
+        fail "the CRL was not served at ${url}"
+done
+chain_crls+=(renewed)
+for name in edge before after; do
+    verified=$(verify_revocation "$name") || fail "${name} does not verify with the CRLs of every tier: ${verified}"
+    assert_contains "$verified" "${name}.pem: OK" "the certificate ${name} with the CRLs of every tier"
+done
+assert_fails_with "the certificate the replaced issuer revoked" "certificate revoked" verify_revocation gone
+for name in edge:issuing:good gone:issuing:revoked after:renewed:good; do
+    IFS=: read -r cert issuer want <<<"$name"
+    answer=$(ocsp_status "$cert" sha1 "$issuer") || fail "the OCSP request for ${cert} failed: ${answer}"
+    assert_contains "$answer" "Response verify OK" "the signature of the OCSP answer for ${cert}"
+    assert_contains "$answer" "${cert}.pem: ${want}" "the OCSP status of ${cert}"
+done
 
 info "the offline tier revokes the issuing CA: relying parties learn it from the CRL the tenant imports"
 assert_not_empty "$ISSUING_CERT_ID" "the certificate of the issuing CA on the offline instance"
@@ -523,3 +617,5 @@ ISSUING_SERIAL=$(openssl x509 -in "${TIER_DIR}/issuing.pem" -noout -serial | cut
 assert_contains "$(tr 'a-f' 'A-F' <<<"$crl")" "$(tr 'a-f' 'A-F' <<<"$ISSUING_SERIAL")" "the serial of the issuing CA in the CRL"
 assert_fails_with "a certificate of the revoked issuing CA" "certificate revoked" \
     verify_revocation edge
+verified=$(verify_revocation after) || fail "the renewed issuing CA does not outlive the replaced one: ${verified}"
+assert_contains "$verified" "after.pem: OK" "a certificate of the renewed issuing CA"
