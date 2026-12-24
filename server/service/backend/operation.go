@@ -616,11 +616,14 @@ type activateIssuerOp struct {
 	activated *model.Issuer
 	// upstream are the rows of the CAs above the issuer
 	upstream []*model.Issuer
+	// replaces is the Active issuer that has the label; nil when there is none
+	replaces *model.Issuer
 }
 
 // prepareActivateIssuer checks an ActivateIssuer request: the issuer is a
-// Pending one of the scope the caller may activate, and the certificate is
-// for its key, with a chain that verifies
+// Pending one of the scope the caller may activate, the request names the
+// Active issuer that has its label, if any, and the certificate is for its
+// key, with a chain that verifies
 func (s *Service) prepareActivateIssuer(ctx context.Context, req *privpb.ActivateIssuerRequest) (*activateIssuerOp, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -647,6 +650,14 @@ func (s *Service) prepareActivateIssuer(ctx context.Context, req *privpb.Activat
 	if row.Status != pb.IssuerStatus_Pending {
 		return nil, preconditionFailed(ctx, "issuer is not pending")
 	}
+	held, err := s.labelHolders(ctx, row.OrgID, row.ProjectID, row.Label)
+	if err != nil {
+		return nil, err
+	}
+	replaces, err := s.replacedIssuer(ctx, orgID, held, row.Type, req.ReplaceID)
+	if err != nil {
+		return nil, err
+	}
 	activated, err := s.registry.Keys().ActivatedIssuer(ctx, row, req.Certificate, req.Intermediates, req.Root)
 	if err != nil {
 		return nil, s.issuerKeyError(ctx, err, "failed to activate issuer")
@@ -664,6 +675,7 @@ func (s *Service) prepareActivateIssuer(ctx context.Context, req *privpb.Activat
 		row:       row,
 		activated: activated,
 		upstream:  upstream,
+		replaces:  replaces,
 	}, nil
 }
 
@@ -690,9 +702,15 @@ func (op *activateIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, e
 // run sets the certificate of the Pending issuer and makes it Active
 func (op *activateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error) {
 	s := op.s
+	err := archiveReplaced(ctx, tx, op.replaces)
+	if err != nil {
+		return nil, err
+	}
 	res, err := tx.ActivateIssuer(ctx, op.activated)
 	if err != nil {
 		switch {
+		case db.IsUniqueViolation(err, db.UniqueIssuerLabel):
+			return nil, labelTaken(ctx, op.row.Label)
 		case xdb.IsNotFoundError(err):
 			return nil, preconditionFailed(ctx, "issuer is not pending")
 		case db.IsUniqueViolation(err, db.UniqueIssuerSkid):
@@ -727,6 +745,7 @@ func (op *activateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 			Reference(res.ID).
 			Description("issuer %q activated", res.Label).
 			Emit(s.orgs)
+		s.issuerReplaced(ctx, op.replaces, res)
 	})
 }
 

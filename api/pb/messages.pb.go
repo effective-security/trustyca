@@ -236,6 +236,17 @@ Pending issuer`,
 in the project only must name it, since the request is authorized at
 that scope; the issuer must belong to it.`,
 		},
+		{
+			Name:          "ReplaceID",
+			FullName:      "pb.ActivateIssuerRequest.ReplaceID",
+			Display:       "Replace ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ReplaceID is the ID of the Active issuer with the same label, scope and
+type that this one replaces: it is Archived in the same transaction.
+Required when the label has an Active issuer`,
+		},
 	},
 }
 

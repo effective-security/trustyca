@@ -866,7 +866,11 @@ type ActivateIssuerRequest struct {
 	// ProjectID of the issuer's project. A caller whose role is granted
 	// in the project only must name it, since the request is authorized at
 	// that scope; the issuer must belong to it.
-	ProjectID     string `protobuf:"bytes,6,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	ProjectID string `protobuf:"bytes,6,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	// ReplaceID is the ID of the Active issuer with the same label, scope and
+	// type that this one replaces: it is Archived in the same transaction.
+	// Required when the label has an Active issuer
+	ReplaceID     string `protobuf:"bytes,7,opt,name=ReplaceID,proto3" json:"ReplaceID,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -932,6 +936,13 @@ func (x *ActivateIssuerRequest) GetRoot() string {
 func (x *ActivateIssuerRequest) GetProjectID() string {
 	if x != nil {
 		return x.ProjectID
+	}
+	return ""
+}
+
+func (x *ActivateIssuerRequest) GetReplaceID() string {
+	if x != nil {
+		return x.ReplaceID
 	}
 	return ""
 }
@@ -5091,13 +5102,14 @@ const file_ca_proto_rawDesc = "" +
 	"\x06Config\x18\n" +
 	" \x01(\v2\x10.pb.IssuerConfigR\x06Config\x12 \n" +
 	"\vKeyProvider\x18\v \x01(\tR\vKeyProvider\x12\x1c\n" +
-	"\tReplaceID\x18\f \x01(\tR\tReplaceIDJ\x04\b\x01\x10\x02R\x05OrgID\"\xba\x01\n" +
+	"\tReplaceID\x18\f \x01(\tR\tReplaceIDJ\x04\b\x01\x10\x02R\x05OrgID\"\xd8\x01\n" +
 	"\x15ActivateIssuerRequest\x12\x14\n" +
 	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12&\n" +
 	"\vCertificate\x18\x03 \x01(\tB\x04\xe8\xf3\x18\x01R\vCertificate\x12$\n" +
 	"\rIntermediates\x18\x04 \x01(\tR\rIntermediates\x12\x12\n" +
 	"\x04Root\x18\x05 \x01(\tR\x04Root\x12\x1c\n" +
-	"\tProjectID\x18\x06 \x01(\tR\tProjectIDJ\x04\b\x01\x10\x02R\x05OrgID\"\x8a\x02\n" +
+	"\tProjectID\x18\x06 \x01(\tR\tProjectID\x12\x1c\n" +
+	"\tReplaceID\x18\a \x01(\tR\tReplaceIDJ\x04\b\x01\x10\x02R\x05OrgID\"\x8a\x02\n" +
 	"\x1cSignIssuerCertificateRequest\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12 \n" +
 	"\bIssuerID\x18\x03 \x01(\tB\x04\xe8\xf3\x18\x01R\bIssuerID\x12\x1e\n" +

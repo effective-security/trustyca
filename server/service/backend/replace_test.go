@@ -52,6 +52,7 @@ func newRenewal(t *testing.T, store bool) *renewal {
 	tca.registry = core.NewRegistry(tca.cadb, tca.keys, core.Options{})
 	if store {
 		tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(tca.rows.registerIssuer).AnyTimes()
+		tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).DoAndReturn(tca.rows.activateIssuer).AnyTimes()
 	}
 	return &renewal{
 		testCA: tca,
@@ -86,13 +87,17 @@ type replaceRequest struct {
 	config    *pb.IssuerConfig
 }
 
-// replaceMethods are the methods that make an Active issuer at once
+// replaceMethods are the methods that make an Active issuer: activate makes
+// one of a Pending issuer, which the call adds when the label has none
 var replaceMethods = []struct {
 	name string
 	call func(t *testing.T, r *renewal, ctx context.Context, req *replaceRequest) (*pb.Issuer, error)
+	// config tells that the request has the settings of the issuer
+	config bool
 }{
 	{
-		name: "register",
+		name:   "register",
+		config: true,
 		call: func(_ *testing.T, r *renewal, ctx context.Context, req *replaceRequest) (*pb.Issuer, error) {
 			return r.svc.RegisterIssuer(ctx, &privpb.RegisterIssuerRequest{
 				ProjectID: req.projectID,
@@ -107,7 +112,37 @@ var replaceMethods = []struct {
 		},
 	},
 	{
-		name: "import",
+		name: "activate",
+		call: func(t *testing.T, r *renewal, ctx context.Context, req *replaceRequest) (*pb.Issuer, error) {
+			var projectID xdb.ID
+			if req.projectID != "" {
+				projectID = xdb.NewID(testProject.ID.UInt64())
+			}
+			held, err := r.rows.getLabelIssuers(ctx, 1, projectID.UInt64(), req.label)
+			require.NoError(t, err)
+			var pending *model.Issuer
+			for _, m := range held {
+				if m.Status == pb.IssuerStatus_Pending {
+					pending = m
+				}
+			}
+			if pending == nil {
+				pending = r.newPending(t, testOrgID(), projectID, req.label)
+			}
+			r.rows.update(pending.ID, func(m *model.Issuer) { m.Type = req.typ })
+			offline := testutils.NewTestCA(t, "Offline Root", nil)
+			return r.svc.ActivateIssuer(ctx, &privpb.ActivateIssuerRequest{
+				ID:          pending.ID.String(),
+				ProjectID:   req.projectID,
+				Certificate: testutils.CertPEM(offline.SignCA(t, pending.CsrPem)),
+				Root:        testutils.CertPEM(offline.Cert),
+				ReplaceID:   req.replaceID,
+			})
+		},
+	},
+	{
+		name:   "import",
+		config: true,
 		call: func(t *testing.T, r *renewal, ctx context.Context, req *replaceRequest) (*pb.Issuer, error) {
 			root := testutils.NewTestCA(t, "Renewed Root", nil)
 			crt := testutils.NewTestCA(t, "Renewed CA", root)
@@ -125,8 +160,8 @@ var replaceMethods = []struct {
 	},
 }
 
-// TestService_ReplaceIssuer covers what a registration and an import answer
-// for a label, with and without the issuer they replace
+// TestService_ReplaceIssuer covers what a registration, an activation and an
+// import answer for a label, with and without the issuer they replace
 func TestService_ReplaceIssuer(t *testing.T) {
 	t.Parallel()
 
@@ -381,6 +416,9 @@ func TestService_ReplaceIssuer_Config(t *testing.T) {
 	}
 
 	for _, method := range replaceMethods {
+		if !method.config {
+			continue
+		}
 		replace := func(t *testing.T, r *renewal, cfg *pb.IssuerConfig) (*pb.Issuer, error) {
 			return method.call(t, r, r.ctx, &replaceRequest{
 				label:     testIssuerLabel,

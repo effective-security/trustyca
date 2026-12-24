@@ -535,6 +535,28 @@ func (r *caRows) registerIssuer(_ context.Context, m *model.Issuer, _ *model.Roo
 	return r.addIssuer(m), nil
 }
 
+// activateIssuer stores the certificate of a Pending issuer under the unique
+// index of the labels
+func (r *caRows) activateIssuer(_ context.Context, m *model.Issuer) (*model.Issuer, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cur := r.issuers[m.ID.UInt64()]
+	if cur == nil || cur.Status != pb.IssuerStatus_Pending {
+		return nil, notFoundErr("issuer", m.ID)
+	}
+	for _, other := range r.issuers {
+		if other.OrgID.UInt64() == m.OrgID.UInt64() && other.ProjectID.UInt64() == m.ProjectID.UInt64() &&
+			other.Label == m.Label && other.Status == pb.IssuerStatus_Active {
+			return nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`)
+		}
+	}
+	*cur = *m
+	cur.Status = pb.IssuerStatus_Active
+	cur.CsrPem = ""
+	res := *cur
+	return &res, nil
+}
+
 // labelRank orders the issuers that share a label
 func labelRank(m *model.Issuer) int {
 	switch m.Status {

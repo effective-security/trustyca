@@ -620,6 +620,10 @@ func TestService_ActivateIssuer(t *testing.T) {
 		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_skid"`))
 	_, err = svc.ActivateIssuer(ctx, req2)
 	assert.EqualError(t, err, "conflict: issuer key is already registered")
+	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).
+		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`))
+	_, err = svc.ActivateIssuer(ctx, req2)
+	assert.EqualError(t, err, "conflict: issuer label is already registered: EXT2")
 	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).Return(nil, errors.WithStack(db.ErrIssuerKeyConflict))
 	_, err = svc.ActivateIssuer(ctx, req2)
 	assert.EqualError(t, err, "conflict: issuer key is registered as an upstream CA: the deployment imports its CRL and cannot also publish it")

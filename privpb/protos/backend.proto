@@ -346,6 +346,10 @@ message ActivateIssuerRequest {
     // in the project only must name it, since the request is authorized at
     // that scope; the issuer must belong to it.
     string ProjectID = 6 [json_name = "ProjectID"];
+    // ReplaceID is the ID of the Active issuer with the same label, scope and
+    // type that this one replaces: it is Archived in the same transaction.
+    // Required when the label has an Active issuer
+    string ReplaceID = 7 [json_name = "ReplaceID"];
 }
 
 // GetIssuerRequest specifies an issuer by ID, label or IKID
