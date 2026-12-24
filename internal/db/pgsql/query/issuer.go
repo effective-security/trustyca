@@ -217,10 +217,10 @@ var (
 	issuerPending = strconv.Itoa(int(pb.IssuerStatus_Pending))
 )
 
-// FindIssuer returns SQL query to find an issuer by scope and label. The
-// first row is the answer: a renewed issuer shares its label with the ones it
-// replaced, so the Active issuer comes first, then the Pending one, then the
-// newest of the others.
+// FindIssuer returns SQL query to find an issuer by scope and label, one row
+// at most: a renewed issuer shares its label with the ones it replaced, so the
+// Active issuer comes first, then the Pending one, then the newest of the
+// others.
 func FindIssuer(args ...any) (string, string) {
 	p := xdb.GetQueryParams(args...)
 	key := p.Name()
@@ -232,6 +232,7 @@ func FindIssuer(args ...any) (string, string) {
 			"("+schema.Issuer.Status.Name+" = "+issuerActive+") DESC",
 			"("+schema.Issuer.Status.Name+" = "+issuerPending+") DESC",
 			schema.Issuer.ID.Name+" DESC")
+		q.Clause("LIMIT 1")
 		return q
 	})
 }

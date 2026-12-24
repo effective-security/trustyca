@@ -98,7 +98,8 @@ RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 			`SELECT ` + schema.IssuerTableInfo.AllColumns() + ` 
 FROM trustyca.issuer 
 WHERE org_id = $1 AND project_id = $2 AND label = $3 
-ORDER BY (status = 2) DESC, (status = 1) DESC, id DESC`,
+ORDER BY (status = 2) DESC, (status = 1) DESC, id DESC 
+LIMIT 1`,
 		},
 		{
 			// org scope
@@ -106,7 +107,8 @@ ORDER BY (status = 2) DESC, (status = 1) DESC, id DESC`,
 			`SELECT ` + schema.IssuerTableInfo.AllColumns() + ` 
 FROM trustyca.issuer 
 WHERE org_id = $1 AND project_id IS NULL AND label = $2 
-ORDER BY (status = 2) DESC, (status = 1) DESC, id DESC`,
+ORDER BY (status = 2) DESC, (status = 1) DESC, id DESC 
+LIMIT 1`,
 		},
 		{
 			// the issuers that hold a label
