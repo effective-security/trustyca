@@ -133,6 +133,18 @@ Next page: --cursor next-cursor
 
 
 
+- CeremonyPreview:
+
+ Subject             │ CN=Corp Issuing CA 2 
+ CA Path Length      │ 0                    
+ Issuer ID           │ 102                  
+ Issuer Label        │ issuing              
+ Certificate SHA-256 │ ab12cd35             
+ Replaces Issuer ID  │ 101                  
+ Replaces SHA-256    │ ab12cd34             
+
+
+
 - CertProfile:
 
  ID                 │ 20                     

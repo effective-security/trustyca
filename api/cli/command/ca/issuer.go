@@ -97,13 +97,14 @@ func (a *IssuerGetCmd) Run(app command.App) error {
 // request`, `sign`, `activate`)
 type IssuerRegisterCmd struct {
 	Scope                   `embed:""`
-	Label                   string `required:"" help:"the label of the issuer, unique in the org and project"`
+	Label                   string `required:"" help:"the label of the issuer: one active and one pending issuer of the org or the project have it"`
 	Type                    string `required:"" help:"the type: Root|Intermediate|Issuing|Shaken|ShakenDelegated"`
 	cliflags.SubjectFlags   `embed:""`
 	SAN                     []string `name:"san" help:"the subject alternative names of the issuer certificate"`
 	cliflags.KeyFlags       `embed:""`
 	Parent                  string `help:"the ID of the signing issuer; empty for a root, or for a pending issuer with a CSR"`
 	Profile                 string `help:"the CA profile the parent signs with, or a root signs itself with"`
+	Replace                 string `help:"the ID of the active issuer with the label that this one replaces: it is archived. A pending issuer replaces it when it is activated"`
 	cliflags.IssuerSettings `embed:""`
 	CeremonyFlags           `embed:""`
 }
@@ -129,6 +130,7 @@ func (a *IssuerRegisterCmd) Run(app command.App) error {
 		Profile:     a.Profile,
 		Config:      a.Config(),
 		SAN:         a.SAN,
+		ReplaceID:   a.Replace,
 	}
 	if a.Ceremony {
 		return a.create(app, &pb.CreateCeremonyRequest{
@@ -152,7 +154,7 @@ func (a *IssuerRegisterCmd) Run(app command.App) error {
 // key that the service stores wrapped
 type IssuerImportCmd struct {
 	Scope                   `embed:""`
-	Label                   string `required:"" help:"the label of the issuer, unique in the org and project"`
+	Label                   string `required:"" help:"the label of the issuer: one active and one pending issuer of the org or the project have it"`
 	Type                    string `required:"" help:"the type: Root|Intermediate|Issuing|Shaken|ShakenDelegated"`
 	Certificate             string `required:"" help:"the PEM file of the issuer certificate"`
 	Intermediates           string `help:"the PEM file of the intermediate CA certificates"`
@@ -160,6 +162,7 @@ type IssuerImportCmd struct {
 	KeyURI                  string `name:"key-uri" help:"the URI of the key in a crypto provider, e.g. pkcs11:...; its label there starts with trustyca/{org}/{project}/, with 0 for no project"`
 	KeyProvider             string `help:"the name of the key provider of the org that has the key of --key-uri; empty for a provider of the server"`
 	KeyFile                 string `help:"the PEM file of the private key, stored protected by the service; not with --ceremony, which stores its request"`
+	Replace                 string `help:"the ID of the active issuer with the label that this one replaces: it is archived"`
 	cliflags.IssuerSettings `embed:""`
 	CeremonyFlags           `embed:""`
 }
@@ -206,6 +209,7 @@ func (a *IssuerImportCmd) Run(app command.App) error {
 		KeyPem:        key,
 		KeyProvider:   a.KeyProvider,
 		Config:        a.Config(),
+		ReplaceID:     a.Replace,
 	}
 	if a.Ceremony {
 		return a.create(app, &pb.CreateCeremonyRequest{
@@ -340,6 +344,7 @@ type IssuerActivateCmd struct {
 	Intermediates string `help:"the PEM file of the intermediate CA certificates"`
 	Root          string `help:"the PEM file of the root CA certificate"`
 	Sha256        string `name:"sha256" help:"the SHA-256 of the certificate as the people of the signing tier gave it; a file with another certificate is refused"`
+	Replace       string `help:"the ID of the active issuer with the label that this one replaces: it is archived"`
 	CeremonyFlags `embed:""`
 }
 
@@ -367,6 +372,7 @@ func (a *IssuerActivateCmd) Run(app command.App) error {
 		Certificate:   cert,
 		Intermediates: intermediates,
 		Root:          root,
+		ReplaceID:     a.Replace,
 	}
 	if a.Ceremony {
 		return a.create(app, &pb.CreateCeremonyRequest{
