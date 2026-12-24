@@ -903,18 +903,9 @@ func (s *Service) prepareSignIssuerCertificate(ctx context.Context, req *privpb.
 	}
 	// the profile is resolved in the scope of the signing issuer, which a
 	// request that names no project does not give
-	res, err := s.resolve(ctx, row.OrgID, row.ProjectID, req.Profile, row.Label)
+	res, err := s.resolveIssuer(ctx, row, req.Profile)
 	if err != nil {
 		return nil, err
-	}
-	if res.Row.ID.UInt64() != row.ID.UInt64() {
-		// the label of the issuer is unique in its scope
-		logger.ContextKV(ctx, xlog.ERROR,
-			"reason", "issuer_mismatch",
-			"issuer_id", row.ID.UnderscoreString(),
-			"issuer", row.Label,
-			"profile", req.Profile)
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "unable to load issuer")
 	}
 	return &signIssuerCertificateOp{
 		s:         s,

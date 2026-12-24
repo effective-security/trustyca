@@ -318,6 +318,71 @@ func TestRegistry_Cache(t *testing.T) {
 	f.registry.InvalidateProfile(org, project, "nope")
 }
 
+// TestRegistry_LabelCache covers what a label resolves to when another
+// instance changes the issuers that share it: only an Active issuer is kept in
+// memory under its label
+func TestRegistry_LabelCache(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	org := xdb.NewID(1)
+	h := f.org(org)
+	f.profile(org, xdb.ID(0), peerProfileDef("renewed", "P1", "1h"))
+	req := &ca.ResolveRequest{OrgID: org, Profile: "renewed"}
+
+	pending := f.pending(org, xdb.ID(0), "P1", pb.AuthorityType_Issuing)
+	_, err := f.registry.Resolve(f.ctx, req)
+	require.ErrorIs(t, err, ca.ErrIssuerNotActive)
+
+	// another instance activates it: this one signs with it at once
+	sub, err := ca.SignSubordinate(f.ctx, f.signer(h.root, caProfile), &ca.SubordinateRequest{Request: pending.CsrPem})
+	require.NoError(t, err)
+	active := f.activate(pending, sub)
+	res, err := f.registry.Resolve(f.ctx, req)
+	require.NoError(t, err)
+	assert.Equal(t, active.ID.UInt64(), res.Row.ID.UInt64())
+
+	// the Active issuer is read once
+	f.db.ResetCalls()
+	_, err = f.registry.Resolve(f.ctx, req)
+	require.NoError(t, err)
+	assert.Equal(t, 0, f.db.Calls("FindIssuer"))
+}
+
+// TestRegistry_Resolve_Issuer covers a request that has the row of its signing
+// issuer: the label, which may be of a replaced issuer in memory, is not looked
+// up, and the profile still has to bind to the issuer
+func TestRegistry_Resolve_Issuer(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	org := xdb.NewID(1)
+	h := f.org(org)
+	f.profile(org, xdb.ID(0), peerProfileDef("any", "*", "1h"))
+	_, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: peerProfile})
+	require.NoError(t, err)
+
+	// another instance replaces the issuer
+	f.db.setIssuerStatus(h.issuer.ID, pb.IssuerStatus_Archived)
+	next := *f.root(org, xdb.ID(0), "NEXT", nil)
+	f.db.relabelIssuer(next.ID, h.issuer.Label)
+	next.Label = h.issuer.Label
+
+	f.db.ResetCalls()
+	res, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: peerProfile, Issuer: &next})
+	require.NoError(t, err)
+	assert.Equal(t, next.ID.UInt64(), res.Row.ID.UInt64())
+	assert.Equal(t, next.Skid, res.Issuer.SubjectKID())
+	assert.Equal(t, 0, f.db.Calls("FindIssuer"))
+
+	_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: peerProfile, Issuer: h.root})
+	assert.ErrorIs(t, err, ca.ErrIssuerMismatch, "the profile binds to another label")
+	_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: "any", Issuer: &next})
+	assert.ErrorIs(t, err, ca.ErrProfileNotAllowed, "the issuer does not list the profile")
+	archived := *h.issuer
+	archived.Status = pb.IssuerStatus_Archived
+	_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: peerProfile, Issuer: &archived})
+	assert.ErrorIs(t, err, ca.ErrIssuerNotActive)
+}
+
 func TestRegistry_TTLAndSize(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

@@ -229,6 +229,55 @@ func TestService_SignIssuerCertificate(t *testing.T) {
 // TestService_SignIssuerCertificate_Projects runs the signing step between
 // two projects of one org, each a tier with people of its own: the L1 of
 // one project signs the request of the issuing CA of the other
+// TestService_ReplacedParent covers an instance that has the replaced issuer
+// in memory under its label: a request that names the new issuer by ID is
+// signed by the new issuer
+func TestService_ReplacedParent(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	tca := newTestCA(t, ctrl)
+	svc := tca.service()
+	ctx := testCtx(orgAdminUser, "1")
+
+	// the root signed the issuing CA of the fixture, so it is in memory;
+	// another instance replaces it
+	old, err := tca.registry.FindIssuer(ctx, testOrgID(), xdb.ID(0), testRootLabel)
+	require.NoError(t, err)
+	require.Equal(t, tca.root.ID.UInt64(), old.ID.UInt64())
+	tca.rows.update(tca.root.ID, func(m *model.Issuer) { m.Status = pb.IssuerStatus_Archived })
+	next := tca.newRoot(t, testOrgID(), xdb.ID(0), testRootLabel)
+
+	t.Run("RegisterIssuer", func(t *testing.T) {
+		tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).DoAndReturn(
+			func(_ context.Context, m *model.Issuer, _ *model.RootCertificate) (*model.Issuer, error) {
+				return tca.rows.addIssuer(m), nil
+			})
+		res, err := svc.RegisterIssuer(ctx, &privpb.RegisterIssuerRequest{
+			Label:    "CHILD",
+			Type:     pb.AuthorityType_Issuing,
+			Subject:  &pb.X509Subject{CommonName: "Child"},
+			ParentID: next.ID.String(),
+			Profile:  testCAProfile,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, next.Skid, res.IKID)
+		assert.Equal(t, next.ID.String(), res.ParentID)
+	})
+	t.Run("SignIssuerCertificate", func(t *testing.T) {
+		pending := tca.newPending(t, xdb.NewID(2), xdb.ID(0), "SUB")
+		storeIssuerCertificate(tca, func(m *model.Certificate, _ *model.Event) {
+			assert.Equal(t, next.Skid, m.Ikid)
+		})
+		_, err := svc.SignIssuerCertificate(ctx, &privpb.SignIssuerCertificateRequest{
+			IssuerID: next.ID.String(),
+			Profile:  testCAProfile,
+			Request:  pending.CsrPem,
+		})
+		require.NoError(t, err)
+	})
+}
+
 func TestService_SignIssuerCertificate_Projects(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)

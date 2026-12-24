@@ -470,13 +470,32 @@ func (r *caRows) getIssuer(_ context.Context, id uint64) (*model.Issuer, error) 
 func (r *caRows) findIssuer(_ context.Context, orgID, projectID uint64, label string) (*model.Issuer, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// the Active issuer, else the Pending one, else the newest, as the DB
+	var found *model.Issuer
 	for _, m := range r.issuers {
-		if m.OrgID.UInt64() == orgID && m.ProjectID.UInt64() == projectID && m.Label == label {
-			res := *m
-			return &res, nil
+		if m.OrgID.UInt64() == orgID && m.ProjectID.UInt64() == projectID && m.Label == label &&
+			(found == nil || cmp.Or(
+				cmp.Compare(labelRank(m), labelRank(found)),
+				cmp.Compare(m.ID.UInt64(), found.ID.UInt64())) > 0) {
+			found = m
 		}
 	}
-	return nil, notFoundErr("issuer", fmt.Sprintf("%d/%d/%s", orgID, projectID, label))
+	if found == nil {
+		return nil, notFoundErr("issuer", fmt.Sprintf("%d/%d/%s", orgID, projectID, label))
+	}
+	res := *found
+	return &res, nil
+}
+
+// labelRank orders the issuers that share a label
+func labelRank(m *model.Issuer) int {
+	switch m.Status {
+	case pb.IssuerStatus_Active:
+		return 2
+	case pb.IssuerStatus_Pending:
+		return 1
+	}
+	return 0
 }
 
 // getIssuerBySKID returns the issuer with the key identifier as the DB

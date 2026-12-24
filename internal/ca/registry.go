@@ -120,6 +120,10 @@ type ResolveRequest struct {
 	// IssuerLabel selects the issuer when the profile binds to any issuer;
 	// otherwise it must be empty or the profile's issuer
 	IssuerLabel string
+	// Issuer is the row of the signing issuer, for a request that names it by
+	// ID. Its label is not looked up: another issuer may have taken it.
+	// IssuerLabel is ignored
+	Issuer *model.Issuer
 }
 
 // Resolution is the issuer and the profile that sign a request
@@ -176,7 +180,8 @@ func (r *Registry) IssuerURLs() *IssuerURLs {
 // Resolve returns the issuer and the profile of a sign request: the profile
 // of the scope, the issuer it binds to (or the requested one, when the
 // profile binds to any issuer that allows it), which must be Active, with
-// the profile registered on the issuer.
+// the profile registered on the issuer. A request with the row of its issuer
+// signs with that issuer, not with the one its label resolves to.
 func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolution, error) {
 	if req == nil || req.Profile == "" {
 		return nil, errors.New("profile is required")
@@ -185,19 +190,26 @@ func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolutio
 	if err != nil {
 		return nil, err
 	}
+	issuerLabel := req.IssuerLabel
+	if req.Issuer != nil {
+		issuerLabel = req.Issuer.Label
+	}
 	label := profile.IssuerLabel
 	anyIssuer := label == model.AnyIssuerLabel
 	switch {
-	case anyIssuer && req.IssuerLabel == "":
+	case anyIssuer && issuerLabel == "":
 		return nil, errors.WithStack(ErrIssuerLabelRequired)
 	case anyIssuer:
-		label = req.IssuerLabel
-	case req.IssuerLabel != "" && req.IssuerLabel != label:
+		label = issuerLabel
+	case issuerLabel != "" && issuerLabel != label:
 		return nil, errors.WithStack(ErrIssuerMismatch)
 	}
-	row, err := r.FindIssuer(ctx, req.OrgID, req.ProjectID, label)
-	if err != nil {
-		return nil, err
+	row := req.Issuer
+	if row == nil {
+		row, err = r.FindIssuer(ctx, req.OrgID, req.ProjectID, label)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if row.Status != pb.IssuerStatus_Active {
 		return nil, errors.WithStack(ErrIssuerNotActive)
@@ -252,7 +264,9 @@ func (r *Registry) FindProfile(ctx context.Context, orgID, projectID xdb.ID, lab
 }
 
 // FindIssuer returns the issuer with the label of the project, or of the
-// org when the project has none, in any lifecycle status
+// org when the project has none, in any lifecycle status: of the issuers that
+// share the label the Active one, else the Pending one, else the newest. Only
+// an Active issuer is kept in memory under its label
 func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.Issuer, error) {
 	key := scopeKey{
 		orgID:     orgID.UInt64(),
@@ -272,7 +286,12 @@ func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, labe
 		}
 		return nil, errors.WithMessage(err, "unable to find issuer")
 	}
-	r.issuerLabels.Add(key, m)
+	if m.Status == pb.IssuerStatus_Active {
+		// any other issuer may be activated, or give its label to an Active
+		// one, by another instance: it is read again, so that the label signs
+		// from then on
+		r.issuerLabels.Add(key, m)
+	}
 	return m, nil
 }
 

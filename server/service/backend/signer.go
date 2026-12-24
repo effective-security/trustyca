@@ -226,15 +226,35 @@ func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPRe
 // not go together is a bad request, an issuer that does not sign is a
 // precondition failure, and an issuer that does not load is internal.
 func (s *Service) resolve(ctx context.Context, orgID, projectID xdb.ID, profile, issuerLabel string) (*core.Resolution, error) {
-	res, err := s.registry.Resolve(ctx, &core.ResolveRequest{
+	return s.resolveRequest(ctx, &core.ResolveRequest{
 		OrgID:       orgID,
 		ProjectID:   projectID,
 		Profile:     profile,
 		IssuerLabel: issuerLabel,
 	})
+}
+
+// resolveIssuer returns the issuer of the row with the profile, which is
+// resolved in the scope of the issuer, for a request that names its signing
+// issuer by ID: an issuer in memory that had the label before is not used.
+// The errors are the ones of resolve.
+func (s *Service) resolveIssuer(ctx context.Context, row *model.Issuer, profile string) (*core.Resolution, error) {
+	return s.resolveRequest(ctx, &core.ResolveRequest{
+		OrgID:       row.OrgID,
+		ProjectID:   row.ProjectID,
+		Profile:     profile,
+		IssuerLabel: row.Label,
+		Issuer:      row,
+	})
+}
+
+// resolveRequest resolves the request and maps the errors for the caller
+func (s *Service) resolveRequest(ctx context.Context, req *core.ResolveRequest) (*core.Resolution, error) {
+	res, err := s.registry.Resolve(ctx, req)
 	if err == nil {
 		return res, nil
 	}
+	orgID, projectID, profile, issuerLabel := req.OrgID, req.ProjectID, req.Profile, req.IssuerLabel
 	switch {
 	case errors.Is(err, core.ErrProfileNotFound):
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "profile not found: %s", profile)

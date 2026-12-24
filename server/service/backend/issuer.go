@@ -125,7 +125,7 @@ func (s *Service) parentIssuer(ctx context.Context, orgID, projectID xdb.ID, par
 	if parent.Status != pb.IssuerStatus_Active {
 		return nil, preconditionFailed(ctx, "parent issuer is not active")
 	}
-	res, err := s.resolve(ctx, parent.OrgID, parent.ProjectID, profile, parent.Label)
+	res, err := s.resolveIssuer(ctx, parent, profile)
 	if err != nil {
 		return nil, err
 	}
