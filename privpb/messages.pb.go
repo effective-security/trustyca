@@ -3944,7 +3944,8 @@ service forwards, or the org a service identity names`,
 			SearchOptions: api.SearchOption_Sortable,
 			Required:      true,
 			Max:           64,
-			Documentation: `Label of the issuer, unique per (Org, Project)`,
+			Documentation: `Label of the issuer: in its scope (Org, Project) a label has at most
+one Active and one Pending issuer`,
 		},
 		{
 			Name:            "Type",
@@ -4004,12 +4005,13 @@ e.g. awskms://..., gcpkms://..., pkcs11:...`,
 It is stored protected by the data protection provider.`,
 		},
 		{
-			Name:          "Config",
-			FullName:      "privpb.ImportIssuerRequest.Config",
-			Type:          "struct",
-			StructName:    "pb.IssuerConfig",
-			SearchType:    "flat_object",
-			Documentation: `Config provides runtime settings`,
+			Name:       "Config",
+			FullName:   "privpb.ImportIssuerRequest.Config",
+			Type:       "struct",
+			StructName: "pb.IssuerConfig",
+			SearchType: "flat_object",
+			Documentation: `Config provides runtime settings. Without it, the issuer takes the
+settings of the Active issuer with the label, if there is one`,
 		},
 		{
 			Name:          "KeyProvider",
@@ -4021,6 +4023,17 @@ It is stored protected by the data protection provider.`,
 			Documentation: `KeyProvider names the key provider that has the key of the KeyURI, as
 GetKeyProviders lists it; empty for a provider of the deployment,
 which the KeyURI finds`,
+		},
+		{
+			Name:          "ReplaceID",
+			FullName:      "privpb.ImportIssuerRequest.ReplaceID",
+			Display:       "Replace ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ReplaceID is the ID of the Active issuer with the same label, scope and
+type that this one replaces: it is Archived in the same transaction.
+Required when the label has an Active issuer`,
 		},
 	},
 }
@@ -4766,7 +4779,8 @@ service forwards, or the org a service identity names`,
 			SearchOptions: api.SearchOption_Sortable,
 			Required:      true,
 			Max:           64,
-			Documentation: `Label of the issuer, unique per (Org, Project)`,
+			Documentation: `Label of the issuer: in its scope (Org, Project) a label has at most
+one Active and one Pending issuer`,
 		},
 		{
 			Name:            "Type",
@@ -4829,12 +4843,13 @@ Empty for Root type, or to create a Pending issuer with a CSR.`,
 certificate. Required when ParentID is set or Type is Root.`,
 		},
 		{
-			Name:          "Config",
-			FullName:      "privpb.RegisterIssuerRequest.Config",
-			Type:          "struct",
-			StructName:    "pb.IssuerConfig",
-			SearchType:    "flat_object",
-			Documentation: `Config provides runtime settings`,
+			Name:       "Config",
+			FullName:   "privpb.RegisterIssuerRequest.Config",
+			Type:       "struct",
+			StructName: "pb.IssuerConfig",
+			SearchType: "flat_object",
+			Documentation: `Config provides runtime settings. Without it, the issuer takes the
+settings of the Active issuer with the label, if there is one`,
 		},
 		{
 			Name:          "SAN",
@@ -4851,6 +4866,18 @@ certificate. Required when ParentID is set or Type is Root.`,
 			StructName:    "pb.X509Extension",
 			SearchType:    "flat_object",
 			Documentation: `Extensions specifies additional extensions for the issuer certificate`,
+		},
+		{
+			Name:          "ReplaceID",
+			FullName:      "privpb.RegisterIssuerRequest.ReplaceID",
+			Display:       "Replace ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ReplaceID is the ID of the Active issuer with the same label, scope and
+type that this one replaces: it is Archived in the same transaction.
+Required when the label has an Active issuer, unless the new issuer
+is Pending: the replaced issuer is then named by the activation`,
 		},
 	},
 }

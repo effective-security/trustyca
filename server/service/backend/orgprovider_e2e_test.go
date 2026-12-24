@@ -176,6 +176,20 @@ func (e *orgProvidersEnv) login(t *testing.T, name string) *model.User {
 	return user
 }
 
+// member returns a new Admin of the org: calls that run at once do not share
+// the IDs of one user
+func (e *orgProvidersEnv) member(t *testing.T, o *ownerOrg) *model.User {
+	t.Helper()
+	user := e.login(t, "Admin")
+	_, err := e.provider.AddMember(t.Context(), &model.Membership{
+		OrgID:  o.id,
+		UserID: user.ID,
+		Role:   pb.Role_Admin,
+	})
+	require.NoError(t, err)
+	return user
+}
+
 func (e *orgProvidersEnv) org(t *testing.T, svc *backend.Service, name string) *ownerOrg {
 	t.Helper()
 	user := e.login(t, name+" Owner")
