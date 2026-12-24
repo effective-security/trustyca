@@ -1334,11 +1334,12 @@ endpoint record the accepted proofs in the cache of the deployment, so a
 proof used on one instance is refused by every other; when the cache cannot
 answer, the proof is refused. Redis therefore must not evict keys
 (`maxmemory-policy noeviction`). A deployment without Redis keeps them in
-the memory of its one process. A login needs no session, so each process
-records a limited number of unexpired login proofs (10000) and refuses the
-next one until some expire, without dropping any; the proofs of authenticated
-requests are not limited. A login whose proof cannot be recorded, for the
-limit or a cache that fails, is 503, and an invalid or repeated proof 400.
+the memory of its one process. A login needs no session, so each listener with
+the `auth` service records a limited number of unexpired login proofs (10000)
+and refuses the next one until some expire, without dropping any; the proofs of
+authenticated requests are not limited. A login whose proof cannot be recorded,
+for the limit or a cache that fails, is 503, and an invalid or repeated proof
+400.
 Two settings of `identity_map.jwt_dpop` bind
 a proof further: `external_url` is the origin a proof has to name, whatever
 host the request has, and each deployment sets its own; `require_ath`
