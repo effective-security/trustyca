@@ -16,7 +16,8 @@ import (
 
 // RegisterIssuer inserts an issuer that has its key in the deployment. A
 // Pending issuer carries its CSR, any other status its certificate; the
-// label is unique in its scope and the SKID among the issuers with a key.
+// label has one Pending and one Active issuer in its scope, and the SKID is
+// unique among the issuers with a key.
 // A key identifier that an org has as an upstream CA fails with
 // ErrIssuerKeyConflict, and one of a former upstream CA with an imported
 // CRL with ErrFormerUpstream; the row of an upstream CA is stored by

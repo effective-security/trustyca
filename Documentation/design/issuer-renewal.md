@@ -1,6 +1,6 @@
 # Issuer renewal under one label
 
-Status: accepted 2026-12-24 (ROADMAP.md RM-002), built in PLAN.md phase 20.
+Status: accepted 2026-12-24, built in PLAN.md phase 20.
 
 ## 1. Why
 
@@ -198,7 +198,8 @@ URI, never by its label, and `ImportIssuer` checks the scope part only.
 - **AWS KMS**: the key is made, but its alias is not, since the alias of the
   label exists. `xpki` logs a warning, and the alias keeps pointing at the old
   key. An operator who works in the AWS console uses the key ID.
-- **PKCS#11**: a label is not unique. To be confirmed with a test.
+- **PKCS#11**: a label is not unique, and a key is found by its ID. Confirmed
+  with SoftHSM.
 
 ## 7. Limits
 

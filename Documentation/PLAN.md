@@ -399,9 +399,9 @@ checks that a role requires its external ID and closes an AWS provider.
    tested with fakes, and nothing
    ran against the real services (ROADMAP RM-013).
 
-## Phase 20: issuer renewal under one label (open)
+## Phase 20: issuer renewal under one label (done)
 
-ROADMAP RM-002, built from [issuer-renewal.md](design/issuer-renewal.md),
+Built from [issuer-renewal.md](design/issuer-renewal.md),
 accepted 2026-12-24. A new issuer takes the label of the one it replaces in one
 transaction, so the label always has an Active issuer. The schema is created
 again; signing pods of an older version must not run on it.
