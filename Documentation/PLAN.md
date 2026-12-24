@@ -1,7 +1,8 @@
 # Trusty CA Implementation Plan
 
-Execution plan for [DESIGN.md](design/DESIGN.md) and, from phase 11, for
-[authorities.md](design/authorities.md). Phases are ordered by dependency;
+Execution plan for [DESIGN.md](design/DESIGN.md), from phase 11 for
+[authorities.md](design/authorities.md), and in phase 20 for
+[issuer-renewal.md](design/issuer-renewal.md). Phases are ordered by dependency;
 each phase ends with a green `make build test lint`. A finished phase keeps a
 one-line summary here: its steps, decisions and tests are in the git history
 of this file (`git log -p -- Documentation/PLAN.md`) and in the
@@ -397,6 +398,34 @@ checks that a role requires its external ID and closes an AWS provider.
    STS and no accounts: the role form and the account of an access key are
    tested with fakes, and nothing
    ran against the real services (ROADMAP RM-013).
+
+## Phase 20: issuer renewal under one label (open)
+
+ROADMAP RM-002, built from [issuer-renewal.md](design/issuer-renewal.md),
+accepted 2026-12-24. A new issuer takes the label of the one it replaces in one
+transaction, so the label always has an Active issuer. The schema is created
+again; signing pods of an older version must not run on it.
+
+1. Schema and DB: `unique_issuer_org_project_label` becomes a partial unique
+   index, one Active and one Pending issuer for a label of a scope;
+   `FindIssuer` prefers the Active, then the Pending, then the newest issuer;
+   `GetLabelIssuers`, and `ArchiveIssuer`, which archives only an Active one.
+2. `internal/ca`: the registry caches a label only while its issuer is Active,
+   and a parent or a signing issuer that is given by ID is resolved by its row,
+   not by its label again.
+3. `ReplaceID` on `RegisterIssuer` and `ImportIssuer`: the checks before a key
+   is made, the archival in the same transaction, and the settings of the
+   Active issuer for a request without a `Config`.
+4. `ReplaceID` on `ActivateIssuer`, for a renewal that another tier signs.
+5. Ceremonies: the replaced issuer in `CeremonyPreview`, and the copied
+   settings in the frozen request.
+6. CLIs: `--replace` on `ca issuer register`, `import` and `activate` of
+   `trustyca` and `trustycactl`.
+7. Tests: a signature at every step of a renewal, a failure after the archival,
+   two renewals at the same time, two keys under one label in the key
+   providers, and a renewal under the offline L1 in the container suite.
+8. Documents: DESIGN.md, the codemap, the generated references and ROADMAP.md.
+   The console (`trustyca-ui`) follows with a Renew action.
 
 ## Open work
 
