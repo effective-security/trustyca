@@ -313,6 +313,7 @@ Indexes:
 ├─────────────────────────────────┼─────────┼────────┼───────────────────────────────────┤
 │ idx_issuer_key_provider         │         │        │ org_id, key_provider_id           │
 │ idx_issuer_notafter             │         │        │ not_after                         │
+│ idx_issuer_org_project_label    │         │        │ org_id, project_id, label         │
 │ idx_issuer_org_project_status   │         │        │ org_id, project_id, status        │
 │ idx_issuer_parent               │         │        │ parent_id                         │
 │ idx_issuer_skid                 │         │        │ skid                              │

@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-059.
+not, since an item is removed when it is fixed. The next free ID is F-061.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -23,6 +23,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-040 | .project/gen_certs.sh --ec-ca, --store; etc/dev/infra/csr                                                                         | The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA                    | config      | LOW      | Open           |
 | F-051 | internal/ca, KeyIDDerived                                                                                                         | The 60-bit form of a key identifier binds an issuer to its key weakly               | security    | LOW      | Needs Decision |
 | F-053 | internal/db/pgsql: RegisterUpstreamIssuers, ImportCrl; internal/ca: KeyIDDerived                                                  | One key with identifiers of two methods is two upstream CAs with two CRLs           | correctness | LOW      | Needs Decision |
+| F-059 | internal/ca: Keys.NewSignedIssuer | A key stays in its provider when the parent does not sign the certificate of the new issuer | correctness | LOW      | Open           |
+| F-060 | internal/ca: Registry.FindIssuer, InvalidateIssuer | A lookup that runs during a renewal can cache the replaced issuer after the invalidation | correctness | LOW      | Open           |
 
 ## Details
 
@@ -145,3 +147,23 @@ from SHA-1 to an RFC 7093 method) therefore looks like a new CA, and the
 catch it. No org gains anything of another org by it. Fix, if wanted: a
 column with the SHA-256 of the SubjectPublicKeyInfo and the rule on it.
 ROADMAP RM-016 has the open item.
+
+### F-059: A key is left behind when the parent does not sign
+
+`Keys.NewSignedIssuer` generates the key in its provider and then has the
+parent sign the certificate. When the signature, or a step after it, fails, it
+returns no row, so `registerIssuerOp.run` has no reference to destroy the key
+by, and the key stays in the provider without an issuer. Nothing signs with it;
+in a cloud KMS it costs what a key costs. The error does not name it. Fix:
+destroy the key by its `KeyRef` on the failure paths after `Generate`, there
+and in `NewRootIssuer` and `NewPendingIssuer` where they have such a path.
+
+### F-060: The replaced issuer can be cached again after a renewal
+
+`Registry.FindIssuer` reads the row of a label and then adds it to the cache. A
+lookup that read the Active issuer before a renewal was committed can add it
+after `InvalidateIssuer` ran, and the instance then signs with the replaced
+issuer until `ca.issuer_cache_ttl` passes, as another instance may
+(`Documentation/design/issuer-renewal.md`, section 5). Such a certificate is
+valid and its revocation is published. Fix, if wanted: a generation counter that
+the invalidation raises and the add compares.

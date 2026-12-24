@@ -136,7 +136,8 @@ dropped and this index created, with the signing pods stopped (see Versions); no
 row changes.
 
 `FindIssuer` orders its rows (Active, Pending, then the newest) and returns
-the first. A new read returns the Active and the Pending issuer of a label, for
+the first. It names no status, so the partial index does not serve it:
+`idx_issuer_org_project_label` does. A new read returns the Active and the Pending issuer of a label, for
 the checks. A new statement archives an issuer on the condition that it is
 Active; it reports not found otherwise.
 

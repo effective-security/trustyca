@@ -499,6 +499,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS unique_issuer_org_project_label
     NULLS NOT DISTINCT
     WHERE status IN (1, 2, 5);
 
+-- the lookup of a label names no status: a retired issuer is found too, when
+-- none holds the label
+CREATE INDEX IF NOT EXISTS idx_issuer_org_project_label
+    ON trustyca.issuer USING btree
+    (org_id, project_id, label COLLATE pg_catalog."default");
+
 CREATE UNIQUE INDEX IF NOT EXISTS unique_issuer_skid
     ON trustyca.issuer USING btree
     (skid COLLATE pg_catalog."default")

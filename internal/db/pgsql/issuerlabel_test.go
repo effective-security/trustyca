@@ -92,6 +92,18 @@ func Test_Issuer_Label(t *testing.T) {
 	assert.ErrorIs(t, err, db.ErrOrgRequired)
 }
 
+// Test_Issuer_LabelIndex covers the lookup by label in every status, which a
+// signature needs: the unique index of the labels has the issuers that hold
+// one only, and does not serve it
+func Test_Issuer_LabelIndex(t *testing.T) {
+	var count int
+	err := provider.QueryRowContext(ctx, `SELECT count(*) FROM pg_indexes
+		WHERE schemaname = 'trustyca' AND tablename = 'issuer'
+		AND indexdef LIKE '%(org_id, project_id, label%' AND indexdef NOT LIKE '% WHERE %'`).Scan(&count)
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+}
+
 // Test_Issuer_Archive covers the archival of an issuer that another one
 // replaces: only an Active issuer of the org is archived
 func Test_Issuer_Archive(t *testing.T) {
