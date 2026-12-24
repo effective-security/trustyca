@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/x509"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -272,7 +273,7 @@ func TestOCSPHandlers(t *testing.T) {
 	require.NotEmpty(t, etag)
 	first := w.Body.Bytes()
 
-	// the same request is answered from the cache, by any route
+	// the same request is answered from the cache, by GET and by POST
 	w = e.get(t, path)
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, first, w.Body.Bytes())
@@ -284,19 +285,61 @@ func TestOCSPHandlers(t *testing.T) {
 	w = e.post(t, pb.PathForOCSP, goodReq)
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, first, w.Body.Bytes())
-	w = e.post(t, "/v1/ocspi/"+e.issuer.Skid, goodReq)
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, first, w.Body.Bytes())
-	w = e.get(t, "/v1/ocspi/"+e.issuer.Skid+"/"+url.PathEscape(base64.StdEncoding.EncodeToString(goodReq)))
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, first, w.Body.Bytes())
 	assert.Equal(t, 1, e.ca.count())
+
+	// the key identifier of the route is a part of what is cached: the answer
+	// for one issuer, or without one, is not the answer for another
+	byIssuer := func(ikid string) string {
+		return "/v1/ocspi/" + ikid + "/" + url.PathEscape(base64.StdEncoding.EncodeToString(goodReq))
+	}
+	w = e.post(t, "/v1/ocspi/"+e.issuer.Skid, goodReq)
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, 2, e.ca.count())
+	named := w.Body.Bytes()
+	w = e.get(t, byIssuer(e.issuer.Skid))
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, named, w.Body.Bytes())
+	assert.Equal(t, 2, e.ca.count(), "cached")
+	w = e.get(t, byIssuer("00"))
+	assert.Equal(t, http.StatusNotFound, w.Code)
+	assert.Equal(t, ocsp.UnauthorizedErrorResponse, w.Body.Bytes())
+	requireNoStore(t, w)
+	assert.Equal(t, 3, e.ca.count())
+	w = e.get(t, path)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, first, w.Body.Bytes())
+	assert.Equal(t, 3, e.ca.count(), "cached")
+
+	// the CA gets the key identifier of the routes by issuer, and none from
+	// the others; each request is for another certificate, so none is cached
+	leafOf := func(cn string) *x509.Certificate {
+		return e.issuing.Issue(t, cn, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	}
+	for i, tc := range []struct {
+		get, post string
+		ikid      string
+	}{
+		{get: "/v1/ocspi/" + e.issuer.Skid + "/", post: "/v1/ocspi/" + e.issuer.Skid, ikid: e.issuer.Skid},
+		{get: "/v1/ocsp/", post: pb.PathForOCSP},
+	} {
+		calls := e.ca.count()
+		fresh := e.ocspRequest(t, leafOf(fmt.Sprintf("get%d.example.com", i)), crypto.SHA256)
+		w = e.get(t, tc.get+url.PathEscape(base64.StdEncoding.EncodeToString(fresh)))
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		assert.Equal(t, tc.ikid, e.ca.lastIKID(), tc.get)
+		fresh = e.ocspRequest(t, leafOf(fmt.Sprintf("post%d.example.com", i)), crypto.SHA256)
+		w = e.post(t, tc.post, fresh)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		assert.Equal(t, tc.ikid, e.ca.lastIKID(), tc.post)
+		assert.Equal(t, calls+2, e.ca.count())
+	}
+	calls := e.ca.count()
 
 	// another hash is another request; a nonce too
 	sha1Req := e.ocspRequest(t, e.leafCrt, crypto.SHA1)
 	w = e.post(t, pb.PathForOCSP, sha1Req)
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, 2, e.ca.count())
+	assert.Equal(t, calls+1, e.ca.count())
 	res, err = ocsp.ParseResponseForCert(w.Body.Bytes(), e.leafCrt, e.issuing.Cert)
 	require.NoError(t, err)
 	assert.Equal(t, ocsp.Good, res.Status)
@@ -323,7 +366,7 @@ func TestOCSPHandlers(t *testing.T) {
 	otherLeaf := e.other.Issue(t, "other.example.com", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	otherReq, err := ocsp.CreateRequest(otherLeaf, e.other.Cert, nil)
 	require.NoError(t, err)
-	calls := e.ca.count()
+	calls = e.ca.count()
 	w = e.post(t, pb.PathForOCSP, otherReq)
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	assert.Equal(t, ocspContentType, w.Header().Get(header.ContentType))

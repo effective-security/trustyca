@@ -140,8 +140,8 @@ func (s *Service) issuedIssuer(ctx context.Context, ikid string) (*model.Issuer,
 }
 
 // GetOcspHandler answers an OCSP request sent as the URL-encoded base64 of
-// its DER encoding in the path (RFC 6960 A.1); the issuer segment of the
-// route by issuer is not needed to answer, the request carries the issuer
+// its DER encoding in the path (RFC 6960 A.1); the route by issuer has the
+// key identifier of the issuer too, which goes to the CA with the request
 func (s *Service) GetOcspHandler() restserver.Handle {
 	return func(w http.ResponseWriter, r *http.Request, p restserver.Params) {
 		query := p.ByName(paramBody)
@@ -173,12 +173,13 @@ func (s *Service) GetOcspHandler() restserver.Handle {
 			marshal.WriteJSON(w, r, httperror.InvalidRequest("unable to parse request"))
 			return
 		}
-		s.ocspResponse(w, r, requestBody)
+		s.ocspResponse(w, r, p.ByName(paramIKID), requestBody)
 	}
 }
 
 // OCSPHandler answers an OCSP request posted as the body, which is read up
-// to maxOCSPRequestSize whatever the request declares
+// to maxOCSPRequestSize whatever the request declares; the route by issuer has
+// the key identifier of the issuer too, as in GetOcspHandler
 func (s *Service) OCSPHandler() restserver.Handle {
 	return func(w http.ResponseWriter, r *http.Request, p restserver.Params) {
 		requestBody, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxOCSPRequestSize))
@@ -192,7 +193,7 @@ func (s *Service) OCSPHandler() restserver.Handle {
 			return
 		}
 
-		s.ocspResponse(w, r, requestBody)
+		s.ocspResponse(w, r, p.ByName(paramIKID), requestBody)
 	}
 }
 
@@ -202,8 +203,11 @@ func (s *Service) OCSPHandler() restserver.Handle {
 // 4.2.1): a request that does not parse is malformedRequest with 400, an
 // issuer the CA does not serve is unauthorized with 404, a CA that cannot
 // be reached is tryLater with 503, and any other failure is internalError
-// with 500; the error responses are not cached.
-func (s *Service) ocspResponse(w http.ResponseWriter, r *http.Request, requestBody []byte) {
+// with 500; the error responses are not cached. ikid is the key identifier
+// of the route, empty when it has none: the CA finds the issuer with it
+// and refuses a request for another one, so a response is cached for the route
+// it was asked on.
+func (s *Service) ocspResponse(w http.ResponseWriter, r *http.Request, ikid string, requestBody []byte) {
 	ctx := r.Context()
 	wh := w.Header()
 	wh.Set(header.ContentType, contentTypeOCSPResponse)
@@ -217,7 +221,7 @@ func (s *Service) ocspResponse(w http.ResponseWriter, r *http.Request, requestBo
 	serial := ocspReq.SerialNumber.String()
 
 	now := time.Now()
-	key := keyOf(requestBody)
+	key := keyOf(ikid, requestBody)
 	if e, ok := s.cache.get(key, now); ok {
 		metricskey.AIACacheHit.IncrCounter(1, cacheMetricOCSP)
 		metricskey.AIADownloadSuccessOCSP.IncrCounter(1)
@@ -238,12 +242,16 @@ func (s *Service) ocspResponse(w http.ResponseWriter, r *http.Request, requestBo
 	}
 	cctx, cancel := context.WithTimeout(ctx, caCallTimeout)
 	defer cancel()
-	res, err := ca.SignOCSP(cctx, &pb.OCSPRequest{Der: requestBody})
+	res, err := ca.SignOCSP(cctx, &pb.OCSPRequest{
+		Der:  requestBody,
+		IKID: ikid,
+	})
 	if err != nil {
 		metricskey.AIADownloadFailOCSP.IncrCounter(1)
 		status := httperror.Status(err)
 		logger.ContextKV(ctx, xlog.WARNING,
 			"reason", "sign_ocsp",
+			"ikid", ikid,
 			"serial", serial,
 			"status", status,
 			"err", err.Error())

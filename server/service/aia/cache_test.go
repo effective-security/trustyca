@@ -21,8 +21,8 @@ func TestOcspCache(t *testing.T) {
 
 	now := time.Now()
 	req := []byte("request-1")
-	key := keyOf(req)
-	assert.Equal(t, sha256.Sum256(req), [32]byte(key))
+	key := keyOf("a1", req)
+	assert.Equal(t, ocspKey{ikid: "a1", der: sha256.Sum256(req)}, key)
 	_, ok := c.get(key, now)
 	assert.False(t, ok)
 
@@ -37,6 +37,10 @@ func TestOcspCache(t *testing.T) {
 	require.True(t, ok)
 	assert.Same(t, e, got)
 	assert.Equal(t, 1, c.len())
+	for _, ikid := range []string{"", "a2"} {
+		_, ok = c.get(keyOf(ikid, req), now)
+		assert.False(t, ok, "the same request to another issuer")
+	}
 
 	// the entry is served until its next update, and removed once it is
 	// past it
@@ -49,17 +53,17 @@ func TestOcspCache(t *testing.T) {
 	assert.False(t, ok)
 
 	// the least recently used entry is evicted at the size
-	c.add(keyOf([]byte("a")), e)
-	c.add(keyOf([]byte("b")), e)
-	_, ok = c.get(keyOf([]byte("a")), now)
+	c.add(keyOf("", []byte("a")), e)
+	c.add(keyOf("", []byte("b")), e)
+	_, ok = c.get(keyOf("", []byte("a")), now)
 	assert.True(t, ok)
-	c.add(keyOf([]byte("c")), e)
+	c.add(keyOf("", []byte("c")), e)
 	assert.Equal(t, 2, c.len())
-	_, ok = c.get(keyOf([]byte("b")), now)
+	_, ok = c.get(keyOf("", []byte("b")), now)
 	assert.False(t, ok, "the least recently used")
-	_, ok = c.get(keyOf([]byte("a")), now)
+	_, ok = c.get(keyOf("", []byte("a")), now)
 	assert.True(t, ok)
-	_, ok = c.get(keyOf([]byte("c")), now)
+	_, ok = c.get(keyOf("", []byte("c")), now)
 	assert.True(t, ok)
 
 	// the ETag is the quoted hash of the body
@@ -80,7 +84,7 @@ func TestOcspCache_Concurrent(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := range 100 {
-				key := keyOf(fmt.Appendf(nil, "%d-%d", i, j%20))
+				key := keyOf("a1", fmt.Appendf(nil, "%d-%d", i, j%20))
 				if _, ok := c.get(key, now); !ok {
 					c.add(key, &ocspEntry{nextUpdate: now.Add(time.Hour)})
 				}

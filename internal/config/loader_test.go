@@ -417,7 +417,10 @@ func TestLoadCitestOfflineOverride(t *testing.T) {
 	assert.Equal(t, "offline", kms.Name)
 	assert.FileExists(t, kms.Config)
 	assert.True(t, strings.HasSuffix(kms.Config, "/kms/aws-dev-kms.citest-offline.yaml"))
-	assert.Equal(t, OrgKeyProviders{}, c.CA.OrgKeyProviders)
+	assert.Equal(t, OrgKeyProviders{
+		Enabled:     true,
+		AWSEndpoint: "http://kms-offline.local.trustyca.io:54551",
+	}, c.CA.OrgKeyProviders)
 	assert.Equal(t, []string{"Root", "Intermediate"}, kms.Types)
 	assert.Empty(t, kms.Orgs)
 	assert.False(t, c.CA.AllowSoftwareKeys)

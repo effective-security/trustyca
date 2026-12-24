@@ -2,6 +2,7 @@ package ca_test
 
 import (
 	"crypto"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/json"
 	"math/big"
@@ -13,6 +14,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/authority"
 	"github.com/effective-security/xpki/v2/certutil"
@@ -411,6 +413,43 @@ func TestRegistry_OCSP(t *testing.T) {
 	resp, err := ocsp.ParseResponseForCert(der, leaf, issuerCert)
 	require.NoError(t, err)
 	assert.Equal(t, ocsp.Good, resp.Status)
+
+	// a 20-byte key identifier derived by RFC 7093 (truncated SHA-256) is not
+	// the SHA-1 hash of the key: it never matches as a SHA-1 key hash
+	offline := testutils.NewTestCA(t, "Offline Root", nil)
+	rfc7093CA := caWithKeyID(t, "RFC 7093 CA", offline, func(_, keyBits []byte) []byte {
+		sum := sha256.Sum256(keyBits)
+		return sum[:20]
+	})
+	imported, err := f.keys.ImportIssuer(f.ctx, &ca.ImportRequest{
+		OrgID:       org,
+		Label:       "RFC7093",
+		Type:        pb.AuthorityType_Issuing,
+		Certificate: testutils.CertPEM(rfc7093CA.Cert),
+		Root:        testutils.CertPEM(offline.Cert),
+		KeyPEM:      keyPEM(t, rfc7093CA.Key),
+	})
+	require.NoError(t, err)
+	imported, err = f.db.RegisterIssuer(f.ctx, imported, nil)
+	require.NoError(t, err)
+	importedDER, err := ocsp.CreateRequest(rfc7093CA.Cert, rfc7093CA.Cert, &ocsp.RequestOptions{Hash: crypto.SHA1})
+	require.NoError(t, err)
+	importedSHA1, err := ocsp.ParseRequest(importedDER)
+	require.NoError(t, err)
+
+	f.registry.Purge()
+	_, _, err = f.registry.IssuerByKeyHash(f.ctx, crypto.SHA1, importedSHA1.IssuerKeyHash)
+	assert.ErrorIs(t, err, ca.ErrIssuerNotFound)
+	_, _, err = f.registry.IssuerByKeyHash(f.ctx, crypto.SHA1, rfc7093CA.Cert.SubjectKeyId)
+	assert.ErrorIs(t, err, ca.ErrIssuerNotFound)
+
+	_, _, err = f.registry.IssuerBySKID(f.ctx, imported.Skid)
+	require.NoError(t, err)
+	_, row, err = f.registry.IssuerByKeyHash(f.ctx, crypto.SHA1, importedSHA1.IssuerKeyHash)
+	require.NoError(t, err)
+	assert.Equal(t, imported.ID.UInt64(), row.ID.UInt64())
+	_, _, err = f.registry.IssuerByKeyHash(f.ctx, crypto.SHA1, rfc7093CA.Cert.SubjectKeyId)
+	assert.ErrorIs(t, err, ca.ErrIssuerNotFound)
 }
 
 func TestRegistry_DelegatedOCSP(t *testing.T) {

@@ -1153,8 +1153,9 @@ func (s *postproxyBackendClient) ImportCrl(ctx context.Context, req *privpb.Impo
 	return &res, nil
 }
 
-// SignOCSP signs the OCSP response of a DER request; the request
-// names the issuer by its key hash, so it carries no tenant (CA.SignOCSP)
+// SignOCSP signs the OCSP response of a DER request; the request names
+// the issuer by its key hash, and by its key ID when the caller has it, so
+// it carries no tenant (CA.SignOCSP)
 func (s *proxyBackendServer) SignOCSP(ctx context.Context, req *pb.OCSPRequest, opts ...grpc.CallOption) (*pb.OCSPResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -1165,8 +1166,9 @@ func (s *proxyBackendServer) SignOCSP(ctx context.Context, req *pb.OCSPRequest, 
 	return res, nil
 }
 
-// SignOCSP signs the OCSP response of a DER request; the request
-// names the issuer by its key hash, so it carries no tenant (CA.SignOCSP)
+// SignOCSP signs the OCSP response of a DER request; the request names
+// the issuer by its key hash, and by its key ID when the caller has it, so
+// it carries no tenant (CA.SignOCSP)
 func (s *proxyBackendClient) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -1177,8 +1179,9 @@ func (s *proxyBackendClient) SignOCSP(ctx context.Context, req *pb.OCSPRequest) 
 	return res, nil
 }
 
-// SignOCSP signs the OCSP response of a DER request; the request
-// names the issuer by its key hash, so it carries no tenant (CA.SignOCSP)
+// SignOCSP signs the OCSP response of a DER request; the request names
+// the issuer by its key hash, and by its key ID when the caller has it, so
+// it carries no tenant (CA.SignOCSP)
 func (s *postproxyBackendClient) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPResponse, error) {
 	var res pb.OCSPResponse
 	path := privpb.Backend_SignOCSP_FullMethodName

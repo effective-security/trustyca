@@ -3,6 +3,7 @@ package aia_test
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -237,6 +238,23 @@ func TestService_EndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, ocsp.Revoked, ocspRes.Status)
 	assert.Equal(t, ocsp.KeyCompromise, ocspRes.RevocationReason)
+	// a CA that has the issuer not in memory finds it by the key identifier in
+	// the address of the certificate, when the request has a hash that is not
+	// in the DB; the address without it has the request only
+	coldReq, err := ocsp.CreateRequest(goodCert, rootCert, &ocsp.RequestOptions{Hash: crypto.SHA256})
+	require.NoError(t, err)
+	env.registry.Purge()
+	res, _ = httpPost(t, httpClient, aiaURL+pb.PathForOCSP, "application/ocsp-request", coldReq)
+	require.Equal(t, http.StatusNotFound, res.StatusCode)
+	res, body = httpPost(t, httpClient, aiaURL+"/v1/ocspi/00", "application/ocsp-request", coldReq)
+	require.Equal(t, http.StatusNotFound, res.StatusCode)
+	assert.Equal(t, ocsp.UnauthorizedErrorResponse, body)
+	res, body = httpGet(t, httpClient, goodCert.OCSPServer[0]+"/"+url.PathEscape(base64.StdEncoding.EncodeToString(coldReq)), nil)
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	ocspRes, err = ocsp.ParseResponseForCert(body, goodCert, rootCert)
+	require.NoError(t, err)
+	assert.Equal(t, ocsp.Good, ocspRes.Status)
+
 	// a certificate of another CA is unauthorized
 	other := testutils.NewTestCA(t, "Other Root", nil)
 	otherReq, err := ocsp.CreateRequest(other.Issue(t, "other.example.com", time.Now().Add(-time.Hour), time.Now().Add(time.Hour)), other.Cert, nil)

@@ -317,15 +317,19 @@ func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Is
 // OCSP request identifies it. The issuers in memory are matched for any
 // algorithm; a SHA-1 hash is also the Subject Key Identifier of a CA
 // certificate this CA issued (RFC 5280 method 1), so it is looked up in the
-// DB. A certificate of an issuer that is not in memory and whose key
-// identifier is not its SHA-1 key hash is not found. An issuer whose key
-// provider was replaced is built again.
+// DB and checked against the key hash of the loaded issuer. A certificate of
+// an issuer that is not in memory and whose key identifier is not its SHA-1
+// key hash is not found. An issuer whose key provider was replaced is built
+// again.
 func (r *Registry) IssuerByKeyHash(ctx context.Context, alg crypto.Hash, hash []byte) (*authority.Issuer, *model.Issuer, error) {
 	issuer, row, err := r.issuerInMemory(ctx, func(issuer *authority.Issuer) bool {
 		return bytes.Equal(issuer.KeyHash(alg), hash)
 	})
 	if alg == crypto.SHA1 && errors.Is(err, ErrIssuerNotFound) {
-		return r.IssuerBySKID(ctx, hex.EncodeToString(hash))
+		issuer, row, err = r.IssuerBySKID(ctx, hex.EncodeToString(hash))
+		if err == nil && !bytes.Equal(issuer.KeyHash(alg), hash) {
+			return nil, nil, errors.WithStack(ErrIssuerNotFound)
+		}
 	}
 	return issuer, row, err
 }

@@ -354,8 +354,9 @@ func (m *MockBackendServer) ImportCrl(ctx context.Context, req *privpb.ImportCrl
 	return m.next().(*pb.CrlResponse), nil
 }
 
-// SignOCSP signs the OCSP response of a DER request; the request
-// names the issuer by its key hash, so it carries no tenant (CA.SignOCSP)
+// SignOCSP signs the OCSP response of a DER request; the request names
+// the issuer by its key hash, and by its key ID when the caller has it, so
+// it carries no tenant (CA.SignOCSP)
 
 func (m *MockBackendServer) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPResponse, error) {
 	if m.Err != nil {

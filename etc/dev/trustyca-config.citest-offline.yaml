@@ -47,10 +47,11 @@ ca:
       types:
         - Root
         - Intermediate
-  # no org brings a key provider: the instance is not on the network
+  # an org may bring its key provider here too, as in every dev and test
+  # configuration; the KMS emulator of the instance stands for its account
   org_key_providers:
-    enabled: false
-    aws_endpoint: ""
+    enabled: true
+    aws_endpoint: http://kms-offline.local.trustyca.io:54551
   # every key of the instance is in its KMS
   allow_software_keys: false
   # the instance is not on the network: the certificates its authorities

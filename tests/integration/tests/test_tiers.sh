@@ -383,14 +383,18 @@ assert_eq "${TRUSTYCA_AIA_URL}/v1/ocspi/${ISSUING_SKID}" "$OCSP_URL" "the OCSP U
 # the answer is signed by a responder certificate of the issuing CA, which
 # verifies to the root through the tiers between
 cat "${TIER_DIR}/untrusted.pem" "${TIER_DIR}/issuing.root.pem" >"${TIER_DIR}/hierarchy.pem"
-# ocsp_status <name> prints the answer for the certificate of <name>
+# ocsp_status <name> [hash] prints the answer for the certificate of <name>;
+# the request names the issuer by the hash, SHA-1 when it is left out
 ocsp_status() {
-    openssl ocsp -issuer "${TIER_DIR}/issuing.pem" -cert "${TIER_DIR}/$1.pem" -url "$OCSP_URL" \
+    openssl ocsp "-${2:-sha1}" -issuer "${TIER_DIR}/issuing.pem" -cert "${TIER_DIR}/$1.pem" -url "$OCSP_URL" \
         -CAfile "${TIER_DIR}/hierarchy.pem" -no_nonce 2>&1
 }
 answer=$(ocsp_status edge) || fail "the OCSP request failed: ${answer}"
 assert_contains "$answer" "Response verify OK" "the signature of the OCSP answer"
 assert_contains "$answer" "edge.pem: good" "the OCSP status of a certificate in use"
+answer=$(ocsp_status edge sha256) || fail "the OCSP request with SHA-256 failed: ${answer}"
+assert_contains "$answer" "Response verify OK" "the signature of the OCSP answer to SHA-256"
+assert_contains "$answer" "edge.pem: good" "the OCSP status by the SHA-256 hash of the issuer"
 answer=$(ocsp_status gone) || fail "the OCSP request for the revoked certificate failed: ${answer}"
 assert_contains "$answer" "gone.pem: revoked" "the OCSP status of the revoked certificate"
 assert_contains "$answer" "keyCompromise" "the reason of the OCSP answer"

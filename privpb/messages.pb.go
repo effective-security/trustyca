@@ -2223,6 +2223,19 @@ var OCSPRequest_MessageDescription = &api.MessageDescription{
 			Required:      true,
 			Documentation: `Der provides DER encoded request`,
 		},
+		{
+			Name:          "IKID",
+			FullName:      "pb.OCSPRequest.IKID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `IKID specifies Issuer Key ID, as in the OCSP address of a certificate.
+It finds the issuer whatever hash the request names it by; an issuer
+that the hashes of the request do not name is not found. Without it an
+issuer is found while the CA has it in memory, and otherwise only by a
+SHA-1 key hash that is its key identifier: an imported issuer, or one
+that another CA certified, can have a key identifier of another form.`,
+		},
 	},
 }
 
