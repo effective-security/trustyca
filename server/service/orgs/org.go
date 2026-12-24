@@ -2,7 +2,6 @@ package orgs
 
 import (
 	"context"
-	"net/http"
 
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
@@ -27,15 +26,11 @@ func tokenOrg(ctx context.Context) (xdb.ID, error) {
 // preconditionFailed returns the error of a request that the current state
 // of the org or its resources refuses, and that the caller can make pass by
 // changing that state: HTTP 409 Conflict with code "conflict", and gRPC
-// FailedPrecondition. The pinned porto maps FailedPrecondition to HTTP 400
-// bad_request, so the error carries both statuses instead of being built by
-// NewGrpcFromCtx. Return it as is: httperror.Wrap with a message rebuilds it
-// from its code, and gRPC gets AlreadyExists. A Go client of the gRPC API
-// still converts it to a 400.
+// FailedPrecondition. A Go client of the gRPC API gets both back
+// (httperror.NewFromPb). An error of NewGrpcFromCtx(codes.FailedPrecondition)
+// would be HTTP 400 bad_request.
 func preconditionFailed(ctx context.Context, msgFormat string, vals ...any) *httperror.Error {
-	e := httperror.NewFromCtx(ctx, http.StatusConflict, httperror.CodeConflict, msgFormat, vals...)
-	e.RPCStatus = codes.FailedPrecondition
-	return e
+	return httperror.FailedPrecondition(msgFormat, vals...).WithContext(ctx)
 }
 
 // RegisterOrg registers a new org; the caller becomes its Owner

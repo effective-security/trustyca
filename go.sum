@@ -145,8 +145,8 @@ github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
 github.com/effective-security/metrics v0.10.165 h1:rX2TXzOIfxBnbIvVRI8kaCBzZzfeE3jb73autSTEl5Y=
 github.com/effective-security/metrics v0.10.165/go.mod h1:F4SmTBW7w+uwJ4QWi+CbThMUqhTC+dya1LEVNd43/Nw=
-github.com/effective-security/porto v1.1.466 h1:tBLYhrHy9nD0NbSGEZUnU76cFFrW6/mAdZKG+BLnz5Q=
-github.com/effective-security/porto v1.1.466/go.mod h1:fC8ARU0/SACmVuAtb+cLfxgRPqciOe847Oaa+AykihA=
+github.com/effective-security/porto v1.2.467 h1:WO2fjTwx384C94VrlXLSGm4VjV7IvSBiZiKwPwdPkcY=
+github.com/effective-security/porto v1.2.467/go.mod h1:KHut6Ry33v9/EjAZMUIFClvrO+Rq5EZyIJpokZXNkOE=
 github.com/effective-security/protoc-gen-go v0.25.135 h1:Vu0DgP4DRnf95BHkiIEZfDL10WWe5SiQTssV9VoWfp0=
 github.com/effective-security/protoc-gen-go v0.25.135/go.mod h1:3lhMEljfBt+EXRLqHlPqDGWRYM8pY6nIu7vrHU15HxA=
 github.com/effective-security/servefiles v0.0.0-20231231152618-8f0e3ad31aae h1:bNO5gHxW7B4tf5pQ2xnsQj+SwxA8jTboVkye4xQ/PKs=
@@ -157,8 +157,8 @@ github.com/effective-security/xdb v1.0.176 h1:SeKi8z/IfHPHBZIUv2gkJNe309fOOsjH9X
 github.com/effective-security/xdb v1.0.176/go.mod h1:Sn9Us555SNOAcPs9d2etXxGaJAd/zdodsJkus4QL9lI=
 github.com/effective-security/xlog v1.0.72 h1:z3d9euldG1mL9cYnU8fFoL46O5xry0OmBP/xgtKttzI=
 github.com/effective-security/xlog v1.0.72/go.mod h1:ANLmgBmPefY3ZZArl6Gt/rz+U+2ZSBfMXC0nv+jG9zA=
-github.com/effective-security/xpki/v2 v2.1.349 h1:GbfDZpT4pswQ9nmP+CJt7WpSyM7Auq+NWh/LlEX1HGs=
-github.com/effective-security/xpki/v2 v2.1.349/go.mod h1:Kce7Epuo30qfnE0KXbMWmV1TCuCO8ya44k4ILCVHNKk=
+github.com/effective-security/xpki/v2 v2.1.350 h1:w18fq4nPjJYR2+6pQXJutRk5B1aS/o8DmOOR2eEbA0Q=
+github.com/effective-security/xpki/v2 v2.1.350/go.mod h1:JjqbfbRAtD0S8LA4qpmnDA8OvQLO5EwQ/cfB4Pxp8cs=
 github.com/envoyproxy/go-control-plane v0.9.0/go.mod h1:YTl/9mNaCwkRvm6d1a2C3ymFceY/DCBVvsKhRF0iEA4=
 github.com/envoyproxy/go-control-plane v0.9.1-0.20191026205805-5f8ba28d4473/go.mod h1:YTl/9mNaCwkRvm6d1a2C3ymFceY/DCBVvsKhRF0iEA4=
 github.com/envoyproxy/go-control-plane v0.9.4/go.mod h1:6rpuAdCZL397s3pYoYcLgu1mIlRU8Am5FuJP05cCM98=

@@ -77,6 +77,7 @@ servers:
       shutdown: 15s
     identity_map:
       jwt_dpop:
+        external_url: https://offline.local.trustyca.io:8880
         # the two operators of the instance (test_tiers.sh): the approvals
         # of a ceremony are theirs
         roles:

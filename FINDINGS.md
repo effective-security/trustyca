@@ -19,10 +19,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-012 | server/service/backend: GetIssuer, model.Issuer.Pb                                                                                | `pb.Issuer.Profiles` is never populated                                             | api         | LOW      | Needs Decision |
 | F-013 | internal/ca: Keys.Destroy; server/service/backend: UpdateIssuer                                                                   | Destroying an issuer whose provider key cannot be removed only logs                 | correctness | LOW      | Needs Decision |
 | F-032 | internal/db/pgsql: ListMemberships; server/service/orgs: GetMembers, findMember, checkLastOwner; internal/authctx: getMemberships | The membership reads are capped at the default page (500 rows) without a next page  | correctness | LOW      | Accepted       |
-| F-036 | internal/ca: Registry.addProfile; server/service/backend: issuerError                                                             | Issuer creation errors name the internal name of the profile                        | api         | LOW      | Open           |
 | F-039 | tests/integration/docker-compose.tester.yml: TRUSTYCA_SQL_CONN                                                                    | The integration test stack connects to PostgreSQL without a client certificate      | test gap    | LOW      | Needs Decision |
 | F-040 | .project/gen_certs.sh --ec-ca, --store; etc/dev/infra/csr                                                                         | The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA                    | config      | LOW      | Open           |
-| F-041 | internal/ctl, gRPC error mapping                                                                                                  | The CTL reports a precondition refusal as `bad_request`                             | api         | LOW      | Open           |
 | F-051 | internal/ca, KeyIDDerived                                                                                                         | The 60-bit form of a key identifier binds an issuer to its key weakly               | security    | LOW      | Needs Decision |
 | F-053 | internal/db/pgsql: RegisterUpstreamIssuers, ImportCrl; internal/ca: KeyIDDerived                                                  | One key with identifiers of two methods is two upstream CAs with two CRLs           | correctness | LOW      | Needs Decision |
 
@@ -81,16 +79,6 @@ Decision: accepted as is. Support users are no longer members of every org,
 so a user or an org with more than 500 grants is not expected; `GetMembers`
 and `ListAPIKeys` keep one page of `xdb.DefaultPageSize` rows.
 
-### F-036: Authority errors name the registry's internal profile name
-
-`Registry.Resolve` registers a profile in the `authority.Issuer` under an
-internal name (`<profile id>@<stamp>`, `addProfile`), and the authority
-puts that name in its errors ("public key algorithm ECDSA is not allowed by
-profile 1006@1794204553931"). `SignCertificate` replaces it with the
-label of the request before answering; the issuer creation errors
-(`NewSignedIssuer` through `issuerError`) still carry it. ROADMAP RM-010
-lists it too.
-
 ### F-039: The integration test stack connects to PostgreSQL without a client certificate
 
 The dev connection string of `make start-sql` (`SQL_CONN_TLS`) presents the
@@ -128,21 +116,6 @@ ML-DSA. When a Go release lists ML-DSA in `signature_algorithms_cert`, issue
 `trustyca_store` from `trusty_infra_ca` with an ML-DSA key, drop `--ec-ca` and
 `trusty_infra_ec_ca`, and update `etc/dev/infra/README.md`, the READMEs and
 `Documentation/codemap.md`.
-
-### F-041: The CTL reports a precondition refusal as `bad_request`
-
-A refusal the service returns with `preconditionFailed` (gRPC
-`FailedPrecondition`, HTTP 409 `conflict`) reaches the operator of
-`trustycactl` as `bad_request: ...`: the gRPC client of the CTL maps the
-status code back through the pinned porto, which has no `conflict` for
-`FailedPrecondition` (the mapping AGENTS.md → Errors warns about on the
-server side). Seen with `ca issuer delete` on an Active issuer
-(`bad_request: issuer is not pending: ...`) and it holds for every other
-precondition (`ca issuer archive` of a Pending issuer, the last Owner). The
-message is right and the exit code is an error either way; only the code
-word differs from what the REST API documents. `TestCA_EndToEnd` asserts
-the message, not the code word. porto maps it to 400 on
-purpose, so map the status in `internal/ctl` before printing.
 
 ### F-051: The 60-bit form of a key identifier binds an issuer to its key weakly
 

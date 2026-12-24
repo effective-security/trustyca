@@ -363,6 +363,8 @@ func TestLoadCitestOverride(t *testing.T) {
 	require.NotNil(t, backend)
 	operators := map[string][]string{"trustyca-admin": {"operator@trustyca.io"}}
 	assert.Equal(t, operators, wfe.IdentityMap.DPoP.Roles)
+	assert.Equal(t, "https://api.local.trustyca.io:8880", wfe.IdentityMap.DPoP.ExternalURL)
+	assert.True(t, wfe.IdentityMap.DPoP.RequireATH)
 
 	// the service clients of the web pod dial the signing pod, each with
 	// the certificate of its own identity
@@ -450,6 +452,8 @@ func TestLoadCitestOfflineOverride(t *testing.T) {
 		assert.Equal(t, 15*time.Second, srv.Timeout.Shutdown, name)
 		if name == WFEServerName {
 			assert.Equal(t, operators, srv.IdentityMap.DPoP.Roles, name)
+			assert.Equal(t, "https://offline.local.trustyca.io:8880", srv.IdentityMap.DPoP.ExternalURL, name)
+			assert.True(t, srv.IdentityMap.DPoP.RequireATH, name)
 		} else {
 			assert.False(t, srv.IdentityMap.DPoP.Enabled)
 		}

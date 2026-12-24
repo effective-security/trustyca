@@ -83,6 +83,7 @@ servers:
       shutdown: 15s
     identity_map:
       jwt_dpop:
+        external_url: https://api.local.trustyca.io:8880
         # the operator of the tests (test_operator.sh) in place of the
         # operators of the base file
         roles:

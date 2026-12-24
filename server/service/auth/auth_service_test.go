@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/gserver/roles"
+	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/pkg/retriable"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/porto/xhttp/identity"
@@ -513,6 +515,139 @@ func Test_DPoPAuthorizeHandler(t *testing.T) {
 		var st auth.State
 		require.NoError(t, service.Unprotect(t.Context(), loc.Query().Get("state"), &st))
 		assert.Equal(t, dpopSigner.JWKThumbprint(), st.DPoPJwk)
+	})
+}
+
+// Test_AuthorizeHandler_DPoPProof covers the proof of a login: it is accepted
+// once, in the header or in the query, and names the external URL of the
+// listener. It changes the configuration of the server, so it is not parallel.
+func Test_AuthorizeHandler_DPoPProof(t *testing.T) {
+	service := testServer.Service(auth.ServiceName).(*auth.Service)
+	h := service.AuthorizeHandler()
+	params := url.Values{
+		"client_id":     {"trustyca"},
+		"response_type": {"code"},
+		"scope":         {"openid email dpop"},
+		"redirect_uri":  {"http://localhost:38989"},
+		"provider":      {pb.IDP_Github.DisplayName()},
+		"nonce":         {"123"},
+	}
+	proofFor := func(origin string) string {
+		t.Helper()
+		u, err := url.Parse(origin + pb.PathForAuthorize)
+		require.NoError(t, err)
+		proof, err := dpopSigner.Sign(t.Context(), http.MethodGet, u, nil)
+		require.NoError(t, err)
+		return proof
+	}
+	login := func(headerProof, queryProof string) *httptest.ResponseRecorder {
+		t.Helper()
+		q := maps.Clone(params)
+		if queryProof != "" {
+			q.Set("dpop", queryProof)
+		}
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://localhost"+pb.PathForAuthorize+"?"+q.Encode(), nil)
+		require.NoError(t, err)
+		if headerProof != "" {
+			r.Header.Set(dpop.HTTPHeader, headerProof)
+		}
+		w := httptest.NewRecorder()
+		h(w, r, nil)
+		return w
+	}
+	refused := func(w *httptest.ResponseRecorder, msg string) {
+		t.Helper()
+		assert.Equal(t, http.StatusBadRequest, w.Code, msg)
+		assert.Equal(t, `{"code":"invalid_request","message":"invalid DPoP proof"}`, w.Body.String(), msg)
+	}
+
+	proof := proofFor("https://localhost")
+	assert.Equal(t, http.StatusSeeOther, login("", proof).Code)
+	refused(login("", proof), "replayed in the query")
+	refused(login(proof, ""), "replayed in the header")
+
+	idm := testServer.Configuration().IdentityMap
+	prev := idm.DPoP.ExternalURL
+	t.Cleanup(func() { idm.DPoP.ExternalURL = prev })
+	idm.DPoP.ExternalURL = "https://login.example.com"
+	refused(login(proofFor("https://localhost"), ""), "for the host of the request")
+	assert.Equal(t, http.StatusSeeOther, login(proofFor("https://login.example.com"), "").Code)
+}
+
+// Test_AuthorizeHandler_DPoPReplayStore covers a login whose proof cannot be
+// recorded, because the cache fails or the limit of the login proofs is
+// reached: the proof is not to blame, so the answer is 503, and the browser is
+// never redirected.
+func Test_AuthorizeHandler_DPoPReplayStore(t *testing.T) {
+	service := testServer.Service(auth.ServiceName).(*auth.Service)
+	newProof := func() string {
+		t.Helper()
+		u, err := url.Parse("https://localhost" + pb.PathForAuthorize)
+		require.NoError(t, err)
+		proof, err := dpopSigner.Sign(t.Context(), http.MethodGet, u, nil)
+		require.NoError(t, err)
+		return proof
+	}
+	login := func(svc *auth.Service, proof string) *httptest.ResponseRecorder {
+		t.Helper()
+		q := url.Values{
+			"client_id":     {"trustyca"},
+			"response_type": {"code"},
+			"scope":         {"openid email dpop"},
+			"redirect_uri":  {"http://localhost:38989"},
+			"provider":      {pb.IDP_Github.DisplayName()},
+			"nonce":         {"123"},
+			"dpop":          {proof},
+		}
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://localhost"+pb.PathForAuthorize+"?"+q.Encode(), nil)
+		require.NoError(t, err)
+		w := httptest.NewRecorder()
+		svc.AuthorizeHandler()(w, r, nil)
+		return w
+	}
+	refused := func(w *httptest.ResponseRecorder, status int, body string) {
+		t.Helper()
+		assert.Equal(t, status, w.Code)
+		assert.Equal(t, body, w.Body.String())
+		assert.Empty(t, w.Header().Get(header.Location))
+	}
+	const (
+		invalid     = `{"code":"invalid_request","message":"invalid DPoP proof"}`
+		unavailable = `{"code":"unavailable","message":"login is temporarily unavailable"}`
+	)
+
+	t.Run("cache failure", func(t *testing.T) {
+		svc, err := service.WithDPoPReplay(dpop.ReplayStoreFunc(
+			func(context.Context, string, time.Duration) (bool, error) {
+				return false, errors.New("dial tcp redis.internal:6379: connection refused")
+			}), 10)
+		require.NoError(t, err)
+
+		refused(login(svc, newProof()), http.StatusServiceUnavailable, unavailable)
+		refused(login(svc, "not-a-proof"), http.StatusBadRequest, invalid)
+	})
+
+	t.Run("limit", func(t *testing.T) {
+		store := cache.NewMemoryProvider("/login-limit")
+		svc, err := service.WithDPoPReplay(store, 2)
+		require.NoError(t, err)
+
+		first, second := newProof(), newProof()
+		require.Equal(t, http.StatusSeeOther, login(svc, first).Code)
+		require.Equal(t, http.StatusSeeOther, login(svc, second).Code)
+		refused(login(svc, newProof()), http.StatusServiceUnavailable, unavailable)
+		// the recorded proofs are kept
+		refused(login(svc, first), http.StatusBadRequest, invalid)
+		refused(login(svc, second), http.StatusBadRequest, invalid)
+
+		// nothing more was stored, and the listeners, which record the proofs
+		// of authenticated requests in the same store, are not limited
+		keys, _, err := store.ListKeys(t.Context(), "*", "", 100)
+		require.NoError(t, err)
+		assert.Len(t, keys, 2)
+		listener, err := dpop.NewSharedReplayCache(store, dpop.SharedReplayCacheConfig{})
+		require.NoError(t, err)
+		assert.NoError(t, listener.Add(t.Context(), "request", time.Now().Add(time.Minute)))
 	})
 }
 

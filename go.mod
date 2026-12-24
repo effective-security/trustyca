@@ -9,13 +9,13 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.3
 	github.com/cockroachdb/errors v1.14.0
 	github.com/effective-security/metrics v0.10.165
-	github.com/effective-security/porto v1.1.466
+	github.com/effective-security/porto v1.2.467
 	github.com/effective-security/protoc-gen-go v0.25.135
 	github.com/effective-security/servefiles v0.0.0-20231231152618-8f0e3ad31aae
 	github.com/effective-security/x v1.1.117
 	github.com/effective-security/xdb v1.0.176
 	github.com/effective-security/xlog v1.0.72
-	github.com/effective-security/xpki/v2 v2.1.349
+	github.com/effective-security/xpki/v2 v2.1.350
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/hashicorp/golang-lru/v2 v2.0.7

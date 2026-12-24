@@ -131,7 +131,7 @@ func (s *Service) DeleteMember(ctx context.Context, req *pb.DeleteMemberRequest)
 DeleteMember removes the grant at the requested scope: the project grant with ProjectID, otherwise the org\-wide grant. The caller must be allowed to grant the member's role at that scope.
 
 <a name="Service.DeleteOrg"></a>
-### func \(\*Service\) [DeleteOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L97>)
+### func \(\*Service\) [DeleteOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L92>)
 
 ```go
 func (s *Service) DeleteOrg(ctx context.Context, _ *emptypb.Empty) (*pb.Org, error)
@@ -158,7 +158,7 @@ func (s *Service) GetMembers(ctx context.Context, req *pb.GetMembersRequest) (*p
 GetMembers returns grants and invites of the org selected in the token. With ProjectID only the project's grants are returned; with Scope Org only the org\-wide grants are returned.
 
 <a name="Service.GetOrg"></a>
-### func \(\*Service\) [GetOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L66>)
+### func \(\*Service\) [GetOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L61>)
 
 ```go
 func (s *Service) GetOrg(ctx context.Context, _ *emptypb.Empty) (*pb.Org, error)
@@ -257,7 +257,7 @@ func (s *Service) RegisterGRPC(r *grpc.Server)
 RegisterGRPC registers gRPC handler
 
 <a name="Service.RegisterOrg"></a>
-### func \(\*Service\) [RegisterOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L42>)
+### func \(\*Service\) [RegisterOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L37>)
 
 ```go
 func (s *Service) RegisterOrg(ctx context.Context, req *pb.RegisterOrgRequest) (*pb.Org, error)
@@ -284,7 +284,7 @@ func (s *Service) RegisterRoute(r restserver.Router)
 RegisterRoute adds the Status API endpoints to the overall URL router
 
 <a name="Service.UpdateOrg"></a>
-### func \(\*Service\) [UpdateOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L79>)
+### func \(\*Service\) [UpdateOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L74>)
 
 ```go
 func (s *Service) UpdateOrg(ctx context.Context, req *pb.UpdateOrgRequest) (*pb.Org, error)

@@ -690,7 +690,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	// an issuer that was active is never deleted
 	err = (&admin.IssuerDeleteCmd{Org: tenantID, ID: pending.ID}).Run(cli)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "issuer is not pending: an issuer that was active is archived, then destroyed")
+	assert.EqualError(t, err, "conflict: issuer is not pending: an issuer that was active is archived, then destroyed")
 
 	// a request that is given up: the issuer goes with its key, and its
 	// label is free again

@@ -93,8 +93,8 @@ approval requirements from this skill.
 - Map not-found to the response's not-found path. Do not collapse it into
   a generic "failed to get ..." error.
 - A refusal the org's state causes uses `preconditionFailed` (409 /
-  FailedPrecondition), returned unwrapped; `NewGrpcFromCtx` with
-  `codes.FailedPrecondition` becomes an HTTP 500 with the pinned porto.
+  FailedPrecondition); `NewGrpcFromCtx` with `codes.FailedPrecondition`
+  is HTTP 400 `bad_request` instead.
 - Keep error strings accurate after refactors. No stale component names.
 - Sanitize user-facing errors. Put diagnostics in server logs.
 

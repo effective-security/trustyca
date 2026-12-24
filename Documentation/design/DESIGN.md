@@ -785,8 +785,10 @@ ceremony, which belong to the tier that holds the key.
   RFC 5480 forbids these usages for an EC key and RFC 9881 for an ML-DSA key,
   which the CA refuses under a profile that has them. A TLS certificate
   therefore does not serve the TLS 1.2 RSA key exchange.
-- JWT and DPoP keys stay classical: xpki's `jwt` and porto's DPoP key store
-  reject ML-DSA until RFC 9964 lands there.
+- JWT and DPoP keys stay classical by choice of this service: `xpki`
+  supports ML-DSA in `jwt` and `jwt/dpop` (RFC 9964), but
+  `trustycactl dpop-key gen` makes P-256 keys. An ML-DSA proof is 6 to 11 KB,
+  and a login sends the proof in the query string (ROADMAP.md RM-010).
 - The keys of the issuers live in the key providers of the authorities,
   `ca.key_providers` (authorities.md section 6), apart from the keys of the
   service itself (`crypto_provider`: a token signing key named by its URI).
@@ -1312,9 +1314,12 @@ host the same service with the same authentication and authorization.
 The WFE verifies a client certificate when one is given. The development
 map gives `spiffe://trustyca/admin` the `trustyca-admin` role and other
 verified certificates the `user` role. Browsers can omit a certificate.
-An internet-facing listener disables this mapping. The WFE keeps `/`
-public for the index page of the UI, which opens every path without a rule
-at this layer: its services rely on the access check of each method.
+An internet-facing listener disables this mapping. The WFE lists the pages
+of the UI (`/`, `/login`, `/authenticated`) under `authz.allow_any_exact`,
+which opens a path without its children, and the login, status and probe
+routes under `authz.allow_any`, so it refuses a path without a rule too.
+`/pb.Auth` is open at this layer, since a login has no session yet: each of
+its methods checks its caller.
 `/pb.CIS` and `/pb.CA` are listed under `authz.allow_any_role`, so they
 admit any authenticated caller and refuse a guest (the CA methods then
 require their roles), and no CIS or CA path is under
@@ -1323,6 +1328,23 @@ identity map (every caller is a guest) and lists only the AIA and status
 routes under `authz.allow_any`, so every other path is refused.
 `make gen_test_certs` generates the client certificates of the dev
 configuration (`trustyca_peer`, `trustyca_aia`, `trustyca_ra`).
+
+A DPoP proof is accepted once. The listeners with `jwt_dpop` and the login
+endpoint record the accepted proofs in the cache of the deployment, so a
+proof used on one instance is refused by every other; when the cache cannot
+answer, the proof is refused. Redis therefore must not evict keys
+(`maxmemory-policy noeviction`). A deployment without Redis keeps them in
+the memory of its one process. A login needs no session, so each listener with
+the `auth` service records a limited number of unexpired login proofs (10000)
+and refuses the next one until some expire, without dropping any; the proofs of
+authenticated requests are not limited. A login whose proof cannot be recorded,
+for the limit or a cache that fails, is 503, and an invalid or repeated proof
+400.
+Two settings of `identity_map.jwt_dpop` bind
+a proof further: `external_url` is the origin a proof has to name, whatever
+host the request has, and each deployment sets its own; `require_ath`
+demands the hash of the access token the proof is sent with, which the
+clients of this repository send and an older release of the CLIs may not.
 
 The `wfe` and `backend` listeners bound every request, gRPC and gRPC-Web
 calls included, with `timeouts.handler` (2 minutes): a client that sends no
@@ -1399,8 +1421,6 @@ counters of the AIA routes, `perf_db_query{method}` and `perf_task_run{task}`.
 - Idempotency keys on `SignCertificate` for RA retries.
 - Issuer renewal under one label: a unique index on Active issuers per
   scope, or a rename of the archived issuer.
-- `OCSPRequest.IKID` from the AIA route, so that an issuer is found for any
-  hash algorithm without being in memory.
 - The least-privilege items of the signing plane (section 2.1): an
   invalidation broadcast of profile changes to every backend instance, a
   separate data protection key for issuer keys, DB roles per listener role,

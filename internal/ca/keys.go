@@ -65,8 +65,9 @@ var allowedKeySizes = map[string][]int{
 
 // KeySpec returns the algorithm and size of the key to generate for a
 // request; a nil or empty specification takes the defaults, and a size the
-// algorithm does not accept is an error. The algorithm is returned in the
-// spelling of csr.KeyRequest: RSA, ECDSA or ML-DSA.
+// algorithm does not accept is an error, ErrInvalidIssuerRequest for
+// errors.Is. The algorithm is returned in the spelling of csr.KeyRequest: RSA,
+// ECDSA or ML-DSA.
 func KeySpec(spec *pb.KeySpec) (string, int, error) {
 	algo := DefaultKeyAlgo
 	size := DefaultKeySize
@@ -83,10 +84,10 @@ func KeySpec(spec *pb.KeySpec) (string, int, error) {
 	}
 	sizes, ok := allowedKeySizes[algo]
 	if !ok {
-		return "", 0, errors.Errorf("unsupported key algorithm: %s", algo)
+		return "", 0, invalidIssuerRequest("unsupported key algorithm: %s", algo)
 	}
 	if !slices.Contains(sizes, size) {
-		return "", 0, errors.Errorf("unsupported %s key size: %d", algo, size)
+		return "", 0, invalidIssuerRequest("unsupported %s key size: %d", algo, size)
 	}
 	return algo, size, nil
 }

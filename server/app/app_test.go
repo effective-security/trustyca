@@ -1,6 +1,12 @@
 package app
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -10,10 +16,14 @@ import (
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/xhttp/header"
+	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/x/guid"
+	"github.com/effective-security/xpki/v2/jwt"
+	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -269,6 +279,116 @@ ca:
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "ca.key_providers: unable to load missing")
 	assert.Contains(t, err.Error(), "/nonexistent/trustyca/kms.yaml")
+}
+
+// Test_AppInstance_DPoPReplay calls the wfe of a running app with a DPoP token:
+// a proof is accepted once, for the external URL of the listener and with the
+// hash of the token. A page of the UI is public, and a path without a rule is
+// not.
+func Test_AppInstance_DPoPReplay(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
+	cfgPath, err := filepath.Abs(projFolder + "etc/dev/" + config.ConfigFileName)
+	require.NoError(t, err)
+
+	wfeURL := testutils.CreateURL("http", "localhost")
+	sigs := make(chan os.Signal, 2)
+	app := NewApp([]string{
+		"--log-std",
+		"--cfg", cfgPath,
+		"--wfe-listen-url", wfeURL,
+		"--backend-listen-url", testutils.CreateURL("http", "localhost"),
+		"--aia-listen-url", testutils.CreateURL("http", "localhost"),
+	}).WithSignal(sigs)
+	defer app.Close()
+
+	startedCh := make(chan bool, 1)
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- app.Run(startedCh)
+	}()
+	select {
+	case <-startedCh:
+	case err := <-errCh:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		require.Fail(t, "failed to start")
+	}
+	defer func() {
+		sigs <- syscall.SIGTERM
+		assert.NoError(t, <-errCh)
+	}()
+
+	idm := app.cfg.HTTPServers[config.WFEServerName].IdentityMap
+	external, err := url.Parse(idm.DPoP.ExternalURL)
+	require.NoError(t, err)
+	require.NotEmpty(t, external.Host)
+	external.Path = pb.PathForStatusCaller
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	proofs, err := dpop.NewSigner(key)
+	require.NoError(t, err)
+	var token string
+	require.NoError(t, app.container.Invoke(func(signer jwt.Signer) error {
+		now := time.Now()
+		token, err = signer.Sign(t.Context(), jwt.MapClaims{
+			"jti":   guid.MustCreate(),
+			"iss":   signer.Issuer(),
+			"aud":   idm.DPoP.Audience,
+			"sub":   "7",
+			"email": idm.DPoP.Roles[operatorRole][0],
+			"iat":   now.Unix(),
+			"nbf":   now.Unix(),
+			"exp":   now.Add(time.Minute).Unix(),
+			"cnf":   map[string]any{"jkt": proofs.JWKThumbprint()},
+		})
+		return err
+	}))
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	get := func(path, proof string) (int, string) {
+		t.Helper()
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, wfeURL+path, nil)
+		require.NoError(t, err)
+		if proof != "" {
+			r.Header.Set(header.Authorization, header.DPoP+" "+token)
+			r.Header.Set(header.DPoP, proof)
+		}
+		res, err := client.Do(r)
+		require.NoError(t, err)
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		require.NoError(t, err)
+		return res.StatusCode, string(body)
+	}
+	proofFor := func(u *url.URL, claims any) string {
+		t.Helper()
+		proof, err := proofs.Sign(t.Context(), http.MethodGet, u, claims)
+		require.NoError(t, err)
+		return proof
+	}
+	ath := map[string]any{dpop.ClaimAccessTokenHash: dpop.AccessTokenHash(token)}
+
+	proof := proofFor(external, ath)
+	status, body := get(pb.PathForStatusCaller, proof)
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Contains(t, body, operatorRole)
+	status, _ = get(pb.PathForStatusCaller, proof)
+	assert.Equal(t, http.StatusUnauthorized, status, "a replayed proof")
+	status, body = get(pb.PathForStatusCaller, proofFor(external, ath))
+	assert.Equal(t, http.StatusOK, status, "another proof: %s", body)
+
+	status, _ = get(pb.PathForStatusCaller, proofFor(external, nil))
+	assert.Equal(t, http.StatusUnauthorized, status, "a proof without the hash of the token")
+	received, err := url.Parse(wfeURL + pb.PathForStatusCaller)
+	require.NoError(t, err)
+	status, _ = get(pb.PathForStatusCaller, proofFor(received, ath))
+	assert.Equal(t, http.StatusUnauthorized, status, "a proof for the host of the request")
+
+	status, _ = get("/", "")
+	assert.Equal(t, http.StatusOK, status)
+	status, _ = get("/unlisted", "")
+	assert.Equal(t, http.StatusUnauthorized, status)
 }
 
 type closer struct {

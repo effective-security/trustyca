@@ -2,8 +2,6 @@ package backend
 
 import (
 	"context"
-	"net/http"
-
 	"time"
 
 	"github.com/effective-security/porto/xhttp/httperror"
@@ -19,13 +17,11 @@ const EventSource = "ca"
 // preconditionFailed returns the error of a request that the current state
 // of the org refuses, and that the caller can make pass by changing that
 // state: HTTP 409 Conflict with code "conflict", and gRPC FailedPrecondition.
-// The pinned porto maps FailedPrecondition to HTTP 400, so it is built from
-// the HTTP status and returned unwrapped; a remote backend's refusal is
-// restored by the CA service that forwards to it (ca.forwardedError).
+// A Go client gets both back (httperror.NewFromPb), so the CA service that
+// forwards to a remote backend answers the same. An error of
+// NewGrpcFromCtx(codes.FailedPrecondition) would be HTTP 400.
 func preconditionFailed(ctx context.Context, msgFormat string, vals ...any) *httperror.Error {
-	e := httperror.NewFromCtx(ctx, http.StatusConflict, httperror.CodeConflict, msgFormat, vals...)
-	e.RPCStatus = codes.FailedPrecondition
-	return e
+	return httperror.FailedPrecondition(msgFormat, vals...).WithContext(ctx)
 }
 
 // parseID parses a required ID of a request

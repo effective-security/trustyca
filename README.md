@@ -346,7 +346,8 @@ the Admin service certificate. Keep service keys out of CLI configuration.
 
 For a separate operator endpoint, move `admin` from `servers.wfe.services`
 to a listener named `servers.admin`. Configure its TLS settings, operator
-DPoP identity map, `/privpb.Admin:trustyca-admin` authorization rule and
+DPoP identity map (with the `external_url` its clients use),
+`/privpb.Admin:trustyca-admin` authorization rule and
 the `timeouts.handler` of the WFE, which bounds a request: a listener has no
 bound of its own by default.
 Use `--admin-listen-url` to override that listener's address and point

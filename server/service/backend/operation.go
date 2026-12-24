@@ -966,9 +966,9 @@ func (op *signIssuerCertificateOp) signError(ctx context.Context, err error) err
 	case errors.Is(err, core.ErrRequestDigest):
 		return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument,
 			"the SHA-256 of the request does not match: it is not the request the subordinate CA made")
-	case errors.Is(err, core.ErrInvalidIssuerRequest), isSignRequestError(err):
+	case isSignRequestError(err):
 		return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument,
-			"failed to sign issuer certificate: %s", callerProfile(err, op.res, op.profile))
+			"failed to sign issuer certificate: %s", err.Error())
 	}
 	return signingError(ctx, err, "failed to sign issuer certificate")
 }

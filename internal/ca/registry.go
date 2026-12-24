@@ -498,7 +498,9 @@ func profileBinds(p *model.CertificateProfile, row *model.Issuer, allowed []stri
 }
 
 // addProfile registers the profile on the issuer under its versioned name,
-// once per version of the profile, and returns the name and the profile
+// once per version of the profile, and returns the name and the profile. The
+// errors of a request name the profile by its label (DisplayName): a caller
+// does not know the versioned name.
 func addProfile(issuer *authority.Issuer, p *model.CertificateProfile) (string, *authority.CertProfile, error) {
 	name := profileName(p)
 	if ap := issuer.Profile(name); ap != nil {
@@ -508,6 +510,7 @@ func addProfile(issuer *authority.Issuer, p *model.CertificateProfile) (string, 
 	if err != nil {
 		return "", nil, err
 	}
+	ap.DisplayName = p.Label
 	issuer.AddProfile(name, ap)
 	return name, ap, nil
 }

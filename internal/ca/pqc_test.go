@@ -172,7 +172,7 @@ func TestPostQuantum_Hierarchy(t *testing.T) {
 	require.NoError(t, leaf.CheckSignatureFrom(issuerCert))
 	assert.Equal(t, issuerRow.Skid, certutil.GetAuthorityKeyID(leaf))
 	_, _, err = pq.Issuer.Sign(t.Context(), csr.SignRequest{Request: newCSR(t, "classic.example.com"), Profile: pq.ProfileName})
-	assert.ErrorContains(t, err, "public key algorithm ECDSA is not allowed by profile "+pq.ProfileName)
+	assert.ErrorContains(t, err, "public key algorithm ECDSA is not allowed by profile "+pqPeerProfile)
 
 	classic, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: classicPeerProfile})
 	require.NoError(t, err)
@@ -181,7 +181,7 @@ func TestPostQuantum_Hierarchy(t *testing.T) {
 	assert.Equal(t, x509.ECDSA, leaf.PublicKeyAlgorithm, "an ML-DSA issuer signs classical keys")
 	assert.Equal(t, x509.MLDSA65, leaf.SignatureAlgorithm)
 	_, _, err = classic.Issuer.Sign(t.Context(), csr.SignRequest{Request: newMLDSACSR(t, "pq.example.com"), Profile: classic.ProfileName})
-	assert.ErrorContains(t, err, "public key algorithm ML-DSA is not allowed by profile "+classic.ProfileName)
+	assert.ErrorContains(t, err, "public key algorithm ML-DSA is not allowed by profile "+classicPeerProfile)
 
 	// the delegated responder, with a classical key, signs the OCSP responses
 	der, err := pq.Issuer.SignOCSP(t.Context(), &authority.OCSPSignRequest{

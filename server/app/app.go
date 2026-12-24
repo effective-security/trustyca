@@ -14,6 +14,7 @@ import (
 	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/pkg/appinit"
 	appinitCfg "github.com/effective-security/porto/pkg/appinit/config"
+	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/pkg/discovery"
 	"github.com/effective-security/porto/pkg/tasks"
 	"github.com/effective-security/trustyca/api/version"
@@ -26,6 +27,7 @@ import (
 	trustyTasks "github.com/effective-security/trustyca/server/tasks"
 	"github.com/effective-security/x/netutil"
 	"github.com/effective-security/xlog"
+	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"go.uber.org/dig"
 )
 
@@ -237,6 +239,23 @@ func (a *App) Run(startedCh chan<- bool) error {
 	for name, svcCfg := range a.cfg.HTTPServers {
 		if !svcCfg.Disabled {
 			var opts []gserver.Option
+
+			if idm := svcCfg.IdentityMap; idm != nil && idm.DPoP.Enabled {
+				// a proof is accepted once by the instances that share the
+				// cache, the login endpoint included (auth.Factory)
+				err = a.container.Invoke(func(c cache.Provider) error {
+					replay, err := dpop.NewSharedReplayCache(c, dpop.SharedReplayCacheConfig{})
+					if err != nil {
+						return err
+					}
+					opts = append(opts, gserver.WithDPoPReplayCache(replay))
+					return nil
+				})
+				if err != nil {
+					a.stopServers()
+					return err
+				}
+			}
 
 			switch name {
 			case config.WFEServerName, config.AdminServerName:

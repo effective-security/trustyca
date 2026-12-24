@@ -314,6 +314,10 @@ func provideDp() (dataprotection.Provider, error) {
 	return p, nil
 }
 
+// provideCache returns the cache of the deployment: Redis, which its instances
+// share, or the memory of a process that runs alone. A Redis must not evict
+// keys (maxmemory-policy noeviction): the accepted DPoP proofs are in it, and
+// one that is evicted can be replayed.
 func provideCache(cfg *config.Configuration, closer CloseRegistrator) (p cache.Provider, err error) {
 	// the root should be the same for all services
 	rootKey := "/trustyca"
@@ -329,6 +333,9 @@ func provideCache(cfg *config.Configuration, closer CloseRegistrator) (p cache.P
 		}
 	case "memory", "default", "":
 		p = cache.NewMemoryProvider(rootKey)
+		if closer != nil {
+			p = newCleanedCache(p, memoryCleanInterval)
+		}
 	}
 	if p == nil {
 		return nil, errors.Errorf("unsupported cache provider: %s", cfg.Cache.Provider)
