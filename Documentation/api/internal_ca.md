@@ -314,12 +314,14 @@ var (
     // ErrIssuerExpired is returned when the certificate of the issuer is no
     // longer valid, so it signs no CRL
     ErrIssuerExpired = errors.New("issuer certificate has expired")
-    // ErrInvalidIssuerRequest is what errors.Is reports for an error of
-    // SignSubordinate that the request of the subordinate CA causes, or the
-    // choice of the profile: a request that does not parse or is not signed
-    // by its key, a profile that is not a CA profile, a chain without room
-    // for a subordinate. Such an error keeps its own message
-    // (issuerRequestError).
+    // ErrInvalidIssuerRequest is what errors.Is reports for an error of a
+    // check of this package that the request of an issuer or of a subordinate
+    // CA causes, or the choice of the profile: a field or a key
+    // specification that is not valid, a request that does not parse or is
+    // not signed by its key, a profile that is not a CA profile, a chain
+    // without room for a subordinate. Such an error keeps its own message
+    // (issuerRequestError). What the authority refuses when it signs is
+    // csr.ErrInvalidRequest of xpki.
     ErrInvalidIssuerRequest = errors.New("invalid issuer request")
     // ErrRequestDigest is returned by SignSubordinate when the SHA-256 of
     // the request is not the one the caller expects: the request is not the
@@ -430,7 +432,7 @@ var RevocableStatuses = []pb.IssuerStatus_Enum{
 ```
 
 <a name="AuthorityProfile"></a>
-## func [AuthorityProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L532>)
+## func [AuthorityProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L535>)
 
 ```go
 func AuthorityProfile(p *model.CertificateProfile) (*authority.CertProfile, error)
@@ -457,7 +459,7 @@ func CertificateSha256(crt *x509.Certificate) string
 CertificateSha256 returns the SHA\-256 of the DER of a certificate in hex: the digest people compare before an activation or an import
 
 <a name="CheckOCSPSigner"></a>
-## func [CheckOCSPSigner](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L101>)
+## func [CheckOCSPSigner](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L102>)
 
 ```go
 func CheckOCSPSigner(cfg *pb.IssuerConfig) error
@@ -484,7 +486,7 @@ func CrlIssuerKeyID(crl *x509.RevocationList) string
 CrlIssuerKeyID returns the authority key identifier of a CRL in hex, the key identifier of the CA that signed it, or an empty string when the CRL has none
 
 <a name="IsKeyURI"></a>
-## func [IsKeyURI](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L122>)
+## func [IsKeyURI](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L123>)
 
 ```go
 func IsKeyURI(key string) bool
@@ -493,7 +495,7 @@ func IsKeyURI(key string) bool
 IsKeyURI returns true when the key is a reference to a key in a crypto provider rather than key material
 
 <a name="IsProviderError"></a>
-## func [IsProviderError](<https://github.com/effective-security/trustyca/blob/main/internal/ca/errors.go#L183>)
+## func [IsProviderError](<https://github.com/effective-security/trustyca/blob/main/internal/ca/errors.go#L185>)
 
 ```go
 func IsProviderError(err error) bool
@@ -502,7 +504,7 @@ func IsProviderError(err error) bool
 IsProviderError reports whether the error is a failure of a key provider: a key that did not load \(ErrKeyUnavailable\), or an answer of a cloud to a request to make a key or to sign. The caller did not cause it, whatever its message says, and does not get the message: it can name the account and the identity of the service.
 
 <a name="IsSelfSigned"></a>
-## func [IsSelfSigned](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L483>)
+## func [IsSelfSigned](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L485>)
 
 ```go
 func IsSelfSigned(crt *x509.Certificate) bool
@@ -520,7 +522,7 @@ func KeyIDDerived(crt *x509.Certificate) bool
 KeyIDDerived reports whether the subject key identifier of a certificate is derived from its public key by one of the methods in use: the SHA\-1 of the key bits or its 60 bits form \(RFC 5280 section 4.2.1.2\), a SHA\-2 of the key bits truncated to 160 bits, the whole SHA\-256, or the same hashes of the whole SubjectPublicKeyInfo \(RFC 7093 section 2\). An identifier that is derived from the key cannot be given to another key, which an identifier chosen by the one who signs the certificate can. An identifier longer than MaxKeyIDLen is not one the deployment keeps, whatever it is derived from.
 
 <a name="KeyLabel"></a>
-## func [KeyLabel](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L111>)
+## func [KeyLabel](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L112>)
 
 ```go
 func KeyLabel(orgID, projectID xdb.ID, label string) string
@@ -529,13 +531,13 @@ func KeyLabel(orgID, projectID xdb.ID, label string) string
 KeyLabel returns the label of the key of an issuer in its crypto provider: trustyca/\{org\}/\{project\}/\{label\}, with 0 as the project of an org\-wide issuer
 
 <a name="KeySpec"></a>
-## func [KeySpec](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L70>)
+## func [KeySpec](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L71>)
 
 ```go
 func KeySpec(spec *pb.KeySpec) (string, int, error)
 ```
 
-KeySpec returns the algorithm and size of the key to generate for a request; a nil or empty specification takes the defaults, and a size the algorithm does not accept is an error. The algorithm is returned in the spelling of csr.KeyRequest: RSA, ECDSA or ML\-DSA.
+KeySpec returns the algorithm and size of the key to generate for a request; a nil or empty specification takes the defaults, and a size the algorithm does not accept is an error, ErrInvalidIssuerRequest for errors.Is. The algorithm is returned in the spelling of csr.KeyRequest: RSA, ECDSA or ML\-DSA.
 
 <a name="ParseCrl"></a>
 ## func [ParseCrl](<https://github.com/effective-security/trustyca/blob/main/internal/ca/upstream.go#L270>)
@@ -565,7 +567,7 @@ func PreviewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *Resolu
 PreviewSignedIssuer returns the certificate the parent would sign for the issuer NewSignedIssuer makes, after the checks of NewSignedIssuer, without a signature: the key of the parent is not used and no key is made in the provider of the request. A key of the algorithm and size of the request, made in memory and thrown away, takes the place of the key of the issuer, so the public key and the subject key identifier are placeholders; the serial number and validity are those of the time of the call \(authority.Issuer.Preview\).
 
 <a name="PublicKeysEqual"></a>
-## func [PublicKeysEqual](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L721>)
+## func [PublicKeysEqual](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L722>)
 
 ```go
 func PublicKeysEqual(a, b crypto.PublicKey) bool
@@ -574,7 +576,7 @@ func PublicKeysEqual(a, b crypto.PublicKey) bool
 PublicKeysEqual reports whether the two public keys are the same key
 
 <a name="SubjectKeyID"></a>
-## func [SubjectKeyID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L747>)
+## func [SubjectKeyID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L748>)
 
 ```go
 func SubjectKeyID(pub crypto.PublicKey) (string, error)
@@ -827,7 +829,7 @@ type CrlReader interface {
 ```
 
 <a name="ImportRequest"></a>
-## type [ImportRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L344-L370>)
+## type [ImportRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L346-L372>)
 
 ImportRequest describes an issuer imported with an existing certificate and key: bring your own CA
 
@@ -1053,7 +1055,7 @@ type KeyProviderStore interface {
 ```
 
 <a name="KeyRef"></a>
-## type [KeyRef](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L128-L141>)
+## type [KeyRef](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L129-L142>)
 
 KeyRef locates the private key of an issuer; it is stored in the key columns of the issuer row and never carries plain key material
 
@@ -1075,7 +1077,7 @@ type KeyRef struct {
 ```
 
 <a name="KeyRef.Apply"></a>
-### func \(\*KeyRef\) [Apply](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L144>)
+### func \(\*KeyRef\) [Apply](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L145>)
 
 ```go
 func (r *KeyRef) Apply(m *model.Issuer)
@@ -1084,7 +1086,7 @@ func (r *KeyRef) Apply(m *model.Issuer)
 Apply sets the key columns of the issuer row
 
 <a name="Keys"></a>
-## type [Keys](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L158-L172>)
+## type [Keys](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L159-L173>)
 
 Keys generates, loads and protects the private keys of the issuers. A key generated in a KMS or HSM provider is referenced by its URI and never leaves the provider; a software key is wrapped by the data protection provider before it is stored.
 
@@ -1095,7 +1097,7 @@ type Keys struct {
 ```
 
 <a name="NewKeys"></a>
-### func [NewKeys](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L180>)
+### func [NewKeys](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L181>)
 
 ```go
 func NewKeys(providers []*KeyProvider, dp dataprotection.Provider) (*Keys, error)
@@ -1104,7 +1106,7 @@ func NewKeys(providers []*KeyProvider, dp dataprotection.Provider) (*Keys, error
 NewKeys returns the key management over the key providers of the authorities, in their order of preference, and the data protection provider; either may be empty when the deployment has none, and the operations that need it fail. Two providers with one name, or with the manufacturer and model of each other, are refused: a key URI names its provider by them. Software keys are allowed until DisableSoftwareKeys.
 
 <a name="Keys.ActivatedIssuer"></a>
-### func \(\*Keys\) [ActivatedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L444>)
+### func \(\*Keys\) [ActivatedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L446>)
 
 ```go
 func (k *Keys) ActivatedIssuer(ctx context.Context, row *model.Issuer, certPEM, intermediates, rootPEM string) (*model.Issuer, error)
@@ -1113,7 +1115,7 @@ func (k *Keys) ActivatedIssuer(ctx context.Context, row *model.Issuer, certPEM, 
 ActivatedIssuer returns the copy of a Pending row with the certificate signed outside the CA, after verifying that the certificate is for the key of the issuer, that its subject key identifier is derived from that key \(as ImportIssuer requires\) and that its chain verifies; the DB activates the row. A key that does not load is ErrKeyUnavailable.
 
 <a name="Keys.AvailableProviders"></a>
-### func \(\*Keys\) [AvailableProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L254>)
+### func \(\*Keys\) [AvailableProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L255>)
 
 ```go
 func (k *Keys) AvailableProviders(typ pb.AuthorityType_Enum) []*KeyProvider
@@ -1122,7 +1124,7 @@ func (k *Keys) AvailableProviders(typ pb.AuthorityType_Enum) []*KeyProvider
 AvailableProviders lists usable providers across orgs for operator discovery. It does not select a provider for a key operation.
 
 <a name="Keys.Destroy"></a>
-### func \(\*Keys\) [Destroy](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L673>)
+### func \(\*Keys\) [Destroy](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L674>)
 
 ```go
 func (k *Keys) Destroy(ctx context.Context, m *model.Issuer) error
@@ -1131,7 +1133,7 @@ func (k *Keys) Destroy(ctx context.Context, m *model.Issuer) error
 Destroy removes the key of an issuer from its crypto provider, when the provider manages keys. A software key has no provider copy: it is destroyed when the row clears key\_protected.
 
 <a name="Keys.DisableSoftwareKeys"></a>
-### func \(\*Keys\) [DisableSoftwareKeys](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L221>)
+### func \(\*Keys\) [DisableSoftwareKeys](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L222>)
 
 ```go
 func (k *Keys) DisableSoftwareKeys()
@@ -1140,7 +1142,7 @@ func (k *Keys) DisableSoftwareKeys()
 DisableSoftwareKeys refuses, with ErrSoftwareKeysDisabled, every key that no crypto provider holds: a key the inmem provider generates and the PEM key of an import, which would be stored wrapped in key\_protected. A production configuration disables them \(ca.allow\_software\_keys\), so that every issuer key lives in a KMS or an HSM; the wrapped keys of existing rows still load.
 
 <a name="Keys.Generate"></a>
-### func \(\*Keys\) [Generate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L400>)
+### func \(\*Keys\) [Generate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L401>)
 
 ```go
 func (k *Keys) Generate(ctx context.Context, kp *KeyProvider, keyLabel string, spec *pb.KeySpec, req *csr.CertificateRequest) ([]byte, crypto.Signer, *KeyRef, error)
@@ -1149,7 +1151,7 @@ func (k *Keys) Generate(ctx context.Context, kp *KeyProvider, keyLabel string, s
 Generate generates the key of an issuer in the provider, with the label and specification, and signs the certificate request with it. It returns the PEM encoded CSR, the signer and the reference to store on the row.
 
 <a name="Keys.ImportIssuer"></a>
-### func \(\*Keys\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L380>)
+### func \(\*Keys\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L382>)
 
 ```go
 func (k *Keys) ImportIssuer(ctx context.Context, req *ImportRequest) (*model.Issuer, error)
@@ -1158,7 +1160,7 @@ func (k *Keys) ImportIssuer(ctx context.Context, req *ImportRequest) (*model.Iss
 ImportIssuer verifies the certificate chain and the key of an imported issuer and returns its Active row; the chain and root columns hold the verified chain. An org imports a provider key of its own scope only, from a key provider that admits it and takes the authority type \(ErrKeyNotInScope\). The subject key identifier of the certificate becomes the key identifier of the issuer, of which the deployment has one: it must be derived from the key \(KeyIDDerived\), so that a certificate does not take the identifier of the key of another CA.
 
 <a name="Keys.ImportKey"></a>
-### func \(\*Keys\) [ImportKey](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L536>)
+### func \(\*Keys\) [ImportKey](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L537>)
 
 ```go
 func (k *Keys) ImportKey(ctx context.Context, kp *KeyProvider, keyURI string, keyPEM []byte, keyLabel string, pub crypto.PublicKey) (crypto.Signer, *KeyRef, error)
@@ -1167,7 +1169,7 @@ func (k *Keys) ImportKey(ctx context.Context, kp *KeyProvider, keyURI string, ke
 ImportKey returns the signer and the reference of an existing key: by its URI in a crypto provider, or as PEM, which is wrapped. kp is the key provider of the org that has the key of the URI; nil is a provider of the deployment, which the URI names. The key must be the private key of the public key. Whose key it is is not checked here: ImportIssuer does it for an org. A provider that does not give the key is ErrKeyUnavailable.
 
 <a name="Keys.KeyProviders"></a>
-### func \(\*Keys\) [KeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L248>)
+### func \(\*Keys\) [KeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L249>)
 
 ```go
 func (k *Keys) KeyProviders() []*KeyProvider
@@ -1176,7 +1178,7 @@ func (k *Keys) KeyProviders() []*KeyProvider
 KeyProviders returns every key provider of the deployment, in the order of preference
 
 <a name="Keys.KeyRefFromExport"></a>
-### func \(\*Keys\) [KeyRefFromExport](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L434>)
+### func \(\*Keys\) [KeyRefFromExport](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L435>)
 
 ```go
 func (k *Keys) KeyRefFromExport(ctx context.Context, kp *KeyProvider, keyLabel string, exported []byte) (*KeyRef, error)
@@ -1185,7 +1187,7 @@ func (k *Keys) KeyRefFromExport(ctx context.Context, kp *KeyProvider, keyLabel s
 KeyRefFromExport returns the reference of a key its provider exported \(cryptoprov.KeyGenerator.ExportKey, or the key authority.NewRoot returns\): a key URI references the key in the provider, key material is wrapped and the reference carries the key label
 
 <a name="Keys.NewPendingIssuer"></a>
-### func \(\*Keys\) [NewPendingIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L311>)
+### func \(\*Keys\) [NewPendingIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L313>)
 
 ```go
 func (k *Keys) NewPendingIssuer(ctx context.Context, req *IssuerRequest) (*model.Issuer, error)
@@ -1194,7 +1196,7 @@ func (k *Keys) NewPendingIssuer(ctx context.Context, req *IssuerRequest) (*model
 NewPendingIssuer generates the key of an issuer in the provider and its certificate request. The row is Pending with the CSR until ActivatedIssuer sets the certificate signed outside the CA.
 
 <a name="Keys.NewRootIssuer"></a>
-### func \(\*Keys\) [NewRootIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L151>)
+### func \(\*Keys\) [NewRootIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L153>)
 
 ```go
 func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileName string, profile *authority.CertProfile) (*model.Issuer, error)
@@ -1203,7 +1205,7 @@ func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileNam
 NewRootIssuer generates the key of a self\-signed root in the provider and signs its certificate with the CA profile, registered under profileName. The row is Active and its own trust anchor; the caller registers the root certificate.
 
 <a name="Keys.NewSignedIssuer"></a>
-### func \(\*Keys\) [NewSignedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L230>)
+### func \(\*Keys\) [NewSignedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L232>)
 
 ```go
 func (k *Keys) NewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *Resolution) (*model.Issuer, error)
@@ -1212,7 +1214,7 @@ func (k *Keys) NewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *
 NewSignedIssuer generates the key of an issuer in the provider and has the parent sign its certificate with the CA profile the parent resolved. The row is Active, with the parent as its parent, the parent and its chain as its chain and the parent's root as its root. A Root is refused: it is self\-signed by NewRootIssuer. The chain of the parent must allow a subordinate CA with the path length of the profile \(checkPathLength\), or the certificates the subordinate issues would never verify.
 
 <a name="Keys.OrgProviders"></a>
-### func \(\*Keys\) [OrgProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L233>)
+### func \(\*Keys\) [OrgProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L234>)
 
 ```go
 func (k *Keys) OrgProviders() *OrgKeyProviders
@@ -1221,7 +1223,7 @@ func (k *Keys) OrgProviders() *OrgKeyProviders
 OrgProviders returns the key providers the orgs bring; nil when the instance has none
 
 <a name="Keys.ProtectKey"></a>
-### func \(\*Keys\) [ProtectKey](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L465>)
+### func \(\*Keys\) [ProtectKey](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L466>)
 
 ```go
 func (k *Keys) ProtectKey(ctx context.Context, keyPEM []byte) (string, error)
@@ -1230,7 +1232,7 @@ func (k *Keys) ProtectKey(ctx context.Context, keyPEM []byte) (string, error)
 ProtectKey wraps the PEM of a software key with the data protection provider; the result is what key\_protected stores
 
 <a name="Keys.Provider"></a>
-### func \(\*Keys\) [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L318>)
+### func \(\*Keys\) [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L319>)
 
 ```go
 func (k *Keys) Provider(ctx context.Context, name string, orgID xdb.ID, typ pb.AuthorityType_Enum) (*KeyProvider, error)
@@ -1239,7 +1241,7 @@ func (k *Keys) Provider(ctx context.Context, name string, orgID xdb.ID, typ pb.A
 Provider returns the key provider an issuer of the org and the authority type keeps its key in: the one with the name, or the first that admits them when the name is empty. The providers of the org come before those of the deployment. A provider that does not exist, one that does not admit the org or does not take the type, and no provider at all are the same ErrKeyProviderNotFound, so that the providers of others do not show; a provider of the org that is Pending is ErrKeyProviderNotActive. A name the org has is never the one of the deployment \(hasName\). A provider of the org that does not load is an error, and no other one is tried.
 
 <a name="Keys.Providers"></a>
-### func \(\*Keys\) [Providers](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L265>)
+### func \(\*Keys\) [Providers](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L266>)
 
 ```go
 func (k *Keys) Providers(ctx context.Context, orgID xdb.ID, typ pb.AuthorityType_Enum) ([]*KeyProvider, error)
@@ -1248,7 +1250,7 @@ func (k *Keys) Providers(ctx context.Context, orgID xdb.ID, typ pb.AuthorityType
 Providers returns the key providers the org may keep a key of the authority type in, in the order of preference: its own ones that are Active, then those of the deployment. Unknown asks for every type. A software provider is left out when software keys are disabled, and so is a provider of the deployment whose name one of the org has \(hasName\): the name of each one listed selects it. The providers of the org are descriptions only: Provider loads one.
 
 <a name="Keys.ReservedName"></a>
-### func \(\*Keys\) [ReservedName](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L240>)
+### func \(\*Keys\) [ReservedName](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L241>)
 
 ```go
 func (k *Keys) ReservedName(name string, orgID xdb.ID) bool
@@ -1257,7 +1259,7 @@ func (k *Keys) ReservedName(name string, orgID xdb.ID) bool
 ReservedName reports whether a key provider of the org cannot have the name: it is the name of a provider of the deployment that the org can use, or of the software keys
 
 <a name="Keys.SetOrgProviders"></a>
-### func \(\*Keys\) [SetOrgProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L227>)
+### func \(\*Keys\) [SetOrgProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L228>)
 
 ```go
 func (k *Keys) SetOrgProviders(orgs *OrgKeyProviders)
@@ -1266,7 +1268,7 @@ func (k *Keys) SetOrgProviders(orgs *OrgKeyProviders)
 SetOrgProviders adds the key providers the orgs bring. It is called once, before the first use of Keys.
 
 <a name="Keys.Signer"></a>
-### func \(\*Keys\) [Signer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L479>)
+### func \(\*Keys\) [Signer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L480>)
 
 ```go
 func (k *Keys) Signer(ctx context.Context, m *model.Issuer) (crypto.Signer, error)

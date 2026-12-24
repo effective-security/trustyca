@@ -30,13 +30,13 @@ res, err := srv.SignCertificate(ctx, req)
 
 
 <a name="Forward"></a>
-## func [Forward](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/forward.go#L18>)
+## func [Forward](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/forward.go#L17>)
 
 ```go
 func Forward[Req, Res any](ctx context.Context, locator *BackendLocator, req Req, method func(privpb.BackendServer, context.Context, Req) (Res, error)) (Res, error)
 ```
 
-Forward invokes a Backend RPC with the original caller context and preserves the CA error contract for local and remote calls.
+Forward invokes a Backend RPC with the original caller context. The error is the backend's: a refusal of a remote one keeps its HTTP status and code too, a precondition refusal its HTTP 409 conflict.
 
 <a name="BackendLocator"></a>
 ## type [BackendLocator](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L21-L30>)

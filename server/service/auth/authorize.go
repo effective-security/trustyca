@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/restserver"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/porto/xhttp/marshal"
@@ -15,6 +16,7 @@ import (
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"golang.org/x/oauth2"
+	"google.golang.org/grpc/codes"
 )
 
 const (
@@ -147,7 +149,11 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 
 		var dpopThumbprint string
 		if dpopScope {
-			res, err := dpop.VerifyRequestClaims(dpop.VerifyConfig{EnableQuery: true}, r)
+			res, err := dpop.VerifyRequestClaims(s.dpopVerifyConfig(), r)
+			if errors.Is(err, errLoginReplayUnavailable) {
+				marshal.WriteJSON(w, r, httperror.NewGrpcFromCtx(ctx, codes.Unavailable, "login is temporarily unavailable").WithCause(err))
+				return
+			}
 			if err != nil {
 				// the client gets the generic message, the log the reason
 				marshal.WriteJSON(w, r, httperror.InvalidRequest("invalid DPoP proof").WithCause(err))
@@ -244,6 +250,20 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 
 		http.Redirect(w, r, authURL, http.StatusSeeOther)
 	}
+}
+
+// dpopVerifyConfig returns the checks of the DPoP proof of a login: the
+// browser sends it in the query, it names the external URL of the listener,
+// when it has one, and it is accepted once
+func (s *Service) dpopVerifyConfig() dpop.VerifyConfig {
+	cfg := dpop.VerifyConfig{
+		EnableQuery: true,
+		ReplayCache: s.dpopReplay,
+	}
+	if idm := s.server.Configuration().IdentityMap; idm != nil {
+		cfg.ExternalURL = idm.DPoP.ExternalURL
+	}
+	return cfg
 }
 
 func (s *Service) getAudience(dpop bool) string {

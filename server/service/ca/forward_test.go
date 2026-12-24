@@ -291,7 +291,7 @@ func TestService_Forward(t *testing.T) {
 	}
 
 	// an error of the backend is returned, a precondition refusal as 409
-	rec.mock.Err = status.Error(codes.FailedPrecondition, "issuer is not pending")
+	rec.mock.Err = httperror.FailedPrecondition("issuer is not pending")
 	_, err := svc.ActivateIssuer(ctx, &pb.ActivateIssuerRequest{ID: "1"})
 	var herr *httperror.Error
 	require.True(t, errors.As(err, &herr), err)

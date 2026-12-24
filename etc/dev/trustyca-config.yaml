@@ -323,15 +323,25 @@ servers:
         - X-User-Agent
     # configuration for the authorization module
     authz:
-      # allow any non-authenticated request access to this path and its children
-      # /v1/* is allowed
-      allow_any:
+      # the listener denies by default: no root path under allow_any, so that a
+      # path without a rule is refused to every identity
+      #
+      # allow any request access to this path alone, without its children: the
+      # pages of the UI
+      allow_any_exact:
         - /
+        - /login
+        - /authenticated
+      # allow any non-authenticated request access to this path and its children
+      allow_any:
         - /favicon.ico
-        - /v1
         - /metrics
         - /healthz
+        # the login, and the session of the caller: each method checks its caller
+        - /pb.Auth
+        - /v1/auth
         - /pb.Status
+        - /v1/status
         - /v1/webhooks
       # allow any authenticated request that includes a non empty role
       allow_any_role:
@@ -387,6 +397,11 @@ servers:
         enabled: true
         issuer: https://localhost:8880
         audience: https://localhost:8880
+        # the origin the clients reach this listener by, which a proof has to
+        # name whatever host the request has: a deployment sets its own
+        external_url: https://localhost:8880
+        # a proof has the hash of the access token it is sent with
+        require_ath: true
         default_authenticated_role: user
         subject_claim: sub
         tenant_claim: org

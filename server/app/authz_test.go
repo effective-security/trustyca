@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cockroachdb/errors"
@@ -156,6 +157,55 @@ func Test_Authz_CAMethods(t *testing.T) {
 	}
 }
 
+// Test_Authz_WFEPublicPaths checks what the wfe serves without a session: the
+// pages of the UI, each at its own path, the login and the status. The wfe
+// denies by default, so a path without a rule is refused to every identity.
+func Test_Authz_WFEPublicPaths(t *testing.T) {
+	wfe := devConfig(t).HTTPServers[config.WFEServerName]
+	require.NotNil(t, wfe)
+	public := append([]string{
+		"/",
+		pb.PathForLoginPage,
+		pb.PathForAuthenticatedPage,
+		"/favicon.ico",
+		"/healthz",
+		"/metrics",
+		pb.PathForAuthProviders,
+		pb.PathForAuthCallback,
+		pb.PathForAuthorize,
+		pb.PathForAuthOrg,
+		pb.PathForAuthUserinfo,
+		pb.PathForAuthUserToken,
+		pb.PathForStatusCaller,
+		pb.PathForRemoveCookie,
+		pb.PathForStatusVersion,
+		pb.PathForStatusServer,
+		pb.PathForStatusNode,
+	}, serviceMethods(&pb.Auth_ServiceDesc)...)
+	public = append(public, serviceMethods(&pb.Status_ServiceDesc)...)
+	for _, path := range public {
+		assert.True(t, allowedFor(t, wfe.Authz, identity.GuestRoleName, path), path)
+	}
+	// every other service has its rule
+	for _, method := range serviceMethods(&pb.Orgs_ServiceDesc) {
+		assert.False(t, allowedFor(t, wfe.Authz, identity.GuestRoleName, method), "%s for a guest", method)
+		assert.True(t, allowedFor(t, wfe.Authz, "user", method), "%s for a user", method)
+	}
+	for _, path := range []string{
+		"/unlisted",
+		pb.PathForLoginPage + "/unlisted",
+		pb.PathForAuthenticatedPage + "/unlisted",
+		"/v1",
+		"/v1/unlisted",
+		"/pb.Unlisted/Get",
+		privpb.Backend_ListRoots_FullMethodName,
+	} {
+		for _, role := range backendRoles {
+			assert.False(t, allowedFor(t, wfe.Authz, role, path), "%s for %s", path, role)
+		}
+	}
+}
+
 // Test_Identity_Backend checks that only the WFE maps operator tokens.
 func Test_Identity_Backend(t *testing.T) {
 	cfg := devConfig(t)
@@ -199,7 +249,9 @@ func Test_Identity_Backend(t *testing.T) {
 	method := privpb.Admin_ListRoots_FullMethodName
 	call := func(t *testing.T, authorization string) identity.Identity {
 		t.Helper()
-		proof, err := signer.Sign(context.Background(), http.MethodPost, &url.URL{Scheme: "https", Host: "localhost:8880", Path: method}, nil)
+		_, token, _ := strings.Cut(authorization, " ")
+		proof, err := signer.Sign(context.Background(), http.MethodPost, &url.URL{Scheme: "https", Host: "localhost:8880", Path: method},
+			map[string]any{dpop.ClaimAccessTokenHash: dpop.AccessTokenHash(token)})
 		require.NoError(t, err)
 		md := metadata.Pairs(
 			tcredentials.TokenFieldNameGRPC, authorization,

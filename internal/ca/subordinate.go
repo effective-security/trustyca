@@ -107,7 +107,7 @@ func checkSubordinate(parent *Resolution, req *SubordinateRequest) (*Certificate
 	bundle := parent.Issuer.Bundle()
 	err := checkPathLength(bundle, parent.Profile)
 	if err != nil {
-		return nil, &issuerRequestError{cause: err}
+		return nil, err
 	}
 	cr, err := ParseCertificateRequest(req.Request)
 	if err != nil {

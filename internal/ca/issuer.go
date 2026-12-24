@@ -52,7 +52,9 @@ const (
 	keyIDNotDerivedMsg = "the subject key identifier of the certificate is not derived from its key"
 )
 
-// validate checks the fields every shape of issuer needs
+// validate checks the fields every shape of issuer needs. What the request
+// says is ErrInvalidIssuerRequest for errors.Is; the org and the key provider
+// are the service's to set.
 func (q *IssuerRequest) validate() error {
 	if q == nil {
 		return errors.New("issuer request is required")
@@ -61,13 +63,13 @@ func (q *IssuerRequest) validate() error {
 		return errors.New(orgRequiredMsg)
 	}
 	if q.Label == "" {
-		return errors.New("label is required")
+		return invalidIssuerRequest("label is required")
 	}
 	if q.Type == pb.AuthorityType_Unknown {
-		return errors.New("type is required")
+		return invalidIssuerRequest("type is required")
 	}
 	if q.Subject == nil || (q.Subject.CommonName == "" && len(q.Subject.Names) == 0) {
-		return errors.New("subject is required")
+		return invalidIssuerRequest("subject is required")
 	}
 	if q.Provider == nil || q.Provider.Provider == nil {
 		return errors.New("key provider is required")
@@ -121,10 +123,10 @@ func rootRequest(req *IssuerRequest, profileName string, profile *authority.Cert
 		return nil, nil, err
 	}
 	if req.Type != pb.AuthorityType_Root {
-		return nil, nil, errors.Errorf("a self-signed issuer is of Root type, not %s", req.Type.String())
+		return nil, nil, invalidIssuerRequest("a self-signed issuer is of Root type, not %s", req.Type.String())
 	}
 	if profile == nil || !profile.CAConstraint.IsCA {
-		return nil, nil, errors.Errorf("profile %q is not a CA profile", profileName)
+		return nil, nil, invalidIssuerRequest("profile %q is not a CA profile", profileName)
 	}
 	algo, size, err := KeySpec(req.KeySpec)
 	if err != nil {
@@ -190,12 +192,12 @@ func checkSignedIssuer(req *IssuerRequest, parent *Resolution) error {
 		return errors.New("parent issuer is required")
 	}
 	if !parent.Profile.CAConstraint.IsCA {
-		return errors.Errorf("profile %q is not a CA profile", parent.ProfileRow.Label)
+		return invalidIssuerRequest("profile %q is not a CA profile", parent.ProfileRow.Label)
 	}
 	if req.Type == pb.AuthorityType_Root {
 		// a Root is its own trust anchor: a certificate a parent signed must
 		// never be registered as one
-		return errors.New("a Root issuer is self-signed, not signed by a parent")
+		return invalidIssuerRequest("a Root issuer is self-signed, not signed by a parent")
 	}
 	err = checkPathLength(parent.Issuer.Bundle(), parent.Profile)
 	if err != nil {
@@ -276,7 +278,7 @@ func checkPathLength(bundle *certutil.Bundle, profile *authority.CertProfile) er
 		if n, ok := pathLenConstraint(crt); ok {
 			allowed := n - distance
 			if allowed < 0 {
-				return errors.Errorf("the path length of %q disallows a subordinate CA", crt.Subject.String())
+				return invalidIssuerRequest("the path length of %q disallows a subordinate CA", crt.Subject.String())
 			}
 			if remaining < 0 || allowed < remaining {
 				remaining = allowed
@@ -288,7 +290,7 @@ func checkPathLength(bundle *certutil.Bundle, profile *authority.CertProfile) er
 		crt = certutil.FindIssuer(crt, bundle.Chain, bundle.RootCert)
 	}
 	if p := profile.CAConstraint.MaxPathLen; p >= 0 && remaining >= 0 && p > remaining {
-		return errors.Errorf("the path length %d of the profile exceeds the %d the parent chain allows", p, remaining)
+		return invalidIssuerRequest("the path length %d of the profile exceeds the %d the parent chain allows", p, remaining)
 	}
 	return nil
 }
@@ -314,7 +316,7 @@ func (k *Keys) NewPendingIssuer(ctx context.Context, req *IssuerRequest) (*model
 		return nil, err
 	}
 	if req.Type == pb.AuthorityType_Root {
-		return nil, errors.New("a Root issuer is self-signed, not pending")
+		return nil, invalidIssuerRequest("a Root issuer is self-signed, not pending")
 	}
 	err = CheckOCSPSigner(req.Config)
 	if err != nil {

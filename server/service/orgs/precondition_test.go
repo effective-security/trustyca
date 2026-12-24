@@ -27,8 +27,7 @@ import (
 
 // Test_preconditionFailed covers the public contract of a refusal the
 // state of the org causes: HTTP 409 with the message, gRPC
-// FailedPrecondition. The pinned porto maps FailedPrecondition alone to
-// HTTP 400 bad_request.
+// FailedPrecondition.
 func Test_preconditionFailed(t *testing.T) {
 	t.Parallel()
 
@@ -104,10 +103,10 @@ func TestService_RegisterProject_PreconditionContract(t *testing.T) {
 		require.True(t, ok, "%v", err)
 		assert.Equal(t, codes.FailedPrecondition, st.Code())
 		assert.Equal(t, "org is deleted", st.Message())
-		// a Go client converting it keeps the message, and reports a 400:
-		// this fails once porto maps FailedPrecondition to 409
+		// a Go client converting it gets the error of the REST API
 		converted := httperror.NewFromPb(err)
 		assert.Equal(t, "org is deleted", converted.Message)
-		assert.Equal(t, http.StatusBadRequest, converted.HTTPStatus, "porto maps FailedPrecondition to 400")
+		assert.Equal(t, http.StatusConflict, converted.HTTPStatus)
+		assert.Equal(t, httperror.CodeConflict, converted.Code)
 	})
 }

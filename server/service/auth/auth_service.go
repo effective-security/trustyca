@@ -19,6 +19,7 @@ import (
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/effective-security/xpki/v2/jwt"
+	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"google.golang.org/grpc"
@@ -44,7 +45,11 @@ type Service struct {
 	dataprotection dataprotection.Provider
 	db             db.OrgsDb
 	cache          cache.Provider
-	oauthProvider  *oauth2client.Provider
+	// dpopReplay records the accepted DPoP proofs of the logins, a limited
+	// number at a time, in the store that the listeners of every instance
+	// record theirs in
+	dpopReplay    dpop.ReplayCache
+	oauthProvider *oauth2client.Provider
 
 	allowedEmailsCache *expirable.LRU[string, *oauth2client.Client] // email -> *oauth2client.Client, or nil if not allowed
 }
@@ -66,6 +71,10 @@ func Factory(server gserver.GServer) any {
 		//clientFactory backendclient.Factory,
 		//emailer emailer.Provider,
 	) error {
+		replay, err := newLoginReplay(cache, maxLoginProofs)
+		if err != nil {
+			return err
+		}
 		svc := &Service{
 			server:         server,
 			cfg:            cfg,
@@ -75,6 +84,7 @@ func Factory(server gserver.GServer) any {
 			dataprotection: dp,
 			db:             trustycaDb,
 			cache:          cache,
+			dpopReplay:     replay,
 			authorizer:     authorizer,
 
 			allowedEmailsCache: expirable.NewLRU[string, *oauth2client.Client](100, nil, 5*time.Minute),

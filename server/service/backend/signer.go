@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/pem"
-	"strings"
 	"time"
 
 	"github.com/effective-security/trustyca/privpb"
@@ -29,22 +28,6 @@ import (
 
 // csrPEMType is the PEM block type of a PKCS#10 request
 const csrPEMType = "CERTIFICATE REQUEST"
-
-// signRequestErrorMarkers are the fragments of the signing errors that a
-// client can fix by changing its request; any other signing error is the
-// issuer's
-var signRequestErrorMarkers = []string{
-	"invalid",
-	"not allowed",
-	"missing",
-	"parse",
-	"CSR",
-	"does not match",
-	"disallows",
-	"exceeds",
-	"earlier than allowed",
-	"unsupported profile",
-}
 
 // SignCertificate signs a certificate request with the issuer of the
 // profile, resolved in the scope of the request (DESIGN.md section 6), and
@@ -121,7 +104,7 @@ func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertifica
 		metricskey.CAFailSignCert.IncrCounter(1, issuer.Label(), req.Profile, orgID.String())
 
 		if isSignRequestError(err) {
-			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "failed to sign certificate: %s", callerProfile(err, res, req.Profile))
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "failed to sign certificate: %s", err.Error())
 		}
 		return nil, signingError(ctx, err, "failed to sign certificate")
 	}
@@ -334,13 +317,6 @@ func isIssuerOf(issuer *authority.Issuer, ocspReq *ocsp.Request) bool {
 		(len(nameHash) == 0 || bytes.Equal(issuer.NameHash(alg), nameHash))
 }
 
-// callerProfile returns the message of a signing error with the profile as
-// the caller knows it: the authority names the profile by the name the
-// registry registered it under, the caller by its label
-func callerProfile(err error, res *core.Resolution, label string) string {
-	return strings.ReplaceAll(err.Error(), res.ProfileName, label)
-}
-
 // requestPEM returns the PEM encoding of the certificate request
 func requestPEM(ctx context.Context, format pb.EncodingFormat_Enum, request []byte) (string, error) {
 	switch format {
@@ -377,27 +353,22 @@ func subjectOf(subject *pb.X509Subject) *csr.X509Subject {
 }
 
 // signingError returns the status of a signing error that is not the
-// request's; the caller logs the error. The answer of a key provider is
-// Internal: its text would be read as a status of the caller, such as not
-// found or a bad request.
+// request's; the caller logs the error. It is Internal, or a timeout when the
+// request ended: httperror.Wrap would read the text of the error as a status
+// of the caller, such as not found or a bad request.
 func signingError(ctx context.Context, err error, msg string) error {
-	if core.IsProviderError(err) {
-		return httperror.NewGrpcFromCtx(ctx, codes.Internal, "%s", msg)
+	if !core.IsProviderError(err) && errors.IsAny(err, context.DeadlineExceeded, context.Canceled) {
+		return httperror.Timeout("%s", msg).WithContext(ctx)
 	}
-	return httperror.WrapWithCtx(ctx, err, msg)
+	return httperror.NewGrpcFromCtx(ctx, codes.Internal, "%s", msg)
 }
 
-// isSignRequestError returns true when the signing error is the request's. The
-// answer of a key provider is not, whatever words it has.
+// isSignRequestError returns true when the signing error is the request's,
+// which a client can fix by changing it: what the authority refuses
+// (csr.ErrInvalidRequest) and what the checks of the CA do
+// (core.ErrInvalidIssuerRequest). Any other error is the issuer's, and the
+// answer of a key provider always is.
 func isSignRequestError(err error) bool {
-	if core.IsProviderError(err) {
-		return false
-	}
-	msg := err.Error()
-	for _, marker := range signRequestErrorMarkers {
-		if strings.Contains(msg, marker) {
-			return true
-		}
-	}
-	return false
+	return !core.IsProviderError(err) &&
+		(errors.Is(err, csr.ErrInvalidRequest) || errors.Is(err, core.ErrInvalidIssuerRequest))
 }

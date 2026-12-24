@@ -277,6 +277,18 @@ func TestService_RegisterIssuer(t *testing.T) {
 	_, err = svc.RegisterIssuer(ctx, req)
 	assert.EqualError(t, err, `bad_request: failed to create issuer: the path length of "CN=Tenant CA" disallows a subordinate CA`)
 
+	// an error of the authority names the profile by its label, not by the
+	// name the registry registers it under
+	pqCA := caProfileDef("pq-ca", testRootLabel)
+	pqCA.AllowedKeyAlgorithms = []string{core.KeyAlgoMLDSA}
+	tca.addProfile(testOrgID(), xdb.ID(0), pqCA)
+	req = valid()
+	req.Label = "EC_UNDER_PQ"
+	req.ParentID = tca.root.ID.String()
+	req.Profile = "pq-ca"
+	_, err = svc.RegisterIssuer(ctx, req)
+	assert.EqualError(t, err, "bad_request: failed to create issuer: unable to sign issuer certificate: public key algorithm ECDSA is not allowed by profile pq-ca")
+
 	// the new issuer signs through the service once a profile binds to it
 	tca.addProfile(testOrgID(), xdb.ID(0), peerProfileDef("l4-peer", "L4", "1h"))
 	storeCertificate(tca)

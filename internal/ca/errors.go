@@ -32,12 +32,14 @@ var (
 	// ErrIssuerExpired is returned when the certificate of the issuer is no
 	// longer valid, so it signs no CRL
 	ErrIssuerExpired = errors.New("issuer certificate has expired")
-	// ErrInvalidIssuerRequest is what errors.Is reports for an error of
-	// SignSubordinate that the request of the subordinate CA causes, or the
-	// choice of the profile: a request that does not parse or is not signed
-	// by its key, a profile that is not a CA profile, a chain without room
-	// for a subordinate. Such an error keeps its own message
-	// (issuerRequestError).
+	// ErrInvalidIssuerRequest is what errors.Is reports for an error of a
+	// check of this package that the request of an issuer or of a subordinate
+	// CA causes, or the choice of the profile: a field or a key
+	// specification that is not valid, a request that does not parse or is
+	// not signed by its key, a profile that is not a CA profile, a chain
+	// without room for a subordinate. Such an error keeps its own message
+	// (issuerRequestError). What the authority refuses when it signs is
+	// csr.ErrInvalidRequest of xpki.
 	ErrInvalidIssuerRequest = errors.New("invalid issuer request")
 	// ErrRequestDigest is returned by SignSubordinate when the SHA-256 of
 	// the request is not the one the caller expects: the request is not the
@@ -192,7 +194,7 @@ func IsProviderError(err error) bool {
 	return errors.As(err, &op)
 }
 
-// issuerRequestError is an error the request of a subordinate CA causes. It
+// issuerRequestError is an error the request of an issuer causes. It
 // has the message of its cause and is ErrInvalidIssuerRequest for errors.Is,
 // the one of the standard library included, so the service tells it from a
 // failure of its own without reading the message.
@@ -215,7 +217,7 @@ func (e *issuerRequestError) Is(target error) bool {
 	return target == ErrInvalidIssuerRequest
 }
 
-// invalidIssuerRequest returns an error of the request of a subordinate CA
+// invalidIssuerRequest returns an error of the request of an issuer
 func invalidIssuerRequest(format string, args ...any) error {
 	return &issuerRequestError{cause: errors.Errorf(format, args...)}
 }

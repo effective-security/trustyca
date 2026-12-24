@@ -9,8 +9,7 @@
 // backend service (server/service/backend, privpb.Backend). It finds the
 // backend through a shared.BackendLocator: the backend service of the same
 // process, else the backend listener with the `ca` service client. A
-// precondition refusal of a remote backend is HTTP 409 conflict again
-// (forwardedError).
+// refusal of a remote backend keeps its HTTP status and code.
 //
 // The service is built by its Factory from the app container; a test wires
 // it to a backend:
