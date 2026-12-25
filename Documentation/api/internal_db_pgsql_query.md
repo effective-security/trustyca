@@ -95,6 +95,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func ListOrgs\(args ...any\) \(string, string\)](<#ListOrgs>)
 - [func ListProfiles\(args ...any\) \(string, string\)](<#ListProfiles>)
 - [func ListProjects\(args ...any\) \(string, string\)](<#ListProjects>)
+- [func ListResponderIssuers\(args ...any\) \(string, string\)](<#ListResponderIssuers>)
 - [func ListRevoked\(args ...any\) \(string, string\)](<#ListRevoked>)
 - [func ListRevokedCertificates\(args ...any\) \(string, string\)](<#ListRevokedCertificates>)
 - [func ListRoleKeyProviders\(args ...any\) \(string, string\)](<#ListRoleKeyProviders>)
@@ -102,7 +103,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func ListSignedIssuers\(args ...any\) \(string, string\)](<#ListSignedIssuers>)
 - [func ListUnreportedCrls\(args ...any\) \(string, string\)](<#ListUnreportedCrls>)
 - [func LocationsArg\(locations \[\]string\) pq.StringArray](<#LocationsArg>)
-- [func LockAuthorityPolicy\(changePolicy bool\) string](<#LockAuthorityPolicy>)
+- [func LockAuthorityPolicy\(exclusive bool\) string](<#LockAuthorityPolicy>)
 - [func LockIssuerKey\(\) string](<#LockIssuerKey>)
 - [func LockPendingCeremony\(args ...any\) \(string, string\)](<#LockPendingCeremony>)
 - [func MetadataArg\(m xdb.Metadata\) any](<#MetadataArg>)
@@ -224,6 +225,9 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
   - [func \(r \*ListProfilesRequest\) Validate\(\) error](<#ListProfilesRequest.Validate>)
 - [type ListProjectsRequest](<#ListProjectsRequest>)
   - [func \(r \*ListProjectsRequest\) QueryParams\(\) xdb.QueryParams](<#ListProjectsRequest.QueryParams>)
+- [type ListResponderIssuersRequest](<#ListResponderIssuersRequest>)
+  - [func \(r \*ListResponderIssuersRequest\) QueryParams\(\) xdb.QueryParams](<#ListResponderIssuersRequest.QueryParams>)
+  - [func \(r \*ListResponderIssuersRequest\) Validate\(\) error](<#ListResponderIssuersRequest.Validate>)
 - [type ListRevokedCertificatesRequest](<#ListRevokedCertificatesRequest>)
   - [func \(r \*ListRevokedCertificatesRequest\) QueryParams\(\) xdb.QueryParams](<#ListRevokedCertificatesRequest.QueryParams>)
   - [func \(r \*ListRevokedCertificatesRequest\) Validate\(\) error](<#ListRevokedCertificatesRequest.Validate>)
@@ -294,7 +298,7 @@ var ErrOrgScopeRequired = errors.New("org scope is required: set OrgID or AllOrg
 ```
 
 <a name="ActivateIssuer"></a>
-## func [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L113>)
+## func [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L114>)
 
 ```go
 func ActivateIssuer(args ...any) (string, string)
@@ -375,7 +379,7 @@ func CountExpiringCertificates(args ...any) (string, string)
 CountExpiringCertificates returns SQL query to count the certificates of a scope and a status whose validity ends within a period: the arguments after the scope are the status, the start and the end of the period. The range of a project is served by idx\_certificate\_org\_project\_status\_notafter.
 
 <a name="CountIssuers"></a>
-## func [CountIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L325>)
+## func [CountIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L391>)
 
 ```go
 func CountIssuers(args ...any) (string, string)
@@ -465,7 +469,7 @@ func DeleteInvite(args ...any) (string, string)
 DeleteInvite returns SQL query
 
 <a name="DeleteIssuerByStatus"></a>
-## func [DeleteIssuerByStatus](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L162>)
+## func [DeleteIssuerByStatus](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L163>)
 
 ```go
 func DeleteIssuerByStatus(args ...any) (string, string)
@@ -546,7 +550,7 @@ func ExpireCertificates(args ...any) (string, string)
 ExpireCertificates returns SQL query to set the status of a batch of Active certificates that expired before a time to Expired: the arguments are the Expired status, the Active status of the updated rows, the Active status of the batch, the time and the batch limit. The batch subquery is evaluated on the snapshot the statement started with, so the status is checked again on the updated rows: PostgreSQL rechecks that predicate on the current version of a row the statement waited for, and a certificate RevokeCertificate revoked meanwhile keeps Revoked.
 
 <a name="FindIssuer"></a>
-## func [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L224>)
+## func [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L225>)
 
 ```go
 func FindIssuer(args ...any) (string, string)
@@ -636,7 +640,7 @@ func GetInvite(args ...any) (string, string)
 GetInvite returns SQL query to get an invite by org, scope and email
 
 <a name="GetIssuerBySKID"></a>
-## func [GetIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L282>)
+## func [GetIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L348>)
 
 ```go
 func GetIssuerBySKID(args ...any) (string, string)
@@ -672,7 +676,7 @@ func GetKeyProviderIssuer(args ...any) (string, string)
 GetKeyProviderIssuer returns SQL query to get the issuer whose key proves that credentials reach the account of a key provider: the newest Active one, else the newest one that is not Destroyed. The arguments are the org, the key provider and the limit of one row.
 
 <a name="GetLabelIssuers"></a>
-## func [GetLabelIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L264>)
+## func [GetLabelIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L265>)
 
 ```go
 func GetLabelIssuers(args ...any) (string, string)
@@ -888,7 +892,7 @@ func ListEvents(args ...any) (string, string)
 ListEvents returns SQL query
 
 <a name="ListIssuers"></a>
-## func [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L411>)
+## func [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L477>)
 
 ```go
 func ListIssuers(args ...any) (string, string)
@@ -931,6 +935,15 @@ func ListProjects(args ...any) (string, string)
 ```
 
 ListProjects returns SQL query: the projects by name, then by id, paged by a cursor on that key \(ParseNameCursor, EncodeNameCursor\)
+
+<a name="ListResponderIssuers"></a>
+## func [ListResponderIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L322>)
+
+```go
+func ListResponderIssuers(args ...any) (string, string)
+```
+
+ListResponderIssuers returns SQL query to list the issuers with a key that name the label as their delegated OCSP responder and resolve it to the profile of the scope: the issuers of the project, or, for an org\-wide profile, those of the org and of its projects without a profile of the label
 
 <a name="ListRevoked"></a>
 ## func [ListRevoked](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/revoked.go#L145>)
@@ -996,13 +1009,13 @@ func LocationsArg(locations []string) pq.StringArray
 LocationsArg returns the value of a NOT NULL varchar\[\] locations column: pq.StringArray writes a nil slice as NULL, so an empty array is written instead
 
 <a name="LockAuthorityPolicy"></a>
-## func [LockAuthorityPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L484>)
+## func [LockAuthorityPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/ceremony.go#L485>)
 
 ```go
-func LockAuthorityPolicy(changePolicy bool) string
+func LockAuthorityPolicy(exclusive bool) string
 ```
 
-LockAuthorityPolicy locks the org before reading either policy. Operations can share the lock, but policy replacements require exclusive access.
+LockAuthorityPolicy locks the org before reading either policy. Operations can share the lock, but a change of what they check, a policy, a key provider or a profile, requires exclusive access.
 
 <a name="LockIssuerKey"></a>
 ## func [LockIssuerKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L29>)
@@ -1086,7 +1099,7 @@ func RegisterCertificate(args ...any) (string, string)
 RegisterCertificate returns SQL query to insert an issued certificate
 
 <a name="RegisterIssuer"></a>
-## func [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L15>)
+## func [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L16>)
 
 ```go
 func RegisterIssuer(args ...any) (string, string)
@@ -1185,7 +1198,7 @@ func SetCrlReported() string
 SetCrlReported returns SQL query to record that the report of the current CRL of an upstream CA is complete. The arguments are the key identifier and the number of the CRL.
 
 <a name="SetIssuerCrlNumber"></a>
-## func [SetIssuerCrlNumber](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L178>)
+## func [SetIssuerCrlNumber](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L179>)
 
 ```go
 func SetIssuerCrlNumber(args ...any) (string, string)
@@ -1194,7 +1207,7 @@ func SetIssuerCrlNumber(args ...any) (string, string)
 SetIssuerCrlNumber returns SQL query to record the number of a published CRL on the issuer whose SKID is the CRL's IKID. The number must be greater than the current one, so the CRL number of an IKID only grows: the arguments are the number, the issuer ID, the IKID and the number.
 
 <a name="SetIssuerStatus"></a>
-## func [SetIssuerStatus](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L144>)
+## func [SetIssuerStatus](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L145>)
 
 ```go
 func SetIssuerStatus(args ...any) (string, string)
@@ -1293,7 +1306,7 @@ func UpdateCertificateStatus(args ...any) (string, string)
 UpdateCertificateStatus returns SQL query to set the status of a certificate: the arguments are the status and the ID
 
 <a name="UpdateIssuer"></a>
-## func [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L86>)
+## func [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L87>)
 
 ```go
 func UpdateIssuer(args ...any) (string, string)
@@ -1497,7 +1510,7 @@ func (r *CountCertificatesRequest) Validate() error
 Validate returns ErrOrgRequired when the request names no org, and an error when the periods are not positive and ascending
 
 <a name="CountIssuersRequest"></a>
-## type [CountIssuersRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L296-L306>)
+## type [CountIssuersRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L362-L372>)
 
 CountIssuersRequest defines request to count the issuers of an org by lifecycle status: of the whole org, of one project, or of the org\-wide scope and the projects of ProjectIDs. The org is required: the counts are a tenant's.
 
@@ -1516,7 +1529,7 @@ type CountIssuersRequest struct {
 ```
 
 <a name="CountIssuersRequest.QueryParams"></a>
-### func \(\*CountIssuersRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L314>)
+### func \(\*CountIssuersRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L380>)
 
 ```go
 func (r *CountIssuersRequest) QueryParams() xdb.QueryParams
@@ -1525,7 +1538,7 @@ func (r *CountIssuersRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="CountIssuersRequest.Validate"></a>
-### func \(\*CountIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L309>)
+### func \(\*CountIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L375>)
 
 ```go
 func (r *CountIssuersRequest) Validate() error
@@ -1741,7 +1754,7 @@ func (r *ExpireCertificatesRequest) Validate() error
 Validate returns error if the request is not valid
 
 <a name="FindIssuerRequest"></a>
-## type [FindIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L193-L197>)
+## type [FindIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L194-L198>)
 
 FindIssuerRequest specifies an issuer by its exact scope and label: the org is required, a zero ProjectID is the org scope
 
@@ -1754,7 +1767,7 @@ type FindIssuerRequest struct {
 ```
 
 <a name="FindIssuerRequest.QueryParams"></a>
-### func \(\*FindIssuerRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L205>)
+### func \(\*FindIssuerRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L206>)
 
 ```go
 func (r *FindIssuerRequest) QueryParams() xdb.QueryParams
@@ -1763,7 +1776,7 @@ func (r *FindIssuerRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="FindIssuerRequest.Validate"></a>
-### func \(\*FindIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L200>)
+### func \(\*FindIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L201>)
 
 ```go
 func (r *FindIssuerRequest) Validate() error
@@ -1857,7 +1870,7 @@ func (r *GetInviteRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="GetLabelIssuersRequest"></a>
-## type [GetLabelIssuersRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L242-L246>)
+## type [GetLabelIssuersRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L243-L247>)
 
 GetLabelIssuersRequest specifies the issuers that hold a label in its exact scope: the org is required, a zero ProjectID is the org scope
 
@@ -1870,7 +1883,7 @@ type GetLabelIssuersRequest struct {
 ```
 
 <a name="GetLabelIssuersRequest.QueryParams"></a>
-### func \(\*GetLabelIssuersRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L254>)
+### func \(\*GetLabelIssuersRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L255>)
 
 ```go
 func (r *GetLabelIssuersRequest) QueryParams() xdb.QueryParams
@@ -1879,7 +1892,7 @@ func (r *GetLabelIssuersRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="GetLabelIssuersRequest.Validate"></a>
-### func \(\*GetLabelIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L249>)
+### func \(\*GetLabelIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L250>)
 
 ```go
 func (r *GetLabelIssuersRequest) Validate() error
@@ -2217,7 +2230,7 @@ func (r *ListEventsRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="ListIssuersRequest"></a>
-## type [ListIssuersRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L339-L375>)
+## type [ListIssuersRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L405-L441>)
 
 ListIssuersRequest defines request to list issuers, newest first. The request names its org scope: OrgID or AllOrgs; without ProjectID and Scope the issuers of every scope of the org are returned.
 
@@ -2262,7 +2275,7 @@ type ListIssuersRequest struct {
 ```
 
 <a name="ListIssuersRequest.QueryParams"></a>
-### func \(\*ListIssuersRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L383>)
+### func \(\*ListIssuersRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L449>)
 
 ```go
 func (r *ListIssuersRequest) QueryParams() xdb.QueryParams
@@ -2271,7 +2284,7 @@ func (r *ListIssuersRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="ListIssuersRequest.Validate"></a>
-### func \(\*ListIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L378>)
+### func \(\*ListIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L444>)
 
 ```go
 func (r *ListIssuersRequest) Validate() error
@@ -2423,6 +2436,42 @@ func (r *ListProjectsRequest) QueryParams() xdb.QueryParams
 ```
 
 QueryParams returns the query params builder
+
+<a name="ListResponderIssuersRequest"></a>
+## type [ListResponderIssuersRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L292-L301>)
+
+ListResponderIssuersRequest defines request to list the issuers that have the profile of a scope and label as their delegated OCSP responder, newest first: the org is required, a zero ProjectID is the org scope
+
+```go
+type ListResponderIssuersRequest struct {
+    OrgID     uint64
+    ProjectID uint64
+    // Profile is the label of the profile
+    Profile string
+    // Limit specifies maximum number of records to return
+    Limit uint32
+    // Cursor specifies the position of the page, zero for the first
+    Cursor Cursor
+}
+```
+
+<a name="ListResponderIssuersRequest.QueryParams"></a>
+### func \(\*ListResponderIssuersRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L309>)
+
+```go
+func (r *ListResponderIssuersRequest) QueryParams() xdb.QueryParams
+```
+
+QueryParams returns the query params builder
+
+<a name="ListResponderIssuersRequest.Validate"></a>
+### func \(\*ListResponderIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L304>)
+
+```go
+func (r *ListResponderIssuersRequest) Validate() error
+```
+
+Validate returns ErrOrgRequired when the request names no org
 
 <a name="ListRevokedCertificatesRequest"></a>
 ## type [ListRevokedCertificatesRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/revoked.go#L165-L186>)
@@ -2902,7 +2951,7 @@ func (r *UpdateCertificateRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="UpdateIssuerRequest"></a>
-## type [UpdateIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L57-L67>)
+## type [UpdateIssuerRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L58-L68>)
 
 UpdateIssuerRequest defines request to update the lifecycle status or the runtime settings of an issuer. The DB layer does not enforce the status transitions \(Pending \-\> Active \-\> Archived \-\> Destroyed\): the service does.
 
@@ -2921,7 +2970,7 @@ type UpdateIssuerRequest struct {
 ```
 
 <a name="UpdateIssuerRequest.QueryParams"></a>
-### func \(\*UpdateIssuerRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L70>)
+### func \(\*UpdateIssuerRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L71>)
 
 ```go
 func (r *UpdateIssuerRequest) QueryParams() xdb.QueryParams

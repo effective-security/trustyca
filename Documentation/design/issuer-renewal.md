@@ -133,11 +133,13 @@ request with a `Config` is taken as it is, not merged.
 **The CA must be able to load the new issuer.** An issuer whose
 `DelegatedOcspProfile` is missing, does not bind to it or is not the profile of a
 responder is not loaded, and signs nothing. Before an issuer is replaced, the
-profile is resolved and checked as it is when the issuer is loaded
-(`Registry.CheckResponder`): for a registration and an import with the settings of
+profile is resolved in the database and checked as it is when the issuer is loaded
+(`CheckResponderProfile`): for a registration and an import with the settings of
 the request (400), for an activation with the ones the Pending issuer has (409,
-`UpdateIssuer` corrects them). An issuer that replaces none is not checked, so
-its profiles may be registered after it.
+`UpdateIssuer` corrects them). The transaction that replaces the issuer checks it
+again (409), before a registration makes its key, and no profile of the org changes
+until it ends. An issuer that replaces none is not checked, so its profiles may be
+registered after it.
 
 ## 5. How it works
 

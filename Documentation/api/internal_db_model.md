@@ -252,6 +252,11 @@ Every CA row belongs to an org: a row without one is not valid \(validateTenancy
   - [func \(m ProjectSlice\) Pb\(\) \[\]\*pb.Project](<#ProjectSlice.Pb>)
 - [type RecordsResult](<#RecordsResult>)
   - [func \(r \*RecordsResult\) Pb\(\) \*pb.RecordsResult](<#RecordsResult.Pb>)
+- [type ResponderIssuer](<#ResponderIssuer>)
+  - [func \(m \*ResponderIssuer\) GetConfig\(\) \(\*pb.IssuerConfig, error\)](<#ResponderIssuer.GetConfig>)
+  - [func \(m \*ResponderIssuer\) ScanRow\(rows xdb.Row\) error](<#ResponderIssuer.ScanRow>)
+- [type ResponderIssuerResult](<#ResponderIssuerResult>)
+  - [func \(p \*ResponderIssuerResult\) SetResultWithCursor\(rows \[\]\*ResponderIssuer, hasNextPage bool, cursor func\(lastRow \*ResponderIssuer\) string\)](<#ResponderIssuerResult.SetResultWithCursor>)
 - [type RevocationReport](<#RevocationReport>)
   - [func \(m \*RevocationReport\) ScanRow\(rows xdb.Row\) error](<#RevocationReport.ScanRow>)
 - [type RevocationReportResult](<#RevocationReportResult>)
@@ -1960,7 +1965,7 @@ func (m *Issuer) GetConfig() (*pb.IssuerConfig, error)
 GetConfig returns the runtime settings; an empty column returns an empty message, never nil
 
 <a name="Issuer.Pb"></a>
-### func \(\*Issuer\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L165>)
+### func \(\*Issuer\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L170>)
 
 ```go
 func (m *Issuer) Pb() (*pb.Issuer, error)
@@ -2037,7 +2042,7 @@ func (p *IssuerResult) GetTableInfo() *xdbschema.TableInfo
 
 
 <a name="IssuerResult.NextPage"></a>
-### func \(\*IssuerResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L202>)
+### func \(\*IssuerResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L207>)
 
 ```go
 func (v *IssuerResult) NextPage() *pb.NextPage
@@ -2046,7 +2051,7 @@ func (v *IssuerResult) NextPage() *pb.NextPage
 NextPage returns the next page of the result
 
 <a name="IssuerResult.Pb"></a>
-### func \(\*IssuerResult\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L207>)
+### func \(\*IssuerResult\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L212>)
 
 ```go
 func (v *IssuerResult) Pb() (*pb.IssuersResponse, error)
@@ -3132,6 +3137,59 @@ func (r *RecordsResult) Pb() *pb.RecordsResult
 ```
 
 Pb converts the result to proto
+
+<a name="ResponderIssuer"></a>
+## type [ResponderIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/responder_issuer.go#L12-L16>)
+
+ResponderIssuer is an issuer as its delegated OCSP responder is checked: its label and its settings. The row is a projection of the issuer table without the certificates and the key columns.
+
+```go
+type ResponderIssuer struct {
+    ID     xdb.ID
+    Label  string
+    Config JSON
+}
+```
+
+<a name="ResponderIssuer.GetConfig"></a>
+### func \(\*ResponderIssuer\) [GetConfig](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/responder_issuer.go#L32>)
+
+```go
+func (m *ResponderIssuer) GetConfig() (*pb.IssuerConfig, error)
+```
+
+GetConfig returns the runtime settings, as Issuer.GetConfig does
+
+<a name="ResponderIssuer.ScanRow"></a>
+### func \(\*ResponderIssuer\) [ScanRow](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/responder_issuer.go#L19>)
+
+```go
+func (m *ResponderIssuer) ScanRow(rows xdb.Row) error
+```
+
+ScanRow scans the projection
+
+<a name="ResponderIssuerResult"></a>
+## type [ResponderIssuerResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/responder_issuer.go#L37-L41>)
+
+ResponderIssuerResult is a page of the issuers of a responder profile
+
+```go
+type ResponderIssuerResult struct {
+    Rows        []*ResponderIssuer
+    HasNextPage bool
+    Cursor      string
+}
+```
+
+<a name="ResponderIssuerResult.SetResultWithCursor"></a>
+### func \(\*ResponderIssuerResult\) [SetResultWithCursor](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/responder_issuer.go#L45>)
+
+```go
+func (p *ResponderIssuerResult) SetResultWithCursor(rows []*ResponderIssuer, hasNextPage bool, cursor func(lastRow *ResponderIssuer) string)
+```
+
+SetResultWithCursor sets the page and the cursor of the next page from its last row
 
 <a name="RevocationReport"></a>
 ## type [RevocationReport](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1350-L1363>)

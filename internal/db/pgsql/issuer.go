@@ -294,6 +294,32 @@ func (p *Provider) GetLabelIssuers(ctx context.Context, orgID, projectID uint64,
 	return rows, nil
 }
 
+// ListResponderIssuers lists the issuers that have the profile of the scope and
+// label of the request as their delegated OCSP responder, newest first: the
+// profile of the org is the one of its projects without one of the label too. A
+// Destroyed issuer and an upstream CA sign nothing and are not listed.
+func (p *Provider) ListResponderIssuers(ctx context.Context, req *query.ListResponderIssuersRequest) (*model.ResponderIssuerResult, error) {
+	err := xdb.Validate(req)
+	if err != nil {
+		return nil, err
+	}
+	qp := req.QueryParams()
+	q, name := query.ListResponderIssuers(qp)
+	defer DbMeasureQuerySince(name, time.Now())
+
+	var rs model.ResponderIssuerResult
+	err = xdb.ExecuteQueryWithCursor(ctx, p, responderIssuerCursor, &rs, q, qp)
+	if err != nil {
+		return nil, err
+	}
+	return &rs, nil
+}
+
+// responderIssuerCursor returns the cursor of the page after the row
+func responderIssuerCursor(last *model.ResponderIssuer) string {
+	return query.EncodeCursor(last.ID)
+}
+
 // GetIssuerBySKID returns the issuer by its Subject Key Identifier, which is
 // the IKID of the certificates and CRLs it issued
 func (p *Provider) GetIssuerBySKID(ctx context.Context, skid string) (*model.Issuer, error) {

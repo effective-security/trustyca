@@ -117,6 +117,7 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) ListOrgs\(ctx context.Context, req \*query.ListOrgsRequest\) \(\*model.OrgResult, error\)](<#Provider.ListOrgs>)
   - [func \(p \*Provider\) ListProfiles\(ctx context.Context, req \*query.ListProfilesRequest\) \(\*model.CertificateProfileResult, error\)](<#Provider.ListProfiles>)
   - [func \(p \*Provider\) ListProjects\(ctx context.Context, req \*query.ListProjectsRequest\) \(\*model.ProjectResult, error\)](<#Provider.ListProjects>)
+  - [func \(p \*Provider\) ListResponderIssuers\(ctx context.Context, req \*query.ListResponderIssuersRequest\) \(\*model.ResponderIssuerResult, error\)](<#Provider.ListResponderIssuers>)
   - [func \(p \*Provider\) ListRevoked\(ctx context.Context, req \*query.ListRevokedRequest\) \(\*model.RevokedResult, error\)](<#Provider.ListRevoked>)
   - [func \(p \*Provider\) ListRevokedCertificates\(ctx context.Context, req \*query.ListRevokedCertificatesRequest\) \(\*model.RevokedCertificateResult, error\)](<#Provider.ListRevokedCertificates>)
   - [func \(p \*Provider\) ListRoleKeyProviders\(ctx context.Context, req \*query.ListRoleKeyProvidersRequest\) \(\*model.KeyProviderResult, error\)](<#Provider.ListRoleKeyProviders>)
@@ -157,7 +158,7 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) UpdateProject\(ctx context.Context, req \*query.UpdateProjectRequest\) \(\*model.Project, error\)](<#Provider.UpdateProject>)
   - [func \(p \*Provider\) UpdateUser\(ctx context.Context, id uint64, name string, emailVerified bool\) \(\*model.User, error\)](<#Provider.UpdateUser>)
   - [func \(p \*Provider\) UseAPIKey\(ctx context.Context, orgID, id uint64\) \(\*model.APIKey, error\)](<#Provider.UseAPIKey>)
-  - [func \(p \*Provider\) WithAuthorityTx\(ctx context.Context, orgID uint64, changePolicy bool, run func\(AuthorityTx\) error\) error](<#Provider.WithAuthorityTx>)
+  - [func \(p \*Provider\) WithAuthorityTx\(ctx context.Context, orgID uint64, exclusive bool, run func\(AuthorityTx\) error\) error](<#Provider.WithAuthorityTx>)
 - [type StaleCrlError](<#StaleCrlError>)
   - [func \(e \*StaleCrlError\) Error\(\) string](<#StaleCrlError.Error>)
   - [func \(e \*StaleCrlError\) Unwrap\(\) error](<#StaleCrlError.Unwrap>)
@@ -301,7 +302,7 @@ func IsUniqueViolation(err error, prefix string) bool
 IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix; an empty prefix matches every unique constraint. The driver's error is matched by its SQLSTATE and constraint name; an error that only carries the driver's message, as the fakes of the tests return, by the message.
 
 <a name="AuthorityTx"></a>
-## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L13-L41>)
+## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L13-L53>)
 
 AuthorityTx provides the transactional part of an authority operation. It is valid only during the callback passed to WithAuthorityTx.
 
@@ -326,6 +327,18 @@ type AuthorityTx interface {
     GetCrls(ctx context.Context, ikids []string) ([]*model.Crl, error)
     // RegisterCertificate records the certificate and its issue event.
     RegisterCertificate(ctx context.Context, m *model.Certificate, evt *model.Event) (*model.Certificate, error)
+    // FindProfile returns the profile of the exact scope and label. No
+    // profile of the org changes until the transaction ends.
+    FindProfile(ctx context.Context, orgID, projectID uint64, label string) (*model.CertificateProfile, error)
+    // ListResponderIssuers lists the issuers that have a profile as their
+    // delegated OCSP responder. In an exclusive transaction no operation
+    // changes them until it ends.
+    ListResponderIssuers(ctx context.Context, req *query.ListResponderIssuersRequest) (*model.ResponderIssuerResult, error)
+    // RegisterProfile creates or replaces a profile; the transaction is
+    // exclusive.
+    RegisterProfile(ctx context.Context, m *model.CertificateProfile) (*model.CertificateProfile, error)
+    // DeleteProfile deletes a profile; the transaction is exclusive.
+    DeleteProfile(ctx context.Context, orgID, id uint64) (int64, error)
     // SetPolicy replaces the policy for one scope.
     SetPolicy(ctx context.Context, m *model.CaPolicy) (*model.CaPolicy, error)
     // GetKeyProvider returns a key provider of the org. It does not change
@@ -488,7 +501,7 @@ func (p *Provider) CountCertificates(ctx context.Context, req *query.CountCertif
 CountCertificates counts the certificates of the org of the request by status, and the Active ones whose validity ends within each period of the request: one statement per period, a range of the expiring entries
 
 <a name="Provider.CountIssuers"></a>
-### func \(\*Provider\) [CountIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L312>)
+### func \(\*Provider\) [CountIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L338>)
 
 ```go
 func (p *Provider) CountIssuers(ctx context.Context, req *query.CountIssuersRequest) (model.IssuerCounts, error)
@@ -596,7 +609,7 @@ func (p *Provider) DeleteInviteByID(ctx context.Context, id uint64) (int64, erro
 DeleteInviteByID deletes an invite by ID
 
 <a name="Provider.DeleteIssuer"></a>
-### func \(\*Provider\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L374>)
+### func \(\*Provider\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L400>)
 
 ```go
 func (p *Provider) DeleteIssuer(ctx context.Context, orgID, id uint64) (int64, error)
@@ -641,7 +654,7 @@ func (p *Provider) DeleteOrg(ctx context.Context, id uint64) (map[string]int64, 
 DeleteOrg deletes an org and all its members
 
 <a name="Provider.DeletePendingIssuer"></a>
-### func \(\*Provider\) [DeletePendingIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L359>)
+### func \(\*Provider\) [DeletePendingIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L385>)
 
 ```go
 func (p *Provider) DeletePendingIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
@@ -857,7 +870,7 @@ func (p *Provider) GetIssuer(ctx context.Context, id uint64) (*model.Issuer, err
 GetIssuer returns an issuer by ID
 
 <a name="Provider.GetIssuerBySKID"></a>
-### func \(\*Provider\) [GetIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L299>)
+### func \(\*Provider\) [GetIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L325>)
 
 ```go
 func (p *Provider) GetIssuerBySKID(ctx context.Context, skid string) (*model.Issuer, error)
@@ -1118,7 +1131,7 @@ func (p *Provider) ListEvents(ctx context.Context, r *query.ListEventsRequest) (
 ListEvents lists events, newest first
 
 <a name="Provider.ListIssuers"></a>
-### func \(\*Provider\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L333>)
+### func \(\*Provider\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L359>)
 
 ```go
 func (p *Provider) ListIssuers(ctx context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error)
@@ -1161,6 +1174,15 @@ func (p *Provider) ListProjects(ctx context.Context, req *query.ListProjectsRequ
 ```
 
 ListProjects lists projects of an org by name
+
+<a name="Provider.ListResponderIssuers"></a>
+### func \(\*Provider\) [ListResponderIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L301>)
+
+```go
+func (p *Provider) ListResponderIssuers(ctx context.Context, req *query.ListResponderIssuersRequest) (*model.ResponderIssuerResult, error)
+```
+
+ListResponderIssuers lists the issuers that have the profile of the scope and label of the request as their delegated OCSP responder, newest first: the profile of the org is the one of its projects without one of the label too. A Destroyed issuer and an upstream CA sign nothing and are not listed.
 
 <a name="Provider.ListRevoked"></a>
 ### func \(\*Provider\) [ListRevoked](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/revoked.go#L146>)
@@ -1523,13 +1545,13 @@ func (p *Provider) UseAPIKey(ctx context.Context, orgID, id uint64) (*model.APIK
 UseAPIKey increments the used count and sets the used at time
 
 <a name="Provider.WithAuthorityTx"></a>
-### func \(\*Provider\) [WithAuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L46>)
+### func \(\*Provider\) [WithAuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L60>)
 
 ```go
-func (p *Provider) WithAuthorityTx(ctx context.Context, orgID uint64, changePolicy bool, run func(AuthorityTx) error) error
+func (p *Provider) WithAuthorityTx(ctx context.Context, orgID uint64, exclusive bool, run func(AuthorityTx) error) error
 ```
 
-WithAuthorityTx serializes policy changes against the last policy read and all writes of an operation. The org exists even before its first policy and covers both inherited and project\-specific policies.
+WithAuthorityTx serializes the changes of what an operation checks, the approval policies and the profiles of the org, against its last read and all its writes: the operations share the lock of the org, and such a change is exclusive. The org exists even before its first policy and covers both inherited and project\-specific rows.
 
 <a name="StaleCrlError"></a>
 ## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/upstream.go#L46-L51>)

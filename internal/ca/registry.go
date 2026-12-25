@@ -225,7 +225,7 @@ func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolutio
 	if err != nil {
 		return nil, err
 	}
-	if !profileBinds(profile, entry.row, entry.allowed) {
+	if !profileBinds(profile, entry.row.Label, entry.allowed) {
 		return nil, errors.WithStack(ErrProfileNotAllowed)
 	}
 	name, ap, err := addProfile(entry.issuer, profile)
@@ -253,17 +253,25 @@ func (r *Registry) FindProfile(ctx context.Context, orgID, projectID xdb.ID, lab
 	if p, ok := r.profiles.Get(key); ok {
 		return p, nil
 	}
+	return r.readProfile(ctx, key)
+}
+
+// readProfile is FindProfile from the DB: what it finds replaces the
+// resolution in memory, which may be of a profile that another instance changed
+func (r *Registry) readProfile(ctx context.Context, key scopeKey) (*model.CertificateProfile, error) {
 	p, err := r.db.FindProfile(ctx, key.orgID, key.projectID, key.label)
 	if err != nil && xdb.IsNotFoundError(err) && key.projectID != 0 {
 		p, err = r.db.FindProfile(ctx, key.orgID, 0, key.label)
 	}
 	if err != nil {
 		if xdb.IsNotFoundError(err) {
+			r.profiles.Remove(key)
 			return nil, errors.WithStack(ErrProfileNotFound)
 		}
 		return nil, errors.WithMessage(err, "unable to find profile")
 	}
 	if p.Status != pb.ItemStatus_Active {
+		r.profiles.Remove(key)
 		return nil, errors.WithStack(ErrProfileNotFound)
 	}
 	r.profiles.Add(key, p)
@@ -511,45 +519,50 @@ func (r *Registry) build(ctx context.Context, row *model.Issuer) (*issuerEntry, 
 
 // responderProfile returns the profile of the delegated OCSP responder that
 // the settings of the issuer name, resolved in the scope of the issuer. It is
+// read from the DB, as the check of the settings reads it: with an older one in
+// memory an issuer that passed the check would not load. It is
 // ErrProfileNotFound, or ErrProfileNotAllowed when the profile does not bind to
 // the issuer.
 func (r *Registry) responderProfile(ctx context.Context, row *model.Issuer, cfg *pb.IssuerConfig) (*authority.CertProfile, error) {
-	p, err := r.FindProfile(ctx, row.OrgID, row.ProjectID, cfg.DelegatedOcspProfile)
+	p, err := r.readProfile(ctx, scopeKey{
+		orgID:     row.OrgID.UInt64(),
+		projectID: row.ProjectID.UInt64(),
+		label:     cfg.DelegatedOcspProfile,
+	})
 	if err != nil {
 		return nil, err
 	}
-	if !profileBinds(p, row, cfg.AllowedProfiles) {
+	if !profileBinds(p, row.Label, cfg.AllowedProfiles) {
 		return nil, errors.WithStack(ErrProfileNotAllowed)
 	}
 	return AuthorityProfile(p)
 }
 
-// CheckResponder checks that the registry can load an issuer with the scope,
-// the label and the settings of the row, as far as its delegated OCSP
-// responder goes: an issuer it cannot load signs nothing, not only no OCSP
-// response. The profile resolves and binds as when the issuer is loaded, and
-// the authority accepts it as the one of a responder. The row needs no
-// certificate and no key yet. What the settings or the profile cause is
-// ErrInvalidIssuerRequest.
-func (r *Registry) CheckResponder(ctx context.Context, row *model.Issuer) error {
-	cfg, err := row.GetConfig()
-	if err != nil {
-		return err
-	}
-	name := cfg.DelegatedOcspProfile
+// CheckResponderProfile checks that the registry can load an issuer with the
+// label and the settings, as far as its delegated OCSP responder goes: an
+// issuer it cannot load signs nothing, not only no OCSP response. The profile
+// is the one that the name of the responder resolves to in the scope of the
+// issuer, or would after a change; nil is no profile, and an inactive one is
+// none. The caller reads it from the DB: the registry may have an older one in
+// memory. It binds as when the issuer is loaded, and the authority accepts it
+// as the one of a responder. The issuer needs no certificate and no key yet.
+// What the settings or the profile cause is ErrInvalidIssuerRequest.
+func CheckResponderProfile(label string, cfg *pb.IssuerConfig, p *model.CertificateProfile) error {
+	name := cfg.GetDelegatedOcspProfile()
 	if name == "" {
 		return nil
 	}
-	profile, err := r.responderProfile(ctx, row, cfg)
-	switch {
-	case errors.Is(err, ErrProfileNotFound):
+	if p == nil || p.Status != pb.ItemStatus_Active {
 		return invalidIssuerRequest("delegated OCSP profile %q is not found", name)
-	case errors.Is(err, ErrProfileNotAllowed):
+	}
+	if !profileBinds(p, label, cfg.AllowedProfiles) {
 		return invalidIssuerRequest("delegated OCSP profile %q is not bound to the issuer", name)
-	case err != nil:
+	}
+	profile, err := AuthorityProfile(p)
+	if err != nil {
 		return errors.WithMessagef(err, "delegated OCSP profile %q", name)
 	}
-	acfg, err := pbconv.IssuerConfigFromPb(row.Label, cfg)
+	acfg, err := pbconv.IssuerConfigFromPb(label, cfg)
 	if err != nil {
 		return invalidIssuerRequest("%s", err.Error())
 	}
@@ -591,13 +604,13 @@ func throwawayCA() ([]byte, crypto.Signer, error) {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), key, nil
 }
 
-// profileBinds reports whether the profile binds to the issuer: by its
-// label, or to any issuer that lists it in AllowedProfiles
-func profileBinds(p *model.CertificateProfile, row *model.Issuer, allowed []string) bool {
+// profileBinds reports whether the profile binds to the issuer with the label:
+// by the label, or to any issuer that lists it in AllowedProfiles
+func profileBinds(p *model.CertificateProfile, label string, allowed []string) bool {
 	if p.IssuerLabel == model.AnyIssuerLabel {
 		return slices.Contains(allowed, p.Label)
 	}
-	return p.IssuerLabel == row.Label
+	return p.IssuerLabel == label
 }
 
 // addProfile registers the profile on the issuer under its versioned name,

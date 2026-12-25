@@ -184,13 +184,13 @@ func (s *Service) DeleteKeyProvider(ctx context.Context, req *privpb.DeleteKeyPr
 DeleteKeyProvider removes a key provider of the org with its credentials, when no issuer that is not Destroyed has its key there. It touches no key, and works when the deployment turned the key providers of orgs off.
 
 <a name="Service.DeleteProfile"></a>
-### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L233>)
+### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L251>)
 
 ```go
 func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRequest) (*emptypb.Empty, error)
 ```
 
-DeleteProfile deletes a profile of the org; a request that names a project deletes a profile of that project only
+DeleteProfile deletes a profile of the org; a request that names a project deletes a profile of that project only. The delegated OCSP responder of an issuer is kept, unless a profile of the org takes the place of the one of the project.
 
 <a name="Service.ExecuteCeremony"></a>
 ### func \(\*Service\) [ExecuteCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L491>)
@@ -229,7 +229,7 @@ func (s *Service) GetCertificate(ctx context.Context, req *privpb.GetCertificate
 GetCertificate returns a certificate of the org by its ID, its Subject Key Identifier \(the newest one of the key\), its SHA\-256 thumbprint, or the key identifier of its issuer and its serial number. A certificate of another org, or of a project the caller cannot read, is not found.
 
 <a name="Service.GetIssuer"></a>
-### func \(\*Service\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L216>)
+### func \(\*Service\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L220>)
 
 ```go
 func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (*pb.Issuer, error)
@@ -265,7 +265,7 @@ func (s *Service) GetPolicy(ctx context.Context, req *privpb.GetPolicyRequest) (
 GetPolicy returns the approval policy that applies to a scope of the org: the policy of the project when it has one, else the policy of the org, else the default of one approval, which has no time of update. The ProjectID of the answer says which of them it is.
 
 <a name="Service.GetProfile"></a>
-### func \(\*Service\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L146>)
+### func \(\*Service\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L162>)
 
 ```go
 func (s *Service) GetProfile(ctx context.Context, req *privpb.GetProfileRequest) (*pb.CertProfile, error)
@@ -274,7 +274,7 @@ func (s *Service) GetProfile(ctx context.Context, req *privpb.GetProfileRequest)
 GetProfile returns a profile of the org by ID, or by label resolved in the project then in the org
 
 <a name="Service.GetProfileTemplates"></a>
-### func \(\*Service\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L29>)
+### func \(\*Service\) [GetProfileTemplates](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L30>)
 
 ```go
 func (s *Service) GetProfileTemplates(ctx context.Context, req *privpb.GetProfileTemplatesRequest) (*pb.ProfileTemplatesResponse, error)
@@ -346,7 +346,7 @@ func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListCertific
 ListCertificates returns the certificates of the org, newest first: of the project of the request, or of the org\-wide scope and every project the caller may read \(DESIGN.md section 3.3\)
 
 <a name="Service.ListIssuers"></a>
-### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L261>)
+### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L265>)
 
 ```go
 func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListIssuersRequest) (*pb.IssuersResponse, error)
@@ -355,7 +355,7 @@ func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListIssuersReques
 ListIssuers returns the issuers of the org, newest first; a project limits the result to its own issuers. Without a project, a member with project grants only lists the org\-wide issuers and those of its projects. IDs and IKIDs \(the key identifiers the certificates carry\) narrow the list to the issuers of a page of certificates, at most maxListKeys each; an issuer outside the scope is not returned.
 
 <a name="Service.ListProfiles"></a>
-### func \(\*Service\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L180>)
+### func \(\*Service\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L196>)
 
 ```go
 func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error)
@@ -427,13 +427,13 @@ func (s *Service) RegisterKeyProvider(ctx context.Context, req *privpb.RegisterK
 RegisterKeyProvider registers a key provider of the org: its own account of a cloud key management service \(Documentation/design/authorities.md section 6.3\). It is Pending until VerifyKeyProvider, and nothing is asked of the cloud. The methods on the key providers of an org are not under its approval policy: they make no key and sign nothing.
 
 <a name="Service.RegisterProfile"></a>
-### func \(\*Service\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L80>)
+### func \(\*Service\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L82>)
 
 ```go
 func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfileRequest) (*pb.CertProfile, error)
 ```
 
-RegisterProfile creates a profile of the org or of the project, or replaces the one with the same label in the same scope. The profile is the definition of the request, or the copy of a template of the profile catalog with the fields the request sets; the copy is a row of the org, which a later change of the catalog does not touch. The profile is validated as the authority will sign with it; its issuer label binds it to an issuer of the org, or to any issuer that allows it.
+RegisterProfile creates a profile of the org or of the project, or replaces the one with the same label in the same scope. The profile is the definition of the request, or the copy of a template of the profile catalog with the fields the request sets; the copy is a row of the org, which a later change of the catalog does not touch. The profile is validated as the authority will sign with it; its issuer label binds it to an issuer of the org, or to any issuer that allows it. A definition that would take the delegated OCSP responder of an issuer is refused.
 
 <a name="Service.RegisterRoot"></a>
 ### func \(\*Service\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/root.go#L24>)
@@ -508,13 +508,13 @@ func (s *Service) UpdateCertificateLabel(ctx context.Context, req *privpb.Update
 UpdateCertificateLabel replaces the label a client gave a certificate, and its client metadata when the request carries any. The request names the project of the certificate when the caller's role is granted there only \(the interceptor authorizes that scope\); a certificate of another project is then not found. There is no event type for the change: it is logged, not recorded in the audit trail.
 
 <a name="Service.UpdateIssuer"></a>
-### func \(\*Service\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L94>)
+### func \(\*Service\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L95>)
 
 ```go
 func (s *Service) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error)
 ```
 
-UpdateIssuer replaces the runtime settings of an issuer of the org, or moves it along its lifecycle: Active to Archived, Archived to Destroyed. Destroying an issuer removes its key from the crypto provider when the provider manages keys, and clears a wrapped software key. A request that names a project changes an issuer of that project only. The destruction is under the approval policy of the scope of the issuer: where it asks for two or more approvals the call is refused, and the request is the operation of a ceremony. The settings and the archival are not.
+UpdateIssuer replaces the runtime settings of an issuer of the org, or moves it along its lifecycle: Active to Archived, Archived to Destroyed. Destroying an issuer removes its key from the crypto provider when the provider manages keys, and clears a wrapped software key. A request that names a project changes an issuer of that project only. The destruction is under the approval policy of the scope of the issuer: where it asks for two or more approvals the call is refused, and the request is the operation of a ceremony. The settings and the archival are not, but no profile of the org changes until they are stored.
 
 <a name="Service.UpdateKeyProvider"></a>
 ### func \(\*Service\) [UpdateKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L108>)

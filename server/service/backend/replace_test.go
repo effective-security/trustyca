@@ -35,6 +35,8 @@ type renewal struct {
 	ctx context.Context
 	// kept has the keys the service makes
 	kept *inmemcrypto.Provider
+	// prov is the key provider over kept
+	prov *uriProvider
 }
 
 // newRenewal returns a CA whose issuers are renewed. With store, the rows
@@ -45,12 +47,13 @@ func newRenewal(t *testing.T, store bool) *renewal {
 	dp, err := dataprotection.NewSymmetric([]byte(testDPSeed))
 	require.NoError(t, err)
 	kept := inmemcrypto.NewProvider()
-	kp, err := core.NewKeyProvider(renewalKeys, "keeps its keys", &uriProvider{
+	prov := &uriProvider{
 		Provider:     kept,
 		KeyManager:   kept,
 		manufacturer: "TEST-" + renewalKeys,
 		kind:         cryptoprov.ProviderTypeAWS,
-	}, nil, nil)
+	}
+	kp, err := core.NewKeyProvider(renewalKeys, "keeps its keys", prov, nil, nil)
 	require.NoError(t, err)
 	tca.keys, err = core.NewKeys([]*core.KeyProvider{kp, tca.software}, dp)
 	require.NoError(t, err)
@@ -64,6 +67,7 @@ func newRenewal(t *testing.T, store bool) *renewal {
 		svc:    tca.service(),
 		ctx:    testCtx(orgAdminUser, "1"),
 		kept:   kept,
+		prov:   prov,
 	}
 }
 

@@ -480,10 +480,11 @@ func ListCeremonies(args ...any) (string, string) {
 }
 
 // LockAuthorityPolicy locks the org before reading either policy. Operations
-// can share the lock, but policy replacements require exclusive access.
-func LockAuthorityPolicy(changePolicy bool) string {
+// can share the lock, but a change of what they check, a policy, a key provider
+// or a profile, requires exclusive access.
+func LockAuthorityPolicy(exclusive bool) string {
 	const org = "SELECT id FROM trustyca.org WHERE id = $1"
-	if changePolicy {
+	if exclusive {
 		return org + " FOR UPDATE"
 	}
 	return org + " FOR SHARE"

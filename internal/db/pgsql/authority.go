@@ -30,6 +30,18 @@ type AuthorityTx interface {
 	GetCrls(ctx context.Context, ikids []string) ([]*model.Crl, error)
 	// RegisterCertificate records the certificate and its issue event.
 	RegisterCertificate(ctx context.Context, m *model.Certificate, evt *model.Event) (*model.Certificate, error)
+	// FindProfile returns the profile of the exact scope and label. No
+	// profile of the org changes until the transaction ends.
+	FindProfile(ctx context.Context, orgID, projectID uint64, label string) (*model.CertificateProfile, error)
+	// ListResponderIssuers lists the issuers that have a profile as their
+	// delegated OCSP responder. In an exclusive transaction no operation
+	// changes them until it ends.
+	ListResponderIssuers(ctx context.Context, req *query.ListResponderIssuersRequest) (*model.ResponderIssuerResult, error)
+	// RegisterProfile creates or replaces a profile; the transaction is
+	// exclusive.
+	RegisterProfile(ctx context.Context, m *model.CertificateProfile) (*model.CertificateProfile, error)
+	// DeleteProfile deletes a profile; the transaction is exclusive.
+	DeleteProfile(ctx context.Context, orgID, id uint64) (int64, error)
 	// SetPolicy replaces the policy for one scope.
 	SetPolicy(ctx context.Context, m *model.CaPolicy) (*model.CaPolicy, error)
 	// GetKeyProvider returns a key provider of the org. It does not change
@@ -40,18 +52,20 @@ type AuthorityTx interface {
 	CompleteCeremony(ctx context.Context, req *query.CompleteCeremonyRequest) (*model.Ceremony, error)
 }
 
-// WithAuthorityTx serializes policy changes against the last policy read
-// and all writes of an operation. The org exists even before its first
-// policy and covers both inherited and project-specific policies.
-func (p *Provider) WithAuthorityTx(ctx context.Context, orgID uint64, changePolicy bool, run func(AuthorityTx) error) error {
+// WithAuthorityTx serializes the changes of what an operation checks, the
+// approval policies and the profiles of the org, against its last read and all
+// its writes: the operations share the lock of the org, and such a change is
+// exclusive. The org exists even before its first policy and covers both
+// inherited and project-specific rows.
+func (p *Provider) WithAuthorityTx(ctx context.Context, orgID uint64, exclusive bool, run func(AuthorityTx) error) error {
 	if err := query.CheckOrg(orgID); err != nil {
 		return err
 	}
 	_, err := withAuthorityWrite(ctx, p, func(tx *Provider) (struct{}, error) {
 		var id uint64
-		err := tx.QueryRowContext(ctx, query.LockAuthorityPolicy(changePolicy), orgID).Scan(&id)
+		err := tx.QueryRowContext(ctx, query.LockAuthorityPolicy(exclusive), orgID).Scan(&id)
 		if err != nil {
-			return struct{}{}, errors.WithMessage(err, "unable to lock approval policy")
+			return struct{}{}, errors.WithMessage(err, "unable to lock org")
 		}
 		return struct{}{}, run(tx)
 	})

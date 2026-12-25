@@ -33,7 +33,9 @@
 // The key providers of an org change under a lock of the org that an authority
 // operation shares (WithAuthorityTx), so none changes while an issuer is
 // registered under it. UpdateKeyProvider stores credentials over the version
-// of the row, and with the issuer, they were checked against.
+// of the row, and with the issuer, they were checked against. The profiles of an
+// org change under the same exclusive lock, in the transaction that checks the
+// issuers they serve (ListResponderIssuers).
 //
 // An issuer row with the status External is what an org has of an upstream
 // CA: a CA above one of its issuers whose key is in another tier. The

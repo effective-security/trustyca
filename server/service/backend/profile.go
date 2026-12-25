@@ -12,6 +12,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	core "github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
@@ -76,7 +77,8 @@ func (s *Service) profileDefinition(ctx context.Context, req *privpb.RegisterPro
 // catalog with the fields the request sets; the copy is a row of the org,
 // which a later change of the catalog does not touch. The profile is
 // validated as the authority will sign with it; its issuer label binds it
-// to an issuer of the org, or to any issuer that allows it.
+// to an issuer of the org, or to any issuer that allows it. A definition that
+// would take the delegated OCSP responder of an issuer is refused.
 func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfileRequest) (*pb.CertProfile, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing profile")
@@ -115,9 +117,23 @@ func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfi
 	if err != nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "%s", err.Error())
 	}
-	res, err := s.db.RegisterProfile(ctx, m)
+	// the change excludes the operations on the issuers of the org and the
+	// other changes of its profiles: two of them do not take together the
+	// responder that each of them alone would leave
+	var res *model.CertificateProfile
+	err = s.authorityTx(ctx, orgID, true, func(tx db.AuthorityTx) error {
+		err := checkResponderIssuers(ctx, tx, orgID, projectID, def.Label, m)
+		if err != nil {
+			return err
+		}
+		res, err = tx.RegisterProfile(ctx, m)
+		if err != nil {
+			return httperror.WrapWithCtx(ctx, err, "failed to register profile")
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to register profile")
+		return nil, err
 	}
 	s.invalidateProfile(orgID, projectID, res.Label)
 	logger.ContextKV(ctx, xlog.NOTICE,
@@ -229,7 +245,9 @@ func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequ
 }
 
 // DeleteProfile deletes a profile of the org; a request that names a
-// project deletes a profile of that project only
+// project deletes a profile of that project only. The delegated OCSP responder
+// of an issuer is kept, unless a profile of the org takes the place of the one
+// of the project.
 func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRequest) (*emptypb.Empty, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -246,12 +264,30 @@ func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRe
 	if err != nil {
 		return nil, err
 	}
-	deleted, err := s.db.DeleteProfile(ctx, orgID.UInt64(), row.ID.UInt64())
+	err = s.authorityTx(ctx, orgID, true, func(tx db.AuthorityTx) error {
+		var next *model.CertificateProfile
+		if !row.ProjectID.IsZero() {
+			var err error
+			next, err = resolvedProfile(ctx, tx, orgID, xdb.ID(0), row.Label)
+			if err != nil {
+				return httperror.WrapWithCtx(ctx, err, "unable to find profile")
+			}
+		}
+		err := checkResponderIssuers(ctx, tx, orgID, row.ProjectID, row.Label, next)
+		if err != nil {
+			return err
+		}
+		deleted, err := tx.DeleteProfile(ctx, orgID.UInt64(), row.ID.UInt64())
+		if err != nil {
+			return httperror.WrapWithCtx(ctx, err, "failed to delete profile")
+		}
+		if deleted == 0 {
+			return httperror.NewGrpcFromCtx(ctx, codes.NotFound, "profile not found")
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to delete profile")
-	}
-	if deleted == 0 {
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "profile not found")
+		return nil, err
 	}
 	s.invalidateProfile(row.OrgID, row.ProjectID, row.Label)
 	logger.ContextKV(ctx, xlog.NOTICE,
@@ -267,6 +303,89 @@ func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRe
 		Description("profile %q deleted", row.Label).
 		Emit(s.orgs)
 	return &emptypb.Empty{}, nil
+}
+
+// checkResponderIssuers refuses a change of the profile of a scope and label
+// that takes the delegated OCSP responder of an issuer, which the CA then does
+// not load: it signs no certificate and no CRL either. The label resolves to
+// next after the change, nil for none. An issuer that does not load as it is
+// refuses nothing. The rows are read in the transaction of the change, not from
+// the registry, which an instance without a CA does not have.
+func checkResponderIssuers(ctx context.Context, tx db.AuthorityTx, orgID, projectID xdb.ID, label string, next *model.CertificateProfile) error {
+	current, err := resolvedProfile(ctx, tx, orgID, projectID, label)
+	if err != nil {
+		return httperror.WrapWithCtx(ctx, err, "unable to find profile")
+	}
+	if current == nil {
+		// no issuer loads with it
+		return nil
+	}
+	req := &query.ListResponderIssuersRequest{
+		OrgID:     orgID.UInt64(),
+		ProjectID: projectID.UInt64(),
+		Profile:   label,
+	}
+	for {
+		page, err := tx.ListResponderIssuers(ctx, req)
+		if err != nil {
+			return httperror.WrapWithCtx(ctx, err, "unable to find the issuers of the profile")
+		}
+		for _, issuer := range page.Rows {
+			err = checkResponderIssuer(ctx, issuer, label, current, next)
+			if err != nil {
+				return err
+			}
+		}
+		if !page.HasNextPage {
+			return nil
+		}
+		req.Cursor, err = query.ParseCursor(page.Cursor)
+		if err != nil {
+			return httperror.WrapWithCtx(ctx, err, "unable to find the issuers of the profile")
+		}
+	}
+}
+
+// checkResponderIssuer refuses the change of the responder profile of the
+// issuer from current to next when the CA loads the issuer before it and not
+// after it
+func checkResponderIssuer(ctx context.Context, issuer *model.ResponderIssuer, label string, current, next *model.CertificateProfile) error {
+	cfg, err := issuer.GetConfig()
+	if err != nil {
+		// settings that do not parse are not loaded
+		return nil
+	}
+	refusal := core.CheckResponderProfile(issuer.Label, cfg, next)
+	if refusal == nil || core.CheckResponderProfile(issuer.Label, cfg, current) != nil {
+		return nil
+	}
+	if !errors.Is(refusal, core.ErrInvalidIssuerRequest) {
+		return httperror.WrapWithCtx(ctx, refusal, "unable to check the issuers of the profile")
+	}
+	return preconditionFailed(ctx, "profile %q is the delegated OCSP responder of issuer %s (%s), which would sign nothing: %s",
+		label, issuer.Label, issuer.ID.String(), refusal.Error())
+}
+
+// profileFinder reads the profile of an exact scope and label: the DB, or the
+// transaction of an operation
+type profileFinder interface {
+	FindProfile(ctx context.Context, orgID, projectID uint64, label string) (*model.CertificateProfile, error)
+}
+
+// resolvedProfile returns the profile the label resolves to in the project,
+// then in the org, or nil when there is none
+func resolvedProfile(ctx context.Context, store profileFinder, orgID, projectID xdb.ID, label string) (*model.CertificateProfile, error) {
+	row, err := store.FindProfile(ctx, orgID.UInt64(), projectID.UInt64(), label)
+	if err != nil && xdb.IsNotFoundError(err) && !projectID.IsZero() {
+		row, err = store.FindProfile(ctx, orgID.UInt64(), 0, label)
+	}
+	if err != nil {
+		if xdb.IsNotFoundError(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return row, nil
 }
 
 // invalidateProfile drops the cached resolutions of the profile in the

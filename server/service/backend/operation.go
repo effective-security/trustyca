@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"strconv"
@@ -156,6 +157,24 @@ func (s *Service) runOperation(ctx context.Context, op operation, claim *model.C
 	return res, done, nil
 }
 
+// authorityTx runs a change that is under no approval policy in a transaction
+// with the lock of the org, shared with the operations or exclusive
+// (db.CaDb.WithAuthorityTx), and returns the error of the change as it is
+func (s *Service) authorityTx(ctx context.Context, orgID xdb.ID, exclusive bool, change func(tx db.AuthorityTx) error) error {
+	var changeErr error
+	err := s.db.WithAuthorityTx(ctx, orgID.UInt64(), exclusive, func(tx db.AuthorityTx) error {
+		changeErr = change(tx)
+		return changeErr
+	})
+	if changeErr != nil {
+		return changeErr
+	}
+	if err != nil {
+		return httperror.WrapWithCtx(ctx, err, "failed to commit change")
+	}
+	return nil
+}
+
 // registerIssuerOp is a checked RegisterIssuer request
 type registerIssuerOp struct {
 	s   *Service
@@ -169,6 +188,9 @@ type registerIssuerOp struct {
 	parent *core.Resolution
 	// replaces is the Active issuer that has the label; nil when there is none
 	replaces *model.Issuer
+	// candidate is the issuer before it has a key: its scope, its label and
+	// its settings
+	candidate *model.Issuer
 }
 
 // prepareRegisterIssuer checks a RegisterIssuer request: its fields, its
@@ -283,6 +305,7 @@ func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.Registe
 		},
 		profileLabel: req.Profile,
 		replaces:     replaces,
+		candidate:    candidate,
 	}
 	switch {
 	case req.ParentID != "":
@@ -364,6 +387,12 @@ func (op *registerIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 	err := s.checkKeyProvider(ctx, tx, op.req.OrgID, op.req.Provider)
 	if err != nil {
 		return nil, err
+	}
+	if op.replaces != nil {
+		err = checkStored(ctx, tx, op.candidate)
+		if err != nil {
+			return nil, err
+		}
 	}
 	var row *model.Issuer
 	switch {
@@ -589,6 +618,12 @@ func (op *importIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operatio
 	if err != nil {
 		return nil, err
 	}
+	if op.replaces != nil {
+		err = checkStored(ctx, tx, registered)
+		if err != nil {
+			return nil, err
+		}
+	}
 	upstream, err := registerUpstream(ctx, tx, op.upstream)
 	if err != nil {
 		return nil, err
@@ -756,6 +791,12 @@ func (op *activateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 		}
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to activate issuer")
 	}
+	if op.replaces != nil {
+		err = checkStored(ctx, tx, res)
+		if err != nil {
+			return nil, err
+		}
+	}
 	upstream, err := registerUpstream(ctx, tx, op.upstream)
 	if err != nil {
 		return nil, err
@@ -793,7 +834,8 @@ type updateIssuerOp struct {
 
 // prepareUpdateIssuer checks an UpdateIssuer request: the issuer is one of
 // the scope the caller may change, the status follows its lifecycle and
-// the settings are valid
+// the settings are valid. The CA has to load an Active or Archived issuer with
+// them; a Pending one signs nothing yet.
 func (s *Service) prepareUpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*updateIssuerOp, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -855,6 +897,14 @@ func (s *Service) prepareUpdateIssuer(ctx context.Context, req *privpb.UpdateIss
 		if err != nil {
 			return nil, httperror.WrapWithCtx(ctx, err, "invalid config")
 		}
+		if isLoaded(cmp.Or(req.Status, row.Status)) {
+			changed := *row
+			changed.Config = j
+			err = s.checkLoads(ctx, &changed)
+			if err != nil {
+				return nil, err
+			}
+		}
 		update.Config = json.RawMessage(j)
 	}
 	return &updateIssuerOp{
@@ -862,6 +912,12 @@ func (s *Service) prepareUpdateIssuer(ctx context.Context, req *privpb.UpdateIss
 		row:    row,
 		update: update,
 	}, nil
+}
+
+// isLoaded reports whether the CA loads an issuer with the status: it signs
+// certificates, or answers for the ones it signed
+func isLoaded(status pb.IssuerStatus_Enum) bool {
+	return status == pb.IssuerStatus_Active || status == pb.IssuerStatus_Archived
 }
 
 // upstreamConfig reports whether the settings are those an upstream CA
@@ -907,6 +963,12 @@ func (op *updateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operatio
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 		}
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to update issuer")
+	}
+	if len(op.update.Config) > 0 && isLoaded(updated.Status) {
+		err = checkStored(ctx, tx, updated)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return s.issuerResult(ctx, updated, func() {
 		if op.destroys() {

@@ -2,7 +2,9 @@ package backend
 
 import (
 	"context"
+	"crypto"
 	"fmt"
+	"sync/atomic"
 	"testing"
 
 	"github.com/effective-security/trustyca/api/pb"
@@ -26,6 +28,13 @@ type uriProvider struct {
 	cryptoprov.KeyManager
 	manufacturer string
 	kind         cryptoprov.ProviderType
+	// made counts the keys made, with those destroyed since
+	made atomic.Int32
+}
+
+func (p *uriProvider) GenerateKey(ctx context.Context, req *cryptoprov.GenerateKeyRequest) (crypto.PrivateKey, error) {
+	p.made.Add(1)
+	return p.Provider.GenerateKey(ctx, req)
 }
 
 func (p *uriProvider) Manufacturer() string {
