@@ -218,6 +218,30 @@ message KeyProviderStatus {
     }
 }
 
+message KeyProviderCheck {
+    // KeyProviderCheck defines the result of the last scheduled check of the
+    // role of a key provider of an org: whether its trust policy still
+    // requires the external ID
+    enum Enum {
+        // Unknown indicates that the check was not repeated since the
+        // credentials were verified, or that they are not a role
+        Unknown = 0;
+        // Passed indicates that the role is assumed with its external ID and
+        // with no other
+        Passed = 1;
+        // Open indicates that the role does not require its exact external
+        // ID: it is assumed without one, or with another one, so anyone who
+        // can name it to the service could use it. The issuers that have
+        // their key there keep signing, and no new one is made there until
+        // the role is verified or checked again
+        Open = 2;
+        // Denied indicates that the service cannot assume the role with its
+        // external ID, which does not show that it is denied to others. No
+        // new issuer is made there, as for Open
+        Denied = 3;
+    }
+}
+
 message IssuerURLMode {
     // IssuerURLMode defines how the server treats one of the URL templates
     // of an IssuerConfig (AiaURL, OcspURL or CrlURL)
@@ -233,6 +257,21 @@ message IssuerURLMode {
         // Restricted indicates that the server accepts the allowed
         // templates only, or no address
         Restricted = 3;
+    }
+}
+
+message IssuerURLField {
+    // IssuerURLField names one of the public addresses of an IssuerConfig
+    enum Enum {
+        // Unknown indicates that the address is unknown
+        Unknown = 0;
+        // AiaURL is the address of the certificate of the issuer
+        // (IssuerConfig.AiaURL)
+        AiaURL = 1;
+        // OcspURL is the address of the OCSP responder (IssuerConfig.OcspURL)
+        OcspURL = 2;
+        // CrlURL is the CRL distribution point (IssuerConfig.CrlURL)
+        CrlURL = 3;
     }
 }
 
@@ -682,6 +721,12 @@ message OrgKeyProvider {
     string CreatedAt = 16 [json_name = "CreatedAt"];
     // UpdatedAt in RFC3339 format
     string UpdatedAt = 17 [json_name = "UpdatedAt"];
+    // RoleCheck is the result of the last scheduled check of the role of an
+    // AWS provider
+    KeyProviderCheck.Enum RoleCheck = 18 [json_name = "RoleCheck"];
+    // CheckedAt is when the role was checked last after its verification, in
+    // RFC3339 format; empty when it was not
+    string CheckedAt = 19 [json_name = "CheckedAt"];
 }
 
 // Issuer provides issuing authority information.
@@ -753,4 +798,11 @@ message Issuer {
     string CreatedAt = 24 [json_name = "CreatedAt"];
     // UpdatedAt in RFC3339 format
     string UpdatedAt = 25 [json_name = "UpdatedAt"];
+    // UnlistedURLs names the public addresses of the Config that the
+    // deployment does not list (ServerMetadata.IssuerURLs, mode Restricted).
+    // An issuer registered before the list keeps signing with its address
+    // until an update names a listed one. It is reported for the issuers that
+    // sign certificates, now or once activated (Active and Pending); empty
+    // when every address is listed.
+    repeated IssuerURLField.Enum UnlistedURLs = 29 [json_name = "UnlistedURLs"];
 }

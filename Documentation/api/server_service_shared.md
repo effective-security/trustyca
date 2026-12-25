@@ -26,6 +26,7 @@ res, err := srv.SignCertificate(ctx, req)
   - [func NewBackendLocator\(disco func\(\) discovery.Discovery, clients client.Factory, clientName, server string\) \*BackendLocator](<#NewBackendLocator>)
   - [func NewStaticBackendLocator\(srv privpb.BackendServer\) \*BackendLocator](<#NewStaticBackendLocator>)
   - [func \(l \*BackendLocator\) Backend\(\) \(privpb.BackendServer, error\)](<#BackendLocator.Backend>)
+  - [func \(l \*BackendLocator\) BackendContext\(ctx context.Context\) \(privpb.BackendServer, error\)](<#BackendLocator.BackendContext>)
   - [func \(l \*BackendLocator\) Close\(\) error](<#BackendLocator.Close>)
 
 
@@ -39,7 +40,7 @@ func Forward[Req, Res any](ctx context.Context, locator *BackendLocator, req Req
 Forward invokes a Backend RPC with the original caller context. The error is the backend's: a refusal of a remote one keeps its HTTP status and code too, a precondition refusal its HTTP 409 conflict.
 
 <a name="BackendLocator"></a>
-## type [BackendLocator](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L21-L30>)
+## type [BackendLocator](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L25-L41>)
 
 BackendLocator returns the backend the CA and Admin services forward requests to, and the AIA its OCSP requests \(DESIGN.md section 2.1\): the backend service of the same process when discovery has one, else a client of the backend listener dialed with the named service client. The lookup runs on the first call, never at startup, because the gRPC client blocks until the backend is reachable and the listeners start in any order; a failure is returned and the next call tries again. The backend found is kept until Close. A BackendLocator is safe for concurrent use.
 
@@ -50,7 +51,7 @@ type BackendLocator struct {
 ```
 
 <a name="NewBackendLocator"></a>
-### func [NewBackendLocator](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L36>)
+### func [NewBackendLocator](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L47>)
 
 ```go
 func NewBackendLocator(disco func() discovery.Discovery, clients client.Factory, clientName, server string) *BackendLocator
@@ -59,7 +60,7 @@ func NewBackendLocator(disco func() discovery.Discovery, clients client.Factory,
 NewBackendLocator returns the locator of the backend: disco returns the discovery of the process, or nil; clients dials the listener named server with the client named clientName when the process has no backend. Either may be nil.
 
 <a name="NewStaticBackendLocator"></a>
-### func [NewStaticBackendLocator](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L47>)
+### func [NewStaticBackendLocator](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L58>)
 
 ```go
 func NewStaticBackendLocator(srv privpb.BackendServer) *BackendLocator
@@ -68,21 +69,30 @@ func NewStaticBackendLocator(srv privpb.BackendServer) *BackendLocator
 NewStaticBackendLocator returns a locator that always returns srv, for a service wired to its backend explicitly
 
 <a name="BackendLocator.Backend"></a>
-### func \(\*BackendLocator\) [Backend](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L55>)
+### func \(\*BackendLocator\) [Backend](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L67>)
 
 ```go
 func (l *BackendLocator) Backend() (privpb.BackendServer, error)
 ```
 
-Backend returns the backend: the one of the process, called directly with the context of the caller, or a client of the backend listener
+Backend returns the backend: the one of the process, called directly with the context of the caller, or a client of the backend listener. It waits for the dial of the client.
+
+<a name="BackendLocator.BackendContext"></a>
+### func \(\*BackendLocator\) [BackendContext](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L85>)
+
+```go
+func (l *BackendLocator) BackendContext(ctx context.Context) (privpb.BackendServer, error)
+```
+
+BackendContext is Backend for a caller that has something to do without the backend: it returns when ctx ends, also while the client dials, which can take longer. The lookup goes on in the background, once for all the callers that wait for it, and a later call gets what it found.
 
 <a name="BackendLocator.Close"></a>
-### func \(\*BackendLocator\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L81>)
+### func \(\*BackendLocator\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/service/shared/backend.go#L159>)
 
 ```go
 func (l *BackendLocator) Close() error
 ```
 
-Close closes the client of a remote backend; the next call of Backend looks the backend up again
+Close closes the client of a remote backend; the next call of Backend looks the backend up again. It does not wait for a lookup that is not done: the callers of that one get an error.
 
 Generated by [gomarkdoc](<https://github.com/princjef/gomarkdoc>)

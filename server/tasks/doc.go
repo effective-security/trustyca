@@ -10,10 +10,13 @@
 //	    schedule: "every 10 minutes"
 //	  - name: cert_status
 //	    schedule: "every 1 hour"
+//	  - name: key_provider_check
+//	    schedule: "every 1 hour"
 //
 // Every task runs once when it is scheduled, then on its schedule; the
 // scheduler of porto/pkg/tasks recovers a panic of a run and never runs a
 // task concurrently with itself. A task is multi-instance safe by design:
 // the CRL renewal relies on the CRL number of the DB, the certificate
-// status on idempotent batches.
+// status on idempotent batches, the check of the key providers on the version
+// of the row it stores its result with.
 package tasks

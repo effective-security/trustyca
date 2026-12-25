@@ -518,8 +518,9 @@ has no pages.
 
 ### 6.3 A provider of an org
 
-**Status:** accepted (D9, 2026-12-23) and built: PLAN.md phase 19. ROADMAP
-RM-013 has what is open. Nothing ran against the real AWS and Google services.
+**Status:** accepted (D9, 2026-12-23) and built: PLAN.md phases 19 and 21.
+ROADMAP RM-013 has what is open. Nothing ran against the real AWS and Google
+services: the README has the tests that do.
 
 An org keeps the keys of its issuers in its own cloud account. It holds the
 keys and can end the access of the service, while the service runs the CA.
@@ -657,8 +658,60 @@ returned, logged, or written in an event or a ceremony. Two limits stay:
   protection key until RM-008 gives the signing plane its own. Whoever
   controls a web pod and reads the database can unwrap them. A role has
   nothing to unwrap, so it is the form to recommend.
-- The trust policy of a role is checked when the provider is verified or
-  updated. An org that opens it later is not noticed.
+- A role that its org opens after the verification is noticed by the next run
+  of the `key_provider_check` task, not at once.
+
+**The role after its verification**
+
+An org can change the trust policy of a role at any time, and AWS ignores an
+external ID that the policy does not ask for: another org that names the role
+would then get its keys. The `key_provider_check` task repeats the check of
+step 2 for every `Active` provider with a role, where the signing pod runs,
+since the check is made with its identity.
+
+| Result | Meaning | What follows |
+| ------ | ------- | ------------ |
+| `Passed` | The role is assumed with its external ID only | Nothing |
+| `Open` | It is assumed without it, or with a random one | No new issuer gets its key there |
+| `Denied` | It is not assumed with its external ID, which does not show that it is denied to others | No new issuer gets its key there. The issuers in it may fail to sign once the credentials that a pod holds expire |
+
+- `OrgKeyProvider.RoleCheck` and `CheckedAt` have the last result. They are
+  of the credentials in the row: a verification clears them, and a check that
+  started before it is not stored. A verification during which a check stored
+  its result asks for the role again, so it never clears a later result. A
+  result makes no new version of the row, so no signer is built again.
+- The org hears of a change, once: `KeyProviderCheckFailed` for `Open` and
+  `Denied`, `KeyProviderCheckPassed` when the role is in order again. The
+  event is written in the transaction of the result, so several instances can
+  run the task.
+- No answer about the role (a timeout, a throttled request, a failure of the
+  identity of the pod) is logged and changes nothing.
+- When two instances check one role and their results differ, the slower one
+  asks again, up to three times, and does not drop its result.
+- A run checks 8 roles at once and starts checks for 10 minutes. When the cloud
+  does not answer, the next run of the instance goes on with the roles that are
+  left.
+- An `Open` or a `Denied` provider is refused for a new or an imported issuer,
+  a renewal included, as a precondition, also in a ceremony that was approved
+  before and when the request names no provider: no key is made in another one
+  in its place. It is not in `GetKeyProviders`. The issuers that have their key there keep signing
+  certificates and CRLs, and a `Pending` one can be activated: stopping them
+  would harm the org, and would not protect the keys.
+- The org ends it with the external ID in the trust policy and
+  `VerifyKeyProvider`, or waits for the next run.
+
+| Approach | Trade-off | |
+| -------- | --------- | - |
+| Report, and refuse new issuers | The issuers that are there still sign with a role that others could use | Chosen |
+| Report only | New keys are made in an account that is known to be open | No |
+| Stop the provider | A mistake in a policy stops the revocation lists of the org | No |
+
+A role that is opened and closed between two runs is not noticed, nor is a
+policy that accepts a pattern of external IDs. The task checks nothing without
+an `aws_principal` or while the feature is off: no org can name a role then. A
+role that was verified before is refused for new issuers in such a deployment,
+as an `Open` one is, since nothing would notice that it was opened; the issuers
+that have their key there keep signing.
 
 The feature is off by default (`ca.org_key_providers.enabled`). Turning it off
 again stops new use: no provider is registered, verified or updated, and no
@@ -941,7 +994,7 @@ there is no new migration (PLAN.md, Notes).
 | `ceremony` | `org_id`, `project_id`, `type`, `status`, `label`, `description`, `request` (BYTEA: the frozen request as it was encoded; not JSONB, which rewrites the text and would change the digest), `digest`, `preview` (JSONB), `required`, `requested_by`, `requester`, `ref_id` (what it made), `error`, `expires_at`, `locked_until` (the lease of an execution that runs; empty otherwise), `executed_at`, `executed_by`, `created_at`, `updated_at` | `(org_id, id DESC)` and `(org_id, project_id, id DESC)` for the lists, which filter by status. No key to `org` or `project`: it is a record, like a certificate. `Expired` is never stored: it is the status of a row that waits past `expires_at` |
 | `ceremony_approval` | `ceremony_id`, `org_id`, `principal` (who, by identity), `email`, `decision`, `comment`, `digest`, `created_at` | `UNIQUE (ceremony_id, principal)`; rows are never changed |
 | `issuer` | `status` gets `External`; `key_provider` is the name of the provider. `UNIQUE (skid)` holds for the rows that are not `External`, and `UNIQUE (org_id, skid)` for those that are: one issuer of the deployment has a key, and each org has one row of an upstream CA (section 9) | `(skid)` for the lookups by key identifier |
-| `key_provider` | `id`, `org_id`, `name`, `description`, `cloud`, `status` (`Pending`, `Active`), `types`, `config` (JSONB: the region or the key ring, the ARN of a role), `external_id`, `credentials` (wrapped, empty for a role), `verified_at`, `created_at`, `updated_at` | `UNIQUE (org_id, name)`, `UNIQUE (org_id, id)`. No `project_id`: a provider is for the org and all its projects |
+| `key_provider` | `id`, `org_id`, `name`, `description`, `cloud`, `status` (`Pending`, `Active`), `types`, `config` (JSONB: the region or the key ring, the ARN of a role), `external_id`, `credentials` (wrapped, empty for a role), `verified_at`, `role_check` and `checked_at` (the last scheduled check of a role), `created_at`, `updated_at` | `UNIQUE (org_id, name)`, `UNIQUE (org_id, id)`. No `project_id`: a provider is for the org and all its projects |
 | `issuer` (section 6.3) | `key_provider_id`, nullable: empty is a provider of the deployment. `key_provider` keeps the name | Composite key `(org_id, key_provider_id)` to `key_provider (org_id, id)`, so an issuer cannot name the provider of another org. Deleting a provider clears it on the `Destroyed` issuers, in one transaction. An index for the check of a deletion |
 | `last_crl` | `ikid`, `crl_number`, `this_update`, `pem_sha256`, `created_at`, `updated_at`: the last CRL imported for an upstream CA, kept after the last `External` row of it is removed (section 9) | Primary key `ikid`. No `org_id`: the deployment has one CRL for a key identifier. Rows are never deleted |
 | `certificate_profile` | No column: the name of the template a copy came from is in `config` (`CertProfile.Template`), since nothing in the database refers to a template | |

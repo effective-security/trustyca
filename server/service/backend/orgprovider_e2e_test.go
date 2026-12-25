@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -62,9 +63,17 @@ const (
 type kmsAccounts struct {
 	// roleErr is the answer of the check of a role: the emulators have no STS
 	roleErr atomic.Pointer[error]
+	// onLoad is called once, by the next load
+	onLoad atomic.Pointer[func()]
+	// onCheck is called once, by the next check of a role, which has its
+	// answer already
+	onCheck atomic.Pointer[func()]
 }
 
 func (a *kmsAccounts) load(cfg cryptoprov.TokenConfig, creds *cryptoprov.Credentials) (cryptoprov.Provider, error) {
+	if run := a.onLoad.Swap(nil); run != nil {
+		(*run)()
+	}
 	endpoint := accountAEndpoint
 	if creds.AWS.AccessKeyID == accountBKey {
 		endpoint = accountBEndpoint
@@ -101,8 +110,12 @@ func (a *kmsAccounts) accountID(_ context.Context, _ string, creds *cryptoprov.A
 }
 
 func (a *kmsAccounts) checkRole(context.Context, cryptoprov.TokenConfig, *cryptoprov.AWSCredentials) error {
-	if err := a.roleErr.Load(); err != nil {
-		return *err
+	answer := a.roleErr.Load()
+	if run := a.onCheck.Swap(nil); run != nil {
+		(*run)()
+	}
+	if answer != nil {
+		return *answer
 	}
 	return nil
 }
@@ -137,13 +150,20 @@ func newOrgProvidersEnv(t *testing.T) *orgProvidersEnv {
 // instance returns the backend of another process over the same database
 func (e *orgProvidersEnv) instance(t *testing.T, enabled bool) *backend.Service {
 	t.Helper()
+	return e.instanceAs(t, enabled, signerPrincipal)
+}
+
+// instanceAs returns a backend that signs in to AWS as the principal; it takes
+// no role without one
+func (e *orgProvidersEnv) instanceAs(t *testing.T, enabled bool, principal string) *backend.Service {
+	t.Helper()
 	software, err := ca.NewKeyProvider(ca.SoftwareKeyProvider, "", inmemcrypto.NewProvider(), nil, nil)
 	require.NoError(t, err)
 	keys, err := ca.NewKeys([]*ca.KeyProvider{software}, e.dp)
 	require.NoError(t, err)
 	own, err := ca.NewOrgKeyProviders(e.provider, e.dp, ca.OrgKeyProvidersConfig{
 		Enabled:      enabled,
-		AWSPrincipal: signerPrincipal,
+		AWSPrincipal: principal,
 		Load:         e.accounts.load,
 		CheckRole:    e.accounts.checkRole,
 		Account:      e.accounts.accountID,
@@ -563,6 +583,216 @@ func TestService_OrgKeyProviders_Changed(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, rotated.ID, done.Issuer.KeyProviderID)
 	e.requireKeyIn(t, done.Issuer.ID, accountAKey, accountBKey)
+}
+
+// orgChecks is the store of a checker that sees the key providers of one org:
+// the DB of the tests has those of others
+type orgChecks struct {
+	db.Provider
+	orgID xdb.ID
+}
+
+func (s *orgChecks) ListRoleKeyProviders(ctx context.Context, req *query.ListRoleKeyProvidersRequest) (*model.KeyProviderResult, error) {
+	page, err := s.Provider.ListRoleKeyProviders(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	page.Rows = slices.DeleteFunc(page.Rows, func(row *model.KeyProvider) bool {
+		return row.OrgID != s.orgID
+	})
+	return page, nil
+}
+
+// checker returns the checker of the roles of the org
+func (e *orgProvidersEnv) checker(t *testing.T, o *ownerOrg) *ca.KeyProviderChecker {
+	t.Helper()
+	providers, err := ca.NewOrgKeyProviders(e.provider, e.dp, ca.OrgKeyProvidersConfig{
+		Enabled:      true,
+		AWSPrincipal: signerPrincipal,
+		CheckRole:    e.accounts.checkRole,
+	})
+	require.NoError(t, err)
+	return ca.NewKeyProviderChecker(&orgChecks{Provider: e.provider, orgID: o.id}, providers, "test")
+}
+
+// TestService_OrgKeyProviders_CheckedWhileVerified covers a scheduled check
+// that stores its result while an Owner verifies the key provider: the
+// verification asks for the role again, so an older answer never ends the
+// restriction of a newer one
+func TestService_OrgKeyProviders_CheckedWhileVerified(t *testing.T) {
+	e := newOrgProvidersEnv(t)
+	svc := e.instance(t, true)
+	o := e.org(t, svc, "Checked While Verified")
+	own, err := svc.RegisterKeyProvider(o.ctx, &privpb.RegisterKeyProviderRequest{
+		Name:        ownProvider,
+		Cloud:       pb.KeyProviderCloud_AWS,
+		Region:      "us-west-2",
+		Credentials: &pb.KeyProviderCredentials{RoleARN: accountARole},
+	})
+	require.NoError(t, err)
+	verify := func() (*pb.OrgKeyProvider, error) {
+		return svc.VerifyKeyProvider(o.ctx, &privpb.VerifyKeyProviderRequest{ID: own.ID})
+	}
+	_, err = verify()
+	require.NoError(t, err)
+	checker := e.checker(t, o)
+	// checked runs the check after the verification has its answer
+	checked := func(answer error) {
+		run := func() {
+			e.accounts.roleErr.Store(&answer)
+			_, err := checker.CheckAll(t.Context())
+			require.NoError(t, err)
+		}
+		e.accounts.onCheck.Store(&run)
+	}
+
+	checked(errors.WithStack(awskmscrypto.ErrExternalIDNotRequired))
+	_, err = verify()
+	requireCode(t, err, codes.FailedPrecondition)
+	require.ErrorContains(t, err, "the trust policy of the role must require the external ID")
+	row, err := e.provider.GetKeyProvider(t.Context(), o.id.UInt64(), mustID(t, own.ID))
+	require.NoError(t, err)
+	assert.Equal(t, pb.KeyProviderCheck_Open, row.RoleCheck)
+
+	// a check that agrees does not fail the verification
+	e.accounts.roleErr.Store(nil)
+	checked(nil)
+	fixed, err := verify()
+	require.NoError(t, err)
+	assert.Equal(t, pb.KeyProviderCheck_Unknown, fixed.RoleCheck)
+	_, err = svc.RegisterIssuer(o.ctx, rootRequest("After", ownProvider))
+	require.NoError(t, err)
+}
+
+// TestService_OrgKeyProviders_OpenRole covers a role whose trust policy the
+// org opens after it was verified: no new issuer, whichever way it is asked
+// for, until the role is fixed, and the ones that are there keep signing
+func TestService_OrgKeyProviders_OpenRole(t *testing.T) {
+	e := newOrgProvidersEnv(t)
+	svc := e.instance(t, true)
+	o := e.org(t, svc, "Open Role")
+	own, err := svc.RegisterKeyProvider(o.ctx, &privpb.RegisterKeyProviderRequest{
+		Name:        ownProvider,
+		Cloud:       pb.KeyProviderCloud_AWS,
+		Region:      "us-west-2",
+		Credentials: &pb.KeyProviderCredentials{RoleARN: accountARole},
+	})
+	require.NoError(t, err)
+	own, err = svc.VerifyKeyProvider(o.ctx, &privpb.VerifyKeyProviderRequest{ID: own.ID})
+	require.NoError(t, err)
+	assert.Equal(t, pb.KeyProviderCheck_Unknown, own.RoleCheck)
+	assert.Empty(t, own.CheckedAt)
+	root, err := svc.RegisterIssuer(o.ctx, rootRequest("Before", ownProvider))
+	require.NoError(t, err)
+
+	checker := e.checker(t, o)
+	check := func(answer error) *pb.OrgKeyProvider {
+		t.Helper()
+		e.accounts.roleErr.Store(&answer)
+		res, err := checker.CheckAll(t.Context())
+		require.NoError(t, err)
+		require.Zero(t, res.Failed)
+		list, err := svc.GetOrgKeyProviders(o.ctx, &privpb.GetOrgKeyProvidersRequest{})
+		require.NoError(t, err)
+		require.Len(t, list.Providers, 1)
+		return list.Providers[0]
+	}
+
+	open := check(errors.WithStack(awskmscrypto.ErrExternalIDNotRequired))
+	assert.Equal(t, pb.KeyProviderCheck_Open, open.RoleCheck)
+	assert.NotEmpty(t, open.CheckedAt)
+	assert.Equal(t, pb.KeyProviderStatus_Active, open.Status)
+	const refused = ownProvider + ": the role of the key provider does not require its exact external ID: " +
+		"require it in the trust policy of the role, then verify the key provider"
+
+	for _, name := range []string{ownProvider, ""} {
+		_, err = svc.RegisterIssuer(o.ctx, rootRequest("After", name))
+		requireStatus(t, err, codes.FailedPrecondition, refused)
+	}
+	row, err := e.provider.GetIssuer(t.Context(), mustID(t, root.ID))
+	require.NoError(t, err)
+	_, err = svc.ImportIssuer(o.ctx, &privpb.ImportIssuerRequest{
+		Label:       "imported",
+		Type:        pb.AuthorityType_Root,
+		Certificate: root.Certificate,
+		KeyURI:      row.KeyID,
+		KeyProvider: ownProvider,
+	})
+	requireStatus(t, err, codes.FailedPrecondition, refused)
+
+	// the issuer that is there signs, in a process that reads the row now
+	_, err = e.instance(t, true).PublishCrls(o.ctx, &privpb.PublishCrlsRequest{IKID: root.SKID, Force: true})
+	require.NoError(t, err)
+
+	// a verification fails while the role is open, and ends it at once after
+	_, err = svc.VerifyKeyProvider(o.ctx, &privpb.VerifyKeyProviderRequest{ID: own.ID})
+	requireCode(t, err, codes.FailedPrecondition)
+	e.accounts.roleErr.Store(nil)
+	fixed, err := svc.VerifyKeyProvider(o.ctx, &privpb.VerifyKeyProviderRequest{ID: own.ID})
+	require.NoError(t, err)
+	assert.Equal(t, pb.KeyProviderCheck_Unknown, fixed.RoleCheck)
+	_, err = svc.RegisterIssuer(o.ctx, rootRequest("After", ownProvider))
+	require.NoError(t, err)
+
+	// and so does the next check that finds the role in order, but not one
+	// that is denied
+	assert.Equal(t, pb.KeyProviderCheck_Open, check(errors.WithStack(awskmscrypto.ErrExternalIDNotRequired)).RoleCheck)
+	assert.Equal(t, pb.KeyProviderCheck_Denied, check(errors.WithStack(awskmscrypto.ErrRoleDenied)).RoleCheck)
+	const denied = ownProvider + ": the service cannot assume the role of the key provider: " +
+		"check the role and its trust policy, then verify the key provider"
+	_, err = svc.RegisterIssuer(o.ctx, rootRequest("Denied", ownProvider))
+	requireStatus(t, err, codes.FailedPrecondition, denied)
+	assert.Equal(t, pb.KeyProviderCheck_Passed, check(nil).RoleCheck)
+	_, err = svc.RegisterIssuer(o.ctx, rootRequest("Again", ownProvider))
+	require.NoError(t, err)
+
+	// a deployment that takes no role any more does not check this one: no new
+	// issuer there, and the ones that are there sign
+	off := e.instanceAs(t, true, "")
+	for _, name := range []string{ownProvider, ""} {
+		_, err = off.RegisterIssuer(o.ctx, rootRequest("Unchecked", name))
+		requireStatus(t, err, codes.FailedPrecondition, ownProvider+": the server takes no role of AWS: update the key provider with an access key")
+	}
+	_, err = off.PublishCrls(o.ctx, &privpb.PublishCrlsRequest{IKID: root.SKID, Force: true})
+	require.NoError(t, err)
+
+	// a role that is found open after an operation selected its provider and
+	// before it makes the key
+	found := func() { check(errors.WithStack(awskmscrypto.ErrExternalIDNotRequired)) }
+	e.accounts.onLoad.Store(&found)
+	_, err = e.instance(t, true).RegisterIssuer(o.ctx, rootRequest("Between", ownProvider))
+	requireStatus(t, err, codes.FailedPrecondition, refused)
+	assert.Equal(t, pb.KeyProviderCheck_Passed, check(nil).RoleCheck)
+	found = func() { check(errors.WithStack(awskmscrypto.ErrRoleDenied)) }
+	e.accounts.onLoad.Store(&found)
+	_, err = e.instance(t, true).RegisterIssuer(o.ctx, rootRequest("Between", ownProvider))
+	requireStatus(t, err, codes.FailedPrecondition, denied)
+	assert.Equal(t, pb.KeyProviderCheck_Passed, check(nil).RoleCheck)
+
+	// a ceremony that is approved while the role is in order
+	approver := e.member(t, o)
+	_, err = svc.SetPolicy(o.ctx, &privpb.SetPolicyRequest{Approvals: 2})
+	require.NoError(t, err)
+	ceremony, err := svc.CreateCeremony(o.ctx, &privpb.CreateCeremonyRequest{IssuerKey: rootRequest("Approved", ownProvider)})
+	require.NoError(t, err)
+	approverCtx := memberCtx(approver, o.id.String())
+	_, err = svc.ApproveCeremony(approverCtx, &privpb.ApproveCeremonyRequest{ID: ceremony.ID, Digest: ceremony.Digest})
+	require.NoError(t, err)
+	check(errors.WithStack(awskmscrypto.ErrExternalIDNotRequired))
+	_, err = svc.ExecuteCeremony(o.ctx, &privpb.ExecuteCeremonyRequest{ID: ceremony.ID})
+	requireStatus(t, err, codes.FailedPrecondition, refused)
+
+	count := func(typ pb.EventType_Enum) int {
+		events, err := e.provider.ListEvents(t.Context(), &query.ListEventsRequest{
+			OrgID: o.id.UInt64(),
+			Type:  typ,
+			Limit: xdb.DefaultPageSize,
+		})
+		require.NoError(t, err)
+		return len(events.Rows)
+	}
+	assert.Equal(t, 6, count(pb.EventType_KeyProviderCheckFailed))
+	assert.Equal(t, 3, count(pb.EventType_KeyProviderCheckPassed))
 }
 
 // requireKeyIn checks which of two accounts has the key of the issuer

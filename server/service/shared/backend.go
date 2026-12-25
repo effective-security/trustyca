@@ -1,13 +1,17 @@
 package shared
 
 import (
+	"context"
 	"io"
+	"strconv"
 	"sync"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/pkg/discovery"
 	"github.com/effective-security/trustyca/api/client"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/xlog"
+	"golang.org/x/sync/singleflight"
 )
 
 // BackendLocator returns the backend the CA and Admin services forward requests
@@ -27,6 +31,13 @@ type BackendLocator struct {
 	lock   sync.Mutex
 	srv    privpb.BackendServer
 	closer io.Closer
+	// generation counts the calls of Close: a lookup that started before one
+	// keeps nothing
+	generation uint64
+
+	// lookups shares one lookup of a generation among the callers that wait
+	// for it
+	lookups singleflight.Group
 }
 
 // NewBackendLocator returns the locator of the backend: disco returns the
@@ -51,43 +62,113 @@ func NewStaticBackendLocator(srv privpb.BackendServer) *BackendLocator {
 }
 
 // Backend returns the backend: the one of the process, called directly with
-// the context of the caller, or a client of the backend listener
+// the context of the caller, or a client of the backend listener. It waits for
+// the dial of the client.
 func (l *BackendLocator) Backend() (privpb.BackendServer, error) {
-	l.lock.Lock()
-	defer l.lock.Unlock()
-	if l.srv != nil {
-		return l.srv, nil
+	srv, key, generation := l.current()
+	if srv != nil {
+		return srv, nil
 	}
-
-	if local := l.findLocal(); local != nil {
-		l.srv = local
-		return l.srv, nil
+	found, err, _ := l.lookups.Do(key, func() (any, error) {
+		return l.lookup(generation)
+	})
+	if err != nil {
+		return nil, err
 	}
+	return found.(privpb.BackendServer), nil
+}
 
-	if l.clients == nil {
+// BackendContext is Backend for a caller that has something to do without the
+// backend: it returns when ctx ends, also while the client dials, which can
+// take longer. The lookup goes on in the background, once for all the callers
+// that wait for it, and a later call gets what it found.
+func (l *BackendLocator) BackendContext(ctx context.Context) (privpb.BackendServer, error) {
+	if l == nil {
 		return nil, errors.New("backend is not configured")
 	}
-	srv, closer, err := l.clients.BackendClient(l.clientName, l.server)
-	if err != nil {
-		return nil, errors.WithMessage(err, "unable to create the backend client")
+	srv, key, generation := l.current()
+	if srv != nil {
+		return srv, nil
 	}
-	l.srv = srv
-	l.closer = closer
-	return srv, nil
+	found := l.lookups.DoChan(key, func() (any, error) {
+		return l.lookup(generation)
+	})
+	select {
+	case res := <-found:
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		return res.Val.(privpb.BackendServer), nil
+	case <-ctx.Done():
+		return nil, errors.WithMessage(ctx.Err(), "the backend is not found yet")
+	}
+}
+
+// current returns the backend that was found, or nil with the generation of
+// the lookup to make and its key in lookups
+func (l *BackendLocator) current() (privpb.BackendServer, string, uint64) {
+	l.lock.Lock()
+	defer l.lock.Unlock()
+	return l.srv, strconv.FormatUint(l.generation, 10), l.generation
+}
+
+// lookup finds the backend and keeps it. It dials without the lock, so that
+// Close does not wait for it: a client that comes after a Close is closed.
+func (l *BackendLocator) lookup(generation uint64) (privpb.BackendServer, error) {
+	srv, _, _ := l.current()
+	if srv != nil {
+		return srv, nil
+	}
+	srv = l.findLocal()
+	var closer io.Closer
+	if srv == nil {
+		if l.clients == nil {
+			return nil, errors.New("backend is not configured")
+		}
+		var err error
+		srv, closer, err = l.clients.BackendClient(l.clientName, l.server)
+		if err != nil {
+			return nil, errors.WithMessage(err, "unable to create the backend client")
+		}
+	}
+
+	l.lock.Lock()
+	stale := l.generation != generation
+	if !stale {
+		l.srv = srv
+		l.closer = closer
+	}
+	l.lock.Unlock()
+	if !stale {
+		return srv, nil
+	}
+	if closer != nil {
+		err := closer.Close()
+		if err != nil {
+			backendLogger.KV(xlog.WARNING,
+				"reason", "close_backend_client",
+				"err", err.Error())
+		}
+	}
+	return nil, errors.New("the backend locator was closed")
 }
 
 // Close closes the client of a remote backend; the next call of Backend
-// looks the backend up again
+// looks the backend up again. It does not wait for a lookup that is not done:
+// the callers of that one get an error.
 func (l *BackendLocator) Close() error {
 	l.lock.Lock()
-	defer l.lock.Unlock()
-	if l.closer == nil {
+	l.generation++
+	closer := l.closer
+	if closer != nil {
+		l.closer = nil
+		l.srv = nil
+	}
+	l.lock.Unlock()
+	if closer == nil {
 		return nil
 	}
-	err := l.closer.Close()
-	l.closer = nil
-	l.srv = nil
-	return err
+	return closer.Close()
 }
 
 // findLocal returns the backend service of the process, or nil. Only the

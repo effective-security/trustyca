@@ -1743,6 +1743,21 @@ Pending issuer, which has no certificate yet.`,
 			SearchOptions: api.SearchOption_Sortable,
 			Documentation: `UpdatedAt in RFC3339 format`,
 		},
+		{
+			Name:            "UnlistedURLs",
+			FullName:        "pb.Issuer.UnlistedURLs",
+			Display:         "Unlisted URLs",
+			Type:            "[]int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.IssuerURLField_Enum_EnumDescription,
+			Documentation: `UnlistedURLs names the public addresses of the Config that the
+deployment does not list (ServerMetadata.IssuerURLs, mode Restricted).
+An issuer registered before the list keeps signing with its address
+until an update names a listed one. It is reported for the issuers that
+sign certificates, now or once activated (Active and Pending); empty
+when every address is listed.`,
+		},
 	},
 }
 
@@ -2052,6 +2067,17 @@ var IssuersResponse_MessageDescription = &api.MessageDescription{
 			SearchType: "flat_object",
 			Documentation: `NextPage specifies pagination information, if there are more pages to
 fetch. If there are no more pages to fetch, NextPage will be empty.`,
+		},
+		{
+			Name:          "URLsUnchecked",
+			FullName:      "pb.IssuersResponse.URLsUnchecked",
+			Display:       "URLs Unchecked",
+			Type:          "bool",
+			SearchType:    "boolean",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `URLsUnchecked says that the server could not read the public addresses
+the deployment lists, so an empty UnlistedURLs of an issuer says
+nothing about its addresses`,
 		},
 	},
 }
@@ -2491,6 +2517,27 @@ format`,
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
 			Documentation: `UpdatedAt in RFC3339 format`,
+		},
+		{
+			Name:            "RoleCheck",
+			FullName:        "pb.OrgKeyProvider.RoleCheck",
+			Display:         "Role Check",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.KeyProviderCheck_Enum_EnumDescription,
+			Documentation: `RoleCheck is the result of the last scheduled check of the role of an
+AWS provider`,
+		},
+		{
+			Name:          "CheckedAt",
+			FullName:      "pb.OrgKeyProvider.CheckedAt",
+			Display:       "Checked At",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `CheckedAt is when the role was checked last after its verification, in
+RFC3339 format; empty when it was not`,
 		},
 	},
 }

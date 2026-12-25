@@ -352,7 +352,7 @@ import`). The two trees share their flags (`internal/cliflags`).
 on the dev database: an offline org with a root and an L1 CA under a policy
 of two approvals, an issuing CA in another org, and a server certificate.
 
-The server metadata followed (ROADMAP RM-015, DESIGN.md section 5.6): the
+The server metadata followed (RM-015, DESIGN.md section 5.6): the
 operator configures the public AIA, OCSP and CRL addresses of the issuers
 in `ca.issuer_urls`, a default URL template and an optional list per
 address; `GetServerMetadata` on `pb.CA`, `privpb.Backend` and
@@ -362,7 +362,9 @@ settings of `RegisterIssuer`, `ImportIssuer` and `UpdateIssuer`, in a
 ceremony when it is created and when it is executed. The dev configuration
 offers the routes of its `aia` listener and lists none; the container suite
 runs both instances under a list (`test_customer.sh`, `test_tiers.sh`). The
-issuer forms of the console read it.
+issuer forms of the console read it. An issuer registered before the list
+keeps its address, and `Issuer.UnlistedURLs` reports it in the answers on
+issuers and in both CLIs.
 
 ### Phase 19: key providers of an org
 
@@ -426,6 +428,24 @@ again; signing pods of an older version must not run on it.
    providers, and a renewal under the offline L1 in the container suite.
 8. Documents: DESIGN.md, the codemap, the generated references and ROADMAP.md.
    The console (`trustyca-ui`) follows with a Renew action.
+
+## Phase 21: the roles of the key providers are checked again (done)
+
+Design: [authorities.md](design/authorities.md) section 6.3. An org can open
+the trust policy of its role after it was verified. The schema is created
+again.
+
+1. Schema and DB: `role_check` and `checked_at` of `key_provider`;
+   `ListRoleKeyProviders`, and `SetKeyProviderCheck`, which stores a result
+   with its event only over the row that was checked.
+2. `internal/ca`: `KeyProviderChecker`. `Keys.Provider` refuses a provider
+   whose role is open or denied, and the backend checks it again in the transaction of
+   the operation.
+3. The `key_provider_check` task, in the dev configuration every hour.
+4. API and CLIs: `OrgKeyProvider.RoleCheck` and `CheckedAt`, and the events
+   `KeyProviderCheckFailed` and `KeyProviderCheckPassed`.
+5. Tests against the real AWS and Google services, which need an account and
+   are skipped without one (README). They were not run (ROADMAP RM-013).
 
 ## Open work
 

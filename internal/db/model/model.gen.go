@@ -935,6 +935,10 @@ type KeyProvider struct {
 	Credentials xdb.NULLString `db:"credentials,text,null" json:",omitempty"`
 	// VerifiedAt represents 'verified_at' column of 'timestamp with time zone'
 	VerifiedAt xdb.Time `db:"verified_at,timestamptz,null" json:",omitempty"`
+	// RoleCheck represents 'role_check' column of 'integer'
+	RoleCheck pb.KeyProviderCheck_Enum `db:"role_check,int4" json:",omitempty"`
+	// CheckedAt represents 'checked_at' column of 'timestamp with time zone'
+	CheckedAt xdb.Time `db:"checked_at,timestamptz,null" json:",omitempty"`
 	// CreatedAt represents 'created_at' column of 'timestamp with time zone'
 	CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
 	// UpdatedAt represents 'updated_at' column of 'timestamp with time zone'
@@ -955,6 +959,8 @@ func (m *KeyProvider) ScanRow(rows xdb.Row) error {
 		&m.ExternalID,
 		&m.Credentials,
 		&m.VerifiedAt,
+		&m.RoleCheck,
+		&m.CheckedAt,
 		&m.CreatedAt,
 		&m.UpdatedAt,
 	)

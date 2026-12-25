@@ -107,7 +107,8 @@ ca:
     expired_after: 240h
   # the key providers of the authorities: where the keys of the issuers
   # live, apart from the keys of the service itself (crypto_provider). Only
-  # a process with the backend service or the crl_renewal task loads them.
+  # a process with the backend service, or with the crl_renewal or the
+  # key_provider_check task, loads them.
   # The order is the preference: an issuer that names no provider gets the
   # first one that admits its org and takes its type.
   key_providers:
@@ -136,7 +137,8 @@ ca:
   org_key_providers:
     enabled: true
     # the ARN of the IAM role or user the signing pods run as, for the trust
-    # policy of the role of an org; empty takes access keys only. Its own
+    # policy of the role of an org; empty takes access keys only, and makes
+    # no new issuer in a role that was verified before. Its own
     # policies must have no condition on sts:ExternalId.
     # aws_principal: arn:aws:iam::123456789012:role/trustyca-signer
     # the KMS emulator kms1 of the local stack in place of AWS: refused in prod
@@ -209,6 +211,10 @@ tasks:
     schedule: "every 10 minutes"
   # marks expired certificates and applies ca.retention
   - name: cert_status
+    schedule: "every 1 hour"
+  # checks again that the AWS roles of ca.org_key_providers require their
+  # external ID; it does nothing without an aws_principal
+  - name: key_provider_check
     schedule: "every 1 hour"
 
 servers:

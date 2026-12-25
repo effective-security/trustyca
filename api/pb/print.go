@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	stdslices "slices"
 	"strconv"
 	"strings"
 	sync "sync"
@@ -479,6 +480,11 @@ func (r *Issuer) Print(w io.Writer) {
 		_ = table.Append([]string{"AIA URL", c.AiaURL})
 		_ = table.Append([]string{"CRL URL", c.CrlURL})
 		_ = table.Append([]string{"OCSP URL", c.OcspURL})
+		if len(r.UnlistedURLs) > 0 {
+			// the deployment lists other addresses: the issuer keeps
+			// signing with these until an update
+			_ = table.Append([]string{"Unlisted Addresses", issuerURLFields(r.UnlistedURLs)})
+		}
 		_ = table.Append([]string{"CRL Expiry", c.CrlExpiry})
 		_ = table.Append([]string{"CRL Renewal", c.CrlRenewal})
 		_ = table.Append([]string{"OCSP Expiry", c.OcspExpiry})
@@ -497,11 +503,32 @@ func (r *Issuer) Print(w io.Writer) {
 	}
 }
 
+// issuerURLFields names the addresses as the settings of an issuer do
+func issuerURLFields(fields []IssuerURLField_Enum) string {
+	names := make([]string, 0, len(fields))
+	for _, f := range fields {
+		names = append(names, f.String())
+	}
+	return strings.Join(names, ",")
+}
+
+// urlsUncheckedMsg follows a list of issuers whose addresses the server did
+// not compare with the ones the deployment lists
+const urlsUncheckedMsg = "The CA did not answer: the URLs of the issuers were not checked."
+
 func (r *IssuersResponse) Print(w io.Writer) {
+	// the column of the addresses is there when an issuer has one to change
+	unlisted := stdslices.ContainsFunc(r.Issuers, func(issuer *Issuer) bool {
+		return len(issuer.UnlistedURLs) > 0
+	})
+	header := []string{"ID", "Org ID", "Project ID", "Label", "Type", "Status", "SKID", "Subject", "Not After"}
+	if unlisted {
+		header = append(header, "Unlisted Addresses")
+	}
 	table := createTable(w)
-	table.Header([]string{"ID", "Org ID", "Project ID", "Label", "Type", "Status", "SKID", "Subject", "Not After"})
+	table.Header(header)
 	for _, issuer := range r.Issuers {
-		_ = table.Append([]string{
+		row := []string{
 			issuer.ID,
 			issuer.OrgID,
 			issuer.ProjectID,
@@ -511,10 +538,18 @@ func (r *IssuersResponse) Print(w io.Writer) {
 			issuer.SKID,
 			issuer.Subject,
 			format.Time(issuer.NotAfter),
-		})
+		}
+		if unlisted {
+			row = append(row, issuerURLFields(issuer.UnlistedURLs))
+		}
+		_ = table.Append(row)
 	}
 	_ = table.Render()
 	fmt.Fprintln(w)
+	if r.URLsUnchecked {
+		fmt.Fprintln(w, urlsUncheckedMsg)
+		fmt.Fprintln(w)
+	}
 	printNextPage(w, r.NextPage)
 }
 
@@ -643,6 +678,10 @@ func (r *OrgKeyProvider) Print(w io.Writer) {
 	}
 	_ = table.Append([]string{"Key URI", fmt.Sprintf("manufacturer=%s;model=%s", r.Manufacturer, r.Model)})
 	_ = table.Append([]string{"Verified", format.Time(r.VerifiedAt)})
+	if r.CheckedAt != "" {
+		_ = table.Append([]string{"Role Check", r.RoleCheck.DisplayName()})
+		_ = table.Append([]string{"Checked", format.Time(r.CheckedAt)})
+	}
 	_ = table.Append([]string{"Created", format.Time(r.CreatedAt)})
 	_ = table.Append([]string{"Updated", format.Time(r.UpdatedAt)})
 	_ = table.Render()
@@ -656,10 +695,18 @@ func (r *OrgKeyProvider) Print(w io.Writer) {
 }
 
 func (r *OrgKeyProvidersResponse) Print(w io.Writer) {
+	// only a role is checked again after its verification
+	checked := stdslices.ContainsFunc(r.Providers, func(p *OrgKeyProvider) bool {
+		return p.CheckedAt != ""
+	})
+	header := []string{"ID", "Name", "Cloud", "Status", "Types", "Location", "Identity", "Verified"}
+	if checked {
+		header = append(header, "Role Check", "Checked")
+	}
 	table := createTable(w)
-	table.Header([]string{"ID", "Name", "Cloud", "Status", "Types", "Location", "Identity", "Verified"})
+	table.Header(header)
 	for _, p := range r.Providers {
-		_ = table.Append([]string{
+		row := []string{
 			p.ID,
 			p.Name,
 			p.Cloud.DisplayName(),
@@ -668,7 +715,15 @@ func (r *OrgKeyProvidersResponse) Print(w io.Writer) {
 			cmp.Or(p.Region, p.KeyRing),
 			p.Identity,
 			format.Time(p.VerifiedAt),
-		})
+		}
+		if checked {
+			var result string
+			if p.CheckedAt != "" {
+				result = p.RoleCheck.DisplayName()
+			}
+			row = append(row, result, format.Time(p.CheckedAt))
+		}
+		_ = table.Append(row)
 	}
 	_ = table.Render()
 	fmt.Fprintln(w)

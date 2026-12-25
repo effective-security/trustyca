@@ -2,14 +2,21 @@ package admin
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/trustyca/api/client"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/mocks/mockclient"
 	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -119,4 +126,146 @@ func TestService_ListIssuers(t *testing.T) {
 	caDb.EXPECT().ListIssuers(ctx, gomock.Any()).Return(&model.IssuerResult{Rows: []*model.Issuer{{ID: xdb.NewID(3), Config: []byte(`nope`)}}}, nil)
 	_, err = svc.ListIssuers(ctx, &privpb.ListAllIssuersRequest{})
 	assert.EqualError(t, err, "unexpected: unable to read issuers")
+}
+
+// metadataBackend answers the metadata of the signing plane, or its failure
+type metadataBackend struct {
+	privpb.UnimplementedBackendServer
+	res   *pb.ServerMetadata
+	err   error
+	calls int
+}
+
+func (b *metadataBackend) GetServerMetadata(context.Context, *privpb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	b.calls++
+	return b.res, b.err
+}
+
+// TestService_ListIssuers_UnlistedURLs covers the addresses of the issuers
+// of a support list: the list of the deployment is that of the signing plane
+func TestService_ListIssuers_UnlistedURLs(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	caDb := mocktrustycadb.NewMockCaReadonlyDb(ctrl)
+	be := &metadataBackend{
+		res: &pb.ServerMetadata{
+			IssuerURLs: &pb.IssuerURLs{
+				AiaURL: &pb.IssuerURLTemplates{
+					Mode:    pb.IssuerURLMode_Restricted,
+					Allowed: []string{"http://aia.example.com/:ISSUER_ID"},
+				},
+			},
+		},
+	}
+	svc := Service{
+		ca:      caDb,
+		backend: shared.NewStaticBackendLocator(be),
+	}
+	issuer := func(id uint64, cfg string) *model.Issuer {
+		return &model.Issuer{
+			ID:     xdb.NewID(id),
+			OrgID:  xdb.NewID(100),
+			Status: pb.IssuerStatus_Active,
+			Config: model.JSON(cfg),
+		}
+	}
+	list := func(rows ...*model.Issuer) *pb.IssuersResponse {
+		t.Helper()
+		caDb.EXPECT().ListIssuers(gomock.Any(), gomock.Any()).Return(&model.IssuerResult{Rows: rows}, nil)
+		res, err := svc.ListIssuers(t.Context(), &privpb.ListAllIssuersRequest{})
+		require.NoError(t, err)
+		require.Len(t, res.Issuers, len(rows))
+		return res
+	}
+	old := issuer(1, `{"AiaURL":"http://old.example.com/ca.crt"}`)
+	listed := issuer(2, `{"AiaURL":"http://aia.example.com/${ISSUER_ID}"}`)
+
+	res := list(old, listed)
+	assert.Equal(t, []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL}, res.Issuers[0].UnlistedURLs)
+	assert.Empty(t, res.Issuers[1].UnlistedURLs)
+	assert.False(t, res.URLsUnchecked)
+	assert.Equal(t, 1, be.calls, "one request for a page")
+
+	// an empty page has nothing to check
+	res = list()
+	assert.False(t, res.URLsUnchecked)
+	assert.Equal(t, 1, be.calls)
+
+	// the support list works while the signing plane does not, and does not
+	// say that the addresses are listed
+	be.res, be.err = nil, errors.New("backend down")
+	res = list(old)
+	assert.Empty(t, res.Issuers[0].UnlistedURLs)
+	assert.True(t, res.URLsUnchecked)
+}
+
+// stalledBackend does not answer before the end of the context
+type stalledBackend struct {
+	privpb.UnimplementedBackendServer
+}
+
+func (b *stalledBackend) GetServerMetadata(ctx context.Context, _ *privpb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// TestService_ListIssuers_StalledBackend covers a signing plane that does not
+// answer, or that cannot be dialed: the page is there well before the caller
+// gives up
+func TestService_ListIssuers_StalledBackend(t *testing.T) {
+	t.Parallel()
+	for _, dial := range []bool{false, true} {
+		for _, timeout := range []time.Duration{0, time.Second, time.Minute} {
+			t.Run(fmt.Sprintf("dial=%t,timeout=%s", dial, timeout), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					ctrl := gomock.NewController(t)
+					caDb := mocktrustycadb.NewMockCaReadonlyDb(ctrl)
+					caDb.EXPECT().ListIssuers(gomock.Any(), gomock.Any()).Return(&model.IssuerResult{
+						Rows: []*model.Issuer{
+							{
+								ID:     xdb.NewID(1),
+								OrgID:  xdb.NewID(100),
+								Status: pb.IssuerStatus_Active,
+								Config: model.JSON(`{"AiaURL":"http://old.example.com/ca.crt"}`),
+							},
+						},
+					}, nil)
+					svc := Service{
+						ca:      caDb,
+						backend: shared.NewStaticBackendLocator(&stalledBackend{}),
+					}
+					if dial {
+						factory := mockclient.NewMockFactory(ctrl)
+						factory.EXPECT().BackendClient(gomock.Any(), gomock.Any()).DoAndReturn(
+							func(string, string, ...client.Option) (privpb.BackendServer, io.Closer, error) {
+								time.Sleep(time.Hour)
+								return nil, nil, errors.New("backend down")
+							})
+						svc.backend = shared.NewBackendLocator(nil, factory, "admin", "backend")
+					}
+					ctx := t.Context()
+					if timeout > 0 {
+						var cancel context.CancelFunc
+						ctx, cancel = context.WithTimeout(ctx, timeout)
+						defer cancel()
+					}
+					started := time.Now()
+					res, err := svc.ListIssuers(ctx, &privpb.ListAllIssuersRequest{})
+					require.NoError(t, err)
+					assert.Len(t, res.Issuers, 1)
+					assert.True(t, res.URLsUnchecked)
+					assert.NoError(t, ctx.Err(), "the caller still waits")
+					took := time.Since(started)
+					assert.LessOrEqual(t, took, 2*time.Second)
+					if timeout > 0 {
+						assert.LessOrEqual(t, took, timeout/2)
+					}
+					// the dial ends in the background
+					time.Sleep(2 * time.Hour)
+					synctest.Wait()
+				})
+			})
+		}
+	}
 }

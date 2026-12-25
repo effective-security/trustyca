@@ -78,6 +78,54 @@ const (
 	IssuerIDPlaceholder = ":ISSUER_ID"
 )
 
+// The names of the URL templates of an issuer, as pb.IssuerConfig spells
+// them: an error or a report about an address names it so
+const (
+	AiaURLField  = "AiaURL"
+	OcspURLField = "OcspURL"
+	CrlURLField  = "CrlURL"
+)
+
+// NormalIssuerURL returns the template with the `:ISSUER_ID` placeholder in
+// place of `${ISSUER_ID}`: the two spell one template
+func NormalIssuerURL(template string) string {
+	return strings.ReplaceAll(template, IssuerIDVariable, IssuerIDPlaceholder)
+}
+
+// SetUnlistedURLs sets the UnlistedURLs of the issuers: the addresses of
+// their settings that the deployment does not list (urls, the IssuerURLs of
+// the server metadata). Only an issuer that signs certificates, now or once
+// it is activated, has any. An address without a list takes any template.
+func SetUnlistedURLs(urls *pb.IssuerURLs, issuers ...*pb.Issuer) {
+	for _, issuer := range issuers {
+		issuer.UnlistedURLs = nil
+		if issuer.Status != pb.IssuerStatus_Active && issuer.Status != pb.IssuerStatus_Pending {
+			continue
+		}
+		cfg := issuer.Config
+		for _, address := range []struct {
+			field    pb.IssuerURLField_Enum
+			template string
+			allowed  []string
+		}{
+			{field: pb.IssuerURLField_AiaURL, template: cfg.GetAiaURL(), allowed: urls.GetAiaURL().GetAllowed()},
+			{field: pb.IssuerURLField_OcspURL, template: cfg.GetOcspURL(), allowed: urls.GetOcspURL().GetAllowed()},
+			{field: pb.IssuerURLField_CrlURL, template: cfg.GetCrlURL(), allowed: urls.GetCrlURL().GetAllowed()},
+		} {
+			if !IssuerURLListed(address.template, address.allowed) {
+				issuer.UnlistedURLs = append(issuer.UnlistedURLs, address.field)
+			}
+		}
+	}
+}
+
+// IssuerURLListed says whether the settings of an issuer may name the
+// template: the list has it, in either spelling of the placeholder, or there
+// is no list, or no address
+func IssuerURLListed(template string, allowed []string) bool {
+	return template == "" || len(allowed) == 0 || slices.Contains(allowed, NormalIssuerURL(template))
+}
+
 // ExpandIssuerURL returns the URL of an AIA, CRL or OCSP template of an
 // issuer with its Subject Key Identifier in place of the placeholders, as
 // the authority puts it in the certificates it issues

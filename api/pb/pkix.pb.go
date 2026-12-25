@@ -712,6 +712,73 @@ func (KeyProviderStatus_Enum) EnumDescriptor() ([]byte, []int) {
 	return file_pkix_proto_rawDescGZIP(), []int{10, 0}
 }
 
+// KeyProviderCheck defines the result of the last scheduled check of the
+// role of a key provider of an org: whether its trust policy still
+// requires the external ID
+type KeyProviderCheck_Enum int32
+
+const (
+	// Unknown indicates that the check was not repeated since the
+	// credentials were verified, or that they are not a role
+	KeyProviderCheck_Unknown KeyProviderCheck_Enum = 0
+	// Passed indicates that the role is assumed with its external ID and
+	// with no other
+	KeyProviderCheck_Passed KeyProviderCheck_Enum = 1
+	// Open indicates that the role does not require its exact external
+	// ID: it is assumed without one, or with another one, so anyone who
+	// can name it to the service could use it. The issuers that have
+	// their key there keep signing, and no new one is made there until
+	// the role is verified or checked again
+	KeyProviderCheck_Open KeyProviderCheck_Enum = 2
+	// Denied indicates that the service cannot assume the role with its
+	// external ID, which does not show that it is denied to others. No
+	// new issuer is made there, as for Open
+	KeyProviderCheck_Denied KeyProviderCheck_Enum = 3
+)
+
+// Enum value maps for KeyProviderCheck_Enum.
+var (
+	KeyProviderCheck_Enum_name = map[int32]string{
+		0: "Unknown",
+		1: "Passed",
+		2: "Open",
+		3: "Denied",
+	}
+	KeyProviderCheck_Enum_value = map[string]int32{
+		"Unknown": 0,
+		"Passed":  1,
+		"Open":    2,
+		"Denied":  3,
+	}
+)
+
+func (x KeyProviderCheck_Enum) Enum() *KeyProviderCheck_Enum {
+	p := new(KeyProviderCheck_Enum)
+	*p = x
+	return p
+}
+
+func (x KeyProviderCheck_Enum) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (KeyProviderCheck_Enum) Descriptor() protoreflect.EnumDescriptor {
+	return file_pkix_proto_enumTypes[11].Descriptor()
+}
+
+func (KeyProviderCheck_Enum) Type() protoreflect.EnumType {
+	return &file_pkix_proto_enumTypes[11]
+}
+
+func (x KeyProviderCheck_Enum) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use KeyProviderCheck_Enum.Descriptor instead.
+func (KeyProviderCheck_Enum) EnumDescriptor() ([]byte, []int) {
+	return file_pkix_proto_rawDescGZIP(), []int{11, 0}
+}
+
 // IssuerURLMode defines how the server treats one of the URL templates
 // of an IssuerConfig (AiaURL, OcspURL or CrlURL)
 type IssuerURLMode_Enum int32
@@ -757,11 +824,11 @@ func (x IssuerURLMode_Enum) String() string {
 }
 
 func (IssuerURLMode_Enum) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkix_proto_enumTypes[11].Descriptor()
+	return file_pkix_proto_enumTypes[12].Descriptor()
 }
 
 func (IssuerURLMode_Enum) Type() protoreflect.EnumType {
-	return &file_pkix_proto_enumTypes[11]
+	return &file_pkix_proto_enumTypes[12]
 }
 
 func (x IssuerURLMode_Enum) Number() protoreflect.EnumNumber {
@@ -770,7 +837,65 @@ func (x IssuerURLMode_Enum) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use IssuerURLMode_Enum.Descriptor instead.
 func (IssuerURLMode_Enum) EnumDescriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{11, 0}
+	return file_pkix_proto_rawDescGZIP(), []int{12, 0}
+}
+
+// IssuerURLField names one of the public addresses of an IssuerConfig
+type IssuerURLField_Enum int32
+
+const (
+	// Unknown indicates that the address is unknown
+	IssuerURLField_Unknown IssuerURLField_Enum = 0
+	// AiaURL is the address of the certificate of the issuer
+	// (IssuerConfig.AiaURL)
+	IssuerURLField_AiaURL IssuerURLField_Enum = 1
+	// OcspURL is the address of the OCSP responder (IssuerConfig.OcspURL)
+	IssuerURLField_OcspURL IssuerURLField_Enum = 2
+	// CrlURL is the CRL distribution point (IssuerConfig.CrlURL)
+	IssuerURLField_CrlURL IssuerURLField_Enum = 3
+)
+
+// Enum value maps for IssuerURLField_Enum.
+var (
+	IssuerURLField_Enum_name = map[int32]string{
+		0: "Unknown",
+		1: "AiaURL",
+		2: "OcspURL",
+		3: "CrlURL",
+	}
+	IssuerURLField_Enum_value = map[string]int32{
+		"Unknown": 0,
+		"AiaURL":  1,
+		"OcspURL": 2,
+		"CrlURL":  3,
+	}
+)
+
+func (x IssuerURLField_Enum) Enum() *IssuerURLField_Enum {
+	p := new(IssuerURLField_Enum)
+	*p = x
+	return p
+}
+
+func (x IssuerURLField_Enum) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (IssuerURLField_Enum) Descriptor() protoreflect.EnumDescriptor {
+	return file_pkix_proto_enumTypes[13].Descriptor()
+}
+
+func (IssuerURLField_Enum) Type() protoreflect.EnumType {
+	return &file_pkix_proto_enumTypes[13]
+}
+
+func (x IssuerURLField_Enum) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use IssuerURLField_Enum.Descriptor instead.
+func (IssuerURLField_Enum) EnumDescriptor() ([]byte, []int) {
+	return file_pkix_proto_rawDescGZIP(), []int{13, 0}
 }
 
 // AuthorityType defines type constants for authorities
@@ -823,11 +948,11 @@ func (x AuthorityType_Enum) String() string {
 }
 
 func (AuthorityType_Enum) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkix_proto_enumTypes[12].Descriptor()
+	return file_pkix_proto_enumTypes[14].Descriptor()
 }
 
 func (AuthorityType_Enum) Type() protoreflect.EnumType {
-	return &file_pkix_proto_enumTypes[12]
+	return &file_pkix_proto_enumTypes[14]
 }
 
 func (x AuthorityType_Enum) Number() protoreflect.EnumNumber {
@@ -836,7 +961,7 @@ func (x AuthorityType_Enum) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AuthorityType_Enum.Descriptor instead.
 func (AuthorityType_Enum) EnumDescriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{12, 0}
+	return file_pkix_proto_rawDescGZIP(), []int{14, 0}
 }
 
 type Trust struct {
@@ -1250,6 +1375,42 @@ func (*KeyProviderStatus) Descriptor() ([]byte, []int) {
 	return file_pkix_proto_rawDescGZIP(), []int{10}
 }
 
+type KeyProviderCheck struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KeyProviderCheck) Reset() {
+	*x = KeyProviderCheck{}
+	mi := &file_pkix_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KeyProviderCheck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KeyProviderCheck) ProtoMessage() {}
+
+func (x *KeyProviderCheck) ProtoReflect() protoreflect.Message {
+	mi := &file_pkix_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KeyProviderCheck.ProtoReflect.Descriptor instead.
+func (*KeyProviderCheck) Descriptor() ([]byte, []int) {
+	return file_pkix_proto_rawDescGZIP(), []int{11}
+}
+
 type IssuerURLMode struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1258,7 +1419,7 @@ type IssuerURLMode struct {
 
 func (x *IssuerURLMode) Reset() {
 	*x = IssuerURLMode{}
-	mi := &file_pkix_proto_msgTypes[11]
+	mi := &file_pkix_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1270,7 +1431,7 @@ func (x *IssuerURLMode) String() string {
 func (*IssuerURLMode) ProtoMessage() {}
 
 func (x *IssuerURLMode) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[11]
+	mi := &file_pkix_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1283,7 +1444,43 @@ func (x *IssuerURLMode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssuerURLMode.ProtoReflect.Descriptor instead.
 func (*IssuerURLMode) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{11}
+	return file_pkix_proto_rawDescGZIP(), []int{12}
+}
+
+type IssuerURLField struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssuerURLField) Reset() {
+	*x = IssuerURLField{}
+	mi := &file_pkix_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssuerURLField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssuerURLField) ProtoMessage() {}
+
+func (x *IssuerURLField) ProtoReflect() protoreflect.Message {
+	mi := &file_pkix_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssuerURLField.ProtoReflect.Descriptor instead.
+func (*IssuerURLField) Descriptor() ([]byte, []int) {
+	return file_pkix_proto_rawDescGZIP(), []int{13}
 }
 
 type AuthorityType struct {
@@ -1294,7 +1491,7 @@ type AuthorityType struct {
 
 func (x *AuthorityType) Reset() {
 	*x = AuthorityType{}
-	mi := &file_pkix_proto_msgTypes[12]
+	mi := &file_pkix_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1306,7 +1503,7 @@ func (x *AuthorityType) String() string {
 func (*AuthorityType) ProtoMessage() {}
 
 func (x *AuthorityType) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[12]
+	mi := &file_pkix_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1319,7 +1516,7 @@ func (x *AuthorityType) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorityType.ProtoReflect.Descriptor instead.
 func (*AuthorityType) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{12}
+	return file_pkix_proto_rawDescGZIP(), []int{14}
 }
 
 // RootCertificate provides X509 Root Certificate information
@@ -1351,7 +1548,7 @@ type RootCertificate struct {
 
 func (x *RootCertificate) Reset() {
 	*x = RootCertificate{}
-	mi := &file_pkix_proto_msgTypes[13]
+	mi := &file_pkix_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1363,7 +1560,7 @@ func (x *RootCertificate) String() string {
 func (*RootCertificate) ProtoMessage() {}
 
 func (x *RootCertificate) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[13]
+	mi := &file_pkix_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1376,7 +1573,7 @@ func (x *RootCertificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootCertificate.ProtoReflect.Descriptor instead.
 func (*RootCertificate) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{13}
+	return file_pkix_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RootCertificate) GetID() string {
@@ -1496,7 +1693,7 @@ type Certificate struct {
 
 func (x *Certificate) Reset() {
 	*x = Certificate{}
-	mi := &file_pkix_proto_msgTypes[14]
+	mi := &file_pkix_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1508,7 +1705,7 @@ func (x *Certificate) String() string {
 func (*Certificate) ProtoMessage() {}
 
 func (x *Certificate) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[14]
+	mi := &file_pkix_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1521,7 +1718,7 @@ func (x *Certificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Certificate.ProtoReflect.Descriptor instead.
 func (*Certificate) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{14}
+	return file_pkix_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Certificate) GetID() string {
@@ -1674,7 +1871,7 @@ type RevokedCertificate struct {
 
 func (x *RevokedCertificate) Reset() {
 	*x = RevokedCertificate{}
-	mi := &file_pkix_proto_msgTypes[15]
+	mi := &file_pkix_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1686,7 +1883,7 @@ func (x *RevokedCertificate) String() string {
 func (*RevokedCertificate) ProtoMessage() {}
 
 func (x *RevokedCertificate) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[15]
+	mi := &file_pkix_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1699,7 +1896,7 @@ func (x *RevokedCertificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokedCertificate.ProtoReflect.Descriptor instead.
 func (*RevokedCertificate) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{15}
+	return file_pkix_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RevokedCertificate) GetCertificate() *Certificate {
@@ -1759,7 +1956,7 @@ type Crl struct {
 
 func (x *Crl) Reset() {
 	*x = Crl{}
-	mi := &file_pkix_proto_msgTypes[16]
+	mi := &file_pkix_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1771,7 +1968,7 @@ func (x *Crl) String() string {
 func (*Crl) ProtoMessage() {}
 
 func (x *Crl) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[16]
+	mi := &file_pkix_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1784,7 +1981,7 @@ func (x *Crl) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Crl.ProtoReflect.Descriptor instead.
 func (*Crl) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{16}
+	return file_pkix_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Crl) GetID() string {
@@ -1872,7 +2069,7 @@ type X509Name struct {
 
 func (x *X509Name) Reset() {
 	*x = X509Name{}
-	mi := &file_pkix_proto_msgTypes[17]
+	mi := &file_pkix_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1884,7 +2081,7 @@ func (x *X509Name) String() string {
 func (*X509Name) ProtoMessage() {}
 
 func (x *X509Name) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[17]
+	mi := &file_pkix_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1897,7 +2094,7 @@ func (x *X509Name) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use X509Name.ProtoReflect.Descriptor instead.
 func (*X509Name) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{17}
+	return file_pkix_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *X509Name) GetCountry() string {
@@ -1954,7 +2151,7 @@ type X509Subject struct {
 
 func (x *X509Subject) Reset() {
 	*x = X509Subject{}
-	mi := &file_pkix_proto_msgTypes[18]
+	mi := &file_pkix_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1966,7 +2163,7 @@ func (x *X509Subject) String() string {
 func (*X509Subject) ProtoMessage() {}
 
 func (x *X509Subject) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[18]
+	mi := &file_pkix_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1979,7 +2176,7 @@ func (x *X509Subject) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use X509Subject.ProtoReflect.Descriptor instead.
 func (*X509Subject) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{18}
+	return file_pkix_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *X509Subject) GetCommonName() string {
@@ -2016,7 +2213,7 @@ type CAConstraint struct {
 
 func (x *CAConstraint) Reset() {
 	*x = CAConstraint{}
-	mi := &file_pkix_proto_msgTypes[19]
+	mi := &file_pkix_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2028,7 +2225,7 @@ func (x *CAConstraint) String() string {
 func (*CAConstraint) ProtoMessage() {}
 
 func (x *CAConstraint) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[19]
+	mi := &file_pkix_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2041,7 +2238,7 @@ func (x *CAConstraint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CAConstraint.ProtoReflect.Descriptor instead.
 func (*CAConstraint) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{19}
+	return file_pkix_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CAConstraint) GetIsCA() bool {
@@ -2072,7 +2269,7 @@ type CSRAllowedFields struct {
 
 func (x *CSRAllowedFields) Reset() {
 	*x = CSRAllowedFields{}
-	mi := &file_pkix_proto_msgTypes[20]
+	mi := &file_pkix_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2084,7 +2281,7 @@ func (x *CSRAllowedFields) String() string {
 func (*CSRAllowedFields) ProtoMessage() {}
 
 func (x *CSRAllowedFields) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[20]
+	mi := &file_pkix_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2097,7 +2294,7 @@ func (x *CSRAllowedFields) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CSRAllowedFields.ProtoReflect.Descriptor instead.
 func (*CSRAllowedFields) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{20}
+	return file_pkix_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CSRAllowedFields) GetSubject() bool {
@@ -2147,7 +2344,7 @@ type CertificatePolicyQualifier struct {
 
 func (x *CertificatePolicyQualifier) Reset() {
 	*x = CertificatePolicyQualifier{}
-	mi := &file_pkix_proto_msgTypes[21]
+	mi := &file_pkix_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2159,7 +2356,7 @@ func (x *CertificatePolicyQualifier) String() string {
 func (*CertificatePolicyQualifier) ProtoMessage() {}
 
 func (x *CertificatePolicyQualifier) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[21]
+	mi := &file_pkix_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2172,7 +2369,7 @@ func (x *CertificatePolicyQualifier) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CertificatePolicyQualifier.ProtoReflect.Descriptor instead.
 func (*CertificatePolicyQualifier) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{21}
+	return file_pkix_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *CertificatePolicyQualifier) GetType() string {
@@ -2201,7 +2398,7 @@ type CertificatePolicy struct {
 
 func (x *CertificatePolicy) Reset() {
 	*x = CertificatePolicy{}
-	mi := &file_pkix_proto_msgTypes[22]
+	mi := &file_pkix_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2213,7 +2410,7 @@ func (x *CertificatePolicy) String() string {
 func (*CertificatePolicy) ProtoMessage() {}
 
 func (x *CertificatePolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[22]
+	mi := &file_pkix_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2226,7 +2423,7 @@ func (x *CertificatePolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CertificatePolicy.ProtoReflect.Descriptor instead.
 func (*CertificatePolicy) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{22}
+	return file_pkix_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *CertificatePolicy) GetID() string {
@@ -2258,7 +2455,7 @@ type X509Extension struct {
 
 func (x *X509Extension) Reset() {
 	*x = X509Extension{}
-	mi := &file_pkix_proto_msgTypes[23]
+	mi := &file_pkix_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2270,7 +2467,7 @@ func (x *X509Extension) String() string {
 func (*X509Extension) ProtoMessage() {}
 
 func (x *X509Extension) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[23]
+	mi := &file_pkix_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2283,7 +2480,7 @@ func (x *X509Extension) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use X509Extension.ProtoReflect.Descriptor instead.
 func (*X509Extension) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{23}
+	return file_pkix_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *X509Extension) GetID() string {
@@ -2392,7 +2589,7 @@ type CertProfile struct {
 
 func (x *CertProfile) Reset() {
 	*x = CertProfile{}
-	mi := &file_pkix_proto_msgTypes[24]
+	mi := &file_pkix_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2404,7 +2601,7 @@ func (x *CertProfile) String() string {
 func (*CertProfile) ProtoMessage() {}
 
 func (x *CertProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[24]
+	mi := &file_pkix_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2417,7 +2614,7 @@ func (x *CertProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CertProfile.ProtoReflect.Descriptor instead.
 func (*CertProfile) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{24}
+	return file_pkix_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CertProfile) GetID() string {
@@ -2622,7 +2819,7 @@ type IssuerSerial struct {
 
 func (x *IssuerSerial) Reset() {
 	*x = IssuerSerial{}
-	mi := &file_pkix_proto_msgTypes[25]
+	mi := &file_pkix_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2634,7 +2831,7 @@ func (x *IssuerSerial) String() string {
 func (*IssuerSerial) ProtoMessage() {}
 
 func (x *IssuerSerial) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[25]
+	mi := &file_pkix_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2647,7 +2844,7 @@ func (x *IssuerSerial) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssuerSerial.ProtoReflect.Descriptor instead.
 func (*IssuerSerial) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{25}
+	return file_pkix_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *IssuerSerial) GetIKID() string {
@@ -2681,7 +2878,7 @@ type KeySpec struct {
 
 func (x *KeySpec) Reset() {
 	*x = KeySpec{}
-	mi := &file_pkix_proto_msgTypes[26]
+	mi := &file_pkix_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2693,7 +2890,7 @@ func (x *KeySpec) String() string {
 func (*KeySpec) ProtoMessage() {}
 
 func (x *KeySpec) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[26]
+	mi := &file_pkix_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2706,7 +2903,7 @@ func (x *KeySpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeySpec.ProtoReflect.Descriptor instead.
 func (*KeySpec) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{26}
+	return file_pkix_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *KeySpec) GetAlgo() string {
@@ -2761,7 +2958,7 @@ type IssuerConfig struct {
 
 func (x *IssuerConfig) Reset() {
 	*x = IssuerConfig{}
-	mi := &file_pkix_proto_msgTypes[27]
+	mi := &file_pkix_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2773,7 +2970,7 @@ func (x *IssuerConfig) String() string {
 func (*IssuerConfig) ProtoMessage() {}
 
 func (x *IssuerConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[27]
+	mi := &file_pkix_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2786,7 +2983,7 @@ func (x *IssuerConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssuerConfig.ProtoReflect.Descriptor instead.
 func (*IssuerConfig) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{27}
+	return file_pkix_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *IssuerConfig) GetAiaURL() string {
@@ -2877,7 +3074,7 @@ type IssuerURLTemplates struct {
 
 func (x *IssuerURLTemplates) Reset() {
 	*x = IssuerURLTemplates{}
-	mi := &file_pkix_proto_msgTypes[28]
+	mi := &file_pkix_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2889,7 +3086,7 @@ func (x *IssuerURLTemplates) String() string {
 func (*IssuerURLTemplates) ProtoMessage() {}
 
 func (x *IssuerURLTemplates) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[28]
+	mi := &file_pkix_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2902,7 +3099,7 @@ func (x *IssuerURLTemplates) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssuerURLTemplates.ProtoReflect.Descriptor instead.
 func (*IssuerURLTemplates) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{28}
+	return file_pkix_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *IssuerURLTemplates) GetMode() IssuerURLMode_Enum {
@@ -2944,7 +3141,7 @@ type IssuerURLs struct {
 
 func (x *IssuerURLs) Reset() {
 	*x = IssuerURLs{}
-	mi := &file_pkix_proto_msgTypes[29]
+	mi := &file_pkix_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2956,7 +3153,7 @@ func (x *IssuerURLs) String() string {
 func (*IssuerURLs) ProtoMessage() {}
 
 func (x *IssuerURLs) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[29]
+	mi := &file_pkix_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2969,7 +3166,7 @@ func (x *IssuerURLs) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssuerURLs.ProtoReflect.Descriptor instead.
 func (*IssuerURLs) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{29}
+	return file_pkix_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *IssuerURLs) GetAiaURL() *IssuerURLTemplates {
@@ -3016,7 +3213,7 @@ type KeyProvider struct {
 
 func (x *KeyProvider) Reset() {
 	*x = KeyProvider{}
-	mi := &file_pkix_proto_msgTypes[30]
+	mi := &file_pkix_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3028,7 +3225,7 @@ func (x *KeyProvider) String() string {
 func (*KeyProvider) ProtoMessage() {}
 
 func (x *KeyProvider) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[30]
+	mi := &file_pkix_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3041,7 +3238,7 @@ func (x *KeyProvider) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyProvider.ProtoReflect.Descriptor instead.
 func (*KeyProvider) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{30}
+	return file_pkix_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *KeyProvider) GetName() string {
@@ -3103,7 +3300,7 @@ type KeyProviderCredentials struct {
 
 func (x *KeyProviderCredentials) Reset() {
 	*x = KeyProviderCredentials{}
-	mi := &file_pkix_proto_msgTypes[31]
+	mi := &file_pkix_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3115,7 +3312,7 @@ func (x *KeyProviderCredentials) String() string {
 func (*KeyProviderCredentials) ProtoMessage() {}
 
 func (x *KeyProviderCredentials) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[31]
+	mi := &file_pkix_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3128,7 +3325,7 @@ func (x *KeyProviderCredentials) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyProviderCredentials.ProtoReflect.Descriptor instead.
 func (*KeyProviderCredentials) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{31}
+	return file_pkix_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *KeyProviderCredentials) GetRoleARN() string {
@@ -3207,14 +3404,20 @@ type OrgKeyProvider struct {
 	// CreatedAt in RFC3339 format
 	CreatedAt string `protobuf:"bytes,16,opt,name=CreatedAt,proto3" json:"CreatedAt,omitempty"`
 	// UpdatedAt in RFC3339 format
-	UpdatedAt     string `protobuf:"bytes,17,opt,name=UpdatedAt,proto3" json:"UpdatedAt,omitempty"`
+	UpdatedAt string `protobuf:"bytes,17,opt,name=UpdatedAt,proto3" json:"UpdatedAt,omitempty"`
+	// RoleCheck is the result of the last scheduled check of the role of an
+	// AWS provider
+	RoleCheck KeyProviderCheck_Enum `protobuf:"varint,18,opt,name=RoleCheck,proto3,enum=pb.KeyProviderCheck_Enum" json:"RoleCheck,omitempty"`
+	// CheckedAt is when the role was checked last after its verification, in
+	// RFC3339 format; empty when it was not
+	CheckedAt     string `protobuf:"bytes,19,opt,name=CheckedAt,proto3" json:"CheckedAt,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OrgKeyProvider) Reset() {
 	*x = OrgKeyProvider{}
-	mi := &file_pkix_proto_msgTypes[32]
+	mi := &file_pkix_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3226,7 +3429,7 @@ func (x *OrgKeyProvider) String() string {
 func (*OrgKeyProvider) ProtoMessage() {}
 
 func (x *OrgKeyProvider) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[32]
+	mi := &file_pkix_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3239,7 +3442,7 @@ func (x *OrgKeyProvider) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgKeyProvider.ProtoReflect.Descriptor instead.
 func (*OrgKeyProvider) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{32}
+	return file_pkix_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *OrgKeyProvider) GetID() string {
@@ -3361,6 +3564,20 @@ func (x *OrgKeyProvider) GetUpdatedAt() string {
 	return ""
 }
 
+func (x *OrgKeyProvider) GetRoleCheck() KeyProviderCheck_Enum {
+	if x != nil {
+		return x.RoleCheck
+	}
+	return KeyProviderCheck_Unknown
+}
+
+func (x *OrgKeyProvider) GetCheckedAt() string {
+	if x != nil {
+		return x.CheckedAt
+	}
+	return ""
+}
+
 // Issuer provides issuing authority information.
 // Private key material is never returned.
 type Issuer struct {
@@ -3430,14 +3647,21 @@ type Issuer struct {
 	// CreatedAt in RFC3339 format
 	CreatedAt string `protobuf:"bytes,24,opt,name=CreatedAt,proto3" json:"CreatedAt,omitempty"`
 	// UpdatedAt in RFC3339 format
-	UpdatedAt     string `protobuf:"bytes,25,opt,name=UpdatedAt,proto3" json:"UpdatedAt,omitempty"`
+	UpdatedAt string `protobuf:"bytes,25,opt,name=UpdatedAt,proto3" json:"UpdatedAt,omitempty"`
+	// UnlistedURLs names the public addresses of the Config that the
+	// deployment does not list (ServerMetadata.IssuerURLs, mode Restricted).
+	// An issuer registered before the list keeps signing with its address
+	// until an update names a listed one. It is reported for the issuers that
+	// sign certificates, now or once activated (Active and Pending); empty
+	// when every address is listed.
+	UnlistedURLs  []IssuerURLField_Enum `protobuf:"varint,29,rep,packed,name=UnlistedURLs,proto3,enum=pb.IssuerURLField_Enum" json:"UnlistedURLs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Issuer) Reset() {
 	*x = Issuer{}
-	mi := &file_pkix_proto_msgTypes[33]
+	mi := &file_pkix_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3449,7 +3673,7 @@ func (x *Issuer) String() string {
 func (*Issuer) ProtoMessage() {}
 
 func (x *Issuer) ProtoReflect() protoreflect.Message {
-	mi := &file_pkix_proto_msgTypes[33]
+	mi := &file_pkix_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3462,7 +3686,7 @@ func (x *Issuer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Issuer.ProtoReflect.Descriptor instead.
 func (*Issuer) Descriptor() ([]byte, []int) {
-	return file_pkix_proto_rawDescGZIP(), []int{33}
+	return file_pkix_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *Issuer) GetID() string {
@@ -3661,6 +3885,13 @@ func (x *Issuer) GetUpdatedAt() string {
 	return ""
 }
 
+func (x *Issuer) GetUnlistedURLs() []IssuerURLField_Enum {
+	if x != nil {
+		return x.UnlistedURLs
+	}
+	return nil
+}
+
 var File_pkix_proto protoreflect.FileDescriptor
 
 const file_pkix_proto_rawDesc = "" +
@@ -3751,14 +3982,30 @@ const file_pkix_proto_rawDesc = "" +
 	"\aUnknown\x10\x00\x12\v\n" +
 	"\aPending\x10\x01\x12\n" +
 	"\n" +
-	"\x06Active\x10\x02\"U\n" +
+	"\x06Active\x10\x02\"I\n" +
+	"\x10KeyProviderCheck\"5\n" +
+	"\x04Enum\x12\v\n" +
+	"\aUnknown\x10\x00\x12\n" +
+	"\n" +
+	"\x06Passed\x10\x01\x12\b\n" +
+	"\x04Open\x10\x02\x12\n" +
+	"\n" +
+	"\x06Denied\x10\x03\"U\n" +
 	"\rIssuerURLMode\"D\n" +
 	"\x04Enum\x12\v\n" +
 	"\aUnknown\x10\x00\x12\x10\n" +
 	"\fUnconfigured\x10\x01\x12\r\n" +
 	"\tSuggested\x10\x02\x12\x0e\n" +
 	"\n" +
-	"Restricted\x10\x03\"n\n" +
+	"Restricted\x10\x03\"J\n" +
+	"\x0eIssuerURLField\"8\n" +
+	"\x04Enum\x12\v\n" +
+	"\aUnknown\x10\x00\x12\n" +
+	"\n" +
+	"\x06AiaURL\x10\x01\x12\v\n" +
+	"\aOcspURL\x10\x02\x12\n" +
+	"\n" +
+	"\x06CrlURL\x10\x03\"n\n" +
 	"\rAuthorityType\"]\n" +
 	"\x04Enum\x12\v\n" +
 	"\aUnknown\x10\x00\x12\b\n" +
@@ -3939,7 +4186,7 @@ const file_pkix_proto_rawDesc = "" +
 	"\aRoleARN\x18\x01 \x01(\tR\aRoleARN\x12 \n" +
 	"\vAccessKeyID\x18\x02 \x01(\tR\vAccessKeyID\x12(\n" +
 	"\x0fSecretAccessKey\x18\x03 \x01(\tR\x0fSecretAccessKey\x12,\n" +
-	"\x11ServiceAccountKey\x18\x04 \x01(\tR\x11ServiceAccountKey\"\xa5\x04\n" +
+	"\x11ServiceAccountKey\x18\x04 \x01(\tR\x11ServiceAccountKey\"\xfc\x04\n" +
 	"\x0eOrgKeyProvider\x12\x0e\n" +
 	"\x02ID\x18\x01 \x01(\tR\x02ID\x12\x14\n" +
 	"\x05OrgID\x18\x02 \x01(\tR\x05OrgID\x12\x12\n" +
@@ -3962,7 +4209,9 @@ const file_pkix_proto_rawDesc = "" +
 	"VerifiedAt\x18\x0f \x01(\tR\n" +
 	"VerifiedAt\x12\x1c\n" +
 	"\tCreatedAt\x18\x10 \x01(\tR\tCreatedAt\x12\x1c\n" +
-	"\tUpdatedAt\x18\x11 \x01(\tR\tUpdatedAt\"\xb7\x06\n" +
+	"\tUpdatedAt\x18\x11 \x01(\tR\tUpdatedAt\x127\n" +
+	"\tRoleCheck\x18\x12 \x01(\x0e2\x19.pb.KeyProviderCheck.EnumR\tRoleCheck\x12\x1c\n" +
+	"\tCheckedAt\x18\x13 \x01(\tR\tCheckedAt\"\xf4\x06\n" +
 	"\x06Issuer\x12\x0e\n" +
 	"\x02ID\x18\x01 \x01(\tR\x02ID\x12\x14\n" +
 	"\x05OrgID\x18\x02 \x01(\tR\x05OrgID\x12\x1c\n" +
@@ -3992,7 +4241,8 @@ const file_pkix_proto_rawDesc = "" +
 	"\tCrlNumber\x18\x17 \x01(\tR\tCrlNumber\x12\x18\n" +
 	"\aCrlSign\x18\x1a \x01(\bR\aCrlSign\x12\x1c\n" +
 	"\tCreatedAt\x18\x18 \x01(\tR\tCreatedAt\x12\x1c\n" +
-	"\tUpdatedAt\x18\x19 \x01(\tR\tUpdatedAtB/Z-github.com/effective-security/trustyca/api/pbb\x06proto3"
+	"\tUpdatedAt\x18\x19 \x01(\tR\tUpdatedAt\x12;\n" +
+	"\fUnlistedURLs\x18\x1d \x03(\x0e2\x17.pb.IssuerURLField.EnumR\fUnlistedURLsB/Z-github.com/effective-security/trustyca/api/pbb\x06proto3"
 
 var (
 	file_pkix_proto_rawDescOnce sync.Once
@@ -4006,8 +4256,8 @@ func file_pkix_proto_rawDescGZIP() []byte {
 	return file_pkix_proto_rawDescData
 }
 
-var file_pkix_proto_enumTypes = make([]protoimpl.EnumInfo, 13)
-var file_pkix_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
+var file_pkix_proto_enumTypes = make([]protoimpl.EnumInfo, 15)
+var file_pkix_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
 var file_pkix_proto_goTypes = []any{
 	(Trust_Enum)(0),                    // 0: pb.Trust.Enum
 	(EncodingFormat_Enum)(0),           // 1: pb.EncodingFormat.Enum
@@ -4020,75 +4270,81 @@ var file_pkix_proto_goTypes = []any{
 	(KeyProviderKind_Enum)(0),          // 8: pb.KeyProviderKind.Enum
 	(KeyProviderCloud_Enum)(0),         // 9: pb.KeyProviderCloud.Enum
 	(KeyProviderStatus_Enum)(0),        // 10: pb.KeyProviderStatus.Enum
-	(IssuerURLMode_Enum)(0),            // 11: pb.IssuerURLMode.Enum
-	(AuthorityType_Enum)(0),            // 12: pb.AuthorityType.Enum
-	(*Trust)(nil),                      // 13: pb.Trust
-	(*EncodingFormat)(nil),             // 14: pb.EncodingFormat
-	(*ReasonCode)(nil),                 // 15: pb.ReasonCode
-	(*CertificateStatus)(nil),          // 16: pb.CertificateStatus
-	(*IssuerStatus)(nil),               // 17: pb.IssuerStatus
-	(*CeremonyType)(nil),               // 18: pb.CeremonyType
-	(*CeremonyStatus)(nil),             // 19: pb.CeremonyStatus
-	(*ApprovalDecision)(nil),           // 20: pb.ApprovalDecision
-	(*KeyProviderKind)(nil),            // 21: pb.KeyProviderKind
-	(*KeyProviderCloud)(nil),           // 22: pb.KeyProviderCloud
-	(*KeyProviderStatus)(nil),          // 23: pb.KeyProviderStatus
-	(*IssuerURLMode)(nil),              // 24: pb.IssuerURLMode
-	(*AuthorityType)(nil),              // 25: pb.AuthorityType
-	(*RootCertificate)(nil),            // 26: pb.RootCertificate
-	(*Certificate)(nil),                // 27: pb.Certificate
-	(*RevokedCertificate)(nil),         // 28: pb.RevokedCertificate
-	(*Crl)(nil),                        // 29: pb.Crl
-	(*X509Name)(nil),                   // 30: pb.X509Name
-	(*X509Subject)(nil),                // 31: pb.X509Subject
-	(*CAConstraint)(nil),               // 32: pb.CAConstraint
-	(*CSRAllowedFields)(nil),           // 33: pb.CSRAllowedFields
-	(*CertificatePolicyQualifier)(nil), // 34: pb.CertificatePolicyQualifier
-	(*CertificatePolicy)(nil),          // 35: pb.CertificatePolicy
-	(*X509Extension)(nil),              // 36: pb.X509Extension
-	(*CertProfile)(nil),                // 37: pb.CertProfile
-	(*IssuerSerial)(nil),               // 38: pb.IssuerSerial
-	(*KeySpec)(nil),                    // 39: pb.KeySpec
-	(*IssuerConfig)(nil),               // 40: pb.IssuerConfig
-	(*IssuerURLTemplates)(nil),         // 41: pb.IssuerURLTemplates
-	(*IssuerURLs)(nil),                 // 42: pb.IssuerURLs
-	(*KeyProvider)(nil),                // 43: pb.KeyProvider
-	(*KeyProviderCredentials)(nil),     // 44: pb.KeyProviderCredentials
-	(*OrgKeyProvider)(nil),             // 45: pb.OrgKeyProvider
-	(*Issuer)(nil),                     // 46: pb.Issuer
-	nil,                                // 47: pb.Certificate.MetadataEntry
-	(ItemStatus_Enum)(0),               // 48: pb.ItemStatus.Enum
+	(KeyProviderCheck_Enum)(0),         // 11: pb.KeyProviderCheck.Enum
+	(IssuerURLMode_Enum)(0),            // 12: pb.IssuerURLMode.Enum
+	(IssuerURLField_Enum)(0),           // 13: pb.IssuerURLField.Enum
+	(AuthorityType_Enum)(0),            // 14: pb.AuthorityType.Enum
+	(*Trust)(nil),                      // 15: pb.Trust
+	(*EncodingFormat)(nil),             // 16: pb.EncodingFormat
+	(*ReasonCode)(nil),                 // 17: pb.ReasonCode
+	(*CertificateStatus)(nil),          // 18: pb.CertificateStatus
+	(*IssuerStatus)(nil),               // 19: pb.IssuerStatus
+	(*CeremonyType)(nil),               // 20: pb.CeremonyType
+	(*CeremonyStatus)(nil),             // 21: pb.CeremonyStatus
+	(*ApprovalDecision)(nil),           // 22: pb.ApprovalDecision
+	(*KeyProviderKind)(nil),            // 23: pb.KeyProviderKind
+	(*KeyProviderCloud)(nil),           // 24: pb.KeyProviderCloud
+	(*KeyProviderStatus)(nil),          // 25: pb.KeyProviderStatus
+	(*KeyProviderCheck)(nil),           // 26: pb.KeyProviderCheck
+	(*IssuerURLMode)(nil),              // 27: pb.IssuerURLMode
+	(*IssuerURLField)(nil),             // 28: pb.IssuerURLField
+	(*AuthorityType)(nil),              // 29: pb.AuthorityType
+	(*RootCertificate)(nil),            // 30: pb.RootCertificate
+	(*Certificate)(nil),                // 31: pb.Certificate
+	(*RevokedCertificate)(nil),         // 32: pb.RevokedCertificate
+	(*Crl)(nil),                        // 33: pb.Crl
+	(*X509Name)(nil),                   // 34: pb.X509Name
+	(*X509Subject)(nil),                // 35: pb.X509Subject
+	(*CAConstraint)(nil),               // 36: pb.CAConstraint
+	(*CSRAllowedFields)(nil),           // 37: pb.CSRAllowedFields
+	(*CertificatePolicyQualifier)(nil), // 38: pb.CertificatePolicyQualifier
+	(*CertificatePolicy)(nil),          // 39: pb.CertificatePolicy
+	(*X509Extension)(nil),              // 40: pb.X509Extension
+	(*CertProfile)(nil),                // 41: pb.CertProfile
+	(*IssuerSerial)(nil),               // 42: pb.IssuerSerial
+	(*KeySpec)(nil),                    // 43: pb.KeySpec
+	(*IssuerConfig)(nil),               // 44: pb.IssuerConfig
+	(*IssuerURLTemplates)(nil),         // 45: pb.IssuerURLTemplates
+	(*IssuerURLs)(nil),                 // 46: pb.IssuerURLs
+	(*KeyProvider)(nil),                // 47: pb.KeyProvider
+	(*KeyProviderCredentials)(nil),     // 48: pb.KeyProviderCredentials
+	(*OrgKeyProvider)(nil),             // 49: pb.OrgKeyProvider
+	(*Issuer)(nil),                     // 50: pb.Issuer
+	nil,                                // 51: pb.Certificate.MetadataEntry
+	(ItemStatus_Enum)(0),               // 52: pb.ItemStatus.Enum
 }
 var file_pkix_proto_depIdxs = []int32{
 	0,  // 0: pb.RootCertificate.Trust:type_name -> pb.Trust.Enum
-	47, // 1: pb.Certificate.Metadata:type_name -> pb.Certificate.MetadataEntry
+	51, // 1: pb.Certificate.Metadata:type_name -> pb.Certificate.MetadataEntry
 	3,  // 2: pb.Certificate.Status:type_name -> pb.CertificateStatus.Enum
-	27, // 3: pb.RevokedCertificate.Certificate:type_name -> pb.Certificate
+	31, // 3: pb.RevokedCertificate.Certificate:type_name -> pb.Certificate
 	2,  // 4: pb.RevokedCertificate.Reason:type_name -> pb.ReasonCode.Enum
-	30, // 5: pb.X509Subject.Names:type_name -> pb.X509Name
-	34, // 6: pb.CertificatePolicy.Qualifiers:type_name -> pb.CertificatePolicyQualifier
-	32, // 7: pb.CertProfile.CAConstraint:type_name -> pb.CAConstraint
-	36, // 8: pb.CertProfile.Extensions:type_name -> pb.X509Extension
-	33, // 9: pb.CertProfile.AllowedFields:type_name -> pb.CSRAllowedFields
-	35, // 10: pb.CertProfile.Policies:type_name -> pb.CertificatePolicy
-	48, // 11: pb.CertProfile.Status:type_name -> pb.ItemStatus.Enum
-	11, // 12: pb.IssuerURLTemplates.Mode:type_name -> pb.IssuerURLMode.Enum
-	41, // 13: pb.IssuerURLs.AiaURL:type_name -> pb.IssuerURLTemplates
-	41, // 14: pb.IssuerURLs.OcspURL:type_name -> pb.IssuerURLTemplates
-	41, // 15: pb.IssuerURLs.CrlURL:type_name -> pb.IssuerURLTemplates
+	34, // 5: pb.X509Subject.Names:type_name -> pb.X509Name
+	38, // 6: pb.CertificatePolicy.Qualifiers:type_name -> pb.CertificatePolicyQualifier
+	36, // 7: pb.CertProfile.CAConstraint:type_name -> pb.CAConstraint
+	40, // 8: pb.CertProfile.Extensions:type_name -> pb.X509Extension
+	37, // 9: pb.CertProfile.AllowedFields:type_name -> pb.CSRAllowedFields
+	39, // 10: pb.CertProfile.Policies:type_name -> pb.CertificatePolicy
+	52, // 11: pb.CertProfile.Status:type_name -> pb.ItemStatus.Enum
+	12, // 12: pb.IssuerURLTemplates.Mode:type_name -> pb.IssuerURLMode.Enum
+	45, // 13: pb.IssuerURLs.AiaURL:type_name -> pb.IssuerURLTemplates
+	45, // 14: pb.IssuerURLs.OcspURL:type_name -> pb.IssuerURLTemplates
+	45, // 15: pb.IssuerURLs.CrlURL:type_name -> pb.IssuerURLTemplates
 	8,  // 16: pb.KeyProvider.Kind:type_name -> pb.KeyProviderKind.Enum
-	12, // 17: pb.KeyProvider.Types:type_name -> pb.AuthorityType.Enum
+	14, // 17: pb.KeyProvider.Types:type_name -> pb.AuthorityType.Enum
 	9,  // 18: pb.OrgKeyProvider.Cloud:type_name -> pb.KeyProviderCloud.Enum
 	10, // 19: pb.OrgKeyProvider.Status:type_name -> pb.KeyProviderStatus.Enum
-	12, // 20: pb.OrgKeyProvider.Types:type_name -> pb.AuthorityType.Enum
-	12, // 21: pb.Issuer.Type:type_name -> pb.AuthorityType.Enum
-	4,  // 22: pb.Issuer.Status:type_name -> pb.IssuerStatus.Enum
-	40, // 23: pb.Issuer.Config:type_name -> pb.IssuerConfig
-	24, // [24:24] is the sub-list for method output_type
-	24, // [24:24] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	14, // 20: pb.OrgKeyProvider.Types:type_name -> pb.AuthorityType.Enum
+	11, // 21: pb.OrgKeyProvider.RoleCheck:type_name -> pb.KeyProviderCheck.Enum
+	14, // 22: pb.Issuer.Type:type_name -> pb.AuthorityType.Enum
+	4,  // 23: pb.Issuer.Status:type_name -> pb.IssuerStatus.Enum
+	44, // 24: pb.Issuer.Config:type_name -> pb.IssuerConfig
+	13, // 25: pb.Issuer.UnlistedURLs:type_name -> pb.IssuerURLField.Enum
+	26, // [26:26] is the sub-list for method output_type
+	26, // [26:26] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_pkix_proto_init() }
@@ -4102,8 +4358,8 @@ func file_pkix_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkix_proto_rawDesc), len(file_pkix_proto_rawDesc)),
-			NumEnums:      13,
-			NumMessages:   35,
+			NumEnums:      15,
+			NumMessages:   37,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

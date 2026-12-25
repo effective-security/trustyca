@@ -5,6 +5,7 @@ import (
 
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/privpb"
 	"google.golang.org/grpc/codes"
 )
@@ -44,4 +45,16 @@ func (s *Service) checkIssuerURLs(ctx context.Context, cfg, current *pb.IssuerCo
 		return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid config: %s", err.Error())
 	}
 	return nil
+}
+
+// setUnlistedURLs reports the addresses of the issuers that the deployment
+// does not list: those of an issuer registered before the list, which keeps
+// signing with them. It returns false without a CA: the list is that of the
+// instance that signs, and the addresses are not checked.
+func (s *Service) setUnlistedURLs(issuers ...*pb.Issuer) bool {
+	if s.registry == nil {
+		return false
+	}
+	pbconv.SetUnlistedURLs(s.registry.IssuerURLs().Pb(), issuers...)
+	return true
 }

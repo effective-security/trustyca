@@ -211,6 +211,62 @@ Next page: --cursor next-cursor
 
 
 
+- Issuer:
+
+ ID                 │ 10                            
+ Org ID             │ 5                             
+ Project ID         │                               
+ Label              │ old                           
+ Type               │ Issuing                       
+ Status             │ Active                        
+ Parent ID          │                               
+ SKID               │                               
+ IKID               │                               
+ Serial             │                               
+ Subject            │                               
+ Issuer             │                               
+ SHA-256            │                               
+ Not Before         │                               
+ Not After          │                               
+ Key Provider       │                               
+ CRL Number         │                               
+ AIA URL            │ http://old.example.com/ca.crt 
+ CRL URL            │                               
+ OCSP URL           │                               
+ Unlisted Addresses │ AiaURL,CrlURL                 
+ CRL Expiry         │                               
+ CRL Renewal        │                               
+ OCSP Expiry        │                               
+ OCSP Profile       │                               
+ Allowed Profiles   │                               
+ Created            │                               
+ Updated            │                               
+
+
+
+- IssuersResponse:
+
+┌────┬────────┬────────────┬───────┬─────────┬────────┬──────┬─────────┬───────────┬────────────────────┐
+│ ID │ ORG ID │ PROJECT ID │ LABEL │  TYPE   │ STATUS │ SKID │ SUBJECT │ NOT AFTER │ UNLISTED ADDRESSES │
+├────┼────────┼────────────┼───────┼─────────┼────────┼──────┼─────────┼───────────┼────────────────────┤
+│ 10 │ 5      │            │ old   │ Issuing │ Active │      │         │           │ AiaURL,CrlURL      │
+│ 11 │ 5      │            │ new   │ Issuing │ Active │      │         │           │                    │
+└────┴────────┴────────────┴───────┴─────────┴────────┴──────┴─────────┴───────────┴────────────────────┘
+
+
+
+- IssuersResponse:
+
+┌────┬────────┬────────────┬───────┬─────────┬────────┬──────┬─────────┬───────────┐
+│ ID │ ORG ID │ PROJECT ID │ LABEL │  TYPE   │ STATUS │ SKID │ SUBJECT │ NOT AFTER │
+├────┼────────┼────────────┼───────┼─────────┼────────┼──────┼─────────┼───────────┤
+│ 11 │ 5      │            │ new   │ Issuing │ Active │      │         │           │
+└────┴────────┴────────────┴───────┴─────────┴────────┴──────┴─────────┴───────────┘
+
+The CA did not answer: the URLs of the issuers were not checked.
+
+
+
 - KVPair:
 
 {
@@ -306,6 +362,26 @@ Trust policy of the role:
 
 
 
+- OrgKeyProvider:
+
+ ID          │ 72                                      
+ Org ID      │                                         
+ Name        │ open                                    
+ Description │                                         
+ Cloud       │ AWS                                     
+ Status      │ Active                                  
+ Types       │ any                                     
+ Location    │ us-west-2                               
+ Identity    │ arn:aws:iam::123456789012:role/trustyca 
+ Key URI     │ manufacturer=;model=                    
+ Verified    │ 2026-01-02T00:00:00Z                    
+ Role Check  │ Open                                    
+ Checked     │ 2026-01-03T00:00:00Z                    
+ Created     │                                         
+ Updated     │                                         
+
+
+
 - OrgKeyProvidersResponse:
 
 ┌────┬─────────┬───────┬─────────┬───────────────┬────────────────────────────────────────────┬─────────────────────────────────────────┬──────────────────────┐
@@ -314,6 +390,17 @@ Trust policy of the role:
 │ 70 │ own-kms │ AWS   │ Active  │ Root, Issuing │ us-west-2                                  │ arn:aws:iam::123456789012:role/trustyca │ 2026-01-02T00:00:00Z │
 │ 71 │ google  │ GCP   │ Pending │ any           │ projects/acme/locations/global/keyRings/ca │                                         │                      │
 └────┴─────────┴───────┴─────────┴───────────────┴────────────────────────────────────────────┴─────────────────────────────────────────┴──────────────────────┘
+
+
+
+- OrgKeyProvidersResponse:
+
+┌────┬─────────┬───────┬────────┬───────────────┬───────────┬─────────────────────────────────────────┬──────────────────────┬────────────┬──────────────────────┐
+│ ID │  NAME   │ CLOUD │ STATUS │     TYPES     │ LOCATION  │                IDENTITY                 │       VERIFIED       │ ROLE CHECK │       CHECKED        │
+├────┼─────────┼───────┼────────┼───────────────┼───────────┼─────────────────────────────────────────┼──────────────────────┼────────────┼──────────────────────┤
+│ 70 │ own-kms │ AWS   │ Active │ Root, Issuing │ us-west-2 │ arn:aws:iam::123456789012:role/trustyca │ 2026-01-02T00:00:00Z │            │                      │
+│ 72 │ open    │ AWS   │ Active │ any           │ us-west-2 │ arn:aws:iam::123456789012:role/trustyca │ 2026-01-02T00:00:00Z │ Open       │ 2026-01-03T00:00:00Z │
+└────┴─────────┴───────┴────────┴───────────────┴───────────┴─────────────────────────────────────────┴──────────────────────┴────────────┴──────────────────────┘
 
 
 

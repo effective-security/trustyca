@@ -324,13 +324,13 @@ func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListAllCerti
 ListCertificates lists the certificates of the org the request names, or of every org, newest first, for support staff
 
 <a name="Service.ListIssuers"></a>
-### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/issuers.go#L16>)
+### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/issuers.go#L21>)
 
 ```go
 func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListAllIssuersRequest) (*pb.IssuersResponse, error)
 ```
 
-ListIssuers lists the issuers of the org the request names, or of every org, newest first, for support staff. Private key material is never part of the rows' API view.
+ListIssuers lists the issuers of the org the request names, or of every org, newest first, for support staff. Private key material is never part of the rows' API view. The rows are read here, so the list works while the signing plane does not; the addresses the deployment lists are asked of it \(listedURLs\), and URLsUnchecked says that it did not answer in time.
 
 <a name="Service.ListOrgs"></a>
 ### func \(\*Service\) [ListOrgs](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/orgs.go#L13>)

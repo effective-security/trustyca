@@ -2,8 +2,10 @@ package shared_test
 
 import (
 	"context"
+	"io"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/pkg/discovery"
@@ -33,6 +35,13 @@ type localBackend struct {
 
 func (b *localBackend) SignOCSP(context.Context, *pb.OCSPRequest) (*pb.OCSPResponse, error) {
 	return &pb.OCSPResponse{Der: []byte("local")}, nil
+}
+
+// forwardingBackend is another backend: a pointer to it is never the one of a
+// localBackend, which has no size
+type forwardingBackend struct {
+	privpb.UnimplementedBackendServer
+	_ int
 }
 
 // closeCounter counts its closes
@@ -153,4 +162,97 @@ func TestBackendLocator_Concurrent(t *testing.T) {
 	}
 	wg.Wait()
 	require.NoError(t, l.Close())
+}
+
+// TestBackendLocator_Context covers callers that do not wait for the dial:
+// they share one, and the next caller has what it found
+func TestBackendLocator_Context(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	factory := mockclient.NewMockFactory(ctrl)
+	remote := &localBackend{}
+	release := make(chan struct{})
+	factory.EXPECT().BackendClient(client.ClientNameCA, backendName).DoAndReturn(
+		func(string, string, ...client.Option) (privpb.BackendServer, io.Closer, error) {
+			<-release
+			return remote, &closeCounter{}, nil
+		}).Times(1)
+	l := shared.NewBackendLocator(nil, factory, client.ClientNameCA, backendName)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			_, err := l.BackendContext(ctx)
+			assert.ErrorIs(t, err, context.Canceled)
+		})
+	}
+	cancel()
+	wg.Wait()
+
+	close(release)
+	srv, err := l.BackendContext(t.Context())
+	require.NoError(t, err)
+	assert.Same(t, remote, srv)
+
+	failed := shared.NewBackendLocator(nil, nil, client.ClientNameCA, backendName)
+	_, err = failed.BackendContext(t.Context())
+	assert.EqualError(t, err, "backend is not configured")
+	var none *shared.BackendLocator
+	_, err = none.BackendContext(t.Context())
+	assert.EqualError(t, err, "backend is not configured")
+}
+
+// TestBackendLocator_CloseWhileDialing covers a Close that does not wait for
+// the dial: the client that comes after it is closed, and is not the one of
+// the next lookup
+func TestBackendLocator_CloseWhileDialing(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	factory := mockclient.NewMockFactory(ctrl)
+	late, next := &localBackend{}, &forwardingBackend{}
+	lateCloser, nextCloser := &closeCounter{}, &closeCounter{}
+	dialing, release := make(chan struct{}), make(chan struct{})
+	gomock.InOrder(
+		factory.EXPECT().BackendClient(client.ClientNameCA, backendName).DoAndReturn(
+			func(string, string, ...client.Option) (privpb.BackendServer, io.Closer, error) {
+				close(dialing)
+				<-release
+				return late, lateCloser, nil
+			}),
+		factory.EXPECT().BackendClient(client.ClientNameCA, backendName).Return(next, nextCloser, nil),
+	)
+	l := shared.NewBackendLocator(nil, factory, client.ClientNameCA, backendName)
+
+	found := make(chan error, 1)
+	go func() {
+		_, err := l.Backend()
+		found <- err
+	}()
+	<-dialing
+	closed := make(chan error, 1)
+	go func() {
+		closed <- l.Close()
+	}()
+	select {
+	case err := <-closed:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		close(release)
+		require.Fail(t, "Close waits for the dial")
+	}
+
+	srv, err := l.Backend()
+	require.NoError(t, err)
+	assert.Same(t, next, srv)
+	close(release)
+	assert.EqualError(t, <-found, "the backend locator was closed")
+	assert.Equal(t, 1, lateCloser.closed)
+
+	srv, err = l.Backend()
+	require.NoError(t, err)
+	assert.Same(t, next, srv)
+	assert.Zero(t, nextCloser.closed)
+	require.NoError(t, l.Close())
+	assert.Equal(t, 1, nextCloser.closed)
 }

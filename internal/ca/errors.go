@@ -70,6 +70,18 @@ var (
 	// ErrKeyProviderNotActive is returned when an org uses a key provider of
 	// its own whose credentials were not verified
 	ErrKeyProviderNotActive = errors.New("the key provider is not verified")
+	// ErrKeyProviderOpen is returned for a new issuer in a key provider of
+	// the org whose role was last found to be assumed without its external ID
+	// or with another one (KeyProviderChecker)
+	ErrKeyProviderOpen = errors.New("the role of the key provider does not require its exact external ID")
+	// ErrKeyProviderDenied is returned for a new issuer in a key provider of
+	// the org whose role the service could not assume when it was last checked
+	// (KeyProviderChecker)
+	ErrKeyProviderDenied = errors.New("the service cannot assume the role of the key provider")
+	// ErrKeyProviderRoleOff is returned for a new issuer in a key provider of
+	// the org with a role, when the deployment has no AWS principal: its role
+	// is not checked any more (KeyProviderChecker)
+	ErrKeyProviderRoleOff = errors.New("the server takes no role of AWS")
 	// ErrInvalidKeyProvider is what a key provider of an org is refused with
 	// for its settings or for the form of its credentials, before any
 	// request to its cloud

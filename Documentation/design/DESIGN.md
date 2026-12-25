@@ -163,9 +163,9 @@ role:
 | Role           | Listeners and services                                         | Holds                                                                                        | Tasks                       |
 | -------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------- |
 | web            | `wfe`: `status`, `auth`, `orgs`, `ui`, `cis`, `ca`, `admin`              | the token signing key; no key provider of the authorities, no write to the CA tables          | `cert_status`               |
-| signing        | `backend`: `status`, `backend`                         | the key providers of the authorities and the issuer registry                                  | `crl_renewal`, `cert_status` |
+| signing        | `backend`: `status`, `backend`                         | the key providers of the authorities and the issuer registry                                  | `crl_renewal`, `cert_status`, `key_provider_check` |
 | AIA            | `aia`: `status`, `aia`                                          | nothing but its client certificate                                                           | none                        |
-| all-in-one     | the three listeners                                            | everything; the CA calls and OCSP stay in process                                            | both                        |
+| all-in-one     | the three listeners                                            | everything; the CA calls and OCSP stay in process                                            | all                         |
 
 The exposure differs per deployment, not the topology. When an RA is the
 front end, the `wfe` is an internal dashboard and the RA calls
@@ -795,7 +795,8 @@ ceremony, which belong to the tier that holds the key.
   service itself (`crypto_provider`: a token signing key named by its URI).
   A provider has a name, a description, the authority types whose keys it
   takes and the IDs of the orgs that may use it; an empty list does not
-  limit. Only a process with the backend service or the `crl_renewal` task
+  limit. Only a process with the backend service, or with the `crl_renewal` or the
+  `key_provider_check` task,
   loads them, and one that does not load fails its start.
 - The key provider is chosen per issuer: `KeyProvider` names one, and an
   empty name is the first of the list that admits the org and takes the
@@ -814,7 +815,9 @@ ceremony, which belong to the tier that holds the key.
   org, and a key URI never selects one. The AWS account of a provider never
   changes. A name that the org and the deployment both have is the one of the
   org. `ca.org_key_providers` turns the
-  feature on.
+  feature on. The `key_provider_check` task checks again that an AWS role
+  requires its external ID, tells the org when it does not or when the role is
+  denied, and no new issuer gets its key there until the check passes.
 - The software provider `inmem` is for tests and development only:
   `ca.allow_software_keys` adds it after `ca.key_providers` and admits the
   keys that no provider holds (the `inmem` keys, the PEM keys of
@@ -919,9 +922,26 @@ as `IssuerURLs`, one entry per address with a mode:
   repeat the address the issuer has and changes it only to a listed one, and
   the issuer signs with its settings as before. A deployment without a list
   accepts what it accepted before.
+- Such an issuer is reported, not refused: a change of the configuration
+  must not stop a CA that signs. `Issuer.UnlistedURLs` names the addresses
+  of an `Active` or `Pending` issuer that are not in the list of the moment
+  (`GetIssuer`, `ListIssuers` and the answers of the changes, with both
+  CLIs). It is computed for each answer and stored nowhere. The support list
+  of `privpb.Admin` reads the rows without the signing plane and asks it for
+  the list: when it does not answer within 2 seconds, or half of the time
+  the caller has left, `IssuersResponse.URLsUnchecked` says that the
+  addresses are not known to be listed.
 - A configured template is an absolute `http` or `https` URL without
   credentials once the issuer is in place; another one refuses the start
   of the signing pod, as a `default` that is not `allowed` does.
+
+Limits, by choice until a deployment needs more:
+
+- An address cannot be required or forbidden. An empty one is always
+  accepted, and one the operator leaves `Unconfigured` accepts any: a
+  deployment without an OCSP responder cannot refuse an `OcspURL`.
+- A template is `http` or `https`, never `ldap`.
+- The addresses are those of the deployment, the same for every org.
 
 ## 6. Profiles
 
@@ -1321,6 +1341,8 @@ tasks:
     schedule: "every 10 minutes"
   - name: cert_status # expired certificates and ca.retention
     schedule: "every 1 hour"
+  - name: key_provider_check # the AWS roles of the orgs (section 5.3)
+    schedule: "every 1 hour"
 ```
 
 The backend uses only the TLS identity map. The `trustyca-peer`,
@@ -1418,7 +1440,10 @@ and `CrlPublished` for
 every CRL it publishes; the `crl_renewal` task records `CrlPublished` with
 the task name as the source and no actor. An imported CRL that revokes an
 issuer of the deployment records `CertificateRevoked` in the org of that
-issuer, with no actor and no reference: the text names the issuer.
+issuer, with no actor and no reference: the text names the issuer. The
+`key_provider_check` task records `KeyProviderCheckFailed` and
+`KeyProviderCheckPassed` when the result for the role of a key provider
+changes, with no actor.
 Metrics follow `internal/metricskey`: `ca_cert_issued{ca,profile,org}` and
 `ca_fail_sign_cert{ca,profile,org}`, the `ca_sign_latency{ca,profile}`
 sample of a signing (the signature and the insert of the certificate with

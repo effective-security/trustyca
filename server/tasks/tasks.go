@@ -4,6 +4,7 @@ import (
 	"github.com/effective-security/porto/pkg/tasks"
 	"github.com/effective-security/trustyca/server/tasks/certstatus"
 	"github.com/effective-security/trustyca/server/tasks/crlrenewal"
+	"github.com/effective-security/trustyca/server/tasks/keyprovidercheck"
 )
 
 // Status indicates whether the task failed or succeeded
@@ -28,6 +29,7 @@ type Factory func(
 
 // Factories provides map of Factory by task name
 var Factories = map[string]Factory{
-	crlrenewal.TaskName: crlrenewal.Factory,
-	certstatus.TaskName: certstatus.Factory,
+	crlrenewal.TaskName:       crlrenewal.Factory,
+	certstatus.TaskName:       certstatus.Factory,
+	keyprovidercheck.TaskName: keyprovidercheck.Factory,
 }

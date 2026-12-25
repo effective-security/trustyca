@@ -16,9 +16,9 @@ import (
 const UniqueKeyProviderName = "unique_key_provider_org_name"
 
 var (
-	// ErrKeyProviderChanged is returned by UpdateKeyProvider when the row, or
-	// the issuer whose key proved the credentials, is not the one the
-	// credentials were checked against
+	// ErrKeyProviderChanged is returned by UpdateKeyProvider when the row, the
+	// last check of its role, or the issuer whose key proved the credentials
+	// is not the one the credentials were checked against
 	ErrKeyProviderChanged = errors.New("the key provider changed")
 	// ErrKeyProviderInUse is returned by DeleteKeyProvider when an issuer
 	// that is not Destroyed names the key provider
@@ -144,8 +144,8 @@ func (p *Provider) GetKeyProviderIssuer(ctx context.Context, orgID, id uint64) (
 
 // UpdateKeyProvider stores the verified credentials of a key provider and
 // makes it Active. It fails with ErrKeyProviderChanged when the row or the
-// issuer of the request is not the current one: the credentials were not
-// checked against what is there now.
+// issuer of the request is not the current one, or when the role was checked
+// since: the credentials were not checked against what is there now.
 func (p *Provider) UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyProviderRequest) (*model.KeyProvider, error) {
 	err := xdb.Validate(req)
 	if err != nil {
@@ -174,6 +174,7 @@ func (p *Provider) UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyPr
 			req.ID,
 			req.OrgID,
 			req.Version,
+			req.LastCheckedAt,
 		)
 		if err != nil {
 			if xdb.IsNotFoundError(err) {
@@ -200,6 +201,62 @@ func (p *Provider) keyProviderIssuerID(ctx context.Context, orgID, id uint64) (u
 		return 0, err
 	}
 	return issuer.ID.UInt64(), nil
+}
+
+// ListRoleKeyProviders returns a page of the Active key providers of every
+// org whose credentials are a role, newest first
+func (p *Provider) ListRoleKeyProviders(ctx context.Context, req *query.ListRoleKeyProvidersRequest) (*model.KeyProviderResult, error) {
+	qp := req.QueryParams()
+	q, name := query.ListRoleKeyProviders(qp)
+	defer DbMeasureQuerySince(name, time.Now())
+
+	var rs model.KeyProviderResult
+	err := xdb.ExecuteQueryWithCursor(ctx, p, keyProviderCursor, &rs, q, qp)
+	if err != nil {
+		return nil, err
+	}
+	return &rs, nil
+}
+
+// keyProviderCursor returns the cursor of the page after a key provider
+func keyProviderCursor(last *model.KeyProvider) string {
+	return query.EncodeCursor(last.ID)
+}
+
+// SetKeyProviderCheck stores the result of a repeated check of the role of a
+// key provider, and the event that tells the org of it when there is one, in
+// one transaction. It returns false, and stores nothing, when the row is not
+// the one that was checked: its credentials were verified again, it was
+// deleted, or another check of it was stored since. So of the callers that
+// check one row at once, one records the event.
+func (p *Provider) SetKeyProviderCheck(ctx context.Context, req *query.SetKeyProviderCheckRequest, evt *model.Event) (bool, error) {
+	err := xdb.Validate(req)
+	if err != nil {
+		return false, err
+	}
+	q, name := query.SetKeyProviderCheck()
+	defer DbMeasureQuerySince(name, time.Now())
+
+	return withKeyProviderWrite(ctx, p, req.OrgID, func(tx *Provider) (bool, error) {
+		res, err := tx.ExecContext(ctx, q, req.Result, req.ID, req.OrgID, req.Version, req.LastCheckedAt)
+		if err != nil {
+			return false, errors.WithMessage(err, "unable to store the check of the key provider")
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return false, errors.WithStack(err)
+		}
+		if n == 0 {
+			return false, nil
+		}
+		if evt != nil {
+			_, err = tx.CreateEvent(ctx, evt)
+			if err != nil {
+				return false, errors.WithMessage(err, "unable to record event")
+			}
+		}
+		return true, nil
+	})
 }
 
 // DeleteKeyProvider deletes a key provider of the org with its credentials,

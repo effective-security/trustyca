@@ -92,6 +92,8 @@ const (
 	Display_EventType_KeyProviderVerified      = "Key Provider Verified"
 	Display_EventType_KeyProviderUpdated       = "Key Provider Updated"
 	Display_EventType_KeyProviderDeleted       = "Key Provider Deleted"
+	Display_EventType_KeyProviderCheckFailed   = "Key Provider Check Failed"
+	Display_EventType_KeyProviderCheckPassed   = "Key Provider Check Passed"
 	Display_IDP_Undefined                      = "undefined"
 	Display_IDP_Google                         = "google"
 	Display_IDP_Github                         = "github"
@@ -103,6 +105,10 @@ const (
 	Display_IssuerStatus_Archived              = "Archived"
 	Display_IssuerStatus_Destroyed             = "Destroyed"
 	Display_IssuerStatus_External              = "External"
+	Display_IssuerURLField_Unknown             = "Unknown"
+	Display_IssuerURLField_AiaURL              = "Aia URL"
+	Display_IssuerURLField_OcspURL             = "Ocsp URL"
+	Display_IssuerURLField_CrlURL              = "Crl URL"
 	Display_IssuerURLMode_Unknown              = "Unknown"
 	Display_IssuerURLMode_Unconfigured         = "Unconfigured"
 	Display_IssuerURLMode_Suggested            = "Suggested"
@@ -111,6 +117,10 @@ const (
 	Display_ItemStatus_Inactive                = "Inactive"
 	Display_ItemStatus_Active                  = "Active"
 	Display_ItemStatus_Invalid                 = "Invalid"
+	Display_KeyProviderCheck_Unknown           = "Unknown"
+	Display_KeyProviderCheck_Passed            = "Passed"
+	Display_KeyProviderCheck_Open              = "Open"
+	Display_KeyProviderCheck_Denied            = "Denied"
 	Display_KeyProviderCloud_Unknown           = "Unknown"
 	Display_KeyProviderCloud_AWS               = "AWS"
 	Display_KeyProviderCloud_GCP               = "GCP"
@@ -161,8 +171,10 @@ var EnumNameTypes = map[string]reflect.Type{
 	"pb.EventType.Enum":         reflect.TypeOf(EventType_Enum(0)),
 	"pb.IDP.Enum":               reflect.TypeOf(IDP_Enum(0)),
 	"pb.IssuerStatus.Enum":      reflect.TypeOf(IssuerStatus_Enum(0)),
+	"pb.IssuerURLField.Enum":    reflect.TypeOf(IssuerURLField_Enum(0)),
 	"pb.IssuerURLMode.Enum":     reflect.TypeOf(IssuerURLMode_Enum(0)),
 	"pb.ItemStatus.Enum":        reflect.TypeOf(ItemStatus_Enum(0)),
+	"pb.KeyProviderCheck.Enum":  reflect.TypeOf(KeyProviderCheck_Enum(0)),
 	"pb.KeyProviderCloud.Enum":  reflect.TypeOf(KeyProviderCloud_Enum(0)),
 	"pb.KeyProviderKind.Enum":   reflect.TypeOf(KeyProviderKind_Enum(0)),
 	"pb.KeyProviderStatus.Enum": reflect.TypeOf(KeyProviderStatus_Enum(0)),
@@ -1450,7 +1462,7 @@ var EncodingFormat_Enum_Meta = map[EncodingFormat_Enum]*api.EnumMeta{
 
 type EventType_EnumSlice []EventType_Enum
 
-const EventType_Enum_SupportedNamesHelp = "Unknown,OrgCreated,OrgUpdated,OrgDeleted,OrgMemberAdded,OrgMemberRemoved,OrgMemberRoleChanged,OrgMemberInvited,OrgMemberAccepted,ProjectCreated,ProjectUpdated,ProjectDeleted,ProjectMemberAdded,ProjectMemberRemoved,ProjectMemberRoleChanged,ProjectMemberInvited,ProjectMemberAccepted,UserSignup,UserSignedOut,UserSignedIn,UserDisabled,UserEnabled,TokenRevoked,APIKeyCreated,APIKeyDeleted,APIKeyLogin,OrganizationDisabled,OrganizationEnabled,IssuerRegistered,IssuerActivated,IssuerUpdated,ProfileRegistered,ProfileDeleted,CertificateIssued,CertificateRevoked,CrlPublished,RootRegistered,IssuerDeleted,CeremonyCreated,CeremonyApproved,CeremonyRejected,CeremonyExecuted,CeremonyCanceled,PolicyChanged,CrlImported,KeyProviderRegistered,KeyProviderVerified,KeyProviderUpdated,KeyProviderDeleted"
+const EventType_Enum_SupportedNamesHelp = "Unknown,OrgCreated,OrgUpdated,OrgDeleted,OrgMemberAdded,OrgMemberRemoved,OrgMemberRoleChanged,OrgMemberInvited,OrgMemberAccepted,ProjectCreated,ProjectUpdated,ProjectDeleted,ProjectMemberAdded,ProjectMemberRemoved,ProjectMemberRoleChanged,ProjectMemberInvited,ProjectMemberAccepted,UserSignup,UserSignedOut,UserSignedIn,UserDisabled,UserEnabled,TokenRevoked,APIKeyCreated,APIKeyDeleted,APIKeyLogin,OrganizationDisabled,OrganizationEnabled,IssuerRegistered,IssuerActivated,IssuerUpdated,ProfileRegistered,ProfileDeleted,CertificateIssued,CertificateRevoked,CrlPublished,RootRegistered,IssuerDeleted,CeremonyCreated,CeremonyApproved,CeremonyRejected,CeremonyExecuted,CeremonyCanceled,PolicyChanged,CrlImported,KeyProviderRegistered,KeyProviderVerified,KeyProviderUpdated,KeyProviderDeleted,KeyProviderCheckFailed,KeyProviderCheckPassed"
 
 // ValuesMap returns a map of enum values
 func (s EventType_Enum) ValuesMap() map[string]int32 {
@@ -1618,6 +1630,8 @@ var EventType_Enum_Name = map[EventType_Enum]string{
 	EventType_KeyProviderVerified:      "KeyProviderVerified",
 	EventType_KeyProviderUpdated:       "KeyProviderUpdated",
 	EventType_KeyProviderDeleted:       "KeyProviderDeleted",
+	EventType_KeyProviderCheckFailed:   "KeyProviderCheckFailed",
+	EventType_KeyProviderCheckPassed:   "KeyProviderCheckPassed",
 }
 
 var EventType_Enum_Value = map[string]EventType_Enum{
@@ -1670,6 +1684,8 @@ var EventType_Enum_Value = map[string]EventType_Enum{
 	"KeyProviderVerified":      EventType_KeyProviderVerified,
 	"KeyProviderUpdated":       EventType_KeyProviderUpdated,
 	"KeyProviderDeleted":       EventType_KeyProviderDeleted,
+	"KeyProviderCheckFailed":   EventType_KeyProviderCheckFailed,
+	"KeyProviderCheckPassed":   EventType_KeyProviderCheckPassed,
 }
 
 var EventType_Enum_DisplayName = map[EventType_Enum]string{
@@ -1722,6 +1738,8 @@ var EventType_Enum_DisplayName = map[EventType_Enum]string{
 	EventType_KeyProviderVerified:      Display_EventType_KeyProviderVerified,
 	EventType_KeyProviderUpdated:       Display_EventType_KeyProviderUpdated,
 	EventType_KeyProviderDeleted:       Display_EventType_KeyProviderDeleted,
+	EventType_KeyProviderCheckFailed:   Display_EventType_KeyProviderCheckFailed,
+	EventType_KeyProviderCheckPassed:   Display_EventType_KeyProviderCheckPassed,
 }
 
 var EventType_Enum_displayName = map[int32]string{
@@ -1774,6 +1792,8 @@ var EventType_Enum_displayName = map[int32]string{
 	118: Display_EventType_KeyProviderVerified,
 	119: Display_EventType_KeyProviderUpdated,
 	120: Display_EventType_KeyProviderDeleted,
+	121: Display_EventType_KeyProviderCheckFailed,
+	122: Display_EventType_KeyProviderCheckPassed,
 }
 
 var EventType_Enum_EnumDescription = &api.EnumDescription{
@@ -2145,6 +2165,23 @@ provider of an org were replaced`,
 			Documentation: `KeyProviderDeleted indicates that a key provider of an org was
 deleted`,
 		},
+		{
+			Value:    121,
+			Name:     "KeyProviderCheckFailed",
+			FullName: "pb.EventType.KeyProviderCheckFailed",
+			Display:  Display_EventType_KeyProviderCheckFailed,
+			Documentation: `KeyProviderCheckFailed indicates that the role of a key provider of
+an org does not require its exact external ID, or that the service
+cannot assume it`,
+		},
+		{
+			Value:    122,
+			Name:     "KeyProviderCheckPassed",
+			FullName: "pb.EventType.KeyProviderCheckPassed",
+			Display:  Display_EventType_KeyProviderCheckPassed,
+			Documentation: `KeyProviderCheckPassed indicates that the role of a key provider of
+an org passes the check that it failed before`,
+		},
 	},
 	Documentation: `EventType defines event types`,
 }
@@ -2199,6 +2236,8 @@ var EventType_Enum_Meta = map[EventType_Enum]*api.EnumMeta{
 	EventType_KeyProviderVerified:      EventType_Enum_EnumDescription.Enums[46],
 	EventType_KeyProviderUpdated:       EventType_Enum_EnumDescription.Enums[47],
 	EventType_KeyProviderDeleted:       EventType_Enum_EnumDescription.Enums[48],
+	EventType_KeyProviderCheckFailed:   EventType_Enum_EnumDescription.Enums[49],
+	EventType_KeyProviderCheckPassed:   EventType_Enum_EnumDescription.Enums[50],
 }
 
 //
@@ -2636,6 +2675,203 @@ var IssuerStatus_Enum_Meta = map[IssuerStatus_Enum]*api.EnumMeta{
 }
 
 //
+// IssuerURLField_Enum
+//
+
+type IssuerURLField_EnumSlice []IssuerURLField_Enum
+
+const IssuerURLField_Enum_SupportedNamesHelp = "Unknown,AiaURL,OcspURL,CrlURL"
+
+// ValuesMap returns a map of enum values
+func (s IssuerURLField_Enum) ValuesMap() map[string]int32 {
+	return IssuerURLField_Enum_value
+}
+
+// NamesMap returns map of enum names
+func (s IssuerURLField_Enum) NamesMap() map[int32]string {
+	return IssuerURLField_Enum_name
+}
+
+// DisplayNamesMap returns a map of enum display names
+func (s IssuerURLField_Enum) DisplayNamesMap() map[int32]string {
+	return IssuerURLField_Enum_displayName
+}
+
+// SupportedNames returns string of supported Enum name concatenated by ","
+func (s IssuerURLField_Enum) SupportedNames() string {
+	return enum.SupportedNames[IssuerURLField_Enum]()
+}
+
+// ValueNames returns list of Enum value names
+func (s IssuerURLField_Enum) ValueNames() []string {
+	return enum.FlagNames(s)
+}
+
+// ValueString returns string of Enum value names concatenated by ","
+func (s IssuerURLField_Enum) ValueString() string {
+	return strings.Join(s.ValueNames(), ",")
+}
+
+// Flags returns list of Enum values
+func (s IssuerURLField_Enum) Flags() []IssuerURLField_Enum {
+	return enum.Flags(s)
+}
+
+// FlagsInt returns list of Enum values as int32
+func (s IssuerURLField_Enum) FlagsInt() []int32 {
+	return enum.FlagsInt(s)
+}
+
+// UnmarshalYAML unmarshals Enum from YAML
+func (s *IssuerURLField_Enum) UnmarshalYAML(unmarshal func(any) error) error {
+	// Try to unmarshal as an integer
+	var valInt int32
+	if err := unmarshal(&valInt); err == nil {
+		*s = IssuerURLField_Enum(valInt)
+		return nil
+	}
+
+	// Try to unmarshal as a string
+	var valStr string
+	if err := unmarshal(&valStr); err == nil {
+		*s = enum.Parse[IssuerURLField_Enum](valStr)
+		return nil
+	}
+
+	// If both attempts fail, set to default
+	*s = 0
+	return nil
+}
+
+// UnmarshalJSON unmarshals Enum from JSON
+func (s *IssuerURLField_Enum) UnmarshalJSON(b []byte) error {
+	var val any
+	if err := json.Unmarshal(b, &val); err != nil {
+		return err
+	}
+	*s = IssuerURLField_Enum(0).Parse(val)
+	return nil
+}
+
+// DisplayNames returns display names of Enum bitflag value
+func (s IssuerURLField_Enum) DisplayNames() []string {
+	flags := enum.Flags(s)
+	count := len(flags)
+	if count == 0 {
+		return []string{s.String()}
+	}
+	if count == 1 {
+		return []string{IssuerURLField_Enum_DisplayName[flags[0]]}
+	}
+	var names []string
+	for _, flag := range flags {
+		names = append(names, IssuerURLField_Enum_DisplayName[flag])
+	}
+	return names
+}
+
+// DisplayName returns display name of Enum value
+func (s IssuerURLField_Enum) DisplayName() string {
+	if val, ok := IssuerURLField_Enum_DisplayName[s]; ok {
+		return val
+	}
+	return s.String()
+}
+
+// Meta returns Enum meta information
+func (s IssuerURLField_Enum) Meta() *api.EnumMeta {
+	return IssuerURLField_Enum_Meta[s]
+}
+
+// Describe returns Enum meta information for all values
+func (s IssuerURLField_Enum) Describe() map[IssuerURLField_Enum]*api.EnumMeta {
+	return IssuerURLField_Enum_Meta
+}
+
+// GetDescription returns Enum description
+func (s IssuerURLField_Enum) GetDescription() *api.EnumDescription {
+	return IssuerURLField_Enum_EnumDescription
+}
+
+// Parse returns Enum value parsed from val
+func (_ IssuerURLField_Enum) Parse(val any) IssuerURLField_Enum {
+	return IssuerURLField_Enum_EnumDescription.ParseEnum[IssuerURLField_Enum](val)
+}
+
+var IssuerURLField_Enum_Name = map[IssuerURLField_Enum]string{
+	IssuerURLField_Unknown: "Unknown",
+	IssuerURLField_AiaURL:  "AiaURL",
+	IssuerURLField_OcspURL: "OcspURL",
+	IssuerURLField_CrlURL:  "CrlURL",
+}
+
+var IssuerURLField_Enum_Value = map[string]IssuerURLField_Enum{
+	"Unknown": IssuerURLField_Unknown,
+	"AiaURL":  IssuerURLField_AiaURL,
+	"OcspURL": IssuerURLField_OcspURL,
+	"CrlURL":  IssuerURLField_CrlURL,
+}
+
+var IssuerURLField_Enum_DisplayName = map[IssuerURLField_Enum]string{
+	IssuerURLField_Unknown: Display_IssuerURLField_Unknown,
+	IssuerURLField_AiaURL:  Display_IssuerURLField_AiaURL,
+	IssuerURLField_OcspURL: Display_IssuerURLField_OcspURL,
+	IssuerURLField_CrlURL:  Display_IssuerURLField_CrlURL,
+}
+
+var IssuerURLField_Enum_displayName = map[int32]string{
+	0: Display_IssuerURLField_Unknown,
+	1: Display_IssuerURLField_AiaURL,
+	2: Display_IssuerURLField_OcspURL,
+	3: Display_IssuerURLField_CrlURL,
+}
+
+var IssuerURLField_Enum_EnumDescription = &api.EnumDescription{
+	Name:      "IssuerURLField_Enum",
+	FullName:  "pb.IssuerURLField.Enum",
+	IsBitmask: false,
+	Enums: []*api.EnumMeta{
+		{
+			Value:         0,
+			Name:          "Unknown",
+			FullName:      "pb.IssuerURLField.Unknown",
+			Display:       Display_IssuerURLField_Unknown,
+			Documentation: `Unknown indicates that the address is unknown`,
+		},
+		{
+			Value:    1,
+			Name:     "AiaURL",
+			FullName: "pb.IssuerURLField.AiaURL",
+			Display:  Display_IssuerURLField_AiaURL,
+			Documentation: `AiaURL is the address of the certificate of the issuer
+(IssuerConfig.AiaURL)`,
+		},
+		{
+			Value:         2,
+			Name:          "OcspURL",
+			FullName:      "pb.IssuerURLField.OcspURL",
+			Display:       Display_IssuerURLField_OcspURL,
+			Documentation: `OcspURL is the address of the OCSP responder (IssuerConfig.OcspURL)`,
+		},
+		{
+			Value:         3,
+			Name:          "CrlURL",
+			FullName:      "pb.IssuerURLField.CrlURL",
+			Display:       Display_IssuerURLField_CrlURL,
+			Documentation: `CrlURL is the CRL distribution point (IssuerConfig.CrlURL)`,
+		},
+	},
+	Documentation: `IssuerURLField names one of the public addresses of an IssuerConfig`,
+}
+
+var IssuerURLField_Enum_Meta = map[IssuerURLField_Enum]*api.EnumMeta{
+	IssuerURLField_Unknown: IssuerURLField_Enum_EnumDescription.Enums[0],
+	IssuerURLField_AiaURL:  IssuerURLField_Enum_EnumDescription.Enums[1],
+	IssuerURLField_OcspURL: IssuerURLField_Enum_EnumDescription.Enums[2],
+	IssuerURLField_CrlURL:  IssuerURLField_Enum_EnumDescription.Enums[3],
+}
+
+//
 // IssuerURLMode_Enum
 //
 
@@ -3030,6 +3266,212 @@ var ItemStatus_Enum_Meta = map[ItemStatus_Enum]*api.EnumMeta{
 	ItemStatus_Inactive: ItemStatus_Enum_EnumDescription.Enums[1],
 	ItemStatus_Active:   ItemStatus_Enum_EnumDescription.Enums[2],
 	ItemStatus_Invalid:  ItemStatus_Enum_EnumDescription.Enums[3],
+}
+
+//
+// KeyProviderCheck_Enum
+//
+
+type KeyProviderCheck_EnumSlice []KeyProviderCheck_Enum
+
+const KeyProviderCheck_Enum_SupportedNamesHelp = "Unknown,Passed,Open,Denied"
+
+// ValuesMap returns a map of enum values
+func (s KeyProviderCheck_Enum) ValuesMap() map[string]int32 {
+	return KeyProviderCheck_Enum_value
+}
+
+// NamesMap returns map of enum names
+func (s KeyProviderCheck_Enum) NamesMap() map[int32]string {
+	return KeyProviderCheck_Enum_name
+}
+
+// DisplayNamesMap returns a map of enum display names
+func (s KeyProviderCheck_Enum) DisplayNamesMap() map[int32]string {
+	return KeyProviderCheck_Enum_displayName
+}
+
+// SupportedNames returns string of supported Enum name concatenated by ","
+func (s KeyProviderCheck_Enum) SupportedNames() string {
+	return enum.SupportedNames[KeyProviderCheck_Enum]()
+}
+
+// ValueNames returns list of Enum value names
+func (s KeyProviderCheck_Enum) ValueNames() []string {
+	return enum.FlagNames(s)
+}
+
+// ValueString returns string of Enum value names concatenated by ","
+func (s KeyProviderCheck_Enum) ValueString() string {
+	return strings.Join(s.ValueNames(), ",")
+}
+
+// Flags returns list of Enum values
+func (s KeyProviderCheck_Enum) Flags() []KeyProviderCheck_Enum {
+	return enum.Flags(s)
+}
+
+// FlagsInt returns list of Enum values as int32
+func (s KeyProviderCheck_Enum) FlagsInt() []int32 {
+	return enum.FlagsInt(s)
+}
+
+// UnmarshalYAML unmarshals Enum from YAML
+func (s *KeyProviderCheck_Enum) UnmarshalYAML(unmarshal func(any) error) error {
+	// Try to unmarshal as an integer
+	var valInt int32
+	if err := unmarshal(&valInt); err == nil {
+		*s = KeyProviderCheck_Enum(valInt)
+		return nil
+	}
+
+	// Try to unmarshal as a string
+	var valStr string
+	if err := unmarshal(&valStr); err == nil {
+		*s = enum.Parse[KeyProviderCheck_Enum](valStr)
+		return nil
+	}
+
+	// If both attempts fail, set to default
+	*s = 0
+	return nil
+}
+
+// UnmarshalJSON unmarshals Enum from JSON
+func (s *KeyProviderCheck_Enum) UnmarshalJSON(b []byte) error {
+	var val any
+	if err := json.Unmarshal(b, &val); err != nil {
+		return err
+	}
+	*s = KeyProviderCheck_Enum(0).Parse(val)
+	return nil
+}
+
+// DisplayNames returns display names of Enum bitflag value
+func (s KeyProviderCheck_Enum) DisplayNames() []string {
+	flags := enum.Flags(s)
+	count := len(flags)
+	if count == 0 {
+		return []string{s.String()}
+	}
+	if count == 1 {
+		return []string{KeyProviderCheck_Enum_DisplayName[flags[0]]}
+	}
+	var names []string
+	for _, flag := range flags {
+		names = append(names, KeyProviderCheck_Enum_DisplayName[flag])
+	}
+	return names
+}
+
+// DisplayName returns display name of Enum value
+func (s KeyProviderCheck_Enum) DisplayName() string {
+	if val, ok := KeyProviderCheck_Enum_DisplayName[s]; ok {
+		return val
+	}
+	return s.String()
+}
+
+// Meta returns Enum meta information
+func (s KeyProviderCheck_Enum) Meta() *api.EnumMeta {
+	return KeyProviderCheck_Enum_Meta[s]
+}
+
+// Describe returns Enum meta information for all values
+func (s KeyProviderCheck_Enum) Describe() map[KeyProviderCheck_Enum]*api.EnumMeta {
+	return KeyProviderCheck_Enum_Meta
+}
+
+// GetDescription returns Enum description
+func (s KeyProviderCheck_Enum) GetDescription() *api.EnumDescription {
+	return KeyProviderCheck_Enum_EnumDescription
+}
+
+// Parse returns Enum value parsed from val
+func (_ KeyProviderCheck_Enum) Parse(val any) KeyProviderCheck_Enum {
+	return KeyProviderCheck_Enum_EnumDescription.ParseEnum[KeyProviderCheck_Enum](val)
+}
+
+var KeyProviderCheck_Enum_Name = map[KeyProviderCheck_Enum]string{
+	KeyProviderCheck_Unknown: "Unknown",
+	KeyProviderCheck_Passed:  "Passed",
+	KeyProviderCheck_Open:    "Open",
+	KeyProviderCheck_Denied:  "Denied",
+}
+
+var KeyProviderCheck_Enum_Value = map[string]KeyProviderCheck_Enum{
+	"Unknown": KeyProviderCheck_Unknown,
+	"Passed":  KeyProviderCheck_Passed,
+	"Open":    KeyProviderCheck_Open,
+	"Denied":  KeyProviderCheck_Denied,
+}
+
+var KeyProviderCheck_Enum_DisplayName = map[KeyProviderCheck_Enum]string{
+	KeyProviderCheck_Unknown: Display_KeyProviderCheck_Unknown,
+	KeyProviderCheck_Passed:  Display_KeyProviderCheck_Passed,
+	KeyProviderCheck_Open:    Display_KeyProviderCheck_Open,
+	KeyProviderCheck_Denied:  Display_KeyProviderCheck_Denied,
+}
+
+var KeyProviderCheck_Enum_displayName = map[int32]string{
+	0: Display_KeyProviderCheck_Unknown,
+	1: Display_KeyProviderCheck_Passed,
+	2: Display_KeyProviderCheck_Open,
+	3: Display_KeyProviderCheck_Denied,
+}
+
+var KeyProviderCheck_Enum_EnumDescription = &api.EnumDescription{
+	Name:      "KeyProviderCheck_Enum",
+	FullName:  "pb.KeyProviderCheck.Enum",
+	IsBitmask: false,
+	Enums: []*api.EnumMeta{
+		{
+			Value:    0,
+			Name:     "Unknown",
+			FullName: "pb.KeyProviderCheck.Unknown",
+			Display:  Display_KeyProviderCheck_Unknown,
+			Documentation: `Unknown indicates that the check was not repeated since the
+credentials were verified, or that they are not a role`,
+		},
+		{
+			Value:    1,
+			Name:     "Passed",
+			FullName: "pb.KeyProviderCheck.Passed",
+			Display:  Display_KeyProviderCheck_Passed,
+			Documentation: `Passed indicates that the role is assumed with its external ID and
+with no other`,
+		},
+		{
+			Value:    2,
+			Name:     "Open",
+			FullName: "pb.KeyProviderCheck.Open",
+			Display:  Display_KeyProviderCheck_Open,
+			Documentation: `Open indicates that the role does not require its exact external
+ID: it is assumed without one, or with another one, so anyone who
+can name it to the service could use it. The issuers that have
+their key there keep signing, and no new one is made there until
+the role is verified or checked again`,
+		},
+		{
+			Value:    3,
+			Name:     "Denied",
+			FullName: "pb.KeyProviderCheck.Denied",
+			Display:  Display_KeyProviderCheck_Denied,
+			Documentation: `Denied indicates that the service cannot assume the role with its
+external ID, which does not show that it is denied to others. No
+new issuer is made there, as for Open`,
+		},
+	},
+	Documentation: `KeyProviderCheck defines the result of the last scheduled check of the
+role of a key provider of an org: whether its trust policy still
+requires the external ID`,
+}
+
+var KeyProviderCheck_Enum_Meta = map[KeyProviderCheck_Enum]*api.EnumMeta{
+	KeyProviderCheck_Unknown: KeyProviderCheck_Enum_EnumDescription.Enums[0],
+	KeyProviderCheck_Passed:  KeyProviderCheck_Enum_EnumDescription.Enums[1],
+	KeyProviderCheck_Open:    KeyProviderCheck_Enum_EnumDescription.Enums[2],
+	KeyProviderCheck_Denied:  KeyProviderCheck_Enum_EnumDescription.Enums[3],
 }
 
 //
