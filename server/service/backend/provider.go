@@ -62,6 +62,10 @@ func (s *Service) keyProviderError(ctx context.Context, err error, name string, 
 		return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid key provider: %s", err.Error())
 	case errors.Is(err, core.ErrKeyProviderNotActive):
 		return preconditionFailed(ctx, "the key provider is not verified: %s", name)
+	case errors.Is(err, core.ErrKeyProviderOpen):
+		return keyProviderOpen(ctx, err)
+	case errors.Is(err, core.ErrKeyProviderRoleOff):
+		return preconditionFailed(ctx, "%s: update the key provider with an access key", err.Error())
 	case errors.Is(err, core.ErrKeyProviderNotFound):
 		if name == "" {
 			return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "no key provider for an authority of type %s", typ.String())

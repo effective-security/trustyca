@@ -202,6 +202,62 @@ func (p *Provider) keyProviderIssuerID(ctx context.Context, orgID, id uint64) (u
 	return issuer.ID.UInt64(), nil
 }
 
+// ListRoleKeyProviders returns a page of the Active key providers of every
+// org whose credentials are a role, newest first
+func (p *Provider) ListRoleKeyProviders(ctx context.Context, req *query.ListRoleKeyProvidersRequest) (*model.KeyProviderResult, error) {
+	qp := req.QueryParams()
+	q, name := query.ListRoleKeyProviders(qp)
+	defer DbMeasureQuerySince(name, time.Now())
+
+	var rs model.KeyProviderResult
+	err := xdb.ExecuteQueryWithCursor(ctx, p, keyProviderCursor, &rs, q, qp)
+	if err != nil {
+		return nil, err
+	}
+	return &rs, nil
+}
+
+// keyProviderCursor returns the cursor of the page after a key provider
+func keyProviderCursor(last *model.KeyProvider) string {
+	return query.EncodeCursor(last.ID)
+}
+
+// SetKeyProviderCheck stores the result of a repeated check of the role of a
+// key provider, and the event that tells the org of it when there is one, in
+// one transaction. It returns false, and stores nothing, when the row is not
+// the one that was checked: its credentials were verified again, it was
+// deleted, or another check of it was stored since. So of the callers that
+// check one row at once, one records the event.
+func (p *Provider) SetKeyProviderCheck(ctx context.Context, req *query.SetKeyProviderCheckRequest, evt *model.Event) (bool, error) {
+	err := xdb.Validate(req)
+	if err != nil {
+		return false, err
+	}
+	q, name := query.SetKeyProviderCheck()
+	defer DbMeasureQuerySince(name, time.Now())
+
+	return withKeyProviderWrite(ctx, p, req.OrgID, func(tx *Provider) (bool, error) {
+		res, err := tx.ExecContext(ctx, q, req.Result, req.ID, req.OrgID, req.Version, req.LastCheckedAt)
+		if err != nil {
+			return false, errors.WithMessage(err, "unable to store the check of the key provider")
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return false, errors.WithStack(err)
+		}
+		if n == 0 {
+			return false, nil
+		}
+		if evt != nil {
+			_, err = tx.CreateEvent(ctx, evt)
+			if err != nil {
+				return false, errors.WithMessage(err, "unable to record event")
+			}
+		}
+		return true, nil
+	})
+}
+
 // DeleteKeyProvider deletes a key provider of the org with its credentials,
 // and returns its row. It fails with ErrKeyProviderInUse while an issuer that
 // is not Destroyed names it; the Destroyed ones stop naming it in the same

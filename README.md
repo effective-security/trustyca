@@ -540,7 +540,34 @@ trustyca ca provider verify $PROVIDER_ID
 
 Prefer the role: the service then stores no secret of the org.
 [authorities.md](Documentation/design/authorities.md) section 6.3 has the
-details, with the one rule for the IAM policy of the signing pods.
+details, with the one rule for the IAM policy of the signing pods. The
+`key_provider_check` task checks again that a role requires its external ID;
+`trustyca ca provider list` shows the last result.
+
+#### Key providers of an org against the real clouds
+
+The emulators of the local stack have no STS, so the role and the service
+account are covered by tests that need an account and are skipped without it:
+
+```sh
+# the process signs in as the principal, with the default credentials of the AWS
+# SDK; the role trusts it with the external ID (at least 32 characters)
+export TRUSTYCA_LIVE_AWS_PRINCIPAL=arn:aws:iam::210987654321:role/trustyca-signer
+export TRUSTYCA_LIVE_AWS_ROLE_ARN=arn:aws:iam::123456789012:role/trustyca
+export TRUSTYCA_LIVE_AWS_EXTERNAL_ID=...
+export TRUSTYCA_LIVE_AWS_REGION=us-west-2
+# optional: a role that trusts the principal without an external ID
+export TRUSTYCA_LIVE_AWS_OPEN_ROLE_ARN=arn:aws:iam::123456789012:role/trustyca-open
+
+export TRUSTYCA_LIVE_GCP_KEY_RING=projects/acme/locations/global/keyRings/ca
+export TRUSTYCA_LIVE_GCP_KEY_FILE=/path/to/service-account.json
+
+# optional: make a key, sign with it and destroy it. The cloud keeps and bills
+# it until the end of its waiting time
+export TRUSTYCA_LIVE_CREATE_KEY=1
+
+go test -count=1 -v -run TestLive ./internal/ca/
+```
 
 `crypto_provider` is for the keys of the service itself (a token signing key
 named by its URI), and is empty in the dev configuration.

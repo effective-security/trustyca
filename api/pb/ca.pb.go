@@ -1379,7 +1379,11 @@ type IssuersResponse struct {
 	Issuers []*Issuer              `protobuf:"bytes,1,rep,name=Issuers,proto3" json:"Issuers,omitempty"`
 	// NextPage specifies pagination information, if there are more pages to
 	// fetch. If there are no more pages to fetch, NextPage will be empty.
-	NextPage      *NextPage `protobuf:"bytes,2,opt,name=NextPage,proto3" json:"NextPage,omitempty"`
+	NextPage *NextPage `protobuf:"bytes,2,opt,name=NextPage,proto3" json:"NextPage,omitempty"`
+	// URLsUnchecked says that the server could not read the public addresses
+	// the deployment lists, so an empty UnlistedURLs of an issuer says
+	// nothing about its addresses
+	URLsUnchecked bool `protobuf:"varint,3,opt,name=URLsUnchecked,proto3" json:"URLsUnchecked,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1426,6 +1430,13 @@ func (x *IssuersResponse) GetNextPage() *NextPage {
 		return x.NextPage
 	}
 	return nil
+}
+
+func (x *IssuersResponse) GetURLsUnchecked() bool {
+	if x != nil {
+		return x.URLsUnchecked
+	}
+	return false
 }
 
 // UpdateIssuerRequest updates issuer config or status
@@ -5159,11 +5170,12 @@ const file_ca_proto_rawDesc = "" +
 	"\x05Limit\x18\x05 \x01(\rR\x05Limit\x12\x16\n" +
 	"\x06Cursor\x18\a \x01(\tR\x06Cursor\x12\x10\n" +
 	"\x03IDs\x18\b \x03(\tR\x03IDs\x12\x14\n" +
-	"\x05IKIDs\x18\t \x03(\tR\x05IKIDsJ\x04\b\x01\x10\x02J\x04\b\x06\x10\aR\x05OrgIDR\x06Offset\"a\n" +
+	"\x05IKIDs\x18\t \x03(\tR\x05IKIDsJ\x04\b\x01\x10\x02J\x04\b\x06\x10\aR\x05OrgIDR\x06Offset\"\x87\x01\n" +
 	"\x0fIssuersResponse\x12$\n" +
 	"\aIssuers\x18\x01 \x03(\v2\n" +
 	".pb.IssuerR\aIssuers\x12(\n" +
-	"\bNextPage\x18\x02 \x01(\v2\f.pb.NextPageR\bNextPage\"\xaf\x01\n" +
+	"\bNextPage\x18\x02 \x01(\v2\f.pb.NextPageR\bNextPage\x12$\n" +
+	"\rURLsUnchecked\x18\x03 \x01(\bR\rURLsUnchecked\"\xaf\x01\n" +
 	"\x13UpdateIssuerRequest\x12\x14\n" +
 	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12(\n" +
 	"\x06Config\x18\x03 \x01(\v2\x10.pb.IssuerConfigR\x06Config\x12-\n" +

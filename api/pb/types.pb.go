@@ -258,6 +258,12 @@ const (
 	// KeyProviderDeleted indicates that a key provider of an org was
 	// deleted
 	EventType_KeyProviderDeleted EventType_Enum = 120
+	// KeyProviderCheckFailed indicates that the role of a key provider of
+	// an org is assumed without its external ID, or not at all
+	EventType_KeyProviderCheckFailed EventType_Enum = 121
+	// KeyProviderCheckPassed indicates that the role of a key provider of
+	// an org passes the check that it failed before
+	EventType_KeyProviderCheckPassed EventType_Enum = 122
 )
 
 // Enum value maps for EventType_Enum.
@@ -312,6 +318,8 @@ var (
 		118: "KeyProviderVerified",
 		119: "KeyProviderUpdated",
 		120: "KeyProviderDeleted",
+		121: "KeyProviderCheckFailed",
+		122: "KeyProviderCheckPassed",
 	}
 	EventType_Enum_value = map[string]int32{
 		"Unknown":                  0,
@@ -363,6 +371,8 @@ var (
 		"KeyProviderVerified":      118,
 		"KeyProviderUpdated":       119,
 		"KeyProviderDeleted":       120,
+		"KeyProviderCheckFailed":   121,
+		"KeyProviderCheckPassed":   122,
 	}
 )
 
@@ -885,8 +895,8 @@ const file_types_proto_rawDesc = "" +
 	"\x04Enum\x12\r\n" +
 	"\tUndefined\x10\x00\x12\a\n" +
 	"\x03Org\x10\x01\x12\v\n" +
-	"\aProject\x10\x02\x1a\x04\x88\xaf\x1a\x01\"\x9d\b\n" +
-	"\tEventType\"\x8f\b\n" +
+	"\aProject\x10\x02\x1a\x04\x88\xaf\x1a\x01\"\xd5\b\n" +
+	"\tEventType\"\xc7\b\n" +
 	"\x04Enum\x12\v\n" +
 	"\aUnknown\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -941,7 +951,9 @@ const file_types_proto_rawDesc = "" +
 	"\x15KeyProviderRegistered\x10u\x12\x17\n" +
 	"\x13KeyProviderVerified\x10v\x12\x16\n" +
 	"\x12KeyProviderUpdated\x10w\x12\x16\n" +
-	"\x12KeyProviderDeleted\x10x\"\xc1\x02\n" +
+	"\x12KeyProviderDeleted\x10x\x12\x1a\n" +
+	"\x16KeyProviderCheckFailed\x10y\x12\x1a\n" +
+	"\x16KeyProviderCheckPassed\x10z\"\xc1\x02\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02ID\x18\x01 \x01(\tR\x02ID\x12\x14\n" +
 	"\x05OrgID\x18\x02 \x01(\tR\x05OrgID\x12&\n" +

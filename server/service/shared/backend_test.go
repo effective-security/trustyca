@@ -2,6 +2,7 @@ package shared_test
 
 import (
 	"context"
+	"io"
 	"sync"
 	"testing"
 
@@ -153,4 +154,43 @@ func TestBackendLocator_Concurrent(t *testing.T) {
 	}
 	wg.Wait()
 	require.NoError(t, l.Close())
+}
+
+// TestBackendLocator_Context covers callers that do not wait for the dial:
+// they share one, and the next caller has what it found
+func TestBackendLocator_Context(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	factory := mockclient.NewMockFactory(ctrl)
+	remote := &localBackend{}
+	release := make(chan struct{})
+	factory.EXPECT().BackendClient(client.ClientNameCA, backendName).DoAndReturn(
+		func(string, string, ...client.Option) (privpb.BackendServer, io.Closer, error) {
+			<-release
+			return remote, &closeCounter{}, nil
+		}).Times(1)
+	l := shared.NewBackendLocator(nil, factory, client.ClientNameCA, backendName)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			_, err := l.BackendContext(ctx)
+			assert.ErrorIs(t, err, context.Canceled)
+		})
+	}
+	cancel()
+	wg.Wait()
+
+	close(release)
+	srv, err := l.BackendContext(t.Context())
+	require.NoError(t, err)
+	assert.Same(t, remote, srv)
+
+	failed := shared.NewBackendLocator(nil, nil, client.ClientNameCA, backendName)
+	_, err = failed.BackendContext(t.Context())
+	assert.EqualError(t, err, "backend is not configured")
+	var none *shared.BackendLocator
+	_, err = none.BackendContext(t.Context())
+	assert.EqualError(t, err, "backend is not configured")
 }

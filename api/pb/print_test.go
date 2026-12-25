@@ -114,6 +114,37 @@ func TestPrintPb(t *testing.T) {
 		capturePrint(callerStatusResponse)
 	})
 
+	t.Run("IssuersResponse", func(t *testing.T) {
+		t.Parallel()
+		// an address that the deployment does not list
+		old := &pb.Issuer{
+			ID:           "10",
+			OrgID:        "5",
+			Label:        "old",
+			Type:         pb.AuthorityType_Issuing,
+			Status:       pb.IssuerStatus_Active,
+			CrlSign:      true,
+			Config:       &pb.IssuerConfig{AiaURL: "http://old.example.com/ca.crt"},
+			UnlistedURLs: []string{"AiaURL", "CrlURL"},
+		}
+		capturePrint(old)
+		issuers := []*pb.Issuer{
+			old,
+			{
+				ID:     "11",
+				OrgID:  "5",
+				Label:  "new",
+				Type:   pb.AuthorityType_Issuing,
+				Status: pb.IssuerStatus_Active,
+			},
+		}
+		capturePrint(&pb.IssuersResponse{Issuers: issuers})
+		capturePrint(&pb.IssuersResponse{
+			Issuers:       issuers[1:],
+			URLsUnchecked: true,
+		})
+	})
+
 	t.Run("KeyProvidersResponse", func(t *testing.T) {
 		t.Parallel()
 		capturePrint(&pb.KeyProvidersResponse{
@@ -171,6 +202,20 @@ func TestPrintPb(t *testing.T) {
 				},
 			},
 		})
+		// a role that was checked after its verification
+		open := &pb.OrgKeyProvider{
+			ID:         "72",
+			Name:       "open",
+			Cloud:      pb.KeyProviderCloud_AWS,
+			Status:     pb.KeyProviderStatus_Active,
+			Region:     "us-west-2",
+			Identity:   "arn:aws:iam::123456789012:role/trustyca",
+			VerifiedAt: "2026-01-02T00:00:00Z",
+			RoleCheck:  pb.KeyProviderCheck_Open,
+			CheckedAt:  "2026-01-03T00:00:00Z",
+		}
+		capturePrint(open)
+		capturePrint(&pb.OrgKeyProvidersResponse{Providers: []*pb.OrgKeyProvider{aws, open}})
 	})
 
 	t.Run("ServerMetadata", func(t *testing.T) {

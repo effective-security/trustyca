@@ -109,7 +109,7 @@ var (
 ```
 
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L448>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L456>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
@@ -118,7 +118,7 @@ func IsUniqueViolation(err error, prefix string) bool
 IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix \(empty for any\), so that a caller maps a conflict without parsing the message
 
 <a name="AuthorityTx"></a>
-## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L274>)
+## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L277>)
 
 AuthorityTx exposes the writes that can commit with a ceremony result.
 
@@ -127,7 +127,7 @@ type AuthorityTx = pgsql.AuthorityTx
 ```
 
 <a name="CaDb"></a>
-## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L285-L430>)
+## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L288-L438>)
 
 CaDb defines an interface for CRUD operations on the CA tables. Every mutation of an existing row names the org of the row, so a row of another org is not found or not deleted. State changes that must agree are one transaction: a certificate and its issue event, a root issuer and its trust anchor, a revocation and the certificate status, a CRL and the issuer's CRL number.
 
@@ -184,6 +184,11 @@ type CaDb interface {
     // makes it Active; it fails with ErrKeyProviderChanged when the row or
     // the issuer they were checked against is not the current one
     UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyProviderRequest) (*model.KeyProvider, error)
+    // SetKeyProviderCheck stores the result of a repeated check of the role
+    // of a key provider with the event for its org, which can be nil, in one
+    // transaction. False is returned, and nothing stored, when the row
+    // changed or was checked again since it was read
+    SetKeyProviderCheck(ctx context.Context, req *query.SetKeyProviderCheckRequest, evt *model.Event) (bool, error)
     // DeleteKeyProvider deletes a key provider and returns its row; it fails
     // with ErrKeyProviderInUse while an issuer that is not Destroyed names it
     DeleteKeyProvider(ctx context.Context, orgID, id uint64) (*model.KeyProvider, error)
@@ -281,7 +286,7 @@ type CaDb interface {
 ```
 
 <a name="CaReadonlyDb"></a>
-## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L150-L271>)
+## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L150-L274>)
 
 CaReadonlyDb defines an interface for Read operations on the CA tables: issuers, trust anchors, profiles, certificates, revocations and CRLs. Every row belongs to an org \(org\_id is NOT NULL\). A Get by ID returns the row of any scope and the caller verifies its org and project; a Find by label requires the org \(ErrOrgRequired\); a List names its org scope \(OrgID or AllOrgs\) or fails with ErrOrgScopeRequired.
 
@@ -330,6 +335,9 @@ type CaReadonlyDb interface {
     // credentials reach the account of the key provider: the newest Active
     // one, else the newest one that is not Destroyed
     GetKeyProviderIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
+    // ListRoleKeyProviders lists the Active key providers of every org whose
+    // credentials are a role, newest first
+    ListRoleKeyProviders(ctx context.Context, req *query.ListRoleKeyProvidersRequest) (*model.KeyProviderResult, error)
 
     // GetRoot returns a trust anchor by ID
     GetRoot(ctx context.Context, id uint64) (*model.RootCertificate, error)
@@ -544,7 +552,7 @@ type OrgsReadonlyDb interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L498-L503>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L506-L511>)
 
 Provider provides complete DB access
 
@@ -558,7 +566,7 @@ type Provider interface {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L506>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L514>)
 
 ```go
 func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)
@@ -567,7 +575,7 @@ func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int,
 New creates a Provider instance
 
 <a name="StaleCrlError"></a>
-## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L278>)
+## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L281>)
 
 StaleCrlError is the ErrStaleCrlNumber of ImportCrl, with the number and the time of the last CRL that was imported for the upstream CA
 

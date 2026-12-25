@@ -704,6 +704,10 @@ message IssuersResponse {
     // NextPage specifies pagination information, if there are more pages to
     // fetch. If there are no more pages to fetch, NextPage will be empty.
     NextPage NextPage = 2 [json_name = "NextPage"];
+    // URLsUnchecked says that the server could not read the public addresses
+    // the deployment lists, so an empty UnlistedURLs of an issuer says
+    // nothing about its addresses
+    bool URLsUnchecked = 3 [json_name = "URLsUnchecked"];
 }
 
 // UpdateIssuerRequest updates issuer config or status

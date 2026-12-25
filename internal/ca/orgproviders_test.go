@@ -215,6 +215,10 @@ type providerRows struct {
 	mu   sync.Mutex
 	rows map[uint64]model.KeyProvider
 	err  error
+	// setErr fails SetKeyProviderCheck when set, and events are the ones it
+	// stored
+	setErr error
+	events []*model.Event
 }
 
 func (s *providerRows) put(row *model.KeyProvider) {
@@ -249,6 +253,52 @@ func (s *providerRows) GetOrgKeyProviders(_ context.Context, orgID uint64) (mode
 		}
 	}
 	return list, nil
+}
+
+func (s *providerRows) ListRoleKeyProviders(_ context.Context, req *query.ListRoleKeyProvidersRequest) (*model.KeyProviderResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return nil, s.err
+	}
+	// a page has one row, so that every run reads several
+	res := &model.KeyProviderResult{}
+	for id := uint64(100); id > 0; id-- {
+		row, ok := s.rows[id]
+		if !ok || row.Status != pb.KeyProviderStatus_Active || row.Credentials != "" {
+			continue
+		}
+		if last := req.Cursor.LastID(); last != 0 && id >= last {
+			continue
+		}
+		if len(res.Rows) == 1 {
+			res.HasNextPage = true
+			res.Cursor = query.EncodeCursor(res.Rows[0].ID)
+			break
+		}
+		res.Rows = append(res.Rows, &row)
+	}
+	return res, nil
+}
+
+func (s *providerRows) SetKeyProviderCheck(_ context.Context, req *query.SetKeyProviderCheckRequest, evt *model.Event) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.setErr != nil {
+		return false, s.setErr
+	}
+	row, ok := s.rows[req.ID]
+	if !ok || row.OrgID.UInt64() != req.OrgID || !row.UpdatedAt.UTC().Equal(req.Version) ||
+		!row.CheckedAt.UTC().Equal(req.LastCheckedAt.UTC()) {
+		return false, nil
+	}
+	row.RoleCheck = req.Result
+	row.CheckedAt = xdb.UTC(time.Now())
+	s.rows[req.ID] = row
+	if evt != nil {
+		s.events = append(s.events, evt)
+	}
+	return true, nil
 }
 
 // orgFixture is a CA whose orgs bring key providers

@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"context"
 	"io"
 	"sync"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/effective-security/porto/pkg/discovery"
 	"github.com/effective-security/trustyca/api/client"
 	"github.com/effective-security/trustyca/privpb"
+	"golang.org/x/sync/singleflight"
 )
 
 // BackendLocator returns the backend the CA and Admin services forward requests
@@ -27,6 +29,9 @@ type BackendLocator struct {
 	lock   sync.Mutex
 	srv    privpb.BackendServer
 	closer io.Closer
+
+	// lookups shares one Backend call among the callers of BackendContext
+	lookups singleflight.Group
 }
 
 // NewBackendLocator returns the locator of the backend: disco returns the
@@ -74,6 +79,28 @@ func (l *BackendLocator) Backend() (privpb.BackendServer, error) {
 	l.srv = srv
 	l.closer = closer
 	return srv, nil
+}
+
+// BackendContext is Backend for a caller that has something to do without the
+// backend: it returns when ctx ends, also while the client dials, which can
+// take longer. The lookup goes on in the background, once for all the callers
+// that wait for it, and a later call gets what it found.
+func (l *BackendLocator) BackendContext(ctx context.Context) (privpb.BackendServer, error) {
+	if l == nil {
+		return nil, errors.New("backend is not configured")
+	}
+	found := l.lookups.DoChan("", func() (any, error) {
+		return l.Backend()
+	})
+	select {
+	case res := <-found:
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		return res.Val.(privpb.BackendServer), nil
+	case <-ctx.Done():
+		return nil, errors.WithMessage(ctx.Err(), "the backend is not found yet")
+	}
 }
 
 // Close closes the client of a remote backend; the next call of Backend

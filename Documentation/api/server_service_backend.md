@@ -283,7 +283,7 @@ func (s *Service) GetProfileTemplates(ctx context.Context, req *privpb.GetProfil
 GetProfileTemplates returns the profile catalog of the deployment \(ca.profile\_catalog\): the templates an org copies its profiles from with RegisterProfile. A template belongs to no org and signs nothing, so the answer is the same for every org, in the order of the template names; it is empty in a deployment without a catalog.
 
 <a name="Service.GetServerMetadata"></a>
-### func \(\*Service\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/metadata.go#L19>)
+### func \(\*Service\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/metadata.go#L20>)
 
 ```go
 func (s *Service) GetServerMetadata(ctx context.Context, req *privpb.GetServerMetadataRequest) (*pb.ServerMetadata, error)

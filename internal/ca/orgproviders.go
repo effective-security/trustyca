@@ -658,12 +658,12 @@ func (o *OrgKeyProviders) Verify(ctx context.Context, row *model.KeyProvider, is
 		if err != nil {
 			return nil, err
 		}
-		err = o.cfg.CheckRole(ctx, cfg, creds.AWS)
-		switch {
-		case err == nil:
-		case errors.Is(err, awskmscrypto.ErrExternalIDNotRequired):
+		result, err := o.checkRole(ctx, cfg, creds.AWS)
+		switch result {
+		case pb.KeyProviderCheck_Passed:
+		case pb.KeyProviderCheck_Open:
 			return refused("the trust policy of the role must require the external ID", err)
-		case errors.Is(err, awskmscrypto.ErrRoleDenied):
+		case pb.KeyProviderCheck_Denied:
 			return refused("the role cannot be assumed: check its ARN and its trust policy", err)
 		default:
 			return refused("the role could not be checked ("+cloudCode(err)+"): try again", err)
@@ -698,6 +698,22 @@ func (o *OrgKeyProviders) Verify(ctx context.Context, row *model.KeyProvider, is
 			errors.New("the public key does not match"))
 	}
 	return &verified, nil
+}
+
+// checkRole asks AWS whether the role is assumed with its external ID and with
+// no other. Passed comes without an error, and any other result with the
+// cause: Unknown is no answer about the role, such as a timeout.
+func (o *OrgKeyProviders) checkRole(ctx context.Context, cfg cryptoprov.TokenConfig, creds *cryptoprov.AWSCredentials) (pb.KeyProviderCheck_Enum, error) {
+	err := o.cfg.CheckRole(ctx, cfg, creds)
+	switch {
+	case err == nil:
+		return pb.KeyProviderCheck_Passed, nil
+	case errors.Is(err, awskmscrypto.ErrExternalIDNotRequired):
+		return pb.KeyProviderCheck_Open, err
+	case errors.Is(err, awskmscrypto.ErrRoleDenied):
+		return pb.KeyProviderCheck_Denied, err
+	}
+	return pb.KeyProviderCheck_Unknown, err
 }
 
 // issuerPublicKey returns the public key of an issuer: of its certificate, or

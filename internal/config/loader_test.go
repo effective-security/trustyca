@@ -187,9 +187,10 @@ func TestLoadYAML(t *testing.T) {
 	assert.Equal(t, 5*time.Minute, c.CA.IssuerCacheTTL)
 	assert.Equal(t, 1000, c.CA.IssuerCacheSize)
 	assert.Equal(t, "240h0m0s", c.CA.Retention.ExpiredAfter.String())
-	require.Len(t, c.Tasks, 2)
+	require.Len(t, c.Tasks, 3)
 	assert.Equal(t, Task{Name: "crl_renewal", Schedule: "every 10 minutes"}, c.Tasks[0])
 	assert.Equal(t, Task{Name: "cert_status", Schedule: "every 1 hour"}, c.Tasks[1])
+	assert.Equal(t, Task{Name: "key_provider_check", Schedule: "every 1 hour"}, c.Tasks[2])
 }
 
 func TestLoadYAMLOverrideByHostname(t *testing.T) {

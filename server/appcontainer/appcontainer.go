@@ -468,8 +468,8 @@ func retireDelay(cfg *config.Configuration) time.Duration {
 // `ca.issuer_urls`. It registers nothing: a deployment starts with
 // no issuer, trust anchor or profile, and the orgs make theirs. Only what
 // needs the registry builds it (the
-// backend service, the crl_renewal task), so a process without them loads
-// no key provider of the authorities.
+// backend service, the crl_renewal and key_provider_check tasks), so a
+// process without them loads no key provider of the authorities.
 func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) (*ca.Registry, error) {
 	if cfg.CA.AllowSoftwareKeys && cfg.Service.Environment == config.EnvironmentProd {
 		return nil, errors.New("ca.allow_software_keys is not allowed in the prod environment: issuer keys must live in a crypto provider")

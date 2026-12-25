@@ -10,14 +10,6 @@ import (
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
 )
 
-// The names of the URL templates of an issuer, as pb.IssuerConfig spells
-// them: an error of IssuerURLs names the one it refuses
-const (
-	aiaURLField  = "AiaURL"
-	ocspURLField = "OcspURL"
-	crlURLField  = "CrlURL"
-)
-
 // sampleIssuerID stands for the Subject Key Identifier of an issuer when a
 // configured template is checked: a template is a URL once the placeholder
 // is replaced
@@ -67,15 +59,15 @@ type IssuerURLs struct {
 // them. A configuration that does not hold fails, so that a deployment
 // starts with the addresses it was given or not at all.
 func NewIssuerURLs(cfg IssuerURLsConfig) (*IssuerURLs, error) {
-	aia, err := newURLTemplates(aiaURLField, cfg.AIA)
+	aia, err := newURLTemplates(pbconv.AiaURLField, cfg.AIA)
 	if err != nil {
 		return nil, err
 	}
-	ocsp, err := newURLTemplates(ocspURLField, cfg.OCSP)
+	ocsp, err := newURLTemplates(pbconv.OcspURLField, cfg.OCSP)
 	if err != nil {
 		return nil, err
 	}
-	crl, err := newURLTemplates(crlURLField, cfg.CRL)
+	crl, err := newURLTemplates(pbconv.CrlURLField, cfg.CRL)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +110,7 @@ func newURLTemplates(field string, cfg URLTemplates) (URLTemplates, error) {
 // checkedURLTemplate returns a configured template with the `:ISSUER_ID`
 // placeholder, or the reason it is no public address
 func checkedURLTemplate(val string) (string, error) {
-	template := normalURLTemplate(strings.TrimSpace(val))
+	template := pbconv.NormalIssuerURL(strings.TrimSpace(val))
 	if template == "" {
 		return "", errors.New("empty URL template")
 	}
@@ -139,12 +131,6 @@ func checkedURLTemplate(val string) (string, error) {
 	return template, nil
 }
 
-// normalURLTemplate returns the template with the `:ISSUER_ID` placeholder
-// in place of `${ISSUER_ID}`: the two spell one template
-func normalURLTemplate(template string) string {
-	return strings.ReplaceAll(template, pbconv.IssuerIDVariable, pbconv.IssuerIDPlaceholder)
-}
-
 // Check refuses the settings of an issuer that name an address the
 // deployment does not allow: a template that is not in the list of its
 // address, when the operator configured one. An address without a list
@@ -157,23 +143,20 @@ func (u *IssuerURLs) Check(cfg, current *pb.IssuerConfig) error {
 	if u == nil || cfg == nil {
 		return nil
 	}
-	err := u.aia.check(aiaURLField, cfg.AiaURL, current.GetAiaURL())
+	err := u.aia.check(pbconv.AiaURLField, cfg.AiaURL, current.GetAiaURL())
 	if err != nil {
 		return err
 	}
-	err = u.ocsp.check(ocspURLField, cfg.OcspURL, current.GetOcspURL())
+	err = u.ocsp.check(pbconv.OcspURLField, cfg.OcspURL, current.GetOcspURL())
 	if err != nil {
 		return err
 	}
-	return u.crl.check(crlURLField, cfg.CrlURL, current.GetCrlURL())
+	return u.crl.check(pbconv.CrlURLField, cfg.CrlURL, current.GetCrlURL())
 }
 
 // check refuses a template that is neither allowed nor the one in place
 func (t URLTemplates) check(field, template, current string) error {
-	if template == "" || len(t.Allowed) == 0 || template == current {
-		return nil
-	}
-	if slices.Contains(t.Allowed, normalURLTemplate(template)) {
+	if template == current || pbconv.IssuerURLListed(template, t.Allowed) {
 		return nil
 	}
 	return errors.WithMessage(ErrURLNotAllowed, field)

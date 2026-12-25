@@ -191,6 +191,9 @@ type CaReadonlyDb interface {
 	// credentials reach the account of the key provider: the newest Active
 	// one, else the newest one that is not Destroyed
 	GetKeyProviderIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
+	// ListRoleKeyProviders lists the Active key providers of every org whose
+	// credentials are a role, newest first
+	ListRoleKeyProviders(ctx context.Context, req *query.ListRoleKeyProvidersRequest) (*model.KeyProviderResult, error)
 
 	// GetRoot returns a trust anchor by ID
 	GetRoot(ctx context.Context, id uint64) (*model.RootCertificate, error)
@@ -334,6 +337,11 @@ type CaDb interface {
 	// makes it Active; it fails with ErrKeyProviderChanged when the row or
 	// the issuer they were checked against is not the current one
 	UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyProviderRequest) (*model.KeyProvider, error)
+	// SetKeyProviderCheck stores the result of a repeated check of the role
+	// of a key provider with the event for its org, which can be nil, in one
+	// transaction. False is returned, and nothing stored, when the row
+	// changed or was checked again since it was read
+	SetKeyProviderCheck(ctx context.Context, req *query.SetKeyProviderCheckRequest, evt *model.Event) (bool, error)
 	// DeleteKeyProvider deletes a key provider and returns its row; it fails
 	// with ErrKeyProviderInUse while an issuer that is not Destroyed names it
 	DeleteKeyProvider(ctx context.Context, orgID, id uint64) (*model.KeyProvider, error)

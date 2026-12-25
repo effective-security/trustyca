@@ -636,6 +636,8 @@ var KeyProvider = struct {
     ExternalID  xdbschema.Column // external_id character varying
     Credentials xdbschema.Column // credentials text
     VerifiedAt  xdbschema.Column // verified_at timestamp with time zone
+    RoleCheck   xdbschema.Column // role_check integer
+    CheckedAt   xdbschema.Column // checked_at timestamp with time zone
     CreatedAt   xdbschema.Column // created_at timestamp with time zone
     UpdatedAt   xdbschema.Column // updated_at timestamp with time zone
 }{
@@ -651,8 +653,10 @@ var KeyProvider = struct {
     ExternalID:  xdbschema.Column{Name: "external_id", Position: 9, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
     Credentials: xdbschema.Column{Name: "credentials", Position: 10, Type: "text", UdtType: "text", Nullable: true},
     VerifiedAt:  xdbschema.Column{Name: "verified_at", Position: 11, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
-    CreatedAt:   xdbschema.Column{Name: "created_at", Position: 12, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
-    UpdatedAt:   xdbschema.Column{Name: "updated_at", Position: 13, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    RoleCheck:   xdbschema.Column{Name: "role_check", Position: 12, Type: "integer", UdtType: "int4", Nullable: false},
+    CheckedAt:   xdbschema.Column{Name: "checked_at", Position: 13, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
+    CreatedAt:   xdbschema.Column{Name: "created_at", Position: 14, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    UpdatedAt:   xdbschema.Column{Name: "updated_at", Position: 15, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
 }
 ```
 
@@ -664,7 +668,7 @@ var KeyProviderTableInfo = xdbschema.TableInfo{
     Schema:     "trustyca",
     Name:       "key_provider",
     PrimaryKey: "id",
-    Columns:    []string{"id", "org_id", "name", "description", "cloud", "status", "types", "config", "external_id", "credentials", "verified_at", "created_at", "updated_at"},
+    Columns:    []string{"id", "org_id", "name", "description", "cloud", "status", "types", "config", "external_id", "credentials", "verified_at", "role_check", "checked_at", "created_at", "updated_at"},
     Indexes:    []string{"key_provider_pkey", "unique_key_provider_org_id", "unique_key_provider_org_name"},
     Dialect:    xsql.Postgres,
 }

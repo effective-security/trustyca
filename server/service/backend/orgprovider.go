@@ -297,9 +297,15 @@ func (s *Service) keyProviderEvent(ctx context.Context, typ pb.EventType_Enum, t
 		Emit(s.orgs)
 }
 
+// keyProviderOpen refuses a new issuer in a key provider of the org whose role
+// is open (core.KeyProviderChecker), and says what ends it
+func keyProviderOpen(ctx context.Context, err error) error {
+	return preconditionFailed(ctx, "%s: require it in the trust policy of the role, then verify the key provider", err.Error())
+}
+
 // checkKeyProvider refuses a new issuer in a key provider of the org that is
 // not the one the operation was prepared with: it was replaced, or deleted,
-// since. The transaction holds the lock of the org, so the provider does not
+// since. One whose role was found open since is refused too. The transaction holds the lock of the org, so the provider does not
 // change before its end. A provider of the deployment has no row.
 func (s *Service) checkKeyProvider(ctx context.Context, tx db.AuthorityTx, orgID xdb.ID, kp *core.KeyProvider) error {
 	if kp == nil || kp.RowID == 0 {
@@ -308,6 +314,9 @@ func (s *Service) checkKeyProvider(ctx context.Context, tx db.AuthorityTx, orgID
 	row, err := tx.GetKeyProvider(ctx, orgID.UInt64(), kp.RowID)
 	if err != nil && !xdb.IsNotFoundError(err) {
 		return httperror.WrapWithCtx(ctx, err, "unable to find key provider")
+	}
+	if err == nil && row.RoleCheck == pb.KeyProviderCheck_Open {
+		return keyProviderOpen(ctx, errors.WithMessage(core.ErrKeyProviderOpen, row.Name))
 	}
 	if err == nil && row.Status == pb.KeyProviderStatus_Active && row.UpdatedAt.UTC().Equal(kp.Version) {
 		return nil

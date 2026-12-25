@@ -389,7 +389,7 @@ func (op *registerIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 	if err != nil {
 		return &operationResult{discard: discard}, err
 	}
-	res, err := issuerResult(ctx, registered, func() {
+	res, err := s.issuerResult(ctx, registered, func() {
 		s.registry.InvalidateIssuer(registered)
 		logger.ContextKV(ctx, xlog.NOTICE,
 			"status", "issuer_registered",
@@ -417,8 +417,8 @@ func (op *registerIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 }
 
 // issuerResult returns the result of an operation on an issuer
-func issuerResult(ctx context.Context, row *model.Issuer, afterCommit func()) (*operationResult, error) {
-	issuer, err := issuerPb(ctx, row)
+func (s *Service) issuerResult(ctx context.Context, row *model.Issuer, afterCommit func()) (*operationResult, error) {
+	issuer, err := s.issuerPb(ctx, row)
 	if err != nil {
 		return nil, err
 	}
@@ -597,7 +597,7 @@ func (op *importIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operatio
 	if err != nil {
 		return nil, err
 	}
-	return issuerResult(ctx, registered, func() {
+	return s.issuerResult(ctx, registered, func() {
 		s.registry.InvalidateIssuer(registered)
 		s.upstreamRegistered(ctx, registered, upstream)
 		logger.ContextKV(ctx, xlog.NOTICE,
@@ -764,7 +764,7 @@ func (op *activateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 	if err != nil {
 		return nil, err
 	}
-	return issuerResult(ctx, res, func() {
+	return s.issuerResult(ctx, res, func() {
 		s.registry.InvalidateIssuer(res)
 		s.upstreamRegistered(ctx, res, upstream)
 		logger.ContextKV(ctx, xlog.NOTICE,
@@ -908,7 +908,7 @@ func (op *updateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operatio
 		}
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to update issuer")
 	}
-	return issuerResult(ctx, updated, func() {
+	return s.issuerResult(ctx, updated, func() {
 		if op.destroys() {
 			// the row no longer references a usable issuer: a key that is
 			// left in the provider is removed by the operator

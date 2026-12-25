@@ -308,3 +308,139 @@ func Test_KeyProvider_Operation(t *testing.T) {
 	assert.ErrorIs(t, <-updated, db.ErrKeyProviderChanged)
 	assert.ErrorIs(t, <-deleted, db.ErrKeyProviderInUse)
 }
+
+// Test_KeyProviderCheck covers the repeated check of a role: what is listed,
+// what is stored and when the org is told
+func Test_KeyProviderCheck(t *testing.T) {
+	_, orgA := setupOwnerAndOrg(t, "Test_KeyProviderCheck A")
+	_, orgB := setupOwnerAndOrg(t, "Test_KeyProviderCheck B")
+
+	withRole := func(orgID xdb.ID, name string) *model.KeyProvider {
+		m := newTestKeyProvider(t, orgID, name)
+		m.Credentials = ""
+		require.NoError(t, m.SetConfig(&model.KeyProviderConfig{
+			Region:   testProviderRegion,
+			RoleARN:  testRoleARN,
+			Identity: testRoleARN,
+		}))
+		return registerKeyProvider(t, m)
+	}
+	activate := func(m *model.KeyProvider) *model.KeyProvider {
+		res, err := provider.UpdateKeyProvider(ctx, verified(m, 0))
+		require.NoError(t, err)
+		return res
+	}
+	// an access key and a Pending role are not checked
+	accessKey := activate(registerKeyProvider(t, newTestKeyProvider(t, orgA.ID, "access-key")))
+	pending := withRole(orgA.ID, "pending")
+	first := activate(withRole(orgA.ID, "first"))
+	second := activate(withRole(orgB.ID, "second"))
+	assert.Equal(t, pb.KeyProviderCheck_Unknown, first.RoleCheck)
+	assert.True(t, first.CheckedAt.IsZero())
+
+	listed := func() []xdb.ID {
+		var ids []xdb.ID
+		req := &query.ListRoleKeyProvidersRequest{Limit: 1}
+		for {
+			page, err := provider.ListRoleKeyProviders(ctx, req)
+			require.NoError(t, err)
+			for _, row := range page.Rows {
+				ids = append(ids, row.ID)
+			}
+			if !page.HasNextPage {
+				return ids
+			}
+			req.Cursor, err = query.ParseCursor(page.Cursor)
+			require.NoError(t, err)
+		}
+	}
+	ids := listed()
+	assert.Contains(t, ids, first.ID)
+	assert.Contains(t, ids, second.ID)
+	assert.NotContains(t, ids, accessKey.ID)
+	assert.NotContains(t, ids, pending.ID)
+
+	events := func() int {
+		list, err := provider.ListEvents(ctx, &query.ListEventsRequest{
+			OrgID: orgA.ID.UInt64(),
+			Type:  pb.EventType_KeyProviderCheckFailed,
+			Limit: xdb.DefaultPageSize,
+		})
+		require.NoError(t, err)
+		return len(list.Rows)
+	}
+	check := func(m *model.KeyProvider, result pb.KeyProviderCheck_Enum) *query.SetKeyProviderCheckRequest {
+		return &query.SetKeyProviderCheckRequest{
+			ID:            m.ID.UInt64(),
+			OrgID:         m.OrgID.UInt64(),
+			Version:       m.UpdatedAt.UTC(),
+			LastCheckedAt: m.CheckedAt,
+			Result:        result,
+		}
+	}
+	failed := func() *model.Event {
+		return &model.Event{
+			OrgID:       orgA.ID,
+			Type:        pb.EventType_KeyProviderCheckFailed,
+			Title:       "The role is open",
+			ReferenceID: first.ID,
+			Source:      "test",
+		}
+	}
+
+	stored, err := provider.SetKeyProviderCheck(ctx, check(first, pb.KeyProviderCheck_Open), failed())
+	require.NoError(t, err)
+	assert.True(t, stored)
+	assert.Equal(t, 1, events())
+	opened, err := provider.GetKeyProvider(ctx, orgA.ID.UInt64(), first.ID.UInt64())
+	require.NoError(t, err)
+	assert.Equal(t, pb.KeyProviderCheck_Open, opened.RoleCheck)
+	assert.False(t, opened.CheckedAt.IsZero())
+	assert.Equal(t, first.UpdatedAt.UTC(), opened.UpdatedAt.UTC(), "a check makes no new version")
+
+	// a check of another instance that read the row before it
+	stored, err = provider.SetKeyProviderCheck(ctx, check(first, pb.KeyProviderCheck_Open), failed())
+	require.NoError(t, err)
+	assert.False(t, stored)
+	assert.Equal(t, 1, events(), "the org is told once")
+
+	// the same result again has a later time and no event
+	stored, err = provider.SetKeyProviderCheck(ctx, check(opened, pb.KeyProviderCheck_Open), nil)
+	require.NoError(t, err)
+	assert.True(t, stored)
+	again, err := provider.GetKeyProvider(ctx, orgA.ID.UInt64(), first.ID.UInt64())
+	require.NoError(t, err)
+	assert.True(t, again.CheckedAt.UTC().After(opened.CheckedAt.UTC()))
+	assert.Equal(t, 1, events())
+
+	// a verification ends the result, and the one of a check that started
+	// before it is not stored
+	reverified := activate(again)
+	assert.Equal(t, pb.KeyProviderCheck_Unknown, reverified.RoleCheck)
+	assert.True(t, reverified.CheckedAt.IsZero())
+	stored, err = provider.SetKeyProviderCheck(ctx, check(again, pb.KeyProviderCheck_Denied), failed())
+	require.NoError(t, err)
+	assert.False(t, stored)
+	assert.Equal(t, 1, events())
+
+	// an event that is not stored takes the result with it
+	invalid := failed()
+	invalid.Title = ""
+	_, err = provider.SetKeyProviderCheck(ctx, check(reverified, pb.KeyProviderCheck_Open), invalid)
+	require.Error(t, err)
+	kept, err := provider.GetKeyProvider(ctx, orgA.ID.UInt64(), first.ID.UInt64())
+	require.NoError(t, err)
+	assert.Equal(t, pb.KeyProviderCheck_Unknown, kept.RoleCheck)
+
+	// the row of another org, and what is no result
+	foreign := check(second, pb.KeyProviderCheck_Open)
+	foreign.OrgID = orgA.ID.UInt64()
+	stored, err = provider.SetKeyProviderCheck(ctx, foreign, nil)
+	require.NoError(t, err)
+	assert.False(t, stored)
+	_, err = provider.SetKeyProviderCheck(ctx, check(second, pb.KeyProviderCheck_Unknown), nil)
+	require.ErrorContains(t, err, "invalid result")
+	foreign.OrgID = 0
+	_, err = provider.SetKeyProviderCheck(ctx, foreign, nil)
+	require.Error(t, err)
+}

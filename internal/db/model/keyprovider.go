@@ -176,6 +176,8 @@ func (m *KeyProvider) Pb() (*pb.OrgKeyProvider, error) {
 		Identity:    cfg.Identity,
 		ExternalID:  m.ExternalID,
 		VerifiedAt:  m.VerifiedAt.String(),
+		RoleCheck:   m.RoleCheck,
+		CheckedAt:   m.CheckedAt.String(),
 		CreatedAt:   m.CreatedAt.String(),
 		UpdatedAt:   m.UpdatedAt.String(),
 	}, nil

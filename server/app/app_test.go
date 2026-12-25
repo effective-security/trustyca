@@ -225,8 +225,8 @@ func Test_AppInstance_StartStop(t *testing.T) {
 // Test_AppInstance_WebRole starts the listeners of a web pod (DESIGN.md
 // section 2.2) under a configuration whose key provider of the authorities
 // does not exist: the wfe and aia listeners start, because only the
-// backend service and the crl_renewal task build the issuer registry,
-// which loads the key providers, while a process that runs the backend
+// backend service and the crl_renewal and key_provider_check tasks build the
+// issuer registry, which loads the key providers, while a process that runs the backend
 // service fails to start on them
 func Test_AppInstance_WebRole(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)

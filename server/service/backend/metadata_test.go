@@ -301,6 +301,69 @@ func TestService_IssuerURLs_Update(t *testing.T) {
 	assert.Equal(t, pb.IssuerStatus_Archived, res.Status)
 }
 
+// TestService_IssuerURLs_Unlisted covers the report of the addresses an
+// issuer was given before the deployment listed its own
+func TestService_IssuerURLs_Unlisted(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	tca := newTestCA(t, ctrl)
+	ctx := testCtx(orgAdminUser, "1")
+	old := tca.newChild(t, tca.root, testCAProfile, testOrgID(), xdb.ID(0), "OLD", pb.AuthorityType_Issuing, &pb.IssuerConfig{
+		AiaURL: metaLegacyURL,
+		CrlURL: metaCrlURL,
+	})
+	listed := tca.newChild(t, tca.root, testCAProfile, testOrgID(), xdb.ID(0), "NEW", pb.AuthorityType_Issuing, &pb.IssuerConfig{
+		AiaURL: metaAiaURLVar,
+	})
+	list := func(svc *Service) *pb.IssuersResponse {
+		t.Helper()
+		tca.cadb.EXPECT().ListIssuers(gomock.Any(), gomock.Any()).Return(&model.IssuerResult{Rows: []*model.Issuer{listed, old}}, nil)
+		res, err := svc.ListIssuers(ctx, &privpb.ListIssuersRequest{})
+		require.NoError(t, err)
+		require.Len(t, res.Issuers, 2)
+		return res
+	}
+
+	// a deployment without a list has nothing to report
+	res := list(tca.service())
+	assert.Empty(t, res.Issuers[1].UnlistedURLs)
+	assert.False(t, res.URLsUnchecked)
+
+	tca.withIssuerURLs(t, listedURLs())
+	svc := tca.service()
+	res = list(svc)
+	assert.Empty(t, res.Issuers[0].UnlistedURLs)
+	assert.Equal(t, []string{"AiaURL"}, res.Issuers[1].UnlistedURLs)
+	assert.False(t, res.URLsUnchecked)
+	got, err := svc.GetIssuer(ctx, &privpb.GetIssuerRequest{ID: old.ID.String()})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"AiaURL"}, got.UnlistedURLs)
+
+	// an update that keeps the address says so, and one that names a listed
+	// address ends the report
+	for _, tc := range []struct {
+		aiaURL string
+		exp    []string
+	}{
+		{aiaURL: metaLegacyURL, exp: []string{"AiaURL"}},
+		{aiaURL: metaAiaURL},
+	} {
+		tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), gomock.Any()).DoAndReturn(
+			func(_ context.Context, q *query.UpdateIssuerRequest) (*model.Issuer, error) {
+				return tca.rows.update(old.ID, func(m *model.Issuer) { m.Config = model.JSON(q.Config) }), nil
+			})
+		got, err = svc.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{ID: old.ID.String(), Config: &pb.IssuerConfig{AiaURL: tc.aiaURL}})
+		require.NoError(t, err)
+		assert.Equal(t, tc.exp, got.UnlistedURLs)
+	}
+
+	// an instance without a CA does not know the list, and says so
+	res = list(tca.noCA())
+	assert.Empty(t, res.Issuers[1].UnlistedURLs)
+	assert.True(t, res.URLsUnchecked)
+}
+
 // TestService_IssuerURLs_Ceremony covers the list of a deployment on a
 // ceremony: when it is created, and again when it is executed, with the
 // list of that moment

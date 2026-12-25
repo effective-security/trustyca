@@ -70,12 +70,14 @@ func parseIDs(ctx context.Context, vals []string, what string) ([]uint64, error)
 	return ids, nil
 }
 
-// issuerPb converts an issuer row to its API message
-func issuerPb(ctx context.Context, row *model.Issuer) (*pb.Issuer, error) {
+// issuerPb converts an issuer row to its API message, with the addresses of
+// its settings that the deployment does not list
+func (s *Service) issuerPb(ctx context.Context, row *model.Issuer) (*pb.Issuer, error) {
 	res, err := row.Pb()
 	if err != nil {
 		return nil, httperror.WrapWithCtx(ctx, err, "invalid issuer config")
 	}
+	s.setUnlistedURLs(res)
 	return res, nil
 }
 

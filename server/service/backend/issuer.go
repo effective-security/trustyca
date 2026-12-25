@@ -249,7 +249,7 @@ func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (
 	if err != nil {
 		return nil, err
 	}
-	return issuerPb(ctx, row)
+	return s.issuerPb(ctx, row)
 }
 
 // ListIssuers returns the issuers of the org, newest first; a project
@@ -306,6 +306,7 @@ func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListIssuersReques
 	if err != nil {
 		return nil, httperror.WrapWithCtx(ctx, err, "invalid issuer config")
 	}
+	list.URLsUnchecked = !s.setUnlistedURLs(list.Issuers...)
 	return list, nil
 }
 

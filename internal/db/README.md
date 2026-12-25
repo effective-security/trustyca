@@ -340,8 +340,10 @@ Table: key_provider
 │ 9   │ external_id │ character varying        │ varchar     │      │ 64   │       │     │
 │ 10  │ credentials │ text                     │ text        │ YES  │      │       │     │
 │ 11  │ verified_at │ timestamp with time zone │ timestamptz │ YES  │      │       │     │
-│ 12  │ created_at  │ timestamp with time zone │ timestamptz │      │      │       │     │
-│ 13  │ updated_at  │ timestamp with time zone │ timestamptz │      │      │       │     │
+│ 12  │ role_check  │ integer                  │ int4        │      │      │       │     │
+│ 13  │ checked_at  │ timestamp with time zone │ timestamptz │ YES  │      │       │     │
+│ 14  │ created_at  │ timestamp with time zone │ timestamptz │      │      │       │     │
+│ 15  │ updated_at  │ timestamp with time zone │ timestamptz │      │      │       │     │
 └─────┴─────────────┴──────────────────────────┴─────────────┴──────┴──────┴───────┴─────┘
 
 Indexes:

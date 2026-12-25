@@ -395,6 +395,9 @@ CREATE INDEX IF NOT EXISTS idx_root_certificate_notafter
 -- it never comes from the org and never changes.
 -- updated_at is the version of the row: a change is stored only over the
 -- version it was checked against, and each change makes a later one.
+-- role_check (pb.KeyProviderCheck) is the result of the last scheduled check
+-- of a role and checked_at its time: they are of the credentials in the row,
+-- so a verification clears them, and storing them makes no new version.
 --
 CREATE TABLE IF NOT EXISTS trustyca.key_provider
 (
@@ -409,6 +412,8 @@ CREATE TABLE IF NOT EXISTS trustyca.key_provider
     external_id VARCHAR(64) COLLATE pg_catalog."default" NOT NULL DEFAULT '',
     credentials TEXT COLLATE pg_catalog."default" NULL,
     verified_at TIMESTAMP(3) WITH TIME ZONE NULL,
+    role_check INTEGER NOT NULL DEFAULT 0,
+    checked_at TIMESTAMP(3) WITH TIME ZONE NULL,
     created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT key_provider_pkey PRIMARY KEY (id),
