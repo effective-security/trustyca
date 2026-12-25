@@ -126,7 +126,7 @@ func TestKeyProviderChecker_Event(t *testing.T) {
 	assert.Equal(t, xdb.NewID(5), evt.ReferenceID)
 	assert.EqualValues(t, checkSource, evt.Source)
 	assert.Contains(t, evt.Description.String(), ownKMS)
-	assert.Contains(t, evt.Description.String(), "without its external ID")
+	assert.Contains(t, evt.Description.String(), "the role does not require its exact external ID, and no new issuer gets a key there")
 	assert.NoError(t, xdb.Validate(evt))
 }
 

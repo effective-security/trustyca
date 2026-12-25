@@ -361,8 +361,8 @@ var (
     ErrKeyProviderNotActive = errors.New("the key provider is not verified")
     // ErrKeyProviderOpen is returned for a new issuer in a key provider of
     // the org whose role was last found to be assumed without its external ID
-    // (KeyProviderChecker)
-    ErrKeyProviderOpen = errors.New("the role of the key provider is assumed without its external ID")
+    // or with another one (KeyProviderChecker)
+    ErrKeyProviderOpen = errors.New("the role of the key provider does not require its exact external ID")
     // ErrKeyProviderDenied is returned for a new issuer in a key provider of
     // the org whose role the service could not assume when it was last checked
     // (KeyProviderChecker)
@@ -1060,7 +1060,7 @@ func (p *KeyProvider) TakesType(typ pb.AuthorityType_Enum) bool
 TakesType reports whether the provider takes the keys of the authority type; Unknown asks for no type
 
 <a name="KeyProviderCheckResult"></a>
-## type [KeyProviderCheckResult](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providercheck.go#L89-L102>)
+## type [KeyProviderCheckResult](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providercheck.go#L89-L103>)
 
 KeyProviderCheckResult counts the outcome of a run
 
@@ -1069,6 +1069,7 @@ type KeyProviderCheckResult struct {
     // Passed is the number of roles that passed the check
     Passed int
     // Open is the number of roles that are assumed without their external ID
+    // or with another one
     Open int
     // Denied is the number of roles that cannot be assumed
     Denied int
@@ -1123,7 +1124,7 @@ func NewKeyProviderChecker(store KeyProviderCheckStore, orgs *OrgKeyProviders, s
 NewKeyProviderChecker returns a checker of the key providers of the orgs; source names the component in the events. orgs is nil when the process has no key providers of orgs: CheckAll checks nothing then.
 
 <a name="KeyProviderChecker.CheckAll"></a>
-### func \(\*KeyProviderChecker\) [CheckAll](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providercheck.go#L113>)
+### func \(\*KeyProviderChecker\) [CheckAll](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providercheck.go#L114>)
 
 ```go
 func (c *KeyProviderChecker) CheckAll(ctx context.Context) (*KeyProviderCheckResult, error)
@@ -1448,7 +1449,7 @@ func (o *OrgKeyProviders) CheckEnabled() error
 CheckEnabled returns ErrOrgKeyProvidersDisabled when the deployment takes no key provider of an org
 
 <a name="OrgKeyProviders.CheckNewIssuer"></a>
-### func \(\*OrgKeyProviders\) [CheckNewIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providercheck.go#L308>)
+### func \(\*OrgKeyProviders\) [CheckNewIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providercheck.go#L309>)
 
 ```go
 func (o *OrgKeyProviders) CheckNewIssuer(row *model.KeyProvider) error

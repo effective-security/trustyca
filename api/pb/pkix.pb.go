@@ -724,10 +724,11 @@ const (
 	// Passed indicates that the role is assumed with its external ID and
 	// with no other
 	KeyProviderCheck_Passed KeyProviderCheck_Enum = 1
-	// Open indicates that the role is assumed without its external ID, so
-	// anyone who can name it to the service could use it. The issuers
-	// that have their key there keep signing, and no new one is made
-	// there until the role is verified or checked again
+	// Open indicates that the role does not require its exact external
+	// ID: it is assumed without one, or with another one, so anyone who
+	// can name it to the service could use it. The issuers that have
+	// their key there keep signing, and no new one is made there until
+	// the role is verified or checked again
 	KeyProviderCheck_Open KeyProviderCheck_Enum = 2
 	// Denied indicates that the service cannot assume the role with its
 	// external ID, which does not show that it is denied to others. No

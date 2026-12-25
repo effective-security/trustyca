@@ -2171,7 +2171,8 @@ deleted`,
 			FullName: "pb.EventType.KeyProviderCheckFailed",
 			Display:  Display_EventType_KeyProviderCheckFailed,
 			Documentation: `KeyProviderCheckFailed indicates that the role of a key provider of
-an org is assumed without its external ID, or not at all`,
+an org does not require its exact external ID, or that the service
+cannot assume it`,
 		},
 		{
 			Value:    122,
@@ -3445,10 +3446,11 @@ with no other`,
 			Name:     "Open",
 			FullName: "pb.KeyProviderCheck.Open",
 			Display:  Display_KeyProviderCheck_Open,
-			Documentation: `Open indicates that the role is assumed without its external ID, so
-anyone who can name it to the service could use it. The issuers
-that have their key there keep signing, and no new one is made
-there until the role is verified or checked again`,
+			Documentation: `Open indicates that the role does not require its exact external
+ID: it is assumed without one, or with another one, so anyone who
+can name it to the service could use it. The issuers that have
+their key there keep signing, and no new one is made there until
+the role is verified or checked again`,
 		},
 		{
 			Value:    3,

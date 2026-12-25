@@ -702,7 +702,7 @@ func TestService_OrgKeyProviders_OpenRole(t *testing.T) {
 	assert.Equal(t, pb.KeyProviderCheck_Open, open.RoleCheck)
 	assert.NotEmpty(t, open.CheckedAt)
 	assert.Equal(t, pb.KeyProviderStatus_Active, open.Status)
-	const refused = ownProvider + ": the role of the key provider is assumed without its external ID: " +
+	const refused = ownProvider + ": the role of the key provider does not require its exact external ID: " +
 		"require it in the trust policy of the role, then verify the key provider"
 
 	for _, name := range []string{ownProvider, ""} {

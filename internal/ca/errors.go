@@ -72,8 +72,8 @@ var (
 	ErrKeyProviderNotActive = errors.New("the key provider is not verified")
 	// ErrKeyProviderOpen is returned for a new issuer in a key provider of
 	// the org whose role was last found to be assumed without its external ID
-	// (KeyProviderChecker)
-	ErrKeyProviderOpen = errors.New("the role of the key provider is assumed without its external ID")
+	// or with another one (KeyProviderChecker)
+	ErrKeyProviderOpen = errors.New("the role of the key provider does not require its exact external ID")
 	// ErrKeyProviderDenied is returned for a new issuer in a key provider of
 	// the org whose role the service could not assume when it was last checked
 	// (KeyProviderChecker)

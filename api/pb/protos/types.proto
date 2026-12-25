@@ -216,7 +216,8 @@ message EventType {
         // deleted
         KeyProviderDeleted = 120;
         // KeyProviderCheckFailed indicates that the role of a key provider of
-        // an org is assumed without its external ID, or not at all
+        // an org does not require its exact external ID, or that the service
+        // cannot assume it
         KeyProviderCheckFailed = 121;
         // KeyProviderCheckPassed indicates that the role of a key provider of
         // an org passes the check that it failed before

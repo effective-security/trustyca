@@ -131,6 +131,7 @@ func (p *temporaryKeys) GenerateKey(ctx context.Context, req *cryptoprov.Generat
 		// the providers of xpki leave no key behind then
 		return nil, err
 	}
+	// makes no request, and knows every key that its provider made
 	keyID, _, err := p.IdentifyKey(ctx, priv)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "destroy the key with the label %s by hand", req.Label)

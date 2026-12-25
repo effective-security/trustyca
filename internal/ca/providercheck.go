@@ -90,6 +90,7 @@ type KeyProviderCheckResult struct {
 	// Passed is the number of roles that passed the check
 	Passed int
 	// Open is the number of roles that are assumed without their external ID
+	// or with another one
 	Open int
 	// Denied is the number of roles that cannot be assumed
 	Denied int
@@ -353,7 +354,7 @@ func (c *KeyProviderChecker) event(row *model.KeyProvider, result pb.KeyProvider
 	var detail string
 	switch result {
 	case pb.KeyProviderCheck_Open:
-		detail = "the role is assumed without its external ID, and no new issuer gets a key there: " +
+		detail = "the role does not require its exact external ID, and no new issuer gets a key there: " +
 			"require the external ID in the trust policy of the role, then verify the key provider"
 	case pb.KeyProviderCheck_Denied:
 		// a loaded provider signs with the credentials it has until they expire

@@ -259,7 +259,8 @@ const (
 	// deleted
 	EventType_KeyProviderDeleted EventType_Enum = 120
 	// KeyProviderCheckFailed indicates that the role of a key provider of
-	// an org is assumed without its external ID, or not at all
+	// an org does not require its exact external ID, or that the service
+	// cannot assume it
 	EventType_KeyProviderCheckFailed EventType_Enum = 121
 	// KeyProviderCheckPassed indicates that the role of a key provider of
 	// an org passes the check that it failed before
