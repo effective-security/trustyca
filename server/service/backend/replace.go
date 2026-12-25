@@ -171,9 +171,10 @@ func (s *Service) checkLoads(ctx context.Context, row *model.Issuer) error {
 	return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid config: %s", err.Error())
 }
 
-// checkStored is checkLoads for an issuer as an operation stored it, in the
-// transaction of the operation, where no profile changes: the profile or the
-// issuer may have changed since the request was checked
+// checkStored is checkLoads for an issuer as an operation stored it, or is about
+// to make a key for it, in the transaction of the operation, where no profile
+// changes: the profile or the issuer may have changed since the request was
+// checked
 func checkStored(ctx context.Context, tx db.AuthorityTx, row *model.Issuer) error {
 	err := checkIssuerResponder(ctx, tx, row)
 	if err == nil {

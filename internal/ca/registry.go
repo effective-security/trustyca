@@ -253,17 +253,25 @@ func (r *Registry) FindProfile(ctx context.Context, orgID, projectID xdb.ID, lab
 	if p, ok := r.profiles.Get(key); ok {
 		return p, nil
 	}
+	return r.readProfile(ctx, key)
+}
+
+// readProfile is FindProfile from the DB: what it finds replaces the
+// resolution in memory, which may be of a profile that another instance changed
+func (r *Registry) readProfile(ctx context.Context, key scopeKey) (*model.CertificateProfile, error) {
 	p, err := r.db.FindProfile(ctx, key.orgID, key.projectID, key.label)
 	if err != nil && xdb.IsNotFoundError(err) && key.projectID != 0 {
 		p, err = r.db.FindProfile(ctx, key.orgID, 0, key.label)
 	}
 	if err != nil {
 		if xdb.IsNotFoundError(err) {
+			r.profiles.Remove(key)
 			return nil, errors.WithStack(ErrProfileNotFound)
 		}
 		return nil, errors.WithMessage(err, "unable to find profile")
 	}
 	if p.Status != pb.ItemStatus_Active {
+		r.profiles.Remove(key)
 		return nil, errors.WithStack(ErrProfileNotFound)
 	}
 	r.profiles.Add(key, p)
@@ -511,10 +519,16 @@ func (r *Registry) build(ctx context.Context, row *model.Issuer) (*issuerEntry, 
 
 // responderProfile returns the profile of the delegated OCSP responder that
 // the settings of the issuer name, resolved in the scope of the issuer. It is
+// read from the DB, as the check of the settings reads it: with an older one in
+// memory an issuer that passed the check would not load. It is
 // ErrProfileNotFound, or ErrProfileNotAllowed when the profile does not bind to
 // the issuer.
 func (r *Registry) responderProfile(ctx context.Context, row *model.Issuer, cfg *pb.IssuerConfig) (*authority.CertProfile, error) {
-	p, err := r.FindProfile(ctx, row.OrgID, row.ProjectID, cfg.DelegatedOcspProfile)
+	p, err := r.readProfile(ctx, scopeKey{
+		orgID:     row.OrgID.UInt64(),
+		projectID: row.ProjectID.UInt64(),
+		label:     cfg.DelegatedOcspProfile,
+	})
 	if err != nil {
 		return nil, err
 	}

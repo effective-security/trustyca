@@ -415,7 +415,7 @@ func (f *beforeTx) WithAuthorityTx(ctx context.Context, orgID uint64, exclusive 
 }
 
 // TestService_ReplaceIssuer_ResponderChanged refuses a renewal whose issuer
-// lost its responder after the request was checked, and leaves no key
+// lost its responder after the request was checked, before a key is made for it
 func TestService_ReplaceIssuer_ResponderChanged(t *testing.T) {
 	t.Parallel()
 	for _, method := range replaceMethods {
@@ -431,7 +431,7 @@ func TestService_ReplaceIssuer_ResponderChanged(t *testing.T) {
 				r.rows.update(pending.ID, func(m *model.Issuer) { require.NoError(t, m.SetConfig(settings)) })
 			}
 			r.svc = New(&beforeTx{CaDb: r.cadb, run: func() { r.dropResponder(t) }}, r.orgsdb, newFakeAuthorizer(), r.registry)
-			before := r.keyCount(t)
+			before, made := r.keyCount(t), r.prov.made.Load()
 			_, err := method.call(t, r, r.ctx, &replaceRequest{
 				label:     testIssuerLabel,
 				typ:       pb.AuthorityType_Issuing,
@@ -440,6 +440,7 @@ func TestService_ReplaceIssuer_ResponderChanged(t *testing.T) {
 			})
 			assert.EqualError(t, err, responderGone)
 			assert.Equal(t, before, r.keyCount(t), "no key is left")
+			assert.Equal(t, made, r.prov.made.Load(), "no key is made")
 			assert.Zero(t, r.events.count(pb.EventType_IssuerRegistered))
 			assert.Zero(t, r.events.count(pb.EventType_IssuerActivated))
 		})

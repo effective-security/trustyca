@@ -188,6 +188,9 @@ type registerIssuerOp struct {
 	parent *core.Resolution
 	// replaces is the Active issuer that has the label; nil when there is none
 	replaces *model.Issuer
+	// candidate is the issuer before it has a key: its scope, its label and
+	// its settings
+	candidate *model.Issuer
 }
 
 // prepareRegisterIssuer checks a RegisterIssuer request: its fields, its
@@ -302,6 +305,7 @@ func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.Registe
 		},
 		profileLabel: req.Profile,
 		replaces:     replaces,
+		candidate:    candidate,
 	}
 	switch {
 	case req.ParentID != "":
@@ -384,6 +388,12 @@ func (op *registerIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 	if err != nil {
 		return nil, err
 	}
+	if op.replaces != nil {
+		err = checkStored(ctx, tx, op.candidate)
+		if err != nil {
+			return nil, err
+		}
+	}
 	var row *model.Issuer
 	switch {
 	case op.parent != nil:
@@ -407,12 +417,6 @@ func (op *registerIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 	registered, err := registerIssuer(ctx, tx, row)
 	if err != nil {
 		return &operationResult{discard: discard}, err
-	}
-	if op.replaces != nil {
-		err = checkStored(ctx, tx, registered)
-		if err != nil {
-			return &operationResult{discard: discard}, err
-		}
 	}
 	res, err := s.issuerResult(ctx, registered, func() {
 		s.registry.InvalidateIssuer(registered)

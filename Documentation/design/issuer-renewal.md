@@ -137,8 +137,9 @@ profile is resolved in the database and checked as it is when the issuer is load
 (`CheckResponderProfile`): for a registration and an import with the settings of
 the request (400), for an activation with the ones the Pending issuer has (409,
 `UpdateIssuer` corrects them). The transaction that replaces the issuer checks it
-again (409), and no profile of the org changes until it ends. An issuer that
-replaces none is not checked, so its profiles may be registered after it.
+again (409), before a registration makes its key, and no profile of the org changes
+until it ends. An issuer that replaces none is not checked, so its profiles may be
+registered after it.
 
 ## 5. How it works
 

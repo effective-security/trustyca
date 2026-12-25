@@ -14,6 +14,7 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
+	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
@@ -584,6 +585,85 @@ func TestRegistry_DelegatedOCSP(t *testing.T) {
 	f.profile(org, xdb.ID(0), peerProfileDef("p5", "L5", "1h"))
 	_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: "p5"})
 	assert.ErrorContains(t, err, `invalid OcspExpiry: "soon" is not a duration`)
+}
+
+// TestRegistry_DelegatedOCSP_Cached loads an issuer with the responder profile
+// that the DB has: another instance changed the one this instance has in memory
+func TestRegistry_DelegatedOCSP_Cached(t *testing.T) {
+	t.Parallel()
+	inactive := ocspProfileDef(ocspProfile)
+	inactive.Status = pb.ItemStatus_Inactive
+	notResponder := peerProfileDef(ocspProfile, model.AnyIssuerLabel, "168h")
+
+	tests := []struct {
+		name string
+		// cached is the profile of the org when the registry reads it
+		cached *pb.CertProfile
+		// change is what another instance does next
+		change func(f *fixture, org, project xdb.ID)
+		// err is of the load; empty when the issuer loads
+		err string
+	}{
+		{
+			name:   "now a responder",
+			cached: notResponder,
+			change: func(f *fixture, org, project xdb.ID) { f.profile(org, xdb.ID(0), ocspProfileDef(ocspProfile)) },
+		},
+		{
+			name:   "no longer a responder",
+			cached: ocspProfileDef(ocspProfile),
+			change: func(f *fixture, org, project xdb.ID) { f.profile(org, xdb.ID(0), notResponder) },
+			err:    `extended key usage must include "ocsp signing"`,
+		},
+		{
+			name:   "no longer active",
+			cached: ocspProfileDef(ocspProfile),
+			change: func(f *fixture, org, project xdb.ID) { f.profile(org, xdb.ID(0), inactive) },
+			err:    `delegated OCSP profile "ocsp" of issuer`,
+		},
+		{
+			name:   "the project has its own",
+			cached: notResponder,
+			change: func(f *fixture, org, project xdb.ID) { f.profile(org, project, ocspProfileDef(ocspProfile)) },
+		},
+		{
+			name:   "the project has an inactive one",
+			cached: ocspProfileDef(ocspProfile),
+			change: func(f *fixture, org, project xdb.ID) { f.profile(org, project, inactive) },
+			err:    `delegated OCSP profile "ocsp" of issuer`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			org, project := xdb.NewID(1), xdb.NewID(201)
+			f.profile(org, xdb.ID(0), caProfileDef(caProfile, rootLabel))
+			root := f.root(org, xdb.ID(0), rootLabel, nil)
+			f.profile(org, xdb.ID(0), tc.cached)
+			_, err := f.registry.FindProfile(f.ctx, org, project, ocspProfile)
+			require.NoError(t, err)
+			tc.change(f, org, project)
+
+			row := f.child(root, caProfile, org, project, issuerLabel, pb.AuthorityType_Issuing, &pb.IssuerConfig{
+				AllowedProfiles:      []string{ocspProfile},
+				DelegatedOcspProfile: ocspProfile,
+			})
+			issuer, err := f.registry.Issuer(f.ctx, row)
+			if tc.err != "" {
+				assert.ErrorContains(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.NotNil(t, issuer.Profile(ocspProfile))
+			// a request for the profile gets the same one
+			p, err := f.registry.FindProfile(f.ctx, org, project, ocspProfile)
+			require.NoError(t, err)
+			ap, err := ca.AuthorityProfile(p)
+			require.NoError(t, err)
+			assert.Contains(t, ap.Usage, "ocsp signing")
+		})
+	}
 }
 
 // TestCheckResponderProfile checks the settings of an issuer that has no
