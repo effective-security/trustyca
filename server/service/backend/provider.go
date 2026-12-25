@@ -63,7 +63,9 @@ func (s *Service) keyProviderError(ctx context.Context, err error, name string, 
 	case errors.Is(err, core.ErrKeyProviderNotActive):
 		return preconditionFailed(ctx, "the key provider is not verified: %s", name)
 	case errors.Is(err, core.ErrKeyProviderOpen):
-		return keyProviderOpen(ctx, err)
+		return preconditionFailed(ctx, "%s: require it in the trust policy of the role, then verify the key provider", err.Error())
+	case errors.Is(err, core.ErrKeyProviderDenied):
+		return preconditionFailed(ctx, "%s: check the role and its trust policy, then verify the key provider", err.Error())
 	case errors.Is(err, core.ErrKeyProviderRoleOff):
 		return preconditionFailed(ctx, "%s: update the key provider with an access key", err.Error())
 	case errors.Is(err, core.ErrKeyProviderNotFound):

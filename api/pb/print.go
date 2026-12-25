@@ -483,7 +483,7 @@ func (r *Issuer) Print(w io.Writer) {
 		if len(r.UnlistedURLs) > 0 {
 			// the deployment lists other addresses: the issuer keeps
 			// signing with these until an update
-			_ = table.Append([]string{"Unlisted Addresses", strings.Join(r.UnlistedURLs, ",")})
+			_ = table.Append([]string{"Unlisted Addresses", issuerURLFields(r.UnlistedURLs)})
 		}
 		_ = table.Append([]string{"CRL Expiry", c.CrlExpiry})
 		_ = table.Append([]string{"CRL Renewal", c.CrlRenewal})
@@ -501,6 +501,15 @@ func (r *Issuer) Print(w io.Writer) {
 	} else {
 		pemOf(w, r.Certificate)
 	}
+}
+
+// issuerURLFields names the addresses as the settings of an issuer do
+func issuerURLFields(fields []IssuerURLField_Enum) string {
+	names := make([]string, 0, len(fields))
+	for _, f := range fields {
+		names = append(names, f.String())
+	}
+	return strings.Join(names, ",")
 }
 
 // urlsUncheckedMsg follows a list of issuers whose addresses the server did
@@ -531,7 +540,7 @@ func (r *IssuersResponse) Print(w io.Writer) {
 			format.Time(issuer.NotAfter),
 		}
 		if unlisted {
-			row = append(row, strings.Join(issuer.UnlistedURLs, ","))
+			row = append(row, issuerURLFields(issuer.UnlistedURLs))
 		}
 		_ = table.Append(row)
 	}

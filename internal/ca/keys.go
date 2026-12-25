@@ -258,7 +258,7 @@ func (k *Keys) AvailableProviders(typ pb.AuthorityType_Enum) []*KeyProvider {
 
 // Providers returns the key providers the org may keep a key of the
 // authority type in, in the order of preference: its own ones that are
-// Active and that a new issuer may use (checkNewIssuer), then those of the
+// Active and that a new issuer may use (CheckNewIssuer), then those of the
 // deployment. Unknown asks for every type. A
 // software provider is left out when software keys are disabled, and so is a
 // provider of the deployment whose name one of the org has (hasName): the
@@ -271,7 +271,7 @@ func (k *Keys) Providers(ctx context.Context, orgID xdb.ID, typ pb.AuthorityType
 		return nil, err
 	}
 	for _, row := range rows {
-		if row.Status != pb.KeyProviderStatus_Active || k.orgs.checkNewIssuer(row) != nil {
+		if row.Status != pb.KeyProviderStatus_Active || k.orgs.CheckNewIssuer(row) != nil {
 			continue
 		}
 		p := describeOrgProvider(row)
@@ -316,10 +316,9 @@ func (k *Keys) providersFor(typ pb.AuthorityType_Enum, orgID *xdb.ID) []*KeyProv
 // ErrKeyProviderNotFound, so that the providers of others do not show; a
 // provider of the org that is Pending is ErrKeyProviderNotActive. A name the
 // org has is never the one of the deployment (hasName). A provider of the org
-// whose role is open is ErrKeyProviderOpen, and one with a role that the
-// deployment does not check any more ErrKeyProviderRoleOff, also when the name
-// is empty; either, or one that does not load, is an error, and no other one is
-// tried.
+// that a new issuer may not use for its role is the error of CheckNewIssuer,
+// also when the name is empty; it or one that does not load is an error, and no
+// other one is tried.
 func (k *Keys) Provider(ctx context.Context, name string, orgID xdb.ID, typ pb.AuthorityType_Enum) (*KeyProvider, error) {
 	rows, err := k.orgs.rows(ctx, orgID)
 	if err != nil {
@@ -338,7 +337,7 @@ func (k *Keys) Provider(ctx context.Context, name string, orgID xdb.ID, typ pb.A
 			}
 			continue
 		}
-		err = k.orgs.checkNewIssuer(row)
+		err = k.orgs.CheckNewIssuer(row)
 		if err != nil {
 			return nil, err
 		}

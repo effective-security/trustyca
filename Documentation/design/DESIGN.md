@@ -816,8 +816,8 @@ ceremony, which belong to the tier that holds the key.
   changes. A name that the org and the deployment both have is the one of the
   org. `ca.org_key_providers` turns the
   feature on. The `key_provider_check` task checks again that an AWS role
-  requires its external ID, tells the org when it does not, and no new issuer
-  gets its key there until it does.
+  requires its external ID, tells the org when it does not or when the role is
+  denied, and no new issuer gets its key there until the check passes.
 - The software provider `inmem` is for tests and development only:
   `ca.allow_software_keys` adds it after `ca.key_providers` and admits the
   keys that no provider holds (the `inmem` keys, the PEM keys of

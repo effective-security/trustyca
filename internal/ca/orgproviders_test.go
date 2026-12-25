@@ -210,6 +210,9 @@ func (p *cloudClient) DestroyKey(ctx context.Context, keyID string) error {
 	return p.account.DestroyKey(ctx, keyID)
 }
 
+// maxTestProviders is the largest ID of a key provider that is listed
+const maxTestProviders = 300
+
 // providerRows is the store of the key providers
 type providerRows struct {
 	mu   sync.Mutex
@@ -263,7 +266,7 @@ func (s *providerRows) ListRoleKeyProviders(_ context.Context, req *query.ListRo
 	}
 	// a page has one row, so that every run reads several
 	res := &model.KeyProviderResult{}
-	for id := uint64(100); id > 0; id-- {
+	for id := uint64(maxTestProviders); id > 0; id-- {
 		row, ok := s.rows[id]
 		if !ok || row.Status != pb.KeyProviderStatus_Active || row.Credentials != "" {
 			continue
@@ -293,7 +296,12 @@ func (s *providerRows) SetKeyProviderCheck(_ context.Context, req *query.SetKeyP
 		return false, nil
 	}
 	row.RoleCheck = req.Result
-	row.CheckedAt = xdb.UTC(time.Now())
+	// later than the last check, as the DB has it
+	now := time.Now()
+	if next := row.CheckedAt.UTC().Add(time.Millisecond); now.Before(next) {
+		now = next
+	}
+	row.CheckedAt = xdb.UTC(now)
 	s.rows[req.ID] = row
 	if evt != nil {
 		s.events = append(s.events, evt)

@@ -4,8 +4,10 @@
 // org can change the trust policy of the role after it was verified. The
 // result is stored with the key provider, the org is told of a change by a
 // KeyProviderCheckFailed or a KeyProviderCheckPassed event, and no new issuer
-// gets a key in a provider whose role is open. A run does nothing when
-// ca.org_key_providers is off or has no aws_principal: no org has a role then.
+// gets a key in a provider whose role is open or denied. A run is bounded: when
+// the cloud does not answer, the next one goes on where it ended. It does
+// nothing when ca.org_key_providers is off or has no aws_principal: no org has
+// a role then.
 //
 // The check is made with the identity of the process, which has to be the one
 // that signs (ca.org_key_providers.aws_principal): run the task where the

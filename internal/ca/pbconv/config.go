@@ -104,13 +104,13 @@ func SetUnlistedURLs(urls *pb.IssuerURLs, issuers ...*pb.Issuer) {
 		}
 		cfg := issuer.Config
 		for _, address := range []struct {
-			field    string
+			field    pb.IssuerURLField_Enum
 			template string
 			allowed  []string
 		}{
-			{field: AiaURLField, template: cfg.GetAiaURL(), allowed: urls.GetAiaURL().GetAllowed()},
-			{field: OcspURLField, template: cfg.GetOcspURL(), allowed: urls.GetOcspURL().GetAllowed()},
-			{field: CrlURLField, template: cfg.GetCrlURL(), allowed: urls.GetCrlURL().GetAllowed()},
+			{field: pb.IssuerURLField_AiaURL, template: cfg.GetAiaURL(), allowed: urls.GetAiaURL().GetAllowed()},
+			{field: pb.IssuerURLField_OcspURL, template: cfg.GetOcspURL(), allowed: urls.GetOcspURL().GetAllowed()},
+			{field: pb.IssuerURLField_CrlURL, template: cfg.GetCrlURL(), allowed: urls.GetCrlURL().GetAllowed()},
 		} {
 			if !IssuerURLListed(address.template, address.allowed) {
 				issuer.UnlistedURLs = append(issuer.UnlistedURLs, address.field)

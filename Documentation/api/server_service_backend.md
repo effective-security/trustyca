@@ -175,7 +175,7 @@ func (s *Service) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequ
 DeleteIssuer removes a Pending issuer of the org: the request that was never signed is given up. The row goes first, with the status as a condition, so an issuer activated in the meantime is kept; then its key is destroyed in its provider, and its label is free again. A key the provider does not destroy does not bring the row back: the failure is logged and the event of the deletion says that the key is left. An issuer that was ever Active is never deleted: UpdateIssuer archives and destroys it. An External issuer, the row of an upstream CA, has no key here and is removed once no issuer of the org is under it \(deleteUpstreamIssuer\). A request that names a project deletes an issuer of that project only.
 
 <a name="Service.DeleteKeyProvider"></a>
-### func \(\*Service\) [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L172>)
+### func \(\*Service\) [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L210>)
 
 ```go
 func (s *Service) DeleteKeyProvider(ctx context.Context, req *privpb.DeleteKeyProviderRequest) (*emptypb.Empty, error)
@@ -247,7 +247,7 @@ func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvide
 GetKeyProviders lists enabled providers in preference order: the Active ones of the org, then those of the deployment. An operator may omit the org to see all providers of the deployment for the selected authority type. The response exposes only names, descriptions, kinds and types, and the ID of a provider of the org.
 
 <a name="Service.GetOrgKeyProviders"></a>
-### func \(\*Service\) [GetOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L197>)
+### func \(\*Service\) [GetOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L235>)
 
 ```go
 func (s *Service) GetOrgKeyProviders(ctx context.Context, req *privpb.GetOrgKeyProvidersRequest) (*pb.OrgKeyProvidersResponse, error)
@@ -418,7 +418,7 @@ func (s *Service) RegisterIssuer(ctx context.Context, req *privpb.RegisterIssuer
 RegisterIssuer creates an issuer of the org \(DESIGN.md section 5.2\): a self\-signed root when the type is Root, an issuer signed by the parent when ParentID is set, otherwise a Pending issuer with its CSR. The key is generated in the key provider the request names, or in the first one that admits the org and takes the type, and never leaves it; a software key is stored wrapped. Where the approval policy of the scope asks for two or more approvals the call is refused: the request is the operation of a ceremony \(CreateCeremony\).
 
 <a name="Service.RegisterKeyProvider"></a>
-### func \(\*Service\) [RegisterKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L32>)
+### func \(\*Service\) [RegisterKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L36>)
 
 ```go
 func (s *Service) RegisterKeyProvider(ctx context.Context, req *privpb.RegisterKeyProviderRequest) (*pb.OrgKeyProvider, error)
@@ -517,7 +517,7 @@ func (s *Service) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequ
 UpdateIssuer replaces the runtime settings of an issuer of the org, or moves it along its lifecycle: Active to Archived, Archived to Destroyed. Destroying an issuer removes its key from the crypto provider when the provider manages keys, and clears a wrapped software key. A request that names a project changes an issuer of that project only. The destruction is under the approval policy of the scope of the issuer: where it asks for two or more approvals the call is refused, and the request is the operation of a ceremony. The settings and the archival are not.
 
 <a name="Service.UpdateKeyProvider"></a>
-### func \(\*Service\) [UpdateKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L104>)
+### func \(\*Service\) [UpdateKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L108>)
 
 ```go
 func (s *Service) UpdateKeyProvider(ctx context.Context, req *privpb.UpdateKeyProviderRequest) (*pb.OrgKeyProvider, error)
@@ -526,7 +526,7 @@ func (s *Service) UpdateKeyProvider(ctx context.Context, req *privpb.UpdateKeyPr
 UpdateKeyProvider replaces the credentials of a key provider of the org, after the checks of VerifyKeyProvider. Credentials that fail a check are not stored.
 
 <a name="Service.VerifyKeyProvider"></a>
-### func \(\*Service\) [VerifyKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L83>)
+### func \(\*Service\) [VerifyKeyProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/orgprovider.go#L87>)
 
 ```go
 func (s *Service) VerifyKeyProvider(ctx context.Context, req *privpb.VerifyKeyProviderRequest) (*pb.OrgKeyProvider, error)

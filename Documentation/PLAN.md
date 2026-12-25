@@ -439,7 +439,7 @@ again.
    `ListRoleKeyProviders`, and `SetKeyProviderCheck`, which stores a result
    with its event only over the row that was checked.
 2. `internal/ca`: `KeyProviderChecker`. `Keys.Provider` refuses a provider
-   whose role is open, and the backend checks it again in the transaction of
+   whose role is open or denied, and the backend checks it again in the transaction of
    the operation.
 3. The `key_provider_check` task, in the dev configuration every hour.
 4. API and CLIs: `OrgKeyProvider.RoleCheck` and `CheckedAt`, and the events

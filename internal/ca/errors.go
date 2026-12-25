@@ -74,6 +74,10 @@ var (
 	// the org whose role was last found to be assumed without its external ID
 	// (KeyProviderChecker)
 	ErrKeyProviderOpen = errors.New("the role of the key provider is assumed without its external ID")
+	// ErrKeyProviderDenied is returned for a new issuer in a key provider of
+	// the org whose role the service could not assume when it was last checked
+	// (KeyProviderChecker)
+	ErrKeyProviderDenied = errors.New("the service cannot assume the role of the key provider")
 	// ErrKeyProviderRoleOff is returned for a new issuer in a key provider of
 	// the org with a role, when the deployment has no AWS principal: its role
 	// is not checked any more (KeyProviderChecker)

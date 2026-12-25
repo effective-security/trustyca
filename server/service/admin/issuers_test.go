@@ -182,7 +182,7 @@ func TestService_ListIssuers_UnlistedURLs(t *testing.T) {
 	listed := issuer(2, `{"AiaURL":"http://aia.example.com/${ISSUER_ID}"}`)
 
 	res := list(old, listed)
-	assert.Equal(t, []string{"AiaURL"}, res.Issuers[0].UnlistedURLs)
+	assert.Equal(t, []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL}, res.Issuers[0].UnlistedURLs)
 	assert.Empty(t, res.Issuers[1].UnlistedURLs)
 	assert.False(t, res.URLsUnchecked)
 	assert.Equal(t, 1, be.calls, "one request for a page")

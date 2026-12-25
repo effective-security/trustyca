@@ -235,7 +235,8 @@ message KeyProviderCheck {
         // there until the role is verified or checked again
         Open = 2;
         // Denied indicates that the service cannot assume the role with its
-        // external ID
+        // external ID, which does not show that it is denied to others. No
+        // new issuer is made there, as for Open
         Denied = 3;
     }
 }
@@ -255,6 +256,21 @@ message IssuerURLMode {
         // Restricted indicates that the server accepts the allowed
         // templates only, or no address
         Restricted = 3;
+    }
+}
+
+message IssuerURLField {
+    // IssuerURLField names one of the public addresses of an IssuerConfig
+    enum Enum {
+        // Unknown indicates that the address is unknown
+        Unknown = 0;
+        // AiaURL is the address of the certificate of the issuer
+        // (IssuerConfig.AiaURL)
+        AiaURL = 1;
+        // OcspURL is the address of the OCSP responder (IssuerConfig.OcspURL)
+        OcspURL = 2;
+        // CrlURL is the CRL distribution point (IssuerConfig.CrlURL)
+        CrlURL = 3;
     }
 }
 
@@ -782,10 +798,10 @@ message Issuer {
     // UpdatedAt in RFC3339 format
     string UpdatedAt = 25 [json_name = "UpdatedAt"];
     // UnlistedURLs names the public addresses of the Config that the
-    // deployment does not list (ServerMetadata.IssuerURLs, mode Restricted):
-    // AiaURL, OcspURL, CrlURL. An issuer registered before the list keeps
-    // signing with its address until an update names a listed one. It is
-    // reported for the issuers that sign certificates, now or once activated
-    // (Active and Pending); empty when every address is listed.
-    repeated string UnlistedURLs = 29 [json_name = "UnlistedURLs"];
+    // deployment does not list (ServerMetadata.IssuerURLs, mode Restricted).
+    // An issuer registered before the list keeps signing with its address
+    // until an update names a listed one. It is reported for the issuers that
+    // sign certificates, now or once activated (Active and Pending); empty
+    // when every address is listed.
+    repeated IssuerURLField.Enum UnlistedURLs = 29 [json_name = "UnlistedURLs"];
 }

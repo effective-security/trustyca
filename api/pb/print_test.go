@@ -125,7 +125,7 @@ func TestPrintPb(t *testing.T) {
 			Status:       pb.IssuerStatus_Active,
 			CrlSign:      true,
 			Config:       &pb.IssuerConfig{AiaURL: "http://old.example.com/ca.crt"},
-			UnlistedURLs: []string{"AiaURL", "CrlURL"},
+			UnlistedURLs: []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL, pb.IssuerURLField_CrlURL},
 		}
 		capturePrint(old)
 		issuers := []*pb.Issuer{

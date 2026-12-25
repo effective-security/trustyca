@@ -109,7 +109,7 @@ var (
 ```
 
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L456>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L457>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
@@ -127,7 +127,7 @@ type AuthorityTx = pgsql.AuthorityTx
 ```
 
 <a name="CaDb"></a>
-## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L288-L438>)
+## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L288-L439>)
 
 CaDb defines an interface for CRUD operations on the CA tables. Every mutation of an existing row names the org of the row, so a row of another org is not found or not deleted. State changes that must agree are one transaction: a certificate and its issue event, a root issuer and its trust anchor, a revocation and the certificate status, a CRL and the issuer's CRL number.
 
@@ -182,7 +182,8 @@ type CaDb interface {
     RegisterKeyProvider(ctx context.Context, m *model.KeyProvider) (*model.KeyProvider, error)
     // UpdateKeyProvider stores the verified credentials of a key provider and
     // makes it Active; it fails with ErrKeyProviderChanged when the row or
-    // the issuer they were checked against is not the current one
+    // the issuer they were checked against is not the current one, or when
+    // its role was checked since
     UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyProviderRequest) (*model.KeyProvider, error)
     // SetKeyProviderCheck stores the result of a repeated check of the role
     // of a key provider with the event for its org, which can be nil, in one
@@ -552,7 +553,7 @@ type OrgsReadonlyDb interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L506-L511>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L507-L512>)
 
 Provider provides complete DB access
 
@@ -566,7 +567,7 @@ type Provider interface {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L514>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L515>)
 
 ```go
 func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)

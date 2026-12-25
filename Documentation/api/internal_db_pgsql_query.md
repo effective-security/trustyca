@@ -474,7 +474,7 @@ func DeleteIssuerByStatus(args ...any) (string, string)
 DeleteIssuerByStatus returns SQL query to delete an issuer that has a status and to return its row: the status is part of the condition, so a Pending issuer activated in the meantime is kept. The arguments are the issuer ID, the status and the org of the issuer.
 
 <a name="DeleteKeyProvider"></a>
-## func [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L247>)
+## func [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L253>)
 
 ```go
 func DeleteKeyProvider(args ...any) (string, string)
@@ -951,7 +951,7 @@ func ListRevokedCertificates(args ...any) (string, string)
 ListRevokedCertificates returns SQL query to list revoked certificates from the vw\_revoked\_certificate view
 
 <a name="ListRoleKeyProviders"></a>
-## func [ListRoleKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L187>)
+## func [ListRoleKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L193>)
 
 ```go
 func ListRoleKeyProviders(args ...any) (string, string)
@@ -1203,7 +1203,7 @@ func SetIssuerStatus(args ...any) (string, string)
 SetIssuerStatus returns SQL query to move an issuer from one status to another: the current status is part of the condition, so an issuer that changed in the meantime is kept. The arguments are the new status, the issuer ID, the current status and the org of the issuer.
 
 <a name="SetKeyProviderCheck"></a>
-## func [SetKeyProviderCheck](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L231>)
+## func [SetKeyProviderCheck](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L237>)
 
 ```go
 func SetKeyProviderCheck(args ...any) (string, string)
@@ -1302,13 +1302,13 @@ func UpdateIssuer(args ...any) (string, string)
 UpdateIssuer returns SQL query to update an issuer
 
 <a name="UpdateKeyProvider"></a>
-## func [UpdateKeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L149>)
+## func [UpdateKeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L154>)
 
 ```go
 func UpdateKeyProvider(args ...any) (string, string)
 ```
 
-UpdateKeyProvider returns SQL query to store the verified credentials of a key provider and make it Active, which ends the result of the checks of the former ones. The arguments are the config, the credentials, the Active status, the ID, the org and the version of the row.
+UpdateKeyProvider returns SQL query to store the verified credentials of a key provider and make it Active, which ends the result of the checks of the former ones. The arguments are the config, the credentials, the Active status, the ID, the org, the version of the row and the time of its last check.
 
 <a name="UpdateMemberRole"></a>
 ## func [UpdateMemberRole](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/member.go#L51>)
@@ -2519,7 +2519,7 @@ func (r *ListRevokedRequest) Validate() error
 Validate returns ErrOrgScopeRequired when the request names no org scope
 
 <a name="ListRoleKeyProvidersRequest"></a>
-## type [ListRoleKeyProvidersRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L171-L176>)
+## type [ListRoleKeyProvidersRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L177-L182>)
 
 ListRoleKeyProvidersRequest defines request to list the Active key providers of every org whose credentials are a role, to check the role again
 
@@ -2533,7 +2533,7 @@ type ListRoleKeyProvidersRequest struct {
 ```
 
 <a name="ListRoleKeyProvidersRequest.QueryParams"></a>
-### func \(\*ListRoleKeyProvidersRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L179>)
+### func \(\*ListRoleKeyProvidersRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L185>)
 
 ```go
 func (r *ListRoleKeyProvidersRequest) QueryParams() xdb.QueryParams
@@ -2719,7 +2719,7 @@ type RevokeCertificateRequest struct {
 ```
 
 <a name="SetKeyProviderCheckRequest"></a>
-## type [SetKeyProviderCheckRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L202-L214>)
+## type [SetKeyProviderCheckRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L208-L220>)
 
 SetKeyProviderCheckRequest defines the result of a repeated check of the role of a key provider
 
@@ -2740,7 +2740,7 @@ type SetKeyProviderCheckRequest struct {
 ```
 
 <a name="SetKeyProviderCheckRequest.Validate"></a>
-### func \(\*SetKeyProviderCheckRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L217>)
+### func \(\*SetKeyProviderCheckRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L223>)
 
 ```go
 func (r *SetKeyProviderCheckRequest) Validate() error
@@ -2930,7 +2930,7 @@ func (r *UpdateIssuerRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="UpdateKeyProviderRequest"></a>
-## type [UpdateKeyProviderRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L122-L138>)
+## type [UpdateKeyProviderRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L122-L142>)
 
 UpdateKeyProviderRequest defines the verified credentials of a key provider, which make it Active
 
@@ -2943,6 +2943,10 @@ type UpdateKeyProviderRequest struct {
     // Version is the updated_at of the row the credentials were checked
     // against. A row that changed since is not updated.
     Version time.Time
+    // LastCheckedAt is the checked_at of the row the credentials were checked
+    // against, zero when it had none. A row whose role was checked since is
+    // not updated: that result can be the later one.
+    LastCheckedAt xdb.Time
     // IssuerID is the issuer whose key the credentials reached
     // (GetKeyProviderIssuer); zero when no issuer names the provider. The
     // row is not updated when it is another one now.
@@ -2955,7 +2959,7 @@ type UpdateKeyProviderRequest struct {
 ```
 
 <a name="UpdateKeyProviderRequest.Validate"></a>
-### func \(\*UpdateKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L141>)
+### func \(\*UpdateKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/keyprovider.go#L145>)
 
 ```go
 func (r *UpdateKeyProviderRequest) Validate() error

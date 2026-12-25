@@ -22,6 +22,10 @@ import (
 const (
 	keyProviderChangedMsg  = "the key provider changed: try again"
 	keyProviderNotFoundMsg = "key provider not found"
+
+	// verifyAttempts bounds the verifications of one request, when scheduled
+	// checks of the role store their results in the meantime
+	verifyAttempts = 3
 )
 
 // RegisterKeyProvider registers a key provider of the org: its own account of
@@ -118,41 +122,36 @@ func (s *Service) UpdateKeyProvider(ctx context.Context, req *privpb.UpdateKeyPr
 
 // verifyKeyProvider checks the credentials of the row, and that they reach the
 // key of an issuer that has it in the provider, then stores them. The row and
-// the issuer must still be those that were checked.
+// the issuer must still be those that were checked. When only the role was
+// checked since, by the scheduled task, the credentials are checked again: that
+// result can be the later one, and the verification would end it.
 func (s *Service) verifyKeyProvider(ctx context.Context, row *model.KeyProvider, typ pb.EventType_Enum, title string) (*pb.OrgKeyProvider, error) {
 	id, orgID := row.ID.UInt64(), row.OrgID.UInt64()
-	var issuerID uint64
-	issuer, err := s.db.GetKeyProviderIssuer(ctx, orgID, id)
-	switch {
-	case err == nil:
-		issuerID = issuer.ID.UInt64()
-	case xdb.IsNotFoundError(err):
-		issuer = nil
-	default:
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find the issuers of the key provider")
+	stored, err := s.storeVerified(ctx, row)
+	for attempt := 1; attempt < verifyAttempts && errors.Is(err, db.ErrKeyProviderChanged); attempt++ {
+		current, getErr := s.db.GetKeyProvider(ctx, orgID, id)
+		if xdb.IsNotFoundError(getErr) {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, keyProviderNotFoundMsg)
+		}
+		if getErr != nil {
+			return nil, httperror.WrapWithCtx(ctx, getErr, "unable to find key provider")
+		}
+		if !current.UpdatedAt.UTC().Equal(row.UpdatedAt.UTC()) || current.CheckedAt.UTC().Equal(row.CheckedAt.UTC()) {
+			break
+		}
+		again := *row
+		again.RoleCheck = current.RoleCheck
+		again.CheckedAt = current.CheckedAt
+		row = &again
+		stored, err = s.storeVerified(ctx, row)
+	}
+	if errors.Is(err, db.ErrKeyProviderChanged) {
+		return nil, preconditionFailed(ctx, keyProviderChangedMsg)
+	}
+	if err != nil {
+		return nil, err
 	}
 	providers := s.registry.Keys().OrgProviders()
-	row, err = providers.Verify(ctx, row, issuer)
-	if err != nil {
-		return nil, s.orgProviderError(ctx, err)
-	}
-	stored, err := s.db.UpdateKeyProvider(ctx, &query.UpdateKeyProviderRequest{
-		ID:          id,
-		OrgID:       orgID,
-		Version:     row.UpdatedAt.UTC(),
-		IssuerID:    issuerID,
-		Config:      row.Config,
-		Credentials: row.Credentials,
-	})
-	if err != nil {
-		switch {
-		case xdb.IsNotFoundError(err):
-			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, keyProviderNotFoundMsg)
-		case errors.Is(err, db.ErrKeyProviderChanged):
-			return nil, preconditionFailed(ctx, keyProviderChangedMsg)
-		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to update key provider")
-	}
 	err = providers.Refresh(ctx, stored)
 	if err != nil {
 		// the change is stored: the next use loads the row again
@@ -164,6 +163,45 @@ func (s *Service) verifyKeyProvider(ctx context.Context, row *model.KeyProvider,
 	}
 	s.keyProviderEvent(ctx, typ, title, stored)
 	return s.orgProviderPb(ctx, stored)
+}
+
+// storeVerified is one attempt of verifyKeyProvider. Its error is the one of
+// the answer, except for db.ErrKeyProviderChanged, which another attempt can
+// end.
+func (s *Service) storeVerified(ctx context.Context, row *model.KeyProvider) (*model.KeyProvider, error) {
+	id, orgID := row.ID.UInt64(), row.OrgID.UInt64()
+	var issuerID uint64
+	issuer, err := s.db.GetKeyProviderIssuer(ctx, orgID, id)
+	switch {
+	case err == nil:
+		issuerID = issuer.ID.UInt64()
+	case xdb.IsNotFoundError(err):
+		issuer = nil
+	default:
+		return nil, httperror.WrapWithCtx(ctx, err, "unable to find the issuers of the key provider")
+	}
+	verified, err := s.registry.Keys().OrgProviders().Verify(ctx, row, issuer)
+	if err != nil {
+		return nil, s.orgProviderError(ctx, err)
+	}
+	stored, err := s.db.UpdateKeyProvider(ctx, &query.UpdateKeyProviderRequest{
+		ID:            id,
+		OrgID:         orgID,
+		Version:       verified.UpdatedAt.UTC(),
+		LastCheckedAt: verified.CheckedAt,
+		IssuerID:      issuerID,
+		Config:        verified.Config,
+		Credentials:   verified.Credentials,
+	})
+	switch {
+	case err == nil:
+		return stored, nil
+	case errors.Is(err, db.ErrKeyProviderChanged):
+		return nil, err
+	case xdb.IsNotFoundError(err):
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, keyProviderNotFoundMsg)
+	}
+	return nil, httperror.WrapWithCtx(ctx, err, "failed to update key provider")
 }
 
 // DeleteKeyProvider removes a key provider of the org with its credentials,
@@ -297,31 +335,31 @@ func (s *Service) keyProviderEvent(ctx context.Context, typ pb.EventType_Enum, t
 		Emit(s.orgs)
 }
 
-// keyProviderOpen refuses a new issuer in a key provider of the org whose role
-// is open (core.KeyProviderChecker), and says what ends it
-func keyProviderOpen(ctx context.Context, err error) error {
-	return preconditionFailed(ctx, "%s: require it in the trust policy of the role, then verify the key provider", err.Error())
-}
-
 // checkKeyProvider refuses a new issuer in a key provider of the org that is
 // not the one the operation was prepared with: it was replaced, or deleted,
-// since. One whose role was found open since is refused too. The transaction holds the lock of the org, so the provider does not
-// change before its end. A provider of the deployment has no row.
+// since. One that a new issuer may not use any more is refused too
+// (core.OrgKeyProviders.CheckNewIssuer). The transaction holds the lock of the
+// org, so the provider does not change before its end. A provider of the
+// deployment has no row.
 func (s *Service) checkKeyProvider(ctx context.Context, tx db.AuthorityTx, orgID xdb.ID, kp *core.KeyProvider) error {
 	if kp == nil || kp.RowID == 0 {
 		return nil
 	}
+	providers := s.registry.Keys().OrgProviders()
 	row, err := tx.GetKeyProvider(ctx, orgID.UInt64(), kp.RowID)
 	if err != nil && !xdb.IsNotFoundError(err) {
 		return httperror.WrapWithCtx(ctx, err, "unable to find key provider")
 	}
-	if err == nil && row.RoleCheck == pb.KeyProviderCheck_Open {
-		return keyProviderOpen(ctx, errors.WithMessage(core.ErrKeyProviderOpen, row.Name))
-	}
-	if err == nil && row.Status == pb.KeyProviderStatus_Active && row.UpdatedAt.UTC().Equal(kp.Version) {
-		return nil
+	if err == nil {
+		err = providers.CheckNewIssuer(row)
+		if err != nil {
+			return s.keyProviderError(ctx, err, row.Name, pb.AuthorityType_Unknown)
+		}
+		if row.Status == pb.KeyProviderStatus_Active && row.UpdatedAt.UTC().Equal(kp.Version) {
+			return nil
+		}
 	}
 	// the next request loads the row again
-	s.registry.Keys().OrgProviders().Forget(kp.RowID)
+	providers.Forget(kp.RowID)
 	return preconditionFailed(ctx, keyProviderChangedMsg)
 }

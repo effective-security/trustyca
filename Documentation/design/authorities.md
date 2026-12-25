@@ -673,22 +673,28 @@ since the check is made with its identity.
 | ------ | ------- | ------------ |
 | `Passed` | The role is assumed with its external ID only | Nothing |
 | `Open` | It is assumed without it, or with a random one | No new issuer gets its key there |
-| `Denied` | It is not assumed with its external ID | Nothing here. The issuers in it may fail to sign once the credentials that a pod holds expire |
+| `Denied` | It is not assumed with its external ID, which does not show that it is denied to others | No new issuer gets its key there. The issuers in it may fail to sign once the credentials that a pod holds expire |
 
 - `OrgKeyProvider.RoleCheck` and `CheckedAt` have the last result. They are
   of the credentials in the row: a verification clears them, and a check that
-  started before it is not stored. A result makes no new version of the row,
-  so no signer is built again.
+  started before it is not stored. A verification during which a check stored
+  its result asks for the role again, so it never clears a later result. A
+  result makes no new version of the row, so no signer is built again.
 - The org hears of a change, once: `KeyProviderCheckFailed` for `Open` and
   `Denied`, `KeyProviderCheckPassed` when the role is in order again. The
   event is written in the transaction of the result, so several instances can
   run the task.
 - No answer about the role (a timeout, a throttled request, a failure of the
   identity of the pod) is logged and changes nothing.
-- An `Open` provider is refused for a new or an imported issuer, a renewal
-  included, as a precondition, also in a ceremony that was approved before and when the
-  request names no provider: no key is made in another one in its place. It is
-  not in `GetKeyProviders`. The issuers that have their key there keep signing
+- When two instances check one role and their results differ, the slower one
+  asks again, up to three times, and does not drop its result.
+- A run checks 8 roles at once and starts checks for 10 minutes. When the cloud
+  does not answer, the next run of the instance goes on with the roles that are
+  left.
+- An `Open` or a `Denied` provider is refused for a new or an imported issuer,
+  a renewal included, as a precondition, also in a ceremony that was approved
+  before and when the request names no provider: no key is made in another one
+  in its place. It is not in `GetKeyProviders`. The issuers that have their key there keep signing
   certificates and CRLs, and a `Pending` one can be activated: stopping them
   would harm the org, and would not protect the keys.
 - The org ends it with the external ID in the trust policy and

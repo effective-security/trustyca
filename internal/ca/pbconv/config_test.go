@@ -41,16 +41,16 @@ func TestSetUnlistedURLs(t *testing.T) {
 		urls   *pb.IssuerURLs
 		cfg    *pb.IssuerConfig
 		status pb.IssuerStatus_Enum
-		exp    []string
+		exp    []pb.IssuerURLField_Enum
 	}{
-		{name: "an address that is only offered takes any", urls: urls, cfg: all, status: pb.IssuerStatus_Active, exp: []string{"AiaURL", "CrlURL"}},
-		{name: "pending", urls: urls, cfg: all, status: pb.IssuerStatus_Pending, exp: []string{"AiaURL", "CrlURL"}},
+		{name: "an address that is only offered takes any", urls: urls, cfg: all, status: pb.IssuerStatus_Active, exp: []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL, pb.IssuerURLField_CrlURL}},
+		{name: "pending", urls: urls, cfg: all, status: pb.IssuerStatus_Pending, exp: []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL, pb.IssuerURLField_CrlURL}},
 		{name: "archived signs no certificate", urls: urls, cfg: all, status: pb.IssuerStatus_Archived},
 		{name: "destroyed", urls: urls, cfg: all, status: pb.IssuerStatus_Destroyed},
 		{name: "external", urls: urls, cfg: all, status: pb.IssuerStatus_External},
 		{name: "listed", urls: urls, cfg: &pb.IssuerConfig{AiaURL: listed, CrlURL: crl}, status: pb.IssuerStatus_Active},
 		{name: "the other spelling of the placeholder", urls: urls, cfg: &pb.IssuerConfig{AiaURL: listedVar}, status: pb.IssuerStatus_Active},
-		{name: "the template of another address", urls: urls, cfg: &pb.IssuerConfig{CrlURL: listed}, status: pb.IssuerStatus_Active, exp: []string{"CrlURL"}},
+		{name: "the template of another address", urls: urls, cfg: &pb.IssuerConfig{CrlURL: listed}, status: pb.IssuerStatus_Active, exp: []pb.IssuerURLField_Enum{pb.IssuerURLField_CrlURL}},
 		{name: "no address", urls: urls, cfg: &pb.IssuerConfig{}, status: pb.IssuerStatus_Active},
 		{name: "no settings", urls: urls, status: pb.IssuerStatus_Active},
 		{name: "no list", urls: &pb.IssuerURLs{}, cfg: all, status: pb.IssuerStatus_Active},
@@ -63,7 +63,7 @@ func TestSetUnlistedURLs(t *testing.T) {
 				Status: tc.status,
 				Config: tc.cfg,
 				// what was there is replaced
-				UnlistedURLs: []string{"stale"},
+				UnlistedURLs: []pb.IssuerURLField_Enum{pb.IssuerURLField_OcspURL},
 			}
 			pbconv.SetUnlistedURLs(tc.urls, issuer)
 			assert.Equal(t, tc.exp, issuer.UnlistedURLs)

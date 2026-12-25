@@ -53,7 +53,8 @@ func (t *Task) Run(ctx context.Context) (*core.KeyProviderCheckResult, error) {
 		"passed", res.Passed,
 		"open", res.Open,
 		"denied", res.Denied,
-		"failed", res.Failed)
+		"failed", res.Failed,
+		"incomplete", res.Incomplete)
 	return res, nil
 }
 

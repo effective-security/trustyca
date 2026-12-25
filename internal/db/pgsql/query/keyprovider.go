@@ -127,6 +127,10 @@ type UpdateKeyProviderRequest struct {
 	// Version is the updated_at of the row the credentials were checked
 	// against. A row that changed since is not updated.
 	Version time.Time
+	// LastCheckedAt is the checked_at of the row the credentials were checked
+	// against, zero when it had none. A row whose role was checked since is
+	// not updated: that result can be the later one.
+	LastCheckedAt xdb.Time
 	// IssuerID is the issuer whose key the credentials reached
 	// (GetKeyProviderIssuer); zero when no issuer names the provider. The
 	// row is not updated when it is another one now.
@@ -145,7 +149,8 @@ func (r *UpdateKeyProviderRequest) Validate() error {
 // UpdateKeyProvider returns SQL query to store the verified credentials of a
 // key provider and make it Active, which ends the result of the checks of the
 // former ones. The arguments are the config, the credentials, the Active
-// status, the ID, the org and the version of the row.
+// status, the ID, the org, the version of the row and the time of its last
+// check.
 func UpdateKeyProvider(args ...any) (string, string) {
 	const key = "UpdateKeyProvider"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
@@ -161,6 +166,7 @@ func UpdateKeyProvider(args ...any) (string, string) {
 			Where(schema.KeyProvider.ID.Name+" = ?", nil).
 			Where(orgIsExpr, nil).
 			Where(schema.KeyProvider.UpdatedAt.Name+" = ?", nil).
+			Where(schema.KeyProvider.CheckedAt.Name+" IS NOT DISTINCT FROM ?", nil).
 			Returning(schema.KeyProviderTableInfo.AllColumns())
 	})
 }

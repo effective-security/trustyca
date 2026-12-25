@@ -334,19 +334,19 @@ func TestService_IssuerURLs_Unlisted(t *testing.T) {
 	svc := tca.service()
 	res = list(svc)
 	assert.Empty(t, res.Issuers[0].UnlistedURLs)
-	assert.Equal(t, []string{"AiaURL"}, res.Issuers[1].UnlistedURLs)
+	assert.Equal(t, []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL}, res.Issuers[1].UnlistedURLs)
 	assert.False(t, res.URLsUnchecked)
 	got, err := svc.GetIssuer(ctx, &privpb.GetIssuerRequest{ID: old.ID.String()})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"AiaURL"}, got.UnlistedURLs)
+	assert.Equal(t, []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL}, got.UnlistedURLs)
 
 	// an update that keeps the address says so, and one that names a listed
 	// address ends the report
 	for _, tc := range []struct {
 		aiaURL string
-		exp    []string
+		exp    []pb.IssuerURLField_Enum
 	}{
-		{aiaURL: metaLegacyURL, exp: []string{"AiaURL"}},
+		{aiaURL: metaLegacyURL, exp: []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL}},
 		{aiaURL: metaAiaURL},
 	} {
 		tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), gomock.Any()).DoAndReturn(

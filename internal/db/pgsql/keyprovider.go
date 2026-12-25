@@ -16,9 +16,9 @@ import (
 const UniqueKeyProviderName = "unique_key_provider_org_name"
 
 var (
-	// ErrKeyProviderChanged is returned by UpdateKeyProvider when the row, or
-	// the issuer whose key proved the credentials, is not the one the
-	// credentials were checked against
+	// ErrKeyProviderChanged is returned by UpdateKeyProvider when the row, the
+	// last check of its role, or the issuer whose key proved the credentials
+	// is not the one the credentials were checked against
 	ErrKeyProviderChanged = errors.New("the key provider changed")
 	// ErrKeyProviderInUse is returned by DeleteKeyProvider when an issuer
 	// that is not Destroyed names the key provider
@@ -144,8 +144,8 @@ func (p *Provider) GetKeyProviderIssuer(ctx context.Context, orgID, id uint64) (
 
 // UpdateKeyProvider stores the verified credentials of a key provider and
 // makes it Active. It fails with ErrKeyProviderChanged when the row or the
-// issuer of the request is not the current one: the credentials were not
-// checked against what is there now.
+// issuer of the request is not the current one, or when the role was checked
+// since: the credentials were not checked against what is there now.
 func (p *Provider) UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyProviderRequest) (*model.KeyProvider, error) {
 	err := xdb.Validate(req)
 	if err != nil {
@@ -174,6 +174,7 @@ func (p *Provider) UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyPr
 			req.ID,
 			req.OrgID,
 			req.Version,
+			req.LastCheckedAt,
 		)
 		if err != nil {
 			if xdb.IsNotFoundError(err) {

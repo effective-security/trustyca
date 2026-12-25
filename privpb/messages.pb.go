@@ -1744,18 +1744,19 @@ Pending issuer, which has no certificate yet.`,
 			Documentation: `UpdatedAt in RFC3339 format`,
 		},
 		{
-			Name:          "UnlistedURLs",
-			FullName:      "pb.Issuer.UnlistedURLs",
-			Display:       "Unlisted URLs",
-			Type:          "[]string",
-			SearchType:    "keyword",
-			SearchOptions: api.SearchOption_Sortable,
+			Name:            "UnlistedURLs",
+			FullName:        "pb.Issuer.UnlistedURLs",
+			Display:         "Unlisted URLs",
+			Type:            "[]int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: pb.IssuerURLField_Enum_EnumDescription,
 			Documentation: `UnlistedURLs names the public addresses of the Config that the
-deployment does not list (ServerMetadata.IssuerURLs, mode Restricted):
-AiaURL, OcspURL, CrlURL. An issuer registered before the list keeps
-signing with its address until an update names a listed one. It is
-reported for the issuers that sign certificates, now or once activated
-(Active and Pending); empty when every address is listed.`,
+deployment does not list (ServerMetadata.IssuerURLs, mode Restricted).
+An issuer registered before the list keeps signing with its address
+until an update names a listed one. It is reported for the issuers that
+sign certificates, now or once activated (Active and Pending); empty
+when every address is listed.`,
 		},
 	},
 }

@@ -54,7 +54,7 @@ WHERE org_id = $1 AND key_provider_id = $2 AND status = 4`,
 			query.UpdateKeyProvider, nil,
 			`UPDATE trustyca.key_provider 
 SET config=$1, credentials=$2, status=$3, verified_at=Now(), role_check=0, checked_at=NULL, updated_at=GREATEST(Now(), updated_at + INTERVAL '1 millisecond') 
-WHERE id = $4 AND org_id = $5 AND updated_at = $6 
+WHERE id = $4 AND org_id = $5 AND updated_at = $6 AND checked_at IS NOT DISTINCT FROM $7 
 RETURNING ` + schema.KeyProviderTableInfo.AllColumns(),
 		},
 		{

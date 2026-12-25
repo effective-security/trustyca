@@ -203,9 +203,9 @@ const UniqueKeyProviderName = "unique_key_provider_org_name"
 
 ```go
 var (
-    // ErrKeyProviderChanged is returned by UpdateKeyProvider when the row, or
-    // the issuer whose key proved the credentials, is not the one the
-    // credentials were checked against
+    // ErrKeyProviderChanged is returned by UpdateKeyProvider when the row, the
+    // last check of its role, or the issuer whose key proved the credentials
+    // is not the one the credentials were checked against
     ErrKeyProviderChanged = errors.New("the key provider changed")
     // ErrKeyProviderInUse is returned by DeleteKeyProvider when an issuer
     // that is not Destroyed names the key provider
@@ -605,7 +605,7 @@ func (p *Provider) DeleteIssuer(ctx context.Context, orgID, id uint64) (int64, e
 DeleteIssuer deletes an issuer of the org and its current CRL, and returns the number of deleted issuers. The certificates it issued are kept: the lifecycle of an issuer ends with the Destroyed status, deletion is for operators.
 
 <a name="Provider.DeleteKeyProvider"></a>
-### func \(\*Provider\) [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L265>)
+### func \(\*Provider\) [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L266>)
 
 ```go
 func (p *Provider) DeleteKeyProvider(ctx context.Context, orgID, id uint64) (*model.KeyProvider, error)
@@ -1181,7 +1181,7 @@ func (p *Provider) ListRevokedCertificates(ctx context.Context, req *query.ListR
 ListRevokedCertificates lists revoked certificates with their certificate columns, newest revocation first; the request names its org scope
 
 <a name="Provider.ListRoleKeyProviders"></a>
-### func \(\*Provider\) [ListRoleKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L207>)
+### func \(\*Provider\) [ListRoleKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L208>)
 
 ```go
 func (p *Provider) ListRoleKeyProviders(ctx context.Context, req *query.ListRoleKeyProvidersRequest) (*model.KeyProviderResult, error)
@@ -1406,7 +1406,7 @@ func (p *Provider) SetCrlReported(ctx context.Context, crl query.StoredCrl) erro
 SetCrlReported records that the report of a CRL of an upstream CA is complete, unless another import replaced the CRL: that one has its own
 
 <a name="Provider.SetKeyProviderCheck"></a>
-### func \(\*Provider\) [SetKeyProviderCheck](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L231>)
+### func \(\*Provider\) [SetKeyProviderCheck](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L232>)
 
 ```go
 func (p *Provider) SetKeyProviderCheck(ctx context.Context, req *query.SetKeyProviderCheckRequest, evt *model.Event) (bool, error)
@@ -1475,7 +1475,7 @@ UpdateIssuer changes the lifecycle status or the runtime settings of an issuer o
 func (p *Provider) UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyProviderRequest) (*model.KeyProvider, error)
 ```
 
-UpdateKeyProvider stores the verified credentials of a key provider and makes it Active. It fails with ErrKeyProviderChanged when the row or the issuer of the request is not the current one: the credentials were not checked against what is there now.
+UpdateKeyProvider stores the verified credentials of a key provider and makes it Active. It fails with ErrKeyProviderChanged when the row or the issuer of the request is not the current one, or when the role was checked since: the credentials were not checked against what is there now.
 
 <a name="Provider.UpdateMemberRole"></a>
 ### func \(\*Provider\) [UpdateMemberRole](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/member.go#L46>)

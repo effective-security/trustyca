@@ -3,12 +3,16 @@ package ca_test
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/cryptoprov/awskmscrypto"
@@ -145,12 +149,12 @@ func TestKeyProviderChecker_Pages(t *testing.T) {
 	assert.Equal(t, &ca.KeyProviderCheckResult{Failed: 3}, res)
 	f.rows.setErr = nil
 
-	// the end of the context stops the run after the row it checks
+	// no check starts after the end of the context
 	ctx, cancel := context.WithCancel(f.ctx)
 	cancel()
 	res, err = checker.CheckAll(ctx)
 	require.ErrorIs(t, err, context.Canceled)
-	assert.Equal(t, 1, res.Passed)
+	assert.Equal(t, &ca.KeyProviderCheckResult{Incomplete: true}, res)
 
 	f.rows.err = errors.New("db failed")
 	_, err = checker.CheckAll(f.ctx)
@@ -252,11 +256,16 @@ func TestKeys_OpenRole(t *testing.T) {
 	_, err = f.keys.Signer(f.ctx, root)
 	require.NoError(t, err, "the issuer still signs")
 
-	// a role that is denied is not a danger: the cloud refuses its use
+	// a role that is denied with the external ID of its provider can still be
+	// open to another one: it ends nothing
 	check(errDeniedRole)
-	_, err = f.keys.Provider(f.ctx, ownKMS, orgID, pb.AuthorityType_Root)
-	require.NoError(t, err)
-	check(errOpenRole)
+	for _, name := range []string{ownKMS, ""} {
+		_, err = f.keys.Provider(f.ctx, name, orgID, pb.AuthorityType_Root)
+		require.ErrorIs(t, err, ca.ErrKeyProviderDenied, name)
+	}
+	assert.Equal(t, []string{"inmem"}, names(t, f.keys, orgID, pb.AuthorityType_Root))
+	_, err = f.keys.Signer(f.ctx, root)
+	require.NoError(t, err, "the issuer still signs")
 	check(nil)
 	_, err = f.keys.Provider(f.ctx, ownKMS, orgID, pb.AuthorityType_Root)
 	require.NoError(t, err)
@@ -319,6 +328,98 @@ func TestKeyProviderChecker_Denied(t *testing.T) {
 	require.Len(t, f.rows.events, 1)
 	evt := f.rows.events[0]
 	assert.Equal(t, pb.EventType_KeyProviderCheckFailed, evt.Type)
-	assert.Equal(t, `key provider "`+ownKMS+`": the service could not assume the role. The issuers that have their keys there `+
-		`may fail to sign when its credentials are renewed: check the role and its trust policy`, evt.Description.String())
+	assert.Equal(t, `key provider "`+ownKMS+`": the service could not assume the role, and no new issuer gets a key there. `+
+		`The issuers that have their keys there may fail to sign when its credentials are renewed: `+
+		`check the role and its trust policy, then verify the key provider`, evt.Description.String())
+}
+
+// TestKeyProviderChecker_Conflict covers another instance that stores its
+// result while this one asks the cloud
+func TestKeyProviderChecker_Conflict(t *testing.T) {
+	t.Parallel()
+	var f *orgFixture
+	var asked atomic.Int32
+	// conflicts is how many times the other instance is faster
+	var conflicts int32
+	f = newOrgFixture(t, func(cfg *ca.OrgKeyProvidersConfig) {
+		cfg.CheckRole = func(context.Context, cryptoprov.TokenConfig, *cryptoprov.AWSCredentials) error {
+			if asked.Add(1) <= conflicts {
+				row, err := f.rows.GetKeyProvider(f.ctx, 1, 5)
+				require.NoError(t, err)
+				stored, err := f.rows.SetKeyProviderCheck(f.ctx, &query.SetKeyProviderCheckRequest{
+					ID:            5,
+					OrgID:         1,
+					Version:       row.UpdatedAt.UTC(),
+					LastCheckedAt: row.CheckedAt,
+					Result:        pb.KeyProviderCheck_Passed,
+				}, nil)
+				require.NoError(t, err)
+				require.True(t, stored)
+			}
+			return errOpenRole
+		}
+	})
+	f.role(5, 1, ownKMS)
+	checker := ca.NewKeyProviderChecker(f.rows, f.orgs, checkSource)
+
+	// the other one asked before the role was opened: the role is asked for
+	// again, and what it is now is stored
+	conflicts = 1
+	res, err := checker.CheckAll(f.ctx)
+	require.NoError(t, err)
+	assert.Equal(t, &ca.KeyProviderCheckResult{Open: 1}, res)
+	assert.EqualValues(t, 2, asked.Load())
+	assert.Equal(t, pb.KeyProviderCheck_Open, f.rows.result(5))
+	assert.Equal(t, []pb.EventType_Enum{pb.EventType_KeyProviderCheckFailed}, f.rows.told())
+
+	// not without an end
+	asked.Store(0)
+	conflicts = 100
+	res, err = checker.CheckAll(f.ctx)
+	require.NoError(t, err)
+	assert.Equal(t, &ca.KeyProviderCheckResult{Failed: 1}, res)
+	assert.EqualValues(t, 3, asked.Load())
+}
+
+// TestKeyProviderChecker_Stalled covers a cloud that does not answer: a run
+// ends in its time, and the next one goes on with the roles that are left
+func TestKeyProviderChecker_Stalled(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	asked := map[string]int{}
+	f := newOrgFixture(t, func(cfg *ca.OrgKeyProvidersConfig) {
+		cfg.CheckRole = func(ctx context.Context, _ cryptoprov.TokenConfig, creds *cryptoprov.AWSCredentials) error {
+			mu.Lock()
+			asked[creds.ExternalID]++
+			mu.Unlock()
+			<-ctx.Done()
+			return ctx.Err()
+		}
+	})
+	for id := uint64(1); id <= maxTestProviders; id++ {
+		f.role(id, id, ownKMS)
+	}
+	checker := ca.NewKeyProviderChecker(f.rows, f.orgs, checkSource)
+
+	synctest.Test(t, func(t *testing.T) {
+		started := time.Now()
+		res, err := checker.CheckAll(f.ctx)
+		require.NoError(t, err)
+		assert.True(t, res.Incomplete)
+		assert.LessOrEqual(t, time.Since(started), 11*time.Minute)
+		first := len(asked)
+		assert.Equal(t, first, res.Failed)
+		assert.Greater(t, first, maxTestProviders/2, "several at once")
+		assert.Less(t, first, maxTestProviders)
+
+		_, err = checker.CheckAll(f.ctx)
+		require.NoError(t, err)
+		assert.Len(t, asked, maxTestProviders)
+		// and it starts over with the ones that were first
+		again := 0
+		for _, n := range asked {
+			again += n - 1
+		}
+		assert.Equal(t, 2*first-maxTestProviders, again)
+	})
 }

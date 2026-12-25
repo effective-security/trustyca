@@ -67,12 +67,13 @@ func registerKeyProvider(t *testing.T, m *model.KeyProvider) *model.KeyProvider 
 // against the issuer
 func verified(m *model.KeyProvider, issuerID uint64) *query.UpdateKeyProviderRequest {
 	return &query.UpdateKeyProviderRequest{
-		ID:          m.ID.UInt64(),
-		OrgID:       m.OrgID.UInt64(),
-		Version:     m.UpdatedAt.UTC(),
-		IssuerID:    issuerID,
-		Config:      m.Config,
-		Credentials: m.Credentials,
+		ID:            m.ID.UInt64(),
+		OrgID:         m.OrgID.UInt64(),
+		Version:       m.UpdatedAt.UTC(),
+		LastCheckedAt: m.CheckedAt,
+		IssuerID:      issuerID,
+		Config:        m.Config,
+		Credentials:   m.Credentials,
 	}
 }
 
@@ -403,6 +404,13 @@ func Test_KeyProviderCheck(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, stored)
 	assert.Equal(t, 1, events(), "the org is told once")
+
+	// credentials that were verified before it was stored do not end it
+	_, err = provider.UpdateKeyProvider(ctx, verified(first, 0))
+	require.ErrorIs(t, err, db.ErrKeyProviderChanged)
+	opened, err = provider.GetKeyProvider(ctx, orgA.ID.UInt64(), first.ID.UInt64())
+	require.NoError(t, err)
+	assert.Equal(t, pb.KeyProviderCheck_Open, opened.RoleCheck)
 
 	// the same result again has a later time and no event
 	stored, err = provider.SetKeyProviderCheck(ctx, check(opened, pb.KeyProviderCheck_Open), nil)

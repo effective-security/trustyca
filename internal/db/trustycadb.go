@@ -335,7 +335,8 @@ type CaDb interface {
 	RegisterKeyProvider(ctx context.Context, m *model.KeyProvider) (*model.KeyProvider, error)
 	// UpdateKeyProvider stores the verified credentials of a key provider and
 	// makes it Active; it fails with ErrKeyProviderChanged when the row or
-	// the issuer they were checked against is not the current one
+	// the issuer they were checked against is not the current one, or when
+	// its role was checked since
 	UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyProviderRequest) (*model.KeyProvider, error)
 	// SetKeyProviderCheck stores the result of a repeated check of the role
 	// of a key provider with the event for its org, which can be nil, in one
