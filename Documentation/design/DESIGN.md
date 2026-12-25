@@ -207,7 +207,8 @@ the support lists and the tasks of the service, every org (`AllOrgs`), and
 a lookup by label or a count without an org is an error
 (`query.ErrOrgRequired`) before it reaches the database. Unique keys that
 include tenancy columns are declared `UNIQUE NULLS NOT DISTINCT` (PostgreSQL
-15+) so a label is unique within its scope. `membership` and `invite` carry a
+15+) so a label is unique within its scope (of an issuer: among the issuers
+that wait or sign, section 5.4). `membership` and `invite` carry a
 composite foreign key `(org_id, project_id) REFERENCES project (org_id, id)`,
 which guarantees at the database level that a project grant always points at
 a project of the same org. CA data-plane tables have no FK to `org` or
@@ -458,7 +459,7 @@ able to sign with.
 
 | Column group   | Columns                                                                                               | Notes                                                                                                  |
 | -------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| tenancy        | `org_id, project_id, label`                                                                           | `UNIQUE NULLS NOT DISTINCT (org_id, project_id, label)`                                                |
+| tenancy        | `org_id, project_id, label`                                                                           | partial `UNIQUE NULLS NOT DISTINCT (org_id, project_id, label, status)` for `Pending`, `Active` and `External`: one of each for a label of a scope (section 5.4) |
 | classification | `type` (`pb.AuthorityType`), `status` (`pb.IssuerStatus`), `parent_id`                                | `parent_id` points at the signing issuer inside this CA, `NULL` for roots and externally signed        |
 | certificate    | `skid, ikid, serial_number, subject, issuer, sha256, not_before, not_after, pem, chain_pem, root_pem` | `UNIQUE (skid)` for the issuers that have a key: one key, one active certificate; renewal means key rotation. `UNIQUE (org_id, skid)` for the `External` rows |
 | pending        | `csr_pem`                                                                                             | set while `status = Pending`                                                                           |
@@ -842,12 +843,32 @@ ceremony, which belong to the tier that holds the key.
 
 ### 5.4 Renewal
 
-Renewing an issuer means registering a new issuer with a new key (new SKID)
-and archiving the old one. Reusing a key would give two certificates the same
-SKID and make `/v1/crl/{ikid}` ambiguous, so `UNIQUE (skid)` forbids it.
-The label is unique per scope in every lifecycle status today, so the old
-issuer must be archived under another label before the new one takes the
-label; a unique index on Active issuers only is planned (ROADMAP.md).
+Renewing an issuer means making a new issuer with a new key (new SKID) under
+the label of the old one, which is archived in the same transaction
+([issuer-renewal.md](issuer-renewal.md)). Reusing a key would give two
+certificates the same SKID and make `/v1/crl/{ikid}` ambiguous, so
+`UNIQUE (skid)` forbids it. A certificate that names the key of the replaced
+issuer by another identifier is refused too: destroying that issuer would
+destroy the key of both.
+
+- In one scope a label has at most one `Active` and one `Pending` issuer, and
+  any number of `Archived` and `Destroyed` ones. A signature takes the
+  `Active` one; a lookup by label the `Active`, else the `Pending`, else the
+  newest.
+- `RegisterIssuer`, `ImportIssuer` and `ActivateIssuer` name the `Active`
+  issuer of the label in `ReplaceID`, directly or in a ceremony. Without it
+  the request is a conflict that names the issuer, so none is replaced by
+  accident. A `Pending` issuer replaces nothing: its activation does.
+- A registration or an import without a `Config` takes the settings of the
+  `Active` issuer of the label. An address that is only of that issuer is not
+  copied: the request then needs a `Config`.
+- An issuer the CA could not load for its `DelegatedOcspProfile` replaces none:
+  it would sign nothing.
+- The replaced issuer keeps its CRL and OCSP. Destroying its key is a
+  separate step, after its certificates have expired.
+- Another backend instance may sign with the replaced issuer until
+  `ca.issuer_cache_ttl` has passed; such a certificate is valid, and its
+  revocation is published.
 
 ### 5.6 Public addresses of an issuer
 
@@ -952,7 +973,8 @@ Resolution at `SignCertificate(OrgID, ProjectID, Profile, IssuerLabel)`:
 2. issuer label: `profile.issuer_label` unless it is `"*"`, in which case
    `IssuerLabel` from the request is required and must be in the issuer's
    `allowed_profiles`. If both are set they must match.
-3. issuer: `(org, project, label)` then `(org, NULL, label)`, `status = Active`.
+3. issuer: `(org, project, label)` then `(org, NULL, label)`, `status = Active`;
+   a project with the label in any status does not fall back to the org.
 4. the caller's role at the project scope (`User` or an API key with
    `certs:issue`), when the caller is not the RA.
 5. the profile is not a CA profile: `SignCertificate` signs end-entity
@@ -1419,8 +1441,6 @@ counters of the AIA routes, `perf_db_query{method}` and `perf_task_run{task}`.
   roughly 100M rows.
 - Publishing CRLs and certificates to object storage and CDN.
 - Idempotency keys on `SignCertificate` for RA retries.
-- Issuer renewal under one label: a unique index on Active issuers per
-  scope, or a rename of the archived issuer.
 - The least-privilege items of the signing plane (section 2.1): an
   invalidation broadcast of profile changes to every backend instance, a
   separate data protection key for issuer keys, DB roles per listener role,

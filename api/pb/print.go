@@ -1104,6 +1104,8 @@ func (r *CeremonyPreview) Print(w io.Writer) {
 	add("Key Provider", r.KeyProvider)
 	add("Request SHA-256", r.RequestSha256)
 	add("Certificate SHA-256", r.Sha256)
+	add("Replaces Issuer ID", r.ReplaceID)
+	add("Replaces SHA-256", r.ReplaceSha256)
 	if rows == 0 {
 		return
 	}

@@ -230,12 +230,14 @@ func (s *testSuiteGrpc) Test_IssuerRegisterCmd() {
 		KeyFlags:     cliflags.KeyFlags{KeyAlgo: "ECDSA", KeySize: 384},
 		Parent:       "1",
 		Profile:      "issuing_ca",
+		Replace:      "101",
 		IssuerSettings: cliflags.IssuerSettings{
 			CrlURL:          "http://localhost:8880/v1/crl/${ISSUER_ID}",
 			AllowedProfiles: []string{"ocsp"},
 		},
 	}
 	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
+	s.Equal("101", s.LastRequest().(*privpb.RegisterIssuerRequest).ReplaceID)
 
 	s.EqualError((&admin.IssuerRegisterCmd{Label: "root", Type: "Nope"}).Run(s.Ctl), "invalid type: Nope")
 	s.EqualError((&admin.IssuerRegisterCmd{Label: "root"}).Run(s.Ctl), "type is required")
@@ -252,8 +254,10 @@ func (s *testSuiteGrpc) Test_IssuerImportCmd() {
 		Type:        "Issuing",
 		Certificate: cert,
 		KeyFile:     key,
+		Replace:     "101",
 	}
 	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
+	s.Equal("101", s.LastRequest().(*privpb.ImportIssuerRequest).ReplaceID)
 
 	cmd.KeyURI = "pkcs11:id=1"
 	s.EqualError(cmd.Run(s.Ctl), "one of --key-uri and --key-file is required")
@@ -266,8 +270,9 @@ func (s *testSuiteGrpc) Test_IssuerImportCmd() {
 
 func (s *testSuiteGrpc) Test_IssuerActivateCmd() {
 	s.MockAdmin.SetResponse(ctlIssuer())
-	cmd := &admin.IssuerActivateCmd{Org: "5", Project: "7", ID: "10", Certificate: s.tempPEM("signed.pem"), Root: s.tempPEM("root.pem")}
+	cmd := &admin.IssuerActivateCmd{Org: "5", Project: "7", ID: "10", Certificate: s.tempPEM("signed.pem"), Root: s.tempPEM("root.pem"), Replace: "101"}
 	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
+	s.Equal("101", s.LastRequest().(*privpb.ActivateIssuerRequest).ReplaceID)
 
 	cmd.Certificate = filepath.Join(s.T().TempDir(), "missing.pem")
 	s.ErrorContains(cmd.Run(s.Ctl), "unable to read the certificate")
@@ -1040,6 +1045,7 @@ func (s *testSuiteGrpc) Test_IssuerCeremonyFlags() {
 		SubjectFlags:  cliflags.SubjectFlags{CN: "Corp Root CA"},
 		KeyFlags:      cliflags.KeyFlags{KeyAlgo: "ECDSA", KeySize: 384, KeyProvider: "root"},
 		Profile:       "root_ca",
+		Replace:       "101",
 		CeremonyFlags: flags,
 	}
 	s.Require().NoError(register.Run(s.Ctl))
@@ -1055,6 +1061,7 @@ func (s *testSuiteGrpc) Test_IssuerCeremonyFlags() {
 		KeySpec:     &pb.KeySpec{Algo: "ECDSA", Size: 384},
 		KeyProvider: "root",
 		Profile:     "root_ca",
+		ReplaceID:   "101",
 	}, req.IssuerKey), req.IssuerKey)
 	s.Nil(req.IssuerImport)
 
@@ -1067,12 +1074,14 @@ func (s *testSuiteGrpc) Test_IssuerCeremonyFlags() {
 		Type:          "Issuing",
 		Certificate:   cert,
 		KeyURI:        "pkcs11:id=1",
+		Replace:       "101",
 		CeremonyFlags: flags,
 	}
 	s.Require().NoError(imported.Run(s.Ctl))
 	req = created()
 	s.Require().NotNil(req.IssuerImport)
 	s.Equal("pkcs11:id=1", req.IssuerImport.KeyURI)
+	s.Equal("101", req.IssuerImport.ReplaceID)
 	s.Equal(strings.TrimSpace(testPEM), req.IssuerImport.Certificate)
 	imported.KeyURI = ""
 	imported.KeyFile = s.tempPEM("issuer.key")
@@ -1110,6 +1119,7 @@ func (s *testSuiteGrpc) Test_IssuerCeremonyFlags() {
 		ID:            "11",
 		Certificate:   s.tempPEM("signed.pem"),
 		Root:          s.tempPEM("root.pem"),
+		Replace:       "101",
 		CeremonyFlags: flags,
 	}
 	s.Require().NoError(activate.Run(s.Ctl))
@@ -1120,6 +1130,7 @@ func (s *testSuiteGrpc) Test_IssuerCeremonyFlags() {
 		ID:          "11",
 		Certificate: strings.TrimSpace(testPEM),
 		Root:        strings.TrimSpace(testPEM),
+		ReplaceID:   "101",
 	}, req.IssuerActivation), req.IssuerActivation)
 
 	destroy := &admin.IssuerDestroyCmd{Org: "5", ID: "10", CeremonyFlags: flags}

@@ -17,6 +17,8 @@ type AuthorityTx interface {
 	RegisterIssuer(ctx context.Context, m *model.Issuer, anchor *model.RootCertificate) (*model.Issuer, error)
 	// UpdateIssuer changes issuer status or settings.
 	UpdateIssuer(ctx context.Context, req *query.UpdateIssuerRequest) (*model.Issuer, error)
+	// ArchiveIssuer archives an Active issuer that another one replaces.
+	ArchiveIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
 	// ActivateIssuer installs the certificate on a pending issuer.
 	ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.Issuer, error)
 	// RegisterUpstreamIssuers stores the CAs above an issuer whose keys

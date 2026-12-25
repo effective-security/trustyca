@@ -526,11 +526,12 @@ var InviteTableInfo = xdbschema.TableInfo{
 ```
 idx_issuer_key_provider: [org_id,key_provider_id]
 idx_issuer_notafter: [not_after]
+idx_issuer_org_project_label: [org_id,project_id,label]
 idx_issuer_org_project_status: [org_id,project_id,status]
 idx_issuer_parent: [parent_id]
 idx_issuer_skid: [skid]
 issuer_pkey: PRIMARY UNIQUE [id]
-unique_issuer_org_project_label: UNIQUE [org_id,project_id,label]
+unique_issuer_org_project_label: UNIQUE [org_id,project_id,label,status]
 unique_issuer_skid: UNIQUE [skid]
 unique_issuer_upstream: UNIQUE [org_id,skid]
 ```
@@ -608,7 +609,7 @@ var IssuerTableInfo = xdbschema.TableInfo{
     Name:       "issuer",
     PrimaryKey: "id",
     Columns:    []string{"id", "org_id", "project_id", "label", "type", "status", "parent_id", "skid", "ikid", "serial_number", "subject", "issuer", "sha256", "not_before", "not_after", "pem", "chain_pem", "root_pem", "csr_pem", "key_provider_id", "key_provider", "key_id", "key_protected", "config", "crl_number", "crl_sign", "created_at", "updated_at"},
-    Indexes:    []string{"idx_issuer_key_provider", "idx_issuer_notafter", "idx_issuer_org_project_status", "idx_issuer_parent", "idx_issuer_skid", "issuer_pkey", "unique_issuer_org_project_label", "unique_issuer_skid", "unique_issuer_upstream"},
+    Indexes:    []string{"idx_issuer_key_provider", "idx_issuer_notafter", "idx_issuer_org_project_label", "idx_issuer_org_project_status", "idx_issuer_parent", "idx_issuer_skid", "issuer_pkey", "unique_issuer_org_project_label", "unique_issuer_skid", "unique_issuer_upstream"},
     Dialect:    xsql.Postgres,
 }
 ```

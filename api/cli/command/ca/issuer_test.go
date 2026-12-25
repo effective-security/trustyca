@@ -58,6 +58,7 @@ func (s *testSuiteGrpc) Test_IssuerRegisterCmd() {
 		KeyFlags:     cliflags.KeyFlags{KeyAlgo: "ECDSA", KeySize: 384, KeyProvider: "issuing"},
 		Parent:       "1",
 		Profile:      "issuing_ca",
+		Replace:      "101",
 		IssuerSettings: cliflags.IssuerSettings{
 			CrlURL:          "http://localhost:8888/v1/crl/:ISSUER_ID",
 			AllowedProfiles: []string{"ocsp"},
@@ -82,7 +83,8 @@ func (s *testSuiteGrpc) Test_IssuerRegisterCmd() {
 			CrlURL:          "http://localhost:8888/v1/crl/:ISSUER_ID",
 			AllowedProfiles: []string{"ocsp"},
 		},
-		SAN: []string{"ca.example.com"},
+		SAN:       []string{"ca.example.com"},
+		ReplaceID: "101",
 	}
 	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, want)
 
@@ -114,6 +116,7 @@ func (s *testSuiteGrpc) Test_IssuerImportCmd() {
 		Certificate: cert,
 		Root:        root,
 		KeyURI:      "pkcs11:token=ca;object=trustyca/5/7/issuing",
+		Replace:     "101",
 	}
 	want := &pb.ImportIssuerRequest{
 		ProjectID:   "7",
@@ -122,6 +125,7 @@ func (s *testSuiteGrpc) Test_IssuerImportCmd() {
 		Certificate: "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----",
 		Root:        "-----BEGIN CERTIFICATE-----\nMIIBroot\n-----END CERTIFICATE-----",
 		KeyURI:      "pkcs11:token=ca;object=trustyca/5/7/issuing",
+		ReplaceID:   "101",
 	}
 	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, want)
 
@@ -243,6 +247,7 @@ func (s *testSuiteGrpc) Test_IssuerActivateCmd() {
 		Certificate:   cert,
 		Intermediates: chain,
 		Root:          root,
+		Replace:       "101",
 	}
 	want := &pb.ActivateIssuerRequest{
 		ProjectID:     "7",
@@ -250,6 +255,7 @@ func (s *testSuiteGrpc) Test_IssuerActivateCmd() {
 		Certificate:   "-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----",
 		Intermediates: "l1 certificate",
 		Root:          "-----BEGIN CERTIFICATE-----\nMIIBroot\n-----END CERTIFICATE-----",
+		ReplaceID:     "101",
 	}
 	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, want)
 

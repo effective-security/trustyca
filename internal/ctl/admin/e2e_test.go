@@ -287,7 +287,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	assert.Equal(t, root.Certificate, issuer.Root)
 	// a second issuer with the label is refused
 	out.Reset()
-	assert.EqualError(t, registerIssuing().Run(cli), "conflict: issuer label is already registered: "+e2eIssuerLabel)
+	assert.EqualError(t, registerIssuing().Run(cli), "conflict: issuer label is already registered: "+e2eIssuerLabel+": ReplaceID "+issuer.ID+" replaces its active issuer")
 
 	// the profiles of the certificates the issuing CA signs
 	for _, template := range []string{"server", "client", "peer", "data_encryption"} {

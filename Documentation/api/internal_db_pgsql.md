@@ -32,6 +32,7 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) AcceptInvites\(ctx context.Context, user \*model.User\) \(model.MembershipSlice, error\)](<#Provider.AcceptInvites>)
   - [func \(p \*Provider\) ActivateIssuer\(ctx context.Context, m \*model.Issuer\) \(\*model.Issuer, error\)](<#Provider.ActivateIssuer>)
   - [func \(p \*Provider\) AddMember\(ctx context.Context, member \*model.Membership\) \(\*model.Membership, error\)](<#Provider.AddMember>)
+  - [func \(p \*Provider\) ArchiveIssuer\(ctx context.Context, orgID, id uint64\) \(\*model.Issuer, error\)](<#Provider.ArchiveIssuer>)
   - [func \(p \*Provider\) BeginTx\(ctx context.Context, opts \*sql.TxOptions\) \(xdb.Provider, error\)](<#Provider.BeginTx>)
   - [func \(p \*Provider\) Builder\(\) xsql.SQLDialect](<#Provider.Builder>)
   - [func \(p \*Provider\) CheckErrIDConflict\(ctx context.Context, err error, id uint64\)](<#Provider.CheckErrIDConflict>)
@@ -85,6 +86,7 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) GetIssuerBySKID\(ctx context.Context, skid string\) \(\*model.Issuer, error\)](<#Provider.GetIssuerBySKID>)
   - [func \(p \*Provider\) GetKeyProvider\(ctx context.Context, orgID, id uint64\) \(\*model.KeyProvider, error\)](<#Provider.GetKeyProvider>)
   - [func \(p \*Provider\) GetKeyProviderIssuer\(ctx context.Context, orgID, id uint64\) \(\*model.Issuer, error\)](<#Provider.GetKeyProviderIssuer>)
+  - [func \(p \*Provider\) GetLabelIssuers\(ctx context.Context, orgID, projectID uint64, label string\) \(model.IssuerSlice, error\)](<#Provider.GetLabelIssuers>)
   - [func \(p \*Provider\) GetLogin\(ctx context.Context, id uint64\) \(\*model.Login, error\)](<#Provider.GetLogin>)
   - [func \(p \*Provider\) GetLoginsByEmail\(ctx context.Context, email string\) \(model.LoginSlice, error\)](<#Provider.GetLoginsByEmail>)
   - [func \(p \*Provider\) GetOrg\(ctx context.Context, id uint64\) \(\*model.Org, error\)](<#Provider.GetOrg>)
@@ -297,7 +299,7 @@ func IsUniqueViolation(err error, prefix string) bool
 IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix; an empty prefix matches every unique constraint. The driver's error is matched by its SQLSTATE and constraint name; an error that only carries the driver's message, as the fakes of the tests return, by the message.
 
 <a name="AuthorityTx"></a>
-## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L13-L39>)
+## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L13-L41>)
 
 AuthorityTx provides the transactional part of an authority operation. It is valid only during the callback passed to WithAuthorityTx.
 
@@ -309,6 +311,8 @@ type AuthorityTx interface {
     RegisterIssuer(ctx context.Context, m *model.Issuer, anchor *model.RootCertificate) (*model.Issuer, error)
     // UpdateIssuer changes issuer status or settings.
     UpdateIssuer(ctx context.Context, req *query.UpdateIssuerRequest) (*model.Issuer, error)
+    // ArchiveIssuer archives an Active issuer that another one replaces.
+    ArchiveIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
     // ActivateIssuer installs the certificate on a pending issuer.
     ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.Issuer, error)
     // RegisterUpstreamIssuers stores the CAs above an issuer whose keys
@@ -370,7 +374,7 @@ func (p *Provider) AcceptInvites(ctx context.Context, user *model.User) (model.M
 AcceptInvites moves the pending invites for a user's email to grants at the invites' scopes, and returns the grants it created. Each invite is accepted in a transaction of its own: an invite whose grant fails is logged, stays pending and is not returned, and one withdrawn since the list is not found and grants nothing.
 
 <a name="Provider.ActivateIssuer"></a>
-### func \(\*Provider\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L174>)
+### func \(\*Provider\) [ActivateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L175>)
 
 ```go
 func (p *Provider) ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.Issuer, error)
@@ -386,6 +390,15 @@ func (p *Provider) AddMember(ctx context.Context, member *model.Membership) (*mo
 ```
 
 AddMember grants a role org\-wide \(empty ProjectID\) or in a project. An existing grant at the same scope gets the new role.
+
+<a name="Provider.ArchiveIssuer"></a>
+### func \(\*Provider\) [ArchiveIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L225>)
+
+```go
+func (p *Provider) ArchiveIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
+```
+
+ArchiveIssuer moves an Active issuer of the org to Archived, for the issuer that replaces it. The issuer is reported as not found when it does not exist, is not Active or is not of the org: one that was archived or replaced in the meantime is not replaced again.
 
 <a name="Provider.BeginTx"></a>
 ### func \(\*Provider\) [BeginTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L63>)
@@ -473,7 +486,7 @@ func (p *Provider) CountCertificates(ctx context.Context, req *query.CountCertif
 CountCertificates counts the certificates of the org of the request by status, and the Active ones whose validity ends within each period of the request: one statement per period, a range of the expiring entries
 
 <a name="Provider.CountIssuers"></a>
-### func \(\*Provider\) [CountIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L271>)
+### func \(\*Provider\) [CountIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L312>)
 
 ```go
 func (p *Provider) CountIssuers(ctx context.Context, req *query.CountIssuersRequest) (model.IssuerCounts, error)
@@ -581,7 +594,7 @@ func (p *Provider) DeleteInviteByID(ctx context.Context, id uint64) (int64, erro
 DeleteInviteByID deletes an invite by ID
 
 <a name="Provider.DeleteIssuer"></a>
-### func \(\*Provider\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L333>)
+### func \(\*Provider\) [DeleteIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L374>)
 
 ```go
 func (p *Provider) DeleteIssuer(ctx context.Context, orgID, id uint64) (int64, error)
@@ -626,7 +639,7 @@ func (p *Provider) DeleteOrg(ctx context.Context, id uint64) (map[string]int64, 
 DeleteOrg deletes an org and all its members
 
 <a name="Provider.DeletePendingIssuer"></a>
-### func \(\*Provider\) [DeletePendingIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L318>)
+### func \(\*Provider\) [DeletePendingIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L359>)
 
 ```go
 func (p *Provider) DeletePendingIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
@@ -698,13 +711,13 @@ func (p *Provider) ExpireCertificates(ctx context.Context, req *query.ExpireCert
 ExpireCertificates sets the status of a batch of Active certificates whose validity ended before the time to Expired, lowest IDs first, and returns the number of certificates it changed. The caller repeats the call until a batch is smaller than the limit: a changed row leaves the set, so no offset is needed.
 
 <a name="Provider.FindIssuer"></a>
-### func \(\*Provider\) [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L235>)
+### func \(\*Provider\) [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L253>)
 
 ```go
 func (p *Provider) FindIssuer(ctx context.Context, orgID, projectID uint64, label string) (*model.Issuer, error)
 ```
 
-FindIssuer returns the issuer of the exact scope and label: the org is required \(query.ErrOrgRequired\), a zero projectID is the org scope. The resolution of a label through the scopes is the caller's.
+FindIssuer returns the issuer of the exact scope and label: the org is required \(query.ErrOrgRequired\), a zero projectID is the org scope. Of the issuers that share the label it is the Active one, else the Pending one, else the newest. The resolution of a label through the scopes is the caller's.
 
 <a name="Provider.FindOrg"></a>
 ### func \(\*Provider\) [FindOrg](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/org.go#L131>)
@@ -833,7 +846,7 @@ func (p *Provider) GetInviteByOrgAndEmail(ctx context.Context, orgID, projectID 
 GetInviteByOrgAndEmail returns an invite by org, scope and email. projectID 0 returns the Org scope invite.
 
 <a name="Provider.GetIssuer"></a>
-### func \(\*Provider\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L221>)
+### func \(\*Provider\) [GetIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L237>)
 
 ```go
 func (p *Provider) GetIssuer(ctx context.Context, id uint64) (*model.Issuer, error)
@@ -842,7 +855,7 @@ func (p *Provider) GetIssuer(ctx context.Context, id uint64) (*model.Issuer, err
 GetIssuer returns an issuer by ID
 
 <a name="Provider.GetIssuerBySKID"></a>
-### func \(\*Provider\) [GetIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L258>)
+### func \(\*Provider\) [GetIssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L299>)
 
 ```go
 func (p *Provider) GetIssuerBySKID(ctx context.Context, skid string) (*model.Issuer, error)
@@ -867,6 +880,15 @@ func (p *Provider) GetKeyProviderIssuer(ctx context.Context, orgID, id uint64) (
 ```
 
 GetKeyProviderIssuer returns the issuer of the org whose key proves that credentials reach the account of the key provider: the newest Active one that names the provider, else the newest one that is not Destroyed; not found when there is none
+
+<a name="Provider.GetLabelIssuers"></a>
+### func \(\*Provider\) [GetLabelIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L276>)
+
+```go
+func (p *Provider) GetLabelIssuers(ctx context.Context, orgID, projectID uint64, label string) (model.IssuerSlice, error)
+```
+
+GetLabelIssuers returns the issuers that hold the label in the exact scope: the Active one, then the Pending one; empty when the label is free
 
 <a name="Provider.GetLogin"></a>
 ### func \(\*Provider\) [GetLogin](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L127>)
@@ -1094,7 +1116,7 @@ func (p *Provider) ListEvents(ctx context.Context, r *query.ListEventsRequest) (
 ListEvents lists events, newest first
 
 <a name="Provider.ListIssuers"></a>
-### func \(\*Provider\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L292>)
+### func \(\*Provider\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L333>)
 
 ```go
 func (p *Provider) ListIssuers(ctx context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error)
@@ -1274,13 +1296,13 @@ func (p *Provider) RegisterCertificate(ctx context.Context, m *model.Certificate
 RegisterCertificate inserts the issuance record of a certificate; the status defaults to Active. The thumbprint and the issuer and serial number pair are unique. With an event, the insert and the event are one transaction, and the event references the certificate when it has no reference of its own.
 
 <a name="Provider.RegisterIssuer"></a>
-### func \(\*Provider\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L28>)
+### func \(\*Provider\) [RegisterIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L29>)
 
 ```go
 func (p *Provider) RegisterIssuer(ctx context.Context, m *model.Issuer, anchor *model.RootCertificate) (*model.Issuer, error)
 ```
 
-RegisterIssuer inserts an issuer that has its key in the deployment. A Pending issuer carries its CSR, any other status its certificate; the label is unique in its scope and the SKID among the issuers with a key. A key identifier that an org has as an upstream CA fails with ErrIssuerKeyConflict, and one of a former upstream CA with an imported CRL with ErrFormerUpstream; the row of an upstream CA is stored by RegisterUpstreamIssuers. A root issuer requires its anchor, its own certificate as a trust anchor of its org, which is registered as RegisterRoot does in the transaction of the insert, so a root issuer is never stored without it; any other issuer takes none. An anchor registered in another scope fails both with ErrRootConflict.
+RegisterIssuer inserts an issuer that has its key in the deployment. A Pending issuer carries its CSR, any other status its certificate; the label has one Pending and one Active issuer in its scope, and the SKID is unique among the issuers with a key. A key identifier that an org has as an upstream CA fails with ErrIssuerKeyConflict, and one of a former upstream CA with an imported CRL with ErrFormerUpstream; the row of an upstream CA is stored by RegisterUpstreamIssuers. A root issuer requires its anchor, its own certificate as a trust anchor of its org, which is registered as RegisterRoot does in the transaction of the insert, so a root issuer is never stored without it; any other issuer takes none. An anchor registered in another scope fails both with ErrRootConflict.
 
 <a name="Provider.RegisterKeyProvider"></a>
 ### func \(\*Provider\) [RegisterKeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L53>)
@@ -1418,7 +1440,7 @@ func (p *Provider) UpdateCertificate(ctx context.Context, req *query.UpdateCerti
 UpdateCertificate replaces the label, the client metadata or the published locations of a certificate of the exact org scope
 
 <a name="Provider.UpdateIssuer"></a>
-### func \(\*Provider\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L142>)
+### func \(\*Provider\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L143>)
 
 ```go
 func (p *Provider) UpdateIssuer(ctx context.Context, req *query.UpdateIssuerRequest) (*model.Issuer, error)
@@ -1481,7 +1503,7 @@ func (p *Provider) UseAPIKey(ctx context.Context, orgID, id uint64) (*model.APIK
 UseAPIKey increments the used count and sets the used at time
 
 <a name="Provider.WithAuthorityTx"></a>
-### func \(\*Provider\) [WithAuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L44>)
+### func \(\*Provider\) [WithAuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L46>)
 
 ```go
 func (p *Provider) WithAuthorityTx(ctx context.Context, orgID uint64, changePolicy bool, run func(AuthorityTx) error) error

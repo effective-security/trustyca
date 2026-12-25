@@ -125,7 +125,7 @@ func (s *Service) parentIssuer(ctx context.Context, orgID, projectID xdb.ID, par
 	if parent.Status != pb.IssuerStatus_Active {
 		return nil, preconditionFailed(ctx, "parent issuer is not active")
 	}
-	res, err := s.resolve(ctx, parent.OrgID, parent.ProjectID, profile, parent.Label)
+	res, err := s.resolveIssuer(ctx, parent, profile)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +195,7 @@ func registerIssuer(ctx context.Context, tx db.AuthorityTx, row *model.Issuer) (
 	if err != nil {
 		switch {
 		case db.IsUniqueViolation(err, db.UniqueIssuerLabel):
-			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "issuer label is already registered: %s", row.Label)
+			return nil, labelTaken(ctx, row.Label)
 		case db.IsUniqueViolation(err, db.UniqueIssuerSkid):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "issuer key is already registered")
 		case errors.Is(err, db.ErrIssuerKeyConflict):

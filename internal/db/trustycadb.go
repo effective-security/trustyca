@@ -153,8 +153,13 @@ type CaReadonlyDb interface {
 	// GetIssuer returns an issuer by ID
 	GetIssuer(ctx context.Context, id uint64) (*model.Issuer, error)
 	// FindIssuer returns the issuer of the exact scope and label: the org
-	// is required, a zero projectID is the org scope
+	// is required, a zero projectID is the org scope. Issuers share a label
+	// after a renewal: it is the Active one, else the Pending one, else the
+	// newest
 	FindIssuer(ctx context.Context, orgID, projectID uint64, label string) (*model.Issuer, error)
+	// GetLabelIssuers returns the issuers that hold the label in the exact
+	// scope, at most two: the Active one, then the Pending one
+	GetLabelIssuers(ctx context.Context, orgID, projectID uint64, label string) (model.IssuerSlice, error)
 	// GetIssuerBySKID returns the issuer by its Subject Key Identifier, which
 	// is the IKID of the certificates and CRLs it issued: the issuer that
 	// has the key in the deployment, or else the oldest row of an upstream
@@ -293,6 +298,9 @@ type CaDb interface {
 	// UpdateIssuer changes the lifecycle status or the runtime settings of
 	// an issuer; Destroyed also clears the protected key material
 	UpdateIssuer(ctx context.Context, req *query.UpdateIssuerRequest) (*model.Issuer, error)
+	// ArchiveIssuer moves an Active issuer of the org to Archived, for the
+	// issuer that replaces it; an issuer that is not Active is not found
+	ArchiveIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error)
 	// ActivateIssuer sets the certificate of a Pending issuer of the model's
 	// org, clears its CSR and makes it Active; an issuer that is not
 	// Pending is not found. It refuses the key identifiers that

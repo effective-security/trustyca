@@ -126,13 +126,32 @@ func (f *fakeDb) FindIssuer(_ context.Context, orgID, projectID uint64, label st
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	// the Active issuer, else the Pending one, else the newest, as the DB
+	var found *model.Issuer
 	for _, m := range f.issuers {
-		if sameScope(m.OrgID, m.ProjectID, orgID, projectID) && m.Label == label {
-			res := *m
-			return &res, nil
+		if sameScope(m.OrgID, m.ProjectID, orgID, projectID) && m.Label == label &&
+			(found == nil || cmp.Or(
+				cmp.Compare(labelRank(m), labelRank(found)),
+				cmp.Compare(m.ID.UInt64(), found.ID.UInt64())) > 0) {
+			found = m
 		}
 	}
-	return nil, notFound("issuer", fmt.Sprintf("%d/%d/%s", orgID, projectID, label))
+	if found == nil {
+		return nil, notFound("issuer", fmt.Sprintf("%d/%d/%s", orgID, projectID, label))
+	}
+	res := *found
+	return &res, nil
+}
+
+// labelRank orders the issuers that share a label
+func labelRank(m *model.Issuer) int {
+	switch m.Status {
+	case pb.IssuerStatus_Active:
+		return 2
+	case pb.IssuerStatus_Pending:
+		return 1
+	}
+	return 0
 }
 
 func (f *fakeDb) GetIssuerBySKID(_ context.Context, skid string) (*model.Issuer, error) {
@@ -567,6 +586,13 @@ func (f *fakeDb) setIssuerStatus(id xdb.ID, status pb.IssuerStatus_Enum) {
 }
 
 // setIssuerNotAfter changes the expiry of a stored issuer
+// relabelIssuer gives the issuer the label of another one, as a renewal does
+func (f *fakeDb) relabelIssuer(id xdb.ID, label string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.issuers[id.UInt64()].Label = label
+}
+
 func (f *fakeDb) setIssuerNotAfter(id xdb.ID, notAfter time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

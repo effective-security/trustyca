@@ -774,11 +774,12 @@ func (p *InviteResult) GetTableInfo() *xdbschema.TableInfo {
 //
 //	idx_issuer_key_provider: [org_id,key_provider_id]
 //	idx_issuer_notafter: [not_after]
+//	idx_issuer_org_project_label: [org_id,project_id,label]
 //	idx_issuer_org_project_status: [org_id,project_id,status]
 //	idx_issuer_parent: [parent_id]
 //	idx_issuer_skid: [skid]
 //	issuer_pkey: PRIMARY UNIQUE [id]
-//	unique_issuer_org_project_label: UNIQUE [org_id,project_id,label]
+//	unique_issuer_org_project_label: UNIQUE [org_id,project_id,label,status]
 //	unique_issuer_skid: UNIQUE [skid]
 //	unique_issuer_upstream: UNIQUE [org_id,skid]
 type Issuer struct {

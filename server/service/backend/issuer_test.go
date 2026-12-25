@@ -484,7 +484,7 @@ func TestService_ImportIssuer(t *testing.T) {
 	// a label of the scope is refused before the DB is asked to store, and
 	// by the DB when another call registered it in between
 	_, err = svc.ImportIssuer(ctx, valid())
-	assert.EqualError(t, err, "conflict: issuer label is already registered: BYO")
+	assert.EqualError(t, err, "conflict: issuer label is already registered: BYO: ReplaceID "+res.ID+" replaces its active issuer")
 	req = valid()
 	req.Label = "BYO_RACE"
 	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).
@@ -505,6 +505,7 @@ func TestService_ImportIssuer(t *testing.T) {
 	require.NoError(t, err)
 	for _, id := range []string{keyID, "nope"} {
 		req = valid()
+		req.Label = "BYO_URI"
 		req.KeyPem = ""
 		req.KeyURI = fmt.Sprintf("pkcs11:manufacturer=%s;model=%s;serial=1;type=private;id=%s", tca.prov.Manufacturer(), tca.prov.Model(), id)
 		_, err = svc.ImportIssuer(ctx, req)
@@ -619,6 +620,10 @@ func TestService_ActivateIssuer(t *testing.T) {
 		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_skid"`))
 	_, err = svc.ActivateIssuer(ctx, req2)
 	assert.EqualError(t, err, "conflict: issuer key is already registered")
+	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).
+		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`))
+	_, err = svc.ActivateIssuer(ctx, req2)
+	assert.EqualError(t, err, "conflict: issuer label is already registered: EXT2")
 	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).Return(nil, errors.WithStack(db.ErrIssuerKeyConflict))
 	_, err = svc.ActivateIssuer(ctx, req2)
 	assert.EqualError(t, err, "conflict: issuer key is registered as an upstream CA: the deployment imports its CRL and cannot also publish it")

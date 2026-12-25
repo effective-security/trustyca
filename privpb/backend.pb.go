@@ -34,7 +34,8 @@ type RegisterIssuerRequest struct {
 	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
 	// ProjectID of the owning project; empty for an org-wide issuer
 	ProjectID string `protobuf:"bytes,2,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
-	// Label of the issuer, unique per (Org, Project)
+	// Label of the issuer: in its scope (Org, Project) a label has at most
+	// one Active and one Pending issuer
 	Label string `protobuf:"bytes,3,opt,name=Label,proto3" json:"Label,omitempty"`
 	// Type of the authority
 	Type pb.AuthorityType_Enum `protobuf:"varint,4,opt,name=Type,proto3,enum=pb.AuthorityType_Enum" json:"Type,omitempty"`
@@ -54,12 +55,18 @@ type RegisterIssuerRequest struct {
 	// Profile specifies the CA profile the parent uses to sign the issuer
 	// certificate. Required when ParentID is set or Type is Root.
 	Profile string `protobuf:"bytes,9,opt,name=Profile,proto3" json:"Profile,omitempty"`
-	// Config provides runtime settings
+	// Config provides runtime settings. Without it, the issuer takes the
+	// settings of the Active issuer with the label, if there is one
 	Config *pb.IssuerConfig `protobuf:"bytes,10,opt,name=Config,proto3" json:"Config,omitempty"`
 	// SAN specifies Subject Alternative Names for the issuer certificate
 	SAN []string `protobuf:"bytes,11,rep,name=SAN,proto3" json:"SAN,omitempty"`
 	// Extensions specifies additional extensions for the issuer certificate
-	Extensions    []*pb.X509Extension `protobuf:"bytes,12,rep,name=Extensions,proto3" json:"Extensions,omitempty"`
+	Extensions []*pb.X509Extension `protobuf:"bytes,12,rep,name=Extensions,proto3" json:"Extensions,omitempty"`
+	// ReplaceID is the ID of the Active issuer with the same label, scope and
+	// type that this one replaces: it is Archived in the same transaction.
+	// Required when the label has an Active issuer, unless the new issuer
+	// is Pending: the replaced issuer is then named by the activation
+	ReplaceID     string `protobuf:"bytes,13,opt,name=ReplaceID,proto3" json:"ReplaceID,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -176,6 +183,13 @@ func (x *RegisterIssuerRequest) GetExtensions() []*pb.X509Extension {
 		return x.Extensions
 	}
 	return nil
+}
+
+func (x *RegisterIssuerRequest) GetReplaceID() string {
+	if x != nil {
+		return x.ReplaceID
+	}
+	return ""
 }
 
 // GetKeyProvidersRequest specifies which key providers to return
@@ -597,7 +611,8 @@ type ImportIssuerRequest struct {
 	OrgID string `protobuf:"bytes,1,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
 	// ProjectID of the owning project; empty for an org-wide issuer
 	ProjectID string `protobuf:"bytes,2,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
-	// Label of the issuer, unique per (Org, Project)
+	// Label of the issuer: in its scope (Org, Project) a label has at most
+	// one Active and one Pending issuer
 	Label string `protobuf:"bytes,3,opt,name=Label,proto3" json:"Label,omitempty"`
 	// Type of the authority
 	Type pb.AuthorityType_Enum `protobuf:"varint,4,opt,name=Type,proto3,enum=pb.AuthorityType_Enum" json:"Type,omitempty"`
@@ -613,12 +628,17 @@ type ImportIssuerRequest struct {
 	// KeyPem provides the private key in PEM format.
 	// It is stored protected by the data protection provider.
 	KeyPem string `protobuf:"bytes,9,opt,name=KeyPem,proto3" json:"KeyPem,omitempty"`
-	// Config provides runtime settings
+	// Config provides runtime settings. Without it, the issuer takes the
+	// settings of the Active issuer with the label, if there is one
 	Config *pb.IssuerConfig `protobuf:"bytes,10,opt,name=Config,proto3" json:"Config,omitempty"`
 	// KeyProvider names the key provider that has the key of the KeyURI, as
 	// GetKeyProviders lists it; empty for a provider of the deployment,
 	// which the KeyURI finds
-	KeyProvider   string `protobuf:"bytes,11,opt,name=KeyProvider,proto3" json:"KeyProvider,omitempty"`
+	KeyProvider string `protobuf:"bytes,11,opt,name=KeyProvider,proto3" json:"KeyProvider,omitempty"`
+	// ReplaceID is the ID of the Active issuer with the same label, scope and
+	// type that this one replaces: it is Archived in the same transaction.
+	// Required when the label has an Active issuer
+	ReplaceID     string `protobuf:"bytes,12,opt,name=ReplaceID,proto3" json:"ReplaceID,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -730,6 +750,13 @@ func (x *ImportIssuerRequest) GetKeyProvider() string {
 	return ""
 }
 
+func (x *ImportIssuerRequest) GetReplaceID() string {
+	if x != nil {
+		return x.ReplaceID
+	}
+	return ""
+}
+
 // ActivateIssuerRequest specifies the externally signed certificate for a
 // Pending issuer
 // with the org named explicitly: the request of Backend.ActivateIssuer
@@ -749,7 +776,11 @@ type ActivateIssuerRequest struct {
 	// ProjectID of the issuer's project. A caller whose role is granted
 	// in the project only must name it, since the request is authorized at
 	// that scope; the issuer must belong to it.
-	ProjectID     string `protobuf:"bytes,6,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	ProjectID string `protobuf:"bytes,6,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	// ReplaceID is the ID of the Active issuer with the same label, scope and
+	// type that this one replaces: it is Archived in the same transaction.
+	// Required when the label has an Active issuer
+	ReplaceID     string `protobuf:"bytes,7,opt,name=ReplaceID,proto3" json:"ReplaceID,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -822,6 +853,13 @@ func (x *ActivateIssuerRequest) GetRoot() string {
 func (x *ActivateIssuerRequest) GetProjectID() string {
 	if x != nil {
 		return x.ProjectID
+	}
+	return ""
+}
+
+func (x *ActivateIssuerRequest) GetReplaceID() string {
+	if x != nil {
+		return x.ReplaceID
 	}
 	return ""
 }
@@ -3478,7 +3516,7 @@ var File_backend_proto protoreflect.FileDescriptor
 const file_backend_proto_rawDesc = "" +
 	"\n" +
 	"\rbackend.proto\x12\x06privpb\x1a\x1bgoogle/protobuf/empty.proto\x1a\x18es/api/annotations.proto\x1a\bca.proto\x1a\n" +
-	"pkix.proto\"\xc2\x03\n" +
+	"pkix.proto\"\xe0\x03\n" +
 	"\x15RegisterIssuerRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12\x1e\n" +
@@ -3494,7 +3532,8 @@ const file_backend_proto_rawDesc = "" +
 	"\x03SAN\x18\v \x03(\tR\x03SAN\x121\n" +
 	"\n" +
 	"Extensions\x18\f \x03(\v2\x11.pb.X509ExtensionR\n" +
-	"Extensions\"x\n" +
+	"Extensions\x12\x1c\n" +
+	"\tReplaceID\x18\r \x01(\tR\tReplaceID\"x\n" +
 	"\x16GetKeyProvidersRequest\x12\x14\n" +
 	"\x05OrgID\x18\x01 \x01(\tR\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12*\n" +
@@ -3519,7 +3558,7 @@ const file_backend_proto_rawDesc = "" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
 	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\"7\n" +
 	"\x19GetOrgKeyProvidersRequest\x12\x1a\n" +
-	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\"\x97\x03\n" +
+	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\"\xb5\x03\n" +
 	"\x13ImportIssuerRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12\x1e\n" +
@@ -3534,14 +3573,16 @@ const file_backend_proto_rawDesc = "" +
 	"\xf2\xf3\x18\x06KeyURIR\x06KeyPem\x12(\n" +
 	"\x06Config\x18\n" +
 	" \x01(\v2\x10.pb.IssuerConfigR\x06Config\x12 \n" +
-	"\vKeyProvider\x18\v \x01(\tR\vKeyProvider\"\xc9\x01\n" +
+	"\vKeyProvider\x18\v \x01(\tR\vKeyProvider\x12\x1c\n" +
+	"\tReplaceID\x18\f \x01(\tR\tReplaceID\"\xe7\x01\n" +
 	"\x15ActivateIssuerRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
 	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12&\n" +
 	"\vCertificate\x18\x03 \x01(\tB\x04\xe8\xf3\x18\x01R\vCertificate\x12$\n" +
 	"\rIntermediates\x18\x04 \x01(\tR\rIntermediates\x12\x12\n" +
 	"\x04Root\x18\x05 \x01(\tR\x04Root\x12\x1c\n" +
-	"\tProjectID\x18\x06 \x01(\tR\tProjectID\"\xb1\x01\n" +
+	"\tProjectID\x18\x06 \x01(\tR\tProjectID\x12\x1c\n" +
+	"\tReplaceID\x18\a \x01(\tR\tReplaceID\"\xb1\x01\n" +
 	"\x10GetIssuerRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12\x1e\n" +

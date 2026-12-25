@@ -395,7 +395,8 @@ message RegisterIssuerRequest {
     reserved "OrgID";
     // ProjectID of the owning project; empty for an org-wide issuer
     string ProjectID = 2 [json_name = "ProjectID"];
-    // Label of the issuer, unique per (Org, Project)
+    // Label of the issuer: in its scope (Org, Project) a label has at most
+    // one Active and one Pending issuer
     string Label = 3
         [json_name = "Label", (es.api.required) = true, (es.api.max) = 64];
     // Type of the authority
@@ -416,12 +417,18 @@ message RegisterIssuerRequest {
     // Profile specifies the CA profile the parent uses to sign the issuer
     // certificate. Required when ParentID is set or Type is Root.
     string Profile = 9 [json_name = "Profile"];
-    // Config provides runtime settings
+    // Config provides runtime settings. Without it, the issuer takes the
+    // settings of the Active issuer with the label, if there is one
     IssuerConfig Config = 10 [json_name = "Config"];
     // SAN specifies Subject Alternative Names for the issuer certificate
     repeated string SAN = 11 [json_name = "SAN"];
     // Extensions specifies additional extensions for the issuer certificate
     repeated X509Extension Extensions = 12 [json_name = "Extensions"];
+    // ReplaceID is the ID of the Active issuer with the same label, scope and
+    // type that this one replaces: it is Archived in the same transaction.
+    // Required when the label has an Active issuer, unless the new issuer
+    // is Pending: the replaced issuer is then named by the activation
+    string ReplaceID = 13 [json_name = "ReplaceID"];
 }
 
 // GetKeyProvidersRequest specifies which key providers to return
@@ -530,7 +537,8 @@ message ImportIssuerRequest {
     reserved "OrgID";
     // ProjectID of the owning project; empty for an org-wide issuer
     string ProjectID = 2 [json_name = "ProjectID"];
-    // Label of the issuer, unique per (Org, Project)
+    // Label of the issuer: in its scope (Org, Project) a label has at most
+    // one Active and one Pending issuer
     string Label = 3
         [json_name = "Label", (es.api.required) = true, (es.api.max) = 64];
     // Type of the authority
@@ -550,12 +558,17 @@ message ImportIssuerRequest {
     // KeyPem provides the private key in PEM format.
     // It is stored protected by the data protection provider.
     string KeyPem = 9 [json_name = "KeyPem", (es.api.required_or) = "KeyURI"];
-    // Config provides runtime settings
+    // Config provides runtime settings. Without it, the issuer takes the
+    // settings of the Active issuer with the label, if there is one
     IssuerConfig Config = 10 [json_name = "Config"];
     // KeyProvider names the key provider that has the key of the KeyURI, as
     // GetKeyProviders lists it; empty for a provider of the deployment,
     // which the KeyURI finds
     string KeyProvider = 11 [json_name = "KeyProvider"];
+    // ReplaceID is the ID of the Active issuer with the same label, scope and
+    // type that this one replaces: it is Archived in the same transaction.
+    // Required when the label has an Active issuer
+    string ReplaceID = 12 [json_name = "ReplaceID"];
 }
 
 // ActivateIssuerRequest specifies the externally signed certificate for a
@@ -576,6 +589,10 @@ message ActivateIssuerRequest {
     // in the project only must name it, since the request is authorized at
     // that scope; the issuer must belong to it.
     string ProjectID = 6 [json_name = "ProjectID"];
+    // ReplaceID is the ID of the Active issuer with the same label, scope and
+    // type that this one replaces: it is Archived in the same transaction.
+    // Required when the label has an Active issuer
+    string ReplaceID = 7 [json_name = "ReplaceID"];
 }
 
 // SignIssuerCertificateRequest specifies the request of a subordinate CA
@@ -1261,6 +1278,12 @@ message CeremonyPreview {
     string SignerID = 19 [json_name = "SignerID"];
     // SignerLabel of the issuer that signs
     string SignerLabel = 20 [json_name = "SignerLabel"];
+    // ReplaceID is the ID of the Active issuer with the label, which is
+    // Archived when the ceremony is executed; empty when it replaces none
+    string ReplaceID = 21 [json_name = "ReplaceID"];
+    // ReplaceSha256 is the SHA-256 of the DER of the certificate of the
+    // issuer it replaces, in hex
+    string ReplaceSha256 = 22 [json_name = "ReplaceSha256"];
 }
 
 // CeremonyApproval is the decision of one person about a ceremony. It is

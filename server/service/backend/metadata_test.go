@@ -175,7 +175,8 @@ func TestService_IssuerURLs_Register(t *testing.T) {
 	_, err = svc.RegisterIssuer(ctx, pending("L1", &pb.IssuerConfig{AiaURL: metaAiaURL, CrlURL: metaAiaURL}))
 	assert.EqualError(t, err, metaCrlRefused, "the template of another address")
 	// the operator is under the list of the deployment as an org is: the
-	// settings are refused before the org is read
+	// settings are refused before a key is made
+	tca.orgsdb.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
 	byOperator := pending("L1", &pb.IssuerConfig{AiaURL: metaOtherURL})
 	byOperator.OrgID = "1"
 	_, err = svc.RegisterIssuer(operatorCtx("1"), byOperator)

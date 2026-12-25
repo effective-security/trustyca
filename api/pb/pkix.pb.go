@@ -3371,7 +3371,8 @@ type Issuer struct {
 	OrgID string `protobuf:"bytes,2,opt,name=OrgID,proto3" json:"OrgID,omitempty"`
 	// ProjectID of the owning project; empty for org-wide issuers
 	ProjectID string `protobuf:"bytes,3,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
-	// Label of the issuer, unique per (Org, Project)
+	// Label of the issuer: one Active and one Pending issuer of an (Org,
+	// Project) have it, and any number of Archived and Destroyed ones
 	Label string `protobuf:"bytes,4,opt,name=Label,proto3" json:"Label,omitempty"`
 	// Type of the authority
 	Type AuthorityType_Enum `protobuf:"varint,5,opt,name=Type,proto3,enum=pb.AuthorityType_Enum" json:"Type,omitempty"`

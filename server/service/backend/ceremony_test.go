@@ -222,7 +222,7 @@ func TestService_CreateCeremony_Request(t *testing.T) {
 	op = rootKey("R2")
 	op.Profile = "nope"
 	refused(&privpb.CreateCeremonyRequest{IssuerKey: op}, "not_found: profile not found: nope")
-	refused(&privpb.CreateCeremonyRequest{IssuerKey: rootKey(testRootLabel)}, "conflict: issuer label is already registered: ROOT")
+	refused(&privpb.CreateCeremonyRequest{IssuerKey: rootKey(testRootLabel)}, "conflict: issuer label is already registered: ROOT: ReplaceID "+tca.root.ID.String()+" replaces its active issuer")
 	refused(&privpb.CreateCeremonyRequest{
 		IssuerDestruction: &privpb.UpdateIssuerRequest{ID: tca.issuer.ID.String(), Status: pb.IssuerStatus_Destroyed},
 	}, "conflict: issuer status Active cannot change to Destroyed")
@@ -863,7 +863,7 @@ func TestService_Ceremony_Failed(t *testing.T) {
 	// ceremony is as it was
 	taken := tca.newRoot(t, testOrgID(), xdb.ID(0), "R2")
 	_, err = svc.ExecuteCeremony(ctx, &privpb.ExecuteCeremonyRequest{ID: c.ID})
-	assert.EqualError(t, err, "conflict: issuer label is already registered: R2")
+	assert.EqualError(t, err, "conflict: issuer label is already registered: R2: ReplaceID "+taken.ID.String()+" replaces its active issuer")
 	row := tca.ceremonies.row(c.ID)
 	assert.Equal(t, pb.CeremonyStatus_Approved, row.Status)
 	assert.True(t, row.LockedUntil.IsZero())
@@ -953,11 +953,13 @@ func TestService_Ceremony_Concurrent(t *testing.T) {
 			assert.Equal(t, pb.CeremonyStatus_Executed, results[i].Ceremony.Status)
 			continue
 		}
+		root, findErr := tca.rows.findIssuer(t.Context(), 1, 0, "R2")
+		require.NoError(t, findErr)
 		assert.Contains(t, []string{
 			"conflict: the ceremony is being executed, or is no longer approved",
 			"conflict: the ceremony is Executed: it is not executed",
 			// the checks of a call that lost see the issuer the winner made
-			"conflict: issuer label is already registered: R2",
+			"conflict: issuer label is already registered: R2: ReplaceID " + root.ID.String() + " replaces its active issuer",
 		}, err.Error())
 	}
 	assert.Equal(t, 1, executed)

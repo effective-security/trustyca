@@ -57,7 +57,7 @@ func Test_Issuer(t *testing.T) {
 	prjIssuer := registerIssuer(t, newTestIssuer(org.ID, project.ID, "L2", l2, pb.AuthorityType_Issuing, orgIssuer.ID))
 	assert.Equal(t, project.ID.UInt64(), prjIssuer.ProjectID.UInt64())
 
-	// the label is unique in its scope, the SKID across the table
+	// a label has one Active issuer in its scope, the SKID one across the table
 	_, err = provider.RegisterIssuer(ctx, newTestIssuer(org.ID, xdb.ID(0), "L1", testutils.NewTestCA(t, "Other L1", root), pb.AuthorityType_Intermediate, rootIssuer.ID), nil)
 	assert.ErrorContains(t, err, "unique_issuer_org_project_label")
 	assert.True(t, db.IsUniqueViolation(err, db.UniqueIssuerLabel), "the driver's error names the constraint")

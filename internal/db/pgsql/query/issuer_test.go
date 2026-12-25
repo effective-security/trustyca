@@ -97,14 +97,41 @@ RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 			query.FindIssuer, []any{&query.FindIssuerRequest{OrgID: 1, ProjectID: 2, Label: "l2"}},
 			`SELECT ` + schema.IssuerTableInfo.AllColumns() + ` 
 FROM trustyca.issuer 
-WHERE org_id = $1 AND project_id = $2 AND label = $3`,
+WHERE org_id = $1 AND project_id = $2 AND label = $3 
+ORDER BY (status = 2) DESC, (status = 1) DESC, id DESC 
+LIMIT 1`,
 		},
 		{
 			// org scope
 			query.FindIssuer, []any{&query.FindIssuerRequest{OrgID: 1, Label: "l2"}},
 			`SELECT ` + schema.IssuerTableInfo.AllColumns() + ` 
 FROM trustyca.issuer 
-WHERE org_id = $1 AND project_id IS NULL AND label = $2`,
+WHERE org_id = $1 AND project_id IS NULL AND label = $2 
+ORDER BY (status = 2) DESC, (status = 1) DESC, id DESC 
+LIMIT 1`,
+		},
+		{
+			// the issuers that hold a label
+			query.GetLabelIssuers, []any{&query.GetLabelIssuersRequest{OrgID: 1, ProjectID: 2, Label: "l2"}},
+			`SELECT ` + schema.IssuerTableInfo.AllColumns() + ` 
+FROM trustyca.issuer 
+WHERE org_id = $1 AND project_id = $2 AND label = $3 AND status IN (2, 1) 
+ORDER BY (status = 2) DESC`,
+		},
+		{
+			query.GetLabelIssuers, []any{&query.GetLabelIssuersRequest{OrgID: 1, Label: "l2"}},
+			`SELECT ` + schema.IssuerTableInfo.AllColumns() + ` 
+FROM trustyca.issuer 
+WHERE org_id = $1 AND project_id IS NULL AND label = $2 AND status IN (2, 1) 
+ORDER BY (status = 2) DESC`,
+		},
+		{
+			// the status is part of the condition
+			query.SetIssuerStatus, nil,
+			`UPDATE trustyca.issuer 
+SET status=$1, updated_at=Now() 
+WHERE id = $2 AND status = $3 AND org_id = $4 
+RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 		},
 		{
 			// the issuer with the key first, else the oldest upstream row

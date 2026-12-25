@@ -693,7 +693,8 @@ message Issuer {
     string OrgID = 2 [json_name = "OrgID"];
     // ProjectID of the owning project; empty for org-wide issuers
     string ProjectID = 3 [json_name = "ProjectID"];
-    // Label of the issuer, unique per (Org, Project)
+    // Label of the issuer: one Active and one Pending issuer of an (Org,
+    // Project) have it, and any number of Archived and Destroyed ones
     string Label = 4 [json_name = "Label"];
     // Type of the authority
     AuthorityType.Enum Type = 5 [json_name = "Type"];

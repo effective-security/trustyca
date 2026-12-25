@@ -336,6 +336,8 @@ type caRows struct {
 	// onRegisterUpstream runs when upstream CAs are registered, which waits
 	// for the locks of their key identifiers: an import that held one is done
 	onRegisterUpstream func()
+	// onArchive runs before an issuer is archived for the one that replaces it
+	onArchive func()
 	// reports are the numbers of the CRLs the issuers were reported for
 	reports map[uint64]int64
 }
@@ -470,13 +472,100 @@ func (r *caRows) getIssuer(_ context.Context, id uint64) (*model.Issuer, error) 
 func (r *caRows) findIssuer(_ context.Context, orgID, projectID uint64, label string) (*model.Issuer, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// the Active issuer, else the Pending one, else the newest, as the DB
+	var found *model.Issuer
 	for _, m := range r.issuers {
-		if m.OrgID.UInt64() == orgID && m.ProjectID.UInt64() == projectID && m.Label == label {
-			res := *m
-			return &res, nil
+		if m.OrgID.UInt64() == orgID && m.ProjectID.UInt64() == projectID && m.Label == label &&
+			(found == nil || cmp.Or(
+				cmp.Compare(labelRank(m), labelRank(found)),
+				cmp.Compare(m.ID.UInt64(), found.ID.UInt64())) > 0) {
+			found = m
 		}
 	}
-	return nil, notFoundErr("issuer", fmt.Sprintf("%d/%d/%s", orgID, projectID, label))
+	if found == nil {
+		return nil, notFoundErr("issuer", fmt.Sprintf("%d/%d/%s", orgID, projectID, label))
+	}
+	res := *found
+	return &res, nil
+}
+
+// getLabelIssuers returns the Active and the Pending issuer of the label, as
+// the DB does
+func (r *caRows) getLabelIssuers(_ context.Context, orgID, projectID uint64, label string) (model.IssuerSlice, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var list model.IssuerSlice
+	for _, m := range r.issuers {
+		if m.OrgID.UInt64() == orgID && m.ProjectID.UInt64() == projectID && m.Label == label && labelRank(m) > 0 {
+			res := *m
+			list = append(list, &res)
+		}
+	}
+	slices.SortFunc(list, func(a, b *model.Issuer) int { return cmp.Compare(labelRank(b), labelRank(a)) })
+	return list, nil
+}
+
+// archiveIssuer archives an Active issuer of the org, as the DB does
+func (r *caRows) archiveIssuer(_ context.Context, orgID, id uint64) (*model.Issuer, error) {
+	if r.onArchive != nil {
+		r.onArchive()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m := r.issuers[id]
+	if m == nil || m.OrgID.UInt64() != orgID || m.Status != pb.IssuerStatus_Active {
+		return nil, notFoundErr("issuer", id)
+	}
+	m.Status = pb.IssuerStatus_Archived
+	res := *m
+	return &res, nil
+}
+
+// registerIssuer stores the row under the unique index of the labels
+func (r *caRows) registerIssuer(_ context.Context, m *model.Issuer, _ *model.RootCertificate) (*model.Issuer, error) {
+	r.mu.Lock()
+	for _, cur := range r.issuers {
+		if cur.OrgID.UInt64() == m.OrgID.UInt64() && cur.ProjectID.UInt64() == m.ProjectID.UInt64() &&
+			cur.Label == m.Label && cur.Status == m.Status && labelRank(cur) > 0 {
+			r.mu.Unlock()
+			return nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`)
+		}
+	}
+	r.mu.Unlock()
+	return r.addIssuer(m), nil
+}
+
+// activateIssuer stores the certificate of a Pending issuer under the unique
+// index of the labels
+func (r *caRows) activateIssuer(_ context.Context, m *model.Issuer) (*model.Issuer, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cur := r.issuers[m.ID.UInt64()]
+	if cur == nil || cur.Status != pb.IssuerStatus_Pending {
+		return nil, notFoundErr("issuer", m.ID)
+	}
+	for _, other := range r.issuers {
+		if other.OrgID.UInt64() == m.OrgID.UInt64() && other.ProjectID.UInt64() == m.ProjectID.UInt64() &&
+			other.Label == m.Label && other.Status == pb.IssuerStatus_Active {
+			return nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`)
+		}
+	}
+	*cur = *m
+	cur.Status = pb.IssuerStatus_Active
+	cur.CsrPem = ""
+	res := *cur
+	return &res, nil
+}
+
+// labelRank orders the issuers that share a label
+func labelRank(m *model.Issuer) int {
+	switch m.Status {
+	case pb.IssuerStatus_Active:
+		return 2
+	case pb.IssuerStatus_Pending:
+		return 1
+	}
+	return 0
 }
 
 // getIssuerBySKID returns the issuer with the key identifier as the DB
@@ -772,6 +861,8 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	cadb := mocktrustycadb.NewMockCaDb(ctrl)
 	cadb.EXPECT().GetIssuer(gomock.Any(), gomock.Any()).DoAndReturn(rows.getIssuer).AnyTimes()
 	cadb.EXPECT().FindIssuer(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.findIssuer).AnyTimes()
+	cadb.EXPECT().GetLabelIssuers(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.getLabelIssuers).AnyTimes()
+	cadb.EXPECT().ArchiveIssuer(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.archiveIssuer).AnyTimes()
 	cadb.EXPECT().GetIssuerBySKID(gomock.Any(), gomock.Any()).DoAndReturn(rows.getIssuerBySKID).AnyTimes()
 	cadb.EXPECT().GetOrgIssuerBySKID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.getOrgIssuerBySKID).AnyTimes()
 	cadb.EXPECT().ListSignedIssuers(gomock.Any(), gomock.Any()).DoAndReturn(rows.listSignedIssuers).AnyTimes()

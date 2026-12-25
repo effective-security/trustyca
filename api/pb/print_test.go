@@ -493,6 +493,17 @@ func TestPrintPb(t *testing.T) {
 			Sha256:      "ab12cd34",
 		})
 
+		// a renewal shows the issuer it archives
+		capturePrint(&pb.CeremonyPreview{
+			Subject:       "CN=Corp Issuing CA 2",
+			IsCA:          true,
+			IssuerID:      "102",
+			IssuerLabel:   "issuing",
+			Sha256:        "ab12cd35",
+			ReplaceID:     "101",
+			ReplaceSha256: "ab12cd34",
+		})
+
 		policy := &pb.ApprovalPolicy{
 			OrgID:       "5",
 			ProjectID:   "7",
