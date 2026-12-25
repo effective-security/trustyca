@@ -107,7 +107,10 @@ func (s *postproxyCAClient) RegisterIssuer(ctx context.Context, req *pb.Register
 
 // UpdateIssuer updates the runtime configuration or status of an issuer.
 // Status transitions: Active -> Archived -> Destroyed. An External
-// issuer keeps its status and has one setting, CrlRenewal.
+// issuer keeps its status and has one setting, CrlRenewal. The settings
+// of an Active or Archived issuer are refused when their
+// DelegatedOcspProfile is not found, does not bind to the issuer or is
+// not the profile of a responder: the issuer would sign nothing.
 func (s *proxyCAServer) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -120,7 +123,10 @@ func (s *proxyCAServer) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRe
 
 // UpdateIssuer updates the runtime configuration or status of an issuer.
 // Status transitions: Active -> Archived -> Destroyed. An External
-// issuer keeps its status and has one setting, CrlRenewal.
+// issuer keeps its status and has one setting, CrlRenewal. The settings
+// of an Active or Archived issuer are refused when their
+// DelegatedOcspProfile is not found, does not bind to the issuer or is
+// not the profile of a responder: the issuer would sign nothing.
 func (s *proxyCAClient) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -133,7 +139,10 @@ func (s *proxyCAClient) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRe
 
 // UpdateIssuer updates the runtime configuration or status of an issuer.
 // Status transitions: Active -> Archived -> Destroyed. An External
-// issuer keeps its status and has one setting, CrlRenewal.
+// issuer keeps its status and has one setting, CrlRenewal. The settings
+// of an Active or Archived issuer are refused when their
+// DelegatedOcspProfile is not found, does not bind to the issuer or is
+// not the profile of a responder: the issuer would sign nothing.
 func (s *postproxyCAClient) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	var res pb.Issuer
 	path := pb.CA_UpdateIssuer_FullMethodName
@@ -826,7 +835,8 @@ func (s *postproxyCAClient) ListRoots(ctx context.Context, req *pb.ListRootsRequ
 }
 
 // RegisterProfile creates or replaces a certificate profile, keyed by
-// (org, ProjectID, Label)
+// (org, ProjectID, Label). It is refused with a conflict when an issuer
+// would lose its delegated OCSP responder by it.
 func (s *proxyCAServer) RegisterProfile(ctx context.Context, req *pb.RegisterProfileRequest, opts ...grpc.CallOption) (*pb.CertProfile, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -838,7 +848,8 @@ func (s *proxyCAServer) RegisterProfile(ctx context.Context, req *pb.RegisterPro
 }
 
 // RegisterProfile creates or replaces a certificate profile, keyed by
-// (org, ProjectID, Label)
+// (org, ProjectID, Label). It is refused with a conflict when an issuer
+// would lose its delegated OCSP responder by it.
 func (s *proxyCAClient) RegisterProfile(ctx context.Context, req *pb.RegisterProfileRequest) (*pb.CertProfile, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -850,7 +861,8 @@ func (s *proxyCAClient) RegisterProfile(ctx context.Context, req *pb.RegisterPro
 }
 
 // RegisterProfile creates or replaces a certificate profile, keyed by
-// (org, ProjectID, Label)
+// (org, ProjectID, Label). It is refused with a conflict when an issuer
+// would lose its delegated OCSP responder by it.
 func (s *postproxyCAClient) RegisterProfile(ctx context.Context, req *pb.RegisterProfileRequest) (*pb.CertProfile, error) {
 	var res pb.CertProfile
 	path := pb.CA_RegisterProfile_FullMethodName
@@ -969,7 +981,8 @@ func (s *postproxyCAClient) ListProfiles(ctx context.Context, req *pb.ListProfil
 	return &res, nil
 }
 
-// DeleteProfile deletes a profile
+// DeleteProfile deletes a profile. It is refused with a conflict while an
+// issuer has the profile as its delegated OCSP responder.
 func (s *proxyCAServer) DeleteProfile(ctx context.Context, req *pb.DeleteProfileRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -980,7 +993,8 @@ func (s *proxyCAServer) DeleteProfile(ctx context.Context, req *pb.DeleteProfile
 	return res, nil
 }
 
-// DeleteProfile deletes a profile
+// DeleteProfile deletes a profile. It is refused with a conflict while an
+// issuer has the profile as its delegated OCSP responder.
 func (s *proxyCAClient) DeleteProfile(ctx context.Context, req *pb.DeleteProfileRequest) (*emptypb.Empty, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -991,7 +1005,8 @@ func (s *proxyCAClient) DeleteProfile(ctx context.Context, req *pb.DeleteProfile
 	return res, nil
 }
 
-// DeleteProfile deletes a profile
+// DeleteProfile deletes a profile. It is refused with a conflict while an
+// issuer has the profile as its delegated OCSP responder.
 func (s *postproxyCAClient) DeleteProfile(ctx context.Context, req *pb.DeleteProfileRequest) (*emptypb.Empty, error) {
 	var res emptypb.Empty
 	path := pb.CA_DeleteProfile_FullMethodName

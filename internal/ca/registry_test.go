@@ -14,7 +14,6 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
-	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
@@ -587,9 +586,9 @@ func TestRegistry_DelegatedOCSP(t *testing.T) {
 	assert.ErrorContains(t, err, `invalid OcspExpiry: "soon" is not a duration`)
 }
 
-// TestRegistry_CheckResponder checks the settings of an issuer that has no
+// TestCheckResponderProfile checks the settings of an issuer that has no
 // certificate and no key yet: what is refused is what does not load
-func TestRegistry_CheckResponder(t *testing.T) {
+func TestCheckResponderProfile(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	org, project := xdb.NewID(1), xdb.NewID(201)
@@ -665,13 +664,11 @@ func TestRegistry_CheckResponder(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			row := &model.Issuer{
-				OrgID:     org,
-				ProjectID: tc.projectID,
-				Label:     cmp.Or(tc.label, "RENEWED"),
+			p, err := f.registry.FindProfile(f.ctx, org, tc.projectID, tc.config.GetDelegatedOcspProfile())
+			if err != nil {
+				require.ErrorIs(t, err, ca.ErrProfileNotFound)
 			}
-			require.NoError(t, row.SetConfig(tc.config))
-			err := f.registry.CheckResponder(f.ctx, row)
+			err = ca.CheckResponderProfile(cmp.Or(tc.label, "RENEWED"), tc.config, p)
 			if tc.err == "" {
 				assert.NoError(t, err)
 				return

@@ -3,6 +3,7 @@ package query
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/schema"
@@ -270,6 +271,71 @@ func GetLabelIssuers(args ...any) (string, string) {
 		q.Where(schema.Issuer.Label.Name+" = ?", nil)
 		q.Where(schema.Issuer.Status.Name + " IN (" + issuerActive + ", " + issuerPending + ")")
 		q.OrderBy("(" + schema.Issuer.Status.Name + " = " + issuerActive + ") DESC")
+		return q
+	})
+}
+
+// issuerResponder is the label of the profile that the settings of an issuer
+// (pb.IssuerConfig) name as its delegated OCSP responder
+const issuerResponder = "config ->> 'DelegatedOcspProfile'"
+
+// responderIssuerColumns are the columns of a model.ResponderIssuer
+var responderIssuerColumns = strings.Join([]string{
+	schema.Issuer.ID.Name,
+	schema.Issuer.Label.Name,
+	schema.Issuer.Config.Name,
+}, ", ")
+
+// ListResponderIssuersRequest defines request to list the issuers that have
+// the profile of a scope and label as their delegated OCSP responder, newest
+// first: the org is required, a zero ProjectID is the org scope
+type ListResponderIssuersRequest struct {
+	OrgID     uint64
+	ProjectID uint64
+	// Profile is the label of the profile
+	Profile string
+	// Limit specifies maximum number of records to return
+	Limit uint32
+	// Cursor specifies the position of the page, zero for the first
+	Cursor Cursor
+}
+
+// Validate returns ErrOrgRequired when the request names no org
+func (r *ListResponderIssuersRequest) Validate() error {
+	return CheckOrg(r.OrgID)
+}
+
+// QueryParams returns the query params builder
+func (r *ListResponderIssuersRequest) QueryParams() xdb.QueryParams {
+	b := xdb.NewQueryParams("ListResponderIssuers")
+	setOrgScope(b, schema.Issuer.OrgID.Position, r.OrgID)
+	setProjectScope(b, schema.Issuer.ProjectID.Position, r.ProjectID, pb.Scope_Undefined)
+	b.Set(schema.Issuer.Config.Position, r.Profile)
+	setPage(b, Limit(r.Limit), r.Cursor)
+	return b
+}
+
+// ListResponderIssuers returns SQL query to list the issuers with a key that
+// name the label as their delegated OCSP responder and resolve it to the
+// profile of the scope: the issuers of the project, or, for an org-wide
+// profile, those of the org and of its projects without a profile of the label
+func ListResponderIssuers(args ...any) (string, string) {
+	p := xdb.GetQueryParams(args...)
+	key := p.Name()
+	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
+		issuer := schema.IssuerTableInfo.SchemaName + "."
+		profile := schema.CertificateProfileTableInfo.SchemaName + "."
+		q := schema.IssuerTableInfo.Select(responderIssuerColumns)
+		whereTenancy(q, p, schema.Issuer.OrgID.Position, schema.Issuer.ProjectID.Position)
+		q.Where(issuerResponder+" = ?", nil)
+		q.Where(schema.Issuer.Status.Name + " NOT IN (" + destroyedStatus + ", " + externalStatus + ")")
+		if !p.IsSet(schema.Issuer.ProjectID.Position) {
+			q.Where("NOT EXISTS (SELECT 1 FROM " + schema.CertificateProfileTableInfo.SchemaName +
+				" WHERE " + profile + schema.CertificateProfile.OrgID.Name + " = " + issuer + schema.Issuer.OrgID.Name +
+				" AND " + profile + schema.CertificateProfile.ProjectID.Name + " = " + issuer + schema.Issuer.ProjectID.Name +
+				" AND " + profile + schema.CertificateProfile.Label.Name + " = " + issuer + issuerResponder + ")")
+		}
+		pageByIDDesc(q, p)
 		return q
 	})
 }

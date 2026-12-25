@@ -126,6 +126,25 @@ WHERE org_id = $1 AND project_id IS NULL AND label = $2 AND status IN (2, 1)
 ORDER BY (status = 2) DESC`,
 		},
 		{
+			// the issuers of a responder profile of a project
+			query.ListResponderIssuers, []any{&query.ListResponderIssuersRequest{OrgID: 1, ProjectID: 2, Profile: "ocsp", Cursor: cursor}},
+			`SELECT id, label, config 
+FROM trustyca.issuer 
+WHERE org_id = $1 AND project_id = $2 AND config ->> 'DelegatedOcspProfile' = $3 AND status NOT IN (4, 5) AND id < $4 
+ORDER BY id DESC 
+LIMIT $5`,
+		},
+		{
+			// of the org: a project with a profile of the label has its own
+			query.ListResponderIssuers, []any{&query.ListResponderIssuersRequest{OrgID: 1, Profile: "ocsp"}},
+			`SELECT id, label, config 
+FROM trustyca.issuer 
+WHERE org_id = $1 AND config ->> 'DelegatedOcspProfile' = $2 AND status NOT IN (4, 5) AND NOT EXISTS (SELECT 1 FROM trustyca.certificate_profile WHERE trustyca.certificate_profile.org_id = trustyca.issuer.org_id AND trustyca.certificate_profile.project_id = trustyca.issuer.project_id AND trustyca.certificate_profile.label = trustyca.issuer.config ->> 'DelegatedOcspProfile') 
+ORDER BY id DESC 
+LIMIT $3 
+OFFSET $4`,
+		},
+		{
 			// the status is part of the condition
 			query.SetIssuerStatus, nil,
 			`UPDATE trustyca.issuer 

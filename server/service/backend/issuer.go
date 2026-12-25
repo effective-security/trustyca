@@ -90,7 +90,8 @@ func (s *Service) ActivateIssuer(ctx context.Context, req *privpb.ActivateIssuer
 // names a project changes an issuer of that project only. The destruction
 // is under the approval policy of the scope of the issuer: where it asks
 // for two or more approvals the call is refused, and the request is the
-// operation of a ceremony. The settings and the archival are not.
+// operation of a ceremony. The settings and the archival are not, but no
+// profile of the org changes until they are stored.
 func (s *Service) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	op, err := s.prepareUpdateIssuer(ctx, req)
 	if err != nil {
@@ -100,7 +101,10 @@ func (s *Service) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequ
 	if op.destroys() {
 		res, err = s.direct(ctx, op)
 	} else {
-		res, err = op.run(ctx, s.db)
+		err = s.authorityTx(ctx, op.row.OrgID, false, func(tx db.AuthorityTx) (err error) {
+			res, err = op.run(ctx, tx)
+			return err
+		})
 		if err == nil {
 			res.afterCommit()
 		}

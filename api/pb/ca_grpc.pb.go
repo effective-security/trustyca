@@ -87,7 +87,10 @@ type CAClient interface {
 	RegisterIssuer(ctx context.Context, in *RegisterIssuerRequest, opts ...grpc.CallOption) (*Issuer, error)
 	// UpdateIssuer updates the runtime configuration or status of an issuer.
 	// Status transitions: Active -> Archived -> Destroyed. An External
-	// issuer keeps its status and has one setting, CrlRenewal.
+	// issuer keeps its status and has one setting, CrlRenewal. The settings
+	// of an Active or Archived issuer are refused when their
+	// DelegatedOcspProfile is not found, does not bind to the issuer or is
+	// not the profile of a responder: the issuer would sign nothing.
 	UpdateIssuer(ctx context.Context, in *UpdateIssuerRequest, opts ...grpc.CallOption) (*Issuer, error)
 	// ImportIssuer registers an issuer from an existing certificate and key.
 	// The key is either referenced by a crypto provider URI or provided as
@@ -182,7 +185,8 @@ type CAClient interface {
 	// ListRoots returns the tenant's trust anchors
 	ListRoots(ctx context.Context, in *ListRootsRequest, opts ...grpc.CallOption) (*RootsResponse, error)
 	// RegisterProfile creates or replaces a certificate profile, keyed by
-	// (org, ProjectID, Label)
+	// (org, ProjectID, Label). It is refused with a conflict when an issuer
+	// would lose its delegated OCSP responder by it.
 	RegisterProfile(ctx context.Context, in *RegisterProfileRequest, opts ...grpc.CallOption) (*CertProfile, error)
 	// GetProfileTemplates returns the profile catalog of the server: the
 	// templates an org copies its profiles from with
@@ -193,7 +197,8 @@ type CAClient interface {
 	GetProfile(ctx context.Context, in *GetProfileRequest, opts ...grpc.CallOption) (*CertProfile, error)
 	// ListProfiles returns the tenant's profiles
 	ListProfiles(ctx context.Context, in *ListProfilesRequest, opts ...grpc.CallOption) (*ProfilesResponse, error)
-	// DeleteProfile deletes a profile
+	// DeleteProfile deletes a profile. It is refused with a conflict while an
+	// issuer has the profile as its delegated OCSP responder.
 	DeleteProfile(ctx context.Context, in *DeleteProfileRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// SignCertificate signs a certificate request with the profile's issuer.
 	// It signs end-entity certificates only: a CA profile is refused, since a
@@ -726,7 +731,10 @@ type CAServer interface {
 	RegisterIssuer(context.Context, *RegisterIssuerRequest) (*Issuer, error)
 	// UpdateIssuer updates the runtime configuration or status of an issuer.
 	// Status transitions: Active -> Archived -> Destroyed. An External
-	// issuer keeps its status and has one setting, CrlRenewal.
+	// issuer keeps its status and has one setting, CrlRenewal. The settings
+	// of an Active or Archived issuer are refused when their
+	// DelegatedOcspProfile is not found, does not bind to the issuer or is
+	// not the profile of a responder: the issuer would sign nothing.
 	UpdateIssuer(context.Context, *UpdateIssuerRequest) (*Issuer, error)
 	// ImportIssuer registers an issuer from an existing certificate and key.
 	// The key is either referenced by a crypto provider URI or provided as
@@ -821,7 +829,8 @@ type CAServer interface {
 	// ListRoots returns the tenant's trust anchors
 	ListRoots(context.Context, *ListRootsRequest) (*RootsResponse, error)
 	// RegisterProfile creates or replaces a certificate profile, keyed by
-	// (org, ProjectID, Label)
+	// (org, ProjectID, Label). It is refused with a conflict when an issuer
+	// would lose its delegated OCSP responder by it.
 	RegisterProfile(context.Context, *RegisterProfileRequest) (*CertProfile, error)
 	// GetProfileTemplates returns the profile catalog of the server: the
 	// templates an org copies its profiles from with
@@ -832,7 +841,8 @@ type CAServer interface {
 	GetProfile(context.Context, *GetProfileRequest) (*CertProfile, error)
 	// ListProfiles returns the tenant's profiles
 	ListProfiles(context.Context, *ListProfilesRequest) (*ProfilesResponse, error)
-	// DeleteProfile deletes a profile
+	// DeleteProfile deletes a profile. It is refused with a conflict while an
+	// issuer has the profile as its delegated OCSP responder.
 	DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error)
 	// SignCertificate signs a certificate request with the profile's issuer.
 	// It signs end-entity certificates only: a CA profile is refused, since a

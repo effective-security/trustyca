@@ -773,7 +773,14 @@ ceremony, which belong to the tier that holds the key.
   request, import, activation or settings update otherwise (`CheckOCSPSigner`),
   and `SignOCSP` answers an issuer without a responder as not found, which the
   AIA routes answer `unauthorized`. The delegated responder gets a P-256 key, so
-  the responder profile must not restrict keys to `ml-dsa`.
+  the responder profile must not restrict keys to `ml-dsa`. An issuer whose
+  responder profile is missing, not bound to it or not the profile of a responder
+  is not loaded and signs nothing, so `UpdateIssuer` refuses such settings of an
+  Active or Archived issuer (400), and `RegisterProfile` and `DeleteProfile`
+  refuse a change that takes the responder of an issuer (409). A change of a
+  profile holds the lock of the org that the operations on issuers share, and
+  both check in their transaction, so two changes at once do not take together
+  what each alone would leave; the one that comes second is 409.
 - `CertProfile.AllowedKeyAlgorithms` (`rsa`, `ecdsa`, `ed25519`, `ml-dsa`)
   restricts the public key algorithm of the requests a profile signs; empty
   allows every algorithm. It lets a profile issue only post-quantum, or

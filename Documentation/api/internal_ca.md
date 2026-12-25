@@ -83,6 +83,7 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
 - [func CertificatePreview\(crt \*x509.Certificate\) \*pb.CeremonyPreview](<#CertificatePreview>)
 - [func CertificateSha256\(crt \*x509.Certificate\) string](<#CertificateSha256>)
 - [func CheckOCSPSigner\(cfg \*pb.IssuerConfig\) error](<#CheckOCSPSigner>)
+- [func CheckResponderProfile\(label string, cfg \*pb.IssuerConfig, p \*model.CertificateProfile\) error](<#CheckResponderProfile>)
 - [func CrlDue\(current \*model.Crl, renewal time.Duration, now time.Time\) bool](<#CrlDue>)
 - [func CrlIssuerKeyID\(crl \*x509.RevocationList\) string](<#CrlIssuerKeyID>)
 - [func IsKeyURI\(key string\) bool](<#IsKeyURI>)
@@ -179,7 +180,6 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
 - [type Registry](<#Registry>)
   - [func NewRegistry\(caDb db.CaReadonlyDb, keys \*Keys, opts Options\) \*Registry](<#NewRegistry>)
   - [func \(r \*Registry\) Catalog\(\) \*Catalog](<#Registry.Catalog>)
-  - [func \(r \*Registry\) CheckResponder\(ctx context.Context, row \*model.Issuer\) error](<#Registry.CheckResponder>)
   - [func \(r \*Registry\) FindIssuer\(ctx context.Context, orgID, projectID xdb.ID, label string\) \(\*model.Issuer, error\)](<#Registry.FindIssuer>)
   - [func \(r \*Registry\) FindProfile\(ctx context.Context, orgID, projectID xdb.ID, label string\) \(\*model.CertificateProfile, error\)](<#Registry.FindProfile>)
   - [func \(r \*Registry\) InvalidateIssuer\(row \*model.Issuer\)](<#Registry.InvalidateIssuer>)
@@ -451,7 +451,7 @@ var RevocableStatuses = []pb.IssuerStatus_Enum{
 ```
 
 <a name="AuthorityProfile"></a>
-## func [AuthorityProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L638>)
+## func [AuthorityProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L637>)
 
 ```go
 func AuthorityProfile(p *model.CertificateProfile) (*authority.CertProfile, error)
@@ -485,6 +485,15 @@ func CheckOCSPSigner(cfg *pb.IssuerConfig) error
 ```
 
 CheckOCSPSigner refuses the settings of an issuer with an OcspURL and no DelegatedOcspProfile: the key of an issuer signs no OCSP response, whatever its algorithm, so that a CA certificate needs no digital signature usage \(RFC 5280 section 4.2.1.3\) and the CA key stays off the public OCSP path. It is checked when the issuer is registered, imported, activated or its settings change, before a key is generated, so that the operator learns of it from the request and not from the first OCSP request.
+
+<a name="CheckResponderProfile"></a>
+## func [CheckResponderProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L536>)
+
+```go
+func CheckResponderProfile(label string, cfg *pb.IssuerConfig, p *model.CertificateProfile) error
+```
+
+CheckResponderProfile checks that the registry can load an issuer with the label and the settings, as far as its delegated OCSP responder goes: an issuer it cannot load signs nothing, not only no OCSP response. The profile is the one that the name of the responder resolves to in the scope of the issuer, or would after a change; nil is no profile, and an inactive one is none. The caller reads it from the DB: the registry may have an older one in memory. It binds as when the issuer is loaded, and the authority accepts it as the one of a responder. The issuer needs no certificate and no key yet. What the settings or the profile cause is ErrInvalidIssuerRequest.
 
 <a name="CrlDue"></a>
 ## func [CrlDue](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L506>)
@@ -1621,15 +1630,6 @@ func (r *Registry) Catalog() *Catalog
 ```
 
 Catalog returns the profile catalog of the deployment: the templates the orgs copy their profiles from. The registry resolves no template: a request signs with a profile of its org only. A registry without a catalog returns nil, which is an empty catalog.
-
-<a name="Registry.CheckResponder"></a>
-### func \(\*Registry\) [CheckResponder](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L534>)
-
-```go
-func (r *Registry) CheckResponder(ctx context.Context, row *model.Issuer) error
-```
-
-CheckResponder checks that the registry can load an issuer with the scope, the label and the settings of the row, as far as its delegated OCSP responder goes: an issuer it cannot load signs nothing, not only no OCSP response. The profile resolves and binds as when the issuer is loaded, and the authority accepts it as the one of a responder. The row needs no certificate and no key yet. What the settings or the profile cause is ErrInvalidIssuerRequest.
 
 <a name="Registry.FindIssuer"></a>
 ### func \(\*Registry\) [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L277>)

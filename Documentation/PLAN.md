@@ -454,20 +454,16 @@ again.
    over gRPC-Web) in the container suite. Phase 17 runs the web pod and the
    signing pod apart and a tenant token through the `wfe`; the ceremonies
    it runs are those of the operators through Admin on the WFE.
-2. A failed login after the callback has decoded the state answers JSON on
-   the API host; answer it on the client's redirect URI with
-   `error`/`error_description`, which the console and the CLI listener
-   expect.
-3. Profile invalidation broadcast to every backend instance (Redis pub/sub
+2. Profile invalidation broadcast to every backend instance (Redis pub/sub
    or PostgreSQL NOTIFY); until then a profile change reaches a remote
    backend after `ca.issuer_cache_ttl` (ROADMAP RM-007). A token revocation
    reaches the other instances within porto's snapshot of the revoked IDs
    (5 minutes) for the same reason.
-4. Least privilege of the signing plane: a data protection key for issuer
+3. Least privilege of the signing plane: a data protection key for issuer
    keys that the web pods do not hold, DB roles per pod role, name
    constraints on tenant issuing CAs, a method allowlist per service role
    in `authctx` (ROADMAP RM-008).
-5. `ca` registers no JSON route on the wfe (`httppb.GetCAHTTPHandler` with
+4. `ca` registers no JSON route on the wfe (`httppb.GetCAHTTPHandler` with
    the access check), as `cis` does; the console speaks gRPC-Web and does
    not need it.
 

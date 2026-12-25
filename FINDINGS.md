@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-063.
+not, since an item is removed when it is fixed. The next free ID is F-064.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -26,7 +26,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-059 | internal/ca: Keys.NewSignedIssuer | A key stays in its provider when the parent does not sign the certificate of the new issuer | correctness | LOW      | Open           |
 | F-060 | internal/ca: Registry.FindIssuer, InvalidateIssuer | A lookup that runs during a renewal can cache the replaced issuer after the invalidation | correctness | LOW      | Open           |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
-| F-062 | server/service/backend: prepareUpdateIssuer, DeleteProfile | A settings change or the removal of a profile can leave an issuer the CA cannot load | correctness | MEDIUM   | Open           |
+| F-063 | server/appcontainer: provideDb; server/service/backend: newOrgProvidersEnv | A test that builds an app container leaves its DB connections open | test gap    | LOW      | Open           |
 
 ## Details
 
@@ -182,13 +182,12 @@ Fix: a column with the SHA-256 of the SubjectPublicKeyInfo and a unique index on
 it, which F-053 needs too, or a lookup of every identifier of the key at the
 import. The first changes the schema.
 
-### F-062: A responder profile that is gone stops the issuer
+### F-063: The DB connections of a test container stay open
 
-`Registry.build` refuses an issuer whose `DelegatedOcspProfile` is missing, not
-bound to it or not a responder profile, so it signs no certificate and no CRL
-either. A renewal checks this before it replaces an issuer
-(`Registry.CheckResponder`). `UpdateIssuer` does not check the new settings, and
-`DeleteProfile` and `RegisterProfile` do not look for the issuers that name the
-profile. Correcting the settings or the profile repairs it. Fix: call
-`CheckResponder` for the settings of an Active or Archived issuer, and refuse to
-delete a profile that an issuer names as its responder.
+`provideDb` does not register the DB provider with the closer of the container, so
+the end-to-end tests that build one leave their connection pools open until the
+test process ends. One run stays under the limit of the local PostgreSQL;
+`go test -count=3 ./server/service/backend/` can reach it and then fails with
+"remaining connection slots are reserved". The servers build one container for
+their lifetime. Fix: close the provider with the container, after the services
+that use it, or in the test helpers.

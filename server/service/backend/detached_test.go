@@ -24,9 +24,9 @@ type endsAfterCommit struct {
 	end context.CancelFunc
 }
 
-func (f *endsAfterCommit) WithAuthorityTx(ctx context.Context, orgID uint64, changePolicy bool, run func(db.AuthorityTx) error) error {
+func (f *endsAfterCommit) WithAuthorityTx(ctx context.Context, orgID uint64, exclusive bool, run func(db.AuthorityTx) error) error {
 	defer f.end()
-	return f.CaDb.WithAuthorityTx(ctx, orgID, changePolicy, run)
+	return f.CaDb.WithAuthorityTx(ctx, orgID, exclusive, run)
 }
 
 func (f *endsAfterCommit) DeletePendingIssuer(ctx context.Context, orgID, id uint64) (*model.Issuer, error) {
@@ -47,8 +47,8 @@ type failedCommit struct {
 	db.CaDb
 }
 
-func (f *failedCommit) WithAuthorityTx(ctx context.Context, orgID uint64, changePolicy bool, run func(db.AuthorityTx) error) error {
-	err := f.CaDb.WithAuthorityTx(ctx, orgID, changePolicy, run)
+func (f *failedCommit) WithAuthorityTx(ctx context.Context, orgID uint64, exclusive bool, run func(db.AuthorityTx) error) error {
+	err := f.CaDb.WithAuthorityTx(ctx, orgID, exclusive, run)
 	if err != nil {
 		return err
 	}

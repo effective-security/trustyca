@@ -151,7 +151,15 @@ func (s *Service) checkResponder(ctx context.Context, old, row *model.Issuer) er
 	if old == nil {
 		return nil
 	}
-	err := s.registry.CheckResponder(ctx, row)
+	return s.checkLoads(ctx, row)
+}
+
+// checkLoads refuses the settings of an issuer when the CA could not load it
+// with them for its delegated OCSP responder: it would sign no certificate and
+// no CRL either. It is the check of a request; checkStored is the one of its
+// transaction.
+func (s *Service) checkLoads(ctx context.Context, row *model.Issuer) error {
+	err := checkIssuerResponder(ctx, s.db, row)
 	switch {
 	case err == nil:
 		return nil
@@ -161,6 +169,38 @@ func (s *Service) checkResponder(ctx context.Context, old, row *model.Issuer) er
 		return preconditionFailed(ctx, "invalid config of issuer %s: %s", row.ID.String(), err.Error())
 	}
 	return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid config: %s", err.Error())
+}
+
+// checkStored is checkLoads for an issuer as an operation stored it, in the
+// transaction of the operation, where no profile changes: the profile or the
+// issuer may have changed since the request was checked
+func checkStored(ctx context.Context, tx db.AuthorityTx, row *model.Issuer) error {
+	err := checkIssuerResponder(ctx, tx, row)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, core.ErrInvalidIssuerRequest) {
+		return httperror.WrapWithCtx(ctx, err, "unable to check the settings of the issuer")
+	}
+	return preconditionFailed(ctx, "invalid config of issuer %s: %s", row.Label, err.Error())
+}
+
+// checkIssuerResponder checks the settings of the issuer with the profile that
+// its responder resolves to in the store, and not in the registry, which may
+// have one that another instance changed (core.CheckResponderProfile)
+func checkIssuerResponder(ctx context.Context, store profileFinder, row *model.Issuer) error {
+	cfg, err := row.GetConfig()
+	if err != nil {
+		return err
+	}
+	if cfg.DelegatedOcspProfile == "" {
+		return nil
+	}
+	p, err := resolvedProfile(ctx, store, row.OrgID, row.ProjectID, cfg.DelegatedOcspProfile)
+	if err != nil {
+		return errors.WithMessagef(err, "delegated OCSP profile %q", cfg.DelegatedOcspProfile)
+	}
+	return core.CheckResponderProfile(row.Label, cfg, p)
 }
 
 // previewReplaced shows the approvers the issuer that the operation replaces,

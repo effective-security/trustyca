@@ -329,6 +329,10 @@ type caRows struct {
 	profiles map[uint64]*model.CertificateProfile
 	// upstreamErr fails the registration of upstream CAs
 	upstreamErr error
+	// respondersErr fails the lookup of the issuers of a responder profile
+	respondersErr error
+	// responderPage limits a page of that lookup, as the request does when 0
+	responderPage int
 	// serialErr fails the lookup of the issuers a CRL lists
 	serialErr error
 	// readCrls reads the CRLs the deployment serves, none when nil
@@ -732,6 +736,63 @@ func (r *caRows) upstream(orgID xdb.ID) []*model.Issuer {
 	return res
 }
 
+// failResponders makes the lookup of the issuers of a responder profile fail
+// with the error
+func (r *caRows) failResponders(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.respondersErr = err
+}
+
+// pageResponders limits a page of the issuers of a responder profile
+func (r *caRows) pageResponders(size int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.responderPage = size
+}
+
+// listResponderIssuers returns a page of the issuers of the responder profile
+// of a scope as the DB does, newest first
+func (r *caRows) listResponderIssuers(_ context.Context, req *query.ListResponderIssuersRequest) (*model.ResponderIssuerResult, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := cmp.Or(r.respondersErr, req.Validate()); err != nil {
+		return nil, err
+	}
+	var rows []*model.ResponderIssuer
+	last := req.Cursor.LastID()
+	for _, id := range slices.Backward(slices.Sorted(maps.Keys(r.issuers))) {
+		m := r.issuers[id]
+		cfg, err := m.GetConfig()
+		if err != nil {
+			return nil, err
+		}
+		if m.OrgID.UInt64() != req.OrgID || cfg.DelegatedOcspProfile != req.Profile || (last != 0 && id >= last) ||
+			m.Status == pb.IssuerStatus_Destroyed || m.Status == pb.IssuerStatus_External {
+			continue
+		}
+		own := false
+		for _, p := range r.profiles {
+			own = own || p.OrgID.UInt64() == req.OrgID && !m.ProjectID.IsZero() &&
+				p.ProjectID.UInt64() == m.ProjectID.UInt64() && p.Label == req.Profile
+		}
+		if m.ProjectID.UInt64() != req.ProjectID && (req.ProjectID != 0 || own) {
+			continue
+		}
+		rows = append(rows, &model.ResponderIssuer{
+			ID:     ownID(m.ID),
+			Label:  m.Label,
+			Config: m.Config,
+		})
+	}
+	limit := cmp.Or(r.responderPage, int(query.Limit(req.Limit)))
+	res := &model.ResponderIssuerResult{}
+	res.SetResultWithCursor(rows[:min(len(rows), limit)], len(rows) > limit, func(row *model.ResponderIssuer) string {
+		return query.EncodeCursor(row.ID)
+	})
+	return res, nil
+}
+
 func (r *caRows) getProfile(_ context.Context, id uint64) (*model.CertificateProfile, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -862,6 +923,7 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	cadb.EXPECT().GetIssuer(gomock.Any(), gomock.Any()).DoAndReturn(rows.getIssuer).AnyTimes()
 	cadb.EXPECT().FindIssuer(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.findIssuer).AnyTimes()
 	cadb.EXPECT().GetLabelIssuers(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.getLabelIssuers).AnyTimes()
+	cadb.EXPECT().ListResponderIssuers(gomock.Any(), gomock.Any()).DoAndReturn(rows.listResponderIssuers).AnyTimes()
 	cadb.EXPECT().ArchiveIssuer(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.archiveIssuer).AnyTimes()
 	cadb.EXPECT().GetIssuerBySKID(gomock.Any(), gomock.Any()).DoAndReturn(rows.getIssuerBySKID).AnyTimes()
 	cadb.EXPECT().GetOrgIssuerBySKID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.getOrgIssuerBySKID).AnyTimes()

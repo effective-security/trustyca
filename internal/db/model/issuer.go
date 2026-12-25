@@ -152,10 +152,15 @@ func (m *Issuer) SetConfig(cfg *pb.IssuerConfig) error {
 // GetConfig returns the runtime settings; an empty column returns an empty
 // message, never nil
 func (m *Issuer) GetConfig() (*pb.IssuerConfig, error) {
+	return issuerConfig(m.ID, m.Config)
+}
+
+// issuerConfig decodes the settings of the issuer with the ID
+func issuerConfig(id xdb.ID, config JSON) (*pb.IssuerConfig, error) {
 	cfg := new(pb.IssuerConfig)
-	err := m.Config.Unmarshal(cfg)
+	err := config.Unmarshal(cfg)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "invalid config of issuer %s", m.ID.String())
+		return nil, errors.WithMessagef(err, "invalid config of issuer %s", id.String())
 	}
 	return cfg, nil
 }

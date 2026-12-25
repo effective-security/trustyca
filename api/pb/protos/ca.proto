@@ -33,7 +33,10 @@ service CA {
     }
     // UpdateIssuer updates the runtime configuration or status of an issuer.
     // Status transitions: Active -> Archived -> Destroyed. An External
-    // issuer keeps its status and has one setting, CrlRenewal.
+    // issuer keeps its status and has one setting, CrlRenewal. The settings
+    // of an Active or Archived issuer are refused when their
+    // DelegatedOcspProfile is not found, does not bind to the issuer or is
+    // not the profile of a responder: the issuer would sign nothing.
     rpc UpdateIssuer(UpdateIssuerRequest) returns (Issuer) {
         option (es.api.allowed_roles) = "Admin";
         option (es.api.scopes)        = "ca:write";
@@ -190,7 +193,8 @@ service CA {
     //
 
     // RegisterProfile creates or replaces a certificate profile, keyed by
-    // (org, ProjectID, Label)
+    // (org, ProjectID, Label). It is refused with a conflict when an issuer
+    // would lose its delegated OCSP responder by it.
     rpc RegisterProfile(RegisterProfileRequest) returns (CertProfile) {
         option (es.api.allowed_roles) = "Admin";
         option (es.api.scopes)        = "ca:write";
@@ -214,7 +218,8 @@ service CA {
         option (es.api.allowed_roles) = "Viewer,APIKey";
         option (es.api.scopes)        = "ca:read";
     }
-    // DeleteProfile deletes a profile
+    // DeleteProfile deletes a profile. It is refused with a conflict while an
+    // issuer has the profile as its delegated OCSP responder.
     rpc DeleteProfile(DeleteProfileRequest) returns (google.protobuf.Empty) {
         option (es.api.allowed_roles) = "Admin";
         option (es.api.scopes)        = "ca:write";

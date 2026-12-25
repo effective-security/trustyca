@@ -160,6 +160,11 @@ type CaReadonlyDb interface {
 	// GetLabelIssuers returns the issuers that hold the label in the exact
 	// scope, at most two: the Active one, then the Pending one
 	GetLabelIssuers(ctx context.Context, orgID, projectID uint64, label string) (model.IssuerSlice, error)
+	// ListResponderIssuers lists the issuers with a key that have the
+	// profile of the scope and label of the request as their delegated OCSP
+	// responder, newest first; a zero ProjectID is the org scope, whose
+	// profile the projects without one of the label have too
+	ListResponderIssuers(ctx context.Context, req *query.ListResponderIssuersRequest) (*model.ResponderIssuerResult, error)
 	// GetIssuerBySKID returns the issuer by its Subject Key Identifier, which
 	// is the IKID of the certificates and CRLs it issued: the issuer that
 	// has the key in the deployment, or else the oldest row of an upstream
@@ -286,8 +291,10 @@ type StaleCrlError = pgsql.StaleCrlError
 // certificate and its issue event, a root issuer and its trust anchor, a
 // revocation and the certificate status, a CRL and the issuer's CRL number.
 type CaDb interface {
-	// WithAuthorityTx holds the org policy lock through the operation and its result.
-	WithAuthorityTx(ctx context.Context, orgID uint64, changePolicy bool, run func(pgsql.AuthorityTx) error) error
+	// WithAuthorityTx holds the lock of the org through the operation and its
+	// result. Operations share it; a change of what they check, the approval
+	// policy or a profile, is exclusive.
+	WithAuthorityTx(ctx context.Context, orgID uint64, exclusive bool, run func(pgsql.AuthorityTx) error) error
 	CaReadonlyDb
 
 	// RegisterIssuer inserts an issuer: a Pending one with its CSR, any

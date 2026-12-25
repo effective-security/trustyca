@@ -6,6 +6,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
 	"github.com/stretchr/testify/assert"
@@ -139,4 +140,87 @@ func Test_Issuer_Archive(t *testing.T) {
 		_, err = provider.ArchiveIssuer(ctx, orgID, m.ID.UInt64())
 		assert.True(t, xdb.IsNotFoundError(err), "%s: %v", status, err)
 	}
+}
+
+// Test_Issuer_Responder covers the issuers that have a profile as their
+// delegated OCSP responder, as the label resolves: the project, then the org
+func Test_Issuer_Responder(t *testing.T) {
+	const profile = "ocsp"
+	_, org := setupOwnerAndOrg(t, "Test_Issuer_Responder")
+	_, other := setupOwnerAndOrg(t, "Test_Issuer_Responder_Other")
+	newProject := func(name string) xdb.ID {
+		t.Helper()
+		p, err := provider.RegisterProject(ctx, &model.Project{OrgID: org.ID, Name: name})
+		require.NoError(t, err)
+		return p.ID
+	}
+	with, without := newProject("With"), newProject("Without")
+	root := testutils.NewTestCA(t, "Responder Root", nil)
+	register := func(orgID, projectID xdb.ID, label string, status pb.IssuerStatus_Enum, cfg *pb.IssuerConfig) uint64 {
+		t.Helper()
+		m := newTestIssuer(orgID, projectID, label, testutils.NewTestCA(t, "Responder CA", root), pb.AuthorityType_Issuing, xdb.ID(0))
+		m.Status = status
+		if status == pb.IssuerStatus_Pending {
+			m.CsrPem = "csr"
+		}
+		require.NoError(t, m.SetConfig(cfg))
+		return registerIssuer(t, m).ID.UInt64()
+	}
+	get := func(projectID xdb.ID) []uint64 {
+		t.Helper()
+		ids := []uint64{}
+		req := &query.ListResponderIssuersRequest{
+			OrgID:     org.ID.UInt64(),
+			ProjectID: projectID.UInt64(),
+			Profile:   profile,
+			Limit:     2,
+		}
+		for {
+			page, err := provider.ListResponderIssuers(ctx, req)
+			require.NoError(t, err)
+			for _, row := range page.Rows {
+				ids = append(ids, row.ID.UInt64())
+				cfg, err := row.GetConfig()
+				require.NoError(t, err)
+				assert.Equal(t, profile, cfg.DelegatedOcspProfile)
+				assert.NotEmpty(t, row.Label)
+			}
+			if !page.HasNextPage {
+				return ids
+			}
+			req.Cursor, err = query.ParseCursor(page.Cursor)
+			require.NoError(t, err)
+		}
+	}
+	named := &pb.IssuerConfig{DelegatedOcspProfile: profile}
+
+	assert.Empty(t, get(xdb.ID(0)))
+	active := register(org.ID, xdb.ID(0), "active", pb.IssuerStatus_Active, named)
+	pending := register(org.ID, xdb.ID(0), "pending", pb.IssuerStatus_Pending, named)
+	archived := register(org.ID, xdb.ID(0), "archived", pb.IssuerStatus_Archived, named)
+	register(org.ID, xdb.ID(0), "destroyed", pb.IssuerStatus_Destroyed, named)
+	register(org.ID, xdb.ID(0), "none", pb.IssuerStatus_Active, nil)
+	register(org.ID, xdb.ID(0), "another", pb.IssuerStatus_Active, &pb.IssuerConfig{
+		AllowedProfiles:      []string{profile},
+		DelegatedOcspProfile: "another",
+	})
+	register(other.ID, xdb.ID(0), "active", pb.IssuerStatus_Active, named)
+	ofWith := register(org.ID, with, "active", pb.IssuerStatus_Active, named)
+	ofWithout := register(org.ID, without, "active", pb.IssuerStatus_Active, named)
+
+	assert.Equal(t, []uint64{ofWithout, ofWith, archived, pending, active}, get(xdb.ID(0)), "newest first")
+	assert.Equal(t, []uint64{ofWith}, get(with))
+	assert.Equal(t, []uint64{ofWithout}, get(without))
+
+	// the project with a profile of the label has its own responder
+	def := &pb.CertProfile{Label: profile, IssuerLabel: model.AnyIssuerLabel, Expiry: "168h"}
+	m, err := model.NewCertificateProfile(org.ID, with, def)
+	require.NoError(t, err)
+	_, err = provider.RegisterProfile(ctx, m)
+	require.NoError(t, err)
+	assert.Equal(t, []uint64{ofWithout, archived, pending, active}, get(xdb.ID(0)))
+	assert.Equal(t, []uint64{ofWith}, get(with))
+
+	_, err = provider.ListResponderIssuers(ctx, &query.ListResponderIssuersRequest{Profile: profile})
+	assert.ErrorIs(t, err, db.ErrOrgRequired)
 }
