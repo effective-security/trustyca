@@ -89,7 +89,9 @@ func devContainer(t *testing.T) *dig.Container {
 	cfgPath, err := filepath.Abs(projFolder + "etc/dev/" + config.ConfigFileName)
 	require.NoError(t, err)
 
-	f := NewContainerFactory(nil).
+	closer := NewCloser(4)
+	t.Cleanup(func() { assert.NoError(t, closer.Close()) })
+	f := NewContainerFactory(closer).
 		WithConfigurationProvider(func() (*config.Configuration, error) {
 
 			f, err := config.DefaultFactory()
@@ -126,6 +128,55 @@ func TestAppContainer(t *testing.T) {
 	})
 	require.NoError(t, err)
 }
+
+// TestProvideDb_Closed covers the DB of a container: the closer closes it
+// after what was registered later, which may use it, and closing it again is
+// harmless
+func TestProvideDb_Closed(t *testing.T) {
+	closer := NewCloser(2)
+	container, err := NewContainerFactory(closer).
+		WithConfigurationProvider(func() (*config.Configuration, error) {
+			return testutils.LoadConfig("UNIT_TEST")
+		}).
+		CreateContainerWithDependencies()
+	require.NoError(t, err)
+	var provider db.Provider
+	require.NoError(t, container.Invoke(func(p db.Provider) { provider = p }))
+
+	ping := func() error {
+		var one int
+		return provider.QueryRowContext(t.Context(), "SELECT 1").Scan(&one)
+	}
+	var pingOnClose error
+	closer.OnClose(closerFunc(func() error {
+		pingOnClose = ping()
+		return nil
+	}))
+	require.NoError(t, ping())
+
+	require.NoError(t, closer.Close())
+	assert.NoError(t, pingOnClose, "closed before its user")
+	assert.EqualError(t, ping(), "sql: database is closed")
+	assert.NoError(t, provider.Close(), "closed twice")
+}
+
+// TestProvideDb_NoCloser covers a container without a closer: its caller closes
+// the DB
+func TestProvideDb_NoCloser(t *testing.T) {
+	container, err := NewContainerFactory(nil).
+		WithConfigurationProvider(func() (*config.Configuration, error) {
+			return testutils.LoadConfig("UNIT_TEST")
+		}).
+		CreateContainerWithDependencies()
+	require.NoError(t, err)
+	require.NoError(t, container.Invoke(func(p db.Provider) error {
+		return p.Close()
+	}))
+}
+
+type closerFunc func() error
+
+func (f closerFunc) Close() error { return f() }
 
 // TestRegistry_StartsEmpty builds the registry of the dev configuration: a
 // deployment starts with no issuer, and the registry registers none. It

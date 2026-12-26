@@ -19,7 +19,9 @@ const (
 )
 
 // Factory creates tasks: it returns the function the application
-// container invokes with the dependencies of the task
+// container invokes with the dependencies of the task. That function adds the
+// task to the scheduler and starts one run of it at once (`go task.Run()`): the
+// shutdown waits for that run, and until its timeout when there is none.
 type Factory func(
 	scheduler tasks.Scheduler,
 	name string,
