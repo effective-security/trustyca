@@ -27,13 +27,14 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
-| F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
 | F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-072 | internal/ca: OrgKeyProviders.byID, load, Forget; server/service/backend: verifyKeyProvider, checkKeyProvider | A read that predates `Forget` loads the former version of a key provider again | correctness | LOW      | Open           |
 | F-073 | internal/ca: Registry.InvalidateProfile, responderProfile; server/service/backend: RegisterProfile, DeleteProfile | A changed OCSP responder profile does not reach the issuers in memory | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
 | F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
+| F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
+| F-080 | server/service/orgs: DeleteInvite | The withdrawal of an invitation leaves no event and no log | correctness | LOW      | Open           |
 | F-081 | server/app: App.Configuration, loadConfig, WithConfiguration | A configuration that failed its checks is returned by the next call | correctness | LOW      | Open           |
 | F-084 | internal/db/pgsql/query: UpdateIssuer, ActivateIssuer, SetIssuerStatus; internal/ca: newer | Updates of an issuer that overlap can leave its current row with an `updated_at` that is not greater | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
@@ -209,16 +210,6 @@ is therefore never reached. The handler and `GetProviders` answer the same
 address with different statuses. Fix: remove the dead branch, and decide on one
 answer for both.
 
-### F-069: The provider of an address outlives its admission
-
-`AuthProviderForEmail` remembers the provider of an admitted address for five
-minutes (`allowedEmailsCache`, on each instance). Nothing drops the entry when
-the invitation or the user of the address is deleted, so the login by email
-still sends the address to its identity provider until the entry expires. It
-does not decide who gets a token: the callback checks the verified address.
-Fix: drop the entry when the invitation or the user is deleted, or keep it for
-a shorter time.
-
 ### F-071: An issuer built from a row that a lookup read before a mutation is kept after the invalidation
 
 `InvalidateIssuer` drops the built issuer of a row, and nothing keeps one from
@@ -302,6 +293,23 @@ when the auth service of a listener is created, so a file that is missing, does
 not parse or has two clients for one domain passes the dry run and fails the
 real start. Fix: load the clients in the dry run too, when an enabled listener
 has the auth service.
+
+### F-079: The invitations of a deleted org or project are kept
+
+`DeleteOrg` and `DeleteProject` set the status Inactive and keep the pending
+invitations, and `GetUserInvites` and `IsEmailAdmitted` do not look at that
+status. Such an invitation should end with its org or project. Fix: delete the
+invitations with the org or the project, or leave those of an Inactive one out
+of `GetUserInvites` and `IsEmailAdmitted`.
+
+### F-080: The withdrawal of an invitation is not recorded
+
+`AddMember` records `Member invited` and logs the invitation, and
+`DeleteMember` records `Member removed`. `DeleteInvite` deletes the invitation
+and records nothing: `pb.EventType` has no value for it, and the service logs
+no line. The events of an org so show an invitation and never its end, unless it
+was accepted. Fix: an event type for the org and for the project scope, recorded
+with a NOTICE line when an invitation was deleted, and not when none matched.
 
 ### F-081: A configuration that failed its checks is kept
 
