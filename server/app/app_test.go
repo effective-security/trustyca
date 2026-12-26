@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -198,7 +199,8 @@ func Test_App_ShippedConfigurations(t *testing.T) {
 	require.NotEmpty(t, overrides)
 
 	for _, override := range append(overrides, "") {
-		t.Run(filepath.Base(override), func(t *testing.T) {
+		// without an override the base file is loaded alone
+		t.Run(filepath.Base(cmp.Or(override, cfgFile)), func(t *testing.T) {
 			// a host name without an entry in the hostmap
 			t.Setenv("TRUSTYCA_HOSTNAME", "shipped")
 			t.Setenv("TRUSTYCA_SQL_CONN", "postgres://trustyca@localhost")

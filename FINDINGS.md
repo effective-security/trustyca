@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-071.
+not, since an item is removed when it is fixed. The next free ID is F-078.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -30,6 +30,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-067 | server/service/orgs: AddMember | A failed read of the user creates an invitation instead of a grant | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
 | F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
+| F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
+| F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
 
 ## Details
 
@@ -231,3 +233,22 @@ still sends the address to its identity provider until the entry expires. It
 does not decide who gets a token: the callback checks the verified address.
 Fix: drop the entry when the invitation or the user is deleted, or keep it for
 a shorter time.
+
+### F-076: A redirect host written with capitals is refused
+
+`isAllowedRedirect` compares the host of the redirect URL exactly with the
+entries of `auth.allowed_redirect_domains`, while a host name has no case. An
+entry written with capitals matches no redirect URL in lower case, and a client
+that writes the host of an allowed domain with capitals gets `redirect_url
+not_allowed`. Nothing says so when the configuration is loaded. Fix: take the
+entries to lower case when the configuration is loaded, and compare the host of
+the URL in lower case.
+
+### F-077: The dry run does not load the OAuth2 clients
+
+`App.Run` with `--dry-run` checks the configuration and the schema of the DB,
+and then returns. The file of `auth.oauth2_clients` is loaded by the container
+when the auth service of a listener is created, so a file that is missing, does
+not parse or has two clients for one domain passes the dry run and fails the
+real start. Fix: load the clients in the dry run too, when an enabled listener
+has the auth service.

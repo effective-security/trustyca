@@ -65,8 +65,8 @@ type Configuration struct {
 
 	// HTTPServers specifies a list of servers that expose HTTP or gRPC
 	// services. The emails of a role mapping of an identity map (jwt,
-	// jwt_dpop) are written in lower case: the app does not start with
-	// another one (CheckRoleEmails).
+	// jwt_dpop) are written in lower case, each under one role: the app does
+	// not start with another one (CheckRoleEmails).
 	HTTPServers map[string]*gserver.Config `json:"servers" yaml:"servers"`
 
 	// Tasks specifies array of tasks
@@ -123,7 +123,8 @@ type Auth struct {
 
 	// OAuth2Clients specifies configuration file for the OAuth2 Clients
 	// provider. The emails and domains of a client may be written in any
-	// case: LoadOAuth2Clients takes them to lower case.
+	// case: LoadOAuth2Clients takes them to lower case, and refuses two
+	// clients that list one entry.
 	OAuth2Clients string `json:"oauth2_clients" yaml:"oauth2_clients"`
 
 	// AllowedDomains specifies the email domains whose addresses start a

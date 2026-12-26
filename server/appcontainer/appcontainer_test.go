@@ -455,8 +455,14 @@ clients:
 	assert.Equal(t, "MixedCaseID", provider.ClientForProvider("google").Config().ClientID)
 
 	// two clients for one domain, however each writes it
-	_, err = load("clients: [{provider_id: google, domains: [Example.com]}, {provider_id: github, domains: [example.com]}]")
-	assert.EqualError(t, err, "OAuth client domain already registered: example.com")
+	_, err = load(`
+clients:
+  - provider_id: google
+    domains: [Example.com]
+  - provider_id: github
+    domains: [example.com]
+`)
+	assert.EqualError(t, err, `auth.oauth2_clients: domain "example.com" is listed by the clients "google" and "github": list it in one client`)
 
 	_, err = load("clients: [null]")
 	assert.EqualError(t, err, "auth.oauth2_clients: client 0 is empty")
