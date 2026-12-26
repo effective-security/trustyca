@@ -36,7 +36,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-080 | server/service/orgs: DeleteInvite | The withdrawal of an invitation leaves no event and no log | correctness | LOW      | Open           |
 | F-083 | server/app: App.dryRun; server/appcontainer: the constructors | The dry run accepts settings that the start refuses: unknown services and tasks, and what most constructors load | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
-| F-088 | internal/db/pgsql/query: RegisterProfile; internal/ca: profileName, addProfile | Two replacements of a profile within one millisecond have one version, and an issuer in memory keeps the first | correctness | LOW      | Open           |
 | F-090 | server/app: App.Run | The dry run opens the metrics port | correctness | LOW      | Open           |
 
 ## Details
@@ -325,21 +324,6 @@ build ends after the invalidation, the issuer of the former row is added and
 found as in F-071. The registry cannot tell when the row was read. Fix, after
 F-071: the registry reads the row by its ID itself under the generation, or
 the caller takes the generation before it reads and passes it with the row.
-
-### F-088: Two replacements of a profile within one millisecond have one version
-
-An issuer in memory registers a profile under its ID and the milliseconds of
-its `updated_at` (`profileName`), and `addProfile` takes the profile that is
-registered under the name. `RegisterProfile` sets the column to `Now()`, the
-start of the transaction, when it replaces a profile. The replacements of an
-org run one after the other, but two whose transactions started within one
-millisecond leave the same `updated_at`. When a request signs with the first
-one before the second is stored, that issuer signs with the first until it is
-built again, at the latest after `ca.issuer_cache_ttl`. Two replacements in
-the reverse order of their start have different versions and are not affected.
-Fix: set `updated_at` in the `ON CONFLICT` clause as the issuers and the key
-providers do (`exprNextUpdatedAt`), with the column named by its table, since
-`updated_at` alone is ambiguous there.
 
 ### F-090: The dry run opens the metrics port
 

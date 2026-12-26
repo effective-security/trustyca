@@ -366,7 +366,8 @@ type CaDb interface {
 	DeleteRoot(ctx context.Context, orgID, id uint64) (int64, error)
 
 	// RegisterProfile creates a certificate profile, or replaces the
-	// profile with the same label in the same scope
+	// profile with the same label in the same scope, whose updated_at it
+	// raises
 	RegisterProfile(ctx context.Context, m *model.CertificateProfile) (*model.CertificateProfile, error)
 	// DeleteProfile deletes a certificate profile
 	DeleteProfile(ctx context.Context, orgID, id uint64) (int64, error)

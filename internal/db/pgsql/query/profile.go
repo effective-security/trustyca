@@ -10,7 +10,9 @@ import (
 
 // RegisterProfile returns SQL query to create a certificate profile, or to
 // replace the issuer label, status and config of the profile with the same
-// label in the same scope
+// label in the same scope. The updated_at of a replaced profile is greater
+// than the former one, also when the two are of one millisecond: an issuer
+// in memory tells the versions of a profile by it.
 func RegisterProfile(args ...any) (string, string) {
 	const key = "RegisterProfile"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
@@ -20,7 +22,7 @@ func RegisterProfile(args ...any) (string, string) {
 	issuer_label = EXCLUDED.issuer_label, 
 	status = EXCLUDED.status, 
 	config = EXCLUDED.config, 
-	updated_at = Now()`).
+	updated_at = ` + nextUpdatedAt(schema.CertificateProfileTableInfo.Name+"."+schema.CertificateProfile.UpdatedAt.Name)).
 			Returning(schema.CertificateProfileTableInfo.AllColumns())
 		q.NewRow().
 			Set(schema.CertificateProfile.ID.Name, nil).

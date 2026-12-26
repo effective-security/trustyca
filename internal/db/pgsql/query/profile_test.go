@@ -27,7 +27,7 @@ ON CONFLICT ON CONSTRAINT unique_certificate_profile_org_project_label DO UPDATE
 	issuer_label = EXCLUDED.issuer_label, 
 	status = EXCLUDED.status, 
 	config = EXCLUDED.config, 
-	updated_at = Now() 
+	updated_at = GREATEST(Now(), certificate_profile.updated_at + INTERVAL '1 millisecond') 
 RETURNING ` + schema.CertificateProfileTableInfo.AllColumns(),
 		},
 		{
