@@ -35,7 +35,23 @@
 // key with the data protection provider, and loads the key of a row;
 // NewRootIssuer, NewSignedIssuer, NewPendingIssuer, ImportIssuer and
 // ActivatedIssuer build the rows the service registers, and SignSubordinate
-// signs the request of a CA whose key is in another tier.
+// signs the request of a CA whose key is in another tier. The first three
+// make the key before the certificate request, and return a row that the
+// registry validates when it stores it: PreviewRootIssuer,
+// PreviewSignedIssuer and PreviewPendingIssuer build the same request,
+// certificate and row without a key in the provider, and validate the row,
+// so a caller runs the preview first and makes no key for a request that it
+// refuses:
+//
+//	if _, err := ca.PreviewPendingIssuer(ctx, req); err != nil {
+//		// an invalid SAN, extension or subject: no key was made
+//		return nil, err
+//	}
+//	row, err := keys.NewPendingIssuer(ctx, req)
+//
+// The previews of an issuer that a parent signs and of a Pending issuer sign
+// their request with a throwaway key of the process, one for each key
+// algorithm and size, which is in no provider and which no issuer gets.
 //
 // OrgKeyProviders are the key providers the orgs bring, each an account of a
 // cloud KMS that is signed in to with the credentials of the org. A provider

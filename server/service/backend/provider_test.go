@@ -30,6 +30,9 @@ type uriProvider struct {
 	kind         cryptoprov.ProviderType
 	// made counts the keys made, with those destroyed since
 	made atomic.Int32
+	// onExport runs when a key is exported, the last request to the provider
+	// before the certificate of the key is signed; nil runs nothing
+	onExport func()
 }
 
 func (p *uriProvider) GenerateKey(ctx context.Context, req *cryptoprov.GenerateKeyRequest) (crypto.PrivateKey, error) {
@@ -55,6 +58,9 @@ func (p *uriProvider) DestroyKey(ctx context.Context, keyID string) error {
 }
 
 func (p *uriProvider) ExportKey(_ context.Context, keyID string) (string, []byte, error) {
+	if p.onExport != nil {
+		p.onExport()
+	}
 	uri := fmt.Sprintf("pkcs11:manufacturer=%s;model=%s;serial=1;type=private;id=%s", p.manufacturer, p.Model(), keyID)
 	return uri, nil, nil
 }

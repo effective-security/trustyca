@@ -30,7 +30,17 @@ crt, pem, err := res.Issuer.Sign(csr.SignRequest{
 })
 ```
 
-Keys holds the key providers of the authorities, in their order of preference: Keys.Provider returns the one an issuer of an org and an authority type keeps its key in, by name or the first that admits them. It generates the key of a new issuer in that provider, or wraps a software key with the data protection provider, and loads the key of a row; NewRootIssuer, NewSignedIssuer, NewPendingIssuer, ImportIssuer and ActivatedIssuer build the rows the service registers, and SignSubordinate signs the request of a CA whose key is in another tier.
+Keys holds the key providers of the authorities, in their order of preference: Keys.Provider returns the one an issuer of an org and an authority type keeps its key in, by name or the first that admits them. It generates the key of a new issuer in that provider, or wraps a software key with the data protection provider, and loads the key of a row; NewRootIssuer, NewSignedIssuer, NewPendingIssuer, ImportIssuer and ActivatedIssuer build the rows the service registers, and SignSubordinate signs the request of a CA whose key is in another tier. The first three make the key before the certificate request, and return a row that the registry validates when it stores it: PreviewRootIssuer, PreviewSignedIssuer and PreviewPendingIssuer build the same request, certificate and row without a key in the provider, and validate the row, so a caller runs the preview first and makes no key for a request that it refuses:
+
+```
+if _, err := ca.PreviewPendingIssuer(ctx, req); err != nil {
+	// an invalid SAN, extension or subject: no key was made
+	return nil, err
+}
+row, err := keys.NewPendingIssuer(ctx, req)
+```
+
+The previews of an issuer that a parent signs and of a Pending issuer sign their request with a throwaway key of the process, one for each key algorithm and size, which is in no provider and which no issuer gets.
 
 OrgKeyProviders are the key providers the orgs bring, each an account of a cloud KMS that is signed in to with the credentials of the org. A provider is selected by the ID of its row in the org of the issuer, never by a key URI \(Documentation/design/authorities.md section 6.3\):
 
@@ -108,6 +118,7 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
   - [func \(c \*Catalog\) Templates\(\) \[\]\*pb.CertProfile](<#Catalog.Templates>)
 - [type CertificateRequest](<#CertificateRequest>)
   - [func ParseCertificateRequest\(pemText string\) \(\*CertificateRequest, error\)](<#ParseCertificateRequest>)
+  - [func PreviewPendingIssuer\(ctx context.Context, req \*IssuerRequest\) \(\*CertificateRequest, error\)](<#PreviewPendingIssuer>)
   - [func PreviewSubordinate\(parent \*Resolution, req \*SubordinateRequest\) \(\*x509.Certificate, \*CertificateRequest, error\)](<#PreviewSubordinate>)
 - [type ChainRevocation](<#ChainRevocation>)
   - [func FindChainRevocation\(ctx context.Context, reader CrlReader, row \*model.Issuer\) \(\*ChainRevocation, error\)](<#FindChainRevocation>)
@@ -460,7 +471,7 @@ func AuthorityProfile(p *model.CertificateProfile) (*authority.CertProfile, erro
 AuthorityProfile converts a profile row to the profile the authority signs with. It reads the row only: a row the registry returned is shared with other requests, and its IDs must not be formatted \(model.Definition\).
 
 <a name="CertificatePreview"></a>
-## func [CertificatePreview](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L96>)
+## func [CertificatePreview](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L270>)
 
 ```go
 func CertificatePreview(crt *x509.Certificate) *pb.CeremonyPreview
@@ -469,7 +480,7 @@ func CertificatePreview(crt *x509.Certificate) *pb.CeremonyPreview
 CertificatePreview returns what a reviewer of a ceremony needs to see of a certificate: one that is signed, or one a preview built without a signature. The digest of the certificate is the caller's: a preview has none to compare.
 
 <a name="CertificateSha256"></a>
-## func [CertificateSha256](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L119>)
+## func [CertificateSha256](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L293>)
 
 ```go
 func CertificateSha256(crt *x509.Certificate) string
@@ -532,7 +543,7 @@ func IsProviderError(err error) bool
 IsProviderError reports whether the error is a failure of a key provider: a key that did not load \(ErrKeyUnavailable\), or an answer of a cloud to a request to make a key or to sign. The caller did not cause it, whatever its message says, and does not get the message: it can name the account and the identity of the service.
 
 <a name="IsSelfSigned"></a>
-## func [IsSelfSigned](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L511>)
+## func [IsSelfSigned](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L581>)
 
 ```go
 func IsSelfSigned(crt *x509.Certificate) bool
@@ -577,22 +588,22 @@ func ParseCrl(crlPEM string) (*x509.RevocationList, error)
 ParseCrl returns the CRL of a PEM text: one "X509 CRL" block and nothing after it, of MaxCrlSize at most. The error is ErrInvalidCrl for errors.Is and keeps its own message.
 
 <a name="PreviewRootIssuer"></a>
-## func [PreviewRootIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L32>)
+## func [PreviewRootIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L41>)
 
 ```go
 func PreviewRootIssuer(req *IssuerRequest, profileName string, profile *authority.CertProfile) (*x509.Certificate, error)
 ```
 
-PreviewRootIssuer returns the certificate NewRootIssuer would sign for the request, after the checks of NewRootIssuer, without a signature: no key is made and no provider is used. Its public key and its key identifiers are placeholders of the algorithm and size of the request, and its serial number and validity are those of the time of the call \(authority.PreviewRoot\).
+PreviewRootIssuer returns the certificate NewRootIssuer would sign for the request, after the checks of NewRootIssuer, without a signature: no key is made and no provider is used. Its public key and its key identifiers are placeholders of the algorithm and size of the request, and its serial number and validity are those of the time of the call \(authority.PreviewRoot\). The row NewRootIssuer would return for the certificate is checked as the registry checks it before it stores it \(registrable\).
 
 <a name="PreviewSignedIssuer"></a>
-## func [PreviewSignedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L52>)
+## func [PreviewSignedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L67>)
 
 ```go
 func PreviewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *Resolution) (*x509.Certificate, error)
 ```
 
-PreviewSignedIssuer returns the certificate the parent would sign for the issuer NewSignedIssuer makes, after the checks of NewSignedIssuer, without a signature: the key of the parent is not used and no key is made in the provider of the request. A key of the algorithm and size of the request, made in memory and thrown away, takes the place of the key of the issuer, so the public key and the subject key identifier are placeholders; the serial number and validity are those of the time of the call \(authority.Issuer.Preview\).
+PreviewSignedIssuer returns the certificate the parent would sign for the issuer NewSignedIssuer makes, after the checks of NewSignedIssuer, without a signature: the key of the parent is not used and no key is made in the provider of the request. A key of the previews \(previewKeys\), of the algorithm and size of the request, takes the place of the key of the issuer, so the public key and the subject key identifier are placeholders; the serial number and validity are those of the time of the call \(authority.Issuer.Preview\). The row NewSignedIssuer would return for the certificate is checked as the registry checks it before it stores it \(registrable\).
 
 <a name="PublicKeysEqual"></a>
 ## func [PublicKeysEqual](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L792>)
@@ -730,8 +741,17 @@ func ParseCertificateRequest(pemText string) (*CertificateRequest, error)
 
 ParseCertificateRequest parses the single PKCS\#10 request of a PEM text and verifies that it is signed by its own key. Its errors are ErrInvalidIssuerRequest for errors.Is.
 
+<a name="PreviewPendingIssuer"></a>
+### func [PreviewPendingIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L96>)
+
+```go
+func PreviewPendingIssuer(ctx context.Context, req *IssuerRequest) (*CertificateRequest, error)
+```
+
+PreviewPendingIssuer returns the certificate request NewPendingIssuer would make for the request, after the checks of NewPendingIssuer, as the party that signs it reads it: no key is made in the provider of the request. A key of the previews \(previewKeys\), of the algorithm and size of the request, takes the place of the key of the issuer, so the public key, the signature and the digest of the request are placeholders. The row NewPendingIssuer would return for the request is checked as the registry checks it before it stores it \(registrable\). What the party that signs the request refuses is not known here: its profile is its own.
+
 <a name="PreviewSubordinate"></a>
-### func [PreviewSubordinate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L80>)
+### func [PreviewSubordinate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L254>)
 
 ```go
 func PreviewSubordinate(parent *Resolution, req *SubordinateRequest) (*x509.Certificate, *CertificateRequest, error)
@@ -857,7 +877,7 @@ type CrlReader interface {
 ```
 
 <a name="ImportRequest"></a>
-## type [ImportRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L372-L398>)
+## type [ImportRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L442-L468>)
 
 ImportRequest describes an issuer imported with an existing certificate and key: bring your own CA
 
@@ -1207,7 +1227,7 @@ func NewKeys(providers []*KeyProvider, dp dataprotection.Provider) (*Keys, error
 NewKeys returns the key management over the key providers of the authorities, in their order of preference, and the data protection provider; either may be empty when the deployment has none, and the operations that need it fail. Two providers with one name, or with the manufacturer and model of each other, are refused: a key URI names its provider by them. Software keys are allowed until DisableSoftwareKeys.
 
 <a name="Keys.ActivatedIssuer"></a>
-### func \(\*Keys\) [ActivatedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L472>)
+### func \(\*Keys\) [ActivatedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L542>)
 
 ```go
 func (k *Keys) ActivatedIssuer(ctx context.Context, row *model.Issuer, certPEM, intermediates, rootPEM string) (*model.Issuer, error)
@@ -1252,7 +1272,7 @@ func (k *Keys) Generate(ctx context.Context, kp *KeyProvider, keyLabel string, s
 Generate generates the key of an issuer in the provider, with the label and specification, and signs the certificate request with it. It returns the PEM encoded CSR, the signer and the reference to store on the row. A failure after the key was made discards it \(discardKey\).
 
 <a name="Keys.ImportIssuer"></a>
-### func \(\*Keys\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L408>)
+### func \(\*Keys\) [ImportIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L478>)
 
 ```go
 func (k *Keys) ImportIssuer(ctx context.Context, req *ImportRequest) (*model.Issuer, error)
@@ -1288,16 +1308,16 @@ func (k *Keys) KeyRefFromExport(ctx context.Context, kp *KeyProvider, keyLabel s
 KeyRefFromExport returns the reference of a key its provider exported \(cryptoprov.KeyGenerator.ExportKey, or the key authority.NewRoot returns\): a key URI references the key in the provider, key material is wrapped and the reference carries the key label
 
 <a name="Keys.NewPendingIssuer"></a>
-### func \(\*Keys\) [NewPendingIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L333>)
+### func \(\*Keys\) [NewPendingIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L417>)
 
 ```go
 func (k *Keys) NewPendingIssuer(ctx context.Context, req *IssuerRequest) (_ *model.Issuer, err error)
 ```
 
-NewPendingIssuer generates the key of an issuer in the provider and its certificate request. The row is Pending with the CSR until ActivatedIssuer sets the certificate signed outside the CA. A failure after the key was made discards it \(discardKey\).
+NewPendingIssuer generates the key of an issuer in the provider and its certificate request, which must read back \(readableRequest\). The row is Pending with the CSR until ActivatedIssuer sets the certificate signed outside the CA. A failure after the key was made discards it \(discardKey\).
 
 <a name="Keys.NewRootIssuer"></a>
-### func \(\*Keys\) [NewRootIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L153>)
+### func \(\*Keys\) [NewRootIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L229>)
 
 ```go
 func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileName string, profile *authority.CertProfile) (_ *model.Issuer, err error)
@@ -1306,7 +1326,7 @@ func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileNam
 NewRootIssuer generates the key of a self\-signed root in the provider and signs its certificate with the CA profile, registered under profileName. The row is Active and its own trust anchor; the caller registers the root certificate. A failure after the key was made discards it \(discardKey\).
 
 <a name="Keys.NewSignedIssuer"></a>
-### func \(\*Keys\) [NewSignedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L244>)
+### func \(\*Keys\) [NewSignedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L310>)
 
 ```go
 func (k *Keys) NewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *Resolution) (_ *model.Issuer, err error)

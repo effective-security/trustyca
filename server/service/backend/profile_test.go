@@ -78,6 +78,12 @@ func TestService_RegisterProfile(t *testing.T) {
 	req.ProjectID = "301"
 	_, err = svc.RegisterProfile(ctx, req)
 	assert.EqualError(t, err, "not_found: project not found")
+	// a definition that the database does not store is refused before it is
+	// asked: the mock expects no call yet
+	req = valid()
+	req.Profile.Description = "TLS\x00server"
+	_, err = svc.RegisterProfile(ctx, req)
+	assert.EqualError(t, err, "bad_request: invalid config: a NUL character or bytes that are not UTF-8")
 
 	storeProfile(tca, func(m *model.CertificateProfile) {
 		assert.Equal(t, uint64(1), m.OrgID.UInt64())

@@ -115,6 +115,12 @@ func TestSignsCRL(t *testing.T) {
 	assert.False(t, new(model.Issuer).CrlSign, "a Pending issuer has no certificate")
 }
 
+// notText ends the error of a column value that PostgreSQL does not store
+const notText = ": a NUL character or bytes that are not UTF-8"
+
+// halfPair ends the error of a document with an escape that is no character
+const halfPair = ": an escape of half a surrogate pair"
+
 func Test_Issuer_Validate(t *testing.T) {
 	t.Parallel()
 
@@ -144,6 +150,8 @@ func Test_Issuer_Validate(t *testing.T) {
 		{"type", func(m *model.Issuer) { m.Type = pb.AuthorityType_Unknown }, "invalid issuer type"},
 		{"status", func(m *model.Issuer) { m.Status = pb.IssuerStatus_Unknown }, "invalid issuer status"},
 		{"skid", func(m *model.Issuer) { m.Skid = "" }, "invalid skid: required"},
+		{"skid length", func(m *model.Issuer) { m.Skid = string(make([]byte, 65)) }, "invalid skid length: 65"},
+		{"ikid length", func(m *model.Issuer) { m.Ikid = string(make([]byte, 65)) }, "invalid ikid length: 65"},
 		{"key provider", func(m *model.Issuer) { m.KeyProvider = "" }, "invalid key provider: required"},
 		{"key id", func(m *model.Issuer) { m.KeyID = "" }, "invalid key ID: required"},
 		{"ca profile length", func(m *model.Issuer) { m.CaProfile = string(make([]byte, 65)) }, "invalid CA profile length: 65"},
@@ -154,6 +162,28 @@ func Test_Issuer_Validate(t *testing.T) {
 		{"validity", func(m *model.Issuer) { m.NotAfter = m.NotBefore }, "invalid validity period"},
 		{"pem", func(m *model.Issuer) { m.Pem = "" }, "invalid pem: required"},
 		{"pending csr", func(m *model.Issuer) { m.Status = pb.IssuerStatus_Pending }, "invalid csr: required for a pending issuer"},
+		// what PostgreSQL does not store as text is refused before it is asked
+		{"label NUL", func(m *model.Issuer) { m.Label = "L\x001" }, "invalid label" + notText},
+		{"subject NUL", func(m *model.Issuer) { m.Subject = "CN=Test\x00L1" }, "invalid subject" + notText},
+		{"subject not UTF-8", func(m *model.Issuer) { m.Subject = "CN=Test \xff" }, "invalid subject" + notText},
+		{"issuer NUL", func(m *model.Issuer) { m.Issuer = "CN=Test\x00Root" }, "invalid issuer" + notText},
+		{"key ID NUL", func(m *model.Issuer) { m.KeyID = "trustyca/1/0/\x00" }, "invalid key ID" + notText},
+		// nor in a document, however JSON escapes it
+		{"config NUL", func(m *model.Issuer) { m.Config = model.JSON(`{"AiaURL":"http://aia.example.com/\u0000"}`) }, "invalid config" + notText},
+		{"config NUL in a list", func(m *model.Issuer) { m.Config = model.JSON(`{"AllowedProfiles":["peer","a\u0000b"]}`) }, "invalid config" + notText},
+		{"config NUL in a name", func(m *model.Issuer) { m.Config = model.JSON(`{"a\u0000b":1}`) }, "invalid config" + notText},
+		{"config NUL in a name of an inner object", func(m *model.Issuer) { m.Config = model.JSON(`{"a":[{"b\u0000":1}]}`) }, "invalid config" + notText},
+		{"config not JSON", func(m *model.Issuer) { m.Config = model.JSON(`{"AiaURL":`) }, "invalid config: not a JSON document"},
+		// bytes that are not UTF-8 in a string, which the JSON decoder would
+		// replace
+		{"config not UTF-8", func(m *model.Issuer) { m.Config = model.JSON("{\"AiaURL\":\"http://aia.example.com/\xff\"}") }, "invalid config" + notText},
+		// a number that no float64 holds does not end the check
+		{"config NUL after a large number", func(m *model.Issuer) { m.Config = model.JSON(`{"n":1e400,"AiaURL":"a\u0000b"}`) }, "invalid config" + notText},
+		// half a surrogate pair is no character
+		{"config high surrogate alone", func(m *model.Issuer) { m.Config = model.JSON(`{"AiaURL":"\ud800"}`) }, "invalid config" + halfPair},
+		{"config low surrogate alone", func(m *model.Issuer) { m.Config = model.JSON(`{"AiaURL":"a\udc00"}`) }, "invalid config" + halfPair},
+		{"config high surrogate before a character", func(m *model.Issuer) { m.Config = model.JSON(`{"AiaURL":"\ud800\u0041"}`) }, "invalid config" + halfPair},
+		{"config high surrogate in a name", func(m *model.Issuer) { m.Config = model.JSON(`{"\ud83d":1}`) }, "invalid config" + halfPair},
 	}
 	for _, tc := range tcases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -162,6 +192,19 @@ func Test_Issuer_Validate(t *testing.T) {
 			assert.EqualError(t, m.Validate(), tc.err)
 		})
 	}
+
+	// a backslash that JSON escapes before u0000 is text, not a NUL
+	m.Config = model.JSON(`{"AiaURL":"http://aia.example.com/\\u0000","CrlExpiry":"1h"}`)
+	require.NoError(t, m.Validate())
+	// as are a surrogate pair, the text of an escape after an escaped
+	// backslash, and a number that no float64 holds
+	m.Config = model.JSON(`{"AiaURL":"\ud83d\ude00 \\ud800","n":1e400}`)
+	require.NoError(t, m.Validate())
+	m.Config = nil
+	require.NoError(t, m.Validate(), "no settings")
+	// the certificate of a root names no key of an issuer
+	m.Ikid = ""
+	require.NoError(t, m.Validate(), "no IKID")
 
 	// a pending issuer needs the CSR and subject, not the certificate
 	pending := &model.Issuer{
@@ -176,6 +219,8 @@ func Test_Issuer_Validate(t *testing.T) {
 		CsrPem:      "-----BEGIN CERTIFICATE REQUEST-----",
 	}
 	require.NoError(t, pending.Validate())
+	pending.Subject = "CN=pend\x00ing"
+	require.EqualError(t, pending.Validate(), "invalid subject"+notText)
 
 	// an upstream CA is a certificate only: the deployment has no key of it
 	external := func() *model.Issuer {

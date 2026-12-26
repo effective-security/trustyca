@@ -169,25 +169,25 @@ func TestDiscardKey(t *testing.T) {
 		assert.ErrorIs(t, err, cryptoprov.ErrKeyNotFound)
 	})
 
-	// the key is made and the parent does not sign: there is no row
+	// the key is made and the parent does not sign: there is no row. What the
+	// request says is refused before the key, so the request ends here once
+	// its key is made, and the key of the parent signs nothing for it.
 	t.Run("not signed", func(t *testing.T) {
 		t.Parallel()
 		r := newRenewal(t, false)
+		ctx, cancel := context.WithCancel(r.ctx)
+		defer cancel()
+		r.prov.onExport = cancel
 		before, made := r.keyCount(t), r.prov.made.Load()
-		_, err := r.svc.RegisterIssuer(r.ctx, &privpb.RegisterIssuerRequest{
-			Label:    "REFUSED",
+		_, err := r.svc.RegisterIssuer(ctx, &privpb.RegisterIssuerRequest{
+			Label:    "UNSIGNED",
 			Type:     pb.AuthorityType_Issuing,
-			Subject:  &pb.X509Subject{CommonName: "Refused CA"},
+			Subject:  &pb.X509Subject{CommonName: "Unsigned CA"},
 			ParentID: r.root.ID.String(),
 			Profile:  testCAProfile,
-			Extensions: []*pb.X509Extension{
-				{
-					ID:    "1.2.3.4",
-					Value: "hex:0500",
-				},
-			},
 		})
-		require.ErrorContains(t, err, "failed to create issuer: unable to sign issuer certificate")
+		require.EqualError(t, err, "timeout: failed to create issuer")
+		require.Error(t, ctx.Err())
 		assert.Equal(t, made+1, r.prov.made.Load(), "the key was made")
 		assert.Equal(t, before, r.keyCount(t), "no key is left")
 	})

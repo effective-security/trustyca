@@ -417,7 +417,7 @@ func CeremonyWaits() []pb.CeremonyStatus_Enum
 CeremonyWaits returns the statuses of a ceremony that still waits for a move: Pending, Approved and Failed. A ceremony in one of them past its ExpiresAt is Expired.
 
 <a name="KeySpecOf"></a>
-## func [KeySpecOf](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L176>)
+## func [KeySpecOf](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L179>)
 
 ```go
 func KeySpecOf(pub crypto.PublicKey) *pb.KeySpec
@@ -426,7 +426,7 @@ func KeySpecOf(pub crypto.PublicKey) *pb.KeySpec
 KeySpecOf returns the specification of a public key as the request for a new issuer takes one \(pb.KeySpec\): the algorithm with the RSA modulus or the ECDSA curve size in bits, or the ML\-DSA parameter set. It is nil for a key of another kind.
 
 <a name="NormalizeDigest"></a>
-## func [NormalizeDigest](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L103>)
+## func [NormalizeDigest](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L106>)
 
 ```go
 func NormalizeDigest(digest string) string
@@ -435,7 +435,7 @@ func NormalizeDigest(digest string) string
 NormalizeDigest returns a digest in the form the service stores, compares and prints: lower case hex without the separators people copy with it
 
 <a name="RequestSha256"></a>
-## func [RequestSha256](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L116>)
+## func [RequestSha256](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L119>)
 
 ```go
 func RequestSha256(csrPem string) string
@@ -453,7 +453,7 @@ func ScopeOf(projectID xdb.ID) pb.Scope_Enum
 ScopeOf returns the grant scope for the project ID: Org when the project ID is empty, Project otherwise.
 
 <a name="SignsCRL"></a>
-## func [SignsCRL](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L93>)
+## func [SignsCRL](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L96>)
 
 ```go
 func SignsCRL(crt *x509.Certificate) bool
@@ -1969,7 +1969,7 @@ type Issuer struct {
 ```
 
 <a name="Issuer.GetConfig"></a>
-### func \(\*Issuer\) [GetConfig](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L158>)
+### func \(\*Issuer\) [GetConfig](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L161>)
 
 ```go
 func (m *Issuer) GetConfig() (*pb.IssuerConfig, error)
@@ -1978,7 +1978,7 @@ func (m *Issuer) GetConfig() (*pb.IssuerConfig, error)
 GetConfig returns the runtime settings; an empty column returns an empty message, never nil
 
 <a name="Issuer.KeySpec"></a>
-### func \(\*Issuer\) [KeySpec](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L191>)
+### func \(\*Issuer\) [KeySpec](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L194>)
 
 ```go
 func (m *Issuer) KeySpec() *pb.KeySpec
@@ -1987,7 +1987,7 @@ func (m *Issuer) KeySpec() *pb.KeySpec
 KeySpec returns the specification of the key of the issuer, read from its certificate, or from its request while it has none: what a request that renews the issuer starts from. It is nil for a row whose certificate or request does not parse, which reports no key rather than fail its list.
 
 <a name="Issuer.Pb"></a>
-### func \(\*Issuer\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L212>)
+### func \(\*Issuer\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L215>)
 
 ```go
 func (m *Issuer) Pb() (*pb.Issuer, error)
@@ -2005,7 +2005,7 @@ func (m *Issuer) ScanRow(rows xdb.Row) error
 ScanRow scans one row for issuer.
 
 <a name="Issuer.SetCertificate"></a>
-### func \(\*Issuer\) [SetCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L127>)
+### func \(\*Issuer\) [SetCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L130>)
 
 ```go
 func (m *Issuer) SetCertificate(crt *x509.Certificate, pem, chainPem, rootPem string)
@@ -2014,7 +2014,7 @@ func (m *Issuer) SetCertificate(crt *x509.Certificate, pem, chainPem, rootPem st
 SetCertificate sets the certificate columns from the parsed certificate and the PEM encodings of the certificate, its intermediates and its root. The status is not changed: a Pending issuer is activated by the DB.
 
 <a name="Issuer.SetConfig"></a>
-### func \(\*Issuer\) [SetConfig](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L143>)
+### func \(\*Issuer\) [SetConfig](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L146>)
 
 ```go
 func (m *Issuer) SetConfig(cfg *pb.IssuerConfig) error
@@ -2064,7 +2064,7 @@ func (p *IssuerResult) GetTableInfo() *xdbschema.TableInfo
 
 
 <a name="IssuerResult.NextPage"></a>
-### func \(\*IssuerResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L251>)
+### func \(\*IssuerResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L254>)
 
 ```go
 func (v *IssuerResult) NextPage() *pb.NextPage
@@ -2073,7 +2073,7 @@ func (v *IssuerResult) NextPage() *pb.NextPage
 NextPage returns the next page of the result
 
 <a name="IssuerResult.Pb"></a>
-### func \(\*IssuerResult\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L256>)
+### func \(\*IssuerResult\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L259>)
 
 ```go
 func (v *IssuerResult) Pb() (*pb.IssuersResponse, error)
