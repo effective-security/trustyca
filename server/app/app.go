@@ -110,9 +110,14 @@ func NewApp(args []string) *App {
 // override, and of nothing else: the first call of Configuration, by Run or by
 // the container, applies the other arguments of the App to cfg and checks it,
 // and returns the error of a configuration that is refused.
+//
+// The container keeps what it built from the configuration it resolved, so the
+// App drops it: Container builds another one from cfg. What the former one
+// opened stays open until Close. Call it before Run, not while the App runs.
 func (a *App) WithConfiguration(cfg *config.Configuration) *App {
 	a.customCfg = cfg
 	a.cfg = nil
+	a.container = nil
 	return a
 }
 
@@ -489,8 +494,6 @@ func (a *App) loadConfig() error {
 		}
 	}
 
-	xlog.SetRepoLevels(cfg.LogLevels)
-
 	if a.flags.PromAddr != "" {
 		if cfg.Metrics.Prometheus == nil {
 			cfg.Metrics.Prometheus = &appinitCfg.Prometheus{
@@ -585,6 +588,9 @@ func (a *App) loadConfig() error {
 		}
 	}
 
+	// the levels are of the process: a configuration that is refused does not
+	// change them
+	xlog.SetRepoLevels(cfg.LogLevels)
 	a.cfg = cfg
 	return nil
 }

@@ -34,6 +34,7 @@ import (
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
+	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/dig"
@@ -581,6 +582,79 @@ func Test_App_WithConfiguration(t *testing.T) {
 		assert.NoError(t, app.Run(nil))
 		require.NoError(t, app.Close())
 	})
+}
+
+// Test_App_WithConfiguration_Container replaces a configuration that the
+// container resolved: the dry run loads the OAuth2 clients of the new one, and
+// Close closes the DB of each container
+func Test_App_WithConfiguration_Container(t *testing.T) {
+	cfg, err := testutils.LoadConfig("UNIT_TEST")
+	require.NoError(t, err)
+	app := NewApp([]string{"--dry-run"}).WithConfiguration(cfg)
+	former, err := app.Container()
+	require.NoError(t, err)
+	var providers []db.Provider
+	require.NoError(t, former.Invoke(func(resolved *config.Configuration, _ *oauth2client.Provider, p db.Provider) {
+		assert.Same(t, cfg, resolved)
+		providers = append(providers, p)
+	}))
+
+	replaced, err := testutils.LoadConfig("UNIT_TEST")
+	require.NoError(t, err)
+	replaced.Auth.OAuth2Clients = filepath.Join(t.TempDir(), "missing.yaml")
+	require.Contains(t, replaced.HTTPServers[config.WFEServerName].Services, "auth")
+	err = dig.RootCause(app.WithConfiguration(replaced).Run(nil))
+	require.ErrorIs(t, err, os.ErrNotExist)
+	assert.True(t, strings.HasPrefix(err.Error(), "auth.oauth2_clients: unable to read file: "), "%v", err)
+
+	current, err := app.Container()
+	require.NoError(t, err)
+	assert.NotSame(t, former, current)
+	require.NoError(t, current.Invoke(func(resolved *config.Configuration, p db.Provider) {
+		assert.Same(t, replaced, resolved)
+		providers = append(providers, p)
+	}))
+	assert.NotSame(t, providers[0], providers[1])
+
+	require.NoError(t, app.Close())
+	for _, p := range providers {
+		var one int
+		err = p.QueryRowContext(t.Context(), "SELECT 1").Scan(&one)
+		assert.EqualError(t, err, "sql: database is closed")
+	}
+}
+
+// Test_App_LogLevels sets the log levels of a configuration when it passed its
+// checks: one that is refused leaves the levels of the process as they were.
+// The repository of the logger is the test's own.
+func Test_App_LogLevels(t *testing.T) {
+	const repo = "github.com/effective-security/trustyca/server/app/levels_test"
+	levels := xlog.NewPackageLogger(repo, "levels")
+	// a configuration with levels for every repository changes them too
+	xlog.SetRepoLogLevel(repo, xlog.INFO)
+	require.False(t, levels.LevelAt(xlog.DEBUG))
+	cfg := &config.Configuration{
+		LogLevels: []xlog.RepoLogLevel{
+			{
+				Repo:    repo,
+				Package: "*",
+				Level:   "DEBUG",
+			},
+		},
+		HTTPServers: map[string]*gserver.Config{
+			config.WFEServerName: nil,
+		},
+	}
+	app := NewApp(nil).WithConfiguration(cfg)
+	_, err := app.Configuration()
+	require.EqualError(t, err, "invalid configuration of the wfe server: it has no settings")
+	assert.False(t, levels.LevelAt(xlog.DEBUG), "the levels of a refused configuration")
+
+	delete(cfg.HTTPServers, config.WFEServerName)
+	_, err = app.Configuration()
+	require.NoError(t, err)
+	assert.True(t, levels.LevelAt(xlog.DEBUG))
+	require.NoError(t, app.Close())
 }
 
 func Test_AppInitWithRun(t *testing.T) {
