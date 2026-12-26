@@ -37,7 +37,7 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) Builder\(\) xsql.SQLDialect](<#Provider.Builder>)
   - [func \(p \*Provider\) CheckErrIDConflict\(ctx context.Context, err error, id uint64\)](<#Provider.CheckErrIDConflict>)
   - [func \(p \*Provider\) ClaimCeremony\(ctx context.Context, req \*query.ClaimCeremonyRequest\) \(\*model.Ceremony, error\)](<#Provider.ClaimCeremony>)
-  - [func \(p \*Provider\) Close\(\) \(err error\)](<#Provider.Close>)
+  - [func \(p \*Provider\) Close\(\) error](<#Provider.Close>)
   - [func \(p \*Provider\) Commit\(\) error](<#Provider.Commit>)
   - [func \(p \*Provider\) CompleteCeremony\(ctx context.Context, req \*query.CompleteCeremonyRequest\) \(\*model.Ceremony, error\)](<#Provider.CompleteCeremony>)
   - [func \(p \*Provider\) ConnectionString\(\) string](<#Provider.ConnectionString>)
@@ -275,7 +275,7 @@ var ErrStaleCrlNumber = errors.New("crl number is not greater than the issuer's 
 ```
 
 <a name="DbMeasureQuerySince"></a>
-## func [DbMeasureQuerySince](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L170>)
+## func [DbMeasureQuerySince](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L221>)
 
 ```go
 func DbMeasureQuerySince(query string, start time.Time)
@@ -284,7 +284,7 @@ func DbMeasureQuerySince(query string, start time.Time)
 DbMeasureQuerySince emit DB operation perf, and logs a Warning for slow operations
 
 <a name="DbMeasureSince"></a>
-## func [DbMeasureSince](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L164>)
+## func [DbMeasureSince](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L215>)
 
 ```go
 func DbMeasureSince(start time.Time)
@@ -351,7 +351,7 @@ type AuthorityTx interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L28-L37>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L28-L42>)
 
 Provider represents SQL client instance
 
@@ -362,7 +362,7 @@ type Provider struct {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L40>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L45>)
 
 ```go
 func New(p xdb.Provider) (*Provider, error)
@@ -416,7 +416,7 @@ func (p *Provider) ArchiveIssuer(ctx context.Context, orgID, id uint64) (*model.
 ArchiveIssuer moves an Active issuer of the org to Archived, for the issuer that replaces it. The issuer is reported as not found when it does not exist, is not Active or is not of the org: one that was archived or replaced in the meantime is not replaced again.
 
 <a name="Provider.BeginTx"></a>
-### func \(\*Provider\) [BeginTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L75>)
+### func \(\*Provider\) [BeginTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L82>)
 
 ```go
 func (p *Provider) BeginTx(ctx context.Context, opts *sql.TxOptions) (xdb.Provider, error)
@@ -428,10 +428,10 @@ The provided context is used until the transaction is committed or rolled back. 
 
 The provided TxOptions is optional and may be nil if defaults should be used. If a non\-default isolation level is used that the driver doesn't support, an error will be returned.
 
-A closed provider returns an error, as it does for a statement.
+A closed provider returns an error, as it does for a statement. A call that was under way when the provider was closed can still return a transaction, which goes on as the ones that were open.
 
 <a name="Provider.Builder"></a>
-### func \(\*Provider\) [Builder](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L51>)
+### func \(\*Provider\) [Builder](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L56>)
 
 ```go
 func (p *Provider) Builder() xsql.SQLDialect
@@ -440,7 +440,7 @@ func (p *Provider) Builder() xsql.SQLDialect
 Builder returns SQL dialect
 
 <a name="Provider.CheckErrIDConflict"></a>
-### func \(\*Provider\) [CheckErrIDConflict](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L185>)
+### func \(\*Provider\) [CheckErrIDConflict](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L236>)
 
 ```go
 func (p *Provider) CheckErrIDConflict(ctx context.Context, err error, id uint64)
@@ -458,16 +458,16 @@ func (p *Provider) ClaimCeremony(ctx context.Context, req *query.ClaimCeremonyRe
 ClaimCeremony takes the lease of the execution of a ceremony that waits in one of the statuses of the request: of the calls that ask at once one gets the row, with the end of its lease, and the others fail with ErrCeremonyState, as a ceremony that has expired does. A lease that lapsed, of a process that died, lets the ceremony be claimed again.
 
 <a name="Provider.Close"></a>
-### func \(\*Provider\) [Close](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L92>)
+### func \(\*Provider\) [Close](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L142>)
 
 ```go
-func (p *Provider) Close() (err error)
+func (p *Provider) Close() error
 ```
 
-Close connection and release resources. The provider of a transaction rolls it back unless it is committed. The transactions that are open when their DB is closed go on until they end.
+Close connection and release resources. The provider of a transaction rolls it back unless it is committed. The provider of a DB waits for no call under way: the transactions that are open go on until they end. Closed again, it returns nil.
 
 <a name="Provider.Commit"></a>
-### func \(\*Provider\) [Commit](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L152>)
+### func \(\*Provider\) [Commit](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L203>)
 
 ```go
 func (p *Provider) Commit() error
@@ -485,7 +485,7 @@ func (p *Provider) CompleteCeremony(ctx context.Context, req *query.CompleteCere
 CompleteCeremony records the result of the execution of a claimed ceremony and releases its lease. Only the current claim may finish, otherwise the write fails with ErrCeremonyState.
 
 <a name="Provider.ConnectionString"></a>
-### func \(\*Provider\) [ConnectionString](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L55>)
+### func \(\*Provider\) [ConnectionString](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L60>)
 
 ```go
 func (p *Provider) ConnectionString() string
@@ -539,7 +539,7 @@ func (p *Provider) CreateInvite(ctx context.Context, invite *model.Invite) (*mod
 CreateInvite creates or updates an invite for a user to join an org \(empty ProjectID\) or a project
 
 <a name="Provider.DB"></a>
-### func \(\*Provider\) [DB](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L111>)
+### func \(\*Provider\) [DB](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L162>)
 
 ```go
 func (p *Provider) DB() xdb.DB
@@ -710,7 +710,7 @@ func (p *Provider) DeleteUserByEmail(ctx context.Context, email string) (map[str
 DeleteUserByEmail deletes user and logins
 
 <a name="Provider.ExecContext"></a>
-### func \(\*Provider\) [ExecContext](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L148>)
+### func \(\*Provider\) [ExecContext](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L199>)
 
 ```go
 func (p *Provider) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
@@ -1061,7 +1061,7 @@ func (p *Provider) GetUserOrgs(ctx context.Context, userID uint64) (model.OrgSli
 GetUserOrgs gets the orgs for a user
 
 <a name="Provider.IDTime"></a>
-### func \(\*Provider\) [IDTime](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L126>)
+### func \(\*Provider\) [IDTime](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L177>)
 
 ```go
 func (p *Provider) IDTime(id uint64) time.Time
@@ -1250,7 +1250,7 @@ func (p *Provider) LoginUser(ctx context.Context, m *model.Login) (*model.Login,
 LoginUser registers the login and its user and returns both. A new login and a new user are inserted under one new ID; on a conflict each row keeps its ID, so only the first login of a new user returns both with the same ID.
 
 <a name="Provider.Name"></a>
-### func \(\*Provider\) [Name](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L59>)
+### func \(\*Provider\) [Name](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L64>)
 
 ```go
 func (p *Provider) Name() string
@@ -1259,7 +1259,7 @@ func (p *Provider) Name() string
 
 
 <a name="Provider.NewNotificationsListener"></a>
-### func \(\*Provider\) [NewNotificationsListener](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L204>)
+### func \(\*Provider\) [NewNotificationsListener](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L255>)
 
 ```go
 func (p *Provider) NewNotificationsListener() notifier.Listener
@@ -1268,7 +1268,7 @@ func (p *Provider) NewNotificationsListener() notifier.Listener
 
 
 <a name="Provider.NextID"></a>
-### func \(\*Provider\) [NextID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L121>)
+### func \(\*Provider\) [NextID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L172>)
 
 ```go
 func (p *Provider) NextID() xdb.ID
@@ -1286,7 +1286,7 @@ func (p *Provider) PublishCrl(ctx context.Context, m *model.Crl) (*model.Crl, er
 PublishCrl stores the current CRL of an issuer and records its number on the issuer in one transaction. The CRL's IKID must be the issuer's SKID and the number greater than the issuer's current CRL number, so the number of an IKID only grows: otherwise nothing is stored and ErrStaleCrlNumber is returned. The tenancy and issuer name of the CRL are copied from the issuer row.
 
 <a name="Provider.QueryContext"></a>
-### func \(\*Provider\) [QueryContext](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L132>)
+### func \(\*Provider\) [QueryContext](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L183>)
 
 ```go
 func (p *Provider) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
@@ -1295,7 +1295,7 @@ func (p *Provider) QueryContext(ctx context.Context, query string, args ...any) 
 QueryContext executes a query that returns rows, typically a SELECT. The args are for any placeholder parameters in the query.
 
 <a name="Provider.QueryRowContext"></a>
-### func \(\*Provider\) [QueryRowContext](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L142>)
+### func \(\*Provider\) [QueryRowContext](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L193>)
 
 ```go
 func (p *Provider) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
@@ -1412,7 +1412,7 @@ func (p *Provider) RevokeCertificate(ctx context.Context, req *query.RevokeCerti
 RevokeCertificate records the revocation of a certificate of the exact org scope and sets its status to Revoked in one transaction. The revocation copies the issuer, serial number, expiry and tenancy of the certificate row.
 
 <a name="Provider.Rollback"></a>
-### func \(\*Provider\) [Rollback](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L156>)
+### func \(\*Provider\) [Rollback](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L207>)
 
 ```go
 func (p *Provider) Rollback() error
@@ -1457,7 +1457,7 @@ func (p *Provider) TryCreateEvent(evt *model.Event)
 TryCreateEvent creates the event on its own goroutine with a background context, so the caller's cancellation does not drop it, and logs a failure instead of returning it
 
 <a name="Provider.Tx"></a>
-### func \(\*Provider\) [Tx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L116>)
+### func \(\*Provider\) [Tx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L167>)
 
 ```go
 func (p *Provider) Tx() xdb.Tx
