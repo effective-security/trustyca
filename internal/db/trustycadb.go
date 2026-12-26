@@ -119,8 +119,9 @@ type OrgsDb interface {
 	CreateInvite(ctx context.Context, invite *model.Invite) (*model.Invite, error)
 	// DeleteInviteByID deletes an invite by ID
 	DeleteInviteByID(ctx context.Context, id uint64) (int64, error)
-	// DeleteInvite deletes invites at the requested scope
-	DeleteInvite(ctx context.Context, r *query.DeleteInviteRequest) (int64, error)
+	// DeleteInvite deletes invites at the requested scope and returns the
+	// deleted rows; the result is empty, without an error, when none matched
+	DeleteInvite(ctx context.Context, r *query.DeleteInviteRequest) (model.InviteSlice, error)
 	// AcceptInvite accepts an org invite for a user
 	AcceptInvite(ctx context.Context, inviteID, userID uint64) (*model.Membership, error)
 	// AcceptInvites moves the pending invites for a user's email to grants

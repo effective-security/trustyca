@@ -177,6 +177,12 @@ const (
 	// ProjectMemberAccepted indicates that a project member accepted an
 	// invitation
 	EventType_ProjectMemberAccepted EventType_Enum = 16
+	// OrgMemberInviteDeleted indicates that an invitation to an org was
+	// withdrawn before it was accepted
+	EventType_OrgMemberInviteDeleted EventType_Enum = 17
+	// ProjectMemberInviteDeleted indicates that an invitation to a
+	// project was withdrawn before it was accepted
+	EventType_ProjectMemberInviteDeleted EventType_Enum = 18
 	// UserSignup indicates that a user signed up on the platform
 	EventType_UserSignup EventType_Enum = 20
 	// UserSignedOut indicates that a user signed out of the platform and
@@ -287,6 +293,8 @@ var (
 		14:  "ProjectMemberRoleChanged",
 		15:  "ProjectMemberInvited",
 		16:  "ProjectMemberAccepted",
+		17:  "OrgMemberInviteDeleted",
+		18:  "ProjectMemberInviteDeleted",
 		20:  "UserSignup",
 		21:  "UserSignedOut",
 		22:  "UserSignedIn",
@@ -323,57 +331,59 @@ var (
 		122: "KeyProviderCheckPassed",
 	}
 	EventType_Enum_value = map[string]int32{
-		"Unknown":                  0,
-		"OrgCreated":               1,
-		"OrgUpdated":               2,
-		"OrgDeleted":               3,
-		"OrgMemberAdded":           4,
-		"OrgMemberRemoved":         5,
-		"OrgMemberRoleChanged":     6,
-		"OrgMemberInvited":         7,
-		"OrgMemberAccepted":        8,
-		"ProjectCreated":           9,
-		"ProjectUpdated":           10,
-		"ProjectDeleted":           11,
-		"ProjectMemberAdded":       12,
-		"ProjectMemberRemoved":     13,
-		"ProjectMemberRoleChanged": 14,
-		"ProjectMemberInvited":     15,
-		"ProjectMemberAccepted":    16,
-		"UserSignup":               20,
-		"UserSignedOut":            21,
-		"UserSignedIn":             22,
-		"UserDisabled":             23,
-		"UserEnabled":              24,
-		"TokenRevoked":             25,
-		"APIKeyCreated":            31,
-		"APIKeyDeleted":            32,
-		"APIKeyLogin":              33,
-		"OrganizationDisabled":     36,
-		"OrganizationEnabled":      37,
-		"IssuerRegistered":         100,
-		"IssuerActivated":          101,
-		"IssuerUpdated":            102,
-		"ProfileRegistered":        103,
-		"ProfileDeleted":           104,
-		"CertificateIssued":        105,
-		"CertificateRevoked":       106,
-		"CrlPublished":             107,
-		"RootRegistered":           108,
-		"IssuerDeleted":            109,
-		"CeremonyCreated":          110,
-		"CeremonyApproved":         111,
-		"CeremonyRejected":         112,
-		"CeremonyExecuted":         113,
-		"CeremonyCanceled":         114,
-		"PolicyChanged":            115,
-		"CrlImported":              116,
-		"KeyProviderRegistered":    117,
-		"KeyProviderVerified":      118,
-		"KeyProviderUpdated":       119,
-		"KeyProviderDeleted":       120,
-		"KeyProviderCheckFailed":   121,
-		"KeyProviderCheckPassed":   122,
+		"Unknown":                    0,
+		"OrgCreated":                 1,
+		"OrgUpdated":                 2,
+		"OrgDeleted":                 3,
+		"OrgMemberAdded":             4,
+		"OrgMemberRemoved":           5,
+		"OrgMemberRoleChanged":       6,
+		"OrgMemberInvited":           7,
+		"OrgMemberAccepted":          8,
+		"ProjectCreated":             9,
+		"ProjectUpdated":             10,
+		"ProjectDeleted":             11,
+		"ProjectMemberAdded":         12,
+		"ProjectMemberRemoved":       13,
+		"ProjectMemberRoleChanged":   14,
+		"ProjectMemberInvited":       15,
+		"ProjectMemberAccepted":      16,
+		"OrgMemberInviteDeleted":     17,
+		"ProjectMemberInviteDeleted": 18,
+		"UserSignup":                 20,
+		"UserSignedOut":              21,
+		"UserSignedIn":               22,
+		"UserDisabled":               23,
+		"UserEnabled":                24,
+		"TokenRevoked":               25,
+		"APIKeyCreated":              31,
+		"APIKeyDeleted":              32,
+		"APIKeyLogin":                33,
+		"OrganizationDisabled":       36,
+		"OrganizationEnabled":        37,
+		"IssuerRegistered":           100,
+		"IssuerActivated":            101,
+		"IssuerUpdated":              102,
+		"ProfileRegistered":          103,
+		"ProfileDeleted":             104,
+		"CertificateIssued":          105,
+		"CertificateRevoked":         106,
+		"CrlPublished":               107,
+		"RootRegistered":             108,
+		"IssuerDeleted":              109,
+		"CeremonyCreated":            110,
+		"CeremonyApproved":           111,
+		"CeremonyRejected":           112,
+		"CeremonyExecuted":           113,
+		"CeremonyCanceled":           114,
+		"PolicyChanged":              115,
+		"CrlImported":                116,
+		"KeyProviderRegistered":      117,
+		"KeyProviderVerified":        118,
+		"KeyProviderUpdated":         119,
+		"KeyProviderDeleted":         120,
+		"KeyProviderCheckFailed":     121,
+		"KeyProviderCheckPassed":     122,
 	}
 )
 
@@ -896,8 +906,8 @@ const file_types_proto_rawDesc = "" +
 	"\x04Enum\x12\r\n" +
 	"\tUndefined\x10\x00\x12\a\n" +
 	"\x03Org\x10\x01\x12\v\n" +
-	"\aProject\x10\x02\x1a\x04\x88\xaf\x1a\x01\"\xd5\b\n" +
-	"\tEventType\"\xc7\b\n" +
+	"\aProject\x10\x02\x1a\x04\x88\xaf\x1a\x01\"\x91\t\n" +
+	"\tEventType\"\x83\t\n" +
 	"\x04Enum\x12\v\n" +
 	"\aUnknown\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -919,7 +929,9 @@ const file_types_proto_rawDesc = "" +
 	"\x14ProjectMemberRemoved\x10\r\x12\x1c\n" +
 	"\x18ProjectMemberRoleChanged\x10\x0e\x12\x18\n" +
 	"\x14ProjectMemberInvited\x10\x0f\x12\x19\n" +
-	"\x15ProjectMemberAccepted\x10\x10\x12\x0e\n" +
+	"\x15ProjectMemberAccepted\x10\x10\x12\x1a\n" +
+	"\x16OrgMemberInviteDeleted\x10\x11\x12\x1e\n" +
+	"\x1aProjectMemberInviteDeleted\x10\x12\x12\x0e\n" +
 	"\n" +
 	"UserSignup\x10\x14\x12\x11\n" +
 	"\rUserSignedOut\x10\x15\x12\x10\n" +

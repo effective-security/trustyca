@@ -130,6 +130,12 @@ message EventType {
         // ProjectMemberAccepted indicates that a project member accepted an
         // invitation
         ProjectMemberAccepted = 16;
+        // OrgMemberInviteDeleted indicates that an invitation to an org was
+        // withdrawn before it was accepted
+        OrgMemberInviteDeleted = 17;
+        // ProjectMemberInviteDeleted indicates that an invitation to a
+        // project was withdrawn before it was accepted
+        ProjectMemberInviteDeleted = 18;
 
         // UserSignup indicates that a user signed up on the platform
         UserSignup = 20;

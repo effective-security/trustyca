@@ -422,7 +422,8 @@ func (s *Service) DeleteMember(ctx context.Context, req *pb.DeleteMemberRequest)
 	return &emptypb.Empty{}, nil
 }
 
-// DeleteInvite deletes the invite at the requested scope
+// DeleteInvite deletes the invite at the requested scope and records its
+// withdrawal. It succeeds when there is no such invite, and records nothing.
 func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest) (*emptypb.Empty, error) {
 	orgID, err := tokenOrg(ctx)
 	if err != nil {
@@ -437,7 +438,7 @@ func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest)
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "email is required")
 	}
 
-	_, err = s.db.DeleteInvite(ctx, &query.DeleteInviteRequest{
+	deleted, err := s.db.DeleteInvite(ctx, &query.DeleteInviteRequest{
 		OrgID:     orgID.UInt64(),
 		ProjectID: projectID.UInt64(),
 		Email:     email,
@@ -445,6 +446,23 @@ func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest)
 	})
 	if err != nil {
 		return nil, httperror.WrapWithCtx(ctx, err, "request failed")
+	}
+
+	// an address has one invite at a scope, so this is one row or none
+	for _, invite := range deleted {
+		role := invite.Role.DisplayName()
+		logger.ContextKV(ctx, xlog.NOTICE,
+			"status", "invite_deleted",
+			"org", orgID.UnderscoreString(),
+			"project", projectID.UnderscoreString(),
+			"invitee", invite.Email,
+			"role", role)
+		events.New(ctx, ServiceName, memberEvent(projectID, pb.EventType_OrgMemberInviteDeleted, pb.EventType_ProjectMemberInviteDeleted), "Member invite deleted").
+			Org(orgID).
+			Project(projectID).
+			Reference(invite.ID).
+			Description("invite of %s as %s deleted", invite.Email, role).
+			Emit(s.db)
 	}
 
 	return &emptypb.Empty{}, nil
