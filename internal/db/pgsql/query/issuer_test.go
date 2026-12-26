@@ -50,7 +50,7 @@ RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 		{
 			query.UpdateIssuer, []any{&query.UpdateIssuerRequest{ID: 1, Status: pb.IssuerStatus_Archived}},
 			`UPDATE trustyca.issuer 
-SET status=$1, updated_at=Now() 
+SET status=$1, updated_at=GREATEST(Now(), updated_at + INTERVAL '1 millisecond') 
 WHERE id = $2 AND org_id = $3 
 RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 		},
@@ -58,21 +58,21 @@ RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 			// Destroyed clears the protected key
 			query.UpdateIssuer, []any{&query.UpdateIssuerRequest{ID: 1, Status: pb.IssuerStatus_Destroyed, Config: []byte(`{}`)}},
 			`UPDATE trustyca.issuer 
-SET status=$1, key_protected=NULL, config=$2, updated_at=Now() 
+SET status=$1, key_protected=NULL, config=$2, updated_at=GREATEST(Now(), updated_at + INTERVAL '1 millisecond') 
 WHERE id = $3 AND org_id = $4 
 RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 		},
 		{
 			query.UpdateIssuer, []any{&query.UpdateIssuerRequest{ID: 1, Config: []byte(`{}`)}},
 			`UPDATE trustyca.issuer 
-SET config=$1, updated_at=Now() 
+SET config=$1, updated_at=GREATEST(Now(), updated_at + INTERVAL '1 millisecond') 
 WHERE id = $2 AND org_id = $3 
 RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 		},
 		{
 			query.ActivateIssuer, nil,
 			`UPDATE trustyca.issuer 
-SET skid=$1, ikid=$2, serial_number=$3, subject=$4, issuer=$5, sha256=$6, not_before=$7, not_after=$8, pem=$9, chain_pem=$10, root_pem=$11, crl_sign=$12, csr_pem='', status=$13, updated_at=Now() 
+SET skid=$1, ikid=$2, serial_number=$3, subject=$4, issuer=$5, sha256=$6, not_before=$7, not_after=$8, pem=$9, chain_pem=$10, root_pem=$11, crl_sign=$12, csr_pem='', status=$13, updated_at=GREATEST(Now(), updated_at + INTERVAL '1 millisecond') 
 WHERE id = $14 AND status = $15 AND org_id = $16 
 RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 		},
@@ -148,7 +148,7 @@ OFFSET $4`,
 			// the status is part of the condition
 			query.SetIssuerStatus, nil,
 			`UPDATE trustyca.issuer 
-SET status=$1, updated_at=Now() 
+SET status=$1, updated_at=GREATEST(Now(), updated_at + INTERVAL '1 millisecond') 
 WHERE id = $2 AND status = $3 AND org_id = $4 
 RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 		},

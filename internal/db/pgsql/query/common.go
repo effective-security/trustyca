@@ -11,6 +11,14 @@ const (
 	exprEmptyString = "''"
 	exprNull        = "NULL"
 	exprCount       = "COUNT(*)"
+	// exprNextUpdatedAt is an updated_at that is greater than the one the row
+	// has. Now() alone is not: it is the start of the transaction, so two
+	// updates that commit in the reverse order of their start, or within one
+	// millisecond, the precision of the column, would not raise it. Updates
+	// use it for a row whose readers tell its versions by updated_at. It names
+	// the column of the updated row, so it is for an UPDATE and not for an
+	// ON CONFLICT clause, where the name is ambiguous.
+	exprNextUpdatedAt = "GREATEST(Now(), updated_at + INTERVAL '1 millisecond')"
 )
 
 // BuildQueryFunc returns SQL query and name

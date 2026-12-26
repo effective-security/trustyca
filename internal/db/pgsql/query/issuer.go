@@ -84,7 +84,9 @@ func (r *UpdateIssuerRequest) QueryParams() xdb.QueryParams {
 	return b
 }
 
-// UpdateIssuer returns SQL query to update an issuer
+// UpdateIssuer returns SQL query to update an issuer. The updated_at it sets
+// is greater than the former one, as in ActivateIssuer and SetIssuerStatus: an
+// issuer in memory is built again only for a row with a greater one.
 func UpdateIssuer(args ...any) (string, string) {
 	p := xdb.GetQueryParams(args...)
 	key := p.Name()
@@ -103,15 +105,15 @@ func UpdateIssuer(args ...any) (string, string) {
 		if p.IsSet(schema.Issuer.Config.Position) {
 			q.Set(schema.Issuer.Config.Name, nil)
 		}
-		q.SetExpr(schema.Issuer.UpdatedAt.Name, exprNow)
+		q.SetExpr(schema.Issuer.UpdatedAt.Name, exprNextUpdatedAt)
 		return q
 	})
 }
 
 // ActivateIssuer returns SQL query to set the certificate of a Pending
-// issuer, clear its CSR and make it Active. The arguments are the certificate
-// columns, the Active status, the issuer ID, the Pending status and the org
-// of the issuer.
+// issuer, clear its CSR and make it Active, with a greater updated_at. The
+// arguments are the certificate columns, the Active status, the issuer ID, the
+// Pending status and the org of the issuer.
 func ActivateIssuer(args ...any) (string, string) {
 	const key = "ActivateIssuer"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
@@ -131,7 +133,7 @@ func ActivateIssuer(args ...any) (string, string) {
 			Set(schema.Issuer.CrlSign.Name, nil).
 			SetExpr(schema.Issuer.CsrPem.Name, exprEmptyString).
 			Set(schema.Issuer.Status.Name, nil).
-			SetExpr(schema.Issuer.UpdatedAt.Name, exprNow).
+			SetExpr(schema.Issuer.UpdatedAt.Name, exprNextUpdatedAt).
 			Where(schema.Issuer.ID.Name+" = ?", nil).
 			Where(schema.Issuer.Status.Name+" = ?", nil).
 			Where(orgIsExpr, nil).
@@ -140,16 +142,17 @@ func ActivateIssuer(args ...any) (string, string) {
 }
 
 // SetIssuerStatus returns SQL query to move an issuer from one status to
-// another: the current status is part of the condition, so an issuer that
-// changed in the meantime is kept. The arguments are the new status, the
-// issuer ID, the current status and the org of the issuer.
+// another, with a greater updated_at: the current status is part of the
+// condition, so an issuer that changed in the meantime is kept. The arguments
+// are the new status, the issuer ID, the current status and the org of the
+// issuer.
 func SetIssuerStatus(args ...any) (string, string) {
 	const key = "SetIssuerStatus"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
 		return schema.IssuerTableInfo.
 			Update().
 			Set(schema.Issuer.Status.Name, nil).
-			SetExpr(schema.Issuer.UpdatedAt.Name, exprNow).
+			SetExpr(schema.Issuer.UpdatedAt.Name, exprNextUpdatedAt).
 			Where(schema.Issuer.ID.Name+" = ?", nil).
 			Where(schema.Issuer.Status.Name+" = ?", nil).
 			Where(orgIsExpr, nil).
@@ -175,8 +178,10 @@ func DeleteIssuerByStatus(args ...any) (string, string) {
 
 // SetIssuerCrlNumber returns SQL query to record the number of a published
 // CRL on the issuer whose SKID is the CRL's IKID. The number must be greater
-// than the current one, so the CRL number of an IKID only grows: the
-// arguments are the number, the issuer ID, the IKID and the number.
+// than the current one, so the CRL number of an IKID only grows. It leaves
+// updated_at as it is: the key and the settings are the same, so an issuer in
+// memory is not built again for each CRL. The arguments are the number, the
+// issuer ID, the IKID and the number.
 func SetIssuerCrlNumber(args ...any) (string, string) {
 	const key = "SetIssuerCrlNumber"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
