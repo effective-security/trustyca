@@ -22,6 +22,7 @@ import (
 	"github.com/effective-security/porto/xhttp/marshal"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
+	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/internal/metricskey"
@@ -210,12 +211,11 @@ func loginAdmin(m *roles.IdentityMap, email string, bound bool) bool {
 	if m == nil {
 		return false
 	}
-	cfg := m.JWT
+	cfg := &m.JWT
 	if bound {
-		cfg = m.DPoP
+		cfg = &m.DPoP
 	}
-	return cfg.Enabled && cmp.Or(cfg.RoleClaim, roles.DefaultRoleClaim) == "email" &&
-		slices.Contains(cfg.Roles[authctx.AdminRoleName], email)
+	return config.MapsEmails(cfg) && slices.Contains(cfg.Roles[authctx.AdminRoleName], email)
 }
 
 // checkInvitation runs before LoginUser so a rejected address leaves no account.

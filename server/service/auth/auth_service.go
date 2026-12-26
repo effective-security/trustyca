@@ -271,7 +271,7 @@ func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (*oaut
 // provider and what the instance remembers never see two spellings of one
 // address.
 func normalEmail(email string) string {
-	return strings.ToLower(strings.TrimSpace(email))
+	return config.NormalEmail(email)
 }
 
 // validLoginEmail checks an address in the form of normalEmail against the
@@ -386,8 +386,8 @@ func (s *Service) isAllowedRedirect(redirect string) error {
 // that form: the allowed domains are compared in it, however they are
 // written in the configuration, the DB compares in lower case, and the
 // mapping of the operators is compared as it is written, which is how the
-// listener gives the role to the address of a token, and a token has the
-// address in lower case.
+// listener gives the role to the address of a token. The app does not start
+// with an operator that is written in another form (config.CheckRoleEmails).
 func (s *Service) isEmailAllowedLogin(ctx context.Context, email string) error {
 	parts := strings.Split(email, "@")
 	domain := parts[len(parts)-1]

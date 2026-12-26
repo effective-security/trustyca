@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-075.
+not, since an item is removed when it is fixed. The next free ID is F-079.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -29,8 +29,10 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
 | F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
-| F-070 | server/service/auth: providerForEmail, isEmailAllowedLogin, loginAdmin | A client of `oauth2_clients` or an operator written with capitals never matches an address | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
+| F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
+| F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
+| F-078 | internal/config: CheckRoleEmails; porto/gserver/roles: New | An identity listed under two roles of a TLS, AWS or other JWT map gets either role by chance | correctness | LOW      | Open           |
 
 ## Details
 
@@ -223,18 +225,6 @@ does not decide who gets a token: the callback checks the verified address.
 Fix: drop the entry when the invitation or the user is deleted, or keep it for
 a shorter time.
 
-### F-070: A client or an operator written with capitals matches no address
-
-The login by email compares an address in lower case. The `emails` and
-`domains` of a client of `oauth2_clients` are compared as they are written
-(`oauth2client.Provider.ClientForEmail`), and so are the addresses of the
-`trustyca-admin` email mapping (`loginAdmin`, and the listener for the address
-of a token, which is in lower case). An entry written with capitals therefore
-matches nothing: the client is not selected by its list, and the operator is
-not one. Nothing says so when the configuration is loaded.
-`auth.allowed_domains` is compared in lower case. Fix: take these entries to
-lower case when the configuration is loaded, or refuse the ones that are not.
-
 ### F-074: A failed DB call is answered by the text of its error
 
 `httperror.Wrap` of porto chooses the status of a plain error by its text: one
@@ -248,3 +238,32 @@ does not log a 404 (`logRequest` of gserver, `logError` of marshal), so the caus
 of that one is in no log. Fix: answer a failed DB call with the status of a
 server failure where the caller knows it is one, in one helper for the services,
 or log the cause before it is wrapped.
+
+### F-076: A redirect host written with capitals is refused
+
+`isAllowedRedirect` compares the host of the redirect URL exactly with the
+entries of `auth.allowed_redirect_domains`, while a host name has no case. An
+entry written with capitals matches no redirect URL in lower case, and a client
+that writes the host of an allowed domain with capitals gets `redirect_url
+not_allowed`. Nothing says so when the configuration is loaded. Fix: take the
+entries to lower case when the configuration is loaded, and compare the host of
+the URL in lower case.
+
+### F-077: The dry run does not load the OAuth2 clients
+
+`App.Run` with `--dry-run` checks the configuration and the schema of the DB,
+and then returns. The file of `auth.oauth2_clients` is loaded by the container
+when the auth service of a listener is created, so a file that is missing, does
+not parse or has two clients for one domain passes the dry run and fails the
+real start. Fix: load the clients in the dry run too, when an enabled listener
+has the auth service.
+
+### F-078: An identity under two roles gets either by chance
+
+porto fills the map of each login method by ranging over its roles
+(`roles.New`), so an identity that two roles of one method list gets the role
+that the order of the map leaves, which can differ from one start to the next.
+`CheckRoleEmails` refuses it for the emails of the `jwt` and `jwt_dpop` maps. A
+SPIFFE URI of the TLS map, an ARN of the AWS map and a subject of a JWT map on
+another claim are not checked. Fix: refuse an identity under two roles of one
+method for every map, in the same check at load.
