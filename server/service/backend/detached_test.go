@@ -137,8 +137,9 @@ func TestDestroyKeyAfterCommit(t *testing.T) {
 	})
 }
 
-// TestDiscardKey removes the key of an issuer whose registration rolled
-// back, and keeps the one of a commit that failed: the row may be there
+// TestDiscardKey removes the key of an issuer that was not signed or whose
+// registration rolled back, and keeps the one of a commit that failed: the row
+// may be there
 func TestDiscardKey(t *testing.T) {
 	t.Parallel()
 
@@ -166,6 +167,29 @@ func TestDiscardKey(t *testing.T) {
 		require.True(t, core.IsKeyURI(made.KeyID))
 		_, err = tca.keys.Signer(context.Background(), made)
 		assert.ErrorIs(t, err, cryptoprov.ErrKeyNotFound)
+	})
+
+	// the key is made and the parent does not sign: there is no row
+	t.Run("not signed", func(t *testing.T) {
+		t.Parallel()
+		r := newRenewal(t, false)
+		before, made := r.keyCount(t), r.prov.made.Load()
+		_, err := r.svc.RegisterIssuer(r.ctx, &privpb.RegisterIssuerRequest{
+			Label:    "REFUSED",
+			Type:     pb.AuthorityType_Issuing,
+			Subject:  &pb.X509Subject{CommonName: "Refused CA"},
+			ParentID: r.root.ID.String(),
+			Profile:  testCAProfile,
+			Extensions: []*pb.X509Extension{
+				{
+					ID:    "1.2.3.4",
+					Value: "hex:0500",
+				},
+			},
+		})
+		require.ErrorContains(t, err, "failed to create issuer: unable to sign issuer certificate")
+		assert.Equal(t, made+1, r.prov.made.Load(), "the key was made")
+		assert.Equal(t, before, r.keyCount(t), "no key is left")
 	})
 
 	t.Run("commit failed", func(t *testing.T) {
