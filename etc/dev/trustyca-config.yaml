@@ -48,6 +48,7 @@ auth:
   jwt_provider: ${TRUSTYCA_CONFIG_DIR}/jwt-provider.yaml
   oauth2_clients: ${TRUSTYCA_CONFIG_DIR}/oauth2_clients.yaml
   allowed_domains:
+    # allow login without invitation for emails with these domains
     - tbilicode.com
     - effectivesecurity.pt
   allowed_redirect_domains:
