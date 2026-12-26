@@ -213,6 +213,79 @@ func Test_App_IdentityMap(t *testing.T) {
 	}
 }
 
+// Test_App_RedirectDomains refuses an entry of auth.allowed_redirect_domains
+// that matches no redirect URL as it is written, before anything starts. Only
+// the auth service of an enabled listener reads the entries.
+func Test_App_RedirectDomains(t *testing.T) {
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+
+	const (
+		capitals = "auth: {allowed_redirect_domains: [localhost, App.example.com]}\n"
+		refused  = `auth.allowed_redirect_domains: "App.example.com" matches no redirect URL: write the host in lower case, without white space`
+	)
+	for _, tc := range []struct {
+		name     string
+		override string
+		args     []string
+		err      string
+	}{
+		{
+			name:     "lower_case",
+			override: "auth: {allowed_redirect_domains: [localhost, app.example.com]}",
+		},
+		{
+			name:     "capitals",
+			override: capitals,
+			err:      refused,
+		},
+		{
+			name:     "white_space",
+			override: "auth: {allowed_redirect_domains: ['app.example.com ']}",
+			err:      `auth.allowed_redirect_domains: "app.example.com " matches no redirect URL: write the host in lower case, without white space`,
+		},
+		{
+			name:     "empty_entry",
+			override: "auth: {allowed_redirect_domains: ['']}",
+			err:      "auth.allowed_redirect_domains: an entry is empty and names no host: set it or remove it",
+		},
+		{
+			name:     "only_server_with_auth",
+			override: capitals,
+			args:     []string{"--only-server", config.WFEServerName},
+			err:      refused,
+		},
+		{
+			name:     "only_server_without_auth",
+			override: capitals,
+			args:     []string{"--only-server", config.AIAServerName},
+		},
+		{
+			name:     "listener_without_auth",
+			override: capitals + "servers: {wfe: {services: [status]}}",
+		},
+		{
+			name:     "listener_off",
+			override: capitals,
+			args:     []string{"--wfe-listen-url", "none"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			override := filepath.Join(t.TempDir(), "override.yaml")
+			require.NoError(t, os.WriteFile(override, []byte(tc.override+"\n"), 0600))
+
+			app := NewApp(append([]string{"--dry-run", "--cfg", cfgFile, "--cfg-override", override}, tc.args...))
+			err := app.loadConfig()
+			if tc.err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.err)
+			}
+			require.NoError(t, app.Close())
+		})
+	}
+}
+
 // Test_App_ShippedConfigurations checks the configurations of etc/dev as a
 // start does. The files with the connection of a DB are not in the repository:
 // each is written when its DB is created, so the test has its own, in a folder
@@ -428,6 +501,11 @@ func Test_App_RefusedConfiguration(t *testing.T) {
 			name:     "identity_map",
 			override: "servers: {wfe: {identity_map: {jwt_dpop: {roles: {trustyca-admin: ['']}}}}}",
 			err:      `invalid configuration of the wfe server: identity_map.jwt_dpop.roles."trustyca-admin": an entry is empty and names no identity: set it or remove it`,
+		},
+		{
+			name:     "redirect_domain",
+			override: "auth: {allowed_redirect_domains: [App.example.com]}",
+			err:      `auth.allowed_redirect_domains: "App.example.com" matches no redirect URL: write the host in lower case, without white space`,
 		},
 		{
 			name:     "server_name",
