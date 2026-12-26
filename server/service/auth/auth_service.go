@@ -387,7 +387,7 @@ func (s *Service) isAllowedRedirect(redirect string) error {
 // written in the configuration, the DB compares in lower case, and the
 // mapping of the operators is compared as it is written, which is how the
 // listener gives the role to the address of a token. The app does not start
-// with an operator that is written in another form (config.CheckRoleEmails).
+// with an operator that is written in another form (config.CheckRoles).
 func (s *Service) isEmailAllowedLogin(ctx context.Context, email string) error {
 	parts := strings.Split(email, "@")
 	domain := parts[len(parts)-1]

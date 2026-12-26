@@ -64,9 +64,9 @@ type Configuration struct {
 	Cache Cache `json:"cache" yaml:"cache"`
 
 	// HTTPServers specifies a list of servers that expose HTTP or gRPC
-	// services. The emails of a role mapping of an identity map (jwt,
-	// jwt_dpop) are written in lower case, each under one role: the app does
-	// not start with another one (CheckRoleEmails).
+	// services. An identity map lists an identity under one role of a method
+	// (tls, jwt, jwt_dpop, aws), and an email in lower case: the app does
+	// not start with another one (CheckRoles).
 	HTTPServers map[string]*gserver.Config `json:"servers" yaml:"servers"`
 
 	// Tasks specifies array of tasks

@@ -32,7 +32,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
 | F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
-| F-078 | internal/config: CheckRoleEmails; porto/gserver/roles: New | An identity listed under two roles of a TLS, AWS or other JWT map gets either role by chance | correctness | LOW      | Open           |
 
 ## Details
 
@@ -257,13 +256,3 @@ when the auth service of a listener is created, so a file that is missing, does
 not parse or has two clients for one domain passes the dry run and fails the
 real start. Fix: load the clients in the dry run too, when an enabled listener
 has the auth service.
-
-### F-078: An identity under two roles gets either by chance
-
-porto fills the map of each login method by ranging over its roles
-(`roles.New`), so an identity that two roles of one method list gets the role
-that the order of the map leaves, which can differ from one start to the next.
-`CheckRoleEmails` refuses it for the emails of the `jwt` and `jwt_dpop` maps. A
-SPIFFE URI of the TLS map, an ARN of the AWS map and a subject of a JWT map on
-another claim are not checked. Fix: refuse an identity under two roles of one
-method for every map, in the same check at load.

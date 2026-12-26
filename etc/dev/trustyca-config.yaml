@@ -369,7 +369,8 @@ servers:
       log_allowed: true
       # specifies to log denied access
       log_denied: true
-    # Operator DPoP tokens and development certificates are mapped here.
+    # Operator DPoP tokens and development certificates are mapped here. The
+    # server does not start with an identity under two roles of one method.
     identity_map:
       debug_logs: false
       strict: true

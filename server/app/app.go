@@ -527,11 +527,12 @@ func (a *App) loadConfig() error {
 
 		// what gserver.Start refuses, before anything runs and in a dry run
 		// too: an override merged over the base file may be valid on its own.
-		// And an operator that no login can be, which nothing else reports.
+		// And an identity map that does not give the roles it lists, which
+		// nothing else reports.
 		if !httpCfg.Disabled {
 			err = httpCfg.Validate()
 			if err == nil {
-				err = config.CheckRoleEmails(httpCfg.IdentityMap)
+				err = config.CheckRoles(httpCfg.IdentityMap)
 			}
 			if err != nil {
 				return errors.WithMessagef(err, "invalid configuration of the %s server", name)
