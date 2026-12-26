@@ -84,13 +84,19 @@ const (
 ```
 
 <a name="CheckRedirectDomains"></a>
-## func [CheckRedirectDomains](<https://github.com/effective-security/trustyca/blob/main/internal/config/redirect.go#L31>)
+## func [CheckRedirectDomains](<https://github.com/effective-security/trustyca/blob/main/internal/config/redirect.go#L70>)
 
 ```go
 func CheckRedirectDomains(domains []string) error
 ```
 
-CheckRedirectDomains refuses an entry of Auth.AllowedRedirectDomains that is empty, such as an environment variable that is not set, has white space, or is not in the form of LowerHost. Nothing is corrected, since an entry allows a host to receive the result of a login: what the configuration says is what is allowed. The entries are compared as they are written, so without the check one with capitals would silently match no redirect URL.
+CheckRedirectDomains refuses an entry of Auth.AllowedRedirectDomains that is not a host in the one form in which a client is expected to write it, by an error that names the entry and says what to write. An entry is one of:
+
+- a host name: labels of 1 to 63 lower\-case ASCII letters, digits, hyphens and underscores between single dots, at most 253 characters, without a dot at the end. One label is a name \(localhost\), and a name in another script is in its xn\-\- form, whose encoding is not checked. RFC 1123 has no underscore in a host name and no hyphen at either end of a label, but the browsers take both, so a login can use such a host.
+- an IPv4 address of four decimal numbers without leading zeros. A name whose last label is a number is no other host: a browser reads it as an address.
+- an IPv6 address without brackets in its canonical form \(RFC 5952\), which is how a browser writes it. An address has other spellings, and the login compares the one of the client as it is written. An IPv4\-mapped address, which browsers and other clients write differently and which is another host than the IPv4 address, and one with a zone, which browsers do not take, are refused.
+
+Nothing is corrected, since an entry allows a host to receive the result of a login: what the configuration says is what is allowed. The entries are compared as they are written, with the host of a redirect URL without its port in the form of LowerHost, so without the check another entry would silently not match the host it is meant for.
 
 <a name="CheckRoles"></a>
 ## func [CheckRoles](<https://github.com/effective-security/trustyca/blob/main/internal/config/roles.go#L36>)
@@ -140,7 +146,7 @@ func LoadWithOverride(configFile, configOverride string, config any, sc configlo
 LoadWithOverride will load the configuration from the named config and optional override file
 
 <a name="LowerHost"></a>
-## func [LowerHost](<https://github.com/effective-security/trustyca/blob/main/internal/config/redirect.go#L15>)
+## func [LowerHost](<https://github.com/effective-security/trustyca/blob/main/internal/config/redirect.go#L36>)
 
 ```go
 func LowerHost(host string) string
@@ -167,7 +173,7 @@ func NormalEmail(email string) string
 NormalEmail returns the one form in which the service compares an email address or the domain of one: in lower case, without the white space around it. A login by email takes its address to it. The addresses of tokens, users and invitations are in lower case; one that comes from an identity provider is not trimmed.
 
 <a name="AIA"></a>
-## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L333-L339>)
+## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L334-L340>)
 
 AIA specifies the Authority Information Access service configuration: the public, read\-only service over plain HTTP that serves the issuer certificates, CRLs and OCSP responses the issued certificates point at. It holds no keys: OCSP requests are forwarded to the backend service, in process when it runs in the same process, else with the \`aia\` service client \(\`clients\`, \`server\_url.backend\`\).
 
@@ -182,7 +188,7 @@ type AIA struct {
 ```
 
 <a name="Auth"></a>
-## type [Auth](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L115-L150>)
+## type [Auth](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L115-L151>)
 
 Auth specifies the authentication configuration
 
@@ -214,9 +220,10 @@ type Auth struct {
 
     // AllowedRedirectDomains specifies the list of allowed redirect URL
     // domains: the whole host of the URL, without a port. The host of a URL
-    // may be written in any case; an entry is in lower case, without white
-    // space, and is not empty: the app does not start otherwise
-    // (CheckRedirectDomains).
+    // may be written in any case. An entry is a host name in lower case, in
+    // its xn-- form when it is not ASCII, an IPv4 address, or an IPv6 address
+    // in its canonical form without brackets: the app does not start with
+    // another one, such as a wildcard or a URL (CheckRedirectDomains).
     AllowedRedirectDomains []string `json:"allowed_redirect_domains" yaml:"allowed_redirect_domains"`
 
     // RecaptchaSiteKey specifies the reCAPTCHA v3 site key rendered on the
@@ -226,7 +233,7 @@ type Auth struct {
 ```
 
 <a name="CA"></a>
-## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L239-L289>)
+## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L240-L290>)
 
 CA specifies the Certification Authority configuration
 
@@ -285,7 +292,7 @@ type CA struct {
 ```
 
 <a name="Cache"></a>
-## type [Cache](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L153-L163>)
+## type [Cache](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L154-L164>)
 
 Cache specifies configuration of the cache.
 
@@ -363,7 +370,7 @@ func Load(configFile string) (*Configuration, error)
 Load will load the configuration from the named config file, apply any overrides, and resolve relative directory locations.
 
 <a name="CryptoProv"></a>
-## type [CryptoProv](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L182-L192>)
+## type [CryptoProv](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L183-L193>)
 
 CryptoProv specifies the configuration of the crypto providers of the service itself: the token signing key, when auth.jwt\_provider names a key of a provider. The keys of the issuers are not here: they are in the key providers of the authorities \(CA.KeyProviders\), which only a process with the backend service loads.
 
@@ -382,7 +389,7 @@ type CryptoProv struct {
 ```
 
 <a name="IssuerURLs"></a>
-## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L299-L308>)
+## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L300-L309>)
 
 IssuerURLs specifies the public addresses the issuers of the deployment put in the certificates they sign, one section per URL template of the settings of an issuer \(pb.IssuerConfig\). They are what GetServerMetadata answers and what RegisterIssuer, ImportIssuer and UpdateIssuer enforce, so the signing pod reads them; nothing of them is derived from a request or from a listener. The instance of an offline tier names the addresses of the online one that publishes its certificates and CRLs. A template that is no http or https URL fails the start.
 
@@ -400,7 +407,7 @@ type IssuerURLs struct {
 ```
 
 <a name="KeyProvider"></a>
-## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L197-L215>)
+## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L198-L216>)
 
 KeyProvider specifies a key provider of the authorities: a crypto provider that keeps issuer keys, under the name the API and the issuer rows use, with the authority types and the orgs it is for
 
@@ -427,7 +434,7 @@ type KeyProvider struct {
 ```
 
 <a name="OrgKeyProviders"></a>
-## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L219-L236>)
+## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L220-L237>)
 
 OrgKeyProviders specifies the key providers the orgs bring \(RegisterKeyProvider\)
 
@@ -453,7 +460,7 @@ type OrgKeyProviders struct {
 ```
 
 <a name="Retention"></a>
-## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L342-L347>)
+## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L343-L348>)
 
 Retention specifies the retention of expired certificates
 
@@ -522,7 +529,7 @@ func (s Service) IsLocal() bool
 IsLocal reports whether the instance runs on a developer machine or in the integration test stack: environment EnvironmentLocal in cluster ClusterLocal. Functionality for development and tests only, such as the \`local\` identity provider, checks it and fails closed in every other environment and cluster.
 
 <a name="Task"></a>
-## type [Task](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L166-L175>)
+## type [Task](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L167-L176>)
 
 Task specifies configuration of a single task.
 
@@ -540,7 +547,7 @@ type Task struct {
 ```
 
 <a name="URLTemplates"></a>
-## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L315-L325>)
+## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L316-L326>)
 
 URLTemplates specifies the URL templates of one public address of the issuers. A template names the issuer with \`:ISSUER\_ID\`, which the CA replaces with the Subject Key Identifier of the issuer; write it so, since the configuration loader expands \`$\{ISSUER\_ID\}\` as an environment variable.
 
