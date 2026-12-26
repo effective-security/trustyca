@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -16,13 +17,16 @@ import (
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/pkg/tasks"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
+	trustyTasks "github.com/effective-security/trustyca/server/tasks"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/x/guid"
+	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/stretchr/testify/assert"
@@ -141,7 +145,7 @@ func Test_AppInitWithRun(t *testing.T) {
 	app.OnClose(c)
 
 	err = app.Run(nil)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// the dry run opened the DB to check its schema
 	var provider db.Provider
@@ -168,13 +172,111 @@ func Test_AppInitWithCfg(t *testing.T) {
 		"--backend-listen-url", testutils.CreateURL("http", "localhost"),
 		"--aia-listen-url", testutils.CreateURL("http", "localhost"),
 	})
-	defer app.OnClose(c)
+	app.OnClose(c)
 
 	err = app.loadConfig()
 	require.NoError(t, err)
 
 	_, err = app.containerFactory()
 	require.NoError(t, err)
+
+	require.NoError(t, app.Close())
+	assert.True(t, c.closed)
+}
+
+// Test_App_CloseWaitsForTasks fails the start of an app after a task began its
+// first run: the run ends before the app closes the DB it uses
+func Test_App_CloseWaitsForTasks(t *testing.T) {
+	const taskName = "test_db_user"
+	// long enough to be in flight when Run returns
+	const transactions = 200
+	done := make(chan error, 1)
+	trustyTasks.Factories[taskName] = func(s tasks.Scheduler, name, schedule string, _ ...string) any {
+		return func(p db.Provider) error {
+			task, err := tasks.NewTask(schedule)
+			if err != nil {
+				return err
+			}
+			task.Do(name, func() {
+				err := errors.New("the run did not end")
+				defer func() { done <- err }()
+				for range transactions {
+					var tx xdb.Provider
+					tx, err = p.BeginTx(context.Background(), nil)
+					if err != nil {
+						return
+					}
+					err = tx.Rollback()
+					if err != nil {
+						return
+					}
+				}
+			})
+			s.Add(task)
+			go task.Run()
+			return nil
+		}
+	}
+	t.Cleanup(func() { delete(trustyTasks.Factories, taskName) })
+
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+	app := NewApp([]string{
+		"--cfg", cfgFile,
+		"--wfe-listen-url", "none",
+		"--admin-listen-url", "none",
+		"--backend-listen-url", "none",
+		"--aia-listen-url", "none",
+	})
+	require.NoError(t, app.loadConfig())
+	app.cfg.Tasks = []config.Task{
+		{
+			Name:     taskName,
+			Schedule: "every 1 hour",
+		},
+		{
+			Name: "unknown",
+		},
+	}
+	err = app.Run(nil)
+	assert.EqualError(t, err, "task not registered: unknown")
+	require.NoError(t, app.Close())
+	select {
+	case err = <-done:
+		assert.NoError(t, err, "the DB was closed under the run")
+	case <-time.After(10 * time.Second):
+		require.Fail(t, "the task did not run")
+	}
+}
+
+// Test_waitTasks covers the bound of the wait: a run in flight and a first run
+// that has not begun are waited for until the timeout
+func Test_waitTasks(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	task, err := tasks.NewTask("every 1 hour")
+	require.NoError(t, err)
+	task.Do("blocked", func() {
+		close(started)
+		<-release
+	})
+	s := tasks.NewScheduler().Add(task)
+
+	const timeout = 50 * time.Millisecond
+	start := time.Now()
+	waitTasks(s, timeout)
+	assert.GreaterOrEqual(t, time.Since(start), timeout, "the first run has not begun")
+
+	go task.Run()
+	<-started
+	start = time.Now()
+	waitTasks(s, timeout)
+	assert.GreaterOrEqual(t, time.Since(start), timeout, "the run is in flight")
+	assert.True(t, task.IsRunning())
+
+	close(release)
+	waitTasks(s, tasksStopTimeout)
+	assert.False(t, task.IsRunning())
 }
 
 func Test_AppInstance_StartStop(t *testing.T) {

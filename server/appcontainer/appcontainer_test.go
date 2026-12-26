@@ -160,6 +160,20 @@ func TestProvideDb_Closed(t *testing.T) {
 	assert.NoError(t, provider.Close(), "closed twice")
 }
 
+// TestProvideDb_NoCloser covers a container without a closer: its caller closes
+// the DB
+func TestProvideDb_NoCloser(t *testing.T) {
+	container, err := NewContainerFactory(nil).
+		WithConfigurationProvider(func() (*config.Configuration, error) {
+			return testutils.LoadConfig("UNIT_TEST")
+		}).
+		CreateContainerWithDependencies()
+	require.NoError(t, err)
+	require.NoError(t, container.Invoke(func(p db.Provider) error {
+		return p.Close()
+	}))
+}
+
 type closerFunc func() error
 
 func (f closerFunc) Close() error { return f() }

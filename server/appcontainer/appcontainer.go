@@ -259,8 +259,9 @@ func provideJwt(cfg *config.Configuration, dp dataprotection.Provider, cache cac
 	return at, at, nil
 }
 
-// provideDb opens the DB of the process, which the closer closes. The owner of
-// the closer stops the servers and the scheduler, which use the DB, first.
+// provideDb opens the DB of the process, which the closer closes. The closer
+// waits for no user of the DB: its owner stops them first, and what still runs
+// then fails.
 func provideDb(cfg *config.Configuration, closer CloseRegistrator) (db.Provider, db.OrgsDb, db.OrgsReadonlyDb, db.CaDb, db.CaReadonlyDb, error) {
 	d, err := db.New(
 		cfg.SQL.DataSource,

@@ -33,6 +33,14 @@ import (
 
 var logger = xlog.NewPackageLogger("github.com/effective-security/trustyca/server", "app")
 
+const (
+	// tasksStopTimeout is how long the shutdown waits for the task runs in
+	// flight, once the servers are closed
+	tasksStopTimeout = 10 * time.Second
+	// tasksPollInterval is how often the shutdown checks these runs
+	tasksPollInterval = 10 * time.Millisecond
+)
+
 // appFlags specifies application flags
 type appFlags struct {
 	appinit.LogConfig
@@ -368,6 +376,27 @@ func (a *App) stopServers() {
 	}
 	for _, running := range a.servers {
 		running.Close()
+	}
+	if a.scheduler != nil {
+		waitTasks(a.scheduler, tasksStopTimeout)
+	}
+}
+
+// waitTasks waits, at most for the timeout, until the runs in flight of a
+// stopped scheduler end: Stop does not wait for them, and they use what the
+// closers of the app close. Every task runs once when it is scheduled, on a
+// goroutine of its own, so a task that has not run yet is about to.
+func waitTasks(scheduler tasks.Scheduler, timeout time.Duration) {
+	deadline := time.Now().Add(timeout)
+	for _, task := range scheduler.List() {
+		// the count first: a run that starts between the two is running
+		for task.RunCount() == 0 || task.IsRunning() {
+			if time.Now().After(deadline) {
+				logger.KV(xlog.WARNING, "reason", "task_running", "task", task.Name(), "timeout", timeout.String())
+				break
+			}
+			time.Sleep(tasksPollInterval)
+		}
 	}
 }
 

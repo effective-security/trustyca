@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-065.
+not, since an item is removed when it is fixed. The next free ID is F-066.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -27,6 +27,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-060 | internal/ca: Registry.FindIssuer, InvalidateIssuer | A lookup that runs during a renewal can cache the replaced issuer after the invalidation | correctness | LOW      | Open           |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
 | F-064 | server/service/auth: AuthProviderForEmail, isEmailAllowedLogin | A refused login by email stays refused for five minutes after an invitation or a DB failure | correctness | LOW      | Open           |
+| F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate, SQLProvider.BeginTx | Closing the DB leaves the connection of its migrations open, and BeginTx on a closed DB panics | correctness | LOW      | Open           |
 
 ## Details
 
@@ -193,3 +194,20 @@ restricted to invited users only` from that instance until the entry expires.
 login that names its provider is not affected. Fix: answer a DB failure as
 unavailable without remembering it, and drop the entry of the address when an
 invitation is created, or keep refusals for a much shorter time.
+
+### F-065: What the close of the DB leaves to xdb
+
+Two behaviours of `xdb` v1.0.176 outlast `provider.Close`. `migrate.Migrate`
+takes a connection of the pool for the migrations (`postgres.WithInstance` of
+golang-migrate) and never releases it, so the close does not reach it: a server
+holds one idle connection for its lifetime, and a test process one for each
+container it built over a configuration with `sql.migrations_dir`. A long loop
+such as `go test -count=10 ./server/service/backend/` can still reach the limit
+of the local PostgreSQL. And `SQLProvider.Close` clears its connection, which
+`BeginTx` then dereferences: a transaction started after the close panics, where
+a statement returns `sql: database is closed`. A task run or a handler that
+outlives the shutdown can reach it; the process is exiting then, and the panic of
+a task is recovered and logged. Fix in `xdb`: run the migrations over a
+connection that `Migrate` closes (`postgres.WithConnection`), and return an error
+from `BeginTx` of a closed provider without a race with `Close`; then raise the
+version here.
