@@ -62,7 +62,7 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 			return
 		}
 
-		idpuserEmail := strings.ToLower(strings.TrimSpace(urlutil.GetValue(qs, "idpuser.email")))
+		idpuserEmail := normalEmail(urlutil.GetValue(qs, "idpuser.email"))
 		loginHint := cmp.Or(urlutil.GetValue(qs, "login_hint"), idpuserEmail)
 
 		provFromParams := cmp.Or(urlutil.GetValue(qs, "provider"), urlutil.GetValue(qs, "idp"))
@@ -78,7 +78,13 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 		}
 
 		if req.Provider == pb.IDP_Undefined && idpuserEmail != "" {
-			prov, err := s.AuthProviderForEmail(ctx, idpuserEmail)
+			err := validLoginEmail(ctx, idpuserEmail)
+			if err != nil {
+				// not an address the API takes: the answer of every route
+				marshal.WriteJSON(w, r, err)
+				return
+			}
+			prov, err := s.providerForEmail(ctx, idpuserEmail)
 			if errors.Is(err, errLoginUnavailable) {
 				// not the refusal of an address
 				writeLoginError(w, r, err)

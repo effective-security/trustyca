@@ -56,7 +56,7 @@ func (s *Service) GetProviders(ctx context.Context, req *pb.AuthProvidersRequest
 		AuthURL: s.cfg.Auth.AuthURL,
 	}
 
-	email := strings.ToLower(strings.TrimSpace(req.Email))
+	email := normalEmail(req.Email)
 	if email == "" {
 		res.ProviderNames = s.oauthProvider.ClientNames()
 	} else {
@@ -85,7 +85,7 @@ func (s *Service) AuthProvidersHandler() restserver.Handle {
 			if err != nil {
 				return
 			}
-			email = strings.ToLower(strings.TrimSpace(req.Email))
+			email = normalEmail(req.Email)
 		}
 		ctx := r.Context()
 

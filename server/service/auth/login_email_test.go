@@ -3,6 +3,7 @@ package auth_test
 import (
 	"bytes"
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/server/service/auth"
@@ -74,6 +76,13 @@ func (d *emailDb) count(email string) int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.reads[email]
+}
+
+// asked returns the addresses whose user the DB was asked for
+func (d *emailDb) asked() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Sorted(maps.Keys(d.reads))
 }
 
 func (d *emailDb) GetUserByEmail(ctx context.Context, email string) (*model.User, error) {
@@ -379,7 +388,10 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 		// an address longer than the API takes is refused on every route
 		// before the DB is asked or anything is remembered
 		edb.fail(nil, nil)
-		const tooLong = "bad_request: Email: maximum length is 160"
+		const (
+			tooLong     = "bad_request: Email: maximum length is 160"
+			tooLongJSON = `{"code":"bad_request","message":"Email: maximum length is 160"}`
+		)
 		at := "@" + domain
 		long := strings.Repeat("a", 161-len(at)) + at
 		for range 2 {
@@ -394,7 +406,7 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 		r.Header.Set(header.ContentType, header.ApplicationJSON)
 		service.AuthProvidersHandler()(w, r, nil)
 		assert.Equal(t, http.StatusBadRequest, w.Code)
-		assert.JSONEq(t, `{"code":"bad_request","message":"Email: maximum length is 160"}`, w.Body.String())
+		assert.JSONEq(t, tooLongJSON, w.Body.String())
 
 		w = httptest.NewRecorder()
 		service.AuthorizeHandler()(w, httptest.NewRequest(http.MethodGet, authorizeURL(url.Values{
@@ -402,7 +414,9 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 			"redirect_uri":  {consoleRedirect},
 			"response_type": {pb.OAuthResponseTypeToken},
 		}), nil), nil)
+		// the same answer, not the one of an address that has no provider
 		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.JSONEq(t, tooLongJSON, w.Body.String())
 		assert.Zero(t, edb.count(long))
 
 		// the longest address the API takes is looked up
@@ -598,7 +612,8 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 		// an instance with a memory of its own, which nobody tells about the
 		// invitation: its refusal lasts auth.RefusalTTL
 		clock := &testClock{at: time.Now()}
-		other := service.WithEmailMemory(clock.now)
+		other, err := service.WithEmailMemory(clock.now)
+		require.NoError(t, err)
 
 		email := emailAt(domain)
 		requireRestricted(t, other, email)
@@ -669,7 +684,8 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 		// refusal ends RefusalTTL after it asked, not after it answered
 		const late = 20 * time.Second
 		clock := &testClock{at: time.Now()}
-		other := service.WithEmailMemory(clock.now)
+		other, err := service.WithEmailMemory(clock.now)
+		require.NoError(t, err)
 		email := emailAt(domain)
 		held, release := edb.hold()
 
@@ -682,7 +698,7 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 		inviteEmail(t, email)
 		clock.add(late)
 		release()
-		err := <-done
+		err = <-done
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), restrictedLogin)
 
@@ -729,5 +745,171 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 		assert.Equal(t, []string{email}, listener.emails())
 		// and the service of the login itself, which this discovery lacks
 		requireProvider(t, service, email, pb.IDP_Google)
+	})
+}
+
+// TestAuthProviderForEmail_Spelling is one address written in more than one
+// way, with capitals and with white space around it: every spelling gets
+// the answer of the address, whichever comes first, from every source that
+// admits it, and the service remembers the address once, as a text of its
+// own. It registers a Google client with the shared service and changes its
+// configuration: not parallel.
+func TestAuthProviderForEmail_Spelling(t *testing.T) {
+	shared := testServer.Service(auth.ServiceName).(*auth.Service)
+	mx := newMXStub()
+	edb := newEmailDb()
+	service := shared.WithMXLookup(mx.lookup).WithDb(edb)
+	registerGoogle(t, shared)
+	google := strings.ToLower(pb.IDP_Google.String())
+
+	// newEmail returns an address of the domain with letters on both sides
+	newEmail := func(domain string) string {
+		return "user." + emailAt(domain)
+	}
+	plain := func(email string) string {
+		return email
+	}
+	typed := func(email string) string {
+		return " " + strings.ToUpper(email) + "\t"
+	}
+	// orders are the two spellings of an address, in both orders of the calls
+	orders := []struct {
+		name          string
+		first, second func(email string) string
+	}{
+		{
+			name:   "typed_first",
+			first:  typed,
+			second: plain,
+		},
+		{
+			name:   "plain_first",
+			first:  plain,
+			second: typed,
+		},
+	}
+	requireGoogle := func(t *testing.T, service *auth.Service, email string) {
+		t.Helper()
+		cl, err := service.AuthProviderForEmail(t.Context(), email)
+		require.NoError(t, err, "%q", email)
+		assert.Equal(t, google, cl.Config().ProviderID, "%q", email)
+	}
+	requireRefused := func(t *testing.T, service *auth.Service, email string) {
+		t.Helper()
+		_, err := service.AuthProviderForEmail(t.Context(), email)
+		require.Error(t, err, "%q", email)
+		assert.Equal(t, http.StatusForbidden, httperror.Status(err), "%q", email)
+		assert.Contains(t, err.Error(), restrictedLogin, "%q", email)
+	}
+
+	t.Run("allowed_domain", func(t *testing.T) {
+		// the configuration has one domain in lower case and the other the
+		// way someone typed it
+		lower, upper := newDomain(), newDomain()
+		allowDomains(t, lower, typed(upper))
+		configured := map[string]string{
+			"configured_plain": lower,
+			"configured_typed": upper,
+		}
+		for name, domain := range configured {
+			mx.set(domain, googleMX)
+			for _, order := range orders {
+				t.Run(name+"_"+order.name, func(t *testing.T) {
+					email := newEmail(domain)
+					requireGoogle(t, service, order.first(email))
+					requireGoogle(t, service, order.second(email))
+				})
+			}
+			// the second spelling is the remembered answer of the first one
+			assert.Equal(t, len(orders), mx.count(domain), name)
+		}
+		// the configuration admits them: the DB is not asked
+		assert.Empty(t, edb.asked())
+	})
+
+	t.Run("operator", func(t *testing.T) {
+		domain := newDomain()
+		mx.set(domain, googleMX)
+		operators := make([]string, len(orders))
+		for i := range operators {
+			operators[i] = newEmail(domain)
+		}
+		m := testServer.Configuration().IdentityMap
+		old := m.DPoP
+		t.Cleanup(func() { m.DPoP = old })
+		m.DPoP.Enabled = true
+		m.DPoP.Roles = map[string][]string{
+			authctx.AdminRoleName: operators,
+		}
+
+		for i, order := range orders {
+			t.Run(order.name, func(t *testing.T) {
+				requireGoogle(t, service, order.first(operators[i]))
+				requireGoogle(t, service, order.second(operators[i]))
+			})
+		}
+		assert.Equal(t, len(orders), mx.count(domain))
+		assert.Empty(t, edb.asked())
+	})
+
+	t.Run("not_admitted", func(t *testing.T) {
+		domain := newDomain()
+		mx.set(domain, googleMX)
+		for _, order := range orders {
+			t.Run(order.name, func(t *testing.T) {
+				// one refusal, whatever the spelling: the DB is asked once,
+				// for the address in lower case
+				email := newEmail(domain)
+				requireRefused(t, service, order.first(email))
+				requireRefused(t, service, order.second(email))
+				assert.Equal(t, 1, edb.count(email))
+
+				// and it ends with the admission of either spelling
+				inviteEmail(t, email)
+				service.EmailAdmitted(order.second(email))
+				requireGoogle(t, service, order.first(email))
+				assert.Equal(t, 2, edb.count(email))
+			})
+		}
+		for _, email := range edb.asked() {
+			assert.Equal(t, strings.ToLower(strings.TrimSpace(email)), email)
+		}
+	})
+
+	t.Run("padded", func(t *testing.T) {
+		// a short address in a long text. The service remembers the address,
+		// an admitted one and a refused one, and not a part of the text,
+		// which would stay in memory with it
+		pad := strings.Repeat(" ", 1<<16)
+		allowed := newDomain()
+		allowDomains(t, allowed)
+		mx.set(allowed, googleMX)
+		own, err := service.WithEmailMemory(time.Now)
+		require.NoError(t, err)
+
+		admitted, refused := newEmail(allowed), newEmail(newDomain())
+		texts := map[string]string{
+			admitted: pad + admitted + pad,
+			refused:  pad + refused + pad,
+		}
+		requireGoogle(t, own, texts[admitted])
+		requireRefused(t, own, texts[refused])
+
+		memory := own.EmailMemory()
+		assert.ElementsMatch(t, []string{admitted, refused}, memory)
+		for _, kept := range memory {
+			assert.False(t, auth.PartOf(kept, texts[kept]), kept)
+		}
+
+		// the REST handler decodes the text and answers for the address
+		email := newEmail(newDomain())
+		body := strings.NewReader(`{"Email":"` + pad + email + pad + `"}`)
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "https://"+apiHost+pb.PathForAuthProviders, body)
+		r.Header.Set(header.ContentType, header.ApplicationJSON)
+		own.AuthProvidersHandler()(w, r, nil)
+		assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+		assert.Equal(t, 1, edb.count(email))
+		assert.ElementsMatch(t, []string{admitted, refused, email}, own.EmailMemory())
 	})
 }

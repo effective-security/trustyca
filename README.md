@@ -264,6 +264,11 @@ An address with neither is refused with `no provider for email`: name the
 provider instead (`trustyca auth login google`). `trustyca auth providers
 --email <email>` prints the provider the server chooses.
 
+The server compares an address in lower case, without the white space around
+it, however it is typed. A domain of `auth.allowed_domains` may be written
+either way. Write the `emails` and `domains` of a client and the addresses
+of the `trustyca-admin` mapping in lower case: they are compared as written.
+
 Each instance remembers the provider it chose for an address for 5 minutes,
 and a refusal for 30 seconds, so that repeating such an address does not
 reach the database. An address that is admitted and has no provider is

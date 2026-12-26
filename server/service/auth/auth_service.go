@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -19,7 +20,6 @@ import (
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
-	"github.com/effective-security/x/slices"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/dataprotection"
@@ -104,6 +104,10 @@ func Factory(server gserver.GServer) any {
 		if err != nil {
 			return err
 		}
+		refused, err := newEmailRefusals(maxRefusals, refusalTTL, time.Now)
+		if err != nil {
+			return err
+		}
 		svc := &Service{
 			server:         server,
 			cfg:            cfg,
@@ -117,7 +121,7 @@ func Factory(server gserver.GServer) any {
 			authorizer:     authorizer,
 
 			allowedEmailsCache: expirable.NewLRU[string, *oauth2client.Client](maxEmailProviders, nil, emailProviderTTL),
-			refusedEmails:      newEmailRefusals(maxRefusals, refusalTTL, time.Now),
+			refusedEmails:      refused,
 			lookupMX:           resolveMX,
 		}
 
@@ -246,15 +250,42 @@ func (s *Service) SetAuthProvider(ctx context.Context, cfg *oauth2client.ClientC
 // it. Neither does a failure of the DB, which is errLoginUnavailable and
 // not a refusal.
 //
-// An address longer than the API takes (the limit of
-// pb.AuthProvidersRequest.Email, which the gRPC server checks before it
-// calls the service) is InvalidArgument on every route, before it is
-// remembered, looked up or logged.
+// The address is taken to its one form first (normalEmail), however the
+// caller writes it, and that form is what is admitted, selects the provider
+// and is remembered. One longer than the API takes is InvalidArgument
+// (validLoginEmail).
 func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (*oauth2client.Client, error) {
-	err := (&pb.AuthProvidersRequest{Email: email}).Validate(ctx)
+	email = normalEmail(email)
+	err := validLoginEmail(ctx, email)
 	if err != nil {
 		return nil, err
 	}
+	return s.providerForEmail(ctx, email)
+}
+
+// normalEmail returns the one form of an address of a login by email:
+// without the white space around it and in lower case, which is how the DB
+// compares the addresses of users and invitations. The routes and
+// AuthProviderForEmail take an address to it before anything else, and
+// EmailAdmitted does the same, so that the admission, the selection of the
+// provider and what the instance remembers never see two spellings of one
+// address.
+func normalEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+// validLoginEmail checks an address in the form of normalEmail against the
+// limit of the API (pb.AuthProvidersRequest.Email, which the gRPC server
+// checks for the address as it is sent, before it calls the service). A
+// longer one is InvalidArgument on every route, before it is looked up,
+// remembered or logged.
+func validLoginEmail(ctx context.Context, email string) error {
+	return (&pb.AuthProvidersRequest{Email: email}).Validate(ctx)
+}
+
+// providerForEmail is AuthProviderForEmail for an address that is in the
+// form of normalEmail and passed validLoginEmail
+func (s *Service) providerForEmail(ctx context.Context, email string) (*oauth2client.Client, error) {
 	if strings.HasPrefix(email, localEmailPrefix) && s.isLocal() {
 		return s.AuthProvider(ctx, pb.IDP_Local)
 	}
@@ -267,7 +298,7 @@ func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (*oaut
 		return nil, errRestrictedUsers
 	}
 
-	err = s.isEmailAllowedLogin(ctx, email)
+	err := s.isEmailAllowedLogin(ctx, email)
 	if err != nil {
 		if errors.Is(err, errRestrictedUsers) {
 			s.refusedEmails.add(email, lookup)
@@ -282,16 +313,19 @@ func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (*oaut
 	if cl == nil {
 		return nil, httperror.Forbidden("no provider for email: %s", email)
 	}
-	s.allowedEmailsCache.Add(email, cl)
+	// a copy, as emailRefusals keeps one: the address can be a part of a much
+	// longer text of the request, which the cache would keep in memory
+	s.allowedEmailsCache.Add(strings.Clone(email), cl)
 	return cl, nil
 }
 
 // EmailAdmitted tells the service that the address may now start a login by
 // email: it was invited, or it is a user. The service forgets that it
 // refused the address; the instances that are not told keep their refusal
-// for refusalTTL at most.
+// for refusalTTL at most. The address can be written in any way: it is
+// taken to its one form (normalEmail).
 func (s *Service) EmailAdmitted(email string) {
-	s.refusedEmails.admit(email)
+	s.refusedEmails.admit(normalEmail(email))
 }
 
 // loginAdmission is an auth service of the process, as far as another one
@@ -331,7 +365,7 @@ func (s *Service) isAllowedRedirect(redirect string) error {
 		return httperror.Forbidden("invalid redirect_url")
 	}
 
-	if !slices.ContainsString(s.cfg.Auth.AllowedRedirectDomains, u.Hostname()) {
+	if !slices.Contains(s.cfg.Auth.AllowedRedirectDomains, u.Hostname()) {
 		return httperror.Forbidden("redirect_url not_allowed")
 	}
 	return nil
@@ -347,10 +381,20 @@ func (s *Service) isAllowedRedirect(redirect string) error {
 // provider, not who gets a token: the callback checks
 // auth.require_invitations for the verified address and the method of the
 // login.
+//
+// The address is in the form of normalEmail, and every source is asked in
+// that form: the allowed domains are compared in it, however they are
+// written in the configuration, the DB compares in lower case, and the
+// mapping of the operators is compared as it is written, which is how the
+// listener gives the role to the address of a token, and a token has the
+// address in lower case.
 func (s *Service) isEmailAllowedLogin(ctx context.Context, email string) error {
 	parts := strings.Split(email, "@")
 	domain := parts[len(parts)-1]
-	if slices.ContainsString(s.cfg.Auth.AllowedDomains, domain) {
+	allowed := slices.ContainsFunc(s.cfg.Auth.AllowedDomains, func(configured string) bool {
+		return normalEmail(configured) == domain
+	})
+	if allowed {
 		return nil
 	}
 
