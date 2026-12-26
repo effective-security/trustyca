@@ -139,9 +139,10 @@ type Auth struct {
 
 	// AllowedRedirectDomains specifies the list of allowed redirect URL
 	// domains: the whole host of the URL, without a port. The host of a URL
-	// may be written in any case; an entry is in lower case, without white
-	// space, and is not empty: the app does not start otherwise
-	// (CheckRedirectDomains).
+	// may be written in any case. An entry is a host name in lower case, in
+	// its xn-- form when it is not ASCII, an IPv4 address, or an IPv6 address
+	// in its canonical form without brackets: the app does not start with
+	// another one, such as a wildcard or a URL (CheckRedirectDomains).
 	AllowedRedirectDomains []string `json:"allowed_redirect_domains" yaml:"allowed_redirect_domains"`
 
 	// RecaptchaSiteKey specifies the reCAPTCHA v3 site key rendered on the

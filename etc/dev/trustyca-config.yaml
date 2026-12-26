@@ -52,9 +52,10 @@ auth:
     - tbilicode.com
     - effectivesecurity.pt
   allowed_redirect_domains:
-    # the hosts a login may redirect to: whole, in lower case and without a
-    # port; the server does not start with an entry in capitals, with white
-    # space or empty
+    # the hosts a login may redirect to, each by its whole name in lower case
+    # (xn-- when it is not ASCII) or by its IP address (IPv6 in the canonical
+    # form, without brackets). The server does not start with another entry,
+    # such as one with a scheme, a port, a wildcard or a dot at the end
     - app.dev.trustyca.io
     - auth.dev.trustyca.io
     - app.local.trustyca.io

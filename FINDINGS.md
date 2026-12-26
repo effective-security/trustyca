@@ -36,7 +36,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-083 | server/app: App.dryRun; server/appcontainer: the constructors | The dry run accepts settings that the start refuses: unknown services and tasks, and what most constructors load | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-090 | server/app: App.Run | The dry run opens the metrics port | correctness | LOW      | Open           |
-| F-091 | internal/config: CheckRedirectDomains | An entry of `auth.allowed_redirect_domains` that is not a plain host name or address passes the check at load | config | LOW      | Open           |
 
 ## Details
 
@@ -322,19 +321,3 @@ dry run with the Prometheus metrics enabled listens on their address. Next to a
 running instance of the same configuration it fails with the address in use,
 though it is meant to check the configuration without starting anything. Fix:
 set up the metrics after the branch of the dry run.
-
-### F-091: A redirect domain that is not a plain host name passes the check at load
-
-`CheckRedirectDomains` refuses an entry of `auth.allowed_redirect_domains` with
-ASCII capitals, with white space or empty. It says nothing about any other entry
-that is not a host name or an address in the form the login compares: one with a
-port or a scheme (`localhost:4200`, `https://app.example.com`), a wildcard
-(`*.example.com`), an address in brackets (`[::1]`), a dot at the end, capitals
-that are not ASCII, or a character that no host name has, such as a zero-width
-space, a byte order mark, a soft hyphen, a NUL or invalid UTF-8. Such an entry
-matches no host that a client can reach, or only an unusual spelling of one, so
-a login that uses the host gets `redirect_url not_allowed`. Fix: accept only what
-can be compared: a host name of lower-case ASCII letters, digits, hyphens and
-dots, without a dot at the end (another script in its `xn--` form), or an IP
-address in the form `url.URL.Hostname` returns. A configuration that lists
-another entry beside the right one would then not start.
