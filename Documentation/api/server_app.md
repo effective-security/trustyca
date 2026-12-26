@@ -89,7 +89,7 @@ func (a *App) Run(startedCh chan<- bool) error
 Run the application
 
 <a name="App.Server"></a>
-### func \(\*App\) [Server](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L409>)
+### func \(\*App\) [Server](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L418>)
 
 ```go
 func (a *App) Server(name string) gserver.GServer
