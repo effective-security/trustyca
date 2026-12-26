@@ -366,6 +366,17 @@ issuer forms of the console read it. An issuer registered before the list
 keeps its address, and `Issuer.UnlistedURLs` reports it in the answers on
 issuers and in both CLIs.
 
+What the console could not learn from the API followed (RM-017):
+`ServerMetadata.OrgKeyProviders` says whether an org can register key
+providers and whether with an AWS role; an Active issuer reports the
+addresses a renewal does not inherit (`UninheritedURLs`), the CA profile
+that signed its certificate (`CAProfile`, the column `issuer.ca_profile`,
+empty for a certificate of another tier and for the issuers registered
+before it) and its key (`KeySpec`, with `KeySpecUnsupported` when the
+service generates no such key); and the preview of a ceremony for the
+key of a Pending issuer names the Active issuer of its label (`ActiveID`,
+`ActiveSha256`).
+
 ### Phase 19: key providers of an org
 
 Done. It is built on `xpki` v2.1.349, which loads a key from a given provider,

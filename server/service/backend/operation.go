@@ -188,6 +188,9 @@ type registerIssuerOp struct {
 	parent *core.Resolution
 	// replaces is the Active issuer that has the label; nil when there is none
 	replaces *model.Issuer
+	// active is the Active issuer with the label of an issuer that is
+	// registered as Pending, which replaces nothing; nil when there is none
+	active *model.Issuer
 	// candidate is the issuer before it has a key: its scope, its label and
 	// its settings
 	candidate *model.Issuer
@@ -246,9 +249,10 @@ func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.Registe
 	if err != nil {
 		return nil, err
 	}
-	var replaces *model.Issuer
+	var replaces, active *model.Issuer
 	if req.ParentID == "" && req.Type != pb.AuthorityType_Root {
 		err = held.checkPending(ctx, req.ReplaceID)
+		active = held.active
 	} else {
 		replaces, err = s.replacedIssuer(ctx, orgID, held, req.Type, req.ReplaceID)
 	}
@@ -305,6 +309,7 @@ func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.Registe
 		},
 		profileLabel: req.Profile,
 		replaces:     replaces,
+		active:       active,
 		candidate:    candidate,
 	}
 	switch {
@@ -374,6 +379,7 @@ func (op *registerIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, e
 	p.IssuerLabel = op.req.Label
 	p.KeyProvider = op.req.Provider.Name
 	previewReplaced(p, op.replaces)
+	previewActive(p, op.active)
 	return p, nil
 }
 

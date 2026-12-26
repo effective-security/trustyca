@@ -16,6 +16,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
@@ -37,12 +38,10 @@ const (
 	DefaultKeyAlgo = csr.AlgoECDSA
 	// KeyAlgoRSA, KeyAlgoECDSA and KeyAlgoMLDSA are the algorithms a KeySpec
 	// accepts, as csr.KeyRequest spells them; "MLDSA" is accepted for
-	// KeyAlgoMLDSA
+	// KeyAlgoMLDSA (pbconv.NormalKeyAlgo)
 	KeyAlgoRSA   = csr.AlgoRSA
 	KeyAlgoECDSA = csr.AlgoECDSA
 	KeyAlgoMLDSA = csr.AlgoMLDSA
-	// keyAlgoMLDSAAlias is the spelling of KeyAlgoMLDSA without the hyphen
-	keyAlgoMLDSAAlias = "MLDSA"
 	// DefaultKeySize is the curve of a generated key when the request names
 	// none
 	DefaultKeySize = 256
@@ -54,35 +53,25 @@ const (
 	keyLabelFormat = "trustyca/%d/%d/%s"
 )
 
-// allowedKeySizes lists the accepted sizes per key algorithm: the RSA
-// modulus in bits, the ECDSA curve size, or the ML-DSA (FIPS 204)
-// parameter set
-var allowedKeySizes = map[string][]int{
-	KeyAlgoRSA:   {2048, 3072, 4096},
-	KeyAlgoECDSA: {csr.CurveP256, csr.CurveP384},
-	KeyAlgoMLDSA: {csr.MLDSA44, csr.MLDSA65, csr.MLDSA87},
-}
-
 // KeySpec returns the algorithm and size of the key to generate for a
 // request; a nil or empty specification takes the defaults, and a size the
 // algorithm does not accept is an error, ErrInvalidIssuerRequest for
 // errors.Is. The algorithm is returned in the spelling of csr.KeyRequest: RSA,
-// ECDSA or ML-DSA.
+// ECDSA or ML-DSA. The algorithms and their sizes are those of
+// pbconv.KeySizes, which an issuer is reported by too
+// (pb.Issuer.KeySpecUnsupported).
 func KeySpec(spec *pb.KeySpec) (string, int, error) {
 	algo := DefaultKeyAlgo
 	size := DefaultKeySize
 	if spec != nil {
 		if spec.Algo != "" {
-			algo = strings.ToUpper(strings.TrimSpace(spec.Algo))
-			if algo == keyAlgoMLDSAAlias {
-				algo = KeyAlgoMLDSA
-			}
+			algo = pbconv.NormalKeyAlgo(spec.Algo)
 		}
 		if spec.Size != 0 {
 			size = int(spec.Size)
 		}
 	}
-	sizes, ok := allowedKeySizes[algo]
+	sizes, ok := pbconv.KeySizes(algo)
 	if !ok {
 		return "", 0, invalidIssuerRequest("unsupported key algorithm: %s", algo)
 	}
@@ -230,8 +219,11 @@ func (k *Keys) SetOrgProviders(orgs *OrgKeyProviders) {
 }
 
 // OrgProviders returns the key providers the orgs bring; nil when the
-// instance has none
+// instance has none, or no key management at all
 func (k *Keys) OrgProviders() *OrgKeyProviders {
+	if k == nil {
+		return nil
+	}
 	return k.orgs
 }
 

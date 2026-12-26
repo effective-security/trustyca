@@ -46,6 +46,7 @@ func RegisterIssuer(args ...any) (string, string) {
 			Set(schema.Issuer.Config.Name, nil).
 			Set(schema.Issuer.CrlNumber.Name, nil).
 			Set(schema.Issuer.CrlSign.Name, nil).
+			Set(schema.Issuer.CaProfile.Name, nil).
 			SetExpr(schema.Issuer.CreatedAt.Name, exprNow).
 			SetExpr(schema.Issuer.UpdatedAt.Name, exprNow)
 		return q

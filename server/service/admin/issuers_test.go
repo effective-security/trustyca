@@ -2,8 +2,15 @@ package admin
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"fmt"
 	"io"
+	"math/big"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -185,6 +192,9 @@ func TestService_ListIssuers_UnlistedURLs(t *testing.T) {
 	assert.Equal(t, []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL}, res.Issuers[0].UnlistedURLs)
 	assert.Empty(t, res.Issuers[1].UnlistedURLs)
 	assert.False(t, res.URLsUnchecked)
+	// an address without the issuer in it is not taken by a renewal
+	assert.Equal(t, []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL}, res.Issuers[0].UninheritedURLs)
+	assert.Empty(t, res.Issuers[1].UninheritedURLs)
 	assert.Equal(t, 1, be.calls, "one request for a page")
 
 	// an empty page has nothing to check
@@ -198,6 +208,32 @@ func TestService_ListIssuers_UnlistedURLs(t *testing.T) {
 	res = list(old)
 	assert.Empty(t, res.Issuers[0].UnlistedURLs)
 	assert.True(t, res.URLsUnchecked)
+	// what a renewal inherits is a rule of the settings, not of the signing
+	// plane
+	assert.Equal(t, []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL}, res.Issuers[0].UninheritedURLs)
+
+	// so is the key of a certificate that the service does not generate
+	key, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "Imported Root"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	imported := issuer(3, `{}`)
+	imported.Pem = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	res = list(old, imported)
+	assert.Nil(t, res.Issuers[0].KeySpec)
+	assert.False(t, res.Issuers[0].KeySpecUnsupported)
+	require.NotNil(t, res.Issuers[1].KeySpec)
+	assert.EqualValues(t, 521, res.Issuers[1].KeySpec.Size)
+	assert.True(t, res.Issuers[1].KeySpecUnsupported)
 }
 
 // stalledBackend does not answer before the end of the context

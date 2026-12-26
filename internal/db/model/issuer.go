@@ -1,6 +1,7 @@
 package model
 
 import (
+	"crypto"
 	"crypto/x509"
 	"encoding/pem"
 	"strconv"
@@ -30,6 +31,9 @@ func (m *Issuer) Validate() error {
 		return errors.New("invalid issuer status")
 	}
 	if err := validateLength("skid", m.Skid, MaxLenForLabel, true); err != nil {
+		return err
+	}
+	if err := validateLength("CA profile", m.CaProfile, MaxLenForLabel, false); err != nil {
 		return err
 	}
 	if m.Status == pb.IssuerStatus_External {
@@ -165,6 +169,44 @@ func issuerConfig(id xdb.ID, config JSON) (*pb.IssuerConfig, error) {
 	return cfg, nil
 }
 
+// KeySpecOf returns the specification of a public key as the request for a
+// new issuer takes one (pb.KeySpec): the algorithm with the RSA modulus or
+// the ECDSA curve size in bits, or the ML-DSA parameter set. It is nil for
+// a key of another kind.
+func KeySpecOf(pub crypto.PublicKey) *pb.KeySpec {
+	ki, err := certutil.NewKeyInfo(pub)
+	if err != nil {
+		return nil
+	}
+	return &pb.KeySpec{
+		Algo: ki.Type,
+		Size: int32(ki.KeySize),
+	}
+}
+
+// KeySpec returns the specification of the key of the issuer, read from its
+// certificate, or from its request while it has none: what a request that
+// renews the issuer starts from. It is nil for a row whose certificate or
+// request does not parse, which reports no key rather than fail its list.
+func (m *Issuer) KeySpec() *pb.KeySpec {
+	if m.Pem != "" {
+		crt, err := certutil.ParseFromPEM([]byte(m.Pem))
+		if err != nil {
+			return nil
+		}
+		return KeySpecOf(crt.PublicKey)
+	}
+	block, _ := pem.Decode([]byte(m.CsrPem))
+	if block == nil {
+		return nil
+	}
+	req, err := x509.ParseCertificateRequest(block.Bytes)
+	if err != nil {
+		return nil
+	}
+	return KeySpecOf(req.PublicKey)
+}
+
 // Pb converts model to proto; the key ID and the protected key material are
 // never returned
 func (m *Issuer) Pb() (*pb.Issuer, error) {
@@ -200,6 +242,8 @@ func (m *Issuer) Pb() (*pb.Issuer, error) {
 		CrlSign:       m.CrlSign,
 		CreatedAt:     m.CreatedAt.String(),
 		UpdatedAt:     m.UpdatedAt.String(),
+		CAProfile:     m.CaProfile,
+		KeySpec:       m.KeySpec(),
 	}, nil
 }
 

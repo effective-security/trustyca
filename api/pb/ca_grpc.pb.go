@@ -171,9 +171,11 @@ type CAClient interface {
 	// the certificates of an issuer to point at (the AIA issuer certificate,
 	// the OCSP responder and the CRL distribution point), each with the URL
 	// templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
-	// one to offer first. The answer is the configuration of the server
-	// (ca.issuer_urls), the same for every org: nothing of it is derived
-	// from the request or from the addresses the server listens on.
+	// one to offer first, and whether an org can register key providers of
+	// its own, with an AWS role or without. The answer is the configuration
+	// of the server (ca.issuer_urls, ca.org_key_providers), the same for
+	// every org: nothing of it is derived from the request or from the
+	// addresses the server listens on.
 	GetServerMetadata(ctx context.Context, in *GetServerMetadataRequest, opts ...grpc.CallOption) (*ServerMetadata, error)
 	// GetIssuer returns the issuer by ID, label or IKID
 	GetIssuer(ctx context.Context, in *GetIssuerRequest, opts ...grpc.CallOption) (*Issuer, error)
@@ -815,9 +817,11 @@ type CAServer interface {
 	// the certificates of an issuer to point at (the AIA issuer certificate,
 	// the OCSP responder and the CRL distribution point), each with the URL
 	// templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
-	// one to offer first. The answer is the configuration of the server
-	// (ca.issuer_urls), the same for every org: nothing of it is derived
-	// from the request or from the addresses the server listens on.
+	// one to offer first, and whether an org can register key providers of
+	// its own, with an AWS role or without. The answer is the configuration
+	// of the server (ca.issuer_urls, ca.org_key_providers), the same for
+	// every org: nothing of it is derived from the request or from the
+	// addresses the server listens on.
 	GetServerMetadata(context.Context, *GetServerMetadataRequest) (*ServerMetadata, error)
 	// GetIssuer returns the issuer by ID, label or IKID
 	GetIssuer(context.Context, *GetIssuerRequest) (*Issuer, error)

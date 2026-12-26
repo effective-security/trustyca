@@ -119,6 +119,47 @@ func SetUnlistedURLs(urls *pb.IssuerURLs, issuers ...*pb.Issuer) {
 	}
 }
 
+// UninheritedURLs returns the public addresses of the settings of an issuer
+// with the key identifier that a new issuer with its label does not take, in
+// the order of the settings: the one rule of a request without settings and
+// of what an issuer reports. An AIA or CRL address without the issuer in it
+// is one fixed address, where the certificates of the new issuer would find
+// the certificate or the CRL of another key. An OCSP request names its
+// issuer, so one address may serve several issuers, unless it has the key
+// identifier of this one: that address answers for no other issuer.
+func UninheritedURLs(cfg *pb.IssuerConfig, skid string) []pb.IssuerURLField_Enum {
+	var res []pb.IssuerURLField_Enum
+	if isFixedURL(cfg.GetAiaURL(), skid) {
+		res = append(res, pb.IssuerURLField_AiaURL)
+	}
+	ocsp := cfg.GetOcspURL()
+	if ocsp != "" && skid != "" && strings.Contains(strings.ToLower(ocsp), strings.ToLower(skid)) {
+		res = append(res, pb.IssuerURLField_OcspURL)
+	}
+	if isFixedURL(cfg.GetCrlURL(), skid) {
+		res = append(res, pb.IssuerURLField_CrlURL)
+	}
+	return res
+}
+
+// isFixedURL says whether an address is the same for every issuer: it has
+// no placeholder of the issuer
+func isFixedURL(template, skid string) bool {
+	return template != "" && ExpandIssuerURL(template, skid) == template
+}
+
+// SetUninheritedURLs sets the UninheritedURLs of the issuers. Only an Active
+// issuer has any: a request without settings takes the ones of the Active
+// issuer with its label.
+func SetUninheritedURLs(issuers ...*pb.Issuer) {
+	for _, issuer := range issuers {
+		issuer.UninheritedURLs = nil
+		if issuer.Status == pb.IssuerStatus_Active {
+			issuer.UninheritedURLs = UninheritedURLs(issuer.Config, issuer.SKID)
+		}
+	}
+}
+
 // IssuerURLListed says whether the settings of an issuer may name the
 // template: the list has it, in either spelling of the placeholder, or there
 // is no list, or no address

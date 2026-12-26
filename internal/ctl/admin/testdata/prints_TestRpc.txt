@@ -2004,6 +2004,10 @@ Trust policy of the role:
 			"Mode": 2,
 			"Default": "http://localhost:8888/v1/crl/:ISSUER_ID"
 		}
+	},
+	"OrgKeyProviders": {
+		"Enabled": true,
+		"AWSRole": true
 	}
 }
 
@@ -2016,6 +2020,9 @@ Trust policy of the role:
 │ OCSP URL │ Unconfigured │                                          │         │
 │ CRL URL  │ Suggested    │ http://localhost:8888/v1/crl/:ISSUER_ID  │ *       │
 └──────────┴──────────────┴──────────────────────────────────────────┴─────────┘
+
+ Key Providers of Orgs │ enabled  
+ AWS Role              │ accepted 
 
 
 - TestRpc/Test_PolicyCmds/json:

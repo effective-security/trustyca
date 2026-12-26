@@ -1,6 +1,6 @@
 # trustyca
 
-Lightweight Certification Authority
+Lightweight Certification Authority for Post Quantum Cryptography
 
 ## Requirements
 
@@ -302,7 +302,8 @@ the server offers and an optional `allowed` list per address (`aia`,
 template or none; without one, any address is accepted. An instance of an
 offline tier names the listener of the online instance that publishes for
 it. The console and the CLI read them from the server
-(`CA.GetServerMetadata`):
+(`CA.GetServerMetadata`), which also says whether an org can register key
+providers of its own, and whether with an AWS role:
 
     bin/trustyca -s https://localhost:8880 ca metadata      # the templates the server offers and accepts
     bin/trustycactl -s https://localhost:8880 ca metadata   # the same, for the operator

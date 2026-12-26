@@ -376,7 +376,10 @@ without a signature (`authority.PreviewRoot`, `Issuer.Preview` of `xpki`;
 for a new issuer with a key that is made for the preview and thrown away),
 and keeps what a reviewer needs from it: subject, issuer, validity, key
 usage, path length, the AIA and CRL addresses, the algorithms. A request
-for a key alone shows its subject and its key; an activation, an import and
+for a key alone shows its subject and its key, and the Active issuer of its
+label when there is one, with the SHA-256 of its certificate (`ActiveID`,
+`ActiveSha256`): the approvers see that the key is a renewal, while the
+issuer to replace stays the choice of the activation; an activation, an import and
 a destruction show the certificate itself with its SHA-256. That preview is
 the rehearsal of `xpkitui`, in the form a web page can show. No key is made
 and nothing is signed before the execution.
@@ -719,6 +722,11 @@ issuer is made in one. The issuers that have their key in one still sign, as
 the wrapped software keys do under `ca.allow_software_keys: false`, and a
 provider can still be listed and deleted.
 
+`GetServerMetadata` reports both settings to every member of an org
+(`OrgKeyProviders.Enabled` and `AWSRole`, DESIGN.md section 5.6), so a
+console offers the registration, and the role form, only where the
+deployment takes them.
+
 ## 7. Profile catalog
 
 | Level | What it is | Who changes it | How a request finds it |
@@ -999,6 +1007,7 @@ there is no new migration (PLAN.md, Notes).
 | `last_crl` | `ikid`, `crl_number`, `this_update`, `pem_sha256`, `created_at`, `updated_at`: the last CRL imported for an upstream CA, kept after the last `External` row of it is removed (section 9) | Primary key `ikid`. No `org_id`: the deployment has one CRL for a key identifier. Rows are never deleted |
 | `certificate_profile` | No column: the name of the template a copy came from is in `config` (`CertProfile.Template`), since nothing in the database refers to a template | |
 | `issuer` | `crl_sign`: the certificate has the cRLSign key usage; an issuer without it publishes no CRL (a STIR/SHAKEN CA) | |
+| `issuer` | `ca_profile`: the label of the CA profile that signed the certificate of a root, or of an issuer a parent of its scope signed; empty for a certificate signed in another tier. No column for the key: `Issuer.KeySpec` is read from the certificate, or from `csr_pem`, when the row is read | No index: no query filters by it |
 | `issuer` | No column for the digest of the request: `CsrSha256` is computed from `csr_pem` when the row is read | |
 
 ## 13. Development and tests
@@ -1084,7 +1093,8 @@ org has.
 | Sign a CA request (the parent tier, when it is an org here) | A ceremony of `IssuerCertificate`, with its preview |
 | Ceremonies: the list, the review with the preview and the digests, approve, reject, execute, the record | `ListCeremonies`, `GetCeremony`, `ApproveCeremony`, `RejectCeremony`, `ExecuteCeremony` |
 | Key provider of a new issuer | `GetKeyProviders` |
-| Key providers of the org: register, the trust policy to install, verify, replace the credentials, delete | `GetOrgKeyProviders`, `RegisterKeyProvider`, `VerifyKeyProvider`, `UpdateKeyProvider`, `DeleteKeyProvider` |
+| Key providers of the org: register, the trust policy to install, verify, replace the credentials, delete | `GetOrgKeyProviders`, `RegisterKeyProvider`, `VerifyKeyProvider`, `UpdateKeyProvider`, `DeleteKeyProvider`; `GetServerMetadata` (`OrgKeyProviders`) says whether to offer the page, and the role form |
+| Renewal of an issuer: the CA profile and the key to start from, and the addresses the new issuer has to name | `Issuer.CAProfile`, `KeySpec` (with `KeySpecUnsupported` for a key the service does not generate), `UninheritedURLs`; the preview of the key of a Pending issuer names the Active one (`ActiveID`) |
 | AIA, OCSP and CRL addresses of a new issuer: the template to offer, the ones to choose from, or a free field | `GetServerMetadata` (`IssuerURLs`, by `Mode`) |
 | Profiles: the catalog, and adopting a template | `GetProfileTemplates`, `RegisterProfile` with `Template` |
 | Upstream CAs and their CRLs | `ListIssuers` with the status `External`, `ImportCrl`, `GetCRL`, `DeleteIssuer` |

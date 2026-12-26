@@ -441,6 +441,11 @@ ALTER TABLE trustyca.key_provider
 -- key usage, or no key usage extension. An issuer without it publishes no
 -- CRL: another party does (the policy administrator of a STIR/SHAKEN
 -- authority). It is set with the certificate, FALSE while Pending.
+-- ca_profile is the label of the CA profile that signed the certificate, for
+-- a root and for an issuer that a parent of its scope signed: what a request
+-- that renews the issuer starts from. It is empty for a certificate that was
+-- signed outside the scope (an activation, an import, an upstream CA) and
+-- while Pending, and no query filters by it.
 -- status 5 (External) is an upstream CA of the org: a CA above one of its
 -- issuers whose key is not in the deployment. The row is the certificate
 -- only: key_provider and key_id are empty, and crl_number is the number of
@@ -481,6 +486,7 @@ CREATE TABLE IF NOT EXISTS trustyca.issuer
     config JSONB NOT NULL DEFAULT '{}',
     crl_number BIGINT NOT NULL DEFAULT 0,
     crl_sign BOOLEAN NOT NULL DEFAULT FALSE,
+    ca_profile VARCHAR(64) COLLATE pg_catalog."default" NOT NULL DEFAULT '',
     created_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT issuer_pkey PRIMARY KEY (id),

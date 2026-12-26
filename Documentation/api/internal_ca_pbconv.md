@@ -33,12 +33,17 @@ ExpandIssuerURL replaces the issuer placeholders of the AIA, CRL and OCSP URL te
 - [func IssuerConfigFromPb\(label string, c \*pb.IssuerConfig\) \(\*authority.IssuerConfig, error\)](<#IssuerConfigFromPb>)
 - [func IssuerConfigToPb\(c \*authority.IssuerConfig\) \*pb.IssuerConfig](<#IssuerConfigToPb>)
 - [func IssuerURLListed\(template string, allowed \[\]string\) bool](<#IssuerURLListed>)
+- [func KeySizes\(algo string\) \(\[\]int, bool\)](<#KeySizes>)
 - [func LoadProfile\(file, label string\) \(\*pb.CertProfile, error\)](<#LoadProfile>)
 - [func LoadProfiles\(dir string\) \(\[\]\*pb.CertProfile, error\)](<#LoadProfiles>)
 - [func NormalIssuerURL\(template string\) string](<#NormalIssuerURL>)
+- [func NormalKeyAlgo\(algo string\) string](<#NormalKeyAlgo>)
 - [func ProfileFromPb\(p \*pb.CertProfile\) \(\*authority.CertProfile, error\)](<#ProfileFromPb>)
 - [func ProfileToPb\(label string, p \*authority.CertProfile\) \*pb.CertProfile](<#ProfileToPb>)
+- [func SetKeySpecUnsupported\(issuers ...\*pb.Issuer\)](<#SetKeySpecUnsupported>)
+- [func SetUninheritedURLs\(issuers ...\*pb.Issuer\)](<#SetUninheritedURLs>)
 - [func SetUnlistedURLs\(urls \*pb.IssuerURLs, issuers ...\*pb.Issuer\)](<#SetUnlistedURLs>)
+- [func UninheritedURLs\(cfg \*pb.IssuerConfig, skid string\) \[\]pb.IssuerURLField\_Enum](<#UninheritedURLs>)
 
 
 ## Constants
@@ -71,7 +76,7 @@ var ProfileFileExtensions = []string{".yaml", ".yml"}
 ```
 
 <a name="ExpandIssuerURL"></a>
-## func [ExpandIssuerURL](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/config.go#L132>)
+## func [ExpandIssuerURL](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/config.go#L173>)
 
 ```go
 func ExpandIssuerURL(template, skid string) string
@@ -116,13 +121,22 @@ func IssuerConfigToPb(c *authority.IssuerConfig) *pb.IssuerConfig
 IssuerConfigToPb converts the configuration of a ca\-config issuer to the runtime settings stored on its row: the AIA section, the allowed profiles and the extension policy. File locations and the loaded profiles are not settings of the row.
 
 <a name="IssuerURLListed"></a>
-## func [IssuerURLListed](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/config.go#L125>)
+## func [IssuerURLListed](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/config.go#L166>)
 
 ```go
 func IssuerURLListed(template string, allowed []string) bool
 ```
 
 IssuerURLListed says whether the settings of an issuer may name the template: the list has it, in either spelling of the placeholder, or there is no list, or no address
+
+<a name="KeySizes"></a>
+## func [KeySizes](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/keyspec.go#L38>)
+
+```go
+func KeySizes(algo string) ([]int, bool)
+```
+
+KeySizes returns the sizes of the keys the service generates for an algorithm in the spelling of NormalKeyAlgo, and false for an algorithm it makes no key of. It is the one list for the check of a request and for the report of an issuer.
 
 <a name="LoadProfile"></a>
 ## func [LoadProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/file.go#L29>)
@@ -151,6 +165,15 @@ func NormalIssuerURL(template string) string
 
 NormalIssuerURL returns the template with the \`:ISSUER\_ID\` placeholder in place of \`$\{ISSUER\_ID\}\`: the two spell one template
 
+<a name="NormalKeyAlgo"></a>
+## func [NormalKeyAlgo](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/keyspec.go#L26>)
+
+```go
+func NormalKeyAlgo(algo string) string
+```
+
+NormalKeyAlgo returns the algorithm of a pb.KeySpec in the spelling of csr.KeyRequest: RSA, ECDSA or ML\-DSA, for which "MLDSA" is accepted. An algorithm the service does not know is returned in upper case.
+
 <a name="ProfileFromPb"></a>
 ## func [ProfileFromPb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/profile.go#L19>)
 
@@ -169,6 +192,24 @@ func ProfileToPb(label string, p *authority.CertProfile) *pb.CertProfile
 
 ProfileToPb converts an authority profile, such as one loaded from a ca\-config file, to the profile definition stored for the label
 
+<a name="SetKeySpecUnsupported"></a>
+## func [SetKeySpecUnsupported](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/keyspec.go#L47>)
+
+```go
+func SetKeySpecUnsupported(issuers ...*pb.Issuer)
+```
+
+SetKeySpecUnsupported sets the KeySpecUnsupported of the issuers: the KeySpec an issuer reports is the key of its certificate, and a certificate that was signed elsewhere may have a key the service does not generate. A request for a new issuer with such a KeySpec is refused.
+
+<a name="SetUninheritedURLs"></a>
+## func [SetUninheritedURLs](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/config.go#L154>)
+
+```go
+func SetUninheritedURLs(issuers ...*pb.Issuer)
+```
+
+SetUninheritedURLs sets the UninheritedURLs of the issuers. Only an Active issuer has any: a request without settings takes the ones of the Active issuer with its label.
+
 <a name="SetUnlistedURLs"></a>
 ## func [SetUnlistedURLs](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/config.go#L99>)
 
@@ -177,5 +218,14 @@ func SetUnlistedURLs(urls *pb.IssuerURLs, issuers ...*pb.Issuer)
 ```
 
 SetUnlistedURLs sets the UnlistedURLs of the issuers: the addresses of their settings that the deployment does not list \(urls, the IssuerURLs of the server metadata\). Only an issuer that signs certificates, now or once it is activated, has any. An address without a list takes any template.
+
+<a name="UninheritedURLs"></a>
+## func [UninheritedURLs](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/config.go#L130>)
+
+```go
+func UninheritedURLs(cfg *pb.IssuerConfig, skid string) []pb.IssuerURLField_Enum
+```
+
+UninheritedURLs returns the public addresses of the settings of an issuer with the key identifier that a new issuer with its label does not take, in the order of the settings: the one rule of a request without settings and of what an issuer reports. An AIA or CRL address without the issuer in it is one fixed address, where the certificates of the new issuer would find the certificate or the CRL of another key. An OCSP request names its issuer, so one address may serve several issuers, unless it has the key identifier of this one: that address answers for no other issuer.
 
 Generated by [gomarkdoc](<https://github.com/princjef/gomarkdoc>)

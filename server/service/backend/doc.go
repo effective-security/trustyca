@@ -14,9 +14,13 @@
 // A method runs as its caller and checks the tenant scope of the request and of the rows it reaches (tenantScope).
 //
 // GetServerMetadata answers the public addresses the deployment configures
-// for its issuers (`ca.issuer_urls`), and the settings of an issuer name
-// one of the listed URL templates when the deployment lists them: the same
-// check for a direct call and for a ceremony (DESIGN.md section 5.6).
+// for its issuers (`ca.issuer_urls`) and whether it takes key providers of
+// orgs (`ca.org_key_providers`), and the settings of an issuer name one of
+// the listed URL templates when the deployment lists them: the same check
+// for a direct call and for a ceremony (DESIGN.md section 5.6). An issuer
+// reports the addresses that the deployment does not list and those that a
+// renewal does not inherit, the CA profile that signed its certificate and
+// its key.
 //
 // The service is built by its Factory from the app container; a test calls
 // it directly:

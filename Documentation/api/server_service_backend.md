@@ -10,7 +10,7 @@ Package backend implements the backend service \(privpb.Backend\): the CA of the
 
 The CA service of the tenants \(server/service/ca\) forwards every call here with the org of the caller's token and the caller's context: in process when both run in one process, else over gRPC, where the backend interceptor authorizes the forwarded caller again. Admin forwards operator requests with their explicit scope and the identity of the person. The RA calls directly with an explicit org. AIA calls SignOCSP. A method runs as its caller and checks the tenant scope of the request and of the rows it reaches \(tenantScope\).
 
-GetServerMetadata answers the public addresses the deployment configures for its issuers \(\`ca.issuer\_urls\`\), and the settings of an issuer name one of the listed URL templates when the deployment lists them: the same check for a direct call and for a ceremony \(DESIGN.md section 5.6\).
+GetServerMetadata answers the public addresses the deployment configures for its issuers \(\`ca.issuer\_urls\`\) and whether it takes key providers of orgs \(\`ca.org\_key\_providers\`\), and the settings of an issuer name one of the listed URL templates when the deployment lists them: the same check for a direct call and for a ceremony \(DESIGN.md section 5.6\). An issuer reports the addresses that the deployment does not list and those that a renewal does not inherit, the CA profile that signed its certificate and its key.
 
 The service is built by its Factory from the app container; a test calls it directly:
 
@@ -283,13 +283,13 @@ func (s *Service) GetProfileTemplates(ctx context.Context, req *privpb.GetProfil
 GetProfileTemplates returns the profile catalog of the deployment \(ca.profile\_catalog\): the templates an org copies its profiles from with RegisterProfile. A template belongs to no org and signs nothing, so the answer is the same for every org, in the order of the template names; it is empty in a deployment without a catalog.
 
 <a name="Service.GetServerMetadata"></a>
-### func \(\*Service\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/metadata.go#L20>)
+### func \(\*Service\) [GetServerMetadata](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/metadata.go#L22>)
 
 ```go
 func (s *Service) GetServerMetadata(ctx context.Context, req *privpb.GetServerMetadataRequest) (*pb.ServerMetadata, error)
 ```
 
-GetServerMetadata returns what the deployment tells the people who set up an issuer: the public addresses of \`ca.issuer\_urls\`, each with the URL templates the settings of an issuer may name and the one to offer first. It answers the configuration of this instance, which is the one that enforces it, and nothing of the request or of a listener; the answer is the same for every org, and an address the operator did not configure is returned as Unconfigured.
+GetServerMetadata returns what the deployment tells the people who set up an issuer: the public addresses of \`ca.issuer\_urls\`, each with the URL templates the settings of an issuer may name and the one to offer first, and whether an org can register key providers of its own, with an AWS role or without \(\`ca.org\_key\_providers\`\). It answers the configuration of this instance, which is the one that enforces it, and nothing of the request or of a listener; the answer is the same for every org, an address the operator did not configure is returned as Unconfigured, and an instance that takes no key providers of orgs says so.
 
 <a name="Service.GetSummary"></a>
 ### func \(\*Service\) [GetSummary](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/summary.go#L55>)

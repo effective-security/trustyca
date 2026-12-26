@@ -205,6 +205,8 @@ func (s *testSuiteGrpc) Test_MetadataCmd() {
 				Default: "http://localhost:8888/v1/crl/:ISSUER_ID",
 			},
 		},
+		// key providers of orgs with access keys only
+		OrgKeyProviders: &pb.OrgKeyProvidersMetadata{Enabled: true},
 	})
 	s.runPrinted(func() error { return (&ca.MetadataCmd{}).Run(s.Ctl) }, &pb.GetServerMetadataRequest{})
 }

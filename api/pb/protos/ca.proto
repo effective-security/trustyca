@@ -154,9 +154,11 @@ service CA {
     // the certificates of an issuer to point at (the AIA issuer certificate,
     // the OCSP responder and the CRL distribution point), each with the URL
     // templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
-    // one to offer first. The answer is the configuration of the server
-    // (ca.issuer_urls), the same for every org: nothing of it is derived
-    // from the request or from the addresses the server listens on.
+    // one to offer first, and whether an org can register key providers of
+    // its own, with an AWS role or without. The answer is the configuration
+    // of the server (ca.issuer_urls, ca.org_key_providers), the same for
+    // every org: nothing of it is derived from the request or from the
+    // addresses the server listens on.
     rpc GetServerMetadata(GetServerMetadataRequest) returns (ServerMetadata) {
         option (es.api.allowed_roles) = "Viewer,APIKey";
         option (es.api.scopes)        = "ca:read";
@@ -534,6 +536,26 @@ message ServerMetadata {
     // point at. It is always returned: an address the operator did not
     // configure has the mode Unconfigured.
     IssuerURLs IssuerURLs = 1 [json_name = "IssuerURLs"];
+    // OrgKeyProviders says what the deployment takes of the key providers
+    // the orgs bring (RegisterKeyProvider). It is always returned: a server
+    // that takes none answers it with Enabled false.
+    OrgKeyProvidersMetadata OrgKeyProviders = 2 [json_name = "OrgKeyProviders"];
+}
+
+// OrgKeyProvidersMetadata describes what the deployment takes of the key
+// providers of the orgs: their own accounts of a cloud key management
+// service (OrgKeyProvider). It is the configuration of the server
+// (ca.org_key_providers), the same for every org.
+message OrgKeyProvidersMetadata {
+    // Enabled says that an org can register key providers of its own.
+    // RegisterKeyProvider is refused otherwise.
+    bool Enabled = 1 [json_name = "Enabled"];
+    // AWSRole says that the deployment admits an AWS role as the
+    // credentials of a provider (KeyProviderCredentials.RoleARN): its
+    // operator configured the principal that the trust policy of the role
+    // names (OrgKeyProvider.TrustPolicy). Without it an AWS provider takes
+    // an access key only. False when Enabled is false.
+    bool AWSRole = 2 [json_name = "AWSRole"];
 }
 
 // ImportIssuerRequest specifies a request to import an existing issuer
@@ -1293,6 +1315,16 @@ message CeremonyPreview {
     // ReplaceSha256 is the SHA-256 of the DER of the certificate of the
     // issuer it replaces, in hex
     string ReplaceSha256 = 22 [json_name = "ReplaceSha256"];
+    // ActiveID is the ID of the issuer that was Active with the label when
+    // a ceremony for the key of a Pending issuer was created: the new key is
+    // a renewal. The ceremony replaces nothing: the activation of the
+    // Pending issuer names the issuer it replaces
+    // (ActivateIssuerRequest.ReplaceID). Empty when the label had no Active
+    // issuer, and for every other operation.
+    string ActiveID = 23 [json_name = "ActiveID"];
+    // ActiveSha256 is the SHA-256 of the DER of the certificate of the
+    // Active issuer with the label, in hex
+    string ActiveSha256 = 24 [json_name = "ActiveSha256"];
 }
 
 // CeremonyApproval is the decision of one person about a ceremony. It is

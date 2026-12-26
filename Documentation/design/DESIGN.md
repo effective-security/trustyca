@@ -464,7 +464,7 @@ able to sign with.
 | certificate    | `skid, ikid, serial_number, subject, issuer, sha256, not_before, not_after, pem, chain_pem, root_pem` | `UNIQUE (skid)` for the issuers that have a key: one key, one active certificate; renewal means key rotation. `UNIQUE (org_id, skid)` for the `External` rows |
 | pending        | `csr_pem`                                                                                             | set while `status = Pending`                                                                           |
 | key            | `key_provider, key_provider_id, key_id, key_protected`                                                | name of the key provider, its row when it is one of the org (section 5.3), and key ID; `key_protected` is dataprotection-wrapped PEM for software keys only |
-| runtime        | `config` JSONB (`pb.IssuerConfig`), `crl_number`, `crl_sign`                                          | AIA/CDP/OCSP URL templates, CRL and OCSP timings, allowed profiles; `crl_sign` is set with the certificate: it has the cRLSign key usage (section 8) |
+| runtime        | `config` JSONB (`pb.IssuerConfig`), `crl_number`, `crl_sign`, `ca_profile`                                          | AIA/CDP/OCSP URL templates, CRL and OCSP timings, allowed profiles; `crl_sign` is set with the certificate: it has the cRLSign key usage (section 8); `ca_profile` is the label of the CA profile that signed the certificate of a root, or of an issuer that a parent of its scope signed, and empty for a certificate signed elsewhere (an activation, an import, an upstream CA): `Issuer.CAProfile`, which a renewal starts from with `Issuer.KeySpec`, the key read from the certificate or from the CSR. The key is reported as it is: a certificate signed elsewhere may have one that the service does not generate (ECDSA P-521), and `Issuer.KeySpecUnsupported` says so, by the list that checks a registration (`pbconv.KeySizes`) |
 
 Lifecycle: `Pending -> Active -> Archived -> Destroyed`. Archived issuers do
 not sign new certificates but keep producing CRLs and OCSP. Destroyed issuers
@@ -938,6 +938,23 @@ as `IssuerURLs`, one entry per address with a mode:
   the list: when it does not answer within 2 seconds, or half of the time
   the caller has left, `IssuersResponse.URLsUnchecked` says that the
   addresses are not known to be listed.
+- `Issuer.UninheritedURLs` names the addresses of an `Active` issuer that a
+  new issuer with its label does not take, by the rule of a renewal without
+  a `Config` ([issuer-renewal.md](issuer-renewal.md) section 4): an AIA or
+  CRL address without the issuer in it, and an OCSP address with the key
+  identifier of the issuer. It is computed for each answer from the settings
+  of the row alone, so the support list has it without the signing plane,
+  and a console asks for the settings instead of learning the rule from a
+  refusal.
+
+The metadata also says what the deployment takes of the key providers of
+the orgs (`OrgKeyProviders`, [authorities.md](authorities.md) section 6.3):
+`Enabled` is `ca.org_key_providers.enabled`, and `AWSRole` says that an
+AWS provider may sign in with a role, which needs the `aws_principal` of the
+deployment and is false while the feature is off. The entry is always
+returned, so a console offers the registration of a provider, and the role
+form, only where the request would be taken, and tells a server that takes
+none from one that does not report it.
 - A configured template is an absolute `http` or `https` URL without
   credentials once the issuer is in place; another one refuses the start
   of the signing pod, as a `default` that is not `allowed` does.
@@ -1159,7 +1176,7 @@ maps these to `auth org`, `auth allowed`, `auth scope`, `org ...`,
 | Roots             | `RegisterRoot`, `ListRoots`                                                                                                       |
 | Profiles          | `RegisterProfile` (upsert by label; whole, or the copy of a `Template` of the catalog), `GetProfile`, `ListProfiles`, `DeleteProfile` |
 | Profile catalog   | `GetProfileTemplates` (`Viewer,APIKey` with `ca:read`): the templates of the deployment, whole (section 6)                        |
-| Server metadata   | `GetServerMetadata` (`Viewer,APIKey` with `ca:read`): the AIA, OCSP and CRL URL templates the deployment offers and accepts, one entry per address (section 5.6) |
+| Server metadata   | `GetServerMetadata` (`Viewer,APIKey` with `ca:read`): the AIA, OCSP and CRL URL templates the deployment offers and accepts, one entry per address, and whether it takes key providers of orgs, with an AWS role or without (section 5.6) |
 | Certificates      | `SignCertificate`, `GetCertificate`, `ListCertificates`, `UpdateCertificateLabel`, `RevokeCertificate`, `ListRevokedCertificates` |
 | Revocation status | `GetCRL`, `PublishCrls`, `ImportCrl` (the CRL of an upstream CA), `SignOCSP`                                                      |
 | Summary           | `GetSummary` (`Viewer,APIKey` with `ca:read`): the counts of the dashboard for the org or a `ProjectID`                           |

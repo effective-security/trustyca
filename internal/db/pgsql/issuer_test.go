@@ -46,8 +46,13 @@ func Test_Issuer(t *testing.T) {
 	assert.Equal(t, certutil.GetSubjectKeyID(root.Cert), rootIssuer.Skid)
 	assert.Equal(t, root.Cert.NotAfter.UnixMilli(), rootIssuer.NotAfter.UnixMilli())
 	assert.False(t, rootIssuer.CreatedAt.IsZero())
+	assert.Empty(t, rootIssuer.CaProfile, "a row without the CA profile of its certificate has none")
 
-	orgIssuer := registerIssuer(t, newTestIssuer(org.ID, xdb.ID(0), "L1", l1, pb.AuthorityType_Intermediate, rootIssuer.ID))
+	// the CA profile that signed the certificate is kept with the row
+	l1Row := newTestIssuer(org.ID, xdb.ID(0), "L1", l1, pb.AuthorityType_Intermediate, rootIssuer.ID)
+	l1Row.CaProfile = "INTERMEDIATE_CA"
+	orgIssuer := registerIssuer(t, l1Row)
+	assert.Equal(t, "INTERMEDIATE_CA", orgIssuer.CaProfile)
 	assert.Equal(t, org.ID.UInt64(), orgIssuer.OrgID.UInt64())
 	assert.Equal(t, rootIssuer.ID.UInt64(), orgIssuer.ParentID.UInt64())
 	assert.Equal(t, rootIssuer.Skid, orgIssuer.Ikid, "the IKID is the parent's SKID")
@@ -74,6 +79,7 @@ func Test_Issuer(t *testing.T) {
 	got, err := provider.GetIssuer(ctx, orgIssuer.ID.UInt64())
 	require.NoError(t, err)
 	assert.Equal(t, "L1", got.Label)
+	assert.Equal(t, "INTERMEDIATE_CA", got.CaProfile)
 	cfg, err := got.GetConfig()
 	require.NoError(t, err)
 	assert.Empty(t, cfg.AllowedProfiles)

@@ -2,7 +2,6 @@ package backend
 
 import (
 	"context"
-	"strings"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/xhttp/httperror"
@@ -102,19 +101,15 @@ func inheritedConfig(ctx context.Context, active *model.Issuer) (*pb.IssuerConfi
 	if err != nil {
 		return nil, httperror.WrapWithCtx(ctx, err, "invalid issuer")
 	}
-	for _, address := range []struct {
-		name string
-		url  string
-	}{
-		{name: "AiaURL", url: cfg.AiaURL},
-		{name: "CrlURL", url: cfg.CrlURL},
-	} {
-		if address.url != "" && pbconv.ExpandIssuerURL(address.url, active.Skid) == address.url {
+	// the rule the issuer reports as its UninheritedURLs
+	uninherited := pbconv.UninheritedURLs(cfg, active.Skid)
+	for _, field := range uninherited {
+		if field != pb.IssuerURLField_OcspURL {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument,
-				"invalid config: %s of issuer %s is one fixed address, which is not copied: the request needs a Config", address.name, active.ID.String())
+				"invalid config: %s of issuer %s is one fixed address, which is not copied: the request needs a Config", field.String(), active.ID.String())
 		}
 	}
-	if strings.Contains(strings.ToLower(cfg.OcspURL), strings.ToLower(active.Skid)) {
+	if len(uninherited) > 0 {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument,
 			"invalid config: OcspURL of issuer %s is the address of that issuer, which is not copied: the request needs a Config", active.ID.String())
 	}
@@ -212,6 +207,17 @@ func previewReplaced(p *pb.CeremonyPreview, old *model.Issuer) {
 	}
 	p.ReplaceID = old.ID.String()
 	p.ReplaceSha256 = old.Sha256
+}
+
+// previewActive shows the approvers of the key of a Pending issuer the Active
+// issuer with its label, if any, by the digest of its certificate too: the new
+// key is a renewal. Nothing is replaced until the activation names the issuer.
+func previewActive(p *pb.CeremonyPreview, active *model.Issuer) {
+	if active == nil {
+		return
+	}
+	p.ActiveID = active.ID.String()
+	p.ActiveSha256 = active.Sha256
 }
 
 // archiveReplaced archives the issuer that the operation replaces, if any,

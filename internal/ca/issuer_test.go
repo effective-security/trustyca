@@ -88,6 +88,7 @@ func TestKeys_NewRootIssuer(t *testing.T) {
 	cfg, err := m.GetConfig()
 	require.NoError(t, err)
 	assert.Equal(t, []string{"CA"}, cfg.AllowedProfiles)
+	assert.Equal(t, rootProfile, m.CaProfile, "the CA profile that signed the root")
 	require.NoError(t, m.Validate())
 
 	crt, err := certutil.ParseFromPEM([]byte(m.Pem))
@@ -162,6 +163,8 @@ func TestKeys_NewSignedIssuer(t *testing.T) {
 	assert.Equal(t, h.root.Pem, m.RootPem)
 	assert.Equal(t, pb.AuthorityType_Issuing, m.Type)
 	assert.Equal(t, "trustyca/1/0/L2", m.KeyID)
+	assert.Equal(t, caProfile, m.CaProfile, "the CA profile the parent signed with")
+	assert.Equal(t, rootProfile, h.root.CaProfile)
 	crt, err := certutil.ParseFromPEM([]byte(m.Pem))
 	require.NoError(t, err)
 	assert.True(t, crt.IsCA)
@@ -264,6 +267,11 @@ func TestKeys_NewSignedIssuer(t *testing.T) {
 	assert.EqualError(t, err, `profile "peer" is not a CA profile`)
 	_, err = f.keys.NewSignedIssuer(f.ctx, req, nil)
 	assert.EqualError(t, err, "parent issuer is required")
+	// a parent without its profile row is refused before a key is made
+	partial := *peer
+	partial.ProfileRow = nil
+	_, err = f.keys.NewSignedIssuer(f.ctx, req, &partial)
+	assert.EqualError(t, err, "parent issuer is required")
 	_, err = f.keys.NewSignedIssuer(f.ctx, &ca.IssuerRequest{}, peer)
 	assert.EqualError(t, err, "org is required", "an issuer without an org is refused before its key is made")
 	_, err = f.keys.NewSignedIssuer(f.ctx, &ca.IssuerRequest{OrgID: org}, peer)
@@ -298,6 +306,7 @@ func TestKeys_PendingAndActivate(t *testing.T) {
 	assert.Equal(t, "CN=Externally Signed,O=Org", pending.Subject)
 	assert.Empty(t, pending.Pem)
 	assert.NotEmpty(t, pending.Skid, "the key identifies the issuer")
+	assert.Empty(t, pending.CaProfile, "the tier that signs the request chooses the profile")
 	require.NoError(t, pending.Validate())
 	pending, err = f.db.RegisterIssuer(f.ctx, pending, nil)
 	require.NoError(t, err)

@@ -129,6 +129,10 @@ request with a `Config` is taken as it is, not merged.
   responder can serve several. One that has the key identifier of the old issuer
   (`/v1/ocspi/{ikid}`) is 400: that address answers for no other issuer, and the
   addresses in issued certificates cannot be corrected.
+- An Active issuer reports the addresses that are not copied as
+  `Issuer.UninheritedURLs`, by the one rule of the refusal
+  (`pbconv.UninheritedURLs`), so a console asks for the settings before it
+  sends the request.
 
 **The CA must be able to load the new issuer.** An issuer whose
 `DelegatedOcspProfile` is missing, does not bind to it or is not the profile of a
@@ -184,7 +188,11 @@ certificate of the issuer that will be archived. Copied settings are in the
 frozen request too, so `binding.go` does not change. The checks run again at the
 execution: when the issuer to replace was archived or replaced since, it is
 refused and a new ceremony is needed. A change to the settings of the old issuer
-does not matter: the approvers saw the ones the new issuer gets.
+does not matter: the approvers saw the ones the new issuer gets. The key of a
+Pending issuer replaces nothing, so its preview has no `ReplaceID`: it names the
+issuer that is Active under the label as `ActiveID` and `ActiveSha256`, and the
+approvers of the new key see that it is a renewal. The activation still names the
+issuer it replaces.
 
 **Registry** (`internal/ca/registry.go`).
 
@@ -261,4 +269,10 @@ URI, never by its label, and `ImportIssuer` checks the scope part only.
 The change updates DESIGN.md sections 4.2, 5.4 and 12, the codemap, the
 generated references and ROADMAP.md. For trustyca-ui: a Renew action on an
 Active issuer that fills the form and sends `ReplaceID`, the replaced issuer in
-the ceremony view, and lists that expect more than one issuer with a label.
+the ceremony view, and lists that expect more than one issuer with a label. The
+form starts from `Issuer.CAProfile` and `Issuer.KeySpec`, the profile that
+signed the certificate (empty when another tier signed it) and its key. An
+imported or activated certificate may have a key that the service does not
+generate, such as ECDSA P-521: the issuer then reports
+`KeySpecUnsupported`, and the form asks for a key instead of sending one
+that is refused.

@@ -164,6 +164,18 @@ func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg 
 	return o, nil
 }
 
+// Metadata returns what the deployment takes of the key providers of the
+// orgs, for the server metadata: whether an org can register one, and whether
+// with an AWS role, which needs the principal that its trust policy names. An
+// instance without them, a nil receiver, takes none.
+func (o *OrgKeyProviders) Metadata() *pb.OrgKeyProvidersMetadata {
+	enabled := o.CheckEnabled() == nil
+	return &pb.OrgKeyProvidersMetadata{
+		Enabled: enabled,
+		AWSRole: enabled && o.takesRoles(),
+	}
+}
+
 // CheckEnabled returns ErrOrgKeyProvidersDisabled when the deployment takes
 // no key provider of an org
 func (o *OrgKeyProviders) CheckEnabled() error {
