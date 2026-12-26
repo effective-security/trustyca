@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-082.
+not, since an item is removed when it is fixed. The next free ID is F-084.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -31,8 +31,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
-| F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
-| F-081 | server/app: App.Configuration, loadConfig, WithConfiguration | A configuration that failed its checks is returned by the next call | correctness | LOW      | Open           |
+| F-082 | server/app: App.loadConfig | A listener without a value in the configuration panics the start | correctness | LOW      | Open           |
+| F-083 | server/app: App.Run, dryRun, scheduleTasks | The dry run accepts a service or a task that does not exist | correctness | LOW      | Open           |
 
 ## Details
 
@@ -249,22 +249,17 @@ not_allowed`. Nothing says so when the configuration is loaded. Fix: take the
 entries to lower case when the configuration is loaded, and compare the host of
 the URL in lower case.
 
-### F-077: The dry run does not load the OAuth2 clients
+### F-082: A listener without a value panics the start
 
-`App.Run` with `--dry-run` checks the configuration and the schema of the DB,
-and then returns. The file of `auth.oauth2_clients` is loaded by the container
-when the auth service of a listener is created, so a file that is missing, does
-not parse or has two clients for one domain passes the dry run and fails the
-real start. Fix: load the clients in the dry run too, when an enabled listener
-has the auth service.
+A key of `servers` with no value (`wfe:`), in the configuration file or in an
+override, gives a nil listener, which `App.loadConfig` dereferences: the start
+and the dry run panic instead of naming the listener. Fix: refuse a nil
+listener with an error that names it.
 
-### F-081: A configuration that failed its checks is kept
+### F-083: The dry run accepts a service or a task that does not exist
 
-`App.loadConfig` assigns the configuration to the `App` before it is validated
-and checked, and `App.Configuration` loads only when none is assigned. After a
-load that failed, the next call of `Configuration` returns the configuration
-that was refused, without an error. `WithConfiguration` takes a configuration
-that is neither validated nor checked. `cmd/trustycasvc` exits at the first
-error and nothing but tests calls `WithConfiguration`, so the service does not
-reach either today. Fix: assign the configuration when its checks have passed,
-and run the same checks on the one that `WithConfiguration` takes.
+A name in the `services` of an enabled listener that is not in
+`service.Factories`, or a task of `tasks` that is not in `tasks.Factories`,
+passes `--dry-run` and fails the real start: `gserver.Start` and
+`App.scheduleTasks` look the names up, and the dry run returns before both.
+Fix: look the names up in `App.dryRun` too, with the errors of the start.

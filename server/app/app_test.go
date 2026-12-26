@@ -6,12 +6,14 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
@@ -31,6 +33,7 @@ import (
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/dig"
 )
 
 const projFolder = "../../"
@@ -242,6 +245,232 @@ func Test_App_ShippedConfigurations(t *testing.T) {
 			require.NoError(t, app.Close())
 		})
 	}
+}
+
+// Test_App_DryRun_OAuth2Clients covers the file of auth.oauth2_clients: the dry
+// run refuses what the start refuses, with the error of the start, and accepts
+// what it accepts. Only the auth service of an enabled listener reads the file.
+func Test_App_DryRun_OAuth2Clients(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+
+	const (
+		secret = "not-to-be-shown"
+		broken = "clients: [\n"
+		// ends a start that passed the listeners
+		unknownTask = "tasks: [{name: unknown}]\n"
+		// stands for a configuration that names no file
+		noFile = "-"
+	)
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing.yaml")
+	wfe := []string{"--wfe-listen-url", testutils.CreateURL("http", "localhost"), "--aia-listen-url", "none"}
+
+	for _, tc := range []struct {
+		name string
+		// clients is the content of the file, which is missing when it is
+		// empty
+		clients  string
+		override string
+		args     []string
+		err      string
+	}{
+		{
+			name: "missing",
+			args: wfe,
+			err:  "auth.oauth2_clients: unable to read file: open " + missing + ": no such file or directory",
+		},
+		{
+			name:    "malformed",
+			clients: broken,
+			args:    wfe,
+			err:     "auth.oauth2_clients: unable parse YAML: " + filepath.Join(dir, "malformed.yaml") + ": yaml: line 1: did not find expected node content",
+		},
+		{
+			name: "domain_of_two_clients",
+			clients: "clients:\n" +
+				"  - {provider_id: google, client_secret: " + secret + ", domains: [example.com]}\n" +
+				"  - {provider_id: github, client_secret: " + secret + ", domains: [Example.com]}\n",
+			args: wfe,
+			err:  `auth.oauth2_clients: domain "example.com" is listed by the clients "google" and "github": list it in one client`,
+		},
+		{
+			// refused by the registry of the clients, not by the loader
+			name: "provider_of_two_clients",
+			clients: "clients:\n" +
+				"  - {provider_id: google, client_secret: " + secret + "}\n" +
+				"  - {provider_id: google, client_secret: " + secret + "}\n",
+			args: wfe,
+			err:  "OAuth provider already registered: google",
+		},
+		{
+			name:    "valid",
+			clients: "clients:\n  - {provider_id: google, client_secret: " + secret + "}\n",
+			args:    wfe,
+		},
+		{
+			name:    "no_file",
+			clients: noFile,
+			args:    wfe,
+		},
+		{
+			name:     "listener_without_auth",
+			clients:  broken,
+			override: "servers: {wfe: {services: [status]}}\n",
+			args:     wfe,
+		},
+		{
+			name:    "auth_listener_off",
+			clients: broken,
+			args:    []string{"--wfe-listen-url", "none", "--aia-listen-url", testutils.CreateURL("http", "localhost")},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clientsFile := missing
+			switch tc.clients {
+			case "":
+			case noFile:
+				clientsFile = ""
+			default:
+				clientsFile = filepath.Join(dir, tc.name+".yaml")
+				require.NoError(t, os.WriteFile(clientsFile, []byte(tc.clients), 0600))
+			}
+			run := func(override string, args ...string) error {
+				t.Helper()
+				file := filepath.Join(t.TempDir(), "override.yaml")
+				override += tc.override + "auth: {oauth2_clients: '" + clientsFile + "'}\n"
+				require.NoError(t, os.WriteFile(file, []byte(override), 0600))
+				app := NewApp(slices.Concat(args, tc.args, []string{
+					"--cfg", cfgFile,
+					"--cfg-override", file,
+					"--backend-listen-url", "none",
+				}))
+				defer func() { assert.NoError(t, app.Close()) }()
+				err := app.Run(nil)
+				if err != nil {
+					assert.NotContains(t, fmt.Sprintf("%+v", err), secret)
+				}
+				// the container adds where it needed the clients
+				return dig.RootCause(err)
+			}
+
+			dryErr := run("", "--dry-run")
+			startErr := run(unknownTask)
+			if tc.err != "" {
+				assert.EqualError(t, dryErr, tc.err)
+				assert.EqualError(t, startErr, tc.err)
+				return
+			}
+			assert.NoError(t, dryErr)
+			assert.EqualError(t, startErr, "task not registered: unknown", "the listeners started")
+		})
+	}
+}
+
+// Test_App_RefusedConfiguration asks twice for a configuration that is refused:
+// the App does not keep it, wherever the load fails
+func Test_App_RefusedConfiguration(t *testing.T) {
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+
+	for _, tc := range []struct {
+		name     string
+		override string
+		args     []string
+		err      string
+	}{
+		{
+			name:     "listener",
+			override: "servers: {wfe: {timeout: {request: 5s}}}",
+			err:      "invalid configuration of the wfe server: timeout: set shutdown or its former name request, not both",
+		},
+		{
+			name:     "identity_map",
+			override: "servers: {wfe: {identity_map: {jwt_dpop: {roles: {trustyca-admin: ['']}}}}}",
+			err:      `invalid configuration of the wfe server: identity_map.jwt_dpop.roles."trustyca-admin": an entry is empty and names no identity: set it or remove it`,
+		},
+		{
+			name:     "server_name",
+			override: "servers: {other: {disabled: true}}",
+			err:      "unknows server name in configuration: other",
+		},
+		{
+			name:     "flag",
+			override: "tasks: []",
+			args:     []string{"--client-cert", "/tmp/client.pem"},
+			err:      "--client-cert, --client-key and --client-trusted-ca are not supported: set client_tls of the clients in the configuration",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			override := filepath.Join(t.TempDir(), "override.yaml")
+			require.NoError(t, os.WriteFile(override, []byte(tc.override+"\n"), 0600))
+			app := NewApp(append([]string{"--dry-run", "--cfg", cfgFile, "--cfg-override", override}, tc.args...))
+			for range 2 {
+				cfg, err := app.Configuration()
+				assert.EqualError(t, err, tc.err)
+				assert.Nil(t, cfg)
+			}
+			assert.EqualError(t, app.Run(nil), tc.err)
+			require.NoError(t, app.Close())
+		})
+	}
+}
+
+// Test_App_WithConfiguration covers a configuration that is not loaded from a
+// file: it is checked as one that is, with the arguments of the App applied
+// first
+func Test_App_WithConfiguration(t *testing.T) {
+	newConfig := func(t *testing.T) *config.Configuration {
+		t.Helper()
+		cfg, err := testutils.LoadConfig("UNIT_TEST")
+		require.NoError(t, err)
+		return cfg
+	}
+
+	t.Run("refused", func(t *testing.T) {
+		const refused = `invalid configuration of the wfe server: identity_map.jwt_dpop.roles."trustyca-admin": "Operator@example.com" matches no address: write the email in lower case, without white space around it`
+		cfg := newConfig(t)
+		cfg.HTTPServers[config.WFEServerName].IdentityMap.DPoP.Roles[operatorRole] = []string{"Operator@example.com"}
+
+		app := NewApp(nil).WithConfiguration(cfg)
+		for range 2 {
+			kept, err := app.Configuration()
+			assert.EqualError(t, err, refused)
+			assert.Nil(t, kept)
+		}
+		assert.EqualError(t, app.Run(nil), refused)
+		require.NoError(t, app.Close())
+
+		// a listener that the arguments disable is not checked
+		app = NewApp([]string{"--wfe-listen-url", "none"}).WithConfiguration(cfg)
+		kept, err := app.Configuration()
+		require.NoError(t, err)
+		assert.Same(t, cfg, kept)
+		assert.True(t, kept.HTTPServers[config.WFEServerName].Disabled)
+		require.NoError(t, app.Close())
+	})
+
+	t.Run("partial", func(t *testing.T) {
+		cfg := &config.Configuration{}
+		app := NewApp(nil).WithConfiguration(cfg)
+		kept, err := app.Configuration()
+		require.NoError(t, err)
+		assert.Same(t, cfg, kept)
+
+		// another one replaces it
+		cfg = newConfig(t)
+		kept, err = app.WithConfiguration(cfg).Configuration()
+		require.NoError(t, err)
+		assert.Same(t, cfg, kept)
+		require.NoError(t, app.Close())
+	})
+
+	t.Run("dry_run", func(t *testing.T) {
+		app := NewApp([]string{"--dry-run"}).WithConfiguration(newConfig(t))
+		assert.NoError(t, app.Run(nil))
+		require.NoError(t, app.Close())
+	})
 }
 
 func Test_AppInitWithRun(t *testing.T) {
