@@ -320,6 +320,36 @@ func TestRegistry_Cache(t *testing.T) {
 	f.registry.InvalidateProfile(org, project, "nope")
 }
 
+// TestRegistry_ProfileVersions covers the replacements of a profile while an
+// issuer stays in memory: each has a name of its own on the issuer, from the
+// updated_at that every replacement raises, also by one millisecond only
+func TestRegistry_ProfileVersions(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	org := xdb.NewID(1)
+	f.org(org)
+	req := &ca.ResolveRequest{OrgID: org, Profile: peerProfile}
+
+	last, err := f.registry.Resolve(f.ctx, req)
+	require.NoError(t, err)
+	names := map[string]bool{last.ProfileName: true}
+	for _, expiry := range []time.Duration{48 * time.Hour, 24 * time.Hour} {
+		row := f.profile(org, xdb.ID(0), peerProfileDef(peerProfile, issuerLabel, expiry.String()))
+		require.Equal(t, last.ProfileRow.ID.UInt64(), row.ID.UInt64(), "a replaced profile keeps its ID")
+		require.Equal(t, last.ProfileRow.UpdatedAt.UnixMilli()+1, row.UpdatedAt.UnixMilli())
+		f.registry.InvalidateProfile(org, xdb.ID(0), peerProfile)
+
+		res, err := f.registry.Resolve(f.ctx, req)
+		require.NoError(t, err)
+		assert.Same(t, last.Issuer, res.Issuer, "the issuer is not rebuilt for a profile change")
+		assert.False(t, names[res.ProfileName], "%s is the name of a former version", res.ProfileName)
+		assert.Equal(t, csr.Duration(expiry), res.Profile.Expiry)
+		names[res.ProfileName] = true
+		last = res
+	}
+	assert.Len(t, names, 3)
+}
+
 // TestRegistry_LabelCache covers what a label resolves to when another
 // instance changes the issuers that share it: only an Active issuer is kept in
 // memory under its label

@@ -1,7 +1,10 @@
 package pgsql_test
 
 import (
+	"context"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db"
@@ -80,7 +83,7 @@ func Test_Profile(t *testing.T) {
 	assert.Equal(t, "L3", replaced.IssuerLabel)
 	assert.Equal(t, pb.ItemStatus_Inactive, replaced.Status)
 	assert.Equal(t, orgProfile.CreatedAt.UnixMilli(), replaced.CreatedAt.UnixMilli())
-	assert.GreaterOrEqual(t, replaced.UpdatedAt.UnixMilli(), orgProfile.UpdatedAt.UnixMilli())
+	assert.Greater(t, replaced.UpdatedAt.UnixMilli(), orgProfile.UpdatedAt.UnixMilli())
 	rp, err := replaced.Pb()
 	require.NoError(t, err)
 	assert.Equal(t, "24h", rp.Expiry)
@@ -200,4 +203,180 @@ func Test_Profile(t *testing.T) {
 	assert.EqualValues(t, 0, n)
 	_, err = provider.GetProfile(ctx, prjProfile.ID.UInt64())
 	assert.ErrorContains(t, err, "record not found")
+}
+
+// Test_Profile_UpdatedAt covers the order of the versions of a profile: every
+// replacement of the row has a greater updated_at than the one before, also
+// when the clock of its transaction does not. An issuer in memory registers a
+// profile under its ID and the milliseconds of that time.
+func Test_Profile_UpdatedAt(t *testing.T) {
+	_, org := setupOwnerAndOrg(t, "Test_Profile_UpdatedAt")
+	orgID := org.ID.UInt64()
+
+	definition := func(t *testing.T, label, expiry string) *model.CertificateProfile {
+		t.Helper()
+		m, err := model.NewCertificateProfile(org.ID, xdb.ID(0), &pb.CertProfile{
+			Label:       label,
+			IssuerLabel: "L2",
+			Expiry:      expiry,
+		})
+		require.NoError(t, err)
+		return m
+	}
+	// register registers the profile with the DB or a transaction
+	register := func(t *testing.T, on db.CaDb, label, expiry string) *model.CertificateProfile {
+		t.Helper()
+		res, err := on.RegisterProfile(ctx, definition(t, label, expiry))
+		require.NoError(t, err)
+		return res
+	}
+	begin := func(t *testing.T) (xdb.Provider, db.CaDb) {
+		t.Helper()
+		tx, err := provider.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		on, ok := tx.(db.CaDb)
+		require.True(t, ok)
+		return tx, on
+	}
+	cleanup := func(t *testing.T, m *model.CertificateProfile) {
+		t.Helper()
+		id := m.ID.UInt64()
+		t.Cleanup(func() {
+			_, _ = provider.DeleteProfile(ctx, orgID, id)
+		})
+	}
+	// requireReplaced checks that next replaced the row of last
+	requireReplaced := func(t *testing.T, last, next *model.CertificateProfile) {
+		t.Helper()
+		assert.Equal(t, last.ID.UInt64(), next.ID.UInt64(), "the row is kept")
+		assert.Equal(t, last.CreatedAt.UTC(), next.CreatedAt.UTC())
+		assert.Greater(t, next.UpdatedAt.UnixMilli(), last.UpdatedAt.UnixMilli())
+	}
+	requireStored := func(t *testing.T, last *model.CertificateProfile, expiry string) {
+		t.Helper()
+		stored, err := provider.GetProfile(ctx, last.ID.UInt64())
+		require.NoError(t, err)
+		assert.Equal(t, last.UpdatedAt.UTC(), stored.UpdatedAt.UTC(), "the replacement returns the stored time")
+		def, err := stored.Definition()
+		require.NoError(t, err)
+		assert.Equal(t, expiry, def.Expiry)
+	}
+
+	// Now() is the start of the transaction, so it is one time for the insert
+	// and for every replacement
+	t.Run("one_transaction", func(t *testing.T) {
+		const label = "one"
+		tx, on := begin(t)
+		defer func() { _ = tx.Close() }()
+		var started time.Time
+		require.NoError(t, tx.QueryRowContext(ctx, "SELECT Now()::timestamptz(3)").Scan(&started))
+
+		last := register(t, on, label, "1h")
+		cleanup(t, last)
+		assert.Equal(t, started.UTC(), last.CreatedAt.UTC())
+		assert.Equal(t, started.UTC(), last.UpdatedAt.UTC(), "a new row has no former version")
+		for _, expiry := range []string{"2h", "3h", "4h"} {
+			next := register(t, on, label, expiry)
+			requireReplaced(t, last, next)
+			last = next
+		}
+		require.NoError(t, tx.Commit())
+		requireStored(t, last, "4h")
+	})
+
+	// a profile that is registered again after it was deleted is another row:
+	// its time may be the one of the deleted row, its ID is not
+	t.Run("deleted", func(t *testing.T) {
+		const label = "deleted"
+		tx, on := begin(t)
+		defer func() { _ = tx.Close() }()
+		first := register(t, on, label, "1h")
+		n, err := on.DeleteProfile(ctx, orgID, first.ID.UInt64())
+		require.NoError(t, err)
+		require.EqualValues(t, 1, n)
+		again := register(t, on, label, "2h")
+		cleanup(t, again)
+		require.NoError(t, tx.Commit())
+		assert.NotEqual(t, first.ID.UInt64(), again.ID.UInt64())
+		assert.Equal(t, first.UpdatedAt.UTC(), again.UpdatedAt.UTC())
+		requireStored(t, again, "2h")
+	})
+
+	// the transaction that replaces last started first: its Now() is older
+	// than the updated_at it finds
+	t.Run("reverse_order", func(t *testing.T) {
+		const label = "reverse"
+		cleanup(t, register(t, provider, label, "1h"))
+
+		tx, older := begin(t)
+		defer func() { _ = tx.Close() }()
+		var started time.Time
+		require.NoError(t, tx.QueryRowContext(ctx, "SELECT Now()").Scan(&started))
+
+		// two replacements, each at least a millisecond after the one before:
+		// the second is later than the start also when all are in one
+		// millisecond
+		register(t, provider, label, "2h")
+		first := register(t, provider, label, "3h")
+		require.Truef(t, started.Before(first.UpdatedAt.UTC()),
+			"the transaction started at %s, not before %s", started.UTC(), first.UpdatedAt.UTC())
+
+		last := register(t, older, label, "4h")
+		require.NoError(t, tx.Commit())
+		requireReplaced(t, first, last)
+		requireStored(t, last, "4h")
+	})
+
+	// a replacement that waits for the row lock of another one computes
+	// updated_at from the version that the other transaction committed
+	t.Run("blocked", func(t *testing.T) {
+		const label = "blocked"
+		cleanup(t, register(t, provider, label, "1h"))
+
+		waiter, blocked := begin(t)
+		defer func() { _ = waiter.Close() }()
+		var pid int
+		var started time.Time
+		require.NoError(t, waiter.QueryRowContext(ctx, "SELECT pg_backend_pid(), Now()").Scan(&pid, &started))
+
+		// when the test fails, the lock is released first, then the
+		// replacement ends, and then its transaction is closed
+		var wg sync.WaitGroup
+		defer wg.Wait()
+		holder, holding := begin(t)
+		defer func() { _ = holder.Close() }()
+
+		// two replacements, as in reverse_order
+		register(t, holding, label, "2h")
+		first := register(t, holding, label, "3h")
+		require.Truef(t, started.Before(first.UpdatedAt.UTC()),
+			"the transaction started at %s, not before %s", started.UTC(), first.UpdatedAt.UTC())
+
+		waitCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		req := definition(t, label, "4h")
+		var last *model.CertificateProfile
+		done := make(chan error, 1)
+		wg.Go(func() {
+			var err error
+			last, err = blocked.RegisterProfile(waitCtx, req)
+			done <- err
+		})
+		require.Eventually(t, func() bool {
+			var waiting bool
+			err := provider.QueryRowContext(ctx, waitingBackendQuery, pid).Scan(&waiting)
+			return err == nil && waiting
+		}, 10*time.Second, 5*time.Millisecond, "the replacement waits for the lock")
+
+		require.NoError(t, holder.Commit())
+		select {
+		case err := <-done:
+			require.NoError(t, err)
+		case <-time.After(10 * time.Second):
+			require.FailNow(t, "the replacement still waits after the commit")
+		}
+		require.NoError(t, waiter.Commit())
+		requireReplaced(t, first, last)
+		requireStored(t, last, "4h")
+	})
 }

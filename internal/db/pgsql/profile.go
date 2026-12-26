@@ -15,7 +15,9 @@ import (
 
 // RegisterProfile creates a certificate profile, or replaces the issuer
 // label, status and config of the profile with the same label in the same
-// scope; the row ID and creation time of a replaced profile are kept
+// scope; the row ID and creation time of a replaced profile are kept, and it
+// has a greater updated_at than it had, whatever the order in which the
+// transactions started
 func (p *Provider) RegisterProfile(ctx context.Context, m *model.CertificateProfile) (*model.CertificateProfile, error) {
 	im := *m
 	if im.ID.IsZero() {
