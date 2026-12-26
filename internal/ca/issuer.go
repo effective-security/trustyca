@@ -149,14 +149,24 @@ func rootRequest(req *IssuerRequest, profileName string, profile *authority.Cert
 // NewRootIssuer generates the key of a self-signed root in the provider and
 // signs its certificate with the CA profile, registered under profileName.
 // The row is Active and its own trust anchor; the caller registers the root
-// certificate.
-func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileName string, profile *authority.CertProfile) (*model.Issuer, error) {
+// certificate. A failure after the key was made discards it (discardKey).
+func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileName string, profile *authority.CertProfile) (_ *model.Issuer, err error) {
 	creq, cfg, err := rootRequest(req, profileName, profile)
 	if err != nil {
 		return nil, err
 	}
 	keyLabel := req.keyLabel()
-	certPEM, _, key, err := authority.NewRoot(ctx, profileName, cfg, req.Provider.Provider, creq)
+	made := &madeKey{Provider: req.Provider.Provider}
+	// the key request makes the key with the provider it names, whichever
+	// one authority.NewRoot is given
+	kr := creq.KeyRequest
+	creq.KeyRequest = csr.NewKeyRequest(made, kr.Label(), kr.Algo(), kr.Size(), csr.SigningKey)
+	defer func() {
+		if err != nil {
+			discardKey(ctx, req.Provider, made.key, keyLabel)
+		}
+	}()
+	certPEM, _, key, err := authority.NewRoot(ctx, profileName, cfg, made, creq)
 	if err != nil {
 		return nil, errors.WithMessage(err, "unable to create root certificate")
 	}
@@ -229,16 +239,23 @@ func (q *IssuerRequest) signedRequest(csrPEM []byte, parent *Resolution) csr.Sig
 // its chain and the parent's root as its root. A Root is refused: it is
 // self-signed by NewRootIssuer. The chain of the parent must allow a
 // subordinate CA with the path length of the profile (checkPathLength), or
-// the certificates the subordinate issues would never verify.
-func (k *Keys) NewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *Resolution) (*model.Issuer, error) {
-	err := checkSignedIssuer(req, parent)
+// the certificates the subordinate issues would never verify. A failure after
+// the key was made discards it (discardKey).
+func (k *Keys) NewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *Resolution) (_ *model.Issuer, err error) {
+	err = checkSignedIssuer(req, parent)
 	if err != nil {
 		return nil, err
 	}
-	csrPEM, _, ref, err := k.Generate(ctx, req.Provider, req.keyLabel(), req.KeySpec, req.certificateRequest())
+	keyLabel := req.keyLabel()
+	csrPEM, signer, ref, err := k.Generate(ctx, req.Provider, keyLabel, req.KeySpec, req.certificateRequest())
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		if err != nil {
+			discardKey(ctx, req.Provider, signer, keyLabel)
+		}
+	}()
 	crt, _, err := parent.Issuer.Sign(ctx, req.signedRequest(csrPEM, parent))
 	if err != nil {
 		return nil, errors.WithMessage(err, "unable to sign issuer certificate")
@@ -311,9 +328,10 @@ func pathLenConstraint(crt *x509.Certificate) (int, bool) {
 
 // NewPendingIssuer generates the key of an issuer in the provider and its
 // certificate request. The row is Pending with the CSR until ActivatedIssuer
-// sets the certificate signed outside the CA.
-func (k *Keys) NewPendingIssuer(ctx context.Context, req *IssuerRequest) (*model.Issuer, error) {
-	err := req.validate()
+// sets the certificate signed outside the CA. A failure after the key was made
+// discards it (discardKey).
+func (k *Keys) NewPendingIssuer(ctx context.Context, req *IssuerRequest) (_ *model.Issuer, err error) {
+	err = req.validate()
 	if err != nil {
 		return nil, err
 	}
@@ -325,10 +343,16 @@ func (k *Keys) NewPendingIssuer(ctx context.Context, req *IssuerRequest) (*model
 		return nil, err
 	}
 	creq := req.certificateRequest()
-	csrPEM, signer, ref, err := k.Generate(ctx, req.Provider, req.keyLabel(), req.KeySpec, creq)
+	keyLabel := req.keyLabel()
+	csrPEM, signer, ref, err := k.Generate(ctx, req.Provider, keyLabel, req.KeySpec, creq)
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		if err != nil {
+			discardKey(ctx, req.Provider, signer, keyLabel)
+		}
+	}()
 	m, err := req.row(pb.IssuerStatus_Pending, ref)
 	if err != nil {
 		return nil, err
