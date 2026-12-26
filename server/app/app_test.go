@@ -19,6 +19,7 @@ import (
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/config"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/x/guid"
@@ -137,10 +138,19 @@ func Test_AppInitWithRun(t *testing.T) {
 		"--aia-listen-url", testutils.CreateURL("http", "localhost"),
 	})
 
+	app.OnClose(c)
+
 	err = app.Run(nil)
 	assert.NoError(t, err)
 
-	defer app.OnClose(c)
+	// the dry run opened the DB to check its schema
+	var provider db.Provider
+	require.NoError(t, app.container.Invoke(func(p db.Provider) { provider = p }))
+	require.NoError(t, app.Close())
+	assert.True(t, c.closed)
+	var one int
+	err = provider.QueryRowContext(t.Context(), "SELECT 1").Scan(&one)
+	assert.EqualError(t, err, "sql: database is closed")
 }
 
 func Test_AppInitWithCfg(t *testing.T) {

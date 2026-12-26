@@ -26,7 +26,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-059 | internal/ca: Keys.NewSignedIssuer | A key stays in its provider when the parent does not sign the certificate of the new issuer | correctness | LOW      | Open           |
 | F-060 | internal/ca: Registry.FindIssuer, InvalidateIssuer | A lookup that runs during a renewal can cache the replaced issuer after the invalidation | correctness | LOW      | Open           |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
-| F-063 | server/appcontainer: provideDb; server/service/backend: newOrgProvidersEnv | A test that builds an app container leaves its DB connections open | test gap    | LOW      | Open           |
 | F-064 | server/service/auth: AuthProviderForEmail, isEmailAllowedLogin | A refused login by email stays refused for five minutes after an invitation or a DB failure | correctness | LOW      | Open           |
 
 ## Details
@@ -182,16 +181,6 @@ refuses it for the issuer it replaces (`checkNewKey`), and no other import does.
 Fix: a column with the SHA-256 of the SubjectPublicKeyInfo and a unique index on
 it, which F-053 needs too, or a lookup of every identifier of the key at the
 import. The first changes the schema.
-
-### F-063: The DB connections of a test container stay open
-
-`provideDb` does not register the DB provider with the closer of the container, so
-the end-to-end tests that build one leave their connection pools open until the
-test process ends. One run stays under the limit of the local PostgreSQL;
-`go test -count=3 ./server/service/backend/` can reach it and then fails with
-"remaining connection slots are reserved". The servers build one container for
-their lifetime. Fix: close the provider with the container, after the services
-that use it, or in the test helpers.
 
 ### F-064: The refusal of a login by email outlives its reason
 
