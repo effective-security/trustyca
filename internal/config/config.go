@@ -121,8 +121,12 @@ type Auth struct {
 	// OAuth2Clients specifies configuration file for the OAuth2 Clients provider
 	OAuth2Clients string `json:"oauth2_clients" yaml:"oauth2_clients"`
 
-	// AllowedDomains specifies the list of email domains
-	// allowed to login without invitation.
+	// AllowedDomains specifies the email domains whose addresses start a
+	// login by email without being a user or an invitee. The identity
+	// provider of such an address is the one configured for it in
+	// OAuth2Clients, or the one that receives the mail of its domain (MX
+	// records). With RequireInvitations the callback still requires a
+	// grant or an invitation: an allowed domain alone is not enough.
 	AllowedDomains []string `json:"allowed_domains" yaml:"allowed_domains"`
 
 	// AllowedRedirectDomains specifies the list of allowed redirect URL domains

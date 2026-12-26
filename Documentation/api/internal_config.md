@@ -105,7 +105,7 @@ func LoadWithOverride(configFile, configOverride string, config any, sc configlo
 LoadWithOverride will load the configuration from the named config and optional override file
 
 <a name="AIA"></a>
-## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L317-L323>)
+## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L321-L327>)
 
 AIA specifies the Authority Information Access service configuration: the public, read\-only service over plain HTTP that serves the issuer certificates, CRLs and OCSP responses the issued certificates point at. It holds no keys: OCSP requests are forwarded to the backend service, in process when it runs in the same process, else with the \`aia\` service client \(\`clients\`, \`server\_url.backend\`\).
 
@@ -120,7 +120,7 @@ type AIA struct {
 ```
 
 <a name="Auth"></a>
-## type [Auth](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L111-L134>)
+## type [Auth](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L111-L138>)
 
 Auth specifies the authentication configuration
 
@@ -138,8 +138,12 @@ type Auth struct {
     // OAuth2Clients specifies configuration file for the OAuth2 Clients provider
     OAuth2Clients string `json:"oauth2_clients" yaml:"oauth2_clients"`
 
-    // AllowedDomains specifies the list of email domains
-    // allowed to login without invitation.
+    // AllowedDomains specifies the email domains whose addresses start a
+    // login by email without being a user or an invitee. The identity
+    // provider of such an address is the one configured for it in
+    // OAuth2Clients, or the one that receives the mail of its domain (MX
+    // records). With RequireInvitations the callback still requires a
+    // grant or an invitation: an allowed domain alone is not enough.
     AllowedDomains []string `json:"allowed_domains" yaml:"allowed_domains"`
 
     // AllowedRedirectDomains specifies the list of allowed redirect URL domains
@@ -152,7 +156,7 @@ type Auth struct {
 ```
 
 <a name="CA"></a>
-## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L223-L273>)
+## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L227-L277>)
 
 CA specifies the Certification Authority configuration
 
@@ -211,7 +215,7 @@ type CA struct {
 ```
 
 <a name="Cache"></a>
-## type [Cache](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L137-L147>)
+## type [Cache](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L141-L151>)
 
 Cache specifies configuration of the cache.
 
@@ -285,7 +289,7 @@ func Load(configFile string) (*Configuration, error)
 Load will load the configuration from the named config file, apply any overrides, and resolve relative directory locations.
 
 <a name="CryptoProv"></a>
-## type [CryptoProv](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L166-L176>)
+## type [CryptoProv](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L170-L180>)
 
 CryptoProv specifies the configuration of the crypto providers of the service itself: the token signing key, when auth.jwt\_provider names a key of a provider. The keys of the issuers are not here: they are in the key providers of the authorities \(CA.KeyProviders\), which only a process with the backend service loads.
 
@@ -304,7 +308,7 @@ type CryptoProv struct {
 ```
 
 <a name="IssuerURLs"></a>
-## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L283-L292>)
+## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L287-L296>)
 
 IssuerURLs specifies the public addresses the issuers of the deployment put in the certificates they sign, one section per URL template of the settings of an issuer \(pb.IssuerConfig\). They are what GetServerMetadata answers and what RegisterIssuer, ImportIssuer and UpdateIssuer enforce, so the signing pod reads them; nothing of them is derived from a request or from a listener. The instance of an offline tier names the addresses of the online one that publishes its certificates and CRLs. A template that is no http or https URL fails the start.
 
@@ -322,7 +326,7 @@ type IssuerURLs struct {
 ```
 
 <a name="KeyProvider"></a>
-## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L181-L199>)
+## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L185-L203>)
 
 KeyProvider specifies a key provider of the authorities: a crypto provider that keeps issuer keys, under the name the API and the issuer rows use, with the authority types and the orgs it is for
 
@@ -349,7 +353,7 @@ type KeyProvider struct {
 ```
 
 <a name="OrgKeyProviders"></a>
-## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L203-L220>)
+## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L207-L224>)
 
 OrgKeyProviders specifies the key providers the orgs bring \(RegisterKeyProvider\)
 
@@ -375,7 +379,7 @@ type OrgKeyProviders struct {
 ```
 
 <a name="Retention"></a>
-## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L326-L331>)
+## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L330-L335>)
 
 Retention specifies the retention of expired certificates
 
@@ -444,7 +448,7 @@ func (s Service) IsLocal() bool
 IsLocal reports whether the instance runs on a developer machine or in the integration test stack: environment EnvironmentLocal in cluster ClusterLocal. Functionality for development and tests only, such as the \`local\` identity provider, checks it and fails closed in every other environment and cluster.
 
 <a name="Task"></a>
-## type [Task](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L150-L159>)
+## type [Task](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L154-L163>)
 
 Task specifies configuration of a single task.
 
@@ -462,7 +466,7 @@ type Task struct {
 ```
 
 <a name="URLTemplates"></a>
-## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L299-L309>)
+## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L303-L313>)
 
 URLTemplates specifies the URL templates of one public address of the issuers. A template names the issuer with \`:ISSUER\_ID\`, which the CA replaces with the Subject Key Identifier of the issuer; write it so, since the configuration loader expands \`$\{ISSUER\_ID\}\` as an environment variable.
 

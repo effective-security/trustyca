@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -113,6 +114,12 @@ func TestMain(m *testing.M) {
 	if err != nil || testServer == nil {
 		panic(errors.WithStack(err))
 	}
+
+	// no test asks the DNS: a test of the login by email has a lookup of
+	// its own (WithMXLookup)
+	testServer.Service(auth.ServiceName).(*auth.Service).SetMXLookup(func(_ context.Context, domain string) ([]*net.MX, error) {
+		return nil, errors.Errorf("unexpected MX lookup in a test: %s", domain)
+	})
 
 	serviceServer := testServer.Service(auth.ServiceName).(pb.AuthServer)
 	authClient = proxypb.NewAuthClientFromProxy(proxypb.AuthServerToClient(serviceServer))

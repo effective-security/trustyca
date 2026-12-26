@@ -286,6 +286,13 @@ disappears within the cache bound.
 
 ### 3.4 Tokens and org selection
 
+A login names its identity provider, or an email address alone. For an
+address the server chooses the provider: the one configured for the address
+or its domain, else the one that receives the mail of the domain by its MX
+records (Google). Only an address that may start a login is resolved: one
+of `auth.allowed_domains`, a `trustyca-admin` of the listener, a user or an
+invitee. This admission is not the access check, which follows.
+
 Login (`/v1/auth/callback`) accepts pending invitations and selects the first
 accessible org. Without grants the session carries no org claims. The user
 can create an org explicitly, select it and create a project. With
