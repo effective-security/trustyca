@@ -264,6 +264,21 @@ An address with neither is refused with `no provider for email`: name the
 provider instead (`trustyca auth login google`). `trustyca auth providers
 --email <email>` prints the provider the server chooses.
 
+The server compares an address in lower case, without the white space around
+it, however it is typed. A domain of `auth.allowed_domains` may be written
+either way. Write the `emails` and `domains` of a client and the addresses
+of the `trustyca-admin` mapping in lower case: they are compared as written.
+
+Each instance remembers the provider it chose for an address for 5 minutes,
+and a refusal for 30 seconds, so that repeating such an address does not
+reach the database. An address that is admitted and has no provider is
+looked up again each time. An invitation, a grant to the user, or a first
+login that names its provider, ends the refusal at once on the instance that
+handled it, and within those 30 seconds on the others. When the database
+cannot say whether the address is a user or has an invitation, the answer is
+HTTP 503 `login is temporarily unavailable`, not a refusal, and it is not
+remembered: try again. An address of more than 160 bytes is HTTP 400.
+
 Being admitted here sends the browser to the identity provider and nothing
 more. With `auth.require_invitations: true` the callback still requires a
 grant or an invitation for the address the provider verified, as described

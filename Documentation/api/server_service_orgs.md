@@ -6,10 +6,15 @@
 import "github.com/effective-security/trustyca/server/service/orgs"
 ```
 
+Package orgs implements the Orgs service \(pb.Orgs\) of the wfe listener: the orgs, projects, members, invitations, API keys and audit events of the org selected in the caller's token. The requests carry no OrgID.
+
+The service is built by its Factory from the app container. It tells the auth services of its process, which it finds in the discovery of the server as a LoginAdmission, when an invitation admits an address to the login by email.
+
 ## Index
 
 - [Constants](<#constants>)
 - [func Factory\(server gserver.GServer\) any](<#Factory>)
+- [type LoginAdmission](<#LoginAdmission>)
 - [type Service](<#Service>)
   - [func \(s \*Service\) AddMember\(ctx context.Context, req \*pb.AddMemberRequest\) \(\*pb.AddMemberResponse, error\)](<#Service.AddMember>)
   - [func \(s \*Service\) ChangeMemberRole\(ctx context.Context, req \*pb.ChangeMemberRoleRequest\) \(\*pb.Membership, error\)](<#Service.ChangeMemberRole>)
@@ -48,13 +53,25 @@ const ServiceName = "orgs"
 ```
 
 <a name="Factory"></a>
-## func [Factory](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L33>)
+## func [Factory](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L42>)
 
 ```go
 func Factory(server gserver.GServer) any
 ```
 
 Factory returns a factory of the service
+
+<a name="LoginAdmission"></a>
+## type [LoginAdmission](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L36-L39>)
+
+LoginAdmission is what the orgs service asks of the auth services of its process, which remember for a short time the addresses they refused a login by email. The orgs service finds them by this interface in the discovery of the server, and does not import their package.
+
+```go
+type LoginAdmission interface {
+    // EmailAdmitted says that the address may now start a login by email
+    EmailAdmitted(email string)
+}
+```
 
 <a name="Service"></a>
 ## type [Service](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L24-L30>)
@@ -77,7 +94,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 AddMember grants a role org\-wide \(empty ProjectID\) or in a project. If the user does not exist yet, an invite is created at the same scope.
 
 <a name="Service.ChangeMemberRole"></a>
-### func \(\*Service\) [ChangeMemberRole](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L306>)
+### func \(\*Service\) [ChangeMemberRole](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L310>)
 
 ```go
 func (s *Service) ChangeMemberRole(ctx context.Context, req *pb.ChangeMemberRoleRequest) (*pb.Membership, error)
@@ -86,7 +103,7 @@ func (s *Service) ChangeMemberRole(ctx context.Context, req *pb.ChangeMemberRole
 ChangeMemberRole changes the role of an existing grant at the requested scope. The caller must be allowed to grant both the current and the new role at that scope.
 
 <a name="Service.Close"></a>
-### func \(\*Service\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L65>)
+### func \(\*Service\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L74>)
 
 ```go
 func (s *Service) Close()
@@ -113,7 +130,7 @@ func (s *Service) DeleteAPIKey(ctx context.Context, req *pb.APIKeyRequest) (*pb.
 DeleteAPIKey deletes an API key of the org selected in the token. When ProjectID is set it must match the project of the key.
 
 <a name="Service.DeleteInvite"></a>
-### func \(\*Service\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L424>)
+### func \(\*Service\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L428>)
 
 ```go
 func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest) (*emptypb.Empty, error)
@@ -122,7 +139,7 @@ func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest)
 DeleteInvite deletes the invite at the requested scope
 
 <a name="Service.DeleteMember"></a>
-### func \(\*Service\) [DeleteMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L376>)
+### func \(\*Service\) [DeleteMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L380>)
 
 ```go
 func (s *Service) DeleteMember(ctx context.Context, req *pb.DeleteMemberRequest) (*emptypb.Empty, error)
@@ -194,7 +211,7 @@ func (s *Service) GetUserOrgs(ctx context.Context, _ *emptypb.Empty) (*pb.UserOr
 GetUserOrgs returns the orgs the caller can select, each once, with the resolved org role. A user with project grants only sees the org as a derived Viewer.
 
 <a name="Service.IsReady"></a>
-### func \(\*Service\) [IsReady](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L60>)
+### func \(\*Service\) [IsReady](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L69>)
 
 ```go
 func (s *Service) IsReady() bool
@@ -230,7 +247,7 @@ func (s *Service) ListProjects(ctx context.Context, req *pb.ListProjectsRequest)
 ListProjects returns the projects of the org selected in the token that the caller can access: all projects with an org\-wide role, otherwise only the projects with an explicit grant
 
 <a name="Service.Name"></a>
-### func \(\*Service\) [Name](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L55>)
+### func \(\*Service\) [Name](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L64>)
 
 ```go
 func (s *Service) Name() string
@@ -239,7 +256,7 @@ func (s *Service) Name() string
 Name returns the service name
 
 <a name="Service.OrgsHTTPHandler"></a>
-### func \(\*Service\) [OrgsHTTPHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L73>)
+### func \(\*Service\) [OrgsHTTPHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L100>)
 
 ```go
 func (s *Service) OrgsHTTPHandler() restserver.Handle
@@ -248,7 +265,7 @@ func (s *Service) OrgsHTTPHandler() restserver.Handle
 
 
 <a name="Service.RegisterGRPC"></a>
-### func \(\*Service\) [RegisterGRPC](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L83>)
+### func \(\*Service\) [RegisterGRPC](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L110>)
 
 ```go
 func (s *Service) RegisterGRPC(r *grpc.Server)
@@ -275,7 +292,7 @@ func (s *Service) RegisterProject(ctx context.Context, req *pb.RegisterProjectRe
 RegisterProject creates a project in the org selected in the token
 
 <a name="Service.RegisterRoute"></a>
-### func \(\*Service\) [RegisterRoute](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L78>)
+### func \(\*Service\) [RegisterRoute](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/orgs_service.go#L105>)
 
 ```go
 func (s *Service) RegisterRoute(r restserver.Router)

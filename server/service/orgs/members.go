@@ -195,6 +195,9 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 		res.Membership = member.Pb(org, project, user)
 
 		s.authorizer.InvalidateUser(ctx, user.ID.String())
+		// the user may have signed up on another instance after this one
+		// refused the address a login by email
+		s.emailAdmitted(ctx, emailAddr)
 		logger.ContextKV(ctx, xlog.NOTICE,
 			"org", orgID.UnderscoreString(),
 			"project", projectID.UnderscoreString(),
@@ -226,6 +229,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 			return nil, httperror.WrapWithCtx(ctx, err, "request failed")
 		}
 		res.Invite = invite.Pb()
+		s.emailAdmitted(ctx, emailAddr)
 		logger.ContextKV(ctx, xlog.NOTICE,
 			"org", orgID.UnderscoreString(),
 			"project", projectID.UnderscoreString(),

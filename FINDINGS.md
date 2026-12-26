@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-067.
+not, since an item is removed when it is fixed. The next free ID is F-071.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -25,9 +25,12 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-053 | internal/db/pgsql: RegisterUpstreamIssuers, ImportCrl; internal/ca: KeyIDDerived                                                  | One key with identifiers of two methods is two upstream CAs with two CRLs           | correctness | LOW      | Needs Decision |
 | F-060 | internal/ca: Registry.FindIssuer, InvalidateIssuer | A lookup that runs during a renewal can cache the replaced issuer after the invalidation | correctness | LOW      | Open           |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
-| F-064 | server/service/auth: AuthProviderForEmail, isEmailAllowedLogin | A refused login by email stays refused for five minutes after an invitation or a DB failure | correctness | LOW      | Open           |
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
+| F-067 | server/service/orgs: AddMember | A failed read of the user creates an invitation instead of a grant | correctness | LOW      | Open           |
+| F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
+| F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
+| F-070 | server/service/auth: providerForEmail, isEmailAllowedLogin, loginAdmin | A client of `oauth2_clients` or an operator written with capitals never matches an address | correctness | LOW      | Open           |
 
 ## Details
 
@@ -174,18 +177,6 @@ Fix: a column with the SHA-256 of the SubjectPublicKeyInfo and a unique index on
 it, which F-053 needs too, or a lookup of every identifier of the key at the
 import. The first changes the schema.
 
-### F-064: The refusal of a login by email outlives its reason
-
-`AuthProviderForEmail` remembers for five minutes, on each instance, that an
-address is not admitted to the login by email. Nothing drops the entry when the
-address is invited, so a person who tried before the invitation gets `login is
-restricted to invited users only` from that instance until the entry expires.
-`isEmailAllowedLogin` also ignores the errors of `GetUserByEmail` and
-`GetUserInvites`: a DB failure is the same refusal, and is remembered too. A
-login that names its provider is not affected. Fix: answer a DB failure as
-unavailable without remembering it, and drop the entry of the address when an
-invitation is created, or keep refusals for a much shorter time.
-
 ### F-065: The connection of the migrations outlasts the DB
 
 `migrate.Migrate` of `xdb` v1.0.176 takes a connection of the pool for the
@@ -211,3 +202,45 @@ The preview of a ceremony refuses these values for a root and for an issuer that
 a parent signs, and not for a Pending issuer. Fix: check them in
 `prepareRegisterIssuer`, with what `PreviewRootIssuer` and
 `PreviewSignedIssuer` do and a check of the request for a Pending issuer.
+
+### F-067: A failed read of the user makes AddMember invite an existing user
+
+`AddMember` reads the user of the address with `GetUserByEmail` and takes any
+error as "no such user": an error other than not found is logged as a warning,
+and an invitation is created. During a DB failure an existing user gets an
+invitation instead of a grant, and the response says so. The next login of the
+user accepts the invitation, so the grant arrives late. Fix: answer an error
+other than not found as a failed request, and create the invitation only when
+the user is not found.
+
+### F-068: A branch of AuthorizeHandler is unreachable
+
+`AuthorizeHandler` asks `providerForEmail` for the provider of
+`idpuser.email` when the request names no provider, and answers `unsupported
+IDP` (HTTP 400) when it gets none. The later `else if idpuserEmail != ""`
+branch, which asks again and would return the error of `AuthProviderForEmail`,
+is therefore never reached. The handler and `GetProviders` answer the same
+address with different statuses. Fix: remove the dead branch, and decide on one
+answer for both.
+
+### F-069: The provider of an address outlives its admission
+
+`AuthProviderForEmail` remembers the provider of an admitted address for five
+minutes (`allowedEmailsCache`, on each instance). Nothing drops the entry when
+the invitation or the user of the address is deleted, so the login by email
+still sends the address to its identity provider until the entry expires. It
+does not decide who gets a token: the callback checks the verified address.
+Fix: drop the entry when the invitation or the user is deleted, or keep it for
+a shorter time.
+
+### F-070: A client or an operator written with capitals matches no address
+
+The login by email compares an address in lower case. The `emails` and
+`domains` of a client of `oauth2_clients` are compared as they are written
+(`oauth2client.Provider.ClientForEmail`), and so are the addresses of the
+`trustyca-admin` email mapping (`loginAdmin`, and the listener for the address
+of a token, which is in lower case). An entry written with capitals therefore
+matches nothing: the client is not selected by its list, and the operator is
+not one. Nothing says so when the configuration is loaded.
+`auth.allowed_domains` is compared in lower case. Fix: take these entries to
+lower case when the configuration is loaded, or refuse the ones that are not.

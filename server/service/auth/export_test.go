@@ -3,9 +3,17 @@ package auth
 import (
 	"context"
 	"net"
+	"slices"
+	"time"
+	"unsafe"
 
+	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/pkg/cache"
+	"github.com/effective-security/porto/pkg/discovery"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
+	"github.com/effective-security/xpki/v2/jwt/oauth2client"
+	"github.com/hashicorp/golang-lru/v2/expirable"
 )
 
 // WithCache returns a copy of the service that keeps its one-time codes in
@@ -41,4 +49,77 @@ func (s *Service) WithDPoPReplay(store dpop.ReplayStore, limit int) (*Service, e
 	svc := *s
 	svc.dpopReplay = replay
 	return &svc, nil
+}
+
+// RefusalTTL is how long the service remembers that an address is not
+// admitted to the login by email
+const RefusalTTL = refusalTTL
+
+// WithDb returns a copy of the service over the given DB. The copy shares
+// the remembered answers of the logins by email: use an address of its own
+// for each case.
+func (s *Service) WithDb(d db.OrgsDb) *Service {
+	svc := *s
+	svc.db = d
+	return &svc
+}
+
+// WithEmailMemory returns a copy of the service that remembers the answers
+// of the logins by email on its own, as another instance does, and takes the
+// time of its refusals from now
+func (s *Service) WithEmailMemory(now func() time.Time) (*Service, error) {
+	refused, err := newEmailRefusals(maxRefusals, refusalTTL, now)
+	if err != nil {
+		return nil, err
+	}
+	svc := *s
+	svc.allowedEmailsCache = expirable.NewLRU[string, *oauth2client.Client](maxEmailProviders, nil, emailProviderTTL)
+	svc.refusedEmails = refused
+	return &svc, nil
+}
+
+// EmailMemory returns the addresses the service remembers of the logins by
+// email, as it keeps them: the admitted ones and the refused ones, ended or
+// not
+func (s *Service) EmailMemory() []string {
+	r := s.refusedEmails
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Concat(s.allowedEmailsCache.Keys(), r.until.Keys())
+}
+
+// PartOf reports whether the bytes of sub are bytes of s and not a copy of
+// them: kept, sub keeps the whole of s in memory
+func PartOf(sub, s string) bool {
+	if sub == "" || s == "" {
+		return false
+	}
+	at := uintptr(unsafe.Pointer(unsafe.StringData(sub)))
+	start := uintptr(unsafe.Pointer(unsafe.StringData(s)))
+	return at >= start && at < start+uintptr(len(s))
+}
+
+// ReasonRequestEnded is the log reason of a login by email whose request
+// ended before the DB answered
+const ReasonRequestEnded = reasonRequestEnded
+
+// discoveryServer is the server of a service with another discovery
+type discoveryServer struct {
+	gserver.GServer
+	disco discovery.Discovery
+}
+
+func (d *discoveryServer) Discovery() discovery.Discovery {
+	return d.disco
+}
+
+// WithDiscovery returns a copy of the service on a server with the given
+// discovery: the services of the other listeners of its process
+func (s *Service) WithDiscovery(d discovery.Discovery) *Service {
+	svc := *s
+	svc.server = &discoveryServer{
+		GServer: s.server,
+		disco:   d,
+	}
+	return &svc
 }

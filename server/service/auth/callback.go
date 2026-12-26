@@ -56,7 +56,7 @@ func (s *Service) GetProviders(ctx context.Context, req *pb.AuthProvidersRequest
 		AuthURL: s.cfg.Auth.AuthURL,
 	}
 
-	email := strings.ToLower(strings.TrimSpace(req.Email))
+	email := normalEmail(req.Email)
 	if email == "" {
 		res.ProviderNames = s.oauthProvider.ClientNames()
 	} else {
@@ -85,7 +85,7 @@ func (s *Service) AuthProvidersHandler() restserver.Handle {
 			if err != nil {
 				return
 			}
-			email = strings.ToLower(strings.TrimSpace(req.Email))
+			email = normalEmail(req.Email)
 		}
 		ctx := r.Context()
 
@@ -97,7 +97,7 @@ func (s *Service) AuthProvidersHandler() restserver.Handle {
 		} else {
 			cl, err := s.AuthProviderForEmail(ctx, email)
 			if err != nil {
-				marshal.WriteJSON(w, r, err)
+				writeLoginError(w, r, err)
 				return
 			}
 			res.ProviderNames = []string{cl.Config().ProviderID}
@@ -249,7 +249,12 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 	ctx := r.Context()
 	prov, _ := s.AuthProvider(ctx, st.Provider)
 	if prov == nil && st.Email != "" {
-		prov, _ = s.AuthProviderForEmail(ctx, st.Email)
+		var err error
+		prov, err = s.AuthProviderForEmail(ctx, st.Email)
+		if errors.Is(err, errLoginUnavailable) {
+			writeOauthError(w, r, st, err)
+			return
+		}
 	}
 	if prov == nil {
 		writeOauthError(w, r, st, httperror.InvalidRequest("unsupported provider: %s", st.Provider))
@@ -388,6 +393,10 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 		writeOauthError(w, r, st, httperror.Unexpected("failed to login").WithCause(err).WithContext(ctx))
 		return
 	}
+
+	// the address is a user now, which admits it to the login by email on
+	// every listener of the process
+	s.emailAdmitted(ctx, u.Email)
 
 	metricskey.LoginCount.IncrCounter(1, ui.Email)
 
@@ -555,6 +564,10 @@ func writeOauthError(w http.ResponseWriter, r *http.Request, st *State, err erro
 	if e.HTTPStatus >= http.StatusInternalServerError {
 		descr = http.StatusText(e.HTTPStatus)
 		sev = xlog.ERROR
+	}
+	if requestEnded(r.Context(), err) {
+		// the client left or its deadline passed: no failure of the server
+		sev = xlog.INFO
 	}
 	msg := e.Error()
 	if cause := e.Cause(); cause != nil {

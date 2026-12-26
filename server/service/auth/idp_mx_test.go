@@ -192,11 +192,12 @@ func TestAuthProviderForEmail_MX(t *testing.T) {
 		allowDomains(t, domain)
 		mx.set(domain, googleMX)
 
-		// the login starts with the address alone and goes to Google
+		// the login starts with the address alone, as the user typed it, and
+		// goes to Google
 		email := emailAt(domain)
 		w := httptest.NewRecorder()
 		service.AuthorizeHandler()(w, httptest.NewRequest(http.MethodGet, authorizeURL(url.Values{
-			"idpuser.email": {email},
+			"idpuser.email": {" " + strings.ToUpper(email) + " "},
 			"redirect_uri":  {consoleRedirect},
 			"response_type": {pb.OAuthResponseTypeToken},
 		}), nil), nil)

@@ -2,12 +2,17 @@ package orgs
 
 import (
 	"context"
+	"fmt"
+	"testing"
 
+	"github.com/effective-security/porto/gserver"
+	"github.com/effective-security/porto/pkg/discovery"
 	"github.com/effective-security/porto/xhttp/identity"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/xdb"
+	"github.com/stretchr/testify/require"
 )
 
 // test fixtures: org 1 with projects 201 (active) and 203 (inactive);
@@ -98,6 +103,43 @@ func (f *fakeAuthorizer) InvalidateUser(_ context.Context, userID string) {
 
 func (f *fakeAuthorizer) InvalidateProject(_ context.Context, projectID string) {
 	f.invalidated = append(f.invalidated, "project:"+projectID)
+}
+
+// fakeServer is the server of the service under test: its discovery has
+// the services the test registers, as gserver.Start registers the services
+// of a listener
+type fakeServer struct {
+	gserver.GServer
+	disco discovery.Discovery
+}
+
+func (f *fakeServer) Discovery() discovery.Discovery {
+	return f.disco
+}
+
+// fakeAuth is an auth service of the process: it records the addresses
+// reported as admitted to the login by email
+type fakeAuth struct {
+	admitted []string
+}
+
+func (f *fakeAuth) EmailAdmitted(email string) {
+	f.admitted = append(f.admitted, email)
+}
+
+// fakeOtherService is a service of the process that is not a
+// LoginAdmission
+type fakeOtherService struct{}
+
+// newFakeServer returns a server whose discovery has the services, each on
+// a listener of its own
+func newFakeServer(t *testing.T, services ...any) *fakeServer {
+	t.Helper()
+	disco := discovery.New()
+	for i, svc := range services {
+		require.NoError(t, disco.Register(fmt.Sprintf("listener%d", i), svc))
+	}
+	return &fakeServer{disco: disco}
 }
 
 // testCallerEmail is the email in the token of every testCtx caller
