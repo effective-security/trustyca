@@ -31,7 +31,7 @@ func LowerHost(host string) string {
 func CheckRedirectDomains(domains []string) error {
 	for _, domain := range domains {
 		if domain == "" {
-			return errors.New("auth.allowed_redirect_domains: an entry is empty and names no host: set it or remove it")
+			return errors.New("auth.allowed_redirect_domains: an entry is empty and names no host: set it to a host name")
 		}
 		if domain != LowerHost(domain) || strings.ContainsFunc(domain, unicode.IsSpace) {
 			return errors.Errorf("auth.allowed_redirect_domains: %q matches no redirect URL: write the host in lower case, without white space",

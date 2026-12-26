@@ -80,7 +80,7 @@ func TestCheckRedirectDomains(t *testing.T) {
 		{
 			name:    "empty_entry",
 			domains: []string{"app.example.com", ""},
-			err:     prefix + "an entry is empty and names no host: set it or remove it",
+			err:     prefix + "an entry is empty and names no host: set it to a host name",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

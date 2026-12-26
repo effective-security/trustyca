@@ -44,6 +44,7 @@ func Test_isAllowedRedirect(t *testing.T) {
 		{name: "capitals", redirect: "https://APP.EXAMPLE.COM/cb"},
 		{name: "mixed_case", redirect: "HTTPS://App.Example.com/Cb"},
 		{name: "mixed_case_port", redirect: "https://Kiosk.Example.com:8443/cb"},
+		{name: "capitals_query_fragment", redirect: "https://App.Example.com/cb?next=%2FHome&a=B#Top"},
 		{name: "ipv6_capitals", redirect: "https://[2001:DB8::1]:8443/cb"},
 		{name: "not_ascii_capitals", redirect: "https://B\u00FCCHER.example/cb"},
 
@@ -55,6 +56,8 @@ func Test_isAllowedRedirect(t *testing.T) {
 		{name: "suffix_capitals", redirect: "https://APP.example.com.evil.example/cb", err: notAllowed},
 		{name: "trailing_dot", redirect: "https://app.example.com./cb", err: notAllowed},
 		{name: "trailing_dot_capitals", redirect: "https://App.example.com./cb", err: notAllowed},
+		{name: "consecutive_dots", redirect: "https://app..example.com/cb", err: notAllowed},
+		{name: "ipv6_zone", redirect: "https://[2001:db8::1%25eth0]/cb", err: notAllowed},
 		{name: "user_is_host", redirect: "https://app.example.com@evil.example/cb", err: notAllowed},
 		{name: "user_is_host_capitals", redirect: "https://App.example.com:443@evil.example/cb", err: notAllowed},
 		{name: "query_has_host", redirect: "https://evil.example?@app.example.com/cb", err: notAllowed},
@@ -80,8 +83,11 @@ func Test_isAllowedRedirect(t *testing.T) {
 
 		{name: "backslash", redirect: "https://app.example.com\\@evil.example/cb", err: invalid},
 		{name: "encoded_dot", redirect: "https://app%2Eexample.com/cb", err: invalid},
+		{name: "encoded_letter", redirect: "https://%41pp.example.com/cb", err: invalid},
 		{name: "white_space", redirect: " https://app.example.com/cb", err: invalid},
 		{name: "white_space_in_host", redirect: "https://app.example.com /cb", err: invalid},
+		{name: "tab_in_host", redirect: "https://app.example.com\t/cb", err: invalid},
+		{name: "nul_in_host", redirect: "https://app.example.com\x00/cb", err: invalid},
 		{name: "control_character", redirect: "https://app.example.com\n/cb", err: invalid},
 		{name: "invalid_port", redirect: "https://app.example.com:port/cb", err: invalid},
 	} {
@@ -94,5 +100,46 @@ func Test_isAllowedRedirect(t *testing.T) {
 				assert.EqualError(t, err, tc.err)
 			}
 		})
+	}
+}
+
+// Test_isAllowedRedirect_NoHost covers a redirect URL in which the parser finds
+// no host: it is refused by the check itself, also with a configuration that
+// config.CheckRedirectDomains did not see
+func Test_isAllowedRedirect_NoHost(t *testing.T) {
+	t.Parallel()
+
+	for _, list := range []struct {
+		name    string
+		domains []string
+	}{
+		{"hosts", []string{"app.example.com", "localhost"}},
+		{"empty_entry", []string{""}},
+		{"empty_entry_and_host", []string{"app.example.com", ""}},
+	} {
+		s := &Service{
+			cfg: &config.Configuration{
+				Auth: config.Auth{
+					AllowedRedirectDomains: list.domains,
+				},
+			},
+		}
+		for _, tc := range []struct {
+			name     string
+			redirect string
+		}{
+			{"empty", ""},
+			{"relative", "/cb"},
+			{"no_scheme", "app.example.com/cb"},
+			{"no_host", "https:///cb"},
+			{"port_only", "https://:8443/cb"},
+			{"user_only", "https://user@/cb"},
+			{"opaque", "https:app.example.com/cb"},
+		} {
+			t.Run(list.name+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				assert.EqualError(t, s.isAllowedRedirect(tc.redirect), "forbidden: redirect_url not_allowed")
+			})
+		}
 	}
 }

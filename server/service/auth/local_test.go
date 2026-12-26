@@ -122,7 +122,7 @@ func TestRequireInvitations(t *testing.T) {
 
 // Test_AuthorizeHandler_RedirectHost drives the check of the redirect URI
 // through the handlers: a host of auth.allowed_redirect_domains is accepted in
-// any case, and the browser lands on the URI as the client wrote it; another
+// any case, and the browser lands on it with the case the client wrote; another
 // host is refused before anything is redirected
 func Test_AuthorizeHandler_RedirectHost(t *testing.T) {
 	t.Parallel()

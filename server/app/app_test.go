@@ -247,7 +247,7 @@ func Test_App_RedirectDomains(t *testing.T) {
 		{
 			name:     "empty_entry",
 			override: "auth: {allowed_redirect_domains: ['']}",
-			err:      "auth.allowed_redirect_domains: an entry is empty and names no host: set it or remove it",
+			err:      "auth.allowed_redirect_domains: an entry is empty and names no host: set it to a host name",
 		},
 		{
 			name:     "only_server_with_auth",
