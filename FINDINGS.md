@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-079.
+not, since an item is removed when it is fixed. The next free ID is F-082.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -32,7 +32,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
 | F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
-| F-078 | internal/config: CheckRoleEmails; porto/gserver/roles: New | An identity listed under two roles of a TLS, AWS or other JWT map gets either role by chance | correctness | LOW      | Open           |
+| F-081 | server/app: App.Configuration, loadConfig, WithConfiguration | A configuration that failed its checks is returned by the next call | correctness | LOW      | Open           |
 
 ## Details
 
@@ -258,12 +258,13 @@ not parse or has two clients for one domain passes the dry run and fails the
 real start. Fix: load the clients in the dry run too, when an enabled listener
 has the auth service.
 
-### F-078: An identity under two roles gets either by chance
+### F-081: A configuration that failed its checks is kept
 
-porto fills the map of each login method by ranging over its roles
-(`roles.New`), so an identity that two roles of one method list gets the role
-that the order of the map leaves, which can differ from one start to the next.
-`CheckRoleEmails` refuses it for the emails of the `jwt` and `jwt_dpop` maps. A
-SPIFFE URI of the TLS map, an ARN of the AWS map and a subject of a JWT map on
-another claim are not checked. Fix: refuse an identity under two roles of one
-method for every map, in the same check at load.
+`App.loadConfig` assigns the configuration to the `App` before it is validated
+and checked, and `App.Configuration` loads only when none is assigned. After a
+load that failed, the next call of `Configuration` returns the configuration
+that was refused, without an error. `WithConfiguration` takes a configuration
+that is neither validated nor checked. `cmd/trustycasvc` exits at the first
+error and nothing but tests calls `WithConfiguration`, so the service does not
+reach either today. Fix: assign the configuration when its checks have passed,
+and run the same checks on the one that `WithConfiguration` takes.

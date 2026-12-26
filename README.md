@@ -270,9 +270,16 @@ and `domains` of a client may be written either way, but two clients must not
 list the same address or domain, in one spelling or in two: the server does not
 start then, and the error names the entry and the clients. The addresses of the
 `trustyca-admin` mapping, and of any other role of `jwt` or `jwt_dpop` that
-maps the `email` claim, must be in lower case, and an address must not be under
-two roles of one of them: the server does not start with such an entry, and the
-error names it. It does not correct the entry, since the mapping grants a role.
+maps the `email` claim, must be in lower case: the server does not start with
+another one, and the error names it. It does not correct the entry, since the
+mapping grants a role. Nor does it start with an identity under two roles of one
+method of an `identity_map` (`tls`, `jwt`, `jwt_dpop` or `aws`), whether an
+address, a SPIFFE URI, an ARN or the value of another claim: the error names the
+method, the identity and both roles. An entry of `jwt` or `jwt_dpop` that is
+empty names no identity and is refused too, whatever claim the method maps. The
+short form of an AWS identity (`account:type/name`) and its full ARN are two
+entries, which may be under different roles: the short form is looked up first,
+so its role is the one given.
 
 Each instance remembers the provider it chose for an address for 5 minutes,
 and a refusal for 30 seconds, so that repeating such an address does not
