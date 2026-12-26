@@ -128,6 +128,91 @@ func Test_App_InvalidServer(t *testing.T) {
 	require.NoError(t, app.Close())
 }
 
+// Test_App_OperatorEmail refuses to start with an operator that no login can
+// be: a listener compares an address in lower case with the email mapping as
+// it is written. The mapping of a listener or of a login method that is off is
+// not checked, since nothing reads it.
+func Test_App_OperatorEmail(t *testing.T) {
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+
+	const refused = `matches no address: write the email in lower case, without white space around it`
+	for _, tc := range []struct {
+		name     string
+		override string
+		args     []string
+		err      string
+	}{
+		{
+			name:     "lower_case",
+			override: "servers: {wfe: {identity_map: {jwt_dpop: {roles: {trustyca-admin: [operator@example.com]}}}}}",
+		},
+		{
+			name:     "dpop",
+			override: "servers: {wfe: {identity_map: {jwt_dpop: {roles: {trustyca-admin: [operator@example.com, Second@Example.com]}}}}}",
+			err:      `invalid configuration of the wfe server: identity_map.jwt_dpop.roles.trustyca-admin: "Second@Example.com" ` + refused,
+		},
+		{
+			name:     "bearer",
+			override: "servers: {wfe: {identity_map: {jwt: {roles: {trustyca-admin: [Operator@example.com]}}}}}",
+			err:      `invalid configuration of the wfe server: identity_map.jwt.roles.trustyca-admin: "Operator@example.com" ` + refused,
+		},
+		{
+			name:     "admin_listener",
+			override: "servers: {admin: {identity_map: {jwt_dpop: {enabled: true, roles: {trustyca-admin: [Operator@example.com]}}}}}",
+			err:      `invalid configuration of the admin server: identity_map.jwt_dpop.roles.trustyca-admin: "Operator@example.com" ` + refused,
+		},
+		{
+			name:     "method_off",
+			override: "servers: {backend: {identity_map: {jwt_dpop: {roles: {trustyca-admin: [Operator@example.com]}}}}}",
+		},
+		{
+			name:     "listener_off",
+			override: "servers: {wfe: {identity_map: {jwt_dpop: {roles: {trustyca-admin: [Operator@example.com]}}}}}",
+			args:     []string{"--wfe-listen-url", "none"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			override := filepath.Join(t.TempDir(), "override.yaml")
+			require.NoError(t, os.WriteFile(override, []byte(tc.override+"\n"), 0600))
+
+			app := NewApp(append([]string{"--dry-run", "--cfg", cfgFile, "--cfg-override", override}, tc.args...))
+			err := app.loadConfig()
+			if tc.err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.err)
+			}
+			require.NoError(t, app.Close())
+		})
+	}
+}
+
+// Test_App_ShippedConfigurations checks the configurations of etc/dev as a
+// start does
+func Test_App_ShippedConfigurations(t *testing.T) {
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+	overrides, err := filepath.Glob(filepath.Join(filepath.Dir(cfgFile), "trustyca-config.*.yaml"))
+	require.NoError(t, err)
+	require.NotEmpty(t, overrides)
+
+	for _, override := range append(overrides, "") {
+		t.Run(filepath.Base(override), func(t *testing.T) {
+			// a host name without an entry in the hostmap
+			t.Setenv("TRUSTYCA_HOSTNAME", "shipped")
+			t.Setenv("TRUSTYCA_SQL_CONN", "postgres://trustyca@localhost")
+			args := []string{"--dry-run", "--cfg", cfgFile}
+			if override != "" {
+				args = append(args, "--cfg-override", override)
+			}
+			app := NewApp(args)
+			assert.NoError(t, app.loadConfig())
+			require.NoError(t, app.Close())
+		})
+	}
+}
+
 func Test_AppInitWithRun(t *testing.T) {
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
 	require.NoError(t, err, "unable to determine config file")

@@ -30,7 +30,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-067 | server/service/orgs: AddMember | A failed read of the user creates an invitation instead of a grant | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
 | F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
-| F-070 | server/service/auth: providerForEmail, isEmailAllowedLogin, loginAdmin | A client of `oauth2_clients` or an operator written with capitals never matches an address | correctness | LOW      | Open           |
 
 ## Details
 
@@ -232,15 +231,3 @@ still sends the address to its identity provider until the entry expires. It
 does not decide who gets a token: the callback checks the verified address.
 Fix: drop the entry when the invitation or the user is deleted, or keep it for
 a shorter time.
-
-### F-070: A client or an operator written with capitals matches no address
-
-The login by email compares an address in lower case. The `emails` and
-`domains` of a client of `oauth2_clients` are compared as they are written
-(`oauth2client.Provider.ClientForEmail`), and so are the addresses of the
-`trustyca-admin` email mapping (`loginAdmin`, and the listener for the address
-of a token, which is in lower case). An entry written with capitals therefore
-matches nothing: the client is not selected by its list, and the operator is
-not one. Nothing says so when the configuration is loaded.
-`auth.allowed_domains` is compared in lower case. Fix: take these entries to
-lower case when the configuration is loaded, or refuse the ones that are not.

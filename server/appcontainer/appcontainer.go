@@ -292,7 +292,7 @@ func provideClientFactory(cfg *config.Configuration) (client.Factory, error) {
 }
 
 func provideOAuth2Clients(cfg *config.Configuration) (*oauth2client.Provider, error) {
-	ocfg, err := oauth2client.LoadConfig(cfg.Auth.OAuth2Clients)
+	ocfg, err := config.LoadOAuth2Clients(cfg.Auth.OAuth2Clients)
 	if err != nil {
 		return nil, err
 	}

@@ -413,6 +413,8 @@ servers:
         subject_claim: sub
         tenant_claim: org
         role_claim: email
+        # the emails of the operators, in lower case: the server does not start
+        # with an address written otherwise, which would match no login
         roles:
           trustyca-admin:
             - denis@tbilicode.com

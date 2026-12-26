@@ -416,6 +416,62 @@ func TestProvideCA_IssuerURLs(t *testing.T) {
 	assert.Equal(t, "http://localhost:8888/v1/crl/:ISSUER_ID", desc.CrlURL.Default)
 }
 
+// TestProvideOAuth2Clients covers a client whose emails and domains are written
+// with capitals and white space: it serves the addresses of a login, which are
+// in lower case
+func TestProvideOAuth2Clients(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "oauth2_clients.yaml")
+	cfg := &config.Configuration{
+		Auth: config.Auth{
+			OAuth2Clients: file,
+		},
+	}
+	load := func(clients string) (*oauth2client.Provider, error) {
+		require.NoError(t, os.WriteFile(file, []byte(clients), 0600))
+		return provideOAuth2Clients(cfg)
+	}
+
+	provider, err := load(`
+clients:
+  - provider_id: google
+    client_id: MixedCaseID
+    domains: [Example.com, lower.example.com]
+  - provider_id: github
+    emails: [Alice@Example.com, " bob@example.com "]
+`)
+	require.NoError(t, err)
+	for email, exp := range map[string]string{
+		"user@example.com":       "google",
+		"user@lower.example.com": "google",
+		"alice@example.com":      "github",
+		"bob@example.com":        "github",
+	} {
+		cl := provider.ClientForEmail(email)
+		if assert.NotNil(t, cl, email) {
+			assert.Equal(t, exp, cl.Config().ProviderID, email)
+		}
+	}
+	assert.Nil(t, provider.ClientForEmail("user@other.example.com"))
+	assert.Equal(t, "MixedCaseID", provider.ClientForProvider("google").Config().ClientID)
+
+	// two clients for one domain, however each writes it
+	_, err = load("clients: [{provider_id: google, domains: [Example.com]}, {provider_id: github, domains: [example.com]}]")
+	assert.EqualError(t, err, "OAuth client domain already registered: example.com")
+
+	_, err = load("clients: [null]")
+	assert.EqualError(t, err, "auth.oauth2_clients: client 0 is empty")
+
+	// no file configures no client
+	cfg.Auth.OAuth2Clients = ""
+	provider, err = provideOAuth2Clients(cfg)
+	require.NoError(t, err)
+	assert.Empty(t, provider.ClientNames())
+
+	cfg.Auth.OAuth2Clients = file + ".missing"
+	_, err = provideOAuth2Clients(cfg)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
 // kmsConfig writes the token configuration of a KMS provider that is never
 // called: a provider is loaded without a connection
 func kmsConfig(t *testing.T, model string) string {
