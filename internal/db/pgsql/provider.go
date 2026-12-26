@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -19,11 +21,24 @@ import (
 
 var logger = xlog.NewPackageLogger("github.com/effective-security/trustyca/internal/db", "pgsql")
 
+// closedMessage is what database/sql answers to a statement on a closed DB
+const closedMessage = "sql: database is closed"
+
 // Provider represents SQL client instance
 type Provider struct {
 	prov xdb.Provider
 	tx   xdb.Tx
 	sql  xdb.DB
+
+	// lock guards the fields below; no call to the DB is made under it, so
+	// that Close never waits for a DB that does not answer.
+	//
+	// prov.Close clears what prov.BeginTx reads: it never runs while a
+	// BeginTx is inside prov, and none enters once closed is set. Close
+	// calls it when no BeginTx is inside, else the last one to leave does.
+	lock      sync.Mutex
+	closed    bool
+	beginning int
 }
 
 // New creates a Provider instance
@@ -60,7 +75,15 @@ func (p *Provider) Name() string {
 // The provided TxOptions is optional and may be nil if defaults should be used.
 // If a non-default isolation level is used that the driver doesn't support,
 // an error will be returned.
+//
+// A closed provider returns an error, as it does for a statement. A call that was
+// under way when the provider was closed can still return a transaction, which
+// goes on as the ones that were open.
 func (p *Provider) BeginTx(ctx context.Context, opts *sql.TxOptions) (xdb.Provider, error) {
+	if !p.enterBegin() {
+		return nil, errors.New(closedMessage)
+	}
+	defer p.leaveBegin()
 	tx, err := p.prov.BeginTx(ctx, opts)
 	if err != nil {
 		return nil, errors.WithStack(err)
@@ -69,12 +92,70 @@ func (p *Provider) BeginTx(ctx context.Context, opts *sql.TxOptions) (xdb.Provid
 	return New(tx)
 }
 
-// Close connection and release resources
-func (p *Provider) Close() (err error) {
-	if err = p.prov.Close(); err != nil {
+// enterBegin counts a BeginTx in, unless the provider is closed
+func (p *Provider) enterBegin() bool {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	if p.closed {
+		return false
+	}
+	p.beginning++
+	return true
+}
+
+// leaveBegin counts a BeginTx out. The last one ends a close that found it
+// inside; the error is only logged, since that Close returned.
+func (p *Provider) leaveBegin() {
+	p.lock.Lock()
+	p.beginning--
+	last := p.closed && p.beginning == 0
+	p.lock.Unlock()
+	if last {
+		_ = p.closeProv()
+	}
+}
+
+// markClosed refuses the next BeginTx. It returns whether the caller closes
+// prov: it is the first close, and no BeginTx is inside.
+func (p *Provider) markClosed() bool {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	if p.closed {
+		return false
+	}
+	p.closed = true
+	return p.beginning == 0
+}
+
+func (p *Provider) closeProv() error {
+	err := p.prov.Close()
+	if err != nil {
 		logger.KV(xlog.ERROR, "err", err)
 	}
-	return
+	return err
+}
+
+// Close connection and release resources. The provider of a transaction rolls
+// it back unless it is committed. The provider of a DB waits for no call under
+// way: the transactions that are open go on until they end. Closed again, it
+// returns nil.
+func (p *Provider) Close() error {
+	if p.tx != nil {
+		return p.closeProv()
+	}
+	// first, so that the statements fail and the calls that wait for a
+	// connection of the pool return
+	var err error
+	if pool, ok := p.sql.(io.Closer); ok {
+		err = errors.WithStack(pool.Close())
+		if err != nil {
+			logger.KV(xlog.ERROR, "reason", "close_pool", "err", err)
+		}
+	}
+	if p.markClosed() {
+		err = errors.CombineErrors(err, p.closeProv())
+	}
+	return err
 }
 
 // DB returns underlying DB connection

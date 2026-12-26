@@ -25,7 +25,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-053 | internal/db/pgsql: RegisterUpstreamIssuers, ImportCrl; internal/ca: KeyIDDerived                                                  | One key with identifiers of two methods is two upstream CAs with two CRLs           | correctness | LOW      | Needs Decision |
 | F-060 | internal/ca: Registry.FindIssuer, InvalidateIssuer | A lookup that runs during a renewal can cache the replaced issuer after the invalidation | correctness | LOW      | Open           |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
-| F-063 | server/appcontainer: provideDb; server/service/backend: newOrgProvidersEnv | A test that builds an app container leaves its DB connections open | test gap    | LOW      | Open           |
+| F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
 | F-067 | server/service/orgs: AddMember | A failed read of the user creates an invitation instead of a grant | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
@@ -177,15 +177,19 @@ Fix: a column with the SHA-256 of the SubjectPublicKeyInfo and a unique index on
 it, which F-053 needs too, or a lookup of every identifier of the key at the
 import. The first changes the schema.
 
-### F-063: The DB connections of a test container stay open
+### F-065: The connection of the migrations outlasts the DB
 
-`provideDb` does not register the DB provider with the closer of the container, so
-the end-to-end tests that build one leave their connection pools open until the
-test process ends. One run stays under the limit of the local PostgreSQL;
-`go test -count=3 ./server/service/backend/` can reach it and then fails with
-"remaining connection slots are reserved". The servers build one container for
-their lifetime. Fix: close the provider with the container, after the services
-that use it, or in the test helpers.
+`migrate.Migrate` of `xdb` v1.0.176 takes a connection of the pool for the
+migrations (`postgres.WithInstance` of golang-migrate) and never releases it, so
+`provider.Close` does not reach it: a server holds one idle connection for its
+lifetime, and a test process one for each container it built over a
+configuration with `sql.migrations_dir`. A long loop such as
+`go test -count=10 ./server/service/backend/` can still reach the limit of the
+local PostgreSQL. Fix in `xdb`: run the migrations over a connection that
+`Migrate` closes (`postgres.WithConnection`), then raise the version here.
+`BeginTx` of a closed `xdb.SQLProvider` also panics, where a statement returns an
+error; `pgsql.Provider` refuses the call first, so nothing here reaches it, but
+`xdb` should return an error in the same change.
 
 ### F-066: The SAN and extensions of an issuer are checked after its key is made
 
