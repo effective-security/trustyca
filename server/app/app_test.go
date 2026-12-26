@@ -26,7 +26,6 @@ import (
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/x/guid"
-	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/stretchr/testify/assert"
@@ -190,7 +189,11 @@ func Test_App_CloseWaitsForTasks(t *testing.T) {
 	const taskName = "test_db_user"
 	// long enough to be in flight when Run returns
 	const transactions = 200
-	done := make(chan error, 1)
+	type result struct {
+		completed int
+		err       error
+	}
+	done := make(chan result, 1)
 	trustyTasks.Factories[taskName] = func(s tasks.Scheduler, name, schedule string, _ ...string) any {
 		return func(p db.Provider) error {
 			task, err := tasks.NewTask(schedule)
@@ -198,18 +201,18 @@ func Test_App_CloseWaitsForTasks(t *testing.T) {
 				return err
 			}
 			task.Do(name, func() {
-				err := errors.New("the run did not end")
-				defer func() { done <- err }()
+				var res result
+				defer func() { done <- res }()
 				for range transactions {
-					var tx xdb.Provider
-					tx, err = p.BeginTx(context.Background(), nil)
+					tx, err := p.BeginTx(context.Background(), nil)
+					if err == nil {
+						err = tx.Rollback()
+					}
 					if err != nil {
+						res.err = err
 						return
 					}
-					err = tx.Rollback()
-					if err != nil {
-						return
-					}
+					res.completed++
 				}
 			})
 			s.Add(task)
@@ -242,8 +245,9 @@ func Test_App_CloseWaitsForTasks(t *testing.T) {
 	assert.EqualError(t, err, "task not registered: unknown")
 	require.NoError(t, app.Close())
 	select {
-	case err = <-done:
-		assert.NoError(t, err, "the DB was closed under the run")
+	case res := <-done:
+		assert.NoError(t, res.err, "the DB was closed under the run")
+		assert.Equal(t, transactions, res.completed)
 	case <-time.After(10 * time.Second):
 		require.Fail(t, "the task did not run")
 	}
@@ -274,8 +278,10 @@ func Test_waitTasks(t *testing.T) {
 	assert.GreaterOrEqual(t, time.Since(start), timeout, "the run is in flight")
 	assert.True(t, task.IsRunning())
 
-	close(release)
-	waitTasks(s, tasksStopTimeout)
+	// the wait for a run counts toward the grace of the shutdown
+	app := &App{scheduler: s}
+	time.AfterFunc(4*timeout, func() { close(release) })
+	assert.GreaterOrEqual(t, app.stopServers(), timeout)
 	assert.False(t, task.IsRunning())
 }
 

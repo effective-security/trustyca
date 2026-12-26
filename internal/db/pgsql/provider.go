@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -19,11 +21,19 @@ import (
 
 var logger = xlog.NewPackageLogger("github.com/effective-security/trustyca/internal/db", "pgsql")
 
+// closedMessage is what database/sql answers to a statement on a closed DB
+const closedMessage = "sql: database is closed"
+
 // Provider represents SQL client instance
 type Provider struct {
 	prov xdb.Provider
 	tx   xdb.Tx
 	sql  xdb.DB
+
+	// lock is shared by the calls that begin a transaction, and exclusive
+	// for the close: prov must not begin one once it is closed
+	lock   sync.RWMutex
+	closed bool
 }
 
 // New creates a Provider instance
@@ -60,7 +70,14 @@ func (p *Provider) Name() string {
 // The provided TxOptions is optional and may be nil if defaults should be used.
 // If a non-default isolation level is used that the driver doesn't support,
 // an error will be returned.
+//
+// A closed provider returns an error, as it does for a statement.
 func (p *Provider) BeginTx(ctx context.Context, opts *sql.TxOptions) (xdb.Provider, error) {
+	p.lock.RLock()
+	defer p.lock.RUnlock()
+	if p.closed {
+		return nil, errors.New(closedMessage)
+	}
 	tx, err := p.prov.BeginTx(ctx, opts)
 	if err != nil {
 		return nil, errors.WithStack(err)
@@ -69,12 +86,25 @@ func (p *Provider) BeginTx(ctx context.Context, opts *sql.TxOptions) (xdb.Provid
 	return New(tx)
 }
 
-// Close connection and release resources
+// Close connection and release resources. The provider of a transaction rolls
+// it back unless it is committed. The transactions that are open when their DB
+// is closed go on until they end.
 func (p *Provider) Close() (err error) {
-	if err = p.prov.Close(); err != nil {
+	if p.tx == nil {
+		// before the lock: this fails the calls that hold it while they wait
+		// for a connection of the pool
+		if pool, ok := p.sql.(io.Closer); ok {
+			err = errors.WithStack(pool.Close())
+		}
+		p.lock.Lock()
+		defer p.lock.Unlock()
+		p.closed = true
+	}
+	err = errors.CombineErrors(err, p.prov.Close())
+	if err != nil {
 		logger.KV(xlog.ERROR, "err", err)
 	}
-	return
+	return err
 }
 
 // DB returns underlying DB connection
