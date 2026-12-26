@@ -430,24 +430,32 @@ func Test_Issuer_UpdatedAt(t *testing.T) {
 		requireStored(t, last)
 	})
 
-	// the transaction that commits last started first, so its Now() is not
-	// greater than the one of the update before it
+	// the transaction that updates last started first: its Now() is older than
+	// the updated_at it finds
 	t.Run("reverse_order", func(t *testing.T) {
 		issuer := registerIssuer(t, newTestIssuer(org.ID, xdb.ID(0), "reverse", testutils.NewTestCA(t, "Reverse Sub", root), pb.AuthorityType_Issuing, xdb.ID(0)))
 		id := issuer.ID.UInt64()
 
-		var first, last *model.Issuer
-		err := provider.WithAuthorityTx(ctx, orgID, false, func(tx db.AuthorityTx) error {
-			var err error
-			first, err = provider.UpdateIssuer(ctx, config(id, "24h"))
-			if err != nil {
-				return err
-			}
-			last, err = tx.UpdateIssuer(ctx, config(id, "48h"))
-			return err
-		})
+		tx, err := provider.BeginTx(ctx, nil)
 		require.NoError(t, err)
-		assert.True(t, first.UpdatedAt.UTC().After(issuer.UpdatedAt.UTC()))
+		defer tx.Close()
+		older, ok := tx.(db.CaDb)
+		require.True(t, ok)
+		var started time.Time
+		require.NoError(t, tx.QueryRowContext(ctx, "SELECT Now()").Scan(&started))
+
+		// two updates, each at least a millisecond after the one before: the
+		// second is later than the start also when all are in one millisecond
+		_, err = provider.UpdateIssuer(ctx, config(id, "12h"))
+		require.NoError(t, err)
+		first, err := provider.UpdateIssuer(ctx, config(id, "24h"))
+		require.NoError(t, err)
+		require.Truef(t, started.Before(first.UpdatedAt.UTC()),
+			"the transaction started at %s, not before %s", started.UTC(), first.UpdatedAt.UTC())
+
+		last, err := older.UpdateIssuer(ctx, config(id, "48h"))
+		require.NoError(t, err)
+		require.NoError(t, tx.Commit())
 		assert.Truef(t, last.UpdatedAt.UTC().After(first.UpdatedAt.UTC()),
 			"%s is not after %s", last.UpdatedAt.UTC(), first.UpdatedAt.UTC())
 		requireStored(t, last)
