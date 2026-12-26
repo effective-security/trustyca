@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-074.
+not, since an item is removed when it is fixed. The next free ID is F-086.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -27,9 +27,11 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-063 | server/appcontainer: provideDb; server/service/backend: newOrgProvidersEnv | A test that builds an app container leaves its DB connections open | test gap    | LOW      | Open           |
 | F-064 | server/service/auth: AuthProviderForEmail, isEmailAllowedLogin | A refused login by email stays refused for five minutes after an invitation or a DB failure | correctness | LOW      | Open           |
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
-| F-071 | internal/ca: Registry.entry, Issuer, IssuerBySKID, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that was read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
-| F-072 | internal/ca: OrgKeyProviders.byID, load, Forget | A read that predates `Forget` can load the deleted key provider again | correctness | LOW      | Open           |
+| F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
+| F-072 | internal/ca: OrgKeyProviders.byID, load, Forget; server/service/backend: verifyKeyProvider, checkKeyProvider | A read that predates `Forget` loads the former version of a key provider again | correctness | LOW      | Open           |
 | F-073 | internal/ca: Registry.InvalidateProfile, responderProfile; server/service/backend: RegisterProfile, DeleteProfile | A changed OCSP responder profile does not reach the issuers in memory | correctness | LOW      | Open           |
+| F-084 | internal/db/pgsql/query: UpdateIssuer, ActivateIssuer, SetIssuerStatus; internal/ca: newer | Updates of an issuer that overlap can leave its current row with an `updated_at` that is not greater | correctness | LOW      | Open           |
+| F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 
 ## Details
 
@@ -200,35 +202,43 @@ a parent signs, and not for a Pending issuer. Fix: check them in
 `prepareRegisterIssuer`, with what `PreviewRootIssuer` and
 `PreviewSignedIssuer` do and a check of the request for a Pending issuer.
 
-### F-071: An issuer built from a row read before a mutation is kept after the invalidation
+### F-071: An issuer built from a row that a lookup read before a mutation is kept after the invalidation
 
 `InvalidateIssuer` drops the built issuer of a row, and nothing keeps one from
-being added afterwards that was built from a row read before the mutation: by
-a lookup of the registry (`Resolve` by a label, `IssuerBySKID`) that read
-before the commit and builds after the invalidation, or from a row that the
-caller read and passes (`Registry.Issuer` for the CRL publisher,
-`ResolveRequest.Issuer` for a request that names its signing issuer by ID).
-The resolutions of the labels are guarded by the generation of the org; the
-built issuers are not. `IssuerBySKID`, `IssuerByKeyHash` and
-`IssuerByNameHash` look in memory first, so they answer with that issuer
-until a lookup has a newer row of it, or until `ca.issuer_cache_ttl` passes or
-it is evicted when the issuer is archived or destroyed, as another instance
-does. A request by a label is not affected: it reads the label again, and the
-current row builds the issuer again or refuses the request. Fix: compare the
-generation of the org when a built issuer is added, as for the labels, with
-one build shared by the requests that wait for it; for a row of the caller,
-the registry reads the row by its ID itself, or the caller takes the
-generation before it reads and passes it with the row.
+being added afterwards that was built from a row read before the mutation, by
+a lookup of the registry that read before the commit and builds after the
+invalidation: `Resolve` by a label, and `IssuerBySKID`. The resolutions of the
+labels are guarded by the generation of the org; the built issuers are not.
+`IssuerBySKID`, `IssuerByKeyHash` and `IssuerByNameHash` look in memory first,
+so they answer with that issuer until a lookup has a newer row of it, or
+until `ca.issuer_cache_ttl` passes or it is evicted when the issuer is
+archived or destroyed, as another instance does. A request by a label is not
+affected: it reads the label again, and the current row builds the issuer
+again or refuses the request (F-084 has the exception). Fix: take the
+generation before the row is looked up, one of the whole registry for
+`IssuerBySKID`, which has no org before it reads, and compare it when the
+built issuer is added. The change must keep three things: the requests that
+wait for one build share it also when it is not kept; a build that is not
+kept leaves the entry of a retired key provider to the lookups by hash; a
+build that fails wakes one waiter, not all.
 
-### F-072: A read that predates `Forget` loads the deleted key provider again
+### F-072: A read that predates `Forget` loads the former version of a key provider again
 
 `OrgKeyProviders.byID` reads the row of a key provider and `load` adds the
 provider to memory afterwards. `Refresh` is safe, since `load` keeps the newer
-version of the row. `Forget` only removes: a lookup that read the row before
-the row was deleted can add the provider after it, and the issuers of the org
-are then built with it until `ca.issuer_cache_ttl` passes, as on another
-instance. Fix: a generation that `Forget` raises and `load` compares, as the
-registry has for the resolutions of its labels.
+version of the row. `Forget` only removes, and the backend calls it when the
+row changed and its new version is not in memory: after a `Refresh` that
+failed (`verifyKeyProvider`), and for a row that is not the one an operation
+was prepared with (`checkKeyProvider`). A lookup that read the row before the
+change can add the former version after `Forget`, with nothing in memory to
+compare it with, and the issuers of the org are then built with the former
+settings and credentials of the provider until `ca.issuer_cache_ttl` passes,
+as on another instance. A deletion is not concerned: `DeleteKeyProvider`
+refuses while an issuer that is not Destroyed has its key in the provider and
+clears the reference of the others, so no usable issuer names a provider that
+is loaded again after its row is deleted. Fix: a generation that `Forget`
+raises and `load` compares, as the registry has for the resolutions of its
+labels.
 
 ### F-073: A changed OCSP responder profile does not reach the issuers in memory
 
@@ -242,3 +252,31 @@ others. The change is checked before it is stored (`checkResponderIssuers`), so
 the issuer still loads with the new definition. Fix: `InvalidateProfile` also
 drops the issuers in memory whose settings name the label in its scope, or the
 backend invalidates the issuers that `ListResponderIssuers` returns.
+
+### F-084: Updates of an issuer that overlap can leave its current row with an `updated_at` that is not greater
+
+`Registry.entry` builds an issuer in memory again when the row has a greater
+`updated_at` than the built one (`newer`, a strict comparison). `UpdateIssuer`,
+`ActivateIssuer` and `SetIssuerStatus` set the column to `Now()`, the start of
+the transaction, and the column has milliseconds. The operations of an org
+share its lock, so only the row lock of the issuer orders two updates of it:
+two that commit in the reverse order of their start, or within one
+millisecond, leave the current row with an `updated_at` that is not greater
+than the one of the row before it. A built issuer of the former row that is
+in memory then (F-071, F-085, or on another instance) serves the current row
+until `ca.issuer_cache_ttl` passes or it is evicted. The effect is outdated
+settings only: a renewal has another row ID, and an issuer that is no longer
+Active is refused by its row. Fix: set `updated_at` in the three queries as
+the key providers do (`exprNextVersion` of `query/keyprovider.go`,
+`GREATEST(Now(), updated_at + INTERVAL '1 millisecond')`), so that every
+update of a row has a greater one.
+
+### F-085: An issuer built from a row that a caller read before a mutation is kept after the invalidation
+
+`Registry.Issuer` (the CRL publisher) and `ResolveRequest.Issuer` (a request
+that names its signing issuer by ID, `resolveIssuer`) build the issuer of a
+row that the caller read. When the caller read it before a mutation and the
+build ends after the invalidation, the issuer of the former row is added and
+found as in F-071. The registry cannot tell when the row was read. Fix, after
+F-071: the registry reads the row by its ID itself under the generation, or
+the caller takes the generation before it reads and passes it with the row.

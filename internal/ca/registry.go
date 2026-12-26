@@ -104,9 +104,12 @@ type Options struct {
 // ID, by its key identifier and by its hash until the TTL, an eviction or a
 // lookup with a newer row of it. A request that names a label does not sign
 // with it: the label is read again after the invalidation, and its row is
-// the current one, of another issuer after a renewal and newer than the
-// built one otherwise, which builds the issuer again; a row that is no
-// longer Active refuses the request.
+// the current one: of another issuer after a renewal, and otherwise newer
+// than the built one, which builds the issuer again, when the updates of the
+// issuer did not overlap. Two updates that overlap, or that fall into one
+// millisecond, can leave the current row with an updated_at that is not
+// greater, and the built issuer then serves it with the former settings. A
+// row that is no longer Active refuses the request.
 //
 // A Registry is safe for concurrent use.
 type Registry struct {
