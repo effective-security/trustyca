@@ -5,17 +5,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cockroachdb/errors"
-	"github.com/hashicorp/golang-lru/v2/simplelru"
+	"github.com/hashicorp/golang-lru/v2/expirable"
 )
 
 const (
 	// refusalTTL is how long an instance remembers that an address is not
-	// admitted to the login by email. For that time a caller that repeats
-	// the address does not reach the DB: an instance looks an address up
-	// once in it. It is also the longest a refusal outlives its reason on an
-	// instance that nobody tells about the admission (EmailAdmitted reaches
-	// the instance that created the invitation or the user, not the others).
+	// admitted to the login by email, from the moment the login starts to
+	// ask the DB. For that time a caller that repeats the address does not
+	// reach the DB: an instance looks an address up once in it. It is also
+	// the longest a refusal outlives its reason on an instance that nobody
+	// tells about the admission (EmailAdmitted reaches the instances of the
+	// process that created the invitation or the user, not the others).
 	// Half a minute is less than it takes to ask for an invitation, get it
 	// and try again, and a tenth of the time the provider of an admitted
 	// address is kept.
@@ -31,9 +31,11 @@ const (
 // the memory of one instance and is safe for concurrent use.
 //
 // A lookup of the DB can end after the address was admitted: it takes the
-// generation before it reads (lookup) and records its refusal only while no
-// address was admitted since (add), so no refusal read before an invitation
-// is left behind after admit returns.
+// generation and the end of its refusal before it reads (lookup), and
+// records the refusal only while no address was admitted since and that
+// time has not come (add). So no refusal read before an invitation is left
+// behind after admit returns, and none lasts longer than ttl after the DB
+// was asked, however late its answer is recorded.
 type emailRefusals struct {
 	mu  sync.Mutex
 	ttl time.Duration
@@ -41,22 +43,28 @@ type emailRefusals struct {
 	// generation counts the admissions
 	generation uint64
 	// until is the time the refusal of an address ends, by address in lower
-	// case
-	until *simplelru.LRU[string, time.Time]
+	// case. The cache drops an entry ttl after it is stored, whether or not
+	// the address is asked for again.
+	until *expirable.LRU[string, time.Time]
+}
+
+// refusalLookup is what a login takes before it asks the DB, and gives back
+// with the refusal it found
+type refusalLookup struct {
+	// generation is the number of admissions before the DB was asked
+	generation uint64
+	// until is the time the refusal ends
+	until time.Time
 }
 
 // newEmailRefusals returns a memory of at most size refusals, each kept for
 // ttl of the clock now
-func newEmailRefusals(size int, ttl time.Duration, now func() time.Time) (*emailRefusals, error) {
-	until, err := simplelru.NewLRU[string, time.Time](size, nil)
-	if err != nil {
-		return nil, errors.WithMessage(err, "unable to create the memory of refused emails")
-	}
+func newEmailRefusals(size int, ttl time.Duration, now func() time.Time) *emailRefusals {
 	return &emailRefusals{
 		ttl:   ttl,
 		now:   now,
-		until: until,
-	}, nil
+		until: expirable.NewLRU[string, time.Time](size, nil, ttl),
+	}
 }
 
 // refusalKey is the form of an address its refusal is kept under: the DB
@@ -65,32 +73,37 @@ func refusalKey(email string) string {
 	return strings.ToLower(email)
 }
 
-// lookup reports whether the address is remembered as refused, and the
-// generation to pass to add when the caller asks the DB instead
-func (r *emailRefusals) lookup(email string) (refused bool, generation uint64) {
+// lookup reports whether the address is remembered as refused, and what to
+// pass to add when the caller asks the DB instead
+func (r *emailRefusals) lookup(email string) (bool, refusalLookup) {
 	key := refusalKey(email)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	now := r.now()
 	until, found := r.until.Get(key)
-	if found && !r.now().Before(until) {
+	if found && !now.Before(until) {
 		r.until.Remove(key)
 		found = false
 	}
-	return found, r.generation
+	return found, refusalLookup{
+		generation: r.generation,
+		until:      now.Add(r.ttl),
+	}
 }
 
 // add remembers that the DB has neither a user nor an invitation of the
-// address. A refusal of an earlier generation is dropped: an address was
-// admitted while the DB was read, maybe this one, and the next login asks
-// again.
-func (r *emailRefusals) add(email string, generation uint64) {
+// address, until the time the lookup set. A refusal of an earlier
+// generation is dropped: an address was admitted while the DB was read,
+// maybe this one, and the next login asks again. So is one whose time has
+// passed.
+func (r *emailRefusals) add(email string, lookup refusalLookup) {
 	key := refusalKey(email)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if generation == r.generation {
-		r.until.Add(key, r.now().Add(r.ttl))
+	if lookup.generation == r.generation && r.now().Before(lookup.until) {
+		r.until.Add(key, lookup.until)
 	}
 }
 

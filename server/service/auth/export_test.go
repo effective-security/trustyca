@@ -5,7 +5,9 @@ import (
 	"net"
 	"time"
 
+	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/pkg/cache"
+	"github.com/effective-security/porto/pkg/discovery"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
@@ -63,13 +65,34 @@ func (s *Service) WithDb(d db.OrgsDb) *Service {
 // WithEmailMemory returns a copy of the service that remembers the answers
 // of the logins by email on its own, as another instance does, and takes the
 // time of its refusals from now
-func (s *Service) WithEmailMemory(now func() time.Time) (*Service, error) {
-	refused, err := newEmailRefusals(maxRefusals, refusalTTL, now)
-	if err != nil {
-		return nil, err
-	}
+func (s *Service) WithEmailMemory(now func() time.Time) *Service {
 	svc := *s
 	svc.allowedEmailsCache = expirable.NewLRU[string, *oauth2client.Client](maxEmailProviders, nil, emailProviderTTL)
-	svc.refusedEmails = refused
-	return &svc, nil
+	svc.refusedEmails = newEmailRefusals(maxRefusals, refusalTTL, now)
+	return &svc
+}
+
+// ReasonRequestEnded is the log reason of a login by email whose request
+// ended before the DB answered
+const ReasonRequestEnded = reasonRequestEnded
+
+// discoveryServer is the server of a service with another discovery
+type discoveryServer struct {
+	gserver.GServer
+	disco discovery.Discovery
+}
+
+func (d *discoveryServer) Discovery() discovery.Discovery {
+	return d.disco
+}
+
+// WithDiscovery returns a copy of the service on a server with the given
+// discovery: the services of the other listeners of its process
+func (s *Service) WithDiscovery(d discovery.Discovery) *Service {
+	svc := *s
+	svc.server = &discoveryServer{
+		GServer: s.server,
+		disco:   d,
+	}
+	return &svc
 }

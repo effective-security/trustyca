@@ -239,6 +239,11 @@ func TestService_AddMember(t *testing.T) {
 	assert.Equal(t, "test", res.Membership.ProjectAlias)
 	assert.Equal(t, "Test Org", res.Membership.OrgName)
 	assert.Contains(t, az.invalidated, "user:7")
+	// the auth services forget a refusal of the address of the user, who
+	// may have signed up on another instance; a grant that was there, or
+	// that was refused, tells them nothing
+	assert.Equal(t, []string{"user@example.com"}, auth.admitted)
+	assert.Equal(t, auth.admitted, auth2.admitted)
 	events.requireEvent(t, wantEvent{
 		Type:        pb.EventType_ProjectMemberAdded,
 		OrgID:       1,
@@ -279,9 +284,10 @@ func TestService_AddMember(t *testing.T) {
 	_, err = svc.AddMember(owner, &pb.AddMemberRequest{Email: "user@example.com", Role: pb.Role_Admin})
 	assert.EqualError(t, err, "unexpected: request failed")
 	events.requireNone(t)
-	// a grant to a user admits no new address to the login by email
-	assert.Empty(t, auth.admitted)
-	assert.Empty(t, auth2.admitted)
+	// the two grants that were added, not the ones that failed
+	assert.Equal(t, []string{"user@example.com", "user@example.com"}, auth.admitted)
+	assert.Equal(t, auth.admitted, auth2.admitted)
+	auth.admitted, auth2.admitted = nil, nil
 
 	// unknown user gets an invite at the requested scope
 	invite := &model.Invite{ID: xdb.NewID(20), OrgID: xdb.NewID(1), ProjectID: xdb.NewID(201), InviterID: xdb.NewID(7), Email: "new@example.com", Role: pb.Role_User}

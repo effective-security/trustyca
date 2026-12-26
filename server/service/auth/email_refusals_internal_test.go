@@ -14,9 +14,8 @@ import (
 func Test_emailRefusals(t *testing.T) {
 	t.Parallel()
 	const ttl = time.Minute
-	at := time.Unix(1_700_000_000, 0)
-	r, err := newEmailRefusals(2, ttl, func() time.Time { return at })
-	require.NoError(t, err)
+	at := time.Now()
+	r := newEmailRefusals(2, ttl, func() time.Time { return at })
 
 	refused := func(email string) bool {
 		found, _ := r.lookup(email)
@@ -24,8 +23,8 @@ func Test_emailRefusals(t *testing.T) {
 	}
 	// refuse is a login that asks the DB and is refused
 	refuse := func(email string) {
-		_, generation := r.lookup(email)
-		r.add(email, generation)
+		_, lookup := r.lookup(email)
+		r.add(email, lookup)
 	}
 
 	const email = "a@x.test"
@@ -49,6 +48,20 @@ func Test_emailRefusals(t *testing.T) {
 	at = at.Add(ttl / 2)
 	assert.False(t, refused(email))
 
+	// the ttl starts when the login asks the DB, not when the DB answers
+	_, lookup := r.lookup(email)
+	at = at.Add(ttl / 2)
+	r.add(email, lookup)
+	assert.True(t, refused(email))
+	at = at.Add(ttl / 2)
+	assert.False(t, refused(email))
+	// and an answer that comes after it is not kept at all
+	_, lookup = r.lookup(email)
+	at = at.Add(ttl)
+	r.add(email, lookup)
+	assert.False(t, refused(email))
+	assert.Zero(t, r.until.Len())
+
 	// an admitted address is forgotten, however it is written
 	refuse(email)
 	r.admit("A@X.test")
@@ -58,9 +71,9 @@ func Test_emailRefusals(t *testing.T) {
 
 	// a login that asked the DB before an admission records no refusal,
 	// the next one does
-	_, generation := r.lookup(email)
+	_, lookup = r.lookup(email)
 	r.admit(email)
-	r.add(email, generation)
+	r.add(email, lookup)
 	assert.False(t, refused(email))
 	refuse(email)
 	assert.True(t, refused(email))
@@ -72,9 +85,23 @@ func Test_emailRefusals(t *testing.T) {
 	assert.True(t, refused("b@x.test"))
 	assert.True(t, refused("c@x.test"))
 	assert.Equal(t, 2, r.until.Len())
+}
 
-	_, err = newEmailRefusals(0, ttl, time.Now)
-	assert.EqualError(t, err, "unable to create the memory of refused emails: must provide a positive size")
+// Test_emailRefusals_Reclaimed checks that a refusal nobody asks for again
+// leaves the memory when it ends
+func Test_emailRefusals_Reclaimed(t *testing.T) {
+	t.Parallel()
+	const ttl = 50 * time.Millisecond
+	r := newEmailRefusals(maxRefusals, ttl, time.Now)
+	for i := range 10 {
+		email := fmt.Sprintf("user%d@x.test", i)
+		_, lookup := r.lookup(email)
+		r.add(email, lookup)
+	}
+	require.Equal(t, 10, r.until.Len())
+	require.Eventually(t, func() bool {
+		return r.until.Len() == 0
+	}, 100*ttl, ttl/10)
 }
 
 // Test_emailRefusals_Race runs the logins by email of an address against
@@ -86,8 +113,7 @@ func Test_emailRefusals_Race(t *testing.T) {
 		logins = 8
 		rounds = 500
 	)
-	r, err := newEmailRefusals(maxRefusals, refusalTTL, time.Now)
-	require.NoError(t, err)
+	r := newEmailRefusals(maxRefusals, refusalTTL, time.Now)
 
 	for round := range rounds {
 		email := fmt.Sprintf("user%d@x.test", round)
@@ -97,9 +123,9 @@ func Test_emailRefusals_Race(t *testing.T) {
 		var wg sync.WaitGroup
 		for range logins {
 			wg.Go(func() {
-				refused, generation := r.lookup(email)
+				refused, lookup := r.lookup(email)
 				if !refused && !invited.Load() {
-					r.add(email, generation)
+					r.add(email, lookup)
 				}
 			})
 		}

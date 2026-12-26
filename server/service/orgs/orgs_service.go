@@ -76,9 +76,10 @@ func (s *Service) Close() {
 }
 
 // emailAdmitted tells the auth services of the process (LoginAdmission)
-// that an invitation admits the address to the login by email, so that
-// they forget a refusal of the address. A process without one, and the
-// other instances, are not told: there a refusal ends on its own shortly.
+// that the address may start a login by email: it has an invitation, or it
+// is the address of the user who got a grant. They forget a refusal of the
+// address. A process without one, and the other instances, are not told:
+// there a refusal ends on its own shortly.
 func (s *Service) emailAdmitted(ctx context.Context, email string) {
 	var admission LoginAdmission
 	err := s.server.Discovery().ForEach(&admission, func(string) error {

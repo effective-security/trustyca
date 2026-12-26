@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-065.
+not, since an item is removed when it is fixed. The next free ID is F-070.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -27,6 +27,9 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-060 | internal/ca: Registry.FindIssuer, InvalidateIssuer | A lookup that runs during a renewal can cache the replaced issuer after the invalidation | correctness | LOW      | Open           |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
 | F-063 | server/appcontainer: provideDb; server/service/backend: newOrgProvidersEnv | A test that builds an app container leaves its DB connections open | test gap    | LOW      | Open           |
+| F-067 | server/service/orgs: AddMember | A failed read of the user creates an invitation instead of a grant | correctness | LOW      | Open           |
+| F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
+| F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
 
 ## Details
 
@@ -191,3 +194,33 @@ test process ends. One run stays under the limit of the local PostgreSQL;
 "remaining connection slots are reserved". The servers build one container for
 their lifetime. Fix: close the provider with the container, after the services
 that use it, or in the test helpers.
+
+### F-067: A failed read of the user makes AddMember invite an existing user
+
+`AddMember` reads the user of the address with `GetUserByEmail` and takes any
+error as "no such user": an error other than not found is logged as a warning,
+and an invitation is created. During a DB failure an existing user gets an
+invitation instead of a grant, and the response says so. The next login of the
+user accepts the invitation, so the grant arrives late. Fix: answer an error
+other than not found as a failed request, and create the invitation only when
+the user is not found.
+
+### F-068: A branch of AuthorizeHandler is unreachable
+
+`AuthorizeHandler` asks `AuthProviderForEmail` for the provider of
+`idpuser.email` when the request names no provider, and answers `unsupported
+IDP` (HTTP 400) when it gets none. The later `else if idpuserEmail != ""`
+branch, which asks again and would return the error of `AuthProviderForEmail`,
+is therefore never reached. The handler and `GetProviders` answer the same
+address with different statuses. Fix: remove the dead branch, and decide on one
+answer for both.
+
+### F-069: The provider of an address outlives its admission
+
+`AuthProviderForEmail` remembers the provider of an admitted address for five
+minutes (`allowedEmailsCache`, on each instance). Nothing drops the entry when
+the invitation or the user of the address is deleted, so the login by email
+still sends the address to its identity provider until the entry expires. It
+does not decide who gets a token: the callback checks the verified address.
+Fix: drop the entry when the invitation or the user is deleted, or keep it for
+a shorter time.

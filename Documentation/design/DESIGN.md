@@ -293,7 +293,7 @@ records (Google). Only an address that may start a login is resolved: one
 of `auth.allowed_domains`, a `trustyca-admin` of the listener, a user or an
 invitee. This admission is not the access check, which follows. An instance
 remembers a refusal for 30 seconds, and forgets it when it creates the
-invitation or the user of the address; a database that cannot answer is
+invitation, the user or a grant of the address; a database that cannot answer is
 unavailable (HTTP 503), never a refusal, and is not remembered.
 
 Login (`/v1/auth/callback`) accepts pending invitations and selects the first

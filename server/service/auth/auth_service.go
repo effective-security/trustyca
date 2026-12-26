@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/restserver"
 	"github.com/effective-security/porto/xhttp/httperror"
+	"github.com/effective-security/porto/xhttp/marshal"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/api/pb/httppb"
 	"github.com/effective-security/trustyca/internal/authctx"
@@ -27,6 +29,7 @@ import (
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // ServiceName provides the Service Name for this package
@@ -39,6 +42,10 @@ const (
 	// emailProviderTTL is how long the provider of an admitted address is
 	// remembered
 	emailProviderTTL = 5 * time.Minute
+
+	// reasonRequestEnded is the log reason of a login that is unavailable
+	// because its request ended before the DB answered
+	reasonRequestEnded = "request_ended"
 )
 
 var logger = xlog.NewPackageLogger("github.com/effective-security/trustyca/server/service", ServiceName)
@@ -97,10 +104,6 @@ func Factory(server gserver.GServer) any {
 		if err != nil {
 			return err
 		}
-		refused, err := newEmailRefusals(maxRefusals, refusalTTL, time.Now)
-		if err != nil {
-			return err
-		}
 		svc := &Service{
 			server:         server,
 			cfg:            cfg,
@@ -114,7 +117,7 @@ func Factory(server gserver.GServer) any {
 			authorizer:     authorizer,
 
 			allowedEmailsCache: expirable.NewLRU[string, *oauth2client.Client](maxEmailProviders, nil, emailProviderTTL),
-			refusedEmails:      refused,
+			refusedEmails:      newEmailRefusals(maxRefusals, refusalTTL, time.Now),
 			lookupMX:           resolveMX,
 		}
 
@@ -242,7 +245,16 @@ func (s *Service) SetAuthProvider(ctx context.Context, cfg *oauth2client.ClientC
 // is resolved again by the next call, so a failure of the DNS does not deny
 // it. Neither does a failure of the DB, which is errLoginUnavailable and
 // not a refusal.
+//
+// An address longer than the API takes (the limit of
+// pb.AuthProvidersRequest.Email, which the gRPC server checks before it
+// calls the service) is InvalidArgument on every route, before it is
+// remembered, looked up or logged.
 func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (*oauth2client.Client, error) {
+	err := (&pb.AuthProvidersRequest{Email: email}).Validate(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if strings.HasPrefix(email, localEmailPrefix) && s.isLocal() {
 		return s.AuthProvider(ctx, pb.IDP_Local)
 	}
@@ -250,15 +262,15 @@ func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (*oaut
 	if cl, found := s.allowedEmailsCache.Get(email); found {
 		return cl, nil
 	}
-	refused, generation := s.refusedEmails.lookup(email)
+	refused, lookup := s.refusedEmails.lookup(email)
 	if refused {
 		return nil, errRestrictedUsers
 	}
 
-	err := s.isEmailAllowedLogin(ctx, email)
+	err = s.isEmailAllowedLogin(ctx, email)
 	if err != nil {
 		if errors.Is(err, errRestrictedUsers) {
-			s.refusedEmails.add(email, generation)
+			s.refusedEmails.add(email, lookup)
 		}
 		return nil, err
 	}
@@ -275,11 +287,38 @@ func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (*oaut
 }
 
 // EmailAdmitted tells the service that the address may now start a login by
-// email: it was invited, or it is a user. The instance forgets that it
+// email: it was invited, or it is a user. The service forgets that it
 // refused the address; the instances that are not told keep their refusal
 // for refusalTTL at most.
 func (s *Service) EmailAdmitted(email string) {
 	s.refusedEmails.admit(email)
+}
+
+// loginAdmission is an auth service of the process, as far as another one
+// tells it about an admitted address
+type loginAdmission interface {
+	EmailAdmitted(email string)
+}
+
+// emailAdmitted tells this service and the other auth services of the
+// process, those of the other listeners, that the address may now start a
+// login by email. It finds them in the discovery of the server, as the
+// orgs service does for an invitation.
+func (s *Service) emailAdmitted(ctx context.Context, email string) {
+	s.EmailAdmitted(email)
+
+	var other loginAdmission
+	err := s.server.Discovery().ForEach(&other, func(string) error {
+		if other != loginAdmission(s) {
+			other.EmailAdmitted(email)
+		}
+		return nil
+	})
+	if err != nil {
+		logger.ContextKV(ctx, xlog.WARNING,
+			"reason", "email_admitted",
+			"err", err.Error())
+	}
 }
 
 func (s *Service) isAllowedRedirect(redirect string) error {
@@ -303,8 +342,8 @@ func (s *Service) isAllowedRedirect(redirect string) error {
 // operator of the listener (the `trustyca-admin` email mapping of either
 // login method, since the method is not known yet), a user, or an invitee.
 // Any other address is errRestrictedUsers. A DB that cannot say whether the
-// address is a user or an invitee is errLoginUnavailable, with the cause in
-// the log only: it is not a refusal. It decides who is sent to an identity
+// address is a user or an invitee is errLoginUnavailable
+// (admissionUnavailable): it is not a refusal. It decides who is sent to an identity
 // provider, not who gets a token: the callback checks
 // auth.require_invitations for the verified address and the method of the
 // login.
@@ -329,7 +368,7 @@ func (s *Service) isEmailAllowedLogin(ctx context.Context, email string) error {
 
 	user, err := s.db.GetUserByEmail(ctx, email)
 	if err != nil && !xdb.IsNotFoundError(err) {
-		return admissionUnavailable(ctx, "GetUserByEmail", email, err)
+		return admissionUnavailable(ctx, errors.WithMessage(err, "unable to read the user of a login by email"))
 	}
 	if user != nil {
 		// user already exists
@@ -337,7 +376,7 @@ func (s *Service) isEmailAllowedLogin(ctx context.Context, email string) error {
 	}
 	invites, err := s.db.GetUserInvites(ctx, email)
 	if err != nil {
-		return admissionUnavailable(ctx, "GetUserInvites", email, err)
+		return admissionUnavailable(ctx, errors.WithMessage(err, "unable to read the invitations of a login by email"))
 	}
 	if len(invites) > 0 {
 		// user invited
@@ -348,15 +387,46 @@ func (s *Service) isEmailAllowedLogin(ctx context.Context, email string) error {
 	return errRestrictedUsers
 }
 
-// admissionUnavailable logs the failure of the DB read that would admit the
-// address, and returns the answer of the login: errLoginUnavailable, which
-// says nothing about the address or the failure
-func admissionUnavailable(ctx context.Context, read, email string, err error) error {
-	logger.ContextKV(ctx, xlog.ERROR,
-		"reason", read,
-		"email", email,
-		"err", err.Error())
-	return httperror.NewGrpcFromCtx(ctx, codes.Unavailable, loginUnavailable).WithCause(err)
+// admissionUnavailable returns the answer of a login by email whose address
+// the DB could not check: errLoginUnavailable, HTTP 503, which says nothing
+// about the address or the failure. The cause is for the log, and it is
+// logged once, by what answers the request: marshal.WriteJSON, the log
+// interceptor of the gRPC server, writeOauthError.
+//
+// A read also fails when the request has ended: its client left, or its
+// deadline passed. That is no failure of the DB, and any caller can cause
+// it: the gRPC code is the one of the context (Canceled, DeadlineExceeded),
+// which the gRPC server logs below ERROR or not at all, and the REST
+// handlers log it with writeLoginError and writeOauthError (requestEnded).
+func admissionUnavailable(ctx context.Context, cause error) error {
+	res := httperror.NewGrpcFromCtx(ctx, codes.Unavailable, loginUnavailable).WithCause(cause)
+	if err := ctx.Err(); err != nil {
+		res.RPCStatus = status.FromContextError(err).Code()
+	}
+	return res
+}
+
+// requestEnded reports whether the login is unavailable to a request that
+// has ended, which is not a failure of the server to log as one
+func requestEnded(ctx context.Context, err error) bool {
+	return ctx.Err() != nil && errors.Is(err, errLoginUnavailable)
+}
+
+// writeLoginError answers a REST request with the error of a login by
+// email. marshal.WriteJSON logs a 503 as a failure of the server, with its
+// cause; the one of a request that has ended (requestEnded) is written
+// without it and logged here, below ERROR.
+func writeLoginError(w http.ResponseWriter, r *http.Request, err error) {
+	ctx := r.Context()
+	var res *httperror.Error
+	if !requestEnded(ctx, err) || !errors.As(err, &res) {
+		marshal.WriteJSON(w, r, err)
+		return
+	}
+	logger.ContextKV(ctx, xlog.INFO,
+		"reason", reasonRequestEnded,
+		"err", res.Cause().Error())
+	res.WriteHTTPResponse(w, r)
 }
 
 // isLocal reports whether the instance offers the `local` identity provider

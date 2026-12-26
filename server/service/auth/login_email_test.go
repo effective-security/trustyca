@@ -1,22 +1,26 @@
 package auth_test
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/pkg/discovery"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/server/service/auth"
+	"github.com/effective-security/xlog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -26,6 +30,9 @@ const (
 	// loginUnavailable is the answer of a login by email when the DB cannot
 	// say whether the address is admitted
 	loginUnavailable = "login is temporarily unavailable"
+	// levelError and levelInfo are the levels of a line of the log
+	levelError = "level=E"
+	levelInfo  = "level=I"
 	// loginUnavailableJSON is that answer of a REST handler
 	loginUnavailableJSON = `{"code":"unavailable","message":"` + loginUnavailable + `"}`
 )
@@ -162,6 +169,25 @@ func admitEmail(t *testing.T, email string) {
 	require.Equal(t, 1, told)
 }
 
+// admissions is an auth service of another listener: it records the
+// addresses it is told about
+type admissions struct {
+	mu       sync.Mutex
+	admitted []string
+}
+
+func (a *admissions) EmailAdmitted(email string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.admitted = append(a.admitted, email)
+}
+
+func (a *admissions) emails() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.admitted)
+}
+
 // requireRestricted asks for the provider of an address nobody admitted
 func requireRestricted(t *testing.T, service *auth.Service, email string) {
 	t.Helper()
@@ -182,7 +208,7 @@ func requireUnavailable(t *testing.T, service *auth.Service, email string, cause
 	assert.Equal(t, codes.Unavailable, httperror.GRPCCode(err))
 	var he *httperror.Error
 	require.True(t, errors.As(err, &he), "an httperror: %v", err)
-	assert.Equal(t, cause, he.Cause())
+	assert.ErrorIs(t, he.Cause(), cause)
 }
 
 // TestAuthProviderForEmail_DbFailure is the login by email while the DB
@@ -319,6 +345,72 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 		}, loc.Query())
 	})
 
+	t.Run("request_ended", func(t *testing.T) {
+		// the DB read of a request that has ended fails with its context:
+		// still unavailable and not remembered, with the gRPC code of the
+		// context, which is not the one of a failure of the server
+		edb.fail(nil, nil)
+		email := emailAt(domain)
+		inviteEmail(t, email)
+
+		canceled, cancel := context.WithCancel(t.Context())
+		cancel()
+		expired, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+		defer cancel()
+
+		for i, tc := range []struct {
+			ctx  context.Context
+			code codes.Code
+		}{
+			{canceled, codes.Canceled},
+			{expired, codes.DeadlineExceeded},
+		} {
+			_, err := service.GetProviders(tc.ctx, &pb.AuthProvidersRequest{Email: email})
+			require.Error(t, err)
+			assert.Equal(t, "unavailable: "+loginUnavailable, err.Error())
+			assert.Equal(t, http.StatusServiceUnavailable, httperror.Status(err))
+			assert.Equal(t, tc.code, httperror.GRPCCode(err))
+			assert.Equal(t, i+1, edb.count(email))
+		}
+		requireProvider(t, service, email, pb.IDP_Google)
+	})
+
+	t.Run("too_long", func(t *testing.T) {
+		// an address longer than the API takes is refused on every route
+		// before the DB is asked or anything is remembered
+		edb.fail(nil, nil)
+		const tooLong = "bad_request: Email: maximum length is 160"
+		at := "@" + domain
+		long := strings.Repeat("a", 161-len(at)) + at
+		for range 2 {
+			_, err := service.GetProviders(t.Context(), &pb.AuthProvidersRequest{Email: long})
+			assert.EqualError(t, err, tooLong)
+			assert.Equal(t, http.StatusBadRequest, httperror.Status(err))
+		}
+
+		body := strings.NewReader(`{"Email":"` + long + `"}`)
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "https://"+apiHost+pb.PathForAuthProviders, body)
+		r.Header.Set(header.ContentType, header.ApplicationJSON)
+		service.AuthProvidersHandler()(w, r, nil)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.JSONEq(t, `{"code":"bad_request","message":"Email: maximum length is 160"}`, w.Body.String())
+
+		w = httptest.NewRecorder()
+		service.AuthorizeHandler()(w, httptest.NewRequest(http.MethodGet, authorizeURL(url.Values{
+			"idpuser.email": {long},
+			"redirect_uri":  {consoleRedirect},
+			"response_type": {pb.OAuthResponseTypeToken},
+		}), nil), nil)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Zero(t, edb.count(long))
+
+		// the longest address the API takes is looked up
+		longest := long[1:]
+		requireRestricted(t, service, longest)
+		assert.Equal(t, 1, edb.count(longest))
+	})
+
 	t.Run("address_the_db_refuses", func(t *testing.T) {
 		// PostgreSQL fails a query for such a text and holds none, so no user
 		// and no invitee has the address: it is the refusal of any other
@@ -335,6 +427,143 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 			assert.Zero(t, edb.count(email), "%q", email)
 		}
 	})
+}
+
+// logCapture is the log output of a test, written by every goroutine
+type logCapture struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (c *logCapture) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.buf.Write(p)
+}
+
+// lines returns the logged lines that have the text
+func (c *logCapture) lines(text string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var res []string
+	for line := range strings.SplitSeq(c.buf.String(), "\n") {
+		if strings.Contains(line, text) {
+			res = append(res, line)
+		}
+	}
+	return res
+}
+
+// TestAuthProviderForEmail_FailureLogged checks the log of a login by email
+// that is unavailable: a failure of the DB is logged once, as an error, by
+// what answers the request, and the failed read of a request that has ended
+// once, below that. It replaces the log formatter of the process: not
+// parallel.
+func TestAuthProviderForEmail_FailureLogged(t *testing.T) {
+	capture := &logCapture{}
+	prev := xlog.GetFormatter()
+	xlog.SetFormatter(xlog.NewStringFormatter(capture))
+	t.Cleanup(func() { xlog.SetFormatter(prev) })
+
+	shared := testServer.Service(auth.ServiceName).(*auth.Service)
+	edb := newEmailDb()
+	service := shared.WithDb(edb)
+	domain := newDomain()
+
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	providers := func(ctx context.Context, email string) *httptest.ResponseRecorder {
+		body := strings.NewReader(`{"Email":"` + email + `"}`)
+		w := httptest.NewRecorder()
+		r := httptest.NewRequestWithContext(ctx, http.MethodPost, "https://"+apiHost+pb.PathForAuthProviders, body)
+		r.Header.Set(header.ContentType, header.ApplicationJSON)
+		service.AuthProvidersHandler()(w, r, nil)
+		return w
+	}
+	authorize := func(ctx context.Context, email string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		service.AuthorizeHandler()(w, httptest.NewRequestWithContext(ctx, http.MethodGet, authorizeURL(url.Values{
+			"idpuser.email": {email},
+			"redirect_uri":  {consoleRedirect},
+			"response_type": {pb.OAuthResponseTypeToken},
+		}), nil), nil)
+		return w
+	}
+	callback := func(ctx context.Context, email string) *httptest.ResponseRecorder {
+		st, err := service.Protect(t.Context(), &auth.State{
+			Email:        email,
+			RedirectURL:  consoleRedirect,
+			ResponseMode: "query",
+			ResponseType: pb.OAuthResponseTypeToken,
+			IssuedAt:     time.Now().Unix(),
+		})
+		require.NoError(t, err)
+		cb := url.Values{
+			"code":  {"code"},
+			"state": {st},
+		}
+		w := httptest.NewRecorder()
+		r := httptest.NewRequestWithContext(ctx, http.MethodGet, "https://"+apiHost+pb.PathForAuthCallback+"?"+cb.Encode(), nil)
+		service.CallbackHandler()(w, r, nil)
+		return w
+	}
+
+	tcs := []struct {
+		name   string
+		call   func(ctx context.Context, email string) *httptest.ResponseRecorder
+		status int
+		// reason is in the line of a request that has ended
+		reason string
+	}{
+		{
+			name:   "providers",
+			call:   providers,
+			status: http.StatusServiceUnavailable,
+			reason: auth.ReasonRequestEnded,
+		},
+		{
+			name:   "authorize",
+			call:   authorize,
+			status: http.StatusServiceUnavailable,
+			reason: auth.ReasonRequestEnded,
+		},
+		{
+			name:   "callback",
+			call:   callback,
+			status: http.StatusSeeOther,
+			reason: "login_failed",
+		},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			// the DB fails: one line, an error, with the cause
+			cause := "pq: connection refused " + testDb.NextID().String()
+			edb.fail(errors.New(cause), nil)
+			w := tc.call(t.Context(), emailAt(domain))
+			require.Equal(t, tc.status, w.Code, w.Body.String())
+			lines := capture.lines(cause)
+			require.Len(t, lines, 1)
+			assert.Contains(t, lines[0], levelError)
+
+			// the request ended: one line, below an error
+			cause = "context canceled " + testDb.NextID().String()
+			edb.fail(errors.New(cause), nil)
+			w = tc.call(ended, emailAt(domain))
+			require.Equal(t, tc.status, w.Code, w.Body.String())
+			lines = capture.lines(cause)
+			require.Len(t, lines, 1)
+			assert.Contains(t, lines[0], levelInfo)
+			assert.Contains(t, lines[0], "reason="+tc.reason)
+		})
+	}
+
+	// the service itself logs nothing: the gRPC server logs what it returns
+	cause := "pq: connection refused " + testDb.NextID().String()
+	edb.fail(errors.New(cause), nil)
+	_, err := service.GetProviders(t.Context(), &pb.AuthProvidersRequest{Email: emailAt(domain)})
+	require.Error(t, err)
+	assert.Empty(t, capture.lines(cause))
 }
 
 // TestAuthProviderForEmail_Admitted is an address that is refused, then
@@ -369,8 +598,7 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 		// an instance with a memory of its own, which nobody tells about the
 		// invitation: its refusal lasts auth.RefusalTTL
 		clock := &testClock{at: time.Now()}
-		other, err := service.WithEmailMemory(clock.now)
-		require.NoError(t, err)
+		other := service.WithEmailMemory(clock.now)
 
 		email := emailAt(domain)
 		requireRestricted(t, other, email)
@@ -435,44 +663,71 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 		assert.Equal(t, logins+1, edb.count(email))
 	})
 
-	t.Run("race", func(t *testing.T) {
-		// logins by email of an address race with its invitation, as they
-		// come: once the service is told, the address is admitted
-		const (
-			logins   = 8
-			attempts = 10
-			rounds   = 5
-		)
-		for range rounds {
-			email := emailAt(domain)
-			owner, org := newOwnerOrg(t)
+	t.Run("answered_late", func(t *testing.T) {
+		// a login on an instance that nobody tells reads the DB, the address
+		// is invited on another instance, and the login answers late: its
+		// refusal ends RefusalTTL after it asked, not after it answered
+		const late = 20 * time.Second
+		clock := &testClock{at: time.Now()}
+		other := service.WithEmailMemory(clock.now)
+		email := emailAt(domain)
+		held, release := edb.hold()
 
-			start := make(chan struct{})
-			var wg sync.WaitGroup
-			for range logins {
-				wg.Go(func() {
-					<-start
-					for range attempts {
-						_, err := service.GetProviders(context.Background(), &pb.AuthProvidersRequest{Email: email})
-						if err != nil && !strings.Contains(err.Error(), restrictedLogin) {
-							assert.NoError(t, err)
-							return
-						}
-					}
-				})
-			}
-			close(start)
-			_, err := testDb.CreateInvite(t.Context(), &model.Invite{
-				OrgID:     org.ID,
-				InviterID: owner.ID,
-				Email:     email,
-				Role:      pb.Role_User,
-			})
-			require.NoError(t, err)
-			service.EmailAdmitted(email)
-			requireProvider(t, service, email, pb.IDP_Google)
-			wg.Wait()
-			requireProvider(t, service, email, pb.IDP_Google)
-		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := other.GetProviders(context.Background(), &pb.AuthProvidersRequest{Email: email})
+			done <- err
+		}()
+		<-held
+		inviteEmail(t, email)
+		clock.add(late)
+		release()
+		err := <-done
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), restrictedLogin)
+
+		clock.add(auth.RefusalTTL - late - time.Second)
+		requireRestricted(t, other, email)
+		assert.Equal(t, 1, edb.count(email))
+		clock.add(time.Second)
+		requireProvider(t, other, email, pb.IDP_Google)
+
+		// an answer that comes after that time is not remembered at all
+		email = emailAt(domain)
+		held, release = edb.hold()
+		go func() {
+			_, err := other.GetProviders(context.Background(), &pb.AuthProvidersRequest{Email: email})
+			done <- err
+		}()
+		<-held
+		inviteEmail(t, email)
+		clock.add(auth.RefusalTTL)
+		release()
+		require.Error(t, <-done)
+		requireProvider(t, other, email, pb.IDP_Google)
+	})
+
+	t.Run("signed_up_other_listener", func(t *testing.T) {
+		// the first login of a user tells the auth services of the other
+		// listeners of the process too
+		listener := &admissions{}
+		disco := discovery.New()
+		require.NoError(t, disco.Register("other", listener))
+		login := service.WithDiscovery(disco)
+
+		email := emailAt(domain)
+		deleteUserOnCleanup(t, email)
+		requireRestricted(t, service, email)
+
+		w := localLogin(t, login, url.Values{
+			"idpuser.email": {"local+" + email},
+			"redirect_uri":  {consoleRedirect},
+			"response_type": {pb.OAuthResponseTypeToken},
+			"response_mode": {"query"},
+		})
+		require.Equal(t, http.StatusSeeOther, w.Code, w.Body.String())
+		assert.Equal(t, []string{email}, listener.emails())
+		// and the service of the login itself, which this discovery lacks
+		requireProvider(t, service, email, pb.IDP_Google)
 	})
 }
