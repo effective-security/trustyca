@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
@@ -51,6 +52,9 @@ const (
 	keyURIPrefix = "pkcs11:"
 	// keyLabelFormat is the label of the key of an issuer in its provider
 	keyLabelFormat = "trustyca/%d/%d/%s"
+
+	// discardTimeout bounds the removal of a key whose issuer was not made
+	discardTimeout = 10 * time.Second
 )
 
 // KeySpec returns the algorithm and size of the key to generate for a
@@ -396,8 +400,9 @@ func (k *Keys) orgProviderOf(ctx context.Context, m *model.Issuer) (*KeyProvider
 
 // Generate generates the key of an issuer in the provider, with the label
 // and specification, and signs the certificate request with it. It returns
-// the PEM encoded CSR, the signer and the reference to store on the row.
-func (k *Keys) Generate(ctx context.Context, kp *KeyProvider, keyLabel string, spec *pb.KeySpec, req *csr.CertificateRequest) ([]byte, crypto.Signer, *KeyRef, error) {
+// the PEM encoded CSR, the signer and the reference to store on the row. A
+// failure after the key was made discards it (discardKey).
+func (k *Keys) Generate(ctx context.Context, kp *KeyProvider, keyLabel string, spec *pb.KeySpec, req *csr.CertificateRequest) (_ []byte, _ crypto.Signer, _ *KeyRef, err error) {
 	algo, size, err := KeySpec(spec)
 	if err != nil {
 		return nil, nil, nil, err
@@ -405,7 +410,13 @@ func (k *Keys) Generate(ctx context.Context, kp *KeyProvider, keyLabel string, s
 	prov := kp.Provider
 	c := csr.NewProvider(prov)
 	req.KeyRequest = c.NewKeyRequest(keyLabel, algo, size, csr.SigningKey)
+	// the key comes with the error when it was made and the CSR was not
 	csrPEM, priv, keyID, err := c.GenerateKeyAndRequest(ctx, req)
+	defer func() {
+		if err != nil {
+			discardKey(ctx, kp, priv, keyLabel)
+		}
+	}()
 	if err != nil {
 		return nil, nil, nil, errors.WithMessage(err, "unable to generate key")
 	}
@@ -682,15 +693,54 @@ func (k *Keys) Destroy(ctx context.Context, m *model.Issuer) error {
 	if err != nil {
 		return err
 	}
-	km, ok := prov.(cryptoprov.KeyManager)
-	if !ok {
-		return errors.Errorf("key provider %s does not manage keys", prov.Manufacturer())
+	km, err := keyManager(prov)
+	if err != nil {
+		return err
 	}
 	err = km.DestroyKey(ctx, puri.ID())
 	if err != nil {
 		return errors.WithMessagef(err, "unable to destroy key of issuer %s", idString(m.ID))
 	}
 	return nil
+}
+
+// keyManager returns the crypto provider as what destroys its keys; not every
+// provider does
+func keyManager(prov cryptoprov.Provider) (cryptoprov.KeyManager, error) {
+	km, ok := prov.(cryptoprov.KeyManager)
+	if !ok {
+		return nil, errors.Errorf("key provider %s does not manage keys", prov.Manufacturer())
+	}
+	return km, nil
+}
+
+// discardKey removes a key that was just made in the provider for an issuer
+// that then failed, so that no row references it; a nil key is one that was
+// not made. The failure of the issuer is what the caller reports: a key that
+// is not removed is logged, for the operator to remove. It does not end with
+// ctx, whose end may be what failed the issuer.
+func discardKey(ctx context.Context, kp *KeyProvider, key crypto.PrivateKey, keyLabel string) {
+	if key == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), discardTimeout)
+	defer cancel()
+	keyID, _, err := kp.Provider.IdentifyKey(ctx, key)
+	if err == nil {
+		var km cryptoprov.KeyManager
+		km, err = keyManager(kp.Provider)
+		if err == nil {
+			err = km.DestroyKey(ctx, keyID)
+		}
+	}
+	if err != nil {
+		logger.ContextKV(ctx, xlog.ERROR,
+			"reason", "destroy_key",
+			"key_provider", kp.Name,
+			"key_id", keyID,
+			"key_label", keyLabel,
+			"err", err.Error())
+	}
 }
 
 // cryptoProviderOf returns the crypto provider that has the key of an issuer
