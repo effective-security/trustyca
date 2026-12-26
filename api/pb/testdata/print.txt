@@ -259,6 +259,31 @@ Next page: --cursor next-cursor
 
 
 
+- Issuer:
+
+ ID           │ 12                                       
+ Org ID       │ 5                                        
+ Project ID   │                                          
+ Label        │ imported                                 
+ Type         │ Root                                     
+ Status       │ Active                                   
+ Parent ID    │                                          
+ SKID         │                                          
+ IKID         │                                          
+ Serial       │                                          
+ Subject      │                                          
+ Issuer       │                                          
+ SHA-256      │                                          
+ Not Before   │                                          
+ Not After    │                                          
+ Key Provider │                                          
+ Key          │ ECDSA 521 (the server makes no such key) 
+ CRL Number   │                                          
+ Created      │                                          
+ Updated      │                                          
+
+
+
 - IssuersResponse:
 
 ┌────┬────────┬────────────┬───────┬─────────┬────────┬──────┬─────────┬───────────┬────────────────────┐

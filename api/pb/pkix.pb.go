@@ -3664,8 +3664,9 @@ type Issuer struct {
 	CAProfile string `protobuf:"bytes,30,opt,name=CAProfile,proto3" json:"CAProfile,omitempty"`
 	// KeySpec is the key of the issuer as a RegisterIssuerRequest specifies
 	// one: the algorithm and the size, read from the certificate, or from
-	// the CSR of a Pending issuer. Not set when the service cannot read the
-	// key of the certificate.
+	// the CSR of a Pending issuer. It is the key as it is, also when the
+	// service makes no such key (KeySpecUnsupported). Not set when the
+	// service cannot read the key of the certificate.
 	KeySpec *KeySpec `protobuf:"bytes,31,opt,name=KeySpec,proto3" json:"KeySpec,omitempty"`
 	// UninheritedURLs names the public addresses of the Config that a new
 	// issuer with the label does not take: a RegisterIssuerRequest or an
@@ -3677,8 +3678,15 @@ type Issuer struct {
 	// reported for an Active issuer, the one whose settings a request
 	// inherits; empty when every address is inherited.
 	UninheritedURLs []IssuerURLField_Enum `protobuf:"varint,32,rep,packed,name=UninheritedURLs,proto3,enum=pb.IssuerURLField_Enum" json:"UninheritedURLs,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// KeySpecUnsupported says that the service makes no key of KeySpec: a
+	// certificate that was imported or activated may have a key of a size
+	// the service does not generate, such as ECDSA P-521. A
+	// RegisterIssuerRequest with that KeySpec is refused, so a request that
+	// renews the issuer has to choose its key. False when KeySpec is not
+	// set.
+	KeySpecUnsupported bool `protobuf:"varint,33,opt,name=KeySpecUnsupported,proto3" json:"KeySpecUnsupported,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Issuer) Reset() {
@@ -3933,6 +3941,13 @@ func (x *Issuer) GetUninheritedURLs() []IssuerURLField_Enum {
 		return x.UninheritedURLs
 	}
 	return nil
+}
+
+func (x *Issuer) GetKeySpecUnsupported() bool {
+	if x != nil {
+		return x.KeySpecUnsupported
+	}
+	return false
 }
 
 var File_pkix_proto protoreflect.FileDescriptor
@@ -4254,7 +4269,7 @@ const file_pkix_proto_rawDesc = "" +
 	"\tCreatedAt\x18\x10 \x01(\tR\tCreatedAt\x12\x1c\n" +
 	"\tUpdatedAt\x18\x11 \x01(\tR\tUpdatedAt\x127\n" +
 	"\tRoleCheck\x18\x12 \x01(\x0e2\x19.pb.KeyProviderCheck.EnumR\tRoleCheck\x12\x1c\n" +
-	"\tCheckedAt\x18\x13 \x01(\tR\tCheckedAt\"\xfc\a\n" +
+	"\tCheckedAt\x18\x13 \x01(\tR\tCheckedAt\"\xac\b\n" +
 	"\x06Issuer\x12\x0e\n" +
 	"\x02ID\x18\x01 \x01(\tR\x02ID\x12\x14\n" +
 	"\x05OrgID\x18\x02 \x01(\tR\x05OrgID\x12\x1c\n" +
@@ -4288,7 +4303,8 @@ const file_pkix_proto_rawDesc = "" +
 	"\fUnlistedURLs\x18\x1d \x03(\x0e2\x17.pb.IssuerURLField.EnumR\fUnlistedURLs\x12\x1c\n" +
 	"\tCAProfile\x18\x1e \x01(\tR\tCAProfile\x12%\n" +
 	"\aKeySpec\x18\x1f \x01(\v2\v.pb.KeySpecR\aKeySpec\x12A\n" +
-	"\x0fUninheritedURLs\x18  \x03(\x0e2\x17.pb.IssuerURLField.EnumR\x0fUninheritedURLsB/Z-github.com/effective-security/trustyca/api/pbb\x06proto3"
+	"\x0fUninheritedURLs\x18  \x03(\x0e2\x17.pb.IssuerURLField.EnumR\x0fUninheritedURLs\x12.\n" +
+	"\x12KeySpecUnsupported\x18! \x01(\bR\x12KeySpecUnsupportedB/Z-github.com/effective-security/trustyca/api/pbb\x06proto3"
 
 var (
 	file_pkix_proto_rawDescOnce sync.Once

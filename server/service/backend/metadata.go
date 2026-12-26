@@ -55,9 +55,11 @@ func (s *Service) checkIssuerURLs(ctx context.Context, cfg, current *pb.IssuerCo
 // signing with them. It returns false without a CA: the list is that of the
 // instance that signs, and the addresses are not checked. The addresses that
 // a new issuer with the label does not take are reported with them: they are
-// a rule of the settings and need no list (pbconv.UninheritedURLs).
+// a rule of the settings and need no list (pbconv.UninheritedURLs), and so
+// is a key that the service does not generate (pbconv.SetKeySpecUnsupported).
 func (s *Service) setUnlistedURLs(issuers ...*pb.Issuer) bool {
 	pbconv.SetUninheritedURLs(issuers...)
+	pbconv.SetKeySpecUnsupported(issuers...)
 	if s.registry == nil {
 		return false
 	}

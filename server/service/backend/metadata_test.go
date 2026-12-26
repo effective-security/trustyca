@@ -89,6 +89,13 @@ func TestService_GetServerMetadata(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"IssuerURLs":{"AiaURL":{"Mode":1},"OcspURL":{"Mode":1},"CrlURL":{"Mode":1}},"OrgKeyProviders":{}}`, string(js))
 
+	// a registry without key management answers both entries too
+	bare := New(tca.cadb, tca.orgsdb, newFakeAuthorizer(), core.NewRegistry(tca.cadb, nil, core.Options{}))
+	res, err = bare.GetServerMetadata(ctx, &privpb.GetServerMetadataRequest{})
+	require.NoError(t, err)
+	assert.True(t, proto.Equal(unconfigured, res.IssuerURLs.GetAiaURL()), "%v", res.IssuerURLs)
+	assert.True(t, proto.Equal(&pb.OrgKeyProvidersMetadata{}, res.OrgKeyProviders), "%v", res.OrgKeyProviders)
+
 	tca.withIssuerURLs(t, listedURLs())
 	svc := tca.service()
 	_, err = svc.GetServerMetadata(ctx, nil)

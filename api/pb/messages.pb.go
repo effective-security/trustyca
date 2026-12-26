@@ -3622,8 +3622,9 @@ the tier that signed chose the profile, and for a Pending issuer.`,
 			SearchType: "flat_object",
 			Documentation: `KeySpec is the key of the issuer as a RegisterIssuerRequest specifies
 one: the algorithm and the size, read from the certificate, or from
-the CSR of a Pending issuer. Not set when the service cannot read the
-key of the certificate.`,
+the CSR of a Pending issuer. It is the key as it is, also when the
+service makes no such key (KeySpecUnsupported). Not set when the
+service cannot read the key of the certificate.`,
 		},
 		{
 			Name:            "UninheritedURLs",
@@ -3642,6 +3643,20 @@ the certificate or the CRL of another key; an OCSP address with the
 key identifier of the issuer answers for that issuer only. It is
 reported for an Active issuer, the one whose settings a request
 inherits; empty when every address is inherited.`,
+		},
+		{
+			Name:          "KeySpecUnsupported",
+			FullName:      "pb.Issuer.KeySpecUnsupported",
+			Display:       "Key Spec Unsupported",
+			Type:          "bool",
+			SearchType:    "boolean",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `KeySpecUnsupported says that the service makes no key of KeySpec: a
+certificate that was imported or activated may have a key of a size
+the service does not generate, such as ECDSA P-521. A
+RegisterIssuerRequest with that KeySpec is refused, so a request that
+renews the issuer has to choose its key. False when KeySpec is not
+set.`,
 		},
 	},
 }

@@ -372,7 +372,8 @@ providers and whether with an AWS role; an Active issuer reports the
 addresses a renewal does not inherit (`UninheritedURLs`), the CA profile
 that signed its certificate (`CAProfile`, the column `issuer.ca_profile`,
 empty for a certificate of another tier and for the issuers registered
-before it) and its key (`KeySpec`); and the preview of a ceremony for the
+before it) and its key (`KeySpec`, with `KeySpecUnsupported` when the
+service generates no such key); and the preview of a ceremony for the
 key of a Pending issuer names the Active issuer of its label (`ActiveID`,
 `ActiveSha256`).
 

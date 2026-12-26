@@ -326,6 +326,8 @@ func Test_Issuer_KeySpec(t *testing.T) {
 	require.NoError(t, err)
 	rsa2048, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
+	p521, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	require.NoError(t, err)
 	mldsa65, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	require.NoError(t, err)
 	mldsa87, err := mldsa.GenerateKey(mldsa.MLDSA87())
@@ -379,6 +381,19 @@ func Test_Issuer_KeySpec(t *testing.T) {
 			exp: &pb.KeySpec{
 				Algo: "ML-DSA",
 				Size: 87,
+			},
+		},
+		{
+			// the key is reported as it is, also one that the service does
+			// not generate: an imported root
+			name: "P-521 certificate",
+			row: &model.Issuer{
+				Status: pb.IssuerStatus_Active,
+				Pem:    selfSignedPEM(t, p521),
+			},
+			exp: &pb.KeySpec{
+				Algo: "ECDSA",
+				Size: 521,
 			},
 		},
 		{

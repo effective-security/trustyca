@@ -473,7 +473,11 @@ func (r *Issuer) Print(w io.Writer) {
 	_ = table.Append([]string{"Key Provider", r.KeyProvider})
 	if k := r.KeySpec; k != nil {
 		// what a renewal of the issuer starts from, with the CA profile
-		_ = table.Append([]string{"Key", k.Algo + " " + strconv.Itoa(int(k.Size))})
+		key := k.Algo + " " + strconv.Itoa(int(k.Size))
+		if r.KeySpecUnsupported {
+			key += keyUnsupportedNote
+		}
+		_ = table.Append([]string{"Key", key})
 	}
 	if r.CAProfile != "" {
 		_ = table.Append([]string{"CA Profile", r.CAProfile})
@@ -805,6 +809,10 @@ func (r *ServerMetadata) Print(w io.Writer) {
 // orgKeyProvidersName names, in the server metadata, the key providers that
 // the orgs register themselves
 const orgKeyProvidersName = "Key Providers of Orgs"
+
+// keyUnsupportedNote follows the key of an issuer that the server does not
+// generate: a renewal of the issuer has to choose another
+const keyUnsupportedNote = " (the server makes no such key)"
 
 // enabledName says whether the deployment has a feature on
 func enabledName(on bool) string {

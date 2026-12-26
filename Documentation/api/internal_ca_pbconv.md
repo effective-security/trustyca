@@ -33,11 +33,14 @@ ExpandIssuerURL replaces the issuer placeholders of the AIA, CRL and OCSP URL te
 - [func IssuerConfigFromPb\(label string, c \*pb.IssuerConfig\) \(\*authority.IssuerConfig, error\)](<#IssuerConfigFromPb>)
 - [func IssuerConfigToPb\(c \*authority.IssuerConfig\) \*pb.IssuerConfig](<#IssuerConfigToPb>)
 - [func IssuerURLListed\(template string, allowed \[\]string\) bool](<#IssuerURLListed>)
+- [func KeySizes\(algo string\) \(\[\]int, bool\)](<#KeySizes>)
 - [func LoadProfile\(file, label string\) \(\*pb.CertProfile, error\)](<#LoadProfile>)
 - [func LoadProfiles\(dir string\) \(\[\]\*pb.CertProfile, error\)](<#LoadProfiles>)
 - [func NormalIssuerURL\(template string\) string](<#NormalIssuerURL>)
+- [func NormalKeyAlgo\(algo string\) string](<#NormalKeyAlgo>)
 - [func ProfileFromPb\(p \*pb.CertProfile\) \(\*authority.CertProfile, error\)](<#ProfileFromPb>)
 - [func ProfileToPb\(label string, p \*authority.CertProfile\) \*pb.CertProfile](<#ProfileToPb>)
+- [func SetKeySpecUnsupported\(issuers ...\*pb.Issuer\)](<#SetKeySpecUnsupported>)
 - [func SetUninheritedURLs\(issuers ...\*pb.Issuer\)](<#SetUninheritedURLs>)
 - [func SetUnlistedURLs\(urls \*pb.IssuerURLs, issuers ...\*pb.Issuer\)](<#SetUnlistedURLs>)
 - [func UninheritedURLs\(cfg \*pb.IssuerConfig, skid string\) \[\]pb.IssuerURLField\_Enum](<#UninheritedURLs>)
@@ -126,6 +129,15 @@ func IssuerURLListed(template string, allowed []string) bool
 
 IssuerURLListed says whether the settings of an issuer may name the template: the list has it, in either spelling of the placeholder, or there is no list, or no address
 
+<a name="KeySizes"></a>
+## func [KeySizes](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/keyspec.go#L38>)
+
+```go
+func KeySizes(algo string) ([]int, bool)
+```
+
+KeySizes returns the sizes of the keys the service generates for an algorithm in the spelling of NormalKeyAlgo, and false for an algorithm it makes no key of. It is the one list for the check of a request and for the report of an issuer.
+
 <a name="LoadProfile"></a>
 ## func [LoadProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/file.go#L29>)
 
@@ -153,6 +165,15 @@ func NormalIssuerURL(template string) string
 
 NormalIssuerURL returns the template with the \`:ISSUER\_ID\` placeholder in place of \`$\{ISSUER\_ID\}\`: the two spell one template
 
+<a name="NormalKeyAlgo"></a>
+## func [NormalKeyAlgo](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/keyspec.go#L26>)
+
+```go
+func NormalKeyAlgo(algo string) string
+```
+
+NormalKeyAlgo returns the algorithm of a pb.KeySpec in the spelling of csr.KeyRequest: RSA, ECDSA or ML\-DSA, for which "MLDSA" is accepted. An algorithm the service does not know is returned in upper case.
+
 <a name="ProfileFromPb"></a>
 ## func [ProfileFromPb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/profile.go#L19>)
 
@@ -170,6 +191,15 @@ func ProfileToPb(label string, p *authority.CertProfile) *pb.CertProfile
 ```
 
 ProfileToPb converts an authority profile, such as one loaded from a ca\-config file, to the profile definition stored for the label
+
+<a name="SetKeySpecUnsupported"></a>
+## func [SetKeySpecUnsupported](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/keyspec.go#L47>)
+
+```go
+func SetKeySpecUnsupported(issuers ...*pb.Issuer)
+```
+
+SetKeySpecUnsupported sets the KeySpecUnsupported of the issuers: the KeySpec an issuer reports is the key of its certificate, and a certificate that was signed elsewhere may have a key the service does not generate. A request for a new issuer with such a KeySpec is refused.
 
 <a name="SetUninheritedURLs"></a>
 ## func [SetUninheritedURLs](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/config.go#L154>)

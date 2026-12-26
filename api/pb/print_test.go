@@ -135,6 +135,20 @@ func TestPrintPb(t *testing.T) {
 			UninheritedURLs: []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL},
 		}
 		capturePrint(old)
+		// a key the server does not make: the renewal has to choose one
+		capturePrint(&pb.Issuer{
+			ID:      "12",
+			OrgID:   "5",
+			Label:   "imported",
+			Type:    pb.AuthorityType_Root,
+			Status:  pb.IssuerStatus_Active,
+			CrlSign: true,
+			KeySpec: &pb.KeySpec{
+				Algo: "ECDSA",
+				Size: 521,
+			},
+			KeySpecUnsupported: true,
+		})
 		issuers := []*pb.Issuer{
 			old,
 			{

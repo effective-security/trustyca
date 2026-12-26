@@ -1094,7 +1094,7 @@ org has.
 | Ceremonies: the list, the review with the preview and the digests, approve, reject, execute, the record | `ListCeremonies`, `GetCeremony`, `ApproveCeremony`, `RejectCeremony`, `ExecuteCeremony` |
 | Key provider of a new issuer | `GetKeyProviders` |
 | Key providers of the org: register, the trust policy to install, verify, replace the credentials, delete | `GetOrgKeyProviders`, `RegisterKeyProvider`, `VerifyKeyProvider`, `UpdateKeyProvider`, `DeleteKeyProvider`; `GetServerMetadata` (`OrgKeyProviders`) says whether to offer the page, and the role form |
-| Renewal of an issuer: the CA profile and the key to start from, and the addresses the new issuer has to name | `Issuer.CAProfile`, `KeySpec`, `UninheritedURLs`; the preview of the key of a Pending issuer names the Active one (`ActiveID`) |
+| Renewal of an issuer: the CA profile and the key to start from, and the addresses the new issuer has to name | `Issuer.CAProfile`, `KeySpec` (with `KeySpecUnsupported` for a key the service does not generate), `UninheritedURLs`; the preview of the key of a Pending issuer names the Active one (`ActiveID`) |
 | AIA, OCSP and CRL addresses of a new issuer: the template to offer, the ones to choose from, or a free field | `GetServerMetadata` (`IssuerURLs`, by `Mode`) |
 | Profiles: the catalog, and adopting a template | `GetProfileTemplates`, `RegisterProfile` with `Template` |
 | Upstream CAs and their CRLs | `ListIssuers` with the status `External`, `ImportCrl`, `GetCRL`, `DeleteIssuer` |

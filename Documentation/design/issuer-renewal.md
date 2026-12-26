@@ -271,4 +271,8 @@ generated references and ROADMAP.md. For trustyca-ui: a Renew action on an
 Active issuer that fills the form and sends `ReplaceID`, the replaced issuer in
 the ceremony view, and lists that expect more than one issuer with a label. The
 form starts from `Issuer.CAProfile` and `Issuer.KeySpec`, the profile that
-signed the certificate (empty when another tier signed it) and its key.
+signed the certificate (empty when another tier signed it) and its key. An
+imported or activated certificate may have a key that the service does not
+generate, such as ECDSA P-521: the issuer then reports
+`KeySpecUnsupported`, and the form asks for a key instead of sending one
+that is refused.
