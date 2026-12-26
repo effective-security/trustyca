@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"io"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -77,8 +78,10 @@ type loadProvider = func(cfg cryptoprov.TokenConfig, creds *cryptoprov.Credentia
 
 // destroyAfter returns the loader with providers that destroy each key they
 // make after the test, also when the test fails right after the key is made.
-// A provider the test has can be closed by then, so another one does it.
+// A provider the test has can be closed by then, so another one does it. A key
+// that its provider destroyed before is left alone.
 func destroyAfter(t testing.TB, load loadProvider) loadProvider {
+	var destroyed sync.Map
 	return func(cfg cryptoprov.TokenConfig, creds *cryptoprov.Credentials) (cryptoprov.Provider, error) {
 		prov, err := load(cfg, creds)
 		if err != nil {
@@ -91,8 +94,12 @@ func destroyAfter(t testing.TB, load loadProvider) loadProvider {
 		return &temporaryKeys{
 			Provider:   prov,
 			KeyManager: km,
+			destroyed:  &destroyed,
 			destroy: func(keyID string) {
 				t.Cleanup(func() {
+					if _, ok := destroyed.Load(keyID); ok {
+						return
+					}
 					// the context of the test has ended
 					ctx, cancel := context.WithTimeout(context.Background(), destroyTimeout)
 					defer cancel()
@@ -122,7 +129,10 @@ func destroyKey(ctx context.Context, load loadProvider, cfg cryptoprov.TokenConf
 type temporaryKeys struct {
 	cryptoprov.Provider
 	cryptoprov.KeyManager
+	// destroy has the key destroyed after the test
 	destroy func(keyID string)
+	// destroyed has the IDs of the keys that were destroyed before that
+	destroyed *sync.Map
 }
 
 func (p *temporaryKeys) GenerateKey(ctx context.Context, req *cryptoprov.GenerateKeyRequest) (crypto.PrivateKey, error) {
@@ -138,6 +148,15 @@ func (p *temporaryKeys) GenerateKey(ctx context.Context, req *cryptoprov.Generat
 	}
 	p.destroy(keyID)
 	return priv, nil
+}
+
+func (p *temporaryKeys) DestroyKey(ctx context.Context, keyID string) error {
+	err := p.KeyManager.DestroyKey(ctx, keyID)
+	if err != nil {
+		return err
+	}
+	p.destroyed.Store(keyID, true)
+	return nil
 }
 
 // Close ends the client of the provider
@@ -179,7 +198,7 @@ func (*refusedSigner) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error)
 }
 
 // TestDestroyAfter covers a live test that fails between the key and its first
-// signature: the key it made is destroyed, and no other
+// signature: the keys it made are destroyed, once, and no other
 func TestDestroyAfter(t *testing.T) {
 	t.Parallel()
 	account := &cloudAccount{Provider: inmemcrypto.NewProvider()}
@@ -227,6 +246,13 @@ func TestDestroyAfter(t *testing.T) {
 			Provider: kp,
 		}, rootProfile, profile)
 		require.ErrorContains(t, err, "cloud says no")
+		require.Equal(t, kept, keyIDs(), "the key of a root that is not made is destroyed at once")
+		_, err = kp.Provider.GenerateKey(f.ctx, &cryptoprov.GenerateKeyRequest{
+			Label: "left",
+			Type:  certutil.KeyTypeECDSA,
+			Size:  256,
+		})
+		require.NoError(t, err)
 		require.Len(t, keyIDs(), 2, "the key is there until the end of the test")
 		// the provider the test used is of no use by then
 		f.orgs.Forget(5)

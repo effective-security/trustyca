@@ -17,16 +17,16 @@ choice. Source symbols are stable references; line numbers are omitted.
 | ----- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------- | -------- | -------------- |
 | F-011 | internal/ca: Registry.FindProfile, FindIssuer                                                                                     | Failed resolutions are not cached, so an unknown label costs DB lookups per request | performance | LOW      | Needs Decision |
 | F-012 | server/service/backend: GetIssuer, model.Issuer.Pb                                                                                | `pb.Issuer.Profiles` is never populated                                             | api         | LOW      | Needs Decision |
-| F-013 | internal/ca: Keys.Destroy; server/service/backend: UpdateIssuer                                                                   | Destroying an issuer whose provider key cannot be removed only logs                 | correctness | LOW      | Needs Decision |
+| F-013 | internal/ca: Keys.Destroy, discardKey; server/service/backend: UpdateIssuer                                                       | Destroying an issuer whose provider key cannot be removed only logs                 | correctness | LOW      | Needs Decision |
 | F-032 | internal/db/pgsql: ListMemberships; server/service/orgs: GetMembers, findMember, checkLastOwner; internal/authctx: getMemberships | The membership reads are capped at the default page (500 rows) without a next page  | correctness | LOW      | Accepted       |
 | F-039 | tests/integration/docker-compose.tester.yml: TRUSTYCA_SQL_CONN                                                                    | The integration test stack connects to PostgreSQL without a client certificate      | test gap    | LOW      | Needs Decision |
 | F-040 | .project/gen_certs.sh --ec-ca, --store; etc/dev/infra/csr                                                                         | The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA                    | config      | LOW      | Open           |
 | F-051 | internal/ca, KeyIDDerived                                                                                                         | The 60-bit form of a key identifier binds an issuer to its key weakly               | security    | LOW      | Needs Decision |
 | F-053 | internal/db/pgsql: RegisterUpstreamIssuers, ImportCrl; internal/ca: KeyIDDerived                                                  | One key with identifiers of two methods is two upstream CAs with two CRLs           | correctness | LOW      | Needs Decision |
-| F-059 | internal/ca: Keys.NewSignedIssuer | A key stays in its provider when the parent does not sign the certificate of the new issuer | correctness | LOW      | Open           |
 | F-060 | internal/ca: Registry.FindIssuer, InvalidateIssuer | A lookup that runs during a renewal can cache the replaced issuer after the invalidation | correctness | LOW      | Open           |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
 | F-063 | server/appcontainer: provideDb; server/service/backend: newOrgProvidersEnv | A test that builds an app container leaves its DB connections open | test gap    | LOW      | Open           |
+| F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
 | F-067 | server/service/orgs: AddMember | A failed read of the user creates an invitation instead of a grant | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
 | F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
@@ -64,8 +64,9 @@ across the projects of the org are not.
 `key_protected`, then calls `Keys.Destroy`; for a provider that does not
 implement `cryptoprov.KeyManager`, or when the provider call fails, the key
 stays in the provider and the service logs an error and returns the
-Destroyed issuer. Decide whether the status change should fail instead, or
-the task that reconciles provider keys should own the retry.
+Destroyed issuer. `discardKey` logs the same for the key of an issuer that
+failed before it had a row. Decide whether the status change should fail
+instead, or the task that reconciles provider keys should own the retry.
 
 ### F-032: Membership reads are capped at the default page
 
@@ -153,16 +154,6 @@ catch it. No org gains anything of another org by it. Fix, if wanted: a
 column with the SHA-256 of the SubjectPublicKeyInfo and the rule on it.
 ROADMAP RM-016 has the open item.
 
-### F-059: A key is left behind when the parent does not sign
-
-`Keys.NewSignedIssuer` generates the key in its provider and then has the
-parent sign the certificate. When the signature, or a step after it, fails, it
-returns no row, so `registerIssuerOp.run` has no reference to destroy the key
-by, and the key stays in the provider without an issuer. Nothing signs with it;
-in a cloud KMS it costs what a key costs. The error does not name it. Fix:
-destroy the key by its `KeyRef` on the failure paths after `Generate`, there
-and in `NewRootIssuer` and `NewPendingIssuer` where they have such a path.
-
 ### F-060: The replaced issuer can be cached again after a renewal
 
 `Registry.FindIssuer` reads the row of a label and then adds it to the cache. A
@@ -194,6 +185,18 @@ test process ends. One run stays under the limit of the local PostgreSQL;
 "remaining connection slots are reserved". The servers build one container for
 their lifetime. Fix: close the provider with the container, after the services
 that use it, or in the test helpers.
+
+### F-066: The SAN and extensions of an issuer are checked after its key is made
+
+`RegisterIssuer` does not check the values of `SAN` and `Extensions` before
+`registerIssuerOp.run` makes the key: a name that does not parse, an extension
+without a value and one that the CA profile does not allow fail the certificate
+request or the signature. The key is destroyed then, but each such request makes
+one; a cloud KMS schedules it for deletion and keeps it for the waiting period.
+The preview of a ceremony refuses these values for a root and for an issuer that
+a parent signs, and not for a Pending issuer. Fix: check them in
+`prepareRegisterIssuer`, with what `PreviewRootIssuer` and
+`PreviewSignedIssuer` do and a check of the request for a Pending issuer.
 
 ### F-067: A failed read of the user makes AddMember invite an existing user
 
