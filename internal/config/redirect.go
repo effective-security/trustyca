@@ -85,8 +85,9 @@ func CheckRedirectDomains(domains []string) error {
 // capitals, so that an entry with both is corrected once, and all of them before
 // the rules of a name, which would report them as a character.
 func hostFault(host string) string {
+	lower := LowerHost(host)
 	switch {
-	case strings.Contains(host, "/") || hasScheme(host):
+	case strings.Contains(host, "/") || hasScheme(lower):
 		return "has a scheme or a path: write the host alone, such as app.example.com"
 	case strings.Contains(host, "*"):
 		return "has a wildcard: subdomains are not matched, list each host by its whole name"
@@ -94,7 +95,6 @@ func hostFault(host string) string {
 		return "has brackets: write the IPv6 address alone, without brackets and without a port"
 	}
 
-	lower := LowerHost(host)
 	addr, err := netip.ParseAddr(lower)
 	isAddr := err == nil
 	if isAddr {
@@ -116,11 +116,11 @@ func hostFault(host string) string {
 	return nameFault(host)
 }
 
-// hasScheme reports whether a host is a URL without slashes, such as
-// http:app.example.com. A number after the colon is the port of a host with the
-// name of a scheme.
-func hasScheme(host string) bool {
-	scheme, rest, found := strings.Cut(LowerHost(host), ":")
+// hasScheme reports whether a host, in the form of LowerHost, is a URL without
+// slashes, such as http:app.example.com. A number after the colon is the port
+// of a host with the name of a scheme.
+func hasScheme(lower string) bool {
+	scheme, rest, found := strings.Cut(lower, ":")
 	return found && (scheme == schemeHTTP || scheme == schemeHTTPS) && !isDigits(rest)
 }
 
