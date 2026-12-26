@@ -65,8 +65,9 @@ type Configuration struct {
 
 	// HTTPServers specifies a list of servers that expose HTTP or gRPC
 	// services. An identity map lists an identity under one role of a method
-	// (tls, jwt, jwt_dpop, aws), and an email in lower case: the app does
-	// not start with another one (CheckRoles).
+	// (tls, jwt, jwt_dpop, aws) and an email in lower case, and has no
+	// empty entry in jwt and jwt_dpop: the app does not start otherwise
+	// (CheckRoles).
 	HTTPServers map[string]*gserver.Config `json:"servers" yaml:"servers"`
 
 	// Tasks specifies array of tasks

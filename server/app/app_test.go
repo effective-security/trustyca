@@ -132,8 +132,9 @@ func Test_App_InvalidServer(t *testing.T) {
 // Test_App_IdentityMap refuses to start with an operator that no login can be:
 // a listener compares an address in lower case with the email mapping as it is
 // written. It refuses an identity under two roles of one method too, which an
-// override adds to the roles of the base file. The mapping of a listener or of
-// a login method that is off is not checked, since nothing reads it.
+// override adds to the roles of the base file, and an empty entry. The mapping
+// of a listener or of a login method that is off is not checked, since nothing
+// reads it.
 func Test_App_IdentityMap(t *testing.T) {
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
 	require.NoError(t, err, "unable to determine config file")
@@ -169,6 +170,11 @@ func Test_App_IdentityMap(t *testing.T) {
 			name:     "certificate_under_two_roles",
 			override: "servers: {wfe: {identity_map: {tls: {roles: {user: [spiffe://trustyca/admin]}}}}}",
 			err:      `invalid configuration of the wfe server: identity_map.tls.roles: "spiffe://trustyca/admin" is listed under trustyca-admin and user: list it under one role`,
+		},
+		{
+			name:     "empty_entry",
+			override: "servers: {wfe: {identity_map: {jwt_dpop: {role_claim: sub, roles: {trustyca-admin: ['']}}}}}",
+			err:      "invalid configuration of the wfe server: identity_map.jwt_dpop.roles.trustyca-admin: an entry is empty and names no identity: set it or remove it",
 		},
 		{
 			name:     "certificate_method_off",

@@ -71,11 +71,11 @@ func TestCheckRoles_Emails(t *testing.T) {
 		},
 		{
 			// an environment variable that is not set
-			name: "no_address",
+			name: "empty_entry",
 			m: &roles.IdentityMap{
 				DPoP: mapping("", ""),
 			},
-			err: `identity_map.jwt_dpop.roles.trustyca-admin: ""` + refused,
+			err: "identity_map.jwt_dpop.roles.trustyca-admin: an entry is empty and names no identity: set it or remove it",
 		},
 		{
 			name: "two_roles",
@@ -115,10 +115,11 @@ func TestCheckRoles_Emails(t *testing.T) {
 	}
 }
 
-// TestCheckRoles_OneRole covers an identity under two roles of each method, as
-// the listener reads the methods: apart, only when enabled, and an identity as
-// it is written. The error names the roles in their order.
-func TestCheckRoles_OneRole(t *testing.T) {
+// TestCheckRoles_Identities covers an identity under two roles of each method,
+// as the listener reads the methods: apart, only when enabled, and an identity
+// as it is written. The error names the roles in their order. It covers an
+// empty entry of the methods that map a claim too.
+func TestCheckRoles_Identities(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -128,6 +129,7 @@ func TestCheckRoles_OneRole(t *testing.T) {
 		subject  = "GitHubUser"
 		subClaim = "sub"
 		refused  = " is listed under trustyca-peer and trustyca-ra: list it under one role"
+		empty    = ": an entry is empty and names no identity: set it or remove it"
 	)
 	// two is a mapping with the identity under two roles
 	two := func(id string) map[string][]string {
@@ -226,6 +228,50 @@ func TestCheckRoles_OneRole(t *testing.T) {
 				JWT:  jwt(nil),
 				DPoP: jwt(nil),
 				AWS:  aws(nil),
+			},
+		},
+		{
+			name: "empty_entry_jwt",
+			m: roles.IdentityMap{
+				JWT: jwt(map[string][]string{"trustyca-peer": {subject, ""}}),
+			},
+			err: "identity_map.jwt.roles.trustyca-peer" + empty,
+		},
+		{
+			name: "empty_entry_jwt_dpop",
+			m: roles.IdentityMap{
+				DPoP: jwt(map[string][]string{"trustyca-peer": {""}}),
+			},
+			err: "identity_map.jwt_dpop.roles.trustyca-peer" + empty,
+		},
+		{
+			// the entry is refused before the two roles that list it
+			name: "empty_entry_under_two_roles",
+			m:    roles.IdentityMap{JWT: jwt(two(""))},
+			err:  "identity_map.jwt.roles.trustyca-peer" + empty,
+		},
+		{
+			name: "empty_entry_disabled",
+			m: roles.IdentityMap{
+				JWT: roles.JWTIdentityMap{
+					RoleClaim: subClaim,
+					Roles:     map[string][]string{"trustyca-peer": {""}},
+				},
+			},
+		},
+		{
+			// only the methods that map a claim are checked for it
+			name: "empty_entry_tls_aws",
+			m: roles.IdentityMap{
+				TLS: tls(map[string][]string{"trustyca-peer": {""}}),
+				AWS: aws(map[string][]string{"trustyca-peer": {""}}),
+			},
+		},
+		{
+			// the white space of another claim is not a matter of form
+			name: "white_space",
+			m: roles.IdentityMap{
+				JWT: jwt(map[string][]string{"trustyca-peer": {" ", subject + " "}}),
 			},
 		},
 		{

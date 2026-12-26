@@ -20,8 +20,9 @@ func MapsEmails(m *roles.JWTIdentityMap) bool {
 }
 
 // CheckRoles refuses an identity map that does not give the roles it lists: one
-// with an identity under two roles of one method (checkOneRole), or with an
-// email that no token can have (checkRoleEmails), for the methods that map
+// with an identity under two roles of one method (checkOneRole), with an empty
+// entry in a method that maps a claim of a token (checkNoEmptyEntry), or with
+// an email that no token can have (checkRoleEmails), for the methods that map
 // emails (MapsEmails). Nothing is corrected, since an entry grants a role: what
 // the configuration says is what is granted. The methods are checked apart, as
 // the listener keeps a map for each: an identity may have a role in several. A
@@ -34,6 +35,7 @@ func CheckRoles(m *roles.IdentityMap) error {
 	for _, method := range []struct {
 		name    string
 		enabled bool
+		claims  bool
 		emails  bool
 		roles   map[string][]string
 	}{
@@ -45,12 +47,14 @@ func CheckRoles(m *roles.IdentityMap) error {
 		{
 			name:    "jwt",
 			enabled: m.JWT.Enabled,
+			claims:  true,
 			emails:  MapsEmails(&m.JWT),
 			roles:   m.JWT.Roles,
 		},
 		{
 			name:    "jwt_dpop",
 			enabled: m.DPoP.Enabled,
+			claims:  true,
 			emails:  MapsEmails(&m.DPoP),
 			roles:   m.DPoP.Roles,
 		},
@@ -62,6 +66,12 @@ func CheckRoles(m *roles.IdentityMap) error {
 	} {
 		if !method.enabled {
 			continue
+		}
+		if method.claims {
+			err := checkNoEmptyEntry(method.name, method.roles)
+			if err != nil {
+				return err
+			}
 		}
 		if method.emails {
 			err := checkRoleEmails(method.name, method.roles)
@@ -77,13 +87,25 @@ func CheckRoles(m *roles.IdentityMap) error {
 	return nil
 }
 
-// checkRoleEmails refuses a role of an email that is empty or not in the form
-// of NormalEmail. The listener and the login compare the entry as it is
+// checkNoEmptyEntry refuses an entry that is empty, such as an environment
+// variable that is not set: it names no identity.
+func checkNoEmptyEntry(method string, mapping map[string][]string) error {
+	for _, role := range slices.Sorted(maps.Keys(mapping)) {
+		if slices.Contains(mapping[role], "") {
+			return errors.Errorf("identity_map.%s.roles.%s: an entry is empty and names no identity: set it or remove it",
+				method, role)
+		}
+	}
+	return nil
+}
+
+// checkRoleEmails refuses a role of an email that is not in the form of
+// NormalEmail. The listener and the login compare the entry as it is
 // written, so an operator would silently not be one.
 func checkRoleEmails(method string, mapping map[string][]string) error {
 	for _, role := range slices.Sorted(maps.Keys(mapping)) {
 		for _, email := range mapping[role] {
-			if email == "" || email != NormalEmail(email) {
+			if email != NormalEmail(email) {
 				return errors.Errorf("identity_map.%s.roles.%s: %q matches no address: write the email in lower case, without white space around it",
 					method, role, email)
 			}
