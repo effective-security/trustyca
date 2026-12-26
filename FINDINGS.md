@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-079.
+not, since an item is removed when it is fixed. The next free ID is F-082.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -32,6 +32,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
 | F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
+| F-081 | server/app: App.Configuration, loadConfig, WithConfiguration | A configuration that failed its checks is returned by the next call | correctness | LOW      | Open           |
 
 ## Details
 
@@ -256,3 +257,14 @@ when the auth service of a listener is created, so a file that is missing, does
 not parse or has two clients for one domain passes the dry run and fails the
 real start. Fix: load the clients in the dry run too, when an enabled listener
 has the auth service.
+
+### F-081: A configuration that failed its checks is kept
+
+`App.loadConfig` assigns the configuration to the `App` before it is validated
+and checked, and `App.Configuration` loads only when none is assigned. After a
+load that failed, the next call of `Configuration` returns the configuration
+that was refused, without an error. `WithConfiguration` takes a configuration
+that is neither validated nor checked. `cmd/trustycasvc` exits at the first
+error and nothing but tests calls `WithConfiguration`, so the service does not
+reach either today. Fix: assign the configuration when its checks have passed,
+and run the same checks on the one that `WithConfiguration` takes.
