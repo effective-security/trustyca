@@ -141,6 +141,9 @@ func (p *Provider) registerIssuer(ctx context.Context, im *model.Issuer) (*model
 // UpdateIssuer changes the lifecycle status or the runtime settings of an
 // issuer of the exact org scope; the Destroyed status also clears the
 // protected key material. The config must be a pb.IssuerConfig document.
+// Every update of an issuer, this one, ActivateIssuer and ArchiveIssuer, gives
+// the row a greater updated_at than it had, whatever the order in which the
+// transactions started.
 func (p *Provider) UpdateIssuer(ctx context.Context, req *query.UpdateIssuerRequest) (*model.Issuer, error) {
 	if req.ID == 0 {
 		return nil, errors.New("issuer ID is required")

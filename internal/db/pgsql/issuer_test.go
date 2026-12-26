@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
@@ -349,6 +350,108 @@ func Test_Issuer_Activate(t *testing.T) {
 	list, err = provider.ListIssuers(ctx, &query.ListIssuersRequest{OrgID: org.ID.UInt64(), Status: pb.IssuerStatus_Pending, Limit: 10})
 	require.NoError(t, err)
 	assert.Empty(t, list.Rows)
+}
+
+// Test_Issuer_UpdatedAt covers the order of the versions of an issuer: every
+// update of the row has a greater updated_at than the one before, also when
+// the clock of its transaction does not. The issuers in memory are built again
+// by that order.
+func Test_Issuer_UpdatedAt(t *testing.T) {
+	_, org := setupOwnerAndOrg(t, "Test_Issuer_UpdatedAt")
+	orgID := org.ID.UInt64()
+	root := testutils.NewTestCA(t, "Updated Root", nil)
+
+	config := func(id uint64, crlExpiry string) *query.UpdateIssuerRequest {
+		js, err := model.MarshalJSONValue(&pb.IssuerConfig{CrlExpiry: crlExpiry})
+		require.NoError(t, err)
+		return &query.UpdateIssuerRequest{ID: id, OrgID: orgID, Config: json.RawMessage(js)}
+	}
+	requireStored := func(t *testing.T, last *model.Issuer) {
+		t.Helper()
+		stored, err := provider.GetIssuer(ctx, last.ID.UInt64())
+		require.NoError(t, err)
+		assert.Equal(t, last.UpdatedAt.UTC(), stored.UpdatedAt.UTC(), "the update returns the stored time")
+		assert.Equal(t, last.Status, stored.Status)
+	}
+
+	// Now() is the start of the transaction, so it is one time for the insert
+	// and for every update
+	t.Run("one_transaction", func(t *testing.T) {
+		sub := testutils.NewTestCA(t, "Updated Sub", root)
+		pending := newTestIssuer(org.ID, xdb.ID(0), "updated", sub, pb.AuthorityType_Issuing, xdb.ID(0))
+		pending.ID = provider.NextID()
+		pending.Status = pb.IssuerStatus_Pending
+		pending.CsrPem = "-----BEGIN CERTIFICATE REQUEST-----\nMIIB\n-----END CERTIFICATE REQUEST-----\n"
+		id := pending.ID.UInt64()
+		t.Cleanup(func() {
+			_, _ = provider.DeleteIssuer(ctx, orgID, id)
+		})
+
+		var last *model.Issuer
+		err := provider.WithAuthorityTx(ctx, orgID, false, func(tx db.AuthorityTx) error {
+			var err error
+			last, err = tx.RegisterIssuer(ctx, pending, nil)
+			if err != nil {
+				return err
+			}
+			updates := []struct {
+				name   string
+				update func() (*model.Issuer, error)
+			}{
+				{"settings of a Pending issuer", func() (*model.Issuer, error) {
+					return tx.UpdateIssuer(ctx, config(id, "24h"))
+				}},
+				{"activate", func() (*model.Issuer, error) {
+					return tx.ActivateIssuer(ctx, last)
+				}},
+				{"settings", func() (*model.Issuer, error) {
+					return tx.UpdateIssuer(ctx, config(id, "48h"))
+				}},
+				{"archive", func() (*model.Issuer, error) {
+					return tx.ArchiveIssuer(ctx, orgID, id)
+				}},
+				{"destroy", func() (*model.Issuer, error) {
+					return tx.UpdateIssuer(ctx, &query.UpdateIssuerRequest{ID: id, OrgID: orgID, Status: pb.IssuerStatus_Destroyed})
+				}},
+			}
+			for _, u := range updates {
+				upd, err := u.update()
+				if err != nil {
+					return errors.WithMessage(err, u.name)
+				}
+				assert.Truef(t, upd.UpdatedAt.UTC().After(last.UpdatedAt.UTC()),
+					"%s: %s is not after %s", u.name, upd.UpdatedAt.UTC(), last.UpdatedAt.UTC())
+				last = upd
+			}
+			return nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, pb.IssuerStatus_Destroyed, last.Status)
+		requireStored(t, last)
+	})
+
+	// the transaction that commits last started first, so its Now() is not
+	// greater than the one of the update before it
+	t.Run("reverse_order", func(t *testing.T) {
+		issuer := registerIssuer(t, newTestIssuer(org.ID, xdb.ID(0), "reverse", testutils.NewTestCA(t, "Reverse Sub", root), pb.AuthorityType_Issuing, xdb.ID(0)))
+		id := issuer.ID.UInt64()
+
+		var first, last *model.Issuer
+		err := provider.WithAuthorityTx(ctx, orgID, false, func(tx db.AuthorityTx) error {
+			var err error
+			first, err = provider.UpdateIssuer(ctx, config(id, "24h"))
+			if err != nil {
+				return err
+			}
+			last, err = tx.UpdateIssuer(ctx, config(id, "48h"))
+			return err
+		})
+		require.NoError(t, err)
+		assert.True(t, first.UpdatedAt.UTC().After(issuer.UpdatedAt.UTC()))
+		assert.Truef(t, last.UpdatedAt.UTC().After(first.UpdatedAt.UTC()),
+			"%s is not after %s", last.UpdatedAt.UTC(), first.UpdatedAt.UTC())
+		requireStored(t, last)
+	})
 }
 
 // Test_Issuer_DeletePending covers the removal of an issuer that never got

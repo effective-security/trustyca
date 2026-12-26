@@ -27,11 +27,6 @@ var (
 // model.KeyProviderConfig.RoleARN
 const hasRole = "config ->> 'role_arn' <> ''"
 
-// exprNextVersion is an updated_at that is later than the one of the row,
-// also when two changes are in the same millisecond: it is the version of
-// a key provider
-const exprNextVersion = "GREATEST(Now(), updated_at + INTERVAL '1 millisecond')"
-
 // exprNextCheck is the time of a check that is later than the one of the
 // last check, if there was one: GREATEST leaves a NULL out
 const exprNextCheck = "GREATEST(Now(), checked_at + INTERVAL '1 millisecond')"
@@ -148,7 +143,8 @@ func (r *UpdateKeyProviderRequest) Validate() error {
 
 // UpdateKeyProvider returns SQL query to store the verified credentials of a
 // key provider and make it Active, which ends the result of the checks of the
-// former ones. The arguments are the config, the credentials, the Active
+// former ones. The updated_at it sets, the version of the row, is greater than
+// the former one. The arguments are the config, the credentials, the Active
 // status, the ID, the org, the version of the row and the time of its last
 // check.
 func UpdateKeyProvider(args ...any) (string, string) {
@@ -162,7 +158,7 @@ func UpdateKeyProvider(args ...any) (string, string) {
 			SetExpr(schema.KeyProvider.VerifiedAt.Name, exprNow).
 			SetExpr(schema.KeyProvider.RoleCheck.Name, uncheckedRole).
 			SetExpr(schema.KeyProvider.CheckedAt.Name, exprNull).
-			SetExpr(schema.KeyProvider.UpdatedAt.Name, exprNextVersion).
+			SetExpr(schema.KeyProvider.UpdatedAt.Name, exprNextUpdatedAt).
 			Where(schema.KeyProvider.ID.Name+" = ?", nil).
 			Where(orgIsExpr, nil).
 			Where(schema.KeyProvider.UpdatedAt.Name+" = ?", nil).
