@@ -184,7 +184,7 @@ func (s *Service) DeleteKeyProvider(ctx context.Context, req *privpb.DeleteKeyPr
 DeleteKeyProvider removes a key provider of the org with its credentials, when no issuer that is not Destroyed has its key there. It touches no key, and works when the deployment turned the key providers of orgs off.
 
 <a name="Service.DeleteProfile"></a>
-### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L251>)
+### func \(\*Service\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L258>)
 
 ```go
 func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRequest) (*emptypb.Empty, error)
@@ -265,7 +265,7 @@ func (s *Service) GetPolicy(ctx context.Context, req *privpb.GetPolicyRequest) (
 GetPolicy returns the approval policy that applies to a scope of the org: the policy of the project when it has one, else the policy of the org, else the default of one approval, which has no time of update. The ProjectID of the answer says which of them it is.
 
 <a name="Service.GetProfile"></a>
-### func \(\*Service\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L162>)
+### func \(\*Service\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L169>)
 
 ```go
 func (s *Service) GetProfile(ctx context.Context, req *privpb.GetProfileRequest) (*pb.CertProfile, error)
@@ -355,7 +355,7 @@ func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListIssuersReques
 ListIssuers returns the issuers of the org, newest first; a project limits the result to its own issuers. Without a project, a member with project grants only lists the org\-wide issuers and those of its projects. IDs and IKIDs \(the key identifiers the certificates carry\) narrow the list to the issuers of a page of certificates, at most maxListKeys each; an issuer outside the scope is not returned.
 
 <a name="Service.ListProfiles"></a>
-### func \(\*Service\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L196>)
+### func \(\*Service\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L203>)
 
 ```go
 func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequest) (*pb.ProfilesResponse, error)
@@ -427,13 +427,13 @@ func (s *Service) RegisterKeyProvider(ctx context.Context, req *privpb.RegisterK
 RegisterKeyProvider registers a key provider of the org: its own account of a cloud key management service \(Documentation/design/authorities.md section 6.3\). It is Pending until VerifyKeyProvider, and nothing is asked of the cloud. The methods on the key providers of an org are not under its approval policy: they make no key and sign nothing.
 
 <a name="Service.RegisterProfile"></a>
-### func \(\*Service\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L82>)
+### func \(\*Service\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/profile.go#L84>)
 
 ```go
 func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfileRequest) (*pb.CertProfile, error)
 ```
 
-RegisterProfile creates a profile of the org or of the project, or replaces the one with the same label in the same scope. The profile is the definition of the request, or the copy of a template of the profile catalog with the fields the request sets; the copy is a row of the org, which a later change of the catalog does not touch. The profile is validated as the authority will sign with it; its issuer label binds it to an issuer of the org, or to any issuer that allows it. A definition that would take the delegated OCSP responder of an issuer is refused.
+RegisterProfile creates a profile of the org or of the project, or replaces the one with the same label in the same scope. The profile is the definition of the request, or the copy of a template of the profile catalog with the fields the request sets; the copy is a row of the org, which a later change of the catalog does not touch. The profile is validated as the authority will sign with it, and its row as the DB validates it before it stores it \(model.CertificateProfile.Validate: a definition with a NUL character is InvalidArgument\); its issuer label binds it to an issuer of the org, or to any issuer that allows it. A definition that would take the delegated OCSP responder of an issuer is refused.
 
 <a name="Service.RegisterRoot"></a>
 ### func \(\*Service\) [RegisterRoot](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/root.go#L24>)

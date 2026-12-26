@@ -27,11 +27,15 @@ import (
 )
 
 // storeIssuer is the RegisterIssuer expectation of an issuer that is not a
-// root, so without a trust anchor; it stores the row after the assertions
-// on it
+// root, so without a trust anchor; it refuses the row the DB refuses
+// (validRegistration) and stores it after the assertions on it
 func storeIssuer(tca *testCA, check func(m *model.Issuer)) {
 	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).DoAndReturn(
-		func(_ context.Context, m *model.Issuer, _ *model.RootCertificate) (*model.Issuer, error) {
+		func(_ context.Context, m *model.Issuer, anchor *model.RootCertificate) (*model.Issuer, error) {
+			err := validRegistration(m, anchor)
+			if err != nil {
+				return nil, err
+			}
 			if check != nil {
 				check(m)
 			}
@@ -41,10 +45,15 @@ func storeIssuer(tca *testCA, check func(m *model.Issuer)) {
 
 // storeRootIssuer is the RegisterIssuer expectation of a root issuer, whose
 // certificate is a trust anchor of its org registered in the same call; it
+// refuses the row and the anchor the DB refuses (validRegistration) and
 // stores the row after the assertions on both
 func storeRootIssuer(tca *testCA, check func(m *model.Issuer, anchor *model.RootCertificate)) {
 	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Not(gomock.Nil())).DoAndReturn(
 		func(_ context.Context, m *model.Issuer, anchor *model.RootCertificate) (*model.Issuer, error) {
+			err := validRegistration(m, anchor)
+			if err != nil {
+				return nil, err
+			}
 			if check != nil {
 				check(m, anchor)
 			}
@@ -287,7 +296,7 @@ func TestService_RegisterIssuer(t *testing.T) {
 	req.ParentID = tca.root.ID.String()
 	req.Profile = "pq-ca"
 	_, err = svc.RegisterIssuer(ctx, req)
-	assert.EqualError(t, err, "bad_request: failed to create issuer: unable to sign issuer certificate: public key algorithm ECDSA is not allowed by profile pq-ca")
+	assert.EqualError(t, err, "bad_request: failed to create issuer: unable to preview issuer certificate: public key algorithm ECDSA is not allowed by profile pq-ca")
 
 	// the new issuer signs through the service once a profile binds to it
 	tca.addProfile(testOrgID(), xdb.ID(0), peerProfileDef("l4-peer", "L4", "1h"))

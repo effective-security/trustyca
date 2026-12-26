@@ -49,7 +49,7 @@ func (m *CertificateProfile) Validate() error {
 	if m.Status == pb.ItemStatus_Unknown {
 		return errors.New("invalid profile status")
 	}
-	return nil
+	return validateDocument("config", m.Config)
 }
 
 // SetConfig stores the profile definition. The columns own the identity of

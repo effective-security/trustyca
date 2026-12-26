@@ -3,6 +3,7 @@ package backend
 import (
 	"cmp"
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -194,6 +195,10 @@ type registerIssuerOp struct {
 	// candidate is the issuer before it has a key: its scope, its label and
 	// its settings
 	candidate *model.Issuer
+	// certificate is what a root or a parent of the scope would sign, built
+	// without a key and without a signature when the request was checked
+	// (checkRequest); nil for a Pending issuer, which has no certificate yet
+	certificate *x509.Certificate
 }
 
 // prepareRegisterIssuer checks a RegisterIssuer request: its fields, its
@@ -201,7 +206,12 @@ type registerIssuerOp struct {
 // label is free in the scope or the request names the Active issuer that has
 // it, and that the CA can load an issuer that replaces another one, so that no
 // key is made for an issuer that cannot be registered or cannot sign. A request
-// without settings gets the ones of the Active issuer with the label.
+// without settings gets the ones of the Active issuer with the label. Last,
+// with the scope, the parent and the profile known, it builds what the
+// registration would make and store without a key (checkRequest): a value of
+// the request that fails the certificate request or its signature, or that
+// makes a row the registry does not store, is refused here, where nothing is
+// written and no key is made.
 func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.RegisterIssuerRequest) (*registerIssuerOp, error) {
 	if req == nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -330,7 +340,48 @@ func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.Registe
 			return nil, err
 		}
 	}
+	err = op.checkRequest(ctx)
+	if err != nil {
+		return nil, err
+	}
 	return op, nil
+}
+
+// checkRequest builds what the registration would make, without a key in the
+// key provider and without a signature: the certificate of a root
+// (core.PreviewRootIssuer) or of an issuer a parent of the scope signs
+// (core.PreviewSignedIssuer), the certificate request of a Pending issuer
+// (core.PreviewPendingIssuer), and with each the row of the issuer, which is
+// validated as the DB validates it before it stores it
+// (model.Issuer.Validate). They run the code that makes the issuer, over a
+// key that is not the one of an issuer, so what the request causes and would
+// refuse it after its key was made refuses it here, with the same answer for
+// a direct call and for a ceremony, at its creation and at its execution: a
+// name of SAN that does not parse, an extension without a value, one whose
+// value or identifier does not encode or does not read back, one that the CA
+// profile does not allow, a subject that does not encode, a common name, a
+// name of SAN or a key algorithm that the CA profile refuses, and a subject
+// or settings that the row does not hold (no value, too long, a NUL
+// character). The certificate is kept for the preview of a ceremony.
+//
+// It does not know what needs the key or the provider (the key, its
+// reference, the signature), what changes after it (the parent, the profile,
+// the label) and what the database alone decides (a key or a root that is
+// registered already): run fails on those, after the key is made.
+func (op *registerIssuerOp) checkRequest(ctx context.Context) error {
+	var err error
+	switch {
+	case op.parent != nil:
+		op.certificate, err = core.PreviewSignedIssuer(ctx, op.req, op.parent)
+	case op.req.Type == pb.AuthorityType_Root:
+		op.certificate, err = core.PreviewRootIssuer(op.req, op.profileLabel, op.profile)
+	default:
+		_, err = core.PreviewPendingIssuer(ctx, op.req)
+	}
+	if err != nil {
+		return op.s.issuerError(ctx, err)
+	}
+	return nil
 }
 
 func (op *registerIssuerOp) scope() (xdb.ID, xdb.ID) {
@@ -341,27 +392,21 @@ func (op *registerIssuerOp) label() string {
 	return op.req.Label
 }
 
-// preview builds the certificate of a root, or of an issuer a parent of the
-// scope signs, without a key and without a signature; a Pending issuer has
-// no certificate yet, so its preview is its subject and its key
+// preview shows the certificate of a root, or of an issuer a parent of the
+// scope signs, that the checks of the request built without a key and
+// without a signature (checkRequest); a Pending issuer has no certificate
+// yet, so its preview is its subject and its key, of a request that those
+// checks built too
 func (op *registerIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, error) {
 	var p *pb.CeremonyPreview
 	switch {
 	case op.parent != nil:
-		crt, err := core.PreviewSignedIssuer(ctx, op.req, op.parent)
-		if err != nil {
-			return nil, op.s.issuerError(ctx, err)
-		}
-		p = core.CertificatePreview(crt)
+		p = core.CertificatePreview(op.certificate)
 		p.SignerID = op.parent.Row.ID.String()
 		p.SignerLabel = op.parent.Row.Label
 		p.Profile = op.profileLabel
 	case op.req.Type == pb.AuthorityType_Root:
-		crt, err := core.PreviewRootIssuer(op.req, op.profileLabel, op.profile)
-		if err != nil {
-			return nil, op.s.issuerError(ctx, err)
-		}
-		p = core.CertificatePreview(crt)
+		p = core.CertificatePreview(op.certificate)
 		p.Profile = op.profileLabel
 	default:
 		algo, size, err := core.KeySpec(op.req.KeySpec)
@@ -385,7 +430,16 @@ func (op *registerIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, e
 
 // run makes the key in the key provider, with the certificate of a root or
 // of an issuer its parent signs, or the request of a Pending issuer, and
-// registers the issuer
+// registers the issuer. The request and its row were built without a key
+// when the request was checked (checkRequest), so what fails from the key on
+// is what needs the key, changed since or is the database's to say: the key
+// provider and the reference of the key it returns, the signature, a parent
+// or a profile that changed, the issuer that is replaced, a label, a key or
+// a root that another issuer has. The key is discarded then: by the
+// constructor of the issuer before there is a row, and after that by
+// runOperation with the result returned here, once the transaction is rolled
+// back. The commit comes after run: when it fails its outcome is not known,
+// and runOperation keeps the key of an issuer that may be registered.
 func (op *registerIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error) {
 	s := op.s
 	keys := s.registry.Keys()

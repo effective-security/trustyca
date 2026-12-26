@@ -98,6 +98,10 @@ func Test_CertificateProfile(t *testing.T) {
 		{"label", func(m *model.CertificateProfile) { m.Label = "" }, "invalid label: required"},
 		{"issuer label", func(m *model.CertificateProfile) { m.IssuerLabel = "" }, "invalid issuer label: required"},
 		{"status", func(m *model.CertificateProfile) { m.Status = pb.ItemStatus_Unknown }, "invalid profile status"},
+		// what PostgreSQL does not store is refused before it is asked
+		{"label NUL", func(m *model.CertificateProfile) { m.Label = "ser\x00ver" }, "invalid label" + notText},
+		{"definition NUL", func(m *model.CertificateProfile) { m.Config = model.JSON(`{"Description":"TLS\u0000server"}`) }, "invalid config" + notText},
+		{"definition not JSON", func(m *model.CertificateProfile) { m.Config = model.JSON(`{"Expiry":`) }, "invalid config: not a JSON document"},
 	}
 	for _, tc := range tcases {
 		t.Run(tc.name, func(t *testing.T) {

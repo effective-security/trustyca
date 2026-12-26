@@ -113,6 +113,82 @@ func (q *IssuerRequest) row(status pb.IssuerStatus_Enum, ref *KeyRef) (*model.Is
 	return m, nil
 }
 
+// previewKeyRef is the reference of a key that is not made, in the row a
+// preview checks: the key provider of the request, with the label of the key
+// as its ID. What the provider says of the key it makes is known with the
+// key only.
+func (q *IssuerRequest) previewKeyRef() *KeyRef {
+	return &KeyRef{
+		Provider:   q.Provider.Name,
+		ProviderID: q.Provider.RowID,
+		KeyID:      q.keyLabel(),
+	}
+}
+
+// issuedRow returns the Active row of an issuer with its certificate, of
+// the CA profile with the label: a root, which is its own root, or with a
+// parent the issuer it signed, whose chain is the parent and its chain and
+// whose root is the one of the parent. It is the row NewRootIssuer and
+// NewSignedIssuer return, and the one their previews check.
+func (q *IssuerRequest) issuedRow(ref *KeyRef, crt *x509.Certificate, profile string, parent *Resolution) (*model.Issuer, error) {
+	m, err := q.row(pb.IssuerStatus_Active, ref)
+	if err != nil {
+		return nil, err
+	}
+	pem, err := certutil.EncodeToPEMString(false, crt)
+	if err != nil {
+		return nil, errors.WithMessage(err, "unable to encode issuer certificate")
+	}
+	chain, root := "", pem
+	if parent != nil {
+		// the parent row is shared with other requests: the new row gets its
+		// own ID value, not the parent's cached one
+		m.ParentID = xdb.NewID(parent.Row.ID.UInt64())
+		// the chain holds the CA certificates between the issuer and the root
+		chain, root = parentChain(parent)
+	}
+	m.SetCertificate(crt, pem, chain, root)
+	m.CaProfile = profile
+	return m, nil
+}
+
+// pendingRow returns the Pending row of an issuer with its certificate
+// request, signed with the key of pub: the row NewPendingIssuer returns, and
+// the one its preview checks
+func (q *IssuerRequest) pendingRow(ref *KeyRef, pub crypto.PublicKey, csrPEM []byte) (*model.Issuer, error) {
+	m, err := q.row(pb.IssuerStatus_Pending, ref)
+	if err != nil {
+		return nil, err
+	}
+	// the key identifies the issuer until its certificate does
+	m.Skid, err = SubjectKeyID(pub)
+	if err != nil {
+		return nil, err
+	}
+	m.CsrPem = string(csrPEM)
+	name := q.Subject.Name()
+	m.Subject = name.String()
+	return m, nil
+}
+
+// registrable checks the row a preview built as the registry checks a row
+// before it stores it (model.Issuer.Validate, which db.CaDb.RegisterIssuer
+// runs): a subject the row does not hold, as one that is empty, too long or
+// has a NUL character, settings with one, and any other column that is not
+// valid. The key reference of the row is a placeholder (previewKeyRef), so
+// what refuses the row is of the request: ErrInvalidIssuerRequest for
+// errors.Is. It takes the result of the function that builds the row.
+func registrable(m *model.Issuer, err error) error {
+	if err != nil {
+		return err
+	}
+	err = m.Validate()
+	if err != nil {
+		return &issuerRequestError{cause: errors.WithStack(err)}
+	}
+	return nil
+}
+
 // rootRequest checks the request of a self-signed root and returns the
 // certificate request, with its key request, and the configuration
 // authority.NewRoot signs it with: what NewRootIssuer makes and what
@@ -178,17 +254,7 @@ func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileNam
 	if err != nil {
 		return nil, errors.WithMessage(err, "invalid root certificate")
 	}
-	m, err := req.row(pb.IssuerStatus_Active, ref)
-	if err != nil {
-		return nil, err
-	}
-	pem, err := certutil.EncodeToPEMString(false, crt)
-	if err != nil {
-		return nil, errors.WithMessage(err, "unable to encode root certificate")
-	}
-	m.SetCertificate(crt, pem, "", pem)
-	m.CaProfile = profileName
-	return m, nil
+	return req.issuedRow(ref, crt, profileName, nil)
 }
 
 // checkSignedIssuer checks the request of an issuer a parent of its scope
@@ -260,22 +326,7 @@ func (k *Keys) NewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *
 	if err != nil {
 		return nil, errors.WithMessage(err, "unable to sign issuer certificate")
 	}
-	m, err := req.row(pb.IssuerStatus_Active, ref)
-	if err != nil {
-		return nil, err
-	}
-	// the parent row is shared with other requests: the new row gets its
-	// own ID value, not the parent's cached one
-	m.ParentID = xdb.NewID(parent.Row.ID.UInt64())
-	pem, err := certutil.EncodeToPEMString(false, crt)
-	if err != nil {
-		return nil, errors.WithMessage(err, "unable to encode issuer certificate")
-	}
-	// the chain holds the CA certificates between the issuer and the root
-	chain, root := parentChain(parent)
-	m.SetCertificate(crt, pem, chain, root)
-	m.CaProfile = parent.ProfileRow.Label
-	return m, nil
+	return req.issuedRow(ref, crt, parent.ProfileRow.Label, parent)
 }
 
 // checkPathLength verifies that the chain of the parent allows a subordinate
@@ -326,19 +377,45 @@ func pathLenConstraint(crt *x509.Certificate) (int, bool) {
 	return 0, false
 }
 
-// NewPendingIssuer generates the key of an issuer in the provider and its
-// certificate request. The row is Pending with the CSR until ActivatedIssuer
-// sets the certificate signed outside the CA. A failure after the key was made
-// discards it (discardKey).
-func (k *Keys) NewPendingIssuer(ctx context.Context, req *IssuerRequest) (_ *model.Issuer, err error) {
-	err = req.validate()
+// checkPendingIssuer checks the request of an issuer whose certificate
+// another party signs, before a key is made: what NewPendingIssuer makes and
+// what PreviewPendingIssuer shows
+func checkPendingIssuer(req *IssuerRequest) error {
+	err := req.validate()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if req.Type == pb.AuthorityType_Root {
-		return nil, invalidIssuerRequest("a Root issuer is self-signed, not pending")
+		return invalidIssuerRequest("a Root issuer is self-signed, not pending")
 	}
 	err = CheckOCSPSigner(req.Config)
+	if err != nil {
+		return err
+	}
+	_, _, err = KeySpec(req.KeySpec)
+	return err
+}
+
+// readableRequest returns the certificate request of a Pending issuer as the
+// party that signs it reads it (ParseCertificateRequest). The request is made
+// from the values of the caller, and crypto/x509 encodes some that it does
+// not read back, such as two extensions with one identifier or subject
+// alternative names that are not DER: a request that nobody can sign is
+// refused, with ErrInvalidIssuerRequest for errors.Is.
+func readableRequest(csrPEM []byte) (*CertificateRequest, error) {
+	cr, err := ParseCertificateRequest(string(csrPEM))
+	if err != nil {
+		return nil, errors.WithMessage(err, "invalid certificate request")
+	}
+	return cr, nil
+}
+
+// NewPendingIssuer generates the key of an issuer in the provider and its
+// certificate request, which must read back (readableRequest). The row is
+// Pending with the CSR until ActivatedIssuer sets the certificate signed
+// outside the CA. A failure after the key was made discards it (discardKey).
+func (k *Keys) NewPendingIssuer(ctx context.Context, req *IssuerRequest) (_ *model.Issuer, err error) {
+	err = checkPendingIssuer(req)
 	if err != nil {
 		return nil, err
 	}
@@ -353,18 +430,11 @@ func (k *Keys) NewPendingIssuer(ctx context.Context, req *IssuerRequest) (_ *mod
 			discardKey(ctx, req.Provider, signer, keyLabel)
 		}
 	}()
-	m, err := req.row(pb.IssuerStatus_Pending, ref)
+	_, err = readableRequest(csrPEM)
 	if err != nil {
 		return nil, err
 	}
-	// the key identifies the issuer until its certificate does
-	m.Skid, err = SubjectKeyID(signer.Public())
-	if err != nil {
-		return nil, err
-	}
-	m.CsrPem = string(csrPEM)
-	m.Subject = creq.Name().String()
-	return m, nil
+	return req.pendingRow(ref, signer.Public(), csrPEM)
 }
 
 // ImportRequest describes an issuer imported with an existing certificate

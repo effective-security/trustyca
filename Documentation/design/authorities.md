@@ -373,7 +373,7 @@ count and the shorter waiting period apply.
 For a root, for an issuer a parent of its scope signs and for a signing
 step, `CreateCeremony` also builds the certificate that would be signed,
 without a signature (`authority.PreviewRoot`, `Issuer.Preview` of `xpki`;
-for a new issuer with a key that is made for the preview and thrown away),
+for a new issuer with a key that is not the one it will have),
 and keeps what a reviewer needs from it: subject, issuer, validity, key
 usage, path length, the AIA and CRL addresses, the algorithms. A request
 for a key alone shows its subject and its key, and the Active issuer of its
@@ -383,6 +383,38 @@ issuer to replace stays the choice of the activation; an activation, an import a
 a destruction show the certificate itself with its SHA-256. That preview is
 the rehearsal of `xpkitui`, in the form a web page can show. No key is made
 and nothing is signed before the execution.
+
+What the preview builds is a check of `RegisterIssuer` itself, the last one
+and the same for a direct call, for `CreateCeremony` and again for
+`ExecuteCeremony`: the certificate of a root or of an issuer a parent of
+its scope signs, and the certificate request of a key alone, are built
+before a key is made, with the code that makes the issuer and a key that is
+not the one of an issuer; and so is the row that the registration would
+store, which is validated as it is when it is stored. A request that would
+fail there is refused as an invalid argument, and no key is made for it in
+the key provider: a name of `SAN` that does not parse, an extension without
+a value, one whose value or identifier does not encode or that the CA
+profile does not allow, a common name or a key algorithm the CA profile
+refuses, and a subject or settings that the row does not hold (a subject
+without a value, one that is too long, a NUL character). A request for a
+key alone has no CA profile yet: the tier that signs it applies its own. A
+ceremony whose request is refused since it was created, as after a change of
+its CA profile, is refused at its execution before a key is made, and stays
+as it was. After its key is made, a registration fails only on what needs
+the key, changed after the check or is known to the database alone: the key
+provider and what it says of the key, the signature, a parent or a profile
+that changed since the check, a label or a key that another issuer took, and
+the commit. The key is destroyed when the transaction is known to be rolled
+back, and kept when the commit itself failed and its outcome is not known:
+the issuer may be registered, and its key cannot be made again.
+
+The key in these previews is one of the process, not of a request: the
+service keeps a throwaway key for each key algorithm and size, made in
+memory on first use, because the check runs for every request and to make an
+RSA key takes up to seconds. It signs the certificate requests of the
+previews and nothing that leaves the process, it is in no key provider and in
+no row, and no issuer gets it. The preview shows the algorithm and the size
+of the key, never the key or a digest of it.
 
 Creating a ceremony is the approval of the one who asks, recorded as the
 first one. With `Approvals = 1` the ceremony is `Approved` at once.

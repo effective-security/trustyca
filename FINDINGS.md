@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-095.
+not, since an item is removed when it is fixed. The next free ID is F-099.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -25,7 +25,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-053 | internal/db/pgsql: RegisterUpstreamIssuers, ImportCrl; internal/ca: KeyIDDerived                                                  | One key with identifiers of two methods is two upstream CAs with two CRLs           | correctness | LOW      | Needs Decision |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
-| F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
 | F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-072 | internal/ca: OrgKeyProviders.byID, load, Forget; server/service/backend: verifyKeyProvider, checkKeyProvider | A read that predates `Forget` loads the former version of a key provider again | correctness | LOW      | Open           |
@@ -35,7 +34,9 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-080 | server/service/orgs: DeleteInvite | The withdrawal of an invitation leaves no event and no log | correctness | LOW      | Open           |
 | F-083 | server/app: App.dryRun; server/appcontainer: the constructors | The dry run accepts settings that the start refuses: unknown services and tasks, and what most constructors load | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
+| F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb | The extensions of a registration are not limited to a list | security    | MEDIUM   | Open           |
 | F-090 | server/app: App.Run | The dry run opens the metrics port | correctness | LOW      | Open           |
+| F-098 | server/service/backend: SignCertificate | A certificate whose row the database refuses is signed first | correctness | MEDIUM   | Open           |
 
 ## Details
 
@@ -186,18 +187,6 @@ local PostgreSQL. Fix in `xdb`: run the migrations over a connection that
 error; `pgsql.Provider` refuses the call first, so nothing here reaches it, but
 `xdb` should return an error in the same change.
 
-### F-066: The SAN and extensions of an issuer are checked after its key is made
-
-`RegisterIssuer` does not check the values of `SAN` and `Extensions` before
-`registerIssuerOp.run` makes the key: a name that does not parse, an extension
-without a value and one that the CA profile does not allow fail the certificate
-request or the signature. The key is destroyed then, but each such request makes
-one; a cloud KMS schedules it for deletion and keeps it for the waiting period.
-The preview of a ceremony refuses these values for a root and for an issuer that
-a parent signs, and not for a Pending issuer. Fix: check them in
-`prepareRegisterIssuer`, with what `PreviewRootIssuer` and
-`PreviewSignedIssuer` do and a check of the request for a Pending issuer.
-
 ### F-068: A branch of AuthorizeHandler is unreachable
 
 `AuthorizeHandler` asks `providerForEmail` for the provider of
@@ -314,6 +303,13 @@ found as in F-071. The registry cannot tell when the row was read. Fix, after
 F-071: the registry reads the row by its ID itself under the generation, or
 the caller takes the generation before it reads and passes it with the row.
 
+### F-087: The extensions of a registration are not limited to a list
+
+`RegisterIssuer` checks the extensions of a request against the CA profile, and
+has no list of its own of the extensions a registration may carry. Fix: define
+that list and refuse the others before the key is made. Details are with the
+maintainers.
+
 ### F-090: The dry run opens the metrics port
 
 `App.Run` sets up the metrics before it reaches the branch of `--dry-run`, so a
@@ -321,3 +317,13 @@ dry run with the Prometheus metrics enabled listens on their address. Next to a
 running instance of the same configuration it fails with the address in use,
 though it is meant to check the configuration without starting anything. Fix:
 set up the metrics after the branch of the dry run.
+
+### F-098: A certificate whose row the database refuses is signed first
+
+`SignCertificate` builds the row of a certificate only after the issuer signed
+it. A subject that is empty (names in the SAN only), longer than the column or
+with a NUL character, and a label or metadata with a NUL character, are refused
+when the row is stored, by its validation or by the insert: the certificate is
+signed and counted (`CACertIssued`), and is neither stored nor returned. Fix:
+check the row over a preview before the signature, and decide whether an empty
+subject is stored.

@@ -177,7 +177,14 @@ func TestService_Ceremony_EndToEnd(t *testing.T) {
 	requireStatus(t, err, codes.AlreadyExists, "the caller has already decided about the ceremony: a person counts once")
 	_, err = svc.ApproveCeremony(viewer, &privpb.ApproveCeremonyRequest{ID: c.ID, Digest: c.Digest})
 	requireStatus(t, err, codes.PermissionDenied, "access denied")
-	_, err = svc.ApproveCeremony(security, &privpb.ApproveCeremonyRequest{ID: c.ID, Digest: c.Digest[:62] + "00"})
+	// another digest: the last character of the stored one is replaced by
+	// one that it is not, whatever the digest is
+	last := len(c.Digest) - 1
+	otherDigest := c.Digest[:last] + "0"
+	if c.Digest[last] == '0' {
+		otherDigest = c.Digest[:last] + "1"
+	}
+	_, err = svc.ApproveCeremony(security, &privpb.ApproveCeremonyRequest{ID: c.ID, Digest: otherDigest})
 	require.Error(t, err)
 	_, err = svc.ExecuteCeremony(admin, &privpb.ExecuteCeremonyRequest{ID: c.ID})
 	requireStatus(t, err, codes.FailedPrecondition, "the ceremony is Pending: 2 approvals are required")

@@ -76,7 +76,9 @@ func (s *Service) profileDefinition(ctx context.Context, req *privpb.RegisterPro
 // the definition of the request, or the copy of a template of the profile
 // catalog with the fields the request sets; the copy is a row of the org,
 // which a later change of the catalog does not touch. The profile is
-// validated as the authority will sign with it; its issuer label binds it
+// validated as the authority will sign with it, and its row as the DB
+// validates it before it stores it (model.CertificateProfile.Validate: a
+// definition with a NUL character is InvalidArgument); its issuer label binds it
 // to an issuer of the org, or to any issuer that allows it. A definition that
 // would take the delegated OCSP responder of an issuer is refused.
 func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfileRequest) (*pb.CertProfile, error) {
@@ -114,6 +116,11 @@ func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfi
 	}
 
 	m, err := model.NewCertificateProfile(orgID, projectID, def)
+	if err == nil {
+		// the row as the DB validates it before it stores it: a definition
+		// that the database does not store is the request's to change
+		err = m.Validate()
+	}
 	if err != nil {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "%s", err.Error())
 	}
