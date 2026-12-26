@@ -1,0 +1,58 @@
+package config
+
+import (
+	"strings"
+
+	"github.com/cockroachdb/errors"
+	"github.com/effective-security/xpki/v2/jwt/oauth2client"
+)
+
+// NormalEmail returns the one form in which the service compares an email
+// address or the domain of one: in lower case, without the white space around
+// it. A login by email takes its address to it. The addresses of tokens, users
+// and invitations are in lower case; one that comes from an identity provider
+// is not trimmed.
+func NormalEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+// LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients,
+// with their emails and domains in the form of NormalEmail, however the file
+// writes them: oauth2client.Provider compares them exactly with the address of
+// a login. Two enabled clients that list one entry, in whatever spelling, are an
+// error. An empty file name has no clients.
+func LoadOAuth2Clients(file string) (*oauth2client.Config, error) {
+	cfg, err := oauth2client.LoadConfig(file)
+	if err != nil {
+		return nil, errors.WithMessage(err, "auth.oauth2_clients")
+	}
+	emails := map[string]*oauth2client.ClientConfig{}
+	domains := map[string]*oauth2client.ClientConfig{}
+	for i, client := range cfg.Clients {
+		if client == nil {
+			return nil, errors.Errorf("auth.oauth2_clients: client %d is empty", i)
+		}
+		for _, list := range []struct {
+			kind    string
+			entries []string
+			owners  map[string]*oauth2client.ClientConfig
+		}{
+			{"email", client.Emails, emails},
+			{"domain", client.Domains, domains},
+		} {
+			for j, entry := range list.entries {
+				entry = NormalEmail(entry)
+				list.entries[j] = entry
+				if client.Disabled {
+					continue
+				}
+				if owner := list.owners[entry]; owner != nil && owner != client {
+					return nil, errors.Errorf("auth.oauth2_clients: %s %q is listed by the clients %q and %q: list it in one client",
+						list.kind, entry, owner.ProviderID, client.ProviderID)
+				}
+				list.owners[entry] = client
+			}
+		}
+	}
+	return cfg, nil
+}

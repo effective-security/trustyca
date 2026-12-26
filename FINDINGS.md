@@ -24,12 +24,17 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-051 | internal/ca, KeyIDDerived                                                                                                         | The 60-bit form of a key identifier binds an issuer to its key weakly               | security    | LOW      | Needs Decision |
 | F-053 | internal/db/pgsql: RegisterUpstreamIssuers, ImportCrl; internal/ca: KeyIDDerived                                                  | One key with identifiers of two methods is two upstream CAs with two CRLs           | correctness | LOW      | Needs Decision |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
-| F-063 | server/appcontainer: provideDb; server/service/backend: newOrgProvidersEnv | A test that builds an app container leaves its DB connections open | test gap    | LOW      | Open           |
-| F-064 | server/service/auth: AuthProviderForEmail, isEmailAllowedLogin | A refused login by email stays refused for five minutes after an invitation or a DB failure | correctness | LOW      | Open           |
+| F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
+| F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
+| F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
 | F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-072 | internal/ca: OrgKeyProviders.byID, load, Forget; server/service/backend: verifyKeyProvider, checkKeyProvider | A read that predates `Forget` loads the former version of a key provider again | correctness | LOW      | Open           |
 | F-073 | internal/ca: Registry.InvalidateProfile, responderProfile; server/service/backend: RegisterProfile, DeleteProfile | A changed OCSP responder profile does not reach the issuers in memory | correctness | LOW      | Open           |
+| F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
+| F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
+| F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
+| F-081 | server/app: App.Configuration, loadConfig, WithConfiguration | A configuration that failed its checks is returned by the next call | correctness | LOW      | Open           |
 | F-084 | internal/db/pgsql/query: UpdateIssuer, ActivateIssuer, SetIssuerStatus; internal/ca: newer | Updates of an issuer that overlap can leave its current row with an `updated_at` that is not greater | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 
@@ -168,27 +173,19 @@ Fix: a column with the SHA-256 of the SubjectPublicKeyInfo and a unique index on
 it, which F-053 needs too, or a lookup of every identifier of the key at the
 import. The first changes the schema.
 
-### F-063: The DB connections of a test container stay open
+### F-065: The connection of the migrations outlasts the DB
 
-`provideDb` does not register the DB provider with the closer of the container, so
-the end-to-end tests that build one leave their connection pools open until the
-test process ends. One run stays under the limit of the local PostgreSQL;
-`go test -count=3 ./server/service/backend/` can reach it and then fails with
-"remaining connection slots are reserved". The servers build one container for
-their lifetime. Fix: close the provider with the container, after the services
-that use it, or in the test helpers.
-
-### F-064: The refusal of a login by email outlives its reason
-
-`AuthProviderForEmail` remembers for five minutes, on each instance, that an
-address is not admitted to the login by email. Nothing drops the entry when the
-address is invited, so a person who tried before the invitation gets `login is
-restricted to invited users only` from that instance until the entry expires.
-`isEmailAllowedLogin` also ignores the errors of `GetUserByEmail` and
-`GetUserInvites`: a DB failure is the same refusal, and is remembered too. A
-login that names its provider is not affected. Fix: answer a DB failure as
-unavailable without remembering it, and drop the entry of the address when an
-invitation is created, or keep refusals for a much shorter time.
+`migrate.Migrate` of `xdb` v1.0.176 takes a connection of the pool for the
+migrations (`postgres.WithInstance` of golang-migrate) and never releases it, so
+`provider.Close` does not reach it: a server holds one idle connection for its
+lifetime, and a test process one for each container it built over a
+configuration with `sql.migrations_dir`. A long loop such as
+`go test -count=10 ./server/service/backend/` can still reach the limit of the
+local PostgreSQL. Fix in `xdb`: run the migrations over a connection that
+`Migrate` closes (`postgres.WithConnection`), then raise the version here.
+`BeginTx` of a closed `xdb.SQLProvider` also panics, where a statement returns an
+error; `pgsql.Provider` refuses the call first, so nothing here reaches it, but
+`xdb` should return an error in the same change.
 
 ### F-066: The SAN and extensions of an issuer are checked after its key is made
 
@@ -201,6 +198,26 @@ The preview of a ceremony refuses these values for a root and for an issuer that
 a parent signs, and not for a Pending issuer. Fix: check them in
 `prepareRegisterIssuer`, with what `PreviewRootIssuer` and
 `PreviewSignedIssuer` do and a check of the request for a Pending issuer.
+
+### F-068: A branch of AuthorizeHandler is unreachable
+
+`AuthorizeHandler` asks `providerForEmail` for the provider of
+`idpuser.email` when the request names no provider, and answers `unsupported
+IDP` (HTTP 400) when it gets none. The later `else if idpuserEmail != ""`
+branch, which asks again and would return the error of `AuthProviderForEmail`,
+is therefore never reached. The handler and `GetProviders` answer the same
+address with different statuses. Fix: remove the dead branch, and decide on one
+answer for both.
+
+### F-069: The provider of an address outlives its admission
+
+`AuthProviderForEmail` remembers the provider of an admitted address for five
+minutes (`allowedEmailsCache`, on each instance). Nothing drops the entry when
+the invitation or the user of the address is deleted, so the login by email
+still sends the address to its identity provider until the entry expires. It
+does not decide who gets a token: the callback checks the verified address.
+Fix: drop the entry when the invitation or the user is deleted, or keep it for
+a shorter time.
 
 ### F-071: An issuer built from a row that a lookup read before a mutation is kept after the invalidation
 
@@ -252,6 +269,50 @@ others. The change is checked before it is stored (`checkResponderIssuers`), so
 the issuer still loads with the new definition. Fix: `InvalidateProfile` also
 drops the issuers in memory whose settings name the label in its scope, or the
 backend invalidates the issuers that `ListResponderIssuers` returns.
+
+### F-074: A failed DB call is answered by the text of its error
+
+`httperror.Wrap` of porto chooses the status of a plain error by its text: one
+that contains `not found`, `Not Found` or `404` is HTTP 404 (gRPC NotFound), one
+that contains `invalid`, `bad` or `400` is HTTP 400. The services answer a failed
+DB call with `httperror.WrapWithCtx(ctx, err, "request failed")`, so a failure
+whose text reads like one of these (`driver: bad connection`, a file of the
+connection that is `not found`, a reset that names a port with `404` in it) is
+answered as a bad request or as not found, not as a failure of the server. porto
+does not log a 404 (`logRequest` of gserver, `logError` of marshal), so the cause
+of that one is in no log. Fix: answer a failed DB call with the status of a
+server failure where the caller knows it is one, in one helper for the services,
+or log the cause before it is wrapped.
+
+### F-076: A redirect host written with capitals is refused
+
+`isAllowedRedirect` compares the host of the redirect URL exactly with the
+entries of `auth.allowed_redirect_domains`, while a host name has no case. An
+entry written with capitals matches no redirect URL in lower case, and a client
+that writes the host of an allowed domain with capitals gets `redirect_url
+not_allowed`. Nothing says so when the configuration is loaded. Fix: take the
+entries to lower case when the configuration is loaded, and compare the host of
+the URL in lower case.
+
+### F-077: The dry run does not load the OAuth2 clients
+
+`App.Run` with `--dry-run` checks the configuration and the schema of the DB,
+and then returns. The file of `auth.oauth2_clients` is loaded by the container
+when the auth service of a listener is created, so a file that is missing, does
+not parse or has two clients for one domain passes the dry run and fails the
+real start. Fix: load the clients in the dry run too, when an enabled listener
+has the auth service.
+
+### F-081: A configuration that failed its checks is kept
+
+`App.loadConfig` assigns the configuration to the `App` before it is validated
+and checked, and `App.Configuration` loads only when none is assigned. After a
+load that failed, the next call of `Configuration` returns the configuration
+that was refused, without an error. `WithConfiguration` takes a configuration
+that is neither validated nor checked. `cmd/trustycasvc` exits at the first
+error and nothing but tests calls `WithConfiguration`, so the service does not
+reach either today. Fix: assign the configuration when its checks have passed,
+and run the same checks on the one that `WithConfiguration` takes.
 
 ### F-084: Updates of an issuer that overlap can leave its current row with an `updated_at` that is not greater
 

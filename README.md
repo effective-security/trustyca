@@ -264,6 +264,33 @@ An address with neither is refused with `no provider for email`: name the
 provider instead (`trustyca auth login google`). `trustyca auth providers
 --email <email>` prints the provider the server chooses.
 
+The server compares an address in lower case, without the white space around
+it, however it is typed. A domain of `auth.allowed_domains` and the `emails`
+and `domains` of a client may be written either way, but two clients must not
+list the same address or domain, in one spelling or in two: the server does not
+start then, and the error names the entry and the clients. The addresses of the
+`trustyca-admin` mapping, and of any other role of `jwt` or `jwt_dpop` that
+maps the `email` claim, must be in lower case: the server does not start with
+another one, and the error names it. It does not correct the entry, since the
+mapping grants a role. Nor does it start with an identity under two roles of one
+method of an `identity_map` (`tls`, `jwt`, `jwt_dpop` or `aws`), whether an
+address, a SPIFFE URI, an ARN or the value of another claim: the error names the
+method, the identity and both roles. An entry of `jwt` or `jwt_dpop` that is
+empty names no identity and is refused too, whatever claim the method maps. The
+short form of an AWS identity (`account:type/name`) and its full ARN are two
+entries, which may be under different roles: the short form is looked up first,
+so its role is the one given.
+
+Each instance remembers the provider it chose for an address for 5 minutes,
+and a refusal for 30 seconds, so that repeating such an address does not
+reach the database. An address that is admitted and has no provider is
+looked up again each time. An invitation, a grant to the user, or a first
+login that names its provider, ends the refusal at once on the instance that
+handled it, and within those 30 seconds on the others. When the database
+cannot say whether the address is a user or has an invitation, the answer is
+HTTP 503 `login is temporarily unavailable`, not a refusal, and it is not
+remembered: try again. An address of more than 160 bytes is HTTP 400.
+
 Being admitted here sends the browser to the identity provider and nothing
 more. With `auth.require_invitations: true` the callback still requires a
 grant or an invitation for the address the provider verified, as described

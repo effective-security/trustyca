@@ -63,7 +63,11 @@ type Configuration struct {
 	// Cache specifies configuration of the cache.
 	Cache Cache `json:"cache" yaml:"cache"`
 
-	// HTTPServers specifies a list of servers that expose HTTP or gRPC services
+	// HTTPServers specifies a list of servers that expose HTTP or gRPC
+	// services. An identity map lists an identity under one role of a method
+	// (tls, jwt, jwt_dpop, aws) and an email in lower case, and has no
+	// empty entry in jwt and jwt_dpop: the app does not start otherwise
+	// (CheckRoles).
 	HTTPServers map[string]*gserver.Config `json:"servers" yaml:"servers"`
 
 	// Tasks specifies array of tasks
@@ -118,7 +122,10 @@ type Auth struct {
 	// JWT specifies configuration file for the JWT provider
 	JWT string `json:"jwt_provider" yaml:"jwt_provider"`
 
-	// OAuth2Clients specifies configuration file for the OAuth2 Clients provider
+	// OAuth2Clients specifies configuration file for the OAuth2 Clients
+	// provider. The emails and domains of a client may be written in any
+	// case: LoadOAuth2Clients takes them to lower case, and refuses two
+	// clients that list one entry.
 	OAuth2Clients string `json:"oauth2_clients" yaml:"oauth2_clients"`
 
 	// AllowedDomains specifies the email domains whose addresses start a
@@ -126,7 +133,8 @@ type Auth struct {
 	// provider of such an address is the one configured for it in
 	// OAuth2Clients, or the one that receives the mail of its domain (MX
 	// records). With RequireInvitations the callback still requires a
-	// grant or an invitation: an allowed domain alone is not enough.
+	// grant or an invitation: an allowed domain alone is not enough. A
+	// domain may be written in any case: it is compared in lower case.
 	AllowedDomains []string `json:"allowed_domains" yaml:"allowed_domains"`
 
 	// AllowedRedirectDomains specifies the list of allowed redirect URL domains

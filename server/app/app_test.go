@@ -1,6 +1,8 @@
 package app
 
 import (
+	"cmp"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -16,9 +18,12 @@ import (
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/pkg/tasks"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/config"
+	"github.com/effective-security/trustyca/internal/db"
+	trustyTasks "github.com/effective-security/trustyca/server/tasks"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/x/guid"
@@ -124,6 +129,121 @@ func Test_App_InvalidServer(t *testing.T) {
 	require.NoError(t, app.Close())
 }
 
+// Test_App_IdentityMap refuses to start with an operator that no login can be:
+// a listener compares an address in lower case with the email mapping as it is
+// written. It refuses an identity under two roles of one method too, which an
+// override adds to the roles of the base file, and an empty entry. The mapping
+// of a listener or of a login method that is off is not checked, since nothing
+// reads it.
+func Test_App_IdentityMap(t *testing.T) {
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+
+	const refused = `matches no address: write the email in lower case, without white space around it`
+	for _, tc := range []struct {
+		name     string
+		override string
+		args     []string
+		err      string
+	}{
+		{
+			name:     "lower_case",
+			override: "servers: {wfe: {identity_map: {jwt_dpop: {roles: {trustyca-admin: [operator@example.com]}}}}}",
+		},
+		{
+			name:     "dpop",
+			override: "servers: {wfe: {identity_map: {jwt_dpop: {roles: {trustyca-admin: [operator@example.com, Second@Example.com]}}}}}",
+			err:      `invalid configuration of the wfe server: identity_map.jwt_dpop.roles."trustyca-admin": "Second@Example.com" ` + refused,
+		},
+		{
+			name:     "bearer",
+			override: "servers: {wfe: {identity_map: {jwt: {roles: {trustyca-admin: [Operator@example.com]}}}}}",
+			err:      `invalid configuration of the wfe server: identity_map.jwt.roles."trustyca-admin": "Operator@example.com" ` + refused,
+		},
+		{
+			name:     "admin_listener",
+			override: "servers: {admin: {identity_map: {jwt_dpop: {enabled: true, roles: {trustyca-admin: [Operator@example.com]}}}}}",
+			err:      `invalid configuration of the admin server: identity_map.jwt_dpop.roles."trustyca-admin": "Operator@example.com" ` + refused,
+		},
+		{
+			// the base file has it under trustyca-admin
+			name:     "certificate_under_two_roles",
+			override: "servers: {wfe: {identity_map: {tls: {roles: {user: [spiffe://trustyca/admin]}}}}}",
+			err:      `invalid configuration of the wfe server: identity_map.tls.roles: "spiffe://trustyca/admin" is listed under "trustyca-admin" and "user": list it under one role`,
+		},
+		{
+			name:     "empty_entry",
+			override: "servers: {wfe: {identity_map: {jwt_dpop: {role_claim: sub, roles: {trustyca-admin: ['']}}}}}",
+			err:      `invalid configuration of the wfe server: identity_map.jwt_dpop.roles."trustyca-admin": an entry is empty and names no identity: set it or remove it`,
+		},
+		{
+			name:     "certificate_method_off",
+			override: "servers: {wfe: {identity_map: {tls: {enabled: false, roles: {user: [spiffe://trustyca/admin]}}}}}",
+		},
+		{
+			name:     "method_off",
+			override: "servers: {backend: {identity_map: {jwt_dpop: {roles: {trustyca-admin: [Operator@example.com]}}}}}",
+		},
+		{
+			name:     "listener_off",
+			override: "servers: {wfe: {identity_map: {jwt_dpop: {roles: {trustyca-admin: [Operator@example.com]}}}}}",
+			args:     []string{"--wfe-listen-url", "none"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			override := filepath.Join(t.TempDir(), "override.yaml")
+			require.NoError(t, os.WriteFile(override, []byte(tc.override+"\n"), 0600))
+
+			app := NewApp(append([]string{"--dry-run", "--cfg", cfgFile, "--cfg-override", override}, tc.args...))
+			err := app.loadConfig()
+			if tc.err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.err)
+			}
+			require.NoError(t, app.Close())
+		})
+	}
+}
+
+// Test_App_ShippedConfigurations checks the configurations of etc/dev as a
+// start does. The files with the connection of a DB are not in the repository:
+// each is written when its DB is created, so the test has its own, in a folder
+// that takes the place of etc/dev in the values of the configurations. No DB is
+// opened.
+func Test_App_ShippedConfigurations(t *testing.T) {
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+	overrides, err := filepath.Glob(filepath.Join(filepath.Dir(cfgFile), "trustyca-config.*.yaml"))
+	require.NoError(t, err)
+	require.NotEmpty(t, overrides)
+
+	const sqlConn = "postgres://trustyca@localhost"
+	configDir := t.TempDir()
+	for _, name := range []string{"sql-conn-trustycadb.unittest.txt", "sql-conn-trustycadb.dev.txt"} {
+		require.NoError(t, os.WriteFile(filepath.Join(configDir, name), []byte(sqlConn+"\n"), 0600))
+	}
+
+	for _, override := range append(overrides, "") {
+		// without an override the base file is loaded alone
+		t.Run(filepath.Base(cmp.Or(override, cfgFile)), func(t *testing.T) {
+			// a host name without an entry in the hostmap
+			t.Setenv("TRUSTYCA_HOSTNAME", "shipped")
+			t.Setenv("TRUSTYCA_CONFIG_DIR", configDir)
+			t.Setenv("TRUSTYCA_SQL_CONN", sqlConn)
+			args := []string{"--dry-run", "--cfg", cfgFile}
+			if override != "" {
+				args = append(args, "--cfg-override", override)
+			}
+			app := NewApp(args)
+			if assert.NoError(t, app.loadConfig()) {
+				assert.Equal(t, sqlConn, app.cfg.SQL.DataSource)
+			}
+			require.NoError(t, app.Close())
+		})
+	}
+}
+
 func Test_AppInitWithRun(t *testing.T) {
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
 	require.NoError(t, err, "unable to determine config file")
@@ -137,10 +257,19 @@ func Test_AppInitWithRun(t *testing.T) {
 		"--aia-listen-url", testutils.CreateURL("http", "localhost"),
 	})
 
-	err = app.Run(nil)
-	assert.NoError(t, err)
+	app.OnClose(c)
 
-	defer app.OnClose(c)
+	err = app.Run(nil)
+	require.NoError(t, err)
+
+	// the dry run opened the DB to check its schema
+	var provider db.Provider
+	require.NoError(t, app.container.Invoke(func(p db.Provider) { provider = p }))
+	require.NoError(t, app.Close())
+	assert.True(t, c.closed)
+	var one int
+	err = provider.QueryRowContext(t.Context(), "SELECT 1").Scan(&one)
+	assert.EqualError(t, err, "sql: database is closed")
 }
 
 func Test_AppInitWithCfg(t *testing.T) {
@@ -158,13 +287,118 @@ func Test_AppInitWithCfg(t *testing.T) {
 		"--backend-listen-url", testutils.CreateURL("http", "localhost"),
 		"--aia-listen-url", testutils.CreateURL("http", "localhost"),
 	})
-	defer app.OnClose(c)
+	app.OnClose(c)
 
 	err = app.loadConfig()
 	require.NoError(t, err)
 
 	_, err = app.containerFactory()
 	require.NoError(t, err)
+
+	require.NoError(t, app.Close())
+	assert.True(t, c.closed)
+}
+
+// Test_App_CloseWaitsForTasks fails the start of an app after a task began its
+// first run: the run ends before the app closes the DB it uses
+func Test_App_CloseWaitsForTasks(t *testing.T) {
+	const taskName = "test_db_user"
+	// long enough to be in flight when Run returns
+	const transactions = 200
+	type result struct {
+		completed int
+		err       error
+	}
+	done := make(chan result, 1)
+	trustyTasks.Factories[taskName] = func(s tasks.Scheduler, name, schedule string, _ ...string) any {
+		return func(p db.Provider) error {
+			task, err := tasks.NewTask(schedule)
+			if err != nil {
+				return err
+			}
+			task.Do(name, func() {
+				var res result
+				defer func() { done <- res }()
+				for range transactions {
+					tx, err := p.BeginTx(context.Background(), nil)
+					if err == nil {
+						err = tx.Rollback()
+					}
+					if err != nil {
+						res.err = err
+						return
+					}
+					res.completed++
+				}
+			})
+			s.Add(task)
+			go task.Run()
+			return nil
+		}
+	}
+	t.Cleanup(func() { delete(trustyTasks.Factories, taskName) })
+
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+	app := NewApp([]string{
+		"--cfg", cfgFile,
+		"--wfe-listen-url", "none",
+		"--admin-listen-url", "none",
+		"--backend-listen-url", "none",
+		"--aia-listen-url", "none",
+	})
+	require.NoError(t, app.loadConfig())
+	app.cfg.Tasks = []config.Task{
+		{
+			Name:     taskName,
+			Schedule: "every 1 hour",
+		},
+		{
+			Name: "unknown",
+		},
+	}
+	err = app.Run(nil)
+	assert.EqualError(t, err, "task not registered: unknown")
+	require.NoError(t, app.Close())
+	select {
+	case res := <-done:
+		assert.NoError(t, res.err, "the DB was closed under the run")
+		assert.Equal(t, transactions, res.completed)
+	case <-time.After(10 * time.Second):
+		require.Fail(t, "the task did not run")
+	}
+}
+
+// Test_waitTasks covers the bound of the wait: a run in flight and a first run
+// that has not begun are waited for until the timeout
+func Test_waitTasks(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	task, err := tasks.NewTask("every 1 hour")
+	require.NoError(t, err)
+	task.Do("blocked", func() {
+		close(started)
+		<-release
+	})
+	s := tasks.NewScheduler().Add(task)
+
+	const timeout = 50 * time.Millisecond
+	start := time.Now()
+	waitTasks(s, timeout)
+	assert.GreaterOrEqual(t, time.Since(start), timeout, "the first run has not begun")
+
+	go task.Run()
+	<-started
+	start = time.Now()
+	waitTasks(s, timeout)
+	assert.GreaterOrEqual(t, time.Since(start), timeout, "the run is in flight")
+	assert.True(t, task.IsRunning())
+
+	// the wait for a run counts toward the grace of the shutdown
+	app := &App{scheduler: s}
+	time.AfterFunc(4*timeout, func() { close(release) })
+	assert.GreaterOrEqual(t, app.stopServers(), timeout)
+	assert.False(t, task.IsRunning())
 }
 
 func Test_AppInstance_StartStop(t *testing.T) {

@@ -79,7 +79,8 @@ The operator configures what every org shares (`etc/dev/trustyca-config.yaml`):
   in the place of AWS, so any access key works there and a role does not.
 - `ca.profile_catalog`: the templates an org copies its profiles from
   ([etc/dev/profiles](../etc/dev/profiles/README.md)).
-- `identity_map.jwt_dpop.roles.trustyca-admin`: the emails of the operators.
+- `identity_map.jwt_dpop.roles.trustyca-admin`: the emails of the operators,
+  in lower case: the server does not start with another one.
 
 Then signs in with a DPoP key and checks the deployment:
 

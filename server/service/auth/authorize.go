@@ -29,9 +29,18 @@ const (
 	// localAuthCode is the authorization code of the `local` provider,
 	// which has no IdP to issue one; the callback ignores its value
 	localAuthCode = "local"
+
+	// loginUnavailable is the message of a login that the service cannot
+	// serve for now, whatever failed
+	loginUnavailable = "login is temporarily unavailable"
 )
 
-var errRestrictedUsers = httperror.Forbidden("login is restricted to invited users only. Please contact support@tbilicode.com")
+var (
+	errRestrictedUsers = httperror.Forbidden("login is restricted to invited users only. Please contact support@tbilicode.com")
+	// errLoginUnavailable is, for errors.Is, the answer of a login by email
+	// when the DB cannot say whether the address is admitted
+	errLoginUnavailable = httperror.NewGrpc(codes.Unavailable, loginUnavailable)
+)
 
 // AuthorizeHandler handles pb.PathForAuthorize
 func (s *Service) AuthorizeHandler() restserver.Handle {
@@ -53,7 +62,7 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 			return
 		}
 
-		idpuserEmail := strings.ToLower(urlutil.GetValue(qs, "idpuser.email"))
+		idpuserEmail := normalEmail(urlutil.GetValue(qs, "idpuser.email"))
 		loginHint := cmp.Or(urlutil.GetValue(qs, "login_hint"), idpuserEmail)
 
 		provFromParams := cmp.Or(urlutil.GetValue(qs, "provider"), urlutil.GetValue(qs, "idp"))
@@ -69,7 +78,18 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 		}
 
 		if req.Provider == pb.IDP_Undefined && idpuserEmail != "" {
-			prov, err := s.AuthProviderForEmail(ctx, idpuserEmail)
+			err := validLoginEmail(ctx, idpuserEmail)
+			if err != nil {
+				// not an address the API takes: the answer of every route
+				marshal.WriteJSON(w, r, err)
+				return
+			}
+			prov, err := s.providerForEmail(ctx, idpuserEmail)
+			if errors.Is(err, errLoginUnavailable) {
+				// not the refusal of an address
+				writeLoginError(w, r, err)
+				return
+			}
 			if err == nil && prov != nil {
 				req.Provider = pb.IDPFromString(prov.Config().ProviderID)
 			}
@@ -151,7 +171,7 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 		if dpopScope {
 			res, err := dpop.VerifyRequestClaims(s.dpopVerifyConfig(), r)
 			if errors.Is(err, errLoginReplayUnavailable) {
-				marshal.WriteJSON(w, r, httperror.NewGrpcFromCtx(ctx, codes.Unavailable, "login is temporarily unavailable").WithCause(err))
+				marshal.WriteJSON(w, r, httperror.NewGrpcFromCtx(ctx, codes.Unavailable, loginUnavailable).WithCause(err))
 				return
 			}
 			if err != nil {

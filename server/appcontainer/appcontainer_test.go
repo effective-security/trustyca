@@ -89,7 +89,9 @@ func devContainer(t *testing.T) *dig.Container {
 	cfgPath, err := filepath.Abs(projFolder + "etc/dev/" + config.ConfigFileName)
 	require.NoError(t, err)
 
-	f := NewContainerFactory(nil).
+	closer := NewCloser(4)
+	t.Cleanup(func() { assert.NoError(t, closer.Close()) })
+	f := NewContainerFactory(closer).
 		WithConfigurationProvider(func() (*config.Configuration, error) {
 
 			f, err := config.DefaultFactory()
@@ -126,6 +128,55 @@ func TestAppContainer(t *testing.T) {
 	})
 	require.NoError(t, err)
 }
+
+// TestProvideDb_Closed covers the DB of a container: the closer closes it
+// after what was registered later, which may use it, and closing it again is
+// harmless
+func TestProvideDb_Closed(t *testing.T) {
+	closer := NewCloser(2)
+	container, err := NewContainerFactory(closer).
+		WithConfigurationProvider(func() (*config.Configuration, error) {
+			return testutils.LoadConfig("UNIT_TEST")
+		}).
+		CreateContainerWithDependencies()
+	require.NoError(t, err)
+	var provider db.Provider
+	require.NoError(t, container.Invoke(func(p db.Provider) { provider = p }))
+
+	ping := func() error {
+		var one int
+		return provider.QueryRowContext(t.Context(), "SELECT 1").Scan(&one)
+	}
+	var pingOnClose error
+	closer.OnClose(closerFunc(func() error {
+		pingOnClose = ping()
+		return nil
+	}))
+	require.NoError(t, ping())
+
+	require.NoError(t, closer.Close())
+	assert.NoError(t, pingOnClose, "closed before its user")
+	assert.EqualError(t, ping(), "sql: database is closed")
+	assert.NoError(t, provider.Close(), "closed twice")
+}
+
+// TestProvideDb_NoCloser covers a container without a closer: its caller closes
+// the DB
+func TestProvideDb_NoCloser(t *testing.T) {
+	container, err := NewContainerFactory(nil).
+		WithConfigurationProvider(func() (*config.Configuration, error) {
+			return testutils.LoadConfig("UNIT_TEST")
+		}).
+		CreateContainerWithDependencies()
+	require.NoError(t, err)
+	require.NoError(t, container.Invoke(func(p db.Provider) error {
+		return p.Close()
+	}))
+}
+
+type closerFunc func() error
+
+func (f closerFunc) Close() error { return f() }
 
 // TestRegistry_StartsEmpty builds the registry of the dev configuration: a
 // deployment starts with no issuer, and the registry registers none. It
@@ -363,6 +414,68 @@ func TestProvideCA_IssuerURLs(t *testing.T) {
 	assert.Equal(t, "http://localhost:8888/v1/cert/:ISSUER_ID", desc.AiaURL.Default)
 	assert.Equal(t, "http://localhost:8888/v1/ocspi/:ISSUER_ID", desc.OcspURL.Default)
 	assert.Equal(t, "http://localhost:8888/v1/crl/:ISSUER_ID", desc.CrlURL.Default)
+}
+
+// TestProvideOAuth2Clients covers a client whose emails and domains are written
+// with capitals and white space: it serves the addresses of a login, which are
+// in lower case
+func TestProvideOAuth2Clients(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "oauth2_clients.yaml")
+	cfg := &config.Configuration{
+		Auth: config.Auth{
+			OAuth2Clients: file,
+		},
+	}
+	load := func(clients string) (*oauth2client.Provider, error) {
+		require.NoError(t, os.WriteFile(file, []byte(clients), 0600))
+		return provideOAuth2Clients(cfg)
+	}
+
+	provider, err := load(`
+clients:
+  - provider_id: google
+    client_id: MixedCaseID
+    domains: [Example.com, lower.example.com]
+  - provider_id: github
+    emails: [Alice@Example.com, " bob@example.com "]
+`)
+	require.NoError(t, err)
+	for email, exp := range map[string]string{
+		"user@example.com":       "google",
+		"user@lower.example.com": "google",
+		"alice@example.com":      "github",
+		"bob@example.com":        "github",
+	} {
+		cl := provider.ClientForEmail(email)
+		if assert.NotNil(t, cl, email) {
+			assert.Equal(t, exp, cl.Config().ProviderID, email)
+		}
+	}
+	assert.Nil(t, provider.ClientForEmail("user@other.example.com"))
+	assert.Equal(t, "MixedCaseID", provider.ClientForProvider("google").Config().ClientID)
+
+	// two clients for one domain, however each writes it
+	_, err = load(`
+clients:
+  - provider_id: google
+    domains: [Example.com]
+  - provider_id: github
+    domains: [example.com]
+`)
+	assert.EqualError(t, err, `auth.oauth2_clients: domain "example.com" is listed by the clients "google" and "github": list it in one client`)
+
+	_, err = load("clients: [null]")
+	assert.EqualError(t, err, "auth.oauth2_clients: client 0 is empty")
+
+	// no file configures no client
+	cfg.Auth.OAuth2Clients = ""
+	provider, err = provideOAuth2Clients(cfg)
+	require.NoError(t, err)
+	assert.Empty(t, provider.ClientNames())
+
+	cfg.Auth.OAuth2Clients = file + ".missing"
+	_, err = provideOAuth2Clients(cfg)
+	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
 // kmsConfig writes the token configuration of a KMS provider that is never

@@ -51,7 +51,7 @@ type ProvideSchedulerFn func() (tasks.Scheduler, error)
 type ProvideJwtFn func(cfg *config.Configuration, dp dataprotection.Provider, cache cache.Provider, crypto *cryptoprov.Crypto) (jwt.Parser, jwt.Signer, error)
 
 // ProvideDbFn defines DB provider
-type ProvideDbFn func(cfg *config.Configuration) (db.Provider, db.OrgsDb, db.OrgsReadonlyDb, db.CaDb, db.CaReadonlyDb, error)
+type ProvideDbFn func(cfg *config.Configuration, closer CloseRegistrator) (db.Provider, db.OrgsDb, db.OrgsReadonlyDb, db.CaDb, db.CaReadonlyDb, error)
 
 // ProvideClientFactoryFn defines client.Facroty provider
 type ProvideClientFactoryFn func(cfg *config.Configuration) (client.Factory, error)
@@ -259,7 +259,10 @@ func provideJwt(cfg *config.Configuration, dp dataprotection.Provider, cache cac
 	return at, at, nil
 }
 
-func provideDb(cfg *config.Configuration) (db.Provider, db.OrgsDb, db.OrgsReadonlyDb, db.CaDb, db.CaReadonlyDb, error) {
+// provideDb opens the DB of the process, which the closer closes. The closer
+// waits for no user of the DB: its owner stops them first, and what still runs
+// then fails.
+func provideDb(cfg *config.Configuration, closer CloseRegistrator) (db.Provider, db.OrgsDb, db.OrgsReadonlyDb, db.CaDb, db.CaReadonlyDb, error) {
 	d, err := db.New(
 		cfg.SQL.DataSource,
 		cfg.SQL.MigrationsDir,
@@ -268,6 +271,9 @@ func provideDb(cfg *config.Configuration) (db.Provider, db.OrgsDb, db.OrgsReadon
 		flake.DefaultIDGenerator)
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
+	}
+	if closer != nil {
+		closer.OnClose(d)
 	}
 	return d, d, d, d, d, nil
 }
@@ -286,7 +292,7 @@ func provideClientFactory(cfg *config.Configuration) (client.Factory, error) {
 }
 
 func provideOAuth2Clients(cfg *config.Configuration) (*oauth2client.Provider, error) {
-	ocfg, err := oauth2client.LoadConfig(cfg.Auth.OAuth2Clients)
+	ocfg, err := config.LoadOAuth2Clients(cfg.Auth.OAuth2Clients)
 	if err != nil {
 		return nil, err
 	}

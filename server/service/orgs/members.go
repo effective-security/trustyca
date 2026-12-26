@@ -195,6 +195,9 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 		res.Membership = member.Pb(org, project, user)
 
 		s.authorizer.InvalidateUser(ctx, user.ID.String())
+		// the user may have signed up on another instance after this one
+		// refused the address a login by email
+		s.emailAdmitted(ctx, emailAddr)
 		logger.ContextKV(ctx, xlog.NOTICE,
 			"org", orgID.UnderscoreString(),
 			"project", projectID.UnderscoreString(),
@@ -209,10 +212,8 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 			Emit(s.db)
 	} else {
 		if !xdb.IsNotFoundError(err) {
-			logger.ContextKV(ctx, xlog.WARNING,
-				"email", emailAddr,
-				"reason", "GetUserByEmail",
-				"err", err.Error())
+			// the user may exist: do not invite
+			return nil, httperror.WrapWithCtx(ctx, err, "request failed")
 		}
 
 		invite, err := s.db.CreateInvite(ctx, &model.Invite{
@@ -226,6 +227,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 			return nil, httperror.WrapWithCtx(ctx, err, "request failed")
 		}
 		res.Invite = invite.Pb()
+		s.emailAdmitted(ctx, emailAddr)
 		logger.ContextKV(ctx, xlog.NOTICE,
 			"org", orgID.UnderscoreString(),
 			"project", projectID.UnderscoreString(),

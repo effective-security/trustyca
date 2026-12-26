@@ -33,6 +33,17 @@ import (
 
 var logger = xlog.NewPackageLogger("github.com/effective-security/trustyca/server", "app")
 
+const (
+	// tasksStopTimeout is how long the shutdown waits for the task runs in
+	// flight, once the servers are closed
+	tasksStopTimeout = 10 * time.Second
+	// tasksPollInterval is how often the shutdown checks these runs
+	tasksPollInterval = 10 * time.Millisecond
+	// stopGrace is how long the process stays after the servers are closed,
+	// the wait for the tasks included
+	stopGrace = 3 * time.Second
+)
+
 // appFlags specifies application flags
 type appFlags struct {
 	appinit.LogConfig
@@ -338,10 +349,10 @@ func (a *App) Run(startedCh chan<- bool) error {
 	sig := <-a.sigs
 	logger.KV(xlog.WARNING, "status", "shuting_down", "sig", sig)
 
-	a.stopServers()
+	waited := a.stopServers()
 
 	// let to stop
-	time.Sleep(time.Second * 3)
+	time.Sleep(stopGrace - waited)
 
 	// SIGUSR2 is triggered by the upstart pre-stop script, we don't want
 	// to actually exit the process in that case until upstart sends SIGTERM
@@ -362,12 +373,42 @@ func (a *App) Server(name string) gserver.GServer {
 	return a.servers[name]
 }
 
-func (a *App) stopServers() {
+// stopServers stops the scheduler and the servers, then waits for the task runs
+// in flight. It returns how long it waited for them.
+func (a *App) stopServers() time.Duration {
 	if a.scheduler != nil {
 		_ = a.scheduler.Stop()
 	}
 	for _, running := range a.servers {
 		running.Close()
+	}
+	if a.scheduler == nil {
+		return 0
+	}
+	start := time.Now()
+	waitTasks(a.scheduler, tasksStopTimeout)
+	return time.Since(start)
+}
+
+// waitTasks waits, at most for the timeout, until the runs in flight of a
+// stopped scheduler end: Stop does not wait for them, and they use what the
+// closers of the app close. A task factory starts one run when it schedules its
+// task (server/tasks.Factory), so a task that has not run yet is about to.
+func waitTasks(scheduler tasks.Scheduler, timeout time.Duration) {
+	deadline := time.Now().Add(timeout)
+	for _, task := range scheduler.List() {
+		// the count first: a run that starts between the two is running
+		for task.RunCount() == 0 || task.IsRunning() {
+			if time.Now().After(deadline) {
+				reason := "task_running"
+				if task.RunCount() == 0 {
+					reason = "task_not_started"
+				}
+				logger.KV(xlog.WARNING, "reason", reason, "task", task.Name(), "timeout", timeout.String())
+				break
+			}
+			time.Sleep(tasksPollInterval)
+		}
 	}
 }
 
@@ -485,9 +526,14 @@ func (a *App) loadConfig() error {
 		}
 
 		// what gserver.Start refuses, before anything runs and in a dry run
-		// too: an override merged over the base file may be valid on its own
+		// too: an override merged over the base file may be valid on its own.
+		// And an identity map that does not give the roles it lists, which
+		// nothing else reports.
 		if !httpCfg.Disabled {
 			err = httpCfg.Validate()
+			if err == nil {
+				err = config.CheckRoles(httpCfg.IdentityMap)
+			}
 			if err != nil {
 				return errors.WithMessagef(err, "invalid configuration of the %s server", name)
 			}
