@@ -106,6 +106,7 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) GetUserOrgs\(ctx context.Context, userID uint64\) \(model.OrgSlice, error\)](<#Provider.GetUserOrgs>)
   - [func \(p \*Provider\) IDTime\(id uint64\) time.Time](<#Provider.IDTime>)
   - [func \(p \*Provider\) ImportCrl\(ctx context.Context, m \*model.Crl\) \(\*model.Crl, error\)](<#Provider.ImportCrl>)
+  - [func \(p \*Provider\) IsEmailAdmitted\(ctx context.Context, email string\) \(bool, error\)](<#Provider.IsEmailAdmitted>)
   - [func \(p \*Provider\) ListAPIKeys\(ctx context.Context, r \*query.ListAPIKeysRequest\) \(\*model.APIKeyResult, error\)](<#Provider.ListAPIKeys>)
   - [func \(p \*Provider\) ListCeremonies\(ctx context.Context, req \*query.ListCeremoniesRequest\) \(\*model.CeremonyResult, error\)](<#Provider.ListCeremonies>)
   - [func \(p \*Provider\) ListCertificates\(ctx context.Context, req \*query.ListCertificatesRequest\) \(\*model.CertificateResult, error\)](<#Provider.ListCertificates>)
@@ -917,7 +918,7 @@ func (p *Provider) GetLogin(ctx context.Context, id uint64) (*model.Login, error
 GetLogin returns a login by ID
 
 <a name="Provider.GetLoginsByEmail"></a>
-### func \(\*Provider\) [GetLoginsByEmail](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L178>)
+### func \(\*Provider\) [GetLoginsByEmail](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L198>)
 
 ```go
 func (p *Provider) GetLoginsByEmail(ctx context.Context, email string) (model.LoginSlice, error)
@@ -1077,6 +1078,17 @@ func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, err
 ```
 
 ImportCrl stores the CRL of an upstream CA, which the tier that has its key signed, as the CRL the deployment serves for its key identifier, and records its number on the row every org has of that CA, in one transaction. The model names the row of the org that imports it: an External issuer whose SKID is the IKID of the CRL, else the issuer is not found. A deployment has one CRL for a key identifier, whichever org imports it, and it only moves forward: a CRL whose number is not greater than the stored one, or that was issued before it, fails with ErrStaleCrlNumber, as a StaleCrlError that has the number and the time of the last one. That holds when the CRL is gone with the last row of the CA: its number, its time and its digest are kept \(last\_crl\), and only that CRL or a newer one is taken. The CRL of a CA whose key the deployment has is published, not imported: ErrIssuerKeyConflict. The service verifies the CRL; nothing of it is checked here.
+
+<a name="Provider.IsEmailAdmitted"></a>
+### func \(\*Provider\) [IsEmailAdmitted](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L186>)
+
+```go
+func (p *Provider) IsEmailAdmitted(ctx context.Context, email string) (bool, error)
+```
+
+IsEmailAdmitted tells whether the address is the one of a user or of an invite that is not expired, by the time of the DB, as GetUserInvites decides it. The address is compared in lower case, as GetUserByEmail and GetUserInvites compare it.
+
+It reads both tables in one statement and returns no row of them: the cost does not grow with the invites of the address, and an acceptance, which registers the user \(LoginUser\) before it deletes the invite \(AcceptInvites\), is never seen as neither.
 
 <a name="Provider.ListAPIKeys"></a>
 ### func \(\*Provider\) [ListAPIKeys](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L56>)

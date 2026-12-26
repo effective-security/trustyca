@@ -83,6 +83,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func GetUserInvites\(args ...any\) \(string, string\)](<#GetUserInvites>)
 - [func GetUserOrgs\(args ...any\) \(string, string\)](<#GetUserOrgs>)
 - [func IsCurrentCrl\(\) string](<#IsCurrentCrl>)
+- [func IsEmailAdmitted\(\) string](<#IsEmailAdmitted>)
 - [func Limit\(limit uint32\) uint32](<#Limit>)
 - [func ListAPIKeys\(args ...any\) \(string, string\)](<#ListAPIKeys>)
 - [func ListCeremonies\(args ...any\) \(string, string\)](<#ListCeremonies>)
@@ -460,7 +461,7 @@ func DeleteExpiredCertificates(args ...any) (string, string)
 DeleteExpiredCertificates returns SQL query to delete a batch of certificates that expired before a time; the revocations follow by cascade. The arguments are the time and the batch limit.
 
 <a name="DeleteInvite"></a>
-## func [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L124>)
+## func [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L131>)
 
 ```go
 func DeleteInvite(args ...any) (string, string)
@@ -694,7 +695,7 @@ func GetLastCrl(args ...any) (string, string)
 GetLastCrl returns SQL query to find the last CRL that was imported for an upstream CA, served or not. The argument is the key identifier.
 
 <a name="GetLoginBy"></a>
-## func [GetLoginBy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/user.go#L87>)
+## func [GetLoginBy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/user.go#L99>)
 
 ```go
 func GetLoginBy(args ...any) (string, string)
@@ -802,7 +803,7 @@ func GetUserBy(args ...any) (string, string)
 GetUserBy returns SQL query with where clause by column name
 
 <a name="GetUserInvites"></a>
-## func [GetUserInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L77>)
+## func [GetUserInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L84>)
 
 ```go
 func GetUserInvites(args ...any) (string, string)
@@ -827,6 +828,15 @@ func IsCurrentCrl() string
 ```
 
 IsCurrentCrl returns SQL query to tell whether an import of a CRL is the one the deployment serves. The arguments are the key identifier, the ID of the row and the number of the CRL.
+
+<a name="IsEmailAdmitted"></a>
+## func [IsEmailAdmitted](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/user.go#L91>)
+
+```go
+func IsEmailAdmitted() string
+```
+
+IsEmailAdmitted returns SQL query to tell whether an address is the one of a user or of an invite that is not expired \(inviteNotExpired\). It is one statement, so that one snapshot of the DB answers for both tables, and it returns one boolean, however many invites the address has. The argument is the address in lower case.
 
 <a name="Limit"></a>
 ## func [Limit](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/cursor.go#L242>)
@@ -1270,7 +1280,7 @@ func SyncUpstreamCrlNumber() string
 SyncUpstreamCrlNumber returns SQL query to give the new row of an upstream CA the number of the CRL the deployment has of it. The argument is the issuer ID.
 
 <a name="TakeInvite"></a>
-## func [TakeInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L89>)
+## func [TakeInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L96>)
 
 ```go
 func TakeInvite(args ...any) (string, string)
@@ -1676,7 +1686,7 @@ func (r *DeleteExpiredCertificatesRequest) Validate() error
 Validate returns error if the request is not valid
 
 <a name="DeleteInviteRequest"></a>
-## type [DeleteInviteRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L103-L108>)
+## type [DeleteInviteRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L110-L115>)
 
 DeleteInviteRequest defines request to delete invites. ProjectID deletes the Project scope invite of the project; Scope Org deletes the Org scope invite only; otherwise invites of all scopes matching OrgID and Email are deleted.
 
@@ -1690,7 +1700,7 @@ type DeleteInviteRequest struct {
 ```
 
 <a name="DeleteInviteRequest.QueryParams"></a>
-### func \(\*DeleteInviteRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L111>)
+### func \(\*DeleteInviteRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L118>)
 
 ```go
 func (r *DeleteInviteRequest) QueryParams() xdb.QueryParams

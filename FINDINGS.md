@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-090.
+not, since an item is removed when it is fixed. The next free ID is F-091.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -27,16 +27,17 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
-| F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
 | F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-072 | internal/ca: OrgKeyProviders.byID, load, Forget; server/service/backend: verifyKeyProvider, checkKeyProvider | A read that predates `Forget` loads the former version of a key provider again | correctness | LOW      | Open           |
 | F-073 | internal/ca: Registry.InvalidateProfile, responderProfile; server/service/backend: RegisterProfile, DeleteProfile | A changed OCSP responder profile does not reach the issuers in memory | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
-| F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
-| F-081 | server/app: App.Configuration, loadConfig, WithConfiguration | A configuration that failed its checks is returned by the next call | correctness | LOW      | Open           |
+| F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
+| F-080 | server/service/orgs: DeleteInvite | The withdrawal of an invitation leaves no event and no log | correctness | LOW      | Open           |
+| F-083 | server/app: App.dryRun; server/appcontainer: the constructors | The dry run accepts settings that the start refuses: unknown services and tasks, and what most constructors load | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-088 | internal/db/pgsql/query: RegisterProfile; internal/ca: profileName, addProfile | Two replacements of a profile within one millisecond have one version, and an issuer in memory keeps the first | correctness | LOW      | Open           |
+| F-090 | server/app: App.Run | The dry run opens the metrics port | correctness | LOW      | Open           |
 
 ## Details
 
@@ -209,16 +210,6 @@ is therefore never reached. The handler and `GetProviders` answer the same
 address with different statuses. Fix: remove the dead branch, and decide on one
 answer for both.
 
-### F-069: The provider of an address outlives its admission
-
-`AuthProviderForEmail` remembers the provider of an admitted address for five
-minutes (`allowedEmailsCache`, on each instance). Nothing drops the entry when
-the invitation or the user of the address is deleted, so the login by email
-still sends the address to its identity provider until the entry expires. It
-does not decide who gets a token: the callback checks the verified address.
-Fix: drop the entry when the invitation or the user is deleted, or keep it for
-a shorter time.
-
 ### F-071: An issuer built from a row that a lookup read before a mutation is kept after the invalidation
 
 `InvalidateIssuer` drops the built issuer of a row, and nothing keeps one from
@@ -294,25 +285,36 @@ not_allowed`. Nothing says so when the configuration is loaded. Fix: take the
 entries to lower case when the configuration is loaded, and compare the host of
 the URL in lower case.
 
-### F-077: The dry run does not load the OAuth2 clients
+### F-079: The invitations of a deleted org or project are kept
 
-`App.Run` with `--dry-run` checks the configuration and the schema of the DB,
-and then returns. The file of `auth.oauth2_clients` is loaded by the container
-when the auth service of a listener is created, so a file that is missing, does
-not parse or has two clients for one domain passes the dry run and fails the
-real start. Fix: load the clients in the dry run too, when an enabled listener
-has the auth service.
+`DeleteOrg` and `DeleteProject` set the status Inactive and keep the pending
+invitations, and `GetUserInvites` and `IsEmailAdmitted` do not look at that
+status. Such an invitation should end with its org or project. Fix: delete the
+invitations with the org or the project, or leave those of an Inactive one out
+of `GetUserInvites` and `IsEmailAdmitted`.
 
-### F-081: A configuration that failed its checks is kept
+### F-080: The withdrawal of an invitation is not recorded
 
-`App.loadConfig` assigns the configuration to the `App` before it is validated
-and checked, and `App.Configuration` loads only when none is assigned. After a
-load that failed, the next call of `Configuration` returns the configuration
-that was refused, without an error. `WithConfiguration` takes a configuration
-that is neither validated nor checked. `cmd/trustycasvc` exits at the first
-error and nothing but tests calls `WithConfiguration`, so the service does not
-reach either today. Fix: assign the configuration when its checks have passed,
-and run the same checks on the one that `WithConfiguration` takes.
+`AddMember` records `Member invited` and logs the invitation, and
+`DeleteMember` records `Member removed`. `DeleteInvite` deletes the invitation
+and records nothing: `pb.EventType` has no value for it, and the service logs
+no line. The events of an org so show an invitation and never its end, unless it
+was accepted. Fix: an event type for the org and for the project scope, recorded
+with a NOTICE line when an invitation was deleted, and not when none matched.
+
+### F-083: The dry run accepts settings that the start refuses
+
+After the checks of `App.loadConfig`, `--dry-run` opens the DB and loads the
+OAuth2 clients, and nothing else. It does not look up the names in the
+`services` of an enabled listener (`service.Factories`) and in `tasks`
+(`tasks.Factories`), and it does not run the other constructors of the
+container that these services and tasks need: a `jwt_provider` file that does
+not exist, or a `cache.provider` that is not supported, passes the dry run and
+fails the start. Fix: in `App.dryRun`, look up the names, and resolve the
+constructors that the enabled listeners and the tasks need where that has no
+side effect. It must open no listener, no metrics port and no connection that
+the dry run does not need: of a constructor that connects (Redis, a KMS), check
+only the settings. It can be done one constructor at a time.
 
 ### F-085: An issuer built from a row that a caller read before a mutation is kept after the invalidation
 
@@ -338,3 +340,11 @@ the reverse order of their start have different versions and are not affected.
 Fix: set `updated_at` in the `ON CONFLICT` clause as the issuers and the key
 providers do (`exprNextUpdatedAt`), with the column named by its table, since
 `updated_at` alone is ambiguous there.
+
+### F-090: The dry run opens the metrics port
+
+`App.Run` sets up the metrics before it reaches the branch of `--dry-run`, so a
+dry run with the Prometheus metrics enabled listens on their address. Next to a
+running instance of the same configuration it fails with the address in use,
+though it is meant to check the configuration without starting anything. Fix:
+set up the metrics after the branch of the dry run.

@@ -20,7 +20,6 @@ import (
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
-	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/effective-security/xpki/v2/jwt"
@@ -36,11 +35,13 @@ import (
 const ServiceName = "auth"
 
 const (
-	// maxEmailProviders is the number of admitted addresses whose provider
-	// an instance remembers
+	// maxEmailProviders is the number of addresses whose provider an
+	// instance remembers
 	maxEmailProviders = 100
-	// emailProviderTTL is how long the provider of an admitted address is
-	// remembered
+	// emailProviderTTL is how long an instance remembers the provider it
+	// selected for an address: the longest a change of the mail exchangers
+	// of a domain takes to select another provider. It bounds nothing about
+	// who is admitted, which is asked for every login.
 	emailProviderTTL = 5 * time.Minute
 
 	// reasonRequestEnded is the log reason of a login that is unavailable
@@ -71,11 +72,14 @@ type Service struct {
 	dpopReplay    dpop.ReplayCache
 	oauthProvider *oauth2client.Provider
 
-	// allowedEmailsCache keeps the provider of an admitted address of a
-	// login by email, refusedEmails the addresses that are not admitted:
-	// the memory of this instance
-	allowedEmailsCache *expirable.LRU[string, *oauth2client.Client]
-	refusedEmails      *emailRefusals
+	// emailProviders keeps the provider selected for an address of a login
+	// by email, refusedEmails the addresses that are not admitted: the
+	// memory of this instance. Nothing keeps that an address was admitted:
+	// an entry of emailProviders is read only after the admission of its
+	// address was asked again (providerForEmail), so it may outlive the
+	// invitation or the user of the address.
+	emailProviders *expirable.LRU[string, *oauth2client.Client]
+	refusedEmails  *emailRefusals
 
 	// lookupMX resolves the mail exchangers of the domain of a login by
 	// email that no provider is configured for; nil is the resolver of the
@@ -120,9 +124,9 @@ func Factory(server gserver.GServer) any {
 			dpopReplay:     replay,
 			authorizer:     authorizer,
 
-			allowedEmailsCache: expirable.NewLRU[string, *oauth2client.Client](maxEmailProviders, nil, emailProviderTTL),
-			refusedEmails:      refused,
-			lookupMX:           resolveMX,
+			emailProviders: expirable.NewLRU[string, *oauth2client.Client](maxEmailProviders, nil, emailProviderTTL),
+			refusedEmails:  refused,
+			lookupMX:       resolveMX,
 		}
 
 		server.AddService(svc)
@@ -243,12 +247,17 @@ func (s *Service) SetAuthProvider(ctx context.Context, cfg *oauth2client.ClientC
 // The provider of an admitted address (isEmailAllowedLogin) is the one whose
 // configuration lists the address or its domain, else the one that receives
 // the mail of the domain (clientForMX), when it is configured for every
-// domain. The instance remembers the answer: the provider for
-// emailProviderTTL, the refusal of an address that is not admitted for
-// refusalTTL or until EmailAdmitted. An admitted address with no provider
-// is resolved again by the next call, so a failure of the DNS does not deny
-// it. Neither does a failure of the DB, which is errLoginUnavailable and
-// not a refusal.
+// domain.
+//
+// The admission is asked on every call and is never remembered: an address
+// whose invitation or user is gone is refused by the next call, on every
+// instance, whatever removed it. What the instance remembers is the
+// provider it selected for an address, for emailProviderTTL, so that the
+// DNS is not asked for every login, and the refusal of an address that is
+// not admitted, for refusalTTL or until EmailAdmitted. An admitted address
+// with no provider is resolved again by the next call, so a failure of the
+// DNS does not deny it. Neither does a failure of the DB, which is
+// errLoginUnavailable and not a refusal.
 //
 // The address is taken to its one form first (normalEmail), however the
 // caller writes it, and that form is what is admitted, selects the provider
@@ -284,15 +293,19 @@ func validLoginEmail(ctx context.Context, email string) error {
 }
 
 // providerForEmail is AuthProviderForEmail for an address that is in the
-// form of normalEmail and passed validLoginEmail
+// form of normalEmail and passed validLoginEmail.
+//
+// It asks whether the address is admitted before it reads the provider it
+// remembers for it: the invitation or the user of the address can be gone
+// since the provider was selected, deleted by this instance or by another
+// one, or the invitation past its time, and nobody tells the service. So a
+// lookup that read the DB before a deletion and answers after it leaves
+// nothing that admits the address.
 func (s *Service) providerForEmail(ctx context.Context, email string) (*oauth2client.Client, error) {
 	if strings.HasPrefix(email, localEmailPrefix) && s.isLocal() {
 		return s.AuthProvider(ctx, pb.IDP_Local)
 	}
 
-	if cl, found := s.allowedEmailsCache.Get(email); found {
-		return cl, nil
-	}
 	refused, lookup := s.refusedEmails.lookup(email)
 	if refused {
 		return nil, errRestrictedUsers
@@ -305,6 +318,9 @@ func (s *Service) providerForEmail(ctx context.Context, email string) (*oauth2cl
 		}
 		return nil, err
 	}
+	if cl, found := s.emailProviders.Get(email); found {
+		return cl, nil
+	}
 	cl := s.oauthProvider.ClientForEmail(email)
 	if cl == nil {
 		// no provider lists the address or its domain
@@ -315,15 +331,17 @@ func (s *Service) providerForEmail(ctx context.Context, email string) (*oauth2cl
 	}
 	// a copy, as emailRefusals keeps one: the address can be a part of a much
 	// longer text of the request, which the cache would keep in memory
-	s.allowedEmailsCache.Add(strings.Clone(email), cl)
+	s.emailProviders.Add(strings.Clone(email), cl)
 	return cl, nil
 }
 
 // EmailAdmitted tells the service that the address may now start a login by
 // email: it was invited, or it is a user. The service forgets that it
 // refused the address; the instances that are not told keep their refusal
-// for refusalTTL at most. The address can be written in any way: it is
-// taken to its one form (normalEmail).
+// for refusalTTL at most, or until one of their logins reads the admission
+// from the DB (isEmailAllowedLogin), which a remembered refusal keeps from
+// asking. The address can be written in any way: it is taken to its one
+// form (normalEmail).
 func (s *Service) EmailAdmitted(email string) {
 	s.refusedEmails.admit(normalEmail(email))
 }
@@ -382,6 +400,23 @@ func (s *Service) isAllowedRedirect(redirect string) error {
 // auth.require_invitations for the verified address and the method of the
 // login.
 //
+// A user or an invitation that admits the address is read every time: an
+// invitation counts until it is deleted or its time passes, by the time of
+// the DB, a user until it is deleted, and a user without a grant is still a
+// user. It is one read that returns one boolean (db.IsEmailAdmitted), by
+// the indexes of the addresses of the users and of the invitations, however
+// many invitations the address has. One statement sees one state of the DB:
+// the first login of an invitee writes the user (LoginUser) before it
+// deletes the invitation it accepts (AcceptInvites), so an address that is
+// admitted all along is never read as neither.
+//
+// An admission that is read from the DB ends the refusal of the address in
+// the memory of the instance, as EmailAdmitted does: a login that read the
+// DB before the admission and answers after this one does not remember its
+// refusal (emailRefusals.admit). It keeps nothing for the address, and it
+// skips no read: the next call asks the DB again. An address that the
+// configuration admits is never refused, so nothing is done for it.
+//
 // The address is in the form of normalEmail, and every source is asked in
 // that form: the allowed domains are compared in it, however they are
 // written in the configuration, the DB compares in lower case, and the
@@ -410,20 +445,17 @@ func (s *Service) isEmailAllowedLogin(ctx context.Context, email string) error {
 		return errRestrictedUsers
 	}
 
-	user, err := s.db.GetUserByEmail(ctx, email)
-	if err != nil && !xdb.IsNotFoundError(err) {
-		return admissionUnavailable(ctx, errors.WithMessage(err, "unable to read the user of a login by email"))
-	}
-	if user != nil {
-		// user already exists
-		return nil
-	}
-	invites, err := s.db.GetUserInvites(ctx, email)
+	admitted, err := s.db.IsEmailAdmitted(ctx, email)
 	if err != nil {
-		return admissionUnavailable(ctx, errors.WithMessage(err, "unable to read the invitations of a login by email"))
+		return admissionUnavailable(ctx, errors.WithMessage(err, "unable to read the admission of a login by email"))
 	}
-	if len(invites) > 0 {
-		// user invited
+	if admitted {
+		// a user, or invited: the instance has seen the admission, as when
+		// it is told of one (EmailAdmitted). A login that asked the DB
+		// before the invitation or the user was there may still be on its
+		// way to remember a refusal, which the next login would be answered
+		// with.
+		s.refusedEmails.admit(email)
 		return nil
 	}
 

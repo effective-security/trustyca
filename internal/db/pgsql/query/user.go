@@ -83,6 +83,18 @@ func GetUserBy(args ...any) (string, string) {
 	})
 }
 
+// IsEmailAdmitted returns SQL query to tell whether an address is the one
+// of a user or of an invite that is not expired (inviteNotExpired). It is
+// one statement, so that one snapshot of the DB answers for both tables,
+// and it returns one boolean, however many invites the address has. The
+// argument is the address in lower case.
+func IsEmailAdmitted() string {
+	return "SELECT EXISTS (SELECT 1 FROM " + schema.UserTableInfo.SchemaName +
+		" WHERE " + schema.User.Email.Name + " = $1)" +
+		" OR EXISTS (SELECT 1 FROM " + schema.InviteTableInfo.SchemaName +
+		" WHERE " + schema.Invite.Email.Name + " = $1 AND " + inviteNotExpired + ")"
+}
+
 // GetLoginBy returns SQL query with where clause by column name
 func GetLoginBy(args ...any) (string, string) {
 	var whereColumn string

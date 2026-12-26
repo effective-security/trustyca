@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -24,10 +25,12 @@ import (
 	"github.com/effective-security/trustyca/internal/metricskey"
 	"github.com/effective-security/trustyca/server/appcontainer"
 	"github.com/effective-security/trustyca/server/service"
+	"github.com/effective-security/trustyca/server/service/auth"
 	trustyTasks "github.com/effective-security/trustyca/server/tasks"
 	"github.com/effective-security/x/netutil"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
+	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"go.uber.org/dig"
 )
 
@@ -70,9 +73,15 @@ type App struct {
 	lock      sync.RWMutex
 	hostname  string
 
-	args             []string
-	flags            appFlags
-	cfg              *config.Configuration
+	args  []string
+	flags appFlags
+	// logsReady is set when the logs are set up: a load that is repeated
+	// after one that failed does not set them up again
+	logsReady bool
+	// cfg is the configuration that passed its checks, nil until then
+	cfg *config.Configuration
+	// customCfg is the configuration of WithConfiguration, not checked yet
+	customCfg        *config.Configuration
 	scheduler        tasks.Scheduler
 	containerFactory appcontainer.ContainerFactoryFn
 	servers          map[string]gserver.GServer
@@ -96,10 +105,19 @@ func NewApp(args []string) *App {
 	return app.WithContainerFactory(f.CreateContainerWithDependencies)
 }
 
-// WithConfiguration allows to specify a custom configuration,
-// used mainly for testing purposes
+// WithConfiguration allows to specify a custom configuration, used mainly for
+// testing purposes. It takes the place of the configuration file and of its
+// override, and of nothing else: the first call of Configuration, by Run or by
+// the container, applies the other arguments of the App to cfg and checks it,
+// and returns the error of a configuration that is refused.
+//
+// The container keeps what it built from the configuration it resolved, so the
+// App drops it: Container builds another one from cfg. What the former one
+// opened stays open until Close. Call it before Run, not while the App runs.
 func (a *App) WithConfiguration(cfg *config.Configuration) *App {
-	a.cfg = cfg
+	a.customCfg = cfg
+	a.cfg = nil
+	a.container = nil
 	return a
 }
 
@@ -165,7 +183,9 @@ func (a *App) Container() (*dig.Container, error) {
 	return a.container, nil
 }
 
-// Configuration returns the current app configuration
+// Configuration returns the current app configuration, which the first call
+// loads and checks. A configuration that is refused is not kept: the next call
+// loads it again.
 func (a *App) Configuration() (*config.Configuration, error) {
 	var err error
 	if a.cfg == nil {
@@ -238,11 +258,7 @@ func (a *App) Run(startedCh chan<- bool) error {
 	// }
 
 	if a.flags.DryRun {
-		err = dig.Invoke(func(_ db.Provider) error {
-			// this will force schema migration check
-			return nil
-		})
-
+		err = a.dryRun(dig)
 		logger.KV(xlog.INFO, "status", "exit_on_dry_run")
 		return err
 	}
@@ -368,6 +384,27 @@ func (a *App) Run(startedCh chan<- bool) error {
 	return nil
 }
 
+// dryRun checks what a start loads after the configuration, with the
+// constructors of the container that the start uses: the DB and, when an
+// enabled listener has the auth service, the OAuth2 clients. It creates no
+// service and opens no listener.
+func (a *App) dryRun(container *dig.Container) error {
+	err := container.Invoke(func(_ db.Provider) {
+		// this will force schema migration check
+	})
+	if err != nil {
+		return err
+	}
+	for _, svcCfg := range a.cfg.HTTPServers {
+		if !svcCfg.Disabled && slices.Contains(svcCfg.Services, auth.ServiceName) {
+			return container.Invoke(func(_ *oauth2client.Provider) {
+				// this will force the load of auth.oauth2_clients
+			})
+		}
+	}
+	return nil
+}
+
 // Server returns a running TrustyServer by name
 func (a *App) Server(name string) gserver.GServer {
 	return a.servers[name]
@@ -412,6 +449,9 @@ func waitTasks(scheduler tasks.Scheduler, timeout time.Duration) {
 	}
 }
 
+// loadConfig parses the arguments, loads the configuration, applies the
+// arguments to it and checks it. The App has the configuration only when every
+// check passed.
 func (a *App) loadConfig() error {
 	parser, err := kong.New(&a.flags,
 		kong.Name("trustycasvc"),
@@ -431,32 +471,36 @@ func (a *App) loadConfig() error {
 		return errors.WithMessagef(err, "failed to parse arguments: %v", a.args)
 	}
 
-	closer, err := appinit.Logs(&a.flags.LogConfig, "trusty")
-	if err != nil {
-		return err
-	}
-	a.OnClose(closer)
-
-	a.cfg = new(config.Configuration)
-	err = config.LoadWithOverride(
-		cmp.Or(a.flags.Cfg, config.ConfigFileName),
-		a.flags.CfgOverride,
-		a.cfg,
-		nil,
-	)
-	if err != nil {
-		return err
+	if !a.logsReady {
+		closer, err := appinit.Logs(&a.flags.LogConfig, "trusty")
+		if err != nil {
+			return err
+		}
+		a.OnClose(closer)
+		a.logsReady = true
 	}
 
-	xlog.SetRepoLevels(a.cfg.LogLevels)
+	cfg := a.customCfg
+	if cfg == nil {
+		cfg = new(config.Configuration)
+		err = config.LoadWithOverride(
+			cmp.Or(a.flags.Cfg, config.ConfigFileName),
+			a.flags.CfgOverride,
+			cfg,
+			nil,
+		)
+		if err != nil {
+			return err
+		}
+	}
 
 	if a.flags.PromAddr != "" {
-		if a.cfg.Metrics.Prometheus == nil {
-			a.cfg.Metrics.Prometheus = &appinitCfg.Prometheus{
+		if cfg.Metrics.Prometheus == nil {
+			cfg.Metrics.Prometheus = &appinitCfg.Prometheus{
 				Addr: a.flags.PromAddr,
 			}
 		} else {
-			a.cfg.Metrics.Prometheus.Addr = a.flags.PromAddr
+			cfg.Metrics.Prometheus.Addr = a.flags.PromAddr
 		}
 	}
 
@@ -470,10 +514,10 @@ func (a *App) loadConfig() error {
 		to   *string
 		from *string
 	}{
-		{&a.cfg.Service.Environment, &a.flags.Env},
-		{&a.cfg.Service.Name, &a.flags.ServiceName},
-		{&a.cfg.Service.Region, &a.flags.Region},
-		{&a.cfg.Service.ClusterName, &a.flags.Cluster},
+		{&cfg.Service.Environment, &a.flags.Env},
+		{&cfg.Service.Name, &a.flags.ServiceName},
+		{&cfg.Service.Region, &a.flags.Region},
+		{&cfg.Service.ClusterName, &a.flags.Cluster},
 	}
 	for _, o := range overrideStrings {
 		if *o.from != "" {
@@ -481,7 +525,11 @@ func (a *App) loadConfig() error {
 		}
 	}
 
-	for name, httpCfg := range a.cfg.HTTPServers {
+	for name, httpCfg := range cfg.HTTPServers {
+		// a key of the configuration without a value
+		if httpCfg == nil {
+			return errors.Errorf("invalid configuration of the %s server: it has no settings", name)
+		}
 		if httpCfg.ServerTLS != nil {
 			if a.flags.HttpsCertFile != "" {
 				httpCfg.ServerTLS.CertFile = a.flags.HttpsCertFile
@@ -540,6 +588,10 @@ func (a *App) loadConfig() error {
 		}
 	}
 
+	// the levels are of the process: a configuration that is refused does not
+	// change them
+	xlog.SetRepoLevels(cfg.LogLevels)
+	a.cfg = cfg
 	return nil
 }
 
