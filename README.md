@@ -276,7 +276,10 @@ mapping grants a role. Nor does it start with an identity under two roles of one
 method of an `identity_map` (`tls`, `jwt`, `jwt_dpop` or `aws`), whether an
 address, a SPIFFE URI, an ARN or the value of another claim: the error names the
 method, the identity and both roles. An entry of `jwt` or `jwt_dpop` that is
-empty names no identity and is refused too, whatever claim the method maps.
+empty names no identity and is refused too, whatever claim the method maps. The
+short form of an AWS identity (`account:type/name`) and its full ARN are two
+entries, which may be under different roles: the short form is looked up first,
+so its role is the one given.
 
 Each instance remembers the provider it chose for an address for 5 minutes,
 and a refusal for 30 seconds, so that repeating such an address does not

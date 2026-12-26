@@ -153,28 +153,28 @@ func Test_App_IdentityMap(t *testing.T) {
 		{
 			name:     "dpop",
 			override: "servers: {wfe: {identity_map: {jwt_dpop: {roles: {trustyca-admin: [operator@example.com, Second@Example.com]}}}}}",
-			err:      `invalid configuration of the wfe server: identity_map.jwt_dpop.roles.trustyca-admin: "Second@Example.com" ` + refused,
+			err:      `invalid configuration of the wfe server: identity_map.jwt_dpop.roles."trustyca-admin": "Second@Example.com" ` + refused,
 		},
 		{
 			name:     "bearer",
 			override: "servers: {wfe: {identity_map: {jwt: {roles: {trustyca-admin: [Operator@example.com]}}}}}",
-			err:      `invalid configuration of the wfe server: identity_map.jwt.roles.trustyca-admin: "Operator@example.com" ` + refused,
+			err:      `invalid configuration of the wfe server: identity_map.jwt.roles."trustyca-admin": "Operator@example.com" ` + refused,
 		},
 		{
 			name:     "admin_listener",
 			override: "servers: {admin: {identity_map: {jwt_dpop: {enabled: true, roles: {trustyca-admin: [Operator@example.com]}}}}}",
-			err:      `invalid configuration of the admin server: identity_map.jwt_dpop.roles.trustyca-admin: "Operator@example.com" ` + refused,
+			err:      `invalid configuration of the admin server: identity_map.jwt_dpop.roles."trustyca-admin": "Operator@example.com" ` + refused,
 		},
 		{
 			// the base file has it under trustyca-admin
 			name:     "certificate_under_two_roles",
 			override: "servers: {wfe: {identity_map: {tls: {roles: {user: [spiffe://trustyca/admin]}}}}}",
-			err:      `invalid configuration of the wfe server: identity_map.tls.roles: "spiffe://trustyca/admin" is listed under trustyca-admin and user: list it under one role`,
+			err:      `invalid configuration of the wfe server: identity_map.tls.roles: "spiffe://trustyca/admin" is listed under "trustyca-admin" and "user": list it under one role`,
 		},
 		{
 			name:     "empty_entry",
 			override: "servers: {wfe: {identity_map: {jwt_dpop: {role_claim: sub, roles: {trustyca-admin: ['']}}}}}",
-			err:      "invalid configuration of the wfe server: identity_map.jwt_dpop.roles.trustyca-admin: an entry is empty and names no identity: set it or remove it",
+			err:      `invalid configuration of the wfe server: identity_map.jwt_dpop.roles."trustyca-admin": an entry is empty and names no identity: set it or remove it`,
 		},
 		{
 			name:     "certificate_method_off",

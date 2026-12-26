@@ -7,20 +7,31 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+const (
+	adminRole = "trustyca-admin"
+	peerRole  = "trustyca-peer"
+	raRole    = "trustyca-ra"
+	userRole  = "user"
+
+	// noAddress and emptyEntry end the errors of an entry
+	noAddress  = " matches no address: write the email in lower case, without white space around it"
+	emptyEntry = ": an entry is empty and names no identity: set it or remove it"
+)
+
+// TestCheckRoles_Emails covers the entries of the token methods that map the
+// email claim, which is the default: an address is in the form of NormalEmail
+// and under one role of a method. A method that maps another claim or is not
+// enabled has no such rule.
 func TestCheckRoles_Emails(t *testing.T) {
 	t.Parallel()
 
-	const (
-		role    = "trustyca-admin"
-		refused = " matches no address: write the email in lower case, without white space around it"
-	)
 	mapping := func(claim string, emails ...string) roles.JWTIdentityMap {
 		return roles.JWTIdentityMap{
 			Enabled:   true,
 			RoleClaim: claim,
 			Roles: map[string][]string{
-				"user": {"user@example.com"},
-				role:   emails,
+				userRole:  {"user@example.com"},
+				adminRole: emails,
 			},
 		}
 	}
@@ -52,7 +63,7 @@ func TestCheckRoles_Emails(t *testing.T) {
 			m: &roles.IdentityMap{
 				JWT: mapping("email", "bob@example.com", "Alice@example.com"),
 			},
-			err: `identity_map.jwt.roles.trustyca-admin: "Alice@example.com"` + refused,
+			err: `identity_map.jwt.roles."trustyca-admin": "Alice@example.com"` + noAddress,
 		},
 		{
 			// the email is the claim of a mapping that names none
@@ -60,14 +71,14 @@ func TestCheckRoles_Emails(t *testing.T) {
 			m: &roles.IdentityMap{
 				DPoP: mapping("", "alice@Example.com"),
 			},
-			err: `identity_map.jwt_dpop.roles.trustyca-admin: "alice@Example.com"` + refused,
+			err: `identity_map.jwt_dpop.roles."trustyca-admin": "alice@Example.com"` + noAddress,
 		},
 		{
 			name: "white_space",
 			m: &roles.IdentityMap{
 				DPoP: mapping("", "alice@example.com "),
 			},
-			err: `identity_map.jwt_dpop.roles.trustyca-admin: "alice@example.com "` + refused,
+			err: `identity_map.jwt_dpop.roles."trustyca-admin": "alice@example.com "` + noAddress,
 		},
 		{
 			// an environment variable that is not set
@@ -75,14 +86,14 @@ func TestCheckRoles_Emails(t *testing.T) {
 			m: &roles.IdentityMap{
 				DPoP: mapping("", ""),
 			},
-			err: "identity_map.jwt_dpop.roles.trustyca-admin: an entry is empty and names no identity: set it or remove it",
+			err: `identity_map.jwt_dpop.roles."trustyca-admin"` + emptyEntry,
 		},
 		{
 			name: "two_roles",
 			m: &roles.IdentityMap{
 				DPoP: mapping("", "alice@example.com", "user@example.com"),
 			},
-			err: `identity_map.jwt_dpop.roles: "user@example.com" is listed under trustyca-admin and user: list it under one role`,
+			err: `identity_map.jwt_dpop.roles: "user@example.com" is listed under "trustyca-admin" and "user": list it under one role`,
 		},
 		{
 			name: "twice_in_one_role",
@@ -128,15 +139,14 @@ func TestCheckRoles_Identities(t *testing.T) {
 		awsUser  = "123456789012:user/ci"
 		subject  = "GitHubUser"
 		subClaim = "sub"
-		refused  = " is listed under trustyca-peer and trustyca-ra: list it under one role"
-		empty    = ": an entry is empty and names no identity: set it or remove it"
+		refused  = ` is listed under "trustyca-peer" and "trustyca-ra": list it under one role`
 	)
 	// two is a mapping with the identity under two roles
 	two := func(id string) map[string][]string {
 		return map[string][]string{
-			"trustyca-ra":   {"other", id},
-			"trustyca-peer": {id},
-			"user":          nil,
+			raRole:   {"other", id},
+			peerRole: {id},
+			userRole: nil,
 		}
 	}
 	jwt := func(mapping map[string][]string) roles.JWTIdentityMap {
@@ -185,21 +195,31 @@ func TestCheckRoles_Identities(t *testing.T) {
 			err:  `identity_map.aws.roles: "arn:aws:iam::123456789012:user/ci"` + refused,
 		},
 		{
+			name: "role_without_a_name",
+			m: roles.IdentityMap{
+				TLS: tls(map[string][]string{
+					"":     {peer},
+					raRole: {peer},
+				}),
+			},
+			err: `identity_map.tls.roles: "spiffe://trustyca/peer" is listed under "" and "trustyca-ra": list it under one role`,
+		},
+		{
 			name: "one_identity_in_each_method",
 			m: roles.IdentityMap{
-				TLS:  tls(map[string][]string{"trustyca-peer": {subject}}),
-				JWT:  jwt(map[string][]string{"trustyca-ra": {subject}}),
-				DPoP: jwt(map[string][]string{"trustyca-admin": {subject}}),
-				AWS:  aws(map[string][]string{"user": {subject}}),
+				TLS:  tls(map[string][]string{peerRole: {subject}}),
+				JWT:  jwt(map[string][]string{raRole: {subject}}),
+				DPoP: jwt(map[string][]string{adminRole: {subject}}),
+				AWS:  aws(map[string][]string{userRole: {subject}}),
 			},
 		},
 		{
 			name: "twice_in_one_role",
 			m: roles.IdentityMap{
-				TLS:  tls(map[string][]string{"trustyca-peer": {peer, peer}}),
-				JWT:  jwt(map[string][]string{"trustyca-peer": {subject, subject}}),
-				DPoP: jwt(map[string][]string{"trustyca-peer": {subject, subject}}),
-				AWS:  aws(map[string][]string{"trustyca-peer": {arn, arn}}),
+				TLS:  tls(map[string][]string{peerRole: {peer, peer}}),
+				JWT:  jwt(map[string][]string{peerRole: {subject, subject}}),
+				DPoP: jwt(map[string][]string{peerRole: {subject, subject}}),
+				AWS:  aws(map[string][]string{peerRole: {arn, arn}}),
 			},
 		},
 		{
@@ -233,29 +253,29 @@ func TestCheckRoles_Identities(t *testing.T) {
 		{
 			name: "empty_entry_jwt",
 			m: roles.IdentityMap{
-				JWT: jwt(map[string][]string{"trustyca-peer": {subject, ""}}),
+				JWT: jwt(map[string][]string{peerRole: {subject, ""}}),
 			},
-			err: "identity_map.jwt.roles.trustyca-peer" + empty,
+			err: `identity_map.jwt.roles."trustyca-peer"` + emptyEntry,
 		},
 		{
 			name: "empty_entry_jwt_dpop",
 			m: roles.IdentityMap{
-				DPoP: jwt(map[string][]string{"trustyca-peer": {""}}),
+				DPoP: jwt(map[string][]string{peerRole: {""}}),
 			},
-			err: "identity_map.jwt_dpop.roles.trustyca-peer" + empty,
+			err: `identity_map.jwt_dpop.roles."trustyca-peer"` + emptyEntry,
 		},
 		{
 			// the entry is refused before the two roles that list it
 			name: "empty_entry_under_two_roles",
 			m:    roles.IdentityMap{JWT: jwt(two(""))},
-			err:  "identity_map.jwt.roles.trustyca-peer" + empty,
+			err:  `identity_map.jwt.roles."trustyca-peer"` + emptyEntry,
 		},
 		{
 			name: "empty_entry_disabled",
 			m: roles.IdentityMap{
 				JWT: roles.JWTIdentityMap{
 					RoleClaim: subClaim,
-					Roles:     map[string][]string{"trustyca-peer": {""}},
+					Roles:     map[string][]string{peerRole: {""}},
 				},
 			},
 		},
@@ -263,15 +283,15 @@ func TestCheckRoles_Identities(t *testing.T) {
 			// only the methods that map a claim are checked for it
 			name: "empty_entry_tls_aws",
 			m: roles.IdentityMap{
-				TLS: tls(map[string][]string{"trustyca-peer": {""}}),
-				AWS: aws(map[string][]string{"trustyca-peer": {""}}),
+				TLS: tls(map[string][]string{peerRole: {""}}),
+				AWS: aws(map[string][]string{peerRole: {""}}),
 			},
 		},
 		{
 			// the white space of another claim is not a matter of form
 			name: "white_space",
 			m: roles.IdentityMap{
-				JWT: jwt(map[string][]string{"trustyca-peer": {" ", subject + " "}}),
+				JWT: jwt(map[string][]string{peerRole: {" ", subject + " "}}),
 			},
 		},
 		{
@@ -279,12 +299,12 @@ func TestCheckRoles_Identities(t *testing.T) {
 			name: "other_spelling",
 			m: roles.IdentityMap{
 				TLS: tls(map[string][]string{
-					"trustyca-peer": {peer},
-					"trustyca-ra":   {"spiffe://trustyca/Peer", peer + " "},
+					peerRole: {peer},
+					raRole:   {"spiffe://trustyca/Peer", peer + " "},
 				}),
 				JWT: jwt(map[string][]string{
-					"trustyca-peer": {subject},
-					"trustyca-ra":   {"githubuser"},
+					peerRole: {subject},
+					raRole:   {"githubuser"},
 				}),
 			},
 		},
@@ -293,8 +313,8 @@ func TestCheckRoles_Identities(t *testing.T) {
 			name: "two_forms_of_an_aws_identity",
 			m: roles.IdentityMap{
 				AWS: aws(map[string][]string{
-					"trustyca-peer": {arn},
-					"trustyca-ra":   {awsUser},
+					peerRole: {arn},
+					raRole:   {awsUser},
 				}),
 			},
 		},
@@ -309,4 +329,14 @@ func TestCheckRoles_Identities(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCheckRoleEmails_Empty covers the rule of an email by itself: CheckRoles
+// reports an empty entry before it
+func TestCheckRoleEmails_Empty(t *testing.T) {
+	t.Parallel()
+
+	mapping := map[string][]string{adminRole: {""}}
+	err := checkRoleEmails("jwt", []string{adminRole}, mapping)
+	assert.EqualError(t, err, `identity_map.jwt.roles."trustyca-admin": ""`+noAddress)
 }
