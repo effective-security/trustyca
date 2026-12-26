@@ -27,7 +27,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
-| F-067 | server/service/orgs: AddMember | A failed read of the user creates an invitation instead of a grant | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
 | F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
 | F-070 | server/service/auth: providerForEmail, isEmailAllowedLogin, loginAdmin | A client of `oauth2_clients` or an operator written with capitals never matches an address | correctness | LOW      | Open           |
@@ -202,16 +201,6 @@ The preview of a ceremony refuses these values for a root and for an issuer that
 a parent signs, and not for a Pending issuer. Fix: check them in
 `prepareRegisterIssuer`, with what `PreviewRootIssuer` and
 `PreviewSignedIssuer` do and a check of the request for a Pending issuer.
-
-### F-067: A failed read of the user makes AddMember invite an existing user
-
-`AddMember` reads the user of the address with `GetUserByEmail` and takes any
-error as "no such user": an error other than not found is logged as a warning,
-and an invitation is created. During a DB failure an existing user gets an
-invitation instead of a grant, and the response says so. The next login of the
-user accepts the invitation, so the grant arrives late. Fix: answer an error
-other than not found as a failed request, and create the invitation only when
-the user is not found.
 
 ### F-068: A branch of AuthorizeHandler is unreachable
 

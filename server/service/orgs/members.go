@@ -212,10 +212,8 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 			Emit(s.db)
 	} else {
 		if !xdb.IsNotFoundError(err) {
-			logger.ContextKV(ctx, xlog.WARNING,
-				"email", emailAddr,
-				"reason", "GetUserByEmail",
-				"err", err.Error())
+			// the user may exist: do not invite
+			return nil, httperror.WrapWithCtx(ctx, err, "request failed")
 		}
 
 		invite, err := s.db.CreateInvite(ctx, &model.Invite{
