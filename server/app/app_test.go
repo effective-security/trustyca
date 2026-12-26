@@ -190,7 +190,10 @@ func Test_App_OperatorEmail(t *testing.T) {
 }
 
 // Test_App_ShippedConfigurations checks the configurations of etc/dev as a
-// start does
+// start does. The files with the connection of a DB are not in the repository:
+// each is written when its DB is created, so the test has its own, in a folder
+// that takes the place of etc/dev in the values of the configurations. No DB is
+// opened.
 func Test_App_ShippedConfigurations(t *testing.T) {
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
 	require.NoError(t, err, "unable to determine config file")
@@ -198,18 +201,27 @@ func Test_App_ShippedConfigurations(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, overrides)
 
+	const sqlConn = "postgres://trustyca@localhost"
+	configDir := t.TempDir()
+	for _, name := range []string{"sql-conn-trustycadb.unittest.txt", "sql-conn-trustycadb.dev.txt"} {
+		require.NoError(t, os.WriteFile(filepath.Join(configDir, name), []byte(sqlConn+"\n"), 0600))
+	}
+
 	for _, override := range append(overrides, "") {
 		// without an override the base file is loaded alone
 		t.Run(filepath.Base(cmp.Or(override, cfgFile)), func(t *testing.T) {
 			// a host name without an entry in the hostmap
 			t.Setenv("TRUSTYCA_HOSTNAME", "shipped")
-			t.Setenv("TRUSTYCA_SQL_CONN", "postgres://trustyca@localhost")
+			t.Setenv("TRUSTYCA_CONFIG_DIR", configDir)
+			t.Setenv("TRUSTYCA_SQL_CONN", sqlConn)
 			args := []string{"--dry-run", "--cfg", cfgFile}
 			if override != "" {
 				args = append(args, "--cfg-override", override)
 			}
 			app := NewApp(args)
-			assert.NoError(t, app.loadConfig())
+			if assert.NoError(t, app.loadConfig()) {
+				assert.Equal(t, sqlConn, app.cfg.SQL.DataSource)
+			}
 			require.NoError(t, app.Close())
 		})
 	}
