@@ -198,10 +198,11 @@ issuer it replaces.
 
 - After the commit both issuers are invalidated on the instance. A lookup that
   read the replaced issuer before the commit and finishes after the
-  invalidation does not put it back into memory: every invalidation raises
-  the generation of the registry, and a lookup keeps what it read only under
-  the generation it started with. Its request ran beside the renewal and
-  signs with the issuer it read; the requests after it sign with the new one.
+  invalidation does not put it back into memory: an invalidation raises the
+  generation of its org, and a lookup keeps what it read only under the
+  generation of its org that it started with. Its request ran beside the
+  renewal and signs with the issuer it read; the requests after it sign with
+  the new one. The requests of other orgs are not concerned.
 - Another signing instance may sign with the replaced issuer until
   `ca.issuer_cache_ttl` (5 minutes) passes. Such a certificate is valid, and
   its revocation is published, because the issuer still has its CRL.

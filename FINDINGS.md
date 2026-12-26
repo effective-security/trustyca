@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-067.
+not, since an item is removed when it is fixed. The next free ID is F-074.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -27,6 +27,9 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-063 | server/appcontainer: provideDb; server/service/backend: newOrgProvidersEnv | A test that builds an app container leaves its DB connections open | test gap    | LOW      | Open           |
 | F-064 | server/service/auth: AuthProviderForEmail, isEmailAllowedLogin | A refused login by email stays refused for five minutes after an invitation or a DB failure | correctness | LOW      | Open           |
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
+| F-071 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer row that the caller read before a mutation is built and kept after the invalidation | correctness | LOW      | Open           |
+| F-072 | internal/ca: OrgKeyProviders.byID, load, Forget | A read that predates `Forget` can load the deleted key provider again | correctness | LOW      | Open           |
+| F-073 | internal/ca: Registry.InvalidateProfile, responderProfile; server/service/backend: RegisterProfile, DeleteProfile | A changed OCSP responder profile does not reach the issuers in memory | correctness | LOW      | Open           |
 
 ## Details
 
@@ -196,3 +199,41 @@ The preview of a ceremony refuses these values for a root and for an issuer that
 a parent signs, and not for a Pending issuer. Fix: check them in
 `prepareRegisterIssuer`, with what `PreviewRootIssuer` and
 `PreviewSignedIssuer` do and a check of the request for a Pending issuer.
+
+### F-071: A row the caller read before a mutation is kept after the invalidation
+
+`Registry.Issuer` (the CRL publisher) and `ResolveRequest.Issuer` (the backend,
+for a request that names its signing issuer by ID) take the row from the caller.
+The registry takes the generation of the org when the call begins and cannot
+tell when the caller read the row: a row that was read before a mutation and is
+passed after `InvalidateIssuer` returned is built and kept under its ID.
+`IssuerBySKID`, `IssuerByKeyHash` and `IssuerByNameHash` look in memory first,
+so they answer with that issuer until a lookup has a newer row of it, or until
+`ca.issuer_cache_ttl` passes or it is evicted when the issuer is archived or
+destroyed, as another instance does. A lookup by the label reads the row again.
+Fix: the registry reads the row by its ID itself, under the generation of the
+org (a lookup by ID for the publisher and the backend), or the caller takes the
+generation before it reads and passes it with the row.
+
+### F-072: A read that predates `Forget` loads the deleted key provider again
+
+`OrgKeyProviders.byID` reads the row of a key provider and `load` adds the
+provider to memory afterwards. `Refresh` is safe, since `load` keeps the newer
+version of the row. `Forget` only removes: a lookup that read the row before
+the row was deleted can add the provider after it, and the issuers of the org
+are then built with it until `ca.issuer_cache_ttl` passes, as on another
+instance. Fix: a generation that `Forget` raises and `load` compares, as the
+registry has for its issuers and profiles.
+
+### F-073: A changed OCSP responder profile does not reach the issuers in memory
+
+An issuer is built with the profile of its delegated OCSP responder
+(`responderProfile`) and keeps it. `RegisterProfile` and `DeleteProfile`
+invalidate the resolutions of the profile only (`InvalidateProfile`), so an
+issuer in memory signs the certificates of its responder with the former
+definition until it is built again: after `ca.issuer_cache_ttl`, an eviction or
+an invalidation of the issuer, on the instance that made the change as on the
+others. The change is checked before it is stored (`checkResponderIssuers`), so
+the issuer still loads with the new definition. Fix: `InvalidateProfile` also
+drops the issuers in memory whose settings name the label in its scope, or the
+backend invalidates the issuers that `ListResponderIssuers` returns.
