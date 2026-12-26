@@ -226,6 +226,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 			return nil, httperror.WrapWithCtx(ctx, err, "request failed")
 		}
 		res.Invite = invite.Pb()
+		s.emailAdmitted(ctx, emailAddr)
 		logger.ContextKV(ctx, xlog.NOTICE,
 			"org", orgID.UnderscoreString(),
 			"project", projectID.UnderscoreString(),

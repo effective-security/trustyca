@@ -249,7 +249,12 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 	ctx := r.Context()
 	prov, _ := s.AuthProvider(ctx, st.Provider)
 	if prov == nil && st.Email != "" {
-		prov, _ = s.AuthProviderForEmail(ctx, st.Email)
+		var err error
+		prov, err = s.AuthProviderForEmail(ctx, st.Email)
+		if errors.Is(err, errLoginUnavailable) {
+			writeOauthError(w, r, st, err)
+			return
+		}
 	}
 	if prov == nil {
 		writeOauthError(w, r, st, httperror.InvalidRequest("unsupported provider: %s", st.Provider))
@@ -388,6 +393,9 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 		writeOauthError(w, r, st, httperror.Unexpected("failed to login").WithCause(err).WithContext(ctx))
 		return
 	}
+
+	// the address is a user now, which admits it to the login by email
+	s.EmailAdmitted(u.Email)
 
 	metricskey.LoginCount.IncrCounter(1, ui.Email)
 

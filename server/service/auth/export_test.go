@@ -3,9 +3,13 @@ package auth
 import (
 	"context"
 	"net"
+	"time"
 
 	"github.com/effective-security/porto/pkg/cache"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
+	"github.com/effective-security/xpki/v2/jwt/oauth2client"
+	"github.com/hashicorp/golang-lru/v2/expirable"
 )
 
 // WithCache returns a copy of the service that keeps its one-time codes in
@@ -40,5 +44,32 @@ func (s *Service) WithDPoPReplay(store dpop.ReplayStore, limit int) (*Service, e
 	}
 	svc := *s
 	svc.dpopReplay = replay
+	return &svc, nil
+}
+
+// RefusalTTL is how long the service remembers that an address is not
+// admitted to the login by email
+const RefusalTTL = refusalTTL
+
+// WithDb returns a copy of the service over the given DB. The copy shares
+// the remembered answers of the logins by email: use an address of its own
+// for each case.
+func (s *Service) WithDb(d db.OrgsDb) *Service {
+	svc := *s
+	svc.db = d
+	return &svc
+}
+
+// WithEmailMemory returns a copy of the service that remembers the answers
+// of the logins by email on its own, as another instance does, and takes the
+// time of its refusals from now
+func (s *Service) WithEmailMemory(now func() time.Time) (*Service, error) {
+	refused, err := newEmailRefusals(maxRefusals, refusalTTL, now)
+	if err != nil {
+		return nil, err
+	}
+	svc := *s
+	svc.allowedEmailsCache = expirable.NewLRU[string, *oauth2client.Client](maxEmailProviders, nil, emailProviderTTL)
+	svc.refusedEmails = refused
 	return &svc, nil
 }

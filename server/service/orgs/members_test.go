@@ -159,7 +159,9 @@ func TestService_AddMember(t *testing.T) {
 		projectGrant(7, 201, pb.Role_Admin),
 		orgGrant(8, pb.Role_User),
 	)
-	svc := Service{db: db, authorizer: az}
+	// the auth services of two listeners of the process
+	auth, auth2 := &fakeAuth{}, &fakeAuth{}
+	svc := Service{db: db, authorizer: az, server: newFakeServer(t, auth, auth2)}
 	owner := testCtx("42", "1")
 	admin := testCtx("43", "1")
 	projectAdmin := testCtx("7", "1")
@@ -277,6 +279,9 @@ func TestService_AddMember(t *testing.T) {
 	_, err = svc.AddMember(owner, &pb.AddMemberRequest{Email: "user@example.com", Role: pb.Role_Admin})
 	assert.EqualError(t, err, "unexpected: request failed")
 	events.requireNone(t)
+	// a grant to a user admits no new address to the login by email
+	assert.Empty(t, auth.admitted)
+	assert.Empty(t, auth2.admitted)
 
 	// unknown user gets an invite at the requested scope
 	invite := &model.Invite{ID: xdb.NewID(20), OrgID: xdb.NewID(1), ProjectID: xdb.NewID(201), InviterID: xdb.NewID(7), Email: "new@example.com", Role: pb.Role_User}
@@ -301,16 +306,21 @@ func TestService_AddMember(t *testing.T) {
 		Title:       "Member invited",
 		Description: "new@example.com invited as User",
 	})
+	// each auth service forgets that it refused the address
+	assert.Equal(t, []string{"new@example.com"}, auth.admitted)
+	assert.Equal(t, auth.admitted, auth2.admitted)
 
 	// an org-wide invite
 	orgInvite := &model.Invite{ID: xdb.NewID(21), OrgID: xdb.NewID(1), InviterID: xdb.NewID(42), Email: "new@example.com", Role: pb.Role_Viewer}
 	db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
 	db.EXPECT().GetUserByEmail(gomock.Any(), "new@example.com").Return(nil, sql.ErrNoRows)
 	db.EXPECT().CreateInvite(gomock.Any(), gomock.Any()).Return(orgInvite, nil)
-	res, err = svc.AddMember(owner, &pb.AddMemberRequest{Email: "new@example.com", Role: pb.Role_Viewer})
+	res, err = svc.AddMember(owner, &pb.AddMemberRequest{Email: " New@Example.com ", Role: pb.Role_Viewer})
 	require.NoError(t, err)
 	require.NotNil(t, res.Invite)
 	assert.Equal(t, pb.Scope_Org, res.Invite.Scope)
+	// under the address of the invitation, not as the inviter typed it
+	assert.Equal(t, []string{"new@example.com", "new@example.com"}, auth.admitted)
 	events.requireEvent(t, wantEvent{
 		Type:        pb.EventType_OrgMemberInvited,
 		OrgID:       1,
@@ -325,6 +335,25 @@ func TestService_AddMember(t *testing.T) {
 	_, err = svc.AddMember(owner, &pb.AddMemberRequest{Email: "new@example.com", Role: pb.Role_User})
 	assert.EqualError(t, err, "unexpected: request failed")
 	events.requireNone(t)
+	// an invitation that was not created admits nothing
+	assert.Len(t, auth.admitted, 2)
+
+	assert.Equal(t, auth.admitted, auth2.admitted)
+
+	// a process without an auth service creates the invitation all the same
+	for _, server := range []*fakeServer{
+		newFakeServer(t),
+		newFakeServer(t, &fakeOtherService{}),
+	} {
+		svc.server = server
+		db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
+		db.EXPECT().GetUserByEmail(gomock.Any(), "new@example.com").Return(nil, sql.ErrNoRows)
+		db.EXPECT().CreateInvite(gomock.Any(), gomock.Any()).Return(orgInvite, nil)
+		res, err = svc.AddMember(owner, &pb.AddMemberRequest{Email: "new@example.com", Role: pb.Role_Viewer})
+		require.NoError(t, err)
+		require.NotNil(t, res.Invite)
+	}
+	assert.Len(t, auth.admitted, 2)
 }
 
 func TestService_ChangeMemberRole(t *testing.T) {

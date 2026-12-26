@@ -7,6 +7,8 @@ import (
 	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/server/service"
+	"github.com/effective-security/trustyca/server/service/auth"
+	"github.com/effective-security/trustyca/server/service/orgs"
 	"github.com/effective-security/trustyca/server/service/status"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,6 +19,11 @@ var serviceFactories = map[string]gserver.ServiceFactory{
 	// advisor.ServiceName:      advisors.Factory,
 	// swagger.ServiceName: swagger.Factory,
 }
+
+// the orgs service tells the auth services of its process about an
+// invitation: it finds them in the discovery of the server by this
+// interface, without importing their package
+var _ orgs.LoginAdmission = (*auth.Service)(nil)
 
 func Test_invalidArgs(t *testing.T) {
 	for _, f := range serviceFactories {
