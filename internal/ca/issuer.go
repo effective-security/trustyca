@@ -14,7 +14,6 @@ import (
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/authority"
 	"github.com/effective-security/xpki/v2/certutil"
-	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/csr"
 )
 
@@ -147,20 +146,6 @@ func rootRequest(req *IssuerRequest, profileName string, profile *authority.Cert
 	return creq, cfg, nil
 }
 
-// madeKey is the crypto provider of one new root. It keeps the key that was
-// made, which authority.NewRoot does not return when it fails after that: it
-// identifies each key it makes before anything else is done with it.
-type madeKey struct {
-	cryptoprov.Provider
-	key crypto.PrivateKey
-}
-
-// IdentifyKey implements cryptoprov.KeyGenerator
-func (p *madeKey) IdentifyKey(ctx context.Context, key crypto.PrivateKey) (string, string, error) {
-	p.key = key
-	return p.Provider.IdentifyKey(ctx, key)
-}
-
 // NewRootIssuer generates the key of a self-signed root in the provider and
 // signs its certificate with the CA profile, registered under profileName.
 // The row is Active and its own trust anchor; the caller registers the root
@@ -172,6 +157,10 @@ func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileNam
 	}
 	keyLabel := req.keyLabel()
 	made := &madeKey{Provider: req.Provider.Provider}
+	// the key request makes the key with the provider it names, whichever
+	// one authority.NewRoot is given
+	kr := creq.KeyRequest
+	creq.KeyRequest = csr.NewKeyRequest(made, kr.Label(), kr.Algo(), kr.Size(), csr.SigningKey)
 	defer func() {
 		if err != nil {
 			discardKey(ctx, req.Provider, made.key, keyLabel)

@@ -56,14 +56,14 @@ func (p *keepingProvider) DestroyKey(ctx context.Context, keyID string) error {
 	return p.Provider.DestroyKey(ctx, keyID)
 }
 
-// labels returns the labels of the keys the provider has
-func (p *keepingProvider) labels(t *testing.T) []string {
+// keyIDs returns the IDs of the keys the provider has, oldest first
+func (p *keepingProvider) keyIDs(t *testing.T) []string {
 	t.Helper()
 	res, err := p.ListKeys(t.Context(), &cryptoprov.ListKeysRequest{})
 	require.NoError(t, err)
 	var list []string
 	for _, key := range res.Keys {
-		list = append(list, key.Label)
+		list = append(list, key.ID)
 	}
 	return list
 }
@@ -80,8 +80,9 @@ func TestKeys_DiscardKey(t *testing.T) {
 		prov   *keepingProvider
 		req    *ca.IssuerRequest
 		parent *ca.Resolution
+		// kept is the ID of the key that the provider has before the attempt
+		kept string
 	}
-	const keyLabel = "trustyca/1/0/NEW"
 	errExport := errors.New("the provider does not answer")
 
 	root := func(f *fixture, a *attempt) (*model.Issuer, error) {
@@ -109,6 +110,9 @@ func TestKeys_DiscardKey(t *testing.T) {
 			return nil
 		}
 	}
+	noProfile := func(a *attempt) {
+		a.parent.ProfileName = "gone"
+	}
 	badConfig := func(a *attempt) {
 		a.req.Config = &pb.IssuerConfig{AiaURL: "\xff"}
 	}
@@ -120,20 +124,83 @@ func TestKeys_DiscardKey(t *testing.T) {
 		err   string
 		cause error
 	}{
-		{name: "root: certificate request", make: root, fail: badRequest, err: "value or content is required"},
-		{name: "root: export", make: root, fail: noExport, err: "failed to export key", cause: errExport},
-		{name: "root: signature", make: root, fail: requestEnds, err: "sign request", cause: context.Canceled},
-		{name: "root: settings", make: root, fail: badConfig, err: "invalid UTF-8"},
-		{name: "signed: certificate request", make: signed, fail: badRequest, err: "value or content is required"},
-		{name: "signed: export", make: signed, fail: noExport, err: "unable to export key", cause: errExport},
-		{name: "signed: refused by the parent", make: signed, fail: func(a *attempt) {
-			a.parent.ProfileName = "gone"
-		}, err: "unable to sign issuer certificate: unsupported profile: gone"},
-		{name: "signed: signature", make: signed, fail: requestEnds, err: "unable to sign issuer certificate", cause: context.Canceled},
-		{name: "signed: settings", make: signed, fail: badConfig, err: "invalid UTF-8"},
-		{name: "pending: certificate request", make: pending, fail: badRequest, err: "value or content is required"},
-		{name: "pending: export", make: pending, fail: noExport, err: "unable to export key", cause: errExport},
-		{name: "pending: settings", make: pending, fail: badConfig, err: "invalid UTF-8"},
+		{
+			name: "root: certificate request",
+			make: root,
+			fail: badRequest,
+			err:  "value or content is required",
+		},
+		{
+			name:  "root: export",
+			make:  root,
+			fail:  noExport,
+			err:   "failed to export key",
+			cause: errExport,
+		},
+		{
+			name:  "root: signature",
+			make:  root,
+			fail:  requestEnds,
+			err:   "sign request",
+			cause: context.Canceled,
+		},
+		{
+			name: "root: settings",
+			make: root,
+			fail: badConfig,
+			err:  "invalid UTF-8",
+		},
+		{
+			name: "signed: certificate request",
+			make: signed,
+			fail: badRequest,
+			err:  "value or content is required",
+		},
+		{
+			name:  "signed: export",
+			make:  signed,
+			fail:  noExport,
+			err:   "unable to export key",
+			cause: errExport,
+		},
+		{
+			name: "signed: refused by the parent",
+			make: signed,
+			fail: noProfile,
+			err:  "unable to sign issuer certificate: unsupported profile: gone",
+		},
+		{
+			name:  "signed: signature",
+			make:  signed,
+			fail:  requestEnds,
+			err:   "unable to sign issuer certificate",
+			cause: context.Canceled,
+		},
+		{
+			name: "signed: settings",
+			make: signed,
+			fail: badConfig,
+			err:  "invalid UTF-8",
+		},
+		{
+			name: "pending: certificate request",
+			make: pending,
+			fail: badRequest,
+			err:  "value or content is required",
+		},
+		{
+			name:  "pending: export",
+			make:  pending,
+			fail:  noExport,
+			err:   "unable to export key",
+			cause: errExport,
+		},
+		{
+			name: "pending: settings",
+			make: pending,
+			fail: badConfig,
+			err:  "invalid UTF-8",
+		},
 	} {
 		// newAttempt returns a request that succeeds, for a provider that has
 		// the key of another issuer with the label
@@ -161,7 +228,9 @@ func TestKeys_DiscardKey(t *testing.T) {
 			t.Cleanup(a.cancel)
 			_, err = tc.make(f, a)
 			require.NoError(t, err)
-			require.Equal(t, []string{keyLabel}, prov.labels(t), "the key of an issuer that is made stays")
+			ids := prov.keyIDs(t)
+			require.Len(t, ids, 1, "the key of an issuer that is made stays")
+			a.kept = ids[0]
 			return f, a
 		}
 		check := func(t *testing.T, a *attempt, m *model.Issuer, err error) {
@@ -180,7 +249,7 @@ func TestKeys_DiscardKey(t *testing.T) {
 			tc.fail(a)
 			m, err := tc.make(f, a)
 			check(t, a, m, err)
-			assert.Equal(t, []string{keyLabel}, a.prov.labels(t), "the key of the other issuer only")
+			assert.Equal(t, []string{a.kept}, a.prov.keyIDs(t), "the key of the other issuer only")
 		})
 		t.Run(tc.name+", key not destroyed", func(t *testing.T) {
 			t.Parallel()
@@ -190,7 +259,9 @@ func TestKeys_DiscardKey(t *testing.T) {
 			m, err := tc.make(f, a)
 			check(t, a, m, err)
 			assert.NotContains(t, err.Error(), "no permission to destroy", "the caller gets the failure of the issuer")
-			assert.Equal(t, []string{keyLabel, keyLabel}, a.prov.labels(t))
+			ids := a.prov.keyIDs(t)
+			require.Len(t, ids, 2)
+			assert.Equal(t, a.kept, ids[0])
 		})
 	}
 }
@@ -227,8 +298,15 @@ func TestKeys_DiscardKey_Log(t *testing.T) {
 		managed bool
 		err     string
 	}{
-		{name: "not destroyed", managed: true, err: "no permission to destroy"},
-		{name: "not managed", err: "key provider inmem does not manage keys"},
+		{
+			name:    "not destroyed",
+			managed: true,
+			err:     "no permission to destroy",
+		},
+		{
+			name: "not managed",
+			err:  "key provider inmem does not manage keys",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			capture := &logCapture{}

@@ -53,7 +53,9 @@ const (
 	// keyLabelFormat is the label of the key of an issuer in its provider
 	keyLabelFormat = "trustyca/%d/%d/%s"
 
-	// discardTimeout bounds the removal of a key whose issuer was not made
+	// discardTimeout bounds the removal of a key whose issuer was not made,
+	// and so how much longer a provider that hangs holds the transaction of
+	// a registration
 	discardTimeout = 10 * time.Second
 )
 
@@ -407,16 +409,15 @@ func (k *Keys) Generate(ctx context.Context, kp *KeyProvider, keyLabel string, s
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	prov := kp.Provider
-	c := csr.NewProvider(prov)
-	req.KeyRequest = c.NewKeyRequest(keyLabel, algo, size, csr.SigningKey)
-	// the key comes with the error when it was made and the CSR was not
-	csrPEM, priv, keyID, err := c.GenerateKeyAndRequest(ctx, req)
+	prov := &madeKey{Provider: kp.Provider}
 	defer func() {
 		if err != nil {
-			discardKey(ctx, kp, priv, keyLabel)
+			discardKey(ctx, kp, prov.key, keyLabel)
 		}
 	}()
+	c := csr.NewProvider(prov)
+	req.KeyRequest = c.NewKeyRequest(keyLabel, algo, size, csr.SigningKey)
+	csrPEM, priv, keyID, err := c.GenerateKeyAndRequest(ctx, req)
 	if err != nil {
 		return nil, nil, nil, errors.WithMessage(err, "unable to generate key")
 	}
@@ -712,6 +713,26 @@ func keyManager(prov cryptoprov.Provider) (cryptoprov.KeyManager, error) {
 		return nil, errors.Errorf("key provider %s does not manage keys", prov.Manufacturer())
 	}
 	return km, nil
+}
+
+// madeKey is the crypto provider that makes the key of one issuer. It records
+// the key as the provider returns it, so that the key can be discarded whatever
+// xpki does next and returns with an error. It has the methods of
+// cryptoprov.Provider only: the optional ones, such as cryptoprov.KeyManager,
+// are those of the provider it wraps.
+type madeKey struct {
+	cryptoprov.Provider
+	key crypto.PrivateKey
+}
+
+// GenerateKey implements cryptoprov.KeyGenerator
+func (p *madeKey) GenerateKey(ctx context.Context, req *cryptoprov.GenerateKeyRequest) (crypto.PrivateKey, error) {
+	key, err := p.Provider.GenerateKey(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	p.key = key
+	return key, nil
 }
 
 // discardKey removes a key that was just made in the provider for an issuer
