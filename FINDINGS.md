@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-078.
+not, since an item is removed when it is fixed. The next free ID is F-079.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -27,11 +27,12 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
-| F-067 | server/service/orgs: AddMember | A failed read of the user creates an invitation instead of a grant | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
 | F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
+| F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
 | F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
+| F-078 | internal/config: CheckRoleEmails; porto/gserver/roles: New | An identity listed under two roles of a TLS, AWS or other JWT map gets either role by chance | correctness | LOW      | Open           |
 
 ## Details
 
@@ -204,16 +205,6 @@ a parent signs, and not for a Pending issuer. Fix: check them in
 `prepareRegisterIssuer`, with what `PreviewRootIssuer` and
 `PreviewSignedIssuer` do and a check of the request for a Pending issuer.
 
-### F-067: A failed read of the user makes AddMember invite an existing user
-
-`AddMember` reads the user of the address with `GetUserByEmail` and takes any
-error as "no such user": an error other than not found is logged as a warning,
-and an invitation is created. During a DB failure an existing user gets an
-invitation instead of a grant, and the response says so. The next login of the
-user accepts the invitation, so the grant arrives late. Fix: answer an error
-other than not found as a failed request, and create the invitation only when
-the user is not found.
-
 ### F-068: A branch of AuthorizeHandler is unreachable
 
 `AuthorizeHandler` asks `providerForEmail` for the provider of
@@ -234,6 +225,20 @@ does not decide who gets a token: the callback checks the verified address.
 Fix: drop the entry when the invitation or the user is deleted, or keep it for
 a shorter time.
 
+### F-074: A failed DB call is answered by the text of its error
+
+`httperror.Wrap` of porto chooses the status of a plain error by its text: one
+that contains `not found`, `Not Found` or `404` is HTTP 404 (gRPC NotFound), one
+that contains `invalid`, `bad` or `400` is HTTP 400. The services answer a failed
+DB call with `httperror.WrapWithCtx(ctx, err, "request failed")`, so a failure
+whose text reads like one of these (`driver: bad connection`, a file of the
+connection that is `not found`, a reset that names a port with `404` in it) is
+answered as a bad request or as not found, not as a failure of the server. porto
+does not log a 404 (`logRequest` of gserver, `logError` of marshal), so the cause
+of that one is in no log. Fix: answer a failed DB call with the status of a
+server failure where the caller knows it is one, in one helper for the services,
+or log the cause before it is wrapped.
+
 ### F-076: A redirect host written with capitals is refused
 
 `isAllowedRedirect` compares the host of the redirect URL exactly with the
@@ -252,3 +257,13 @@ when the auth service of a listener is created, so a file that is missing, does
 not parse or has two clients for one domain passes the dry run and fails the
 real start. Fix: load the clients in the dry run too, when an enabled listener
 has the auth service.
+
+### F-078: An identity under two roles gets either by chance
+
+porto fills the map of each login method by ranging over its roles
+(`roles.New`), so an identity that two roles of one method list gets the role
+that the order of the map leaves, which can differ from one start to the next.
+`CheckRoleEmails` refuses it for the emails of the `jwt` and `jwt_dpop` maps. A
+SPIFFE URI of the TLS map, an ARN of the AWS map and a subject of a JWT map on
+another claim are not checked. Fix: refuse an identity under two roles of one
+method for every map, in the same check at load.
