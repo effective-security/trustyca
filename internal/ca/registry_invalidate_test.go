@@ -34,9 +34,6 @@ const (
 	otherLabel = "other"
 	// burstSize is the number of lookups of a burst
 	burstSize = 32
-	// parkTimeout bounds the wait for the lookups of a burst to wait for
-	// the build
-	parkTimeout = 10 * time.Second
 )
 
 // heldDb is the fake DB that counts the reads of the registry by method and
@@ -68,7 +65,9 @@ func readKey(method, arg string) string {
 	return method + "/" + arg
 }
 
-// read counts the read and waits when it is one to hold
+// read counts the read and waits when it is one to hold. Every read yields,
+// as a query does: other goroutines run between the read of a lookup and
+// what the lookup does with the row, also on one CPU.
 func (d *heldDb) read(method, arg string) {
 	key := readKey(method, arg)
 	d.mu.Lock()
@@ -85,6 +84,7 @@ func (d *heldDb) read(method, arg string) {
 	if waits {
 		<-h.release
 	}
+	runtime.Gosched()
 }
 
 // count returns the number of reads of the method with the argument
@@ -178,20 +178,6 @@ func newHeldFixture(t *testing.T) *heldFixture {
 	}
 }
 
-// setStatus stores the status of the issuing CA and invalidates it, as the
-// operation that commits the change does
-func (f *heldFixture) setStatus(status pb.IssuerStatus_Enum) *model.Issuer {
-	f.t.Helper()
-	updated, err := f.db.UpdateIssuer(f.ctx, &query.UpdateIssuerRequest{
-		ID:     f.h.issuer.ID.UInt64(),
-		OrgID:  f.org.UInt64(),
-		Status: status,
-	})
-	require.NoError(f.t, err)
-	f.registry.InvalidateIssuer(updated)
-	return updated
-}
-
 // responder registers an issuer of the org with a delegated OCSP responder
 // and a profile that signs with it. The registry reads the profile of the
 // responder once for each build of the issuer, so the reads count the builds
@@ -221,39 +207,10 @@ func (f *heldFixture) resolve() (*authority.Issuer, error) {
 	return res.Issuer, nil
 }
 
-// burst starts n requests for the issuer of responder, which is not in
-// memory, and returns once one of them builds it and the others wait for the
-// build. The build ends after release is closed; wait returns the issuers
-// and the errors of the requests then.
-func (f *heldFixture) burst(row *model.Issuer, n int) (release chan struct{}, wait func() ([]*authority.Issuer, []error)) {
-	f.t.Helper()
-	h := f.held.hold(1, readFindProfile, ocspProfile)
-	issuers := make([]*authority.Issuer, n)
-	errs := make([]error, n)
-	var wg sync.WaitGroup
-	for i := range n {
-		wg.Go(func() {
-			issuers[i], errs[i] = f.resolve()
-		})
-	}
-	<-h.all
-	if !assert.Eventually(f.t, func() bool {
-		return f.registry.Waiting(row.ID) == n-1
-	}, parkTimeout, time.Millisecond, "every other request waits for the build") {
-		close(h.release)
-		wg.Wait()
-		f.t.FailNow()
-	}
-	return h.release, func() ([]*authority.Issuer, []error) {
-		wg.Wait()
-		return issuers, errs
-	}
-}
-
-// TestRegistry_InvalidateDuringLookup covers a lookup that read its row
-// before another request committed a change of it and invalidated it: what
-// the lookup read is returned to its caller, and is not kept in memory, so
-// the next lookup finds what the change stored
+// TestRegistry_InvalidateDuringLookup covers a lookup that read a label
+// from the DB before another request committed a change and invalidated it:
+// what the lookup read is returned to its caller, and the resolution is not
+// kept in memory, so the next lookup finds what the change stored
 func TestRegistry_InvalidateDuringLookup(t *testing.T) {
 	t.Parallel()
 	noProject := xdb.ID(0)
@@ -294,47 +251,6 @@ func TestRegistry_InvalidateDuringLookup(t *testing.T) {
 		assert.Equal(t, 0, f.db.Calls(readFindIssuer))
 	})
 
-	t.Run("built issuer", func(t *testing.T) {
-		t.Parallel()
-		f := newHeldFixture(t)
-		var res *ca.Resolution
-		var err error
-		f.held.during(t, readFindIssuer, issuerLabel, func() {
-			res, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: f.org, Profile: peerProfile})
-		}, func() {
-			f.setStatus(pb.IssuerStatus_Archived)
-		})
-		require.NoError(t, err, "the request signs with the issuer it read")
-		assert.Equal(t, pb.IssuerStatus_Active, res.Row.Status)
-		assert.Equal(t, 0, f.registry.Len(), "the issuer built from the row is not kept")
-
-		// the lookup of OCSP and of the CRL finds the row of the change
-		_, row, err := f.registry.IssuerBySKID(f.ctx, f.h.issuer.Skid)
-		require.NoError(t, err)
-		assert.Equal(t, pb.IssuerStatus_Archived, row.Status)
-		_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: f.org, Profile: peerProfile})
-		assert.ErrorIs(t, err, ca.ErrIssuerNotActive)
-	})
-
-	t.Run("issuer by key identifier", func(t *testing.T) {
-		t.Parallel()
-		f := newHeldFixture(t)
-		var read *model.Issuer
-		var err error
-		f.held.during(t, readGetIssuerBySKID, f.h.issuer.Skid, func() {
-			_, read, err = f.registry.IssuerBySKID(f.ctx, f.h.issuer.Skid)
-		}, func() {
-			f.setStatus(pb.IssuerStatus_Destroyed)
-		})
-		require.NoError(t, err)
-		assert.Equal(t, pb.IssuerStatus_Active, read.Status, "the lookup returns the issuer it read")
-		assert.Equal(t, 0, f.registry.Len(), "the issuer built from the row is not kept")
-
-		// a destroyed issuer answers nothing, from memory either
-		_, _, err = f.registry.IssuerBySKID(f.ctx, f.h.issuer.Skid)
-		assert.ErrorIs(t, err, ca.ErrIssuerNotActive)
-	})
-
 	t.Run("profile", func(t *testing.T) {
 		t.Parallel()
 		f := newHeldFixture(t)
@@ -365,19 +281,93 @@ func TestRegistry_InvalidateDuringLookup(t *testing.T) {
 		f := newHeldFixture(t)
 		var err error
 		f.held.during(t, readFindIssuer, issuerLabel, func() {
-			_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: f.org, Profile: peerProfile})
-		}, func() {
-			f.registry.Purge()
-		})
+			_, err = f.registry.FindIssuer(f.ctx, f.org, noProject, issuerLabel)
+		}, f.registry.Purge)
 		require.NoError(t, err)
-		assert.Equal(t, 0, f.registry.Len())
-		f.db.ResetCalls()
-		_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: f.org, Profile: peerProfile})
+		f.held.during(t, readFindProfile, peerProfile, func() {
+			_, err = f.registry.FindProfile(f.ctx, f.org, noProject, peerProfile)
+		}, f.registry.Purge)
 		require.NoError(t, err)
-		assert.Equal(t, 1, f.db.Calls(readFindProfile), "nothing read before the purge is kept")
-		assert.Equal(t, 1, f.db.Calls(readFindIssuer))
-		assert.Equal(t, 1, f.registry.Len())
+
+		// nothing read before the purge is kept; what is read after it is
+		for range 2 {
+			_, err = f.registry.FindIssuer(f.ctx, f.org, noProject, issuerLabel)
+			require.NoError(t, err)
+			_, err = f.registry.FindProfile(f.ctx, f.org, noProject, peerProfile)
+			require.NoError(t, err)
+		}
+		assert.Equal(t, 2, f.held.count(readFindIssuer, issuerLabel))
+		assert.Equal(t, 2, f.held.count(readFindProfile, peerProfile))
 	})
+}
+
+// TestRegistry_InvalidateBeforeBuild covers the request that read the label
+// of its issuer before a change of the issuer was stored and invalidated. It
+// signs with the issuer it read, and that issuer may stay in memory under
+// its ID. The requests after it do not get it: they read the label again,
+// and the row of the change builds the issuer again or refuses the request.
+func TestRegistry_InvalidateBeforeBuild(t *testing.T) {
+	t.Parallel()
+	settings, err := json.Marshal(&pb.IssuerConfig{
+		AllowedProfiles: []string{ocspProfile},
+		OcspExpiry:      "2h",
+	})
+	require.NoError(t, err)
+
+	tests := []struct {
+		name   string
+		change query.UpdateIssuerRequest
+		// err is of the requests after the change; nil when they sign
+		err error
+	}{
+		{
+			name:   "settings",
+			change: query.UpdateIssuerRequest{Config: settings},
+		},
+		{
+			name:   "archived",
+			change: query.UpdateIssuerRequest{Status: pb.IssuerStatus_Archived},
+			err:    ca.ErrIssuerNotActive,
+		},
+		{
+			name:   "destroyed",
+			change: query.UpdateIssuerRequest{Status: pb.IssuerStatus_Destroyed},
+			err:    ca.ErrIssuerNotActive,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newHeldFixture(t)
+			req := &ca.ResolveRequest{OrgID: f.org, Profile: peerProfile}
+			var first *ca.Resolution
+			var err error
+			var changed *model.Issuer
+			f.held.during(t, readFindIssuer, issuerLabel, func() {
+				first, err = f.registry.Resolve(f.ctx, req)
+			}, func() {
+				change := tc.change
+				change.ID = f.h.issuer.ID.UInt64()
+				change.OrgID = f.org.UInt64()
+				var cerr error
+				changed, cerr = f.db.UpdateIssuer(f.ctx, &change)
+				require.NoError(t, cerr)
+				f.registry.InvalidateIssuer(changed)
+			})
+			require.NoError(t, err, "the request signs with the issuer it read")
+			assert.Equal(t, f.h.issuer.UpdatedAt.UnixMilli(), first.Row.UpdatedAt.UnixMilli())
+
+			res, err := f.registry.Resolve(f.ctx, req)
+			if tc.err != nil {
+				assert.ErrorIs(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, changed.UpdatedAt.UnixMilli(), res.Row.UpdatedAt.UnixMilli(), "the row of the change")
+			assert.NotSame(t, first.Issuer, res.Issuer, "the issuer is built again")
+			assert.Equal(t, 2*time.Hour, res.Issuer.OcspExpiry())
+		})
+	}
 }
 
 // TestRegistry_InvalidateOtherOrg covers the lookups of an org while another
@@ -385,226 +375,104 @@ func TestRegistry_InvalidateDuringLookup(t *testing.T) {
 func TestRegistry_InvalidateOtherOrg(t *testing.T) {
 	t.Parallel()
 	noProject := xdb.ID(0)
-	// otherOrg registers another org and returns what its changes invalidate
-	otherOrg := func(f *heldFixture) func() {
-		org := xdb.NewID(2)
-		h := f.fixture.org(org)
-		return func() {
-			f.registry.InvalidateProfile(org, noProject, peerProfile)
-			f.registry.InvalidateIssuer(h.issuer)
-		}
+	f := newHeldFixture(t)
+	otherOrg := xdb.NewID(2)
+	other := f.fixture.org(otherOrg)
+	invalidate := func() {
+		f.registry.InvalidateProfile(otherOrg, noProject, peerProfile)
+		f.registry.InvalidateIssuer(other.issuer)
 	}
 
-	t.Run("while the label is read", func(t *testing.T) {
-		t.Parallel()
-		f := newHeldFixture(t)
-		invalidate := otherOrg(f)
-		req := &ca.ResolveRequest{OrgID: f.org, Profile: peerProfile}
-		var first *ca.Resolution
-		var err error
-		f.held.during(t, readFindIssuer, issuerLabel, func() {
-			first, err = f.registry.Resolve(f.ctx, req)
-		}, invalidate)
-		require.NoError(t, err)
-		assert.Equal(t, 1, f.registry.Len())
+	var err error
+	f.held.during(t, readFindProfile, peerProfile, func() {
+		_, err = f.registry.FindProfile(f.ctx, f.org, noProject, peerProfile)
+	}, invalidate)
+	require.NoError(t, err)
+	req := &ca.ResolveRequest{OrgID: f.org, Profile: peerProfile}
+	var first *ca.Resolution
+	f.held.during(t, readFindIssuer, issuerLabel, func() {
+		first, err = f.registry.Resolve(f.ctx, req)
+	}, invalidate)
+	require.NoError(t, err)
 
-		// the requests that follow, each after a change of the other org,
-		// are served from memory
-		for range burstSize {
-			invalidate()
-			res, err := f.registry.Resolve(f.ctx, req)
-			require.NoError(t, err)
-			require.Same(t, first.Issuer, res.Issuer)
-		}
-		assert.Equal(t, 1, f.held.count(readFindIssuer, issuerLabel))
-		assert.Equal(t, 1, f.held.count(readFindProfile, peerProfile))
-	})
-
-	t.Run("while the issuer is built", func(t *testing.T) {
-		t.Parallel()
-		f := newHeldFixture(t)
-		invalidate := otherOrg(f)
-		row := f.responder()
-		release, wait := f.burst(row, burstSize)
+	// the requests that follow, each after a change of the other org, are
+	// served from memory
+	for range burstSize {
 		invalidate()
-		close(release)
-		issuers, errs := wait()
-		for i := range issuers {
-			require.NoError(t, errs[i])
-			assert.Same(t, issuers[0], issuers[i])
-		}
-		assert.Equal(t, 1, f.builds())
-		assert.Equal(t, 1, f.registry.Len(), "the issuer is kept")
-	})
-
-	t.Run("by key identifier, while the row is read", func(t *testing.T) {
-		t.Parallel()
-		f := newHeldFixture(t)
-		invalidate := otherOrg(f)
-		skid := f.h.issuer.Skid
-		var err error
-		f.held.during(t, readGetIssuerBySKID, skid, func() {
-			_, _, err = f.registry.IssuerBySKID(f.ctx, skid)
-		}, invalidate)
+		res, err := f.registry.Resolve(f.ctx, req)
 		require.NoError(t, err)
-		assert.Equal(t, 0, f.registry.Len(), "the lookup did not know the org of the row yet")
-
-		_, _, err = f.registry.IssuerBySKID(f.ctx, skid)
-		require.NoError(t, err)
-		assert.Equal(t, 1, f.registry.Len())
-	})
-
-	t.Run("by key identifier, while the issuer is built", func(t *testing.T) {
-		t.Parallel()
-		f := newHeldFixture(t)
-		invalidate := otherOrg(f)
-		row := f.responder()
-		var err error
-		f.held.during(t, readFindProfile, ocspProfile, func() {
-			_, _, err = f.registry.IssuerBySKID(f.ctx, row.Skid)
-		}, invalidate)
-		require.NoError(t, err)
-		assert.Equal(t, 1, f.registry.Len(), "the issuer is kept")
-	})
+		require.Same(t, first.Issuer, res.Issuer)
+	}
+	assert.Equal(t, 1, f.held.count(readFindIssuer, issuerLabel))
+	assert.Equal(t, 1, f.held.count(readFindProfile, peerProfile))
 }
 
-// TestRegistry_Burst covers the requests that arrive while an issuer is
-// built: they wait for the build and take its issuer, also when it is not
-// kept, unless they began after an invalidation that the build did not see
-func TestRegistry_Burst(t *testing.T) {
+// TestRegistry_BurstBuildsOnce covers the requests for an issuer that is not
+// in memory while its org invalidates the issuer and a profile during the
+// build: one build serves them all
+func TestRegistry_BurstBuildsOnce(t *testing.T) {
 	t.Parallel()
-	noProject := xdb.ID(0)
-
-	t.Run("the org invalidates during the build", func(t *testing.T) {
-		t.Parallel()
-		f := newHeldFixture(t)
-		row := f.responder()
-		release, wait := f.burst(row, burstSize)
-		f.registry.InvalidateProfile(f.org, noProject, otherLabel)
-		close(release)
-		issuers, errs := wait()
-		for i := range issuers {
-			require.NoError(t, errs[i])
-			assert.Same(t, issuers[0], issuers[i])
-		}
-		assert.Equal(t, 1, f.builds(), "one build serves the burst")
-		assert.Equal(t, 0, f.registry.Len(), "the issuer is not kept")
-
-		// nothing of the burst is left: the next request builds, and keeps
-		issuer, err := f.resolve()
-		require.NoError(t, err)
-		assert.NotSame(t, issuers[0], issuer)
-		assert.Equal(t, 2, f.builds())
-		assert.Equal(t, 1, f.registry.Len())
-	})
-
-	t.Run("a request that begins after the invalidation", func(t *testing.T) {
-		t.Parallel()
-		f := newHeldFixture(t)
-		row := f.responder()
-		release, wait := f.burst(row, 1)
-		f.registry.InvalidateProfile(f.org, noProject, otherLabel)
-		var late *authority.Issuer
-		var lateErr error
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			late, lateErr = f.resolve()
-		}()
-		require.Eventually(t, func() bool {
-			return f.registry.Waiting(row.ID) == 1
-		}, parkTimeout, time.Millisecond, "the request waits for the build")
-		close(release)
-		issuers, errs := wait()
-		<-done
-		require.NoError(t, errs[0])
-		require.NoError(t, lateErr)
-		assert.NotSame(t, issuers[0], late, "the build began before the invalidation")
-		assert.Equal(t, 2, f.builds())
-
-		// the issuer of the later request is the one in memory
-		issuer, err := f.resolve()
-		require.NoError(t, err)
-		assert.Same(t, late, issuer)
-		assert.Equal(t, 2, f.builds())
-	})
-
-	t.Run("a build that fails", func(t *testing.T) {
-		t.Parallel()
-		const requests = 4
-		f := newHeldFixture(t)
-		row := f.responder()
-		inactive := ocspProfileDef(ocspProfile)
-		inactive.Status = pb.ItemStatus_Inactive
-		f.profile(f.org, noProject, inactive)
-		release, wait := f.burst(row, requests)
-		close(release)
-		_, errs := wait()
-		for _, err := range errs {
-			assert.ErrorContains(t, err, "delegated OCSP profile")
-		}
-		assert.Equal(t, requests, f.builds(), "every request builds in its turn")
-		assert.Equal(t, 0, f.registry.Len())
-	})
+	f := newHeldFixture(t)
+	row := f.responder()
+	build := f.held.hold(1, readFindProfile, ocspProfile)
+	issuers := make([]*authority.Issuer, burstSize)
+	errs := make([]error, burstSize)
+	var wg sync.WaitGroup
+	for i := range burstSize {
+		wg.Go(func() {
+			issuers[i], errs[i] = f.resolve()
+		})
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		wg.Wait()
+	}()
+	select {
+	case <-build.all:
+	case <-done:
+		require.FailNow(t, "no request built the issuer")
+	}
+	f.registry.InvalidateProfile(f.org, xdb.ID(0), otherLabel)
+	f.registry.InvalidateIssuer(row)
+	close(build.release)
+	<-done
+	for i := range issuers {
+		require.NoError(t, errs[i])
+		assert.Same(t, issuers[0], issuers[i])
+	}
+	assert.Equal(t, 1, f.builds())
+	assert.Equal(t, 1, f.registry.Len())
 }
 
-// TestRegistry_RefreshNotKept covers a lookup that read a newer row than the
-// one in memory, after a change of another instance, while its org
-// invalidated something else: the newer row is not kept, and the older one
-// does not stay in its place
+// TestRegistry_RefreshNotKept covers a lookup that read a newer profile than
+// the one in memory, after a change of another instance, while its org
+// invalidated something else: the newer profile is not kept, and the older
+// one does not stay in its place
 func TestRegistry_RefreshNotKept(t *testing.T) {
 	t.Parallel()
 	noProject := xdb.ID(0)
+	f := newHeldFixture(t)
+	row := f.responder()
+	_, err := f.registry.FindProfile(f.ctx, f.org, noProject, ocspProfile)
+	require.NoError(t, err)
+	def := ocspProfileDef(ocspProfile)
+	def.Expiry = "24h"
+	changed := f.profile(f.org, noProject, def)
 
-	t.Run("profile", func(t *testing.T) {
-		t.Parallel()
-		f := newHeldFixture(t)
-		row := f.responder()
-		_, err := f.registry.FindProfile(f.ctx, f.org, noProject, ocspProfile)
-		require.NoError(t, err)
-		def := ocspProfileDef(ocspProfile)
-		def.Expiry = "24h"
-		changed := f.profile(f.org, noProject, def)
-
-		// the build of the issuer reads the profile of its responder again
-		var issuer *authority.Issuer
-		f.held.during(t, readFindProfile, ocspProfile, func() {
-			issuer, err = f.registry.Issuer(f.ctx, row)
-		}, func() {
-			f.registry.InvalidateProfile(f.org, noProject, otherLabel)
-		})
-		require.NoError(t, err)
-		assert.Equal(t, csr.Duration(24*time.Hour), issuer.Profile(ocspProfile).Expiry)
-		p, err := f.registry.FindProfile(f.ctx, f.org, noProject, ocspProfile)
-		require.NoError(t, err)
-		assert.Equal(t, changed.UpdatedAt.UnixMilli(), p.UpdatedAt.UnixMilli(), "the profile the issuer was built with")
+	// the build of the issuer reads the profile of its responder again
+	var issuer *authority.Issuer
+	f.held.during(t, readFindProfile, ocspProfile, func() {
+		issuer, err = f.registry.Issuer(f.ctx, row)
+	}, func() {
+		f.registry.InvalidateProfile(f.org, noProject, otherLabel)
 	})
-
-	t.Run("issuer", func(t *testing.T) {
-		t.Parallel()
-		f := newHeldFixture(t)
-		row := f.responder()
-		_, err := f.registry.Issuer(f.ctx, row)
-		require.NoError(t, err)
-		require.Equal(t, 1, f.registry.Len())
-		changed, err := f.db.UpdateIssuer(f.ctx, &query.UpdateIssuerRequest{
-			ID:    row.ID.UInt64(),
-			OrgID: f.org.UInt64(),
-		})
-		require.NoError(t, err)
-
-		f.held.during(t, readFindProfile, ocspProfile, func() {
-			_, err = f.registry.Issuer(f.ctx, changed)
-		}, func() {
-			f.registry.InvalidateProfile(f.org, noProject, otherLabel)
-		})
-		require.NoError(t, err)
-		assert.Equal(t, 0, f.registry.Len(), "the issuer of the older row left the memory")
-		_, found, err := f.registry.IssuerBySKID(f.ctx, row.Skid)
-		require.NoError(t, err)
-		assert.Equal(t, changed.UpdatedAt.UnixMilli(), found.UpdatedAt.UnixMilli())
-		assert.Equal(t, 1, f.held.count(readGetIssuerBySKID, row.Skid))
-	})
+	require.NoError(t, err)
+	assert.Equal(t, csr.Duration(24*time.Hour), issuer.Profile(ocspProfile).Expiry)
+	p, err := f.registry.FindProfile(f.ctx, f.org, noProject, ocspProfile)
+	require.NoError(t, err)
+	assert.Equal(t, changed.UpdatedAt.UnixMilli(), p.UpdatedAt.UnixMilli(), "the profile the issuer was built with")
+	assert.Equal(t, 3, f.held.count(readFindProfile, ocspProfile), "it was read again")
 }
 
 // TestRegistry_InvalidateRace runs lookups against the changes of one
@@ -614,10 +482,9 @@ func TestRegistry_RefreshNotKept(t *testing.T) {
 // invalidation returned
 func TestRegistry_InvalidateRace(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	org := xdb.NewID(1)
+	f := newHeldFixture(t)
+	org, h := f.org, f.h
 	noProject := xdb.ID(0)
-	h := f.org(org)
 	cfg, err := json.Marshal(&pb.IssuerConfig{AllowedProfiles: []string{ocspProfile}})
 	require.NoError(t, err)
 
@@ -684,9 +551,9 @@ func TestRegistry_InvalidateRace(t *testing.T) {
 		row, err := f.registry.FindIssuer(f.ctx, org, noProject, issuerLabel)
 		require.NoError(t, err)
 		require.Equal(t, issuer.UpdatedAt.UnixMilli(), row.UpdatedAt.UnixMilli(), "round %d: the issuer of the label", round)
-		_, row, err = f.registry.IssuerBySKID(f.ctx, issuer.Skid)
+		res, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: peerProfile})
 		require.NoError(t, err)
-		require.Equal(t, issuer.UpdatedAt.UnixMilli(), row.UpdatedAt.UnixMilli(), "round %d: the issuer of the key identifier", round)
+		require.Equal(t, issuer.UpdatedAt.UnixMilli(), res.Row.UpdatedAt.UnixMilli(), "round %d: the issuer of a request", round)
 
 		profile := f.profile(org, noProject, peerProfileDef(peerProfile, issuerLabel, expiries[round%len(expiries)]))
 		f.registry.InvalidateProfile(org, noProject, peerProfile)

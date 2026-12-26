@@ -197,12 +197,18 @@ issuer it replaces.
 **Registry** (`internal/ca/registry.go`).
 
 - After the commit both issuers are invalidated on the instance. A lookup that
-  read the replaced issuer before the commit and finishes after the
-  invalidation does not put it back into memory: an invalidation raises the
-  generation of its org, and a lookup keeps what it read only under the
-  generation of its org that it started with. Its request ran beside the
-  renewal and signs with the issuer it read; the requests after it sign with
-  the new one. The requests of other orgs are not concerned.
+  read the label before the commit and finishes after the invalidation does
+  not put the replaced issuer back under the label: an invalidation raises
+  the generation of its org, and a lookup keeps the resolution of a label
+  only under the generation it read the DB with. Its request ran beside the
+  renewal and signs with the issuer it read; the requests after it read the
+  label again and sign with the new one. The lookups of other orgs keep what
+  they read.
+- The built issuers are not guarded so: the request above may build the
+  replaced issuer after the invalidation, and it then stays in memory under
+  its own ID, for the lookups by ID, by key identifier and by hash, until
+  the TTL or an eviction. No label leads to it, and it answers for its
+  certificates, as an archived issuer does.
 - Another signing instance may sign with the replaced issuer until
   `ca.issuer_cache_ttl` (5 minutes) passes. Such a certificate is valid, and
   its revocation is published, because the issuer still has its CRL.
@@ -266,7 +272,8 @@ URI, never by its label, and `ImportIssuer` checks the scope part only.
 - Registry: a signature at every step of the renewal; a stale label on a second
   instance, for a certificate and for the certificate of a subordinate CA; a
   lookup that read the label before the renewal and finishes after its
-  invalidation, and lookups that race the invalidations under the race detector.
+  invalidation, the request after it, and lookups that race the invalidations
+  under the race detector.
 - Key providers: two keys under one label with `local-kms`, and with SoftHSM
   where it is available.
 - Container suite: the renewal of section 4 with an offline parent; OCSP and the

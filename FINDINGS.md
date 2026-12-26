@@ -27,7 +27,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-063 | server/appcontainer: provideDb; server/service/backend: newOrgProvidersEnv | A test that builds an app container leaves its DB connections open | test gap    | LOW      | Open           |
 | F-064 | server/service/auth: AuthProviderForEmail, isEmailAllowedLogin | A refused login by email stays refused for five minutes after an invitation or a DB failure | correctness | LOW      | Open           |
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
-| F-071 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer row that the caller read before a mutation is built and kept after the invalidation | correctness | LOW      | Open           |
+| F-071 | internal/ca: Registry.entry, Issuer, IssuerBySKID, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that was read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-072 | internal/ca: OrgKeyProviders.byID, load, Forget | A read that predates `Forget` can load the deleted key provider again | correctness | LOW      | Open           |
 | F-073 | internal/ca: Registry.InvalidateProfile, responderProfile; server/service/backend: RegisterProfile, DeleteProfile | A changed OCSP responder profile does not reach the issuers in memory | correctness | LOW      | Open           |
 
@@ -200,19 +200,24 @@ a parent signs, and not for a Pending issuer. Fix: check them in
 `prepareRegisterIssuer`, with what `PreviewRootIssuer` and
 `PreviewSignedIssuer` do and a check of the request for a Pending issuer.
 
-### F-071: A row the caller read before a mutation is kept after the invalidation
+### F-071: An issuer built from a row read before a mutation is kept after the invalidation
 
-`Registry.Issuer` (the CRL publisher) and `ResolveRequest.Issuer` (the backend,
-for a request that names its signing issuer by ID) take the row from the caller.
-The registry takes the generation of the org when the call begins and cannot
-tell when the caller read the row: a row that was read before a mutation and is
-passed after `InvalidateIssuer` returned is built and kept under its ID.
-`IssuerBySKID`, `IssuerByKeyHash` and `IssuerByNameHash` look in memory first,
-so they answer with that issuer until a lookup has a newer row of it, or until
-`ca.issuer_cache_ttl` passes or it is evicted when the issuer is archived or
-destroyed, as another instance does. A lookup by the label reads the row again.
-Fix: the registry reads the row by its ID itself, under the generation of the
-org (a lookup by ID for the publisher and the backend), or the caller takes the
+`InvalidateIssuer` drops the built issuer of a row, and nothing keeps one from
+being added afterwards that was built from a row read before the mutation: by
+a lookup of the registry (`Resolve` by a label, `IssuerBySKID`) that read
+before the commit and builds after the invalidation, or from a row that the
+caller read and passes (`Registry.Issuer` for the CRL publisher,
+`ResolveRequest.Issuer` for a request that names its signing issuer by ID).
+The resolutions of the labels are guarded by the generation of the org; the
+built issuers are not. `IssuerBySKID`, `IssuerByKeyHash` and
+`IssuerByNameHash` look in memory first, so they answer with that issuer
+until a lookup has a newer row of it, or until `ca.issuer_cache_ttl` passes or
+it is evicted when the issuer is archived or destroyed, as another instance
+does. A request by a label is not affected: it reads the label again, and the
+current row builds the issuer again or refuses the request. Fix: compare the
+generation of the org when a built issuer is added, as for the labels, with
+one build shared by the requests that wait for it; for a row of the caller,
+the registry reads the row by its ID itself, or the caller takes the
 generation before it reads and passes it with the row.
 
 ### F-072: A read that predates `Forget` loads the deleted key provider again
@@ -223,7 +228,7 @@ version of the row. `Forget` only removes: a lookup that read the row before
 the row was deleted can add the provider after it, and the issuers of the org
 are then built with it until `ca.issuer_cache_ttl` passes, as on another
 instance. Fix: a generation that `Forget` raises and `load` compares, as the
-registry has for its issuers and profiles.
+registry has for the resolutions of its labels.
 
 ### F-073: A changed OCSP responder profile does not reach the issuers in memory
 
