@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-086.
+not, since an item is removed when it is fixed. The next free ID is F-091.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -32,12 +32,12 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-073 | internal/ca: Registry.InvalidateProfile, responderProfile; server/service/backend: RegisterProfile, DeleteProfile | A changed OCSP responder profile does not reach the issuers in memory | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
-| F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
 | F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
 | F-080 | server/service/orgs: DeleteInvite | The withdrawal of an invitation leaves no event and no log | correctness | LOW      | Open           |
-| F-081 | server/app: App.Configuration, loadConfig, WithConfiguration | A configuration that failed its checks is returned by the next call | correctness | LOW      | Open           |
+| F-083 | server/app: App.dryRun; server/appcontainer: the constructors | The dry run accepts settings that the start refuses: unknown services and tasks, and what most constructors load | correctness | LOW      | Open           |
 | F-084 | internal/db/pgsql/query: UpdateIssuer, ActivateIssuer, SetIssuerStatus; internal/ca: newer | Updates of an issuer that overlap can leave its current row with an `updated_at` that is not greater | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
+| F-090 | server/app: App.Run | The dry run opens the metrics port | correctness | LOW      | Open           |
 
 ## Details
 
@@ -285,15 +285,6 @@ not_allowed`. Nothing says so when the configuration is loaded. Fix: take the
 entries to lower case when the configuration is loaded, and compare the host of
 the URL in lower case.
 
-### F-077: The dry run does not load the OAuth2 clients
-
-`App.Run` with `--dry-run` checks the configuration and the schema of the DB,
-and then returns. The file of `auth.oauth2_clients` is loaded by the container
-when the auth service of a listener is created, so a file that is missing, does
-not parse or has two clients for one domain passes the dry run and fails the
-real start. Fix: load the clients in the dry run too, when an enabled listener
-has the auth service.
-
 ### F-079: The invitations of a deleted org or project are kept
 
 `DeleteOrg` and `DeleteProject` set the status Inactive and keep the pending
@@ -311,16 +302,19 @@ no line. The events of an org so show an invitation and never its end, unless it
 was accepted. Fix: an event type for the org and for the project scope, recorded
 with a NOTICE line when an invitation was deleted, and not when none matched.
 
-### F-081: A configuration that failed its checks is kept
+### F-083: The dry run accepts settings that the start refuses
 
-`App.loadConfig` assigns the configuration to the `App` before it is validated
-and checked, and `App.Configuration` loads only when none is assigned. After a
-load that failed, the next call of `Configuration` returns the configuration
-that was refused, without an error. `WithConfiguration` takes a configuration
-that is neither validated nor checked. `cmd/trustycasvc` exits at the first
-error and nothing but tests calls `WithConfiguration`, so the service does not
-reach either today. Fix: assign the configuration when its checks have passed,
-and run the same checks on the one that `WithConfiguration` takes.
+After the checks of `App.loadConfig`, `--dry-run` opens the DB and loads the
+OAuth2 clients, and nothing else. It does not look up the names in the
+`services` of an enabled listener (`service.Factories`) and in `tasks`
+(`tasks.Factories`), and it does not run the other constructors of the
+container that these services and tasks need: a `jwt_provider` file that does
+not exist, or a `cache.provider` that is not supported, passes the dry run and
+fails the start. Fix: in `App.dryRun`, look up the names, and resolve the
+constructors that the enabled listeners and the tasks need where that has no
+side effect. It must open no listener, no metrics port and no connection that
+the dry run does not need: of a constructor that connects (Redis, a KMS), check
+only the settings. It can be done one constructor at a time.
 
 ### F-084: Updates of an issuer that overlap can leave its current row with an `updated_at` that is not greater
 
@@ -349,3 +343,11 @@ build ends after the invalidation, the issuer of the former row is added and
 found as in F-071. The registry cannot tell when the row was read. Fix, after
 F-071: the registry reads the row by its ID itself under the generation, or
 the caller takes the generation before it reads and passes it with the row.
+
+### F-090: The dry run opens the metrics port
+
+`App.Run` sets up the metrics before it reaches the branch of `--dry-run`, so a
+dry run with the Prometheus metrics enabled listens on their address. Next to a
+running instance of the same configuration it fails with the address in use,
+though it is meant to check the configuration without starting anything. Fix:
+set up the metrics after the branch of the dry run.
