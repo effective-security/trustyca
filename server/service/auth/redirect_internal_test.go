@@ -5,6 +5,7 @@ import (
 
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // Test_isAllowedRedirect covers the host of a redirect URL: it is one of
@@ -24,11 +25,13 @@ func Test_isAllowedRedirect(t *testing.T) {
 					"app.example.com",
 					"kiosk.example.com",
 					"2001:db8::1",
-					"b\u00FCcher.example",
+					"xn--bcher-kva.example",
 				},
 			},
 		},
 	}
+
+	require.NoError(t, config.CheckRedirectDomains(s.cfg.Auth.AllowedRedirectDomains))
 
 	for _, tc := range []struct {
 		name     string
@@ -39,14 +42,14 @@ func Test_isAllowedRedirect(t *testing.T) {
 		{name: "port", redirect: "http://app.example.com:8080/cb"},
 		{name: "user", redirect: "https://user@app.example.com/cb"},
 		{name: "ipv6", redirect: "https://[2001:db8::1]:8443/cb"},
-		{name: "not_ascii", redirect: "https://b\u00FCcher.example/cb"},
+		{name: "other_script", redirect: "https://xn--bcher-kva.example/cb"},
 
 		{name: "capitals", redirect: "https://APP.EXAMPLE.COM/cb"},
 		{name: "mixed_case", redirect: "HTTPS://App.Example.com/Cb"},
 		{name: "mixed_case_port", redirect: "https://Kiosk.Example.com:8443/cb"},
 		{name: "capitals_query_fragment", redirect: "https://App.Example.com/cb?next=%2FHome&a=B#Top"},
 		{name: "ipv6_capitals", redirect: "https://[2001:DB8::1]:8443/cb"},
-		{name: "not_ascii_capitals", redirect: "https://B\u00FCCHER.example/cb"},
+		{name: "other_script_capitals", redirect: "https://XN--Bcher-KVA.example/cb"},
 
 		{name: "other_host", redirect: "https://evil.example/cb", err: notAllowed},
 		{name: "parent", redirect: "https://example.com/cb", err: notAllowed},
@@ -70,8 +73,8 @@ func Test_isAllowedRedirect(t *testing.T) {
 		{name: "capital_i_with_dot", redirect: "https://k\u0130osk.example.com/cb", err: notAllowed},
 		{name: "long_s", redirect: "https://kio\u017Fk.example.com/cb", err: notAllowed},
 		{name: "full_width", redirect: "https://\uFF41pp.example.com/cb", err: notAllowed},
-		{name: "not_ascii_other_case", redirect: "https://b\u00DCcher.example/cb", err: notAllowed},
-		{name: "punycode", redirect: "https://xn--bcher-kva.example/cb", err: notAllowed},
+		{name: "not_ascii", redirect: "https://b\u00FCcher.example/cb", err: notAllowed},
+		{name: "not_ascii_capitals", redirect: "https://b\u00DCcher.example/cb", err: notAllowed},
 
 		{name: "empty", redirect: "", err: notAllowed},
 		{name: "relative", redirect: "/cb", err: notAllowed},
