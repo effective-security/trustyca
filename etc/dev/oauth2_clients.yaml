@@ -26,6 +26,8 @@ clients:
     domains:
       # if domains is set then the caller can not use `google` as provider_id,
       # and only emails from these domains are allowed to use this provider.
+      # Without domains the provider serves every domain: a login by email
+      # selects it for a domain whose mail is with Google (its MX records).
       - tbilicode.com
       - effectivesecurity.pt
   # the local provider of a local instance (service.environment: local in

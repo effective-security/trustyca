@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-064.
+not, since an item is removed when it is fixed. The next free ID is F-065.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -27,6 +27,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-060 | internal/ca: Registry.FindIssuer, InvalidateIssuer | A lookup that runs during a renewal can cache the replaced issuer after the invalidation | correctness | LOW      | Open           |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
 | F-063 | server/appcontainer: provideDb; server/service/backend: newOrgProvidersEnv | A test that builds an app container leaves its DB connections open | test gap    | LOW      | Open           |
+| F-064 | server/service/auth: AuthProviderForEmail, isEmailAllowedLogin | A refused login by email stays refused for five minutes after an invitation or a DB failure | correctness | LOW      | Open           |
 
 ## Details
 
@@ -191,3 +192,15 @@ test process ends. One run stays under the limit of the local PostgreSQL;
 "remaining connection slots are reserved". The servers build one container for
 their lifetime. Fix: close the provider with the container, after the services
 that use it, or in the test helpers.
+
+### F-064: The refusal of a login by email outlives its reason
+
+`AuthProviderForEmail` remembers for five minutes, on each instance, that an
+address is not admitted to the login by email. Nothing drops the entry when the
+address is invited, so a person who tried before the invitation gets `login is
+restricted to invited users only` from that instance until the entry expires.
+`isEmailAllowedLogin` also ignores the errors of `GetUserByEmail` and
+`GetUserInvites`: a DB failure is the same refusal, and is remembered too. A
+login that names its provider is not affected. Fix: answer a DB failure as
+unavailable without remembering it, and drop the entry of the address when an
+invitation is created, or keep refusals for a much shorter time.

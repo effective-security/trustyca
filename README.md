@@ -242,6 +242,33 @@ To bootstrap an empty installation, sign in as a configured `trustyca-admin`
 and create the first organization. An email mapped only under `jwt_dpop`
 requires a DPoP login for this exemption.
 
+### Login by email
+
+`trustyca auth login <email>`, and a console login with
+`idpuser.email=<email>`, name an address and no provider. The server first
+decides whether the address may start a login: its domain is in
+`auth.allowed_domains`, it is a `trustyca-admin` of the listener (the
+`jwt` or `jwt_dpop` email mapping), it is a user, or it has an invitation.
+Any other address is refused with `login is restricted to invited users
+only`. Then it chooses the identity provider:
+
+1. the client of `auth.oauth2_clients` that lists the address in `emails`
+   or its domain in `domains`;
+2. otherwise the provider that receives the mail of the domain. The server
+   reads the MX records of the domain, and a domain whose mail is with Google
+   Workspace or Gmail signs in with `google`. This takes a `google` client
+   without `domains`: one that lists domains serves only those. The server
+   needs a resolver for public names; a query is given 3 seconds.
+
+An address with neither is refused with `no provider for email`: name the
+provider instead (`trustyca auth login google`). `trustyca auth providers
+--email <email>` prints the provider the server chooses.
+
+Being admitted here sends the browser to the identity provider and nothing
+more. With `auth.require_invitations: true` the callback still requires a
+grant or an invitation for the address the provider verified, as described
+in the previous section: an allowed domain alone is insufficient.
+
 ### Local identity provider
 
 The dev configuration (`service.environment: local` in `service.cluster:

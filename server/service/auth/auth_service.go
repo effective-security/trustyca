@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/restserver"
@@ -52,6 +53,11 @@ type Service struct {
 	oauthProvider *oauth2client.Provider
 
 	allowedEmailsCache *expirable.LRU[string, *oauth2client.Client] // email -> *oauth2client.Client, or nil if not allowed
+
+	// lookupMX resolves the mail exchangers of the domain of a login by
+	// email that no provider is configured for; nil is the resolver of the
+	// host. The tests replace it.
+	lookupMX mxLookup
 }
 
 // Factory returns a factory of the service
@@ -88,6 +94,7 @@ func Factory(server gserver.GServer) any {
 			authorizer:     authorizer,
 
 			allowedEmailsCache: expirable.NewLRU[string, *oauth2client.Client](100, nil, 5*time.Minute),
+			lookupMX:           resolveMX,
 		}
 
 		server.AddService(svc)
@@ -204,6 +211,14 @@ func (s *Service) SetAuthProvider(ctx context.Context, cfg *oauth2client.ClientC
 // On a local instance (config.Service.IsLocal) an address with the
 // localEmailPrefix signs in through the `local` provider. The callback still enforces
 // RequireInvitations. Elsewhere it is an ordinary address.
+//
+// The provider of an admitted address (isEmailAllowedLogin) is the one whose
+// configuration lists the address or its domain, else the one that receives
+// the mail of the domain (clientForMX), when it is configured for every
+// domain. The answer is remembered for a few minutes: the provider, or the
+// refusal of an address that is not admitted. An admitted address with no
+// provider is resolved again by the next call, so a failure of the DNS does
+// not deny it.
 func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (cl *oauth2client.Client, err error) {
 	if strings.HasPrefix(email, localEmailPrefix) && s.isLocal() {
 		return s.AuthProvider(ctx, pb.IDP_Local)
@@ -217,18 +232,26 @@ func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (cl *o
 	}
 
 	defer func() {
-		s.allowedEmailsCache.Add(email, cl)
+		// a cached nil is answered as errRestrictedUsers: it stands for
+		// that refusal only
+		if cl != nil || errors.Is(err, errRestrictedUsers) {
+			s.allowedEmailsCache.Add(email, cl)
+		}
 	}()
 
 	err = s.isEmailAllowedLogin(ctx, email)
 	if err != nil {
-		return
+		return nil, err
 	}
 	cl = s.oauthProvider.ClientForEmail(email)
 	if cl == nil {
-		err = httperror.Forbidden("no provider for email: %s", email)
+		// no provider lists the address or its domain
+		cl = s.clientForMX(ctx, email)
 	}
-	return
+	if cl == nil {
+		return nil, httperror.Forbidden("no provider for email: %s", email)
+	}
+	return cl, nil
 }
 
 func (s *Service) isAllowedRedirect(redirect string) error {
@@ -247,10 +270,23 @@ func (s *Service) isAllowedRedirect(redirect string) error {
 	return nil
 }
 
+// isEmailAllowedLogin admits an address to the login by email before any
+// identity provider is involved: an address of auth.allowed_domains, an
+// operator of the listener (the `trustyca-admin` email mapping of either
+// login method, since the method is not known yet), a user, or an invitee.
+// Any other address is errRestrictedUsers. It decides who is sent to an
+// identity provider, not who gets a token: the callback checks
+// auth.require_invitations for the verified address and the method of the
+// login.
 func (s *Service) isEmailAllowedLogin(ctx context.Context, email string) error {
 	parts := strings.Split(email, "@")
 	domain := parts[len(parts)-1]
 	if slices.ContainsString(s.cfg.Auth.AllowedDomains, domain) {
+		return nil
+	}
+
+	identities := s.server.Configuration().IdentityMap
+	if loginAdmin(identities, email, false) || loginAdmin(identities, email, true) {
 		return nil
 	}
 
