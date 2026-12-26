@@ -338,6 +338,7 @@ func (f *fakeDb) RegisterProfile(_ context.Context, m *model.CertificateProfile)
 			cur.IssuerLabel = im.IssuerLabel
 			cur.Status = im.Status
 			cur.Config = im.Config
+			// at least a millisecond later, as the DB sets it
 			cur.UpdatedAt = xdb.UTC(cur.UpdatedAt.UTC().Add(time.Millisecond))
 			res := *cur
 			return &res, nil

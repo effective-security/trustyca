@@ -735,7 +735,9 @@ func addProfile(issuer *authority.Issuer, p *model.CertificateProfile) (string, 
 
 // profileName is the name a profile row is registered under in an issuer.
 // An issuer serves profiles of several scopes with equal labels, and a
-// replaced profile keeps its ID, so the name is the ID and the version.
+// replaced profile keeps its ID, so the name is the ID and the version: every
+// replacement gives the row an updated_at that is greater by a millisecond or
+// more.
 func profileName(p *model.CertificateProfile) string {
 	return idString(p.ID) + "@" + strconv.FormatInt(p.UpdatedAt.UnixMilli(), 10)
 }

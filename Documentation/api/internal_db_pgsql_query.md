@@ -497,7 +497,7 @@ func DeleteMember(args ...any) (string, string)
 DeleteMember returns SQL query
 
 <a name="DeleteRowByID"></a>
-## func [DeleteRowByID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/common.go#L51>)
+## func [DeleteRowByID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/common.go#L59>)
 
 ```go
 func DeleteRowByID(args ...any) (string, string)
@@ -506,7 +506,7 @@ func DeleteRowByID(args ...any) (string, string)
 DeleteRowByID returns SQL query, the first argument is the table info
 
 <a name="DeleteRowByOrgAndID"></a>
-## func [DeleteRowByOrgAndID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/common.go#L62>)
+## func [DeleteRowByOrgAndID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/common.go#L70>)
 
 ```go
 func DeleteRowByOrgAndID(args ...any) (string, string)
@@ -560,7 +560,7 @@ func FindIssuer(args ...any) (string, string)
 FindIssuer returns SQL query to find an issuer by scope and label, one row at most: a renewed issuer shares its label with the ones it replaced, so the Active issuer comes first, then the Pending one, then the newest of the others.
 
 <a name="FindProfile"></a>
-## func [FindProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L61>)
+## func [FindProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L63>)
 
 ```go
 func FindProfile(args ...any) (string, string)
@@ -767,7 +767,7 @@ func GetRevoked(args ...any) (string, string)
 GetRevoked returns SQL query to find the revocation of a certificate
 
 <a name="GetRowByColumn"></a>
-## func [GetRowByColumn](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/common.go#L40>)
+## func [GetRowByColumn](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/common.go#L48>)
 
 ```go
 func GetRowByColumn(args ...any) (string, string)
@@ -776,7 +776,7 @@ func GetRowByColumn(args ...any) (string, string)
 GetRowByColumn returns SQL query, the first argument is the table info, the second argument is the column name
 
 <a name="GetRowByID"></a>
-## func [GetRowByID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/common.go#L29>)
+## func [GetRowByID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/common.go#L37>)
 
 ```go
 func GetRowByID(args ...any) (string, string)
@@ -929,7 +929,7 @@ func ListOrgs(args ...any) (string, string)
 ListOrgs returns SQL query: the orgs by name, then by id, paged by a cursor on that key \(ParseNameCursor, EncodeNameCursor\)
 
 <a name="ListProfiles"></a>
-## func [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L135>)
+## func [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L137>)
 
 ```go
 func ListProfiles(args ...any) (string, string)
@@ -1145,13 +1145,13 @@ func RegisterOrg(args ...any) (string, string)
 RegisterOrg registers a new org
 
 <a name="RegisterProfile"></a>
-## func [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L14>)
+## func [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L16>)
 
 ```go
 func RegisterProfile(args ...any) (string, string)
 ```
 
-RegisterProfile returns SQL query to create a certificate profile, or to replace the issuer label, status and config of the profile with the same label in the same scope
+RegisterProfile returns SQL query to create a certificate profile, or to replace the issuer label, status and config of the profile with the same label in the same scope. The updated\_at of a replaced profile is greater than the former one, also when the two are of one millisecond: an issuer in memory tells the versions of a profile by it.
 
 <a name="RegisterProject"></a>
 ## func [RegisterProject](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/project.go#L11>)
@@ -1379,7 +1379,7 @@ func UseAPIKey(args ...any) (string, string)
 UseAPIKey increments the used count and sets the used at time
 
 <a name="BuildQueryFunc"></a>
-## type [BuildQueryFunc](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/common.go#L25>)
+## type [BuildQueryFunc](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/common.go#L33>)
 
 BuildQueryFunc returns SQL query and name
 
@@ -1795,7 +1795,7 @@ func (r *FindIssuerRequest) Validate() error
 Validate returns ErrOrgRequired when the request names no org
 
 <a name="FindProfileRequest"></a>
-## type [FindProfileRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L41-L45>)
+## type [FindProfileRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L43-L47>)
 
 FindProfileRequest specifies a profile by its exact scope and label: the org is required, a zero ProjectID is the org scope
 
@@ -1808,7 +1808,7 @@ type FindProfileRequest struct {
 ```
 
 <a name="FindProfileRequest.QueryParams"></a>
-### func \(\*FindProfileRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L53>)
+### func \(\*FindProfileRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L55>)
 
 ```go
 func (r *FindProfileRequest) QueryParams() xdb.QueryParams
@@ -1817,7 +1817,7 @@ func (r *FindProfileRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="FindProfileRequest.Validate"></a>
-### func \(\*FindProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L48>)
+### func \(\*FindProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L50>)
 
 ```go
 func (r *FindProfileRequest) Validate() error
@@ -2361,7 +2361,7 @@ func (r *ListOrgsRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="ListProfilesRequest"></a>
-## type [ListProfilesRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L76-L105>)
+## type [ListProfilesRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L78-L107>)
 
 ListProfilesRequest defines request to list certificate profiles, newest first. The request names its org scope: OrgID or AllOrgs; without ProjectID and Scope the profiles of every scope of the org are returned.
 
@@ -2399,7 +2399,7 @@ type ListProfilesRequest struct {
 ```
 
 <a name="ListProfilesRequest.QueryParams"></a>
-### func \(\*ListProfilesRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L113>)
+### func \(\*ListProfilesRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L115>)
 
 ```go
 func (r *ListProfilesRequest) QueryParams() xdb.QueryParams
@@ -2408,7 +2408,7 @@ func (r *ListProfilesRequest) QueryParams() xdb.QueryParams
 QueryParams returns the query params builder
 
 <a name="ListProfilesRequest.Validate"></a>
-### func \(\*ListProfilesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L108>)
+### func \(\*ListProfilesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/profile.go#L110>)
 
 ```go
 func (r *ListProfilesRequest) Validate() error

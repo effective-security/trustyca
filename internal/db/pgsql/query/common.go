@@ -11,15 +11,23 @@ const (
 	exprEmptyString = "''"
 	exprNull        = "NULL"
 	exprCount       = "COUNT(*)"
-	// exprNextUpdatedAt is an updated_at that is greater than the one the row
-	// has. Now() alone is not: it is the start of the transaction, so two
-	// updates that commit in the reverse order of their start, or within one
-	// millisecond, the precision of the column, would not raise it. Updates
-	// use it for a row whose readers tell its versions by updated_at. It names
-	// the column of the updated row, so it is for an UPDATE and not for an
-	// ON CONFLICT clause, where the name is ambiguous.
-	exprNextUpdatedAt = "GREATEST(Now(), updated_at + INTERVAL '1 millisecond')"
 )
+
+// exprNextUpdatedAt is nextUpdatedAt of the updated row. It names the column
+// without its table, so it is for an UPDATE and not for an ON CONFLICT clause,
+// where the name is ambiguous.
+var exprNextUpdatedAt = nextUpdatedAt("updated_at")
+
+// nextUpdatedAt returns the SQL expression of an updated_at that is greater
+// than the one the row has. Now() alone is not: it is the start of the
+// transaction, so two updates that commit in the reverse order of their start,
+// or within one millisecond, the precision of the column, would not raise it.
+// Updates use it for a row whose readers tell its versions by updated_at. The
+// column is the updated_at of the stored row: an UPDATE uses exprNextUpdatedAt,
+// and an ON CONFLICT clause names the column by its table.
+func nextUpdatedAt(column string) string {
+	return "GREATEST(" + exprNow + ", " + column + " + INTERVAL '1 millisecond')"
+}
 
 // BuildQueryFunc returns SQL query and name
 type BuildQueryFunc func(args ...any) (string, string)
