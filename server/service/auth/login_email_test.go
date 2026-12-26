@@ -801,6 +801,62 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 		assert.Equal(t, 2, edb.count(email))
 	})
 
+	t.Run("admission_read_during_lookup", func(t *testing.T) {
+		// a login on an instance that nobody tells reads that the address
+		// is not admitted, and is held with that answer. The address is
+		// invited on another instance, and a second login on this instance
+		// reads the admission and answers before the first one does. The
+		// first is refused, as it read, but the instance has seen the
+		// admission by then: it does not remember that refusal, and the
+		// next login asks the DB
+		other, err := service.WithEmailMemory(time.Now)
+		require.NoError(t, err)
+		// the same instance, with the memory of other, over the DB itself:
+		// its read is not held
+		second := other.WithDb(testDb)
+		email := emailAt(domain)
+		held, release := edb.hold()
+		defer release()
+
+		first := startLookup(other, email)
+		requireHeld(t, held, first)
+		inviteEmail(t, email)
+		requireProvider(t, second, email, pb.IDP_Google)
+		release()
+		err = lookupAnswer(t, first)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), restrictedLogin)
+		assert.Equal(t, 1, edb.count(email))
+
+		requireProvider(t, other, email, pb.IDP_Google)
+		assert.Equal(t, 2, edb.count(email))
+	})
+
+	t.Run("allowed_domain_during_lookup", func(t *testing.T) {
+		// an address that the configuration admits is read from no DB and
+		// is no news for the memory of refusals: its login, while another
+		// address is being refused, leaves that refusal remembered
+		allowed := newDomain()
+		allowDomains(t, allowed)
+		mx.set(allowed, googleMX)
+		other, err := service.WithEmailMemory(time.Now)
+		require.NoError(t, err)
+		email := emailAt(domain)
+		held, release := edb.hold()
+		defer release()
+
+		first := startLookup(other, email)
+		requireHeld(t, held, first)
+		requireProvider(t, other, emailAt(allowed), pb.IDP_Google)
+		release()
+		err = lookupAnswer(t, first)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), restrictedLogin)
+
+		requireRestricted(t, other, email)
+		assert.Equal(t, 1, edb.count(email))
+	})
+
 	t.Run("signed_up_other_listener", func(t *testing.T) {
 		// the first login of a user tells the auth services of the other
 		// listeners of the process too

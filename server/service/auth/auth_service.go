@@ -338,8 +338,10 @@ func (s *Service) providerForEmail(ctx context.Context, email string) (*oauth2cl
 // EmailAdmitted tells the service that the address may now start a login by
 // email: it was invited, or it is a user. The service forgets that it
 // refused the address; the instances that are not told keep their refusal
-// for refusalTTL at most. The address can be written in any way: it is
-// taken to its one form (normalEmail).
+// for refusalTTL at most, or until one of their logins reads the admission
+// from the DB (isEmailAllowedLogin), which a remembered refusal keeps from
+// asking. The address can be written in any way: it is taken to its one
+// form (normalEmail).
 func (s *Service) EmailAdmitted(email string) {
 	s.refusedEmails.admit(normalEmail(email))
 }
@@ -408,6 +410,13 @@ func (s *Service) isAllowedRedirect(redirect string) error {
 // deletes the invitation it accepts (AcceptInvites), so an address that is
 // admitted all along is never read as neither.
 //
+// An admission that is read from the DB ends the refusal of the address in
+// the memory of the instance, as EmailAdmitted does: a login that read the
+// DB before the admission and answers after this one does not remember its
+// refusal (emailRefusals.admit). It keeps nothing for the address, and it
+// skips no read: the next call asks the DB again. An address that the
+// configuration admits is never refused, so nothing is done for it.
+//
 // The address is in the form of normalEmail, and every source is asked in
 // that form: the allowed domains are compared in it, however they are
 // written in the configuration, the DB compares in lower case, and the
@@ -441,7 +450,12 @@ func (s *Service) isEmailAllowedLogin(ctx context.Context, email string) error {
 		return admissionUnavailable(ctx, errors.WithMessage(err, "unable to read the admission of a login by email"))
 	}
 	if admitted {
-		// a user, or invited
+		// a user, or invited: the instance has seen the admission, as when
+		// it is told of one (EmailAdmitted). A login that asked the DB
+		// before the invitation or the user was there may still be on its
+		// way to remember a refusal, which the next login would be answered
+		// with.
+		s.refusedEmails.admit(email)
 		return nil
 	}
 

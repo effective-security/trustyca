@@ -16,7 +16,8 @@ const (
 	// reach the DB: an instance looks an address up once in it. It is also
 	// the longest a refusal outlives its reason on an instance that nobody
 	// tells about the admission (EmailAdmitted reaches the instances of the
-	// process that created the invitation or the user, not the others).
+	// process that created the invitation or the user, not the others, and
+	// a remembered refusal keeps an instance from reading the admission).
 	// Half a minute is less than it takes to ask for an invitation, get it
 	// and try again.
 	refusalTTL = 30 * time.Second
@@ -37,6 +38,19 @@ const (
 // behind after admit returns, and none lasts longer than ttl after the DB
 // was asked, however late its answer is recorded.
 //
+// The instance learns of an admission in two ways, and both call admit:
+// it is told (Service.EmailAdmitted), or one of its logins reads from the
+// DB that the address is admitted (Service.isEmailAllowedLogin). Without
+// the second, a login that read a refusal before an invitation made
+// elsewhere would record it after another login of the instance had
+// already answered with the admission, and the next one would be refused
+// from memory. admit keeps nothing for the address it is given: it counts
+// one generation and removes the refusal, if there is one, so the memory
+// does not grow with the admitted addresses. Since the generation is one
+// for all addresses, a refusal of any address that is being read when
+// another one is admitted is not recorded either: its next login asks the
+// DB again, which is the price of keeping nothing for an address.
+//
 // Nothing runs on its own for it. A refusal whose time is over is absent:
 // lookup drops the one it is asked for, and add drops every one of them
 // before it keeps another, so what an instance holds is what was refused
@@ -45,7 +59,8 @@ type emailRefusals struct {
 	mu  sync.Mutex
 	ttl time.Duration
 	now func() time.Time
-	// generation counts the admissions
+	// generation counts the admissions the instance learned of: those it
+	// was told and those its logins read from the DB
 	generation uint64
 	// until is the time the refusal of an address ends, by address as the
 	// caller gives it: the one form of normalEmail
@@ -123,7 +138,9 @@ func (r *emailRefusals) dropEnded(now time.Time) {
 }
 
 // admit forgets the refusal of the address, and keeps the lookups that are
-// reading the DB from recording one
+// reading the DB from recording one. It is called for an address the
+// instance is told about and for every one a login reads as admitted,
+// refused before or not: a lock, a count and a removal, and no entry kept.
 func (r *emailRefusals) admit(email string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
