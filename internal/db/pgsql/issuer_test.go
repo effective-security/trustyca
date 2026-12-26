@@ -1,10 +1,13 @@
 package pgsql_test
 
 import (
+	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
@@ -349,6 +352,183 @@ func Test_Issuer_Activate(t *testing.T) {
 	list, err = provider.ListIssuers(ctx, &query.ListIssuersRequest{OrgID: org.ID.UInt64(), Status: pb.IssuerStatus_Pending, Limit: 10})
 	require.NoError(t, err)
 	assert.Empty(t, list.Rows)
+}
+
+// waitingBackendQuery tells whether the backend waits for a lock
+const waitingBackendQuery = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid = $1 AND wait_event_type = 'Lock')"
+
+// Test_Issuer_UpdatedAt covers the order of the versions of an issuer: every
+// update of the row has a greater updated_at than the one before, also when
+// the clock of its transaction does not. The issuers in memory are built again
+// by that order.
+func Test_Issuer_UpdatedAt(t *testing.T) {
+	_, org := setupOwnerAndOrg(t, "Test_Issuer_UpdatedAt")
+	orgID := org.ID.UInt64()
+	root := testutils.NewTestCA(t, "Updated Root", nil)
+
+	config := func(id uint64, crlExpiry string) *query.UpdateIssuerRequest {
+		js, err := model.MarshalJSONValue(&pb.IssuerConfig{CrlExpiry: crlExpiry})
+		require.NoError(t, err)
+		return &query.UpdateIssuerRequest{ID: id, OrgID: orgID, Config: json.RawMessage(js)}
+	}
+	requireStored := func(t *testing.T, last *model.Issuer) {
+		t.Helper()
+		stored, err := provider.GetIssuer(ctx, last.ID.UInt64())
+		require.NoError(t, err)
+		assert.Equal(t, last.UpdatedAt.UTC(), stored.UpdatedAt.UTC(), "the update returns the stored time")
+		assert.Equal(t, last.Status, stored.Status)
+	}
+
+	// Now() is the start of the transaction, so it is one time for the insert
+	// and for every update
+	t.Run("one_transaction", func(t *testing.T) {
+		sub := testutils.NewTestCA(t, "Updated Sub", root)
+		pending := newTestIssuer(org.ID, xdb.ID(0), "updated", sub, pb.AuthorityType_Issuing, xdb.ID(0))
+		pending.ID = provider.NextID()
+		pending.Status = pb.IssuerStatus_Pending
+		pending.CsrPem = "-----BEGIN CERTIFICATE REQUEST-----\nMIIB\n-----END CERTIFICATE REQUEST-----\n"
+		id := pending.ID.UInt64()
+		t.Cleanup(func() {
+			_, _ = provider.DeleteIssuer(ctx, orgID, id)
+		})
+
+		var last *model.Issuer
+		err := provider.WithAuthorityTx(ctx, orgID, false, func(tx db.AuthorityTx) error {
+			var err error
+			last, err = tx.RegisterIssuer(ctx, pending, nil)
+			if err != nil {
+				return err
+			}
+			updates := []struct {
+				name   string
+				update func() (*model.Issuer, error)
+			}{
+				{"settings of a Pending issuer", func() (*model.Issuer, error) {
+					return tx.UpdateIssuer(ctx, config(id, "24h"))
+				}},
+				{"activate", func() (*model.Issuer, error) {
+					return tx.ActivateIssuer(ctx, last)
+				}},
+				{"settings", func() (*model.Issuer, error) {
+					return tx.UpdateIssuer(ctx, config(id, "48h"))
+				}},
+				{"archive", func() (*model.Issuer, error) {
+					return tx.ArchiveIssuer(ctx, orgID, id)
+				}},
+				{"destroy", func() (*model.Issuer, error) {
+					return tx.UpdateIssuer(ctx, &query.UpdateIssuerRequest{ID: id, OrgID: orgID, Status: pb.IssuerStatus_Destroyed})
+				}},
+			}
+			for _, u := range updates {
+				upd, err := u.update()
+				if err != nil {
+					return errors.WithMessage(err, u.name)
+				}
+				assert.Truef(t, upd.UpdatedAt.UTC().After(last.UpdatedAt.UTC()),
+					"%s: %s is not after %s", u.name, upd.UpdatedAt.UTC(), last.UpdatedAt.UTC())
+				last = upd
+			}
+			return nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, pb.IssuerStatus_Destroyed, last.Status)
+		requireStored(t, last)
+	})
+
+	// the transaction that updates last started first: its Now() is older than
+	// the updated_at it finds
+	t.Run("reverse_order", func(t *testing.T) {
+		issuer := registerIssuer(t, newTestIssuer(org.ID, xdb.ID(0), "reverse", testutils.NewTestCA(t, "Reverse Sub", root), pb.AuthorityType_Issuing, xdb.ID(0)))
+		id := issuer.ID.UInt64()
+
+		tx, err := provider.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		defer func() { _ = tx.Close() }()
+		older, ok := tx.(db.CaDb)
+		require.True(t, ok)
+		var started time.Time
+		require.NoError(t, tx.QueryRowContext(ctx, "SELECT Now()").Scan(&started))
+
+		// two updates, each at least a millisecond after the one before: the
+		// second is later than the start also when all are in one millisecond
+		_, err = provider.UpdateIssuer(ctx, config(id, "12h"))
+		require.NoError(t, err)
+		first, err := provider.UpdateIssuer(ctx, config(id, "24h"))
+		require.NoError(t, err)
+		require.Truef(t, started.Before(first.UpdatedAt.UTC()),
+			"the transaction started at %s, not before %s", started.UTC(), first.UpdatedAt.UTC())
+
+		last, err := older.UpdateIssuer(ctx, config(id, "48h"))
+		require.NoError(t, err)
+		require.NoError(t, tx.Commit())
+		assert.Truef(t, last.UpdatedAt.UTC().After(first.UpdatedAt.UTC()),
+			"%s is not after %s", last.UpdatedAt.UTC(), first.UpdatedAt.UTC())
+		requireStored(t, last)
+	})
+
+	// an update that waits for the row lock of another one starts with the
+	// row before that one: PostgreSQL computes updated_at from the version
+	// that the other transaction committed
+	t.Run("blocked", func(t *testing.T) {
+		issuer := registerIssuer(t, newTestIssuer(org.ID, xdb.ID(0), "blocked", testutils.NewTestCA(t, "Blocked Sub", root), pb.AuthorityType_Issuing, xdb.ID(0)))
+		id := issuer.ID.UInt64()
+
+		waiter, err := provider.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		defer func() { _ = waiter.Close() }()
+		blocked, ok := waiter.(db.CaDb)
+		require.True(t, ok)
+		var pid int
+		var started time.Time
+		require.NoError(t, waiter.QueryRowContext(ctx, "SELECT pg_backend_pid(), Now()").Scan(&pid, &started))
+
+		// when the test fails, the lock is released first, then the update
+		// ends, and then its transaction is closed
+		var wg sync.WaitGroup
+		defer wg.Wait()
+		holder, err := provider.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		defer func() { _ = holder.Close() }()
+		holding, ok := holder.(db.CaDb)
+		require.True(t, ok)
+
+		// two updates, as in reverse_order: the stored time is later than the
+		// start of the waiting transaction
+		_, err = holding.UpdateIssuer(ctx, config(id, "12h"))
+		require.NoError(t, err)
+		first, err := holding.UpdateIssuer(ctx, config(id, "24h"))
+		require.NoError(t, err)
+		require.Truef(t, started.Before(first.UpdatedAt.UTC()),
+			"the transaction started at %s, not before %s", started.UTC(), first.UpdatedAt.UTC())
+
+		waitCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		req := config(id, "48h")
+		var last *model.Issuer
+		done := make(chan error, 1)
+		wg.Go(func() {
+			var err error
+			last, err = blocked.UpdateIssuer(waitCtx, req)
+			done <- err
+		})
+		require.Eventually(t, func() bool {
+			var waiting bool
+			err := provider.QueryRowContext(ctx, waitingBackendQuery, pid).Scan(&waiting)
+			return err == nil && waiting
+		}, 10*time.Second, 5*time.Millisecond, "the update waits for the lock")
+
+		require.NoError(t, holder.Commit())
+		select {
+		case err = <-done:
+			require.NoError(t, err)
+		case <-time.After(10 * time.Second):
+			require.FailNow(t, "the update still waits after the commit")
+		}
+		require.NoError(t, waiter.Commit())
+		assert.Truef(t, last.UpdatedAt.UTC().After(first.UpdatedAt.UTC()),
+			"%s is not after %s", last.UpdatedAt.UTC(), first.UpdatedAt.UTC())
+		requireStored(t, last)
+	})
 }
 
 // Test_Issuer_DeletePending covers the removal of an issuer that never got

@@ -105,10 +105,8 @@ type Options struct {
 // lookup with a newer row of it. A request that names a label does not sign
 // with it: the label is read again after the invalidation, and its row is
 // the current one: of another issuer after a renewal, and otherwise newer
-// than the built one, which builds the issuer again, when the updates of the
-// issuer did not overlap. Two updates that overlap, or that fall into one
-// millisecond, can leave the current row with an updated_at that is not
-// greater, and the built issuer then serves it with the former settings. A
+// than the built one, which builds the issuer again: every update of the
+// settings or the status of an issuer gives its row a greater updated_at. A
 // row that is no longer Active refuses the request.
 //
 // A Registry is safe for concurrent use.

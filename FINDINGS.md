@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-093.
+not, since an item is removed when it is fixed. The next free ID is F-095.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -34,8 +34,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
 | F-080 | server/service/orgs: DeleteInvite | The withdrawal of an invitation leaves no event and no log | correctness | LOW      | Open           |
 | F-083 | server/app: App.dryRun; server/appcontainer: the constructors | The dry run accepts settings that the start refuses: unknown services and tasks, and what most constructors load | correctness | LOW      | Open           |
-| F-084 | internal/db/pgsql/query: UpdateIssuer, ActivateIssuer, SetIssuerStatus; internal/ca: newer | Updates of an issuer that overlap can leave its current row with an `updated_at` that is not greater | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
+| F-088 | internal/db/pgsql/query: RegisterProfile; internal/ca: profileName, addProfile | Two replacements of a profile within one millisecond have one version, and an issuer in memory keeps the first | correctness | LOW      | Open           |
 | F-090 | server/app: App.Run | The dry run opens the metrics port | correctness | LOW      | Open           |
 | F-091 | internal/config: CheckRedirectDomains | An entry of `auth.allowed_redirect_domains` that is not a plain host name or address passes the check at load | config | LOW      | Open           |
 
@@ -221,14 +221,14 @@ labels are guarded by the generation of the org; the built issuers are not.
 so they answer with that issuer until a lookup has a newer row of it, or
 until `ca.issuer_cache_ttl` passes or it is evicted when the issuer is
 archived or destroyed, as another instance does. A request by a label is not
-affected: it reads the label again, and the current row builds the issuer
-again or refuses the request (F-084 has the exception). Fix: take the
-generation before the row is looked up, one of the whole registry for
-`IssuerBySKID`, which has no org before it reads, and compare it when the
-built issuer is added. The change must keep three things: the requests that
-wait for one build share it also when it is not kept; a build that is not
-kept leaves the entry of a retired key provider to the lookups by hash; a
-build that fails wakes one waiter, not all.
+affected: it reads the label again, and the current row, which is newer than
+the one of the built issuer, builds the issuer again or refuses the request.
+Fix: take the generation before the row is looked up, one of the whole
+registry for `IssuerBySKID`, which has no org before it reads, and compare it
+when the built issuer is added. The change must keep three things: the
+requests that wait for one build share it also when it is not kept; a build
+that is not kept leaves the entry of a retired key provider to the lookups by
+hash; a build that fails wakes one waiter, not all.
 
 ### F-072: A read that predates `Forget` loads the former version of a key provider again
 
@@ -306,24 +306,6 @@ side effect. It must open no listener, no metrics port and no connection that
 the dry run does not need: of a constructor that connects (Redis, a KMS), check
 only the settings. It can be done one constructor at a time.
 
-### F-084: Updates of an issuer that overlap can leave its current row with an `updated_at` that is not greater
-
-`Registry.entry` builds an issuer in memory again when the row has a greater
-`updated_at` than the built one (`newer`, a strict comparison). `UpdateIssuer`,
-`ActivateIssuer` and `SetIssuerStatus` set the column to `Now()`, the start of
-the transaction, and the column has milliseconds. The operations of an org
-share its lock, so only the row lock of the issuer orders two updates of it:
-two that commit in the reverse order of their start, or within one
-millisecond, leave the current row with an `updated_at` that is not greater
-than the one of the row before it. A built issuer of the former row that is
-in memory then (F-071, F-085, or on another instance) serves the current row
-until `ca.issuer_cache_ttl` passes or it is evicted. The effect is outdated
-settings only: a renewal has another row ID, and an issuer that is no longer
-Active is refused by its row. Fix: set `updated_at` in the three queries as
-the key providers do (`exprNextVersion` of `query/keyprovider.go`,
-`GREATEST(Now(), updated_at + INTERVAL '1 millisecond')`), so that every
-update of a row has a greater one.
-
 ### F-085: An issuer built from a row that a caller read before a mutation is kept after the invalidation
 
 `Registry.Issuer` (the CRL publisher) and `ResolveRequest.Issuer` (a request
@@ -333,6 +315,21 @@ build ends after the invalidation, the issuer of the former row is added and
 found as in F-071. The registry cannot tell when the row was read. Fix, after
 F-071: the registry reads the row by its ID itself under the generation, or
 the caller takes the generation before it reads and passes it with the row.
+
+### F-088: Two replacements of a profile within one millisecond have one version
+
+An issuer in memory registers a profile under its ID and the milliseconds of
+its `updated_at` (`profileName`), and `addProfile` takes the profile that is
+registered under the name. `RegisterProfile` sets the column to `Now()`, the
+start of the transaction, when it replaces a profile. The replacements of an
+org run one after the other, but two whose transactions started within one
+millisecond leave the same `updated_at`. When a request signs with the first
+one before the second is stored, that issuer signs with the first until it is
+built again, at the latest after `ca.issuer_cache_ttl`. Two replacements in
+the reverse order of their start have different versions and are not affected.
+Fix: set `updated_at` in the `ON CONFLICT` clause as the issuers and the key
+providers do (`exprNextUpdatedAt`), with the column named by its table, since
+`updated_at` alone is ambiguous there.
 
 ### F-090: The dry run opens the metrics port
 
