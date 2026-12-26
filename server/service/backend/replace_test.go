@@ -12,6 +12,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	core "github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
@@ -439,9 +440,24 @@ func TestService_ReplaceIssuer_Config(t *testing.T) {
 		t.Run(method.name+"/copied", func(t *testing.T) {
 			t.Parallel()
 			r := setup(t, old())
+			// every address of the old issuer is inherited
+			current, err := r.svc.GetIssuer(r.ctx, &privpb.GetIssuerRequest{ID: r.issuer.ID.String()})
+			require.NoError(t, err)
+			assert.Empty(t, current.UninheritedURLs)
+
 			res, err := replace(t, r, nil)
 			require.NoError(t, err)
 			assert.True(t, proto.Equal(old(), res.Config), "%v", res.Config)
+			// what the next renewal starts from: the key, and the CA profile
+			// when a parent of the scope signed
+			require.NotNil(t, res.KeySpec)
+			assert.Equal(t, core.DefaultKeyAlgo, res.KeySpec.Algo)
+			assert.EqualValues(t, core.DefaultKeySize, res.KeySpec.Size)
+			if method.name == "register" {
+				assert.Equal(t, testCAProfile, res.CAProfile)
+			} else {
+				assert.Empty(t, res.CAProfile, "the certificate was signed elsewhere")
+			}
 
 			// a profile for any issuer signs under the label as before
 			storeCertificate(r.testCA)
@@ -471,7 +487,26 @@ func TestService_ReplaceIssuer_Config(t *testing.T) {
 				cfg := old()
 				field(cfg)
 				r := setup(t, cfg)
-				_, err := replace(t, r, nil)
+				// the issuer says which address a request has to name, and the
+				// list does too
+				current, err := r.svc.GetIssuer(r.ctx, &privpb.GetIssuerRequest{ID: r.issuer.ID.String()})
+				require.NoError(t, err)
+				assert.Equal(t, []string{name}, urlFieldNames(current.UninheritedURLs))
+				r.cadb.EXPECT().ListIssuers(gomock.Any(), gomock.Any()).DoAndReturn(
+					func(ctx context.Context, q *query.ListIssuersRequest) (*model.IssuerResult, error) {
+						assert.Equal(t, []uint64{r.issuer.ID.UInt64()}, q.IDs)
+						row, err := r.rows.getIssuer(ctx, q.IDs[0])
+						if err != nil {
+							return nil, err
+						}
+						return &model.IssuerResult{Rows: model.IssuerSlice{row}}, nil
+					})
+				list, err := r.svc.ListIssuers(r.ctx, &privpb.ListIssuersRequest{IDs: []string{r.issuer.ID.String()}})
+				require.NoError(t, err)
+				require.Len(t, list.Issuers, 1)
+				assert.Equal(t, []string{name}, urlFieldNames(list.Issuers[0].UninheritedURLs))
+
+				_, err = replace(t, r, nil)
 				assert.EqualError(t, err, "bad_request: invalid config: "+name+" of issuer 5004 is one fixed address, which is not copied: the request needs a Config")
 				assert.Equal(t, pb.IssuerStatus_Active, r.status(t, r.issuer.ID))
 				assert.Zero(t, r.keyCount(t))
@@ -598,6 +633,8 @@ func TestService_Ceremony_Replace(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, r.issuer.ID.String(), c.Preview.ReplaceID)
 			assert.Equal(t, r.issuer.Sha256, c.Preview.ReplaceSha256)
+			assert.Empty(t, c.Preview.ActiveID, "the issuer it replaces is named once")
+			assert.Empty(t, c.Preview.ActiveSha256)
 			assert.Equal(t, r.issuer.ID.String(), frozen(t, c)["ReplaceID"])
 			assert.Equal(t, pb.IssuerStatus_Active, r.status(t, r.issuer.ID), "nothing is replaced yet")
 			return r, c
@@ -648,6 +685,31 @@ func TestService_Ceremony_Replace(t *testing.T) {
 		assert.True(t, proto.Equal(new(pb.IssuerConfig), done.Issuer.Config), "%v", done.Issuer.Config)
 	})
 
+	// the key of a Pending issuer under a label that has an Active issuer is a
+	// renewal: the approvers of the new key see the issuer, which the ceremony
+	// does not replace
+	t.Run("pending", func(t *testing.T) {
+		t.Parallel()
+		r := newRenewal(t, true)
+		c, err := r.svc.CreateCeremony(r.ctx, &privpb.CreateCeremonyRequest{IssuerKey: &privpb.RegisterIssuerRequest{
+			Label:   testIssuerLabel,
+			Type:    pb.AuthorityType_Issuing,
+			Subject: &pb.X509Subject{CommonName: "Renewed CA"},
+		}})
+		require.NoError(t, err)
+		assert.Equal(t, r.issuer.ID.String(), c.Preview.ActiveID)
+		assert.Equal(t, r.issuer.Sha256, c.Preview.ActiveSha256)
+		assert.Empty(t, c.Preview.ReplaceID, "the activation names the issuer it replaces")
+		assert.Empty(t, c.Preview.ReplaceSha256)
+		_, named := frozen(t, c)["ReplaceID"]
+		assert.False(t, named)
+
+		done, err := r.svc.ExecuteCeremony(r.ctx, &privpb.ExecuteCeremonyRequest{ID: c.ID})
+		require.NoError(t, err)
+		assert.Equal(t, pb.IssuerStatus_Pending, done.Issuer.Status)
+		assert.Equal(t, pb.IssuerStatus_Active, r.status(t, r.issuer.ID), "nothing is replaced")
+	})
+
 	// a request approved for a free label does not get, at its execution, the
 	// settings of an issuer that has the label since
 	t.Run("active since", func(t *testing.T) {
@@ -660,9 +722,21 @@ func TestService_Ceremony_Replace(t *testing.T) {
 		}})
 		require.NoError(t, err)
 		assert.Empty(t, c.Preview.ReplaceID)
+		assert.Empty(t, c.Preview.ActiveID, "the label has no Active issuer")
+		assert.Empty(t, c.Preview.ActiveSha256)
 		r.newRoot(t, testOrgID(), xdb.ID(0), "LATER")
 		_, err = r.svc.ExecuteCeremony(r.ctx, &privpb.ExecuteCeremonyRequest{ID: c.ID})
 		assert.EqualError(t, err, "conflict: the ceremony inputs changed, create a new ceremony")
 		assert.Zero(t, r.keyCount(t))
 	})
+}
+
+// urlFieldNames returns the names of the addresses of an issuer, as
+// pb.IssuerConfig spells them
+func urlFieldNames(fields []pb.IssuerURLField_Enum) []string {
+	names := make([]string, len(fields))
+	for i, f := range fields {
+		names[i] = f.String()
+	}
+	return names
 }

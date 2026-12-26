@@ -565,6 +565,7 @@ var Issuer = struct {
     Config        xdbschema.Column // config jsonb
     CrlNumber     xdbschema.Column // crl_number bigint
     CrlSign       xdbschema.Column // crl_sign boolean
+    CaProfile     xdbschema.Column // ca_profile character varying
     CreatedAt     xdbschema.Column // created_at timestamp with time zone
     UpdatedAt     xdbschema.Column // updated_at timestamp with time zone
 }{
@@ -595,8 +596,9 @@ var Issuer = struct {
     Config:        xdbschema.Column{Name: "config", Position: 24, Type: "jsonb", UdtType: "jsonb", Nullable: false},
     CrlNumber:     xdbschema.Column{Name: "crl_number", Position: 25, Type: "bigint", UdtType: "int8", Nullable: false},
     CrlSign:       xdbschema.Column{Name: "crl_sign", Position: 26, Type: "boolean", UdtType: "bool", Nullable: false},
-    CreatedAt:     xdbschema.Column{Name: "created_at", Position: 27, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
-    UpdatedAt:     xdbschema.Column{Name: "updated_at", Position: 28, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    CaProfile:     xdbschema.Column{Name: "ca_profile", Position: 27, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    CreatedAt:     xdbschema.Column{Name: "created_at", Position: 28, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    UpdatedAt:     xdbschema.Column{Name: "updated_at", Position: 29, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
 }
 ```
 
@@ -608,7 +610,7 @@ var IssuerTableInfo = xdbschema.TableInfo{
     Schema:     "trustyca",
     Name:       "issuer",
     PrimaryKey: "id",
-    Columns:    []string{"id", "org_id", "project_id", "label", "type", "status", "parent_id", "skid", "ikid", "serial_number", "subject", "issuer", "sha256", "not_before", "not_after", "pem", "chain_pem", "root_pem", "csr_pem", "key_provider_id", "key_provider", "key_id", "key_protected", "config", "crl_number", "crl_sign", "created_at", "updated_at"},
+    Columns:    []string{"id", "org_id", "project_id", "label", "type", "status", "parent_id", "skid", "ikid", "serial_number", "subject", "issuer", "sha256", "not_before", "not_after", "pem", "chain_pem", "root_pem", "csr_pem", "key_provider_id", "key_provider", "key_id", "key_protected", "config", "crl_number", "crl_sign", "ca_profile", "created_at", "updated_at"},
     Indexes:    []string{"idx_issuer_key_provider", "idx_issuer_notafter", "idx_issuer_org_project_label", "idx_issuer_org_project_status", "idx_issuer_parent", "idx_issuer_skid", "issuer_pkey", "unique_issuer_org_project_label", "unique_issuer_skid", "unique_issuer_upstream"},
     Dialect:    xsql.Postgres,
 }

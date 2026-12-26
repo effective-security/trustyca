@@ -805,4 +805,27 @@ message Issuer {
     // sign certificates, now or once activated (Active and Pending); empty
     // when every address is listed.
     repeated IssuerURLField.Enum UnlistedURLs = 29 [json_name = "UnlistedURLs"];
+    // CAProfile is the label of the CA profile that signed the certificate
+    // of the issuer: the Profile of the RegisterIssuerRequest of a root, or
+    // of an issuer that a parent of its scope signed. A request that renews
+    // the issuer starts from it. Empty for a certificate that was signed
+    // outside the scope (an activation, an import, an upstream CA), where
+    // the tier that signed chose the profile, and for a Pending issuer.
+    string CAProfile = 30 [json_name = "CAProfile"];
+    // KeySpec is the key of the issuer as a RegisterIssuerRequest specifies
+    // one: the algorithm and the size, read from the certificate, or from
+    // the CSR of a Pending issuer. Not set when the service cannot read the
+    // key of the certificate.
+    KeySpec KeySpec = 31 [json_name = "KeySpec"];
+    // UninheritedURLs names the public addresses of the Config that a new
+    // issuer with the label does not take: a RegisterIssuerRequest for the
+    // label without a Config is refused while there is one, and has to name
+    // its own settings. An AIA or CRL address without the issuer in it is
+    // one fixed address, where the certificates of the new issuer would find
+    // the certificate or the CRL of another key; an OCSP address with the
+    // key identifier of the issuer answers for that issuer only. It is
+    // reported for an Active issuer, the one whose settings a request
+    // inherits; empty when every address is inherited.
+    repeated IssuerURLField.Enum UninheritedURLs = 32
+        [json_name = "UninheritedURLs"];
 }

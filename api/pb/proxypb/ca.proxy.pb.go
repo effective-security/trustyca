@@ -650,9 +650,11 @@ func (s *postproxyCAClient) GetOrgKeyProviders(ctx context.Context, req *pb.GetO
 // the certificates of an issuer to point at (the AIA issuer certificate,
 // the OCSP responder and the CRL distribution point), each with the URL
 // templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
-// one to offer first. The answer is the configuration of the server
-// (ca.issuer_urls), the same for every org: nothing of it is derived
-// from the request or from the addresses the server listens on.
+// one to offer first, and whether an org can register key providers of
+// its own, with an AWS role or without. The answer is the configuration
+// of the server (ca.issuer_urls, ca.org_key_providers), the same for
+// every org: nothing of it is derived from the request or from the
+// addresses the server listens on.
 func (s *proxyCAServer) GetServerMetadata(ctx context.Context, req *pb.GetServerMetadataRequest, opts ...grpc.CallOption) (*pb.ServerMetadata, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -668,9 +670,11 @@ func (s *proxyCAServer) GetServerMetadata(ctx context.Context, req *pb.GetServer
 // the certificates of an issuer to point at (the AIA issuer certificate,
 // the OCSP responder and the CRL distribution point), each with the URL
 // templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
-// one to offer first. The answer is the configuration of the server
-// (ca.issuer_urls), the same for every org: nothing of it is derived
-// from the request or from the addresses the server listens on.
+// one to offer first, and whether an org can register key providers of
+// its own, with an AWS role or without. The answer is the configuration
+// of the server (ca.issuer_urls, ca.org_key_providers), the same for
+// every org: nothing of it is derived from the request or from the
+// addresses the server listens on.
 func (s *proxyCAClient) GetServerMetadata(ctx context.Context, req *pb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -686,9 +690,11 @@ func (s *proxyCAClient) GetServerMetadata(ctx context.Context, req *pb.GetServer
 // the certificates of an issuer to point at (the AIA issuer certificate,
 // the OCSP responder and the CRL distribution point), each with the URL
 // templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
-// one to offer first. The answer is the configuration of the server
-// (ca.issuer_urls), the same for every org: nothing of it is derived
-// from the request or from the addresses the server listens on.
+// one to offer first, and whether an org can register key providers of
+// its own, with an AWS role or without. The answer is the configuration
+// of the server (ca.issuer_urls, ca.org_key_providers), the same for
+// every org: nothing of it is derived from the request or from the
+// addresses the server listens on.
 func (s *postproxyCAClient) GetServerMetadata(ctx context.Context, req *pb.GetServerMetadataRequest) (*pb.ServerMetadata, error) {
 	var res pb.ServerMetadata
 	path := pb.CA_GetServerMetadata_FullMethodName

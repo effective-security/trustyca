@@ -70,3 +70,117 @@ func TestSetUnlistedURLs(t *testing.T) {
 		})
 	}
 }
+
+func TestSetUninheritedURLs(t *testing.T) {
+	t.Parallel()
+	const (
+		skid      = "0A1B2C3D"
+		byIssuer  = "http://aia.example.com/v1/cert/:ISSUER_ID"
+		byVar     = "http://aia.example.com/v1/crl/${ISSUER_ID}"
+		fixed     = "http://aia.example.com/ca.crt"
+		ocsp      = "http://ocsp.example.com/v1/ocsp"
+		ocspOwn   = "http://ocsp.example.com/v1/ocspi/0a1b2c3d"
+		ocspByVar = "http://ocsp.example.com/v1/ocspi/:ISSUER_ID"
+	)
+	aia := []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL}
+	tcases := []struct {
+		name   string
+		cfg    *pb.IssuerConfig
+		status pb.IssuerStatus_Enum
+		skid   string
+		exp    []pb.IssuerURLField_Enum
+	}{
+		{
+			name:   "every address names the issuer or serves several",
+			cfg:    &pb.IssuerConfig{AiaURL: byIssuer, OcspURL: ocsp, CrlURL: byVar},
+			status: pb.IssuerStatus_Active,
+			skid:   skid,
+		},
+		{
+			name:   "an OCSP template is expanded for each issuer",
+			cfg:    &pb.IssuerConfig{OcspURL: ocspByVar},
+			status: pb.IssuerStatus_Active,
+			skid:   skid,
+		},
+		{
+			name:   "a fixed AIA address",
+			cfg:    &pb.IssuerConfig{AiaURL: fixed, CrlURL: byVar},
+			status: pb.IssuerStatus_Active,
+			skid:   skid,
+			exp:    aia,
+		},
+		{
+			name:   "a fixed CRL address",
+			cfg:    &pb.IssuerConfig{AiaURL: byIssuer, CrlURL: fixed},
+			status: pb.IssuerStatus_Active,
+			skid:   skid,
+			exp:    []pb.IssuerURLField_Enum{pb.IssuerURLField_CrlURL},
+		},
+		{
+			name:   "an OCSP address with the key identifier of the issuer, in any case",
+			cfg:    &pb.IssuerConfig{OcspURL: ocspOwn},
+			status: pb.IssuerStatus_Active,
+			skid:   skid,
+			exp:    []pb.IssuerURLField_Enum{pb.IssuerURLField_OcspURL},
+		},
+		{
+			name:   "all three, in the order of the settings",
+			cfg:    &pb.IssuerConfig{AiaURL: fixed, OcspURL: ocspOwn, CrlURL: fixed},
+			status: pb.IssuerStatus_Active,
+			skid:   skid,
+			exp:    []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL, pb.IssuerURLField_OcspURL, pb.IssuerURLField_CrlURL},
+		},
+		{
+			name:   "no address",
+			cfg:    &pb.IssuerConfig{},
+			status: pb.IssuerStatus_Active,
+			skid:   skid,
+		},
+		{
+			name:   "no settings",
+			status: pb.IssuerStatus_Active,
+			skid:   skid,
+		},
+		{
+			name:   "an OCSP address of an issuer without a key identifier",
+			cfg:    &pb.IssuerConfig{OcspURL: ocsp},
+			status: pb.IssuerStatus_Active,
+		},
+		{
+			// no request takes the settings of an issuer that is not Active
+			name:   "pending",
+			cfg:    &pb.IssuerConfig{AiaURL: fixed},
+			status: pb.IssuerStatus_Pending,
+			skid:   skid,
+		},
+		{
+			name:   "archived",
+			cfg:    &pb.IssuerConfig{AiaURL: fixed},
+			status: pb.IssuerStatus_Archived,
+			skid:   skid,
+		},
+		{
+			name:   "external",
+			cfg:    &pb.IssuerConfig{AiaURL: fixed},
+			status: pb.IssuerStatus_External,
+			skid:   skid,
+		},
+	}
+	for _, tc := range tcases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			issuer := &pb.Issuer{
+				Status: tc.status,
+				SKID:   tc.skid,
+				Config: tc.cfg,
+				// what was there is replaced
+				UninheritedURLs: aia,
+			}
+			pbconv.SetUninheritedURLs(issuer)
+			assert.Equal(t, tc.exp, issuer.UninheritedURLs)
+			if tc.status == pb.IssuerStatus_Active {
+				assert.Equal(t, tc.exp, pbconv.UninheritedURLs(tc.cfg, tc.skid))
+			}
+		})
+	}
+}

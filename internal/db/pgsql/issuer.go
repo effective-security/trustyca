@@ -129,6 +129,7 @@ func (p *Provider) registerIssuer(ctx context.Context, im *model.Issuer) (*model
 		im.Config,
 		im.CrlNumber,
 		im.CrlSign,
+		im.CaProfile,
 	)
 	if err != nil {
 		p.CheckErrIDConflict(ctx, err, im.ID.UInt64())

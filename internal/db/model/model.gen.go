@@ -835,6 +835,8 @@ type Issuer struct {
 	CrlNumber int64 `db:"crl_number,int8" json:",omitempty"`
 	// CrlSign represents 'crl_sign' column of 'boolean'
 	CrlSign bool `db:"crl_sign,bool" json:",omitempty"`
+	// CaProfile represents 'ca_profile' column of 'character varying'
+	CaProfile string `db:"ca_profile,varchar,max:64" json:",omitempty"`
 	// CreatedAt represents 'created_at' column of 'timestamp with time zone'
 	CreatedAt xdb.Time `db:"created_at,timestamptz" json:",omitempty"`
 	// UpdatedAt represents 'updated_at' column of 'timestamp with time zone'
@@ -870,6 +872,7 @@ func (m *Issuer) ScanRow(rows xdb.Row) error {
 		&m.Config,
 		&m.CrlNumber,
 		&m.CrlSign,
+		&m.CaProfile,
 		&m.CreatedAt,
 		&m.UpdatedAt,
 	)

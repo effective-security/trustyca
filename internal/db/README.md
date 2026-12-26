@@ -303,8 +303,9 @@ Table: issuer
 │ 24  │ config          │ jsonb                    │ jsonb       │      │     │       │                              │
 │ 25  │ crl_number      │ bigint                   │ int8        │      │     │       │                              │
 │ 26  │ crl_sign        │ boolean                  │ bool        │      │     │       │                              │
-│ 27  │ created_at      │ timestamp with time zone │ timestamptz │      │     │       │                              │
-│ 28  │ updated_at      │ timestamp with time zone │ timestamptz │      │     │       │                              │
+│ 27  │ ca_profile      │ character varying        │ varchar     │      │ 64  │       │                              │
+│ 28  │ created_at      │ timestamp with time zone │ timestamptz │      │     │       │                              │
+│ 29  │ updated_at      │ timestamp with time zone │ timestamptz │      │     │       │                              │
 └─────┴─────────────────┴──────────────────────────┴─────────────┴──────┴─────┴───────┴──────────────────────────────┘
 
 Indexes:

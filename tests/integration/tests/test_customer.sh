@@ -98,6 +98,9 @@ assert_eq "${TRUSTYCA_AIA_URL}/v1/cert/:ISSUER_ID" "$(jq -r '.IssuerURLs.AiaURL.
     "the AIA address the server offers"
 assert_eq "${TRUSTYCA_AIA_URL}/v1/crl/:ISSUER_ID" "$(jq -r '.IssuerURLs.CrlURL.Allowed | join(",")' <<<"$metadata")" \
     "the CRL addresses the server takes"
+# the stack takes the key providers of orgs, and has no principal for a role
+assert_eq "true" "$(jq -r '.OrgKeyProviders.Enabled // false' <<<"$metadata")" "the key providers of orgs"
+assert_eq "false" "$(jq -r '.OrgKeyProviders.AWSRole // false' <<<"$metadata")" "an AWS role for a key provider"
 assert_fails_with "an address the server does not list" "AiaURL: the URL is not one of the URL templates the server allows" \
     alice ca issuer register --project "$ROOT_P" --label root --type Root \
     --cn "CI Customer Root CA" --organization CI --profile root_ca \
@@ -126,6 +129,9 @@ CUSTOMER_ROOT_ID=$(jq -r '.Issuer.ID // empty' <<<"$executed")
 assert_eq "$CUSTOMER_ISSUER_ACTIVE" "$(jq -r '.Issuer.Status' <<<"$executed")" "the status of the root"
 assert_eq "$OFFLINE_ORG" "$(jq -r '.Issuer.OrgID' <<<"$executed")" "the org of the root: the org of the token"
 assert_eq "$ROOT_P" "$(jq -r '.Issuer.ProjectID' <<<"$executed")" "the project of the root"
+# what a renewal of the root starts from
+assert_eq "root_ca" "$(jq -r '.Issuer.CAProfile' <<<"$executed")" "the CA profile that signed the root"
+assert_ne "null" "$(jq -r '.Issuer.KeySpec.Algo' <<<"$executed")" "the key of the root"
 alice --o json ca issuer get --project "$ROOT_P" --label root | jq -r '.Certificate' >"${CUSTOMER_DIR}/root.pem"
 assert_contains "$(cat "${CUSTOMER_DIR}/root.pem")" "BEGIN CERTIFICATE" "the certificate of the root"
 

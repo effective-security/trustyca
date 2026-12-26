@@ -471,6 +471,13 @@ func (r *Issuer) Print(w io.Writer) {
 	_ = table.Append([]string{"Not Before", format.Time(r.NotBefore)})
 	_ = table.Append([]string{"Not After", format.Time(r.NotAfter)})
 	_ = table.Append([]string{"Key Provider", r.KeyProvider})
+	if k := r.KeySpec; k != nil {
+		// what a renewal of the issuer starts from, with the CA profile
+		_ = table.Append([]string{"Key", k.Algo + " " + strconv.Itoa(int(k.Size))})
+	}
+	if r.CAProfile != "" {
+		_ = table.Append([]string{"CA Profile", r.CAProfile})
+	}
 	_ = table.Append([]string{"CRL Number", r.CrlNumber})
 	if !r.CrlSign && r.Status != IssuerStatus_Pending {
 		// its certificate has no cRLSign key usage
@@ -484,6 +491,11 @@ func (r *Issuer) Print(w io.Writer) {
 			// the deployment lists other addresses: the issuer keeps
 			// signing with these until an update
 			_ = table.Append([]string{"Unlisted Addresses", issuerURLFields(r.UnlistedURLs)})
+		}
+		if len(r.UninheritedURLs) > 0 {
+			// a new issuer with the label does not take these: its
+			// request names its own settings
+			_ = table.Append([]string{"Not Inherited Addresses", issuerURLFields(r.UninheritedURLs)})
 		}
 		_ = table.Append([]string{"CRL Expiry", c.CrlExpiry})
 		_ = table.Append([]string{"CRL Renewal", c.CrlRenewal})
@@ -778,6 +790,36 @@ func (r *ServerMetadata) Print(w io.Writer) {
 	}
 	_ = table.Render()
 	fmt.Fprintln(w)
+	// a server that does not report the key providers of orgs prints none
+	if p := r.GetOrgKeyProviders(); p != nil {
+		providers := createTableSimple(w)
+		_ = providers.Append([]string{orgKeyProvidersName, enabledName(p.Enabled)})
+		if p.Enabled {
+			_ = providers.Append([]string{"AWS Role", acceptedName(p.AWSRole)})
+		}
+		_ = providers.Render()
+		fmt.Fprintln(w)
+	}
+}
+
+// orgKeyProvidersName names, in the server metadata, the key providers that
+// the orgs register themselves
+const orgKeyProvidersName = "Key Providers of Orgs"
+
+// enabledName says whether the deployment has a feature on
+func enabledName(on bool) string {
+	if on {
+		return "enabled"
+	}
+	return "disabled"
+}
+
+// acceptedName says whether the deployment takes a form of credentials
+func acceptedName(on bool) string {
+	if on {
+		return "accepted"
+	}
+	return "not accepted"
 }
 
 func (r *RootCertificate) Print(w io.Writer) {
@@ -1161,6 +1203,9 @@ func (r *CeremonyPreview) Print(w io.Writer) {
 	add("Certificate SHA-256", r.Sha256)
 	add("Replaces Issuer ID", r.ReplaceID)
 	add("Replaces SHA-256", r.ReplaceSha256)
+	// the key of a Pending issuer replaces nothing: its activation does
+	add("Active Issuer ID", r.ActiveID)
+	add("Active SHA-256", r.ActiveSha256)
 	if rows == 0 {
 		return
 	}

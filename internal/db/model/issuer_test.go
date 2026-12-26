@@ -1,8 +1,13 @@
 package model_test
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/pem"
 	"testing"
@@ -138,6 +143,7 @@ func Test_Issuer_Validate(t *testing.T) {
 		{"skid", func(m *model.Issuer) { m.Skid = "" }, "invalid skid: required"},
 		{"key provider", func(m *model.Issuer) { m.KeyProvider = "" }, "invalid key provider: required"},
 		{"key id", func(m *model.Issuer) { m.KeyID = "" }, "invalid key ID: required"},
+		{"ca profile length", func(m *model.Issuer) { m.CaProfile = string(make([]byte, 65)) }, "invalid CA profile length: 65"},
 		{"serial", func(m *model.Issuer) { m.SerialNumber = "" }, "invalid serial number: required"},
 		{"subject", func(m *model.Issuer) { m.Subject = "" }, "invalid subject: required"},
 		{"issuer", func(m *model.Issuer) { m.Issuer = "" }, "invalid issuer: required"},
@@ -213,6 +219,7 @@ func Test_Issuer_Config_Pb(t *testing.T) {
 	m.ParentID = xdb.NewID(9)
 	m.KeyProtected = "wrapped"
 	m.CrlNumber = 7
+	m.CaProfile = "INTERMEDIATE_CA"
 
 	cfg, err := m.GetConfig()
 	require.NoError(t, err)
@@ -244,6 +251,7 @@ func Test_Issuer_Config_Pb(t *testing.T) {
 	assert.Equal(t, m.RootPem, p.Root)
 	assert.Equal(t, "inmem", p.KeyProvider)
 	assert.Equal(t, "7", p.CrlNumber)
+	assert.Equal(t, "INTERMEDIATE_CA", p.CAProfile)
 	assert.Equal(t, []string{"peer"}, p.Config.AllowedProfiles)
 	assert.Empty(t, p.Profiles, "profiles are resolved by the service")
 
@@ -268,4 +276,104 @@ func Test_Issuer_Config_Pb(t *testing.T) {
 	assert.Equal(t, "c", pres.NextPage.Cursor)
 	res.HasNextPage = false
 	assert.Nil(t, res.NextPage())
+}
+
+// requestPEM returns a PKCS#10 request for the key
+func requestPEM(t *testing.T, key any) string {
+	t.Helper()
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
+		Subject: pkix.Name{CommonName: "Pending CA"},
+	}, key)
+	require.NoError(t, err)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der}))
+}
+
+// Test_Issuer_KeySpec covers the key an issuer reports: the one of its
+// certificate, or of its request while it is Pending, as a request for a new
+// issuer specifies one
+func Test_Issuer_KeySpec(t *testing.T) {
+	t.Parallel()
+
+	m, _ := validIssuer(t)
+	res, err := m.Pb()
+	require.NoError(t, err)
+	require.NotNil(t, res.KeySpec, "the key of the certificate")
+	assert.Equal(t, "ECDSA", res.KeySpec.Algo)
+	assert.EqualValues(t, 256, res.KeySpec.Size)
+
+	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+	rsa2048, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name string
+		row  *model.Issuer
+		exp  *pb.KeySpec
+	}{
+		{
+			name: "pending ECDSA request",
+			row: &model.Issuer{
+				Status: pb.IssuerStatus_Pending,
+				CsrPem: requestPEM(t, p384),
+			},
+			exp: &pb.KeySpec{
+				Algo: "ECDSA",
+				Size: 384,
+			},
+		},
+		{
+			name: "pending RSA request",
+			row: &model.Issuer{
+				Status: pb.IssuerStatus_Pending,
+				CsrPem: requestPEM(t, rsa2048),
+			},
+			exp: &pb.KeySpec{
+				Algo: "RSA",
+				Size: 2048,
+			},
+		},
+		{
+			// the certificate of an issuer is read before its request
+			name: "certificate and request",
+			row: &model.Issuer{
+				Status: pb.IssuerStatus_Active,
+				Pem:    m.Pem,
+				CsrPem: requestPEM(t, p384),
+			},
+			exp: &pb.KeySpec{
+				Algo: "ECDSA",
+				Size: 256,
+			},
+		},
+		{
+			name: "no certificate and no request",
+			row:  &model.Issuer{Status: pb.IssuerStatus_Active},
+		},
+		{
+			name: "certificate that does not parse",
+			row: &model.Issuer{
+				Status: pb.IssuerStatus_Active,
+				Pem:    "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+			},
+		},
+		{
+			name: "request that does not parse",
+			row: &model.Issuer{
+				Status: pb.IssuerStatus_Pending,
+				CsrPem: "-----BEGIN CERTIFICATE REQUEST-----",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := tc.row.Pb()
+			require.NoError(t, err)
+			if tc.exp == nil {
+				assert.Nil(t, res.KeySpec)
+				return
+			}
+			require.NotNil(t, res.KeySpec)
+			assert.Equal(t, tc.exp.Algo, res.KeySpec.Algo)
+			assert.Equal(t, tc.exp.Size, res.KeySpec.Size)
+		})
+	}
 }

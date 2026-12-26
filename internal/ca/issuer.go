@@ -177,6 +177,7 @@ func (k *Keys) NewRootIssuer(ctx context.Context, req *IssuerRequest, profileNam
 		return nil, errors.WithMessage(err, "unable to encode root certificate")
 	}
 	m.SetCertificate(crt, pem, "", pem)
+	m.CaProfile = profileName
 	return m, nil
 }
 
@@ -256,6 +257,7 @@ func (k *Keys) NewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *
 	// the chain holds the CA certificates between the issuer and the root
 	chain, root := parentChain(parent)
 	m.SetCertificate(crt, pem, chain, root)
+	m.CaProfile = parent.ProfileRow.Label
 	return m, nil
 }
 

@@ -71,7 +71,8 @@ func parseIDs(ctx context.Context, vals []string, what string) ([]uint64, error)
 }
 
 // issuerPb converts an issuer row to its API message, with the addresses of
-// its settings that the deployment does not list
+// its settings that the deployment does not list and those that a new issuer
+// with its label does not take
 func (s *Service) issuerPb(ctx context.Context, row *model.Issuer) (*pb.Issuer, error) {
 	res, err := row.Pb()
 	if err != nil {

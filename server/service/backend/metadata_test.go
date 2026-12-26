@@ -12,6 +12,7 @@ import (
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -78,11 +79,15 @@ func TestService_GetServerMetadata(t *testing.T) {
 			OcspURL: unconfigured,
 			CrlURL:  unconfigured,
 		},
+		// an instance without key providers of orgs says so
+		OrgKeyProviders: &pb.OrgKeyProvidersMetadata{},
 	}, res), "%v", res)
-	// the JSON of the API keeps the three entries and their mode
+	// the JSON of the API keeps the three entries and their mode, and the
+	// entry of the key providers of orgs, which tells an instance that takes
+	// none from one that does not report it
 	js, err := res.MarshalJSON()
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"IssuerURLs":{"AiaURL":{"Mode":1},"OcspURL":{"Mode":1},"CrlURL":{"Mode":1}}}`, string(js))
+	assert.JSONEq(t, `{"IssuerURLs":{"AiaURL":{"Mode":1},"OcspURL":{"Mode":1},"CrlURL":{"Mode":1}},"OrgKeyProviders":{}}`, string(js))
 
 	tca.withIssuerURLs(t, listedURLs())
 	svc := tca.service()
@@ -113,6 +118,7 @@ func TestService_GetServerMetadata(t *testing.T) {
 				Allowed: []string{metaCrlURL},
 			},
 		},
+		OrgKeyProviders: &pb.OrgKeyProvidersMetadata{},
 	}
 	res, err = svc.GetServerMetadata(ctx, &privpb.GetServerMetadataRequest{})
 	require.NoError(t, err)
@@ -425,4 +431,56 @@ func TestService_IssuerURLs_Ceremony(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, pb.CeremonyStatus_Executed, done.Ceremony.Status)
 	assert.Equal(t, metaOtherURL, done.Issuer.Config.AiaURL)
+}
+
+// TestService_GetServerMetadata_OrgKeyProviders covers what the metadata says
+// of the key providers of orgs, so that a console offers their registration,
+// and the role form, only where the deployment takes them
+func TestService_GetServerMetadata_OrgKeyProviders(t *testing.T) {
+	t.Parallel()
+	const principal = "arn:aws:iam::210987654321:role/trustyca-signer"
+	dp, err := dataprotection.NewSymmetric([]byte(testDPSeed))
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name string
+		cfg  core.OrgKeyProvidersConfig
+		exp  *pb.OrgKeyProvidersMetadata
+	}{
+		{
+			name: "with a role",
+			cfg: core.OrgKeyProvidersConfig{
+				Enabled:      true,
+				AWSPrincipal: principal,
+			},
+			exp: &pb.OrgKeyProvidersMetadata{
+				Enabled: true,
+				AWSRole: true,
+			},
+		},
+		{
+			name: "access keys only",
+			cfg:  core.OrgKeyProvidersConfig{Enabled: true},
+			exp:  &pb.OrgKeyProvidersMetadata{Enabled: true},
+		},
+		{
+			name: "off",
+			cfg:  core.OrgKeyProvidersConfig{AWSPrincipal: principal},
+			exp:  &pb.OrgKeyProvidersMetadata{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+			tca := newTestCA(t, ctrl)
+			own, err := core.NewOrgKeyProviders(tca.cadb, dp, tc.cfg)
+			require.NoError(t, err)
+			tca.keys.SetOrgProviders(own)
+			// every member of the org reads it, not only the Owner who
+			// registers a provider
+			res, err := tca.service().GetServerMetadata(testCtx(projectViewerUser, "1"), &privpb.GetServerMetadataRequest{})
+			require.NoError(t, err)
+			assert.True(t, proto.Equal(tc.exp, res.OrgKeyProviders), "%v", res.OrgKeyProviders)
+		})
+	}
 }

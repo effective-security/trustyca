@@ -30,6 +30,7 @@ import (
 	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 // Values of the key providers of the test orgs
@@ -409,6 +410,48 @@ func TestOrgKeyProviders_Config(t *testing.T) {
 		_, err = ca.NewOrgKeyProviders(&providerRows{}, dp, ca.OrgKeyProvidersConfig{AWSPrincipal: principal})
 		require.ErrorContains(t, err, "invalid AWS principal", principal)
 	}
+
+	// what the server metadata says of them: an org registers one where they
+	// are on, with a role where the deployment has a principal for its trust
+	// policy
+	for _, tc := range []struct {
+		name string
+		cfg  ca.OrgKeyProvidersConfig
+		exp  *pb.OrgKeyProvidersMetadata
+	}{
+		{
+			name: "on with a principal",
+			cfg: ca.OrgKeyProvidersConfig{
+				Enabled:      true,
+				AWSPrincipal: awsPrincipal,
+			},
+			exp: &pb.OrgKeyProvidersMetadata{
+				Enabled: true,
+				AWSRole: true,
+			},
+		},
+		{
+			name: "on without a principal",
+			cfg:  ca.OrgKeyProvidersConfig{Enabled: true},
+			exp:  &pb.OrgKeyProvidersMetadata{Enabled: true},
+		},
+		{
+			// the providers that are there keep loading, and none is added
+			name: "off with a principal",
+			cfg:  ca.OrgKeyProvidersConfig{AWSPrincipal: awsPrincipal},
+			exp:  &pb.OrgKeyProvidersMetadata{},
+		},
+		{
+			name: "off",
+			exp:  &pb.OrgKeyProvidersMetadata{},
+		},
+	} {
+		o, err := ca.NewOrgKeyProviders(&providerRows{}, dp, tc.cfg)
+		require.NoError(t, err, tc.name)
+		assert.True(t, proto.Equal(tc.exp, o.Metadata()), "%s: %v", tc.name, o.Metadata())
+	}
+	var none *ca.OrgKeyProviders
+	assert.True(t, proto.Equal(&pb.OrgKeyProvidersMetadata{}, none.Metadata()), "an instance without them")
 
 	// an instance without them has the providers of the deployment only
 	f := newFixture(t)

@@ -126,6 +126,13 @@ func TestPrintPb(t *testing.T) {
 			CrlSign:      true,
 			Config:       &pb.IssuerConfig{AiaURL: "http://old.example.com/ca.crt"},
 			UnlistedURLs: []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL, pb.IssuerURLField_CrlURL},
+			// what a renewal starts from, and the address it does not take
+			CAProfile: "issuing_ca",
+			KeySpec: &pb.KeySpec{
+				Algo: "ECDSA",
+				Size: 384,
+			},
+			UninheritedURLs: []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL},
 		}
 		capturePrint(old)
 		issuers := []*pb.Issuer{
@@ -238,7 +245,17 @@ func TestPrintPb(t *testing.T) {
 					Default: "http://aia.example.com/v1/crl/:ISSUER_ID",
 				},
 			},
+			OrgKeyProviders: &pb.OrgKeyProvidersMetadata{
+				Enabled: true,
+				AWSRole: true,
+			},
 		})
+		// a server that takes no key providers of orgs says so, and one
+		// that does not report them says nothing
+		capturePrint(&pb.ServerMetadata{
+			OrgKeyProviders: &pb.OrgKeyProvidersMetadata{},
+		})
+		capturePrint(&pb.ServerMetadata{})
 	})
 
 	t.Run("ProfileTemplatesResponse", func(t *testing.T) {
@@ -547,6 +564,18 @@ func TestPrintPb(t *testing.T) {
 			Sha256:        "ab12cd35",
 			ReplaceID:     "101",
 			ReplaceSha256: "ab12cd34",
+		})
+
+		// the key of a Pending issuer shows the Active issuer of its label
+		capturePrint(&pb.CeremonyPreview{
+			Subject:      "CN=Corp Issuing CA 3",
+			IsCA:         true,
+			PathLen:      -1,
+			KeyAlgorithm: "ECDSA 384",
+			IssuerLabel:  "issuing",
+			KeyProvider:  "issuing",
+			ActiveID:     "102",
+			ActiveSha256: "ab12cd35",
 		})
 
 		policy := &pb.ApprovalPolicy{

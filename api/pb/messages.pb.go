@@ -1247,6 +1247,30 @@ Archived when the ceremony is executed; empty when it replaces none`,
 			Documentation: `ReplaceSha256 is the SHA-256 of the DER of the certificate of the
 issuer it replaces, in hex`,
 		},
+		{
+			Name:          "ActiveID",
+			FullName:      "pb.CeremonyPreview.ActiveID",
+			Display:       "Active ID",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ActiveID is the ID of the issuer that was Active with the label when
+a ceremony for the key of a Pending issuer was created: the new key is
+a renewal. The ceremony replaces nothing: the activation of the
+Pending issuer names the issuer it replaces
+(ActivateIssuerRequest.ReplaceID). Empty when the label had no Active
+issuer, and for every other operation.`,
+		},
+		{
+			Name:          "ActiveSha256",
+			FullName:      "pb.CeremonyPreview.ActiveSha256",
+			Display:       "Active Sha 256",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `ActiveSha256 is the SHA-256 of the DER of the certificate of the
+Active issuer with the label, in hex`,
+		},
 	},
 }
 
@@ -3575,6 +3599,50 @@ until an update names a listed one. It is reported for the issuers that
 sign certificates, now or once activated (Active and Pending); empty
 when every address is listed.`,
 		},
+		{
+			Name:          "CAProfile",
+			FullName:      "pb.Issuer.CAProfile",
+			Display:       "CA Profile",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `CAProfile is the label of the CA profile that signed the certificate
+of the issuer: the Profile of the RegisterIssuerRequest of a root, or
+of an issuer that a parent of its scope signed. A request that renews
+the issuer starts from it. Empty for a certificate that was signed
+outside the scope (an activation, an import, an upstream CA), where
+the tier that signed chose the profile, and for a Pending issuer.`,
+		},
+		{
+			Name:       "KeySpec",
+			FullName:   "pb.Issuer.KeySpec",
+			Display:    "Key Spec",
+			Type:       "struct",
+			StructName: "pb.KeySpec",
+			SearchType: "flat_object",
+			Documentation: `KeySpec is the key of the issuer as a RegisterIssuerRequest specifies
+one: the algorithm and the size, read from the certificate, or from
+the CSR of a Pending issuer. Not set when the service cannot read the
+key of the certificate.`,
+		},
+		{
+			Name:            "UninheritedURLs",
+			FullName:        "pb.Issuer.UninheritedURLs",
+			Display:         "Uninherited URLs",
+			Type:            "[]int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: IssuerURLField_Enum_EnumDescription,
+			Documentation: `UninheritedURLs names the public addresses of the Config that a new
+issuer with the label does not take: a RegisterIssuerRequest for the
+label without a Config is refused while there is one, and has to name
+its own settings. An AIA or CRL address without the issuer in it is
+one fixed address, where the certificates of the new issuer would find
+the certificate or the CRL of another key; an OCSP address with the
+key identifier of the issuer answers for that issuer only. It is
+reported for an Active issuer, the one whose settings a request
+inherits; empty when every address is inherited.`,
+		},
 	},
 }
 
@@ -5267,6 +5335,40 @@ RFC3339 format; empty when it was not`,
 	},
 }
 
+var OrgKeyProvidersMetadata_MessageDescription = &api.MessageDescription{
+	Name:     "OrgKeyProvidersMetadata",
+	Display:  "Org Key Providers Metadata",
+	FullName: "pb.OrgKeyProvidersMetadata",
+	Documentation: `OrgKeyProvidersMetadata describes what the deployment takes of the key
+providers of the orgs: their own accounts of a cloud key management
+service (OrgKeyProvider). It is the configuration of the server
+(ca.org_key_providers), the same for every org.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:          "Enabled",
+			FullName:      "pb.OrgKeyProvidersMetadata.Enabled",
+			Type:          "bool",
+			SearchType:    "boolean",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Enabled says that an org can register key providers of its own.
+RegisterKeyProvider is refused otherwise.`,
+		},
+		{
+			Name:          "AWSRole",
+			FullName:      "pb.OrgKeyProvidersMetadata.AWSRole",
+			Display:       "AWS Role",
+			Type:          "bool",
+			SearchType:    "boolean",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `AWSRole says that the deployment admits an AWS role as the
+credentials of a provider (KeyProviderCredentials.RoleARN): its
+operator configured the principal that the trust policy of the role
+names (OrgKeyProvider.TrustPolicy). Without it an AWS provider takes
+an access key only. False when Enabled is false.`,
+		},
+	},
+}
+
 var OrgKeyProvidersResponse_MessageDescription = &api.MessageDescription{
 	Name:          "OrgKeyProvidersResponse",
 	Display:       "Org Key Providers Response",
@@ -6182,6 +6284,17 @@ org. It is the configuration of the server, the same for every org.`,
 			Documentation: `IssuerURLs are the public addresses the certificates of an issuer
 point at. It is always returned: an address the operator did not
 configure has the mode Unconfigured.`,
+		},
+		{
+			Name:       "OrgKeyProviders",
+			FullName:   "pb.ServerMetadata.OrgKeyProviders",
+			Display:    "Org Key Providers",
+			Type:       "struct",
+			StructName: "pb.OrgKeyProvidersMetadata",
+			SearchType: "flat_object",
+			Documentation: `OrgKeyProviders says what the deployment takes of the key providers
+the orgs bring (RegisterKeyProvider). It is always returned: a server
+that takes none answers it with Enabled false.`,
 		},
 	},
 }
@@ -7352,6 +7465,7 @@ var (
 		"pb.Org":                                         Org_MessageDescription,
 		"pb.OrgAccess":                                   OrgAccess_MessageDescription,
 		"pb.OrgKeyProvider":                              OrgKeyProvider_MessageDescription,
+		"pb.OrgKeyProvidersMetadata":                     OrgKeyProvidersMetadata_MessageDescription,
 		"pb.OrgKeyProvidersResponse":                     OrgKeyProvidersResponse_MessageDescription,
 		"pb.ProfileTemplatesResponse":                    ProfileTemplatesResponse_MessageDescription,
 		"pb.ProfilesResponse":                            ProfilesResponse_MessageDescription,
@@ -7505,6 +7619,7 @@ var (
 		"pb.Org":                                         func() any { return new(Org) },
 		"pb.OrgAccess":                                   func() any { return new(OrgAccess) },
 		"pb.OrgKeyProvider":                              func() any { return new(OrgKeyProvider) },
+		"pb.OrgKeyProvidersMetadata":                     func() any { return new(OrgKeyProvidersMetadata) },
 		"pb.OrgKeyProvidersResponse":                     func() any { return new(OrgKeyProvidersResponse) },
 		"pb.ProfileTemplatesResponse":                    func() any { return new(ProfileTemplatesResponse) },
 		"pb.ProfilesResponse":                            func() any { return new(ProfilesResponse) },

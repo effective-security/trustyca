@@ -3654,9 +3654,31 @@ type Issuer struct {
 	// until an update names a listed one. It is reported for the issuers that
 	// sign certificates, now or once activated (Active and Pending); empty
 	// when every address is listed.
-	UnlistedURLs  []IssuerURLField_Enum `protobuf:"varint,29,rep,packed,name=UnlistedURLs,proto3,enum=pb.IssuerURLField_Enum" json:"UnlistedURLs,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UnlistedURLs []IssuerURLField_Enum `protobuf:"varint,29,rep,packed,name=UnlistedURLs,proto3,enum=pb.IssuerURLField_Enum" json:"UnlistedURLs,omitempty"`
+	// CAProfile is the label of the CA profile that signed the certificate
+	// of the issuer: the Profile of the RegisterIssuerRequest of a root, or
+	// of an issuer that a parent of its scope signed. A request that renews
+	// the issuer starts from it. Empty for a certificate that was signed
+	// outside the scope (an activation, an import, an upstream CA), where
+	// the tier that signed chose the profile, and for a Pending issuer.
+	CAProfile string `protobuf:"bytes,30,opt,name=CAProfile,proto3" json:"CAProfile,omitempty"`
+	// KeySpec is the key of the issuer as a RegisterIssuerRequest specifies
+	// one: the algorithm and the size, read from the certificate, or from
+	// the CSR of a Pending issuer. Not set when the service cannot read the
+	// key of the certificate.
+	KeySpec *KeySpec `protobuf:"bytes,31,opt,name=KeySpec,proto3" json:"KeySpec,omitempty"`
+	// UninheritedURLs names the public addresses of the Config that a new
+	// issuer with the label does not take: a RegisterIssuerRequest for the
+	// label without a Config is refused while there is one, and has to name
+	// its own settings. An AIA or CRL address without the issuer in it is
+	// one fixed address, where the certificates of the new issuer would find
+	// the certificate or the CRL of another key; an OCSP address with the
+	// key identifier of the issuer answers for that issuer only. It is
+	// reported for an Active issuer, the one whose settings a request
+	// inherits; empty when every address is inherited.
+	UninheritedURLs []IssuerURLField_Enum `protobuf:"varint,32,rep,packed,name=UninheritedURLs,proto3,enum=pb.IssuerURLField_Enum" json:"UninheritedURLs,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Issuer) Reset() {
@@ -3888,6 +3910,27 @@ func (x *Issuer) GetUpdatedAt() string {
 func (x *Issuer) GetUnlistedURLs() []IssuerURLField_Enum {
 	if x != nil {
 		return x.UnlistedURLs
+	}
+	return nil
+}
+
+func (x *Issuer) GetCAProfile() string {
+	if x != nil {
+		return x.CAProfile
+	}
+	return ""
+}
+
+func (x *Issuer) GetKeySpec() *KeySpec {
+	if x != nil {
+		return x.KeySpec
+	}
+	return nil
+}
+
+func (x *Issuer) GetUninheritedURLs() []IssuerURLField_Enum {
+	if x != nil {
+		return x.UninheritedURLs
 	}
 	return nil
 }
@@ -4211,7 +4254,7 @@ const file_pkix_proto_rawDesc = "" +
 	"\tCreatedAt\x18\x10 \x01(\tR\tCreatedAt\x12\x1c\n" +
 	"\tUpdatedAt\x18\x11 \x01(\tR\tUpdatedAt\x127\n" +
 	"\tRoleCheck\x18\x12 \x01(\x0e2\x19.pb.KeyProviderCheck.EnumR\tRoleCheck\x12\x1c\n" +
-	"\tCheckedAt\x18\x13 \x01(\tR\tCheckedAt\"\xf4\x06\n" +
+	"\tCheckedAt\x18\x13 \x01(\tR\tCheckedAt\"\xfc\a\n" +
 	"\x06Issuer\x12\x0e\n" +
 	"\x02ID\x18\x01 \x01(\tR\x02ID\x12\x14\n" +
 	"\x05OrgID\x18\x02 \x01(\tR\x05OrgID\x12\x1c\n" +
@@ -4242,7 +4285,10 @@ const file_pkix_proto_rawDesc = "" +
 	"\aCrlSign\x18\x1a \x01(\bR\aCrlSign\x12\x1c\n" +
 	"\tCreatedAt\x18\x18 \x01(\tR\tCreatedAt\x12\x1c\n" +
 	"\tUpdatedAt\x18\x19 \x01(\tR\tUpdatedAt\x12;\n" +
-	"\fUnlistedURLs\x18\x1d \x03(\x0e2\x17.pb.IssuerURLField.EnumR\fUnlistedURLsB/Z-github.com/effective-security/trustyca/api/pbb\x06proto3"
+	"\fUnlistedURLs\x18\x1d \x03(\x0e2\x17.pb.IssuerURLField.EnumR\fUnlistedURLs\x12\x1c\n" +
+	"\tCAProfile\x18\x1e \x01(\tR\tCAProfile\x12%\n" +
+	"\aKeySpec\x18\x1f \x01(\v2\v.pb.KeySpecR\aKeySpec\x12A\n" +
+	"\x0fUninheritedURLs\x18  \x03(\x0e2\x17.pb.IssuerURLField.EnumR\x0fUninheritedURLsB/Z-github.com/effective-security/trustyca/api/pbb\x06proto3"
 
 var (
 	file_pkix_proto_rawDescOnce sync.Once
@@ -4340,11 +4386,13 @@ var file_pkix_proto_depIdxs = []int32{
 	4,  // 23: pb.Issuer.Status:type_name -> pb.IssuerStatus.Enum
 	44, // 24: pb.Issuer.Config:type_name -> pb.IssuerConfig
 	13, // 25: pb.Issuer.UnlistedURLs:type_name -> pb.IssuerURLField.Enum
-	26, // [26:26] is the sub-list for method output_type
-	26, // [26:26] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	43, // 26: pb.Issuer.KeySpec:type_name -> pb.KeySpec
+	13, // 27: pb.Issuer.UninheritedURLs:type_name -> pb.IssuerURLField.Enum
+	28, // [28:28] is the sub-list for method output_type
+	28, // [28:28] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_pkix_proto_init() }

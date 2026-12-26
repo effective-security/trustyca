@@ -185,6 +185,9 @@ func TestService_ListIssuers_UnlistedURLs(t *testing.T) {
 	assert.Equal(t, []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL}, res.Issuers[0].UnlistedURLs)
 	assert.Empty(t, res.Issuers[1].UnlistedURLs)
 	assert.False(t, res.URLsUnchecked)
+	// an address without the issuer in it is not taken by a renewal
+	assert.Equal(t, []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL}, res.Issuers[0].UninheritedURLs)
+	assert.Empty(t, res.Issuers[1].UninheritedURLs)
 	assert.Equal(t, 1, be.calls, "one request for a page")
 
 	// an empty page has nothing to check
@@ -198,6 +201,9 @@ func TestService_ListIssuers_UnlistedURLs(t *testing.T) {
 	res = list(old)
 	assert.Empty(t, res.Issuers[0].UnlistedURLs)
 	assert.True(t, res.URLsUnchecked)
+	// what a renewal inherits is a rule of the settings, not of the signing
+	// plane
+	assert.Equal(t, []pb.IssuerURLField_Enum{pb.IssuerURLField_AiaURL}, res.Issuers[0].UninheritedURLs)
 }
 
 // stalledBackend does not answer before the end of the context

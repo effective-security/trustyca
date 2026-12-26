@@ -58,6 +58,8 @@ func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListAllIssuersReq
 			"err", err.Error())
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "unable to read issuers")
 	}
+	// a rule of the settings of each row, which needs no signing plane
+	pbconv.SetUninheritedURLs(list.Issuers...)
 	s.setUnlistedURLs(ctx, list)
 	return list, nil
 }

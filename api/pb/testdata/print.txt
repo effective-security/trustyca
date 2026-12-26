@@ -145,6 +145,18 @@ Next page: --cursor next-cursor
 
 
 
+- CeremonyPreview:
+
+ Subject          │ CN=Corp Issuing CA 3 
+ CA Path Length   │ none                 
+ Key Algorithm    │ ECDSA 384            
+ Issuer Label     │ issuing              
+ Key Provider     │ issuing              
+ Active Issuer ID │ 102                  
+ Active SHA-256   │ ab12cd35             
+
+
+
 - CertProfile:
 
  ID                 │ 20                     
@@ -213,34 +225,37 @@ Next page: --cursor next-cursor
 
 - Issuer:
 
- ID                 │ 10                            
- Org ID             │ 5                             
- Project ID         │                               
- Label              │ old                           
- Type               │ Issuing                       
- Status             │ Active                        
- Parent ID          │                               
- SKID               │                               
- IKID               │                               
- Serial             │                               
- Subject            │                               
- Issuer             │                               
- SHA-256            │                               
- Not Before         │                               
- Not After          │                               
- Key Provider       │                               
- CRL Number         │                               
- AIA URL            │ http://old.example.com/ca.crt 
- CRL URL            │                               
- OCSP URL           │                               
- Unlisted Addresses │ AiaURL,CrlURL                 
- CRL Expiry         │                               
- CRL Renewal        │                               
- OCSP Expiry        │                               
- OCSP Profile       │                               
- Allowed Profiles   │                               
- Created            │                               
- Updated            │                               
+ ID                      │ 10                            
+ Org ID                  │ 5                             
+ Project ID              │                               
+ Label                   │ old                           
+ Type                    │ Issuing                       
+ Status                  │ Active                        
+ Parent ID               │                               
+ SKID                    │                               
+ IKID                    │                               
+ Serial                  │                               
+ Subject                 │                               
+ Issuer                  │                               
+ SHA-256                 │                               
+ Not Before              │                               
+ Not After               │                               
+ Key Provider            │                               
+ Key                     │ ECDSA 384                     
+ CA Profile              │ issuing_ca                    
+ CRL Number              │                               
+ AIA URL                 │ http://old.example.com/ca.crt 
+ CRL URL                 │                               
+ OCSP URL                │                               
+ Unlisted Addresses      │ AiaURL,CrlURL                 
+ Not Inherited Addresses │ AiaURL                        
+ CRL Expiry              │                               
+ CRL Renewal             │                               
+ OCSP Expiry             │                               
+ OCSP Profile            │                               
+ Allowed Profiles        │                               
+ Created                 │                               
+ Updated                 │                               
 
 
 
@@ -463,6 +478,35 @@ Trust policy of the role:
 │ OCSP URL │ Unconfigured │                                           │         │
 │ CRL URL  │ Suggested    │ http://aia.example.com/v1/crl/:ISSUER_ID  │ *       │
 └──────────┴──────────────┴───────────────────────────────────────────┴─────────┘
+
+ Key Providers of Orgs │ enabled  
+ AWS Role              │ accepted 
+
+
+
+- ServerMetadata:
+
+┌──────────┬─────────┬──────────────┬─────────┐
+│ ADDRESS  │  MODE   │ URL TEMPLATE │ DEFAULT │
+├──────────┼─────────┼──────────────┼─────────┤
+│ AIA URL  │ Unknown │              │         │
+│ OCSP URL │ Unknown │              │         │
+│ CRL URL  │ Unknown │              │         │
+└──────────┴─────────┴──────────────┴─────────┘
+
+ Key Providers of Orgs │ disabled 
+
+
+
+- ServerMetadata:
+
+┌──────────┬─────────┬──────────────┬─────────┐
+│ ADDRESS  │  MODE   │ URL TEMPLATE │ DEFAULT │
+├──────────┼─────────┼──────────────┼─────────┤
+│ AIA URL  │ Unknown │              │         │
+│ OCSP URL │ Unknown │              │         │
+│ CRL URL  │ Unknown │              │         │
+└──────────┴─────────┴──────────────┴─────────┘
 
 
 

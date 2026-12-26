@@ -726,6 +726,10 @@ func (s *testSuiteGrpc) Test_MetadataCmd() {
 				Default: "http://localhost:8888/v1/crl/:ISSUER_ID",
 			},
 		},
+		OrgKeyProviders: &pb.OrgKeyProvidersMetadata{
+			Enabled: true,
+			AWSRole: true,
+		},
 	})
 	cmd := &admin.MetadataCmd{Org: "5"}
 	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &s.MockAdmin.Err)
