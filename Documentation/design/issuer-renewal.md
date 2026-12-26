@@ -196,7 +196,12 @@ issuer it replaces.
 
 **Registry** (`internal/ca/registry.go`).
 
-- After the commit both issuers are invalidated on the instance.
+- After the commit both issuers are invalidated on the instance. A lookup that
+  read the replaced issuer before the commit and finishes after the
+  invalidation does not put it back into memory: every invalidation raises
+  the generation of the registry, and a lookup keeps what it read only under
+  the generation it started with. Its request ran beside the renewal and
+  signs with the issuer it read; the requests after it sign with the new one.
 - Another signing instance may sign with the replaced issuer until
   `ca.issuer_cache_ttl` (5 minutes) passes. Such a certificate is valid, and
   its revocation is published, because the issuer still has its CRL.
@@ -258,7 +263,9 @@ URI, never by its label, and `ImportIssuer` checks the scope part only.
   after the old issuer was archived (refused), and after its settings changed
   (the approved ones are used).
 - Registry: a signature at every step of the renewal; a stale label on a second
-  instance, for a certificate and for the certificate of a subordinate CA.
+  instance, for a certificate and for the certificate of a subordinate CA; a
+  lookup that read the label before the renewal and finishes after its
+  invalidation, and lookups that race the invalidations under the race detector.
 - Key providers: two keys under one label with `local-kms`, and with SoftHSM
   where it is available.
 - Container suite: the renewal of section 4 with an offline parent; OCSP and the
