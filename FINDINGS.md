@@ -31,8 +31,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
-| F-082 | server/app: App.loadConfig | A listener without a value in the configuration panics the start | correctness | LOW      | Open           |
-| F-083 | server/app: App.Run, dryRun, scheduleTasks | The dry run accepts a service or a task that does not exist | correctness | LOW      | Open           |
+| F-083 | server/app: App.dryRun; server/appcontainer: the constructors | The dry run accepts settings that the start refuses: unknown services and tasks, and what most constructors load | correctness | LOW      | Open           |
 
 ## Details
 
@@ -249,17 +248,16 @@ not_allowed`. Nothing says so when the configuration is loaded. Fix: take the
 entries to lower case when the configuration is loaded, and compare the host of
 the URL in lower case.
 
-### F-082: A listener without a value panics the start
+### F-083: The dry run accepts settings that the start refuses
 
-A key of `servers` with no value (`wfe:`), in the configuration file or in an
-override, gives a nil listener, which `App.loadConfig` dereferences: the start
-and the dry run panic instead of naming the listener. Fix: refuse a nil
-listener with an error that names it.
-
-### F-083: The dry run accepts a service or a task that does not exist
-
-A name in the `services` of an enabled listener that is not in
-`service.Factories`, or a task of `tasks` that is not in `tasks.Factories`,
-passes `--dry-run` and fails the real start: `gserver.Start` and
-`App.scheduleTasks` look the names up, and the dry run returns before both.
-Fix: look the names up in `App.dryRun` too, with the errors of the start.
+After the checks of `App.loadConfig`, `--dry-run` opens the DB and loads the
+OAuth2 clients, and nothing else. It does not look up the names in the
+`services` of an enabled listener (`service.Factories`) and in `tasks`
+(`tasks.Factories`), and it does not run the other constructors of the
+container that these services and tasks need: a `jwt_provider` file that does
+not exist, or a `cache.provider` that is not supported, passes the dry run and
+fails the start. Fix: in `App.dryRun`, look up the names, and resolve the
+constructors that the enabled listeners and the tasks need where that has no
+side effect. It must open no listener, no metrics port and no connection that
+the dry run does not need: of a constructor that connects (Redis, a KMS), check
+only the settings. It can be done one constructor at a time.

@@ -75,6 +75,9 @@ type App struct {
 
 	args  []string
 	flags appFlags
+	// logsReady is set when the logs are set up: a load that is repeated
+	// after one that failed does not set them up again
+	logsReady bool
 	// cfg is the configuration that passed its checks, nil until then
 	cfg *config.Configuration
 	// customCfg is the configuration of WithConfiguration, not checked yet
@@ -463,11 +466,14 @@ func (a *App) loadConfig() error {
 		return errors.WithMessagef(err, "failed to parse arguments: %v", a.args)
 	}
 
-	closer, err := appinit.Logs(&a.flags.LogConfig, "trusty")
-	if err != nil {
-		return err
+	if !a.logsReady {
+		closer, err := appinit.Logs(&a.flags.LogConfig, "trusty")
+		if err != nil {
+			return err
+		}
+		a.OnClose(closer)
+		a.logsReady = true
 	}
-	a.OnClose(closer)
 
 	cfg := a.customCfg
 	if cfg == nil {
@@ -517,6 +523,10 @@ func (a *App) loadConfig() error {
 	}
 
 	for name, httpCfg := range cfg.HTTPServers {
+		// a key of the configuration without a value
+		if httpCfg == nil {
+			return errors.Errorf("invalid configuration of the %s server: it has no settings", name)
+		}
 		if httpCfg.ServerTLS != nil {
 			if a.flags.HttpsCertFile != "" {
 				httpCfg.ServerTLS.CertFile = a.flags.HttpsCertFile

@@ -14,12 +14,14 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/pkg/tasks"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/trustyca/api/pb"
@@ -29,6 +31,7 @@ import (
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/x/guid"
+	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/stretchr/testify/assert"
@@ -262,6 +265,8 @@ func Test_App_DryRun_OAuth2Clients(t *testing.T) {
 		unknownTask = "tasks: [{name: unknown}]\n"
 		// stands for a configuration that names no file
 		noFile = "-"
+		// an environment variable that nothing sets
+		unsetEnv = "TRUSTYCA_TEST_UNSET_CLIENT_SECRET"
 	)
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "missing.yaml")
@@ -274,18 +279,43 @@ func Test_App_DryRun_OAuth2Clients(t *testing.T) {
 		clients  string
 		override string
 		args     []string
-		err      string
+		// err is the whole error, or errPrefix the part before the text of
+		// the operating system or of the YAML library
+		err       string
+		errPrefix string
+		// cause is the sentinel under errPrefix, when there is one
+		cause error
 	}{
 		{
-			name: "missing",
-			args: wfe,
-			err:  "auth.oauth2_clients: unable to read file: open " + missing + ": no such file or directory",
+			name:      "missing",
+			args:      wfe,
+			errPrefix: "auth.oauth2_clients: unable to read file: ",
+			cause:     os.ErrNotExist,
 		},
 		{
-			name:    "malformed",
-			clients: broken,
+			name:      "malformed",
+			clients:   broken,
+			args:      wfe,
+			errPrefix: "auth.oauth2_clients: unable parse YAML: " + filepath.Join(dir, "malformed.yaml") + ": ",
+		},
+		{
+			name:    "environment_not_set",
+			clients: "clients:\n  - {provider_id: google, client_secret: 'env://" + unsetEnv + "'}\n",
 			args:    wfe,
-			err:     "auth.oauth2_clients: unable parse YAML: " + filepath.Join(dir, "malformed.yaml") + ": yaml: line 1: did not find expected node content",
+			err:     "auth.oauth2_clients: environment variable not set: " + unsetEnv,
+		},
+		{
+			name:      "only_server_with_auth",
+			clients:   broken,
+			args:      []string{"--only-server", config.WFEServerName},
+			errPrefix: "auth.oauth2_clients: unable parse YAML: " + filepath.Join(dir, "only_server_with_auth.yaml") + ": ",
+		},
+		{
+			// --only-server leaves the addresses of the configuration
+			name:     "only_server_without_auth",
+			clients:  broken,
+			override: "servers: {aia: {listen_urls: ['" + testutils.CreateURL("http", "localhost") + "']}}\n",
+			args:     []string{"--only-server", config.AIAServerName},
 		},
 		{
 			name: "domain_of_two_clients",
@@ -357,9 +387,17 @@ func Test_App_DryRun_OAuth2Clients(t *testing.T) {
 
 			dryErr := run("", "--dry-run")
 			startErr := run(unknownTask)
-			if tc.err != "" {
-				assert.EqualError(t, dryErr, tc.err)
-				assert.EqualError(t, startErr, tc.err)
+			if tc.err != "" || tc.errPrefix != "" {
+				require.Error(t, dryErr)
+				assert.EqualError(t, startErr, dryErr.Error(), "the error of the dry run")
+				if tc.err != "" {
+					assert.EqualError(t, dryErr, tc.err)
+				} else {
+					assert.True(t, strings.HasPrefix(dryErr.Error(), tc.errPrefix), "%v", dryErr)
+				}
+				if tc.cause != nil {
+					assert.ErrorIs(t, dryErr, tc.cause)
+				}
 				return
 			}
 			assert.NoError(t, dryErr)
@@ -415,6 +453,78 @@ func Test_App_RefusedConfiguration(t *testing.T) {
 			require.NoError(t, app.Close())
 		})
 	}
+}
+
+// Test_App_ListenerWithoutSettings refuses a listener that is a key without a
+// value, whether it is enabled or not: the start and the dry run name it
+func Test_App_ListenerWithoutSettings(t *testing.T) {
+	const refused = "invalid configuration of the wfe server: it has no settings"
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+	empty := filepath.Join(t.TempDir(), "empty.yaml")
+	require.NoError(t, os.WriteFile(empty, []byte("servers:\n  wfe:\n"), 0600))
+
+	for _, tc := range []struct {
+		name string
+		args []string
+		cfg  *config.Configuration
+	}{
+		{
+			name: "file",
+			args: []string{"--cfg", empty},
+		},
+		{
+			name: "override",
+			args: []string{"--cfg", cfgFile, "--cfg-override", empty},
+		},
+		{
+			name: "disabled",
+			args: []string{"--cfg", cfgFile, "--cfg-override", empty, "--wfe-listen-url", "none"},
+		},
+		{
+			name: "with_configuration",
+			cfg: &config.Configuration{
+				HTTPServers: map[string]*gserver.Config{
+					config.WFEServerName: nil,
+				},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, mode := range [][]string{nil, {"--dry-run"}} {
+				app := NewApp(slices.Concat(mode, tc.args)).WithConfiguration(tc.cfg)
+				cfg, err := app.Configuration()
+				assert.EqualError(t, err, refused)
+				assert.Nil(t, cfg)
+				assert.EqualError(t, app.Run(nil), refused)
+				require.NoError(t, app.Close())
+			}
+		})
+	}
+}
+
+// Test_App_RepeatedLoad loads a refused configuration again and again: the logs
+// are set up once, with one closer and one formatter
+func Test_App_RepeatedLoad(t *testing.T) {
+	logDir := t.TempDir()
+	app := NewApp([]string{"--log-dir", logDir}).WithConfiguration(&config.Configuration{
+		HTTPServers: map[string]*gserver.Config{
+			"other": {},
+		},
+	})
+	_, err := app.Configuration()
+	require.EqualError(t, err, "unknows server name in configuration: other")
+	formatter := xlog.GetFormatter()
+	for range 2 {
+		_, err = app.Configuration()
+		require.EqualError(t, err, "unknows server name in configuration: other")
+	}
+	assert.Len(t, app.closers, 1)
+	assert.Same(t, formatter, xlog.GetFormatter())
+
+	require.NoError(t, app.Close())
+	assert.NotSame(t, formatter, xlog.GetFormatter(), "the closer of the logs restores the formatter")
+	assert.FileExists(t, filepath.Join(logDir, "trusty.log"))
 }
 
 // Test_App_WithConfiguration covers a configuration that is not loaded from a
