@@ -11,7 +11,7 @@ Package config loads listener, service client and application settings.
 ## Index
 
 - [Constants](<#constants>)
-- [func CheckRoleEmails\(m \*roles.IdentityMap\) error](<#CheckRoleEmails>)
+- [func CheckRoles\(m \*roles.IdentityMap\) error](<#CheckRoles>)
 - [func DefaultFactory\(\) \(\*configloader.Factory, error\)](<#DefaultFactory>)
 - [func LoadForHostName\(configFile, hostnameOverride string, config any\) error](<#LoadForHostName>)
 - [func LoadOAuth2Clients\(file string\) \(\*oauth2client.Config, error\)](<#LoadOAuth2Clients>)
@@ -81,14 +81,16 @@ const (
 )
 ```
 
-<a name="CheckRoleEmails"></a>
-## func [CheckRoleEmails](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L82>)
+<a name="CheckRoles"></a>
+## func [CheckRoles](<https://github.com/effective-security/trustyca/blob/main/internal/config/roles.go#L36>)
 
 ```go
-func CheckRoleEmails(m *roles.IdentityMap) error
+func CheckRoles(m *roles.IdentityMap) error
 ```
 
-CheckRoleEmails refuses an identity map that gives a role to an email no token can have: one that is empty or not in the form of NormalEmail. The listener and the login compare the entry as it is written, so an operator would silently not be one. The entry is refused and not corrected, since it grants a role: what the configuration says is what is granted. An email under two roles of one login method is refused as well: the listener would give it either one, by chance. A login method that does not map emails \(MapsEmails\) is not checked. A nil map is valid.
+CheckRoles refuses an identity map that does not give the roles it lists: one with an identity under two roles of one method \(checkOneRole\), with an empty entry in a method that maps a claim of a token \(checkNoEmptyEntry\), or with an email that no token can have \(checkRoleEmails\), for the methods that map emails \(MapsEmails\). Nothing is corrected, since an entry grants a role: what the configuration says is what is granted. The methods are checked apart, as the listener keeps a map for each: an identity may have a role in several. A method that is not enabled is not checked, since the listener does not read it. A nil map is valid.
+
+The aws map may have the short form of an identity \(account:type/name\) and a full ARN of it under different roles. The listener looks for the short form first, so the role is always the one of the short form, and the entry with the ARN is not used.
 
 <a name="DefaultFactory"></a>
 ## func [DefaultFactory](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L21>)
@@ -109,7 +111,7 @@ func LoadForHostName(configFile, hostnameOverride string, config any) error
 LoadForHostName will load the configuration from the named config file for specified host name, apply any overrides, and resolve relative directory locations.
 
 <a name="LoadOAuth2Clients"></a>
-## func [LoadOAuth2Clients](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L31>)
+## func [LoadOAuth2Clients](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L24>)
 
 ```go
 func LoadOAuth2Clients(file string) (*oauth2client.Config, error)
@@ -127,7 +129,7 @@ func LoadWithOverride(configFile, configOverride string, config any, sc configlo
 LoadWithOverride will load the configuration from the named config and optional override file
 
 <a name="MapsEmails"></a>
-## func [MapsEmails](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L70>)
+## func [MapsEmails](<https://github.com/effective-security/trustyca/blob/main/internal/config/roles.go#L18>)
 
 ```go
 func MapsEmails(m *roles.JWTIdentityMap) bool
@@ -136,7 +138,7 @@ func MapsEmails(m *roles.JWTIdentityMap) bool
 MapsEmails reports whether a login method gives roles by the email of a token: it is enabled, and its role claim is the email, which is the default of the listener \(roles.New\) too.
 
 <a name="NormalEmail"></a>
-## func [NormalEmail](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L22>)
+## func [NormalEmail](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L15>)
 
 ```go
 func NormalEmail(email string) string
@@ -145,7 +147,7 @@ func NormalEmail(email string) string
 NormalEmail returns the one form in which the service compares an email address or the domain of one: in lower case, without the white space around it. A login by email takes its address to it. The addresses of tokens, users and invitations are in lower case; one that comes from an identity provider is not trimmed.
 
 <a name="AIA"></a>
-## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L328-L334>)
+## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L329-L335>)
 
 AIA specifies the Authority Information Access service configuration: the public, read\-only service over plain HTTP that serves the issuer certificates, CRLs and OCSP responses the issued certificates point at. It holds no keys: OCSP requests are forwarded to the backend service, in process when it runs in the same process, else with the \`aia\` service client \(\`clients\`, \`server\_url.backend\`\).
 
@@ -160,7 +162,7 @@ type AIA struct {
 ```
 
 <a name="Auth"></a>
-## type [Auth](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L114-L145>)
+## type [Auth](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L115-L146>)
 
 Auth specifies the authentication configuration
 
@@ -200,7 +202,7 @@ type Auth struct {
 ```
 
 <a name="CA"></a>
-## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L234-L284>)
+## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L235-L285>)
 
 CA specifies the Certification Authority configuration
 
@@ -259,7 +261,7 @@ type CA struct {
 ```
 
 <a name="Cache"></a>
-## type [Cache](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L148-L158>)
+## type [Cache](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L149-L159>)
 
 Cache specifies configuration of the cache.
 
@@ -278,7 +280,7 @@ type Cache struct {
 ```
 
 <a name="Configuration"></a>
-## type [Configuration](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L44-L87>)
+## type [Configuration](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L44-L88>)
 
 Configuration contains the user configurable data for the service
 
@@ -303,9 +305,10 @@ type Configuration struct {
     Cache Cache `json:"cache" yaml:"cache"`
 
     // HTTPServers specifies a list of servers that expose HTTP or gRPC
-    // services. The emails of a role mapping of an identity map (jwt,
-    // jwt_dpop) are written in lower case, each under one role: the app does
-    // not start with another one (CheckRoleEmails).
+    // services. An identity map lists an identity under one role of a method
+    // (tls, jwt, jwt_dpop, aws) and an email in lower case, and has no
+    // empty entry in jwt and jwt_dpop: the app does not start otherwise
+    // (CheckRoles).
     HTTPServers map[string]*gserver.Config `json:"servers" yaml:"servers"`
 
     // Tasks specifies array of tasks
@@ -336,7 +339,7 @@ func Load(configFile string) (*Configuration, error)
 Load will load the configuration from the named config file, apply any overrides, and resolve relative directory locations.
 
 <a name="CryptoProv"></a>
-## type [CryptoProv](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L177-L187>)
+## type [CryptoProv](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L178-L188>)
 
 CryptoProv specifies the configuration of the crypto providers of the service itself: the token signing key, when auth.jwt\_provider names a key of a provider. The keys of the issuers are not here: they are in the key providers of the authorities \(CA.KeyProviders\), which only a process with the backend service loads.
 
@@ -355,7 +358,7 @@ type CryptoProv struct {
 ```
 
 <a name="IssuerURLs"></a>
-## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L294-L303>)
+## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L295-L304>)
 
 IssuerURLs specifies the public addresses the issuers of the deployment put in the certificates they sign, one section per URL template of the settings of an issuer \(pb.IssuerConfig\). They are what GetServerMetadata answers and what RegisterIssuer, ImportIssuer and UpdateIssuer enforce, so the signing pod reads them; nothing of them is derived from a request or from a listener. The instance of an offline tier names the addresses of the online one that publishes its certificates and CRLs. A template that is no http or https URL fails the start.
 
@@ -373,7 +376,7 @@ type IssuerURLs struct {
 ```
 
 <a name="KeyProvider"></a>
-## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L192-L210>)
+## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L193-L211>)
 
 KeyProvider specifies a key provider of the authorities: a crypto provider that keeps issuer keys, under the name the API and the issuer rows use, with the authority types and the orgs it is for
 
@@ -400,7 +403,7 @@ type KeyProvider struct {
 ```
 
 <a name="OrgKeyProviders"></a>
-## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L214-L231>)
+## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L215-L232>)
 
 OrgKeyProviders specifies the key providers the orgs bring \(RegisterKeyProvider\)
 
@@ -426,7 +429,7 @@ type OrgKeyProviders struct {
 ```
 
 <a name="Retention"></a>
-## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L337-L342>)
+## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L338-L343>)
 
 Retention specifies the retention of expired certificates
 
@@ -465,7 +468,7 @@ type SQL struct {
 ```
 
 <a name="Service"></a>
-## type [Service](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L90-L102>)
+## type [Service](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L91-L103>)
 
 Service specifies the basic service info
 
@@ -486,7 +489,7 @@ type Service struct {
 ```
 
 <a name="Service.IsLocal"></a>
-### func \(Service\) [IsLocal](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L109>)
+### func \(Service\) [IsLocal](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L110>)
 
 ```go
 func (s Service) IsLocal() bool
@@ -495,7 +498,7 @@ func (s Service) IsLocal() bool
 IsLocal reports whether the instance runs on a developer machine or in the integration test stack: environment EnvironmentLocal in cluster ClusterLocal. Functionality for development and tests only, such as the \`local\` identity provider, checks it and fails closed in every other environment and cluster.
 
 <a name="Task"></a>
-## type [Task](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L161-L170>)
+## type [Task](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L162-L171>)
 
 Task specifies configuration of a single task.
 
@@ -513,7 +516,7 @@ type Task struct {
 ```
 
 <a name="URLTemplates"></a>
-## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L310-L320>)
+## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L311-L321>)
 
 URLTemplates specifies the URL templates of one public address of the issuers. A template names the issuer with \`:ISSUER\_ID\`, which the CA replaces with the Subject Key Identifier of the issuer; write it so, since the configuration loader expands \`$\{ISSUER\_ID\}\` as an environment variable.
 

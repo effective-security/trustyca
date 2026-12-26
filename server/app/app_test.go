@@ -129,11 +129,13 @@ func Test_App_InvalidServer(t *testing.T) {
 	require.NoError(t, app.Close())
 }
 
-// Test_App_OperatorEmail refuses to start with an operator that no login can
-// be: a listener compares an address in lower case with the email mapping as
-// it is written. The mapping of a listener or of a login method that is off is
-// not checked, since nothing reads it.
-func Test_App_OperatorEmail(t *testing.T) {
+// Test_App_IdentityMap refuses to start with an operator that no login can be:
+// a listener compares an address in lower case with the email mapping as it is
+// written. It refuses an identity under two roles of one method too, which an
+// override adds to the roles of the base file, and an empty entry. The mapping
+// of a listener or of a login method that is off is not checked, since nothing
+// reads it.
+func Test_App_IdentityMap(t *testing.T) {
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
 	require.NoError(t, err, "unable to determine config file")
 
@@ -151,17 +153,32 @@ func Test_App_OperatorEmail(t *testing.T) {
 		{
 			name:     "dpop",
 			override: "servers: {wfe: {identity_map: {jwt_dpop: {roles: {trustyca-admin: [operator@example.com, Second@Example.com]}}}}}",
-			err:      `invalid configuration of the wfe server: identity_map.jwt_dpop.roles.trustyca-admin: "Second@Example.com" ` + refused,
+			err:      `invalid configuration of the wfe server: identity_map.jwt_dpop.roles."trustyca-admin": "Second@Example.com" ` + refused,
 		},
 		{
 			name:     "bearer",
 			override: "servers: {wfe: {identity_map: {jwt: {roles: {trustyca-admin: [Operator@example.com]}}}}}",
-			err:      `invalid configuration of the wfe server: identity_map.jwt.roles.trustyca-admin: "Operator@example.com" ` + refused,
+			err:      `invalid configuration of the wfe server: identity_map.jwt.roles."trustyca-admin": "Operator@example.com" ` + refused,
 		},
 		{
 			name:     "admin_listener",
 			override: "servers: {admin: {identity_map: {jwt_dpop: {enabled: true, roles: {trustyca-admin: [Operator@example.com]}}}}}",
-			err:      `invalid configuration of the admin server: identity_map.jwt_dpop.roles.trustyca-admin: "Operator@example.com" ` + refused,
+			err:      `invalid configuration of the admin server: identity_map.jwt_dpop.roles."trustyca-admin": "Operator@example.com" ` + refused,
+		},
+		{
+			// the base file has it under trustyca-admin
+			name:     "certificate_under_two_roles",
+			override: "servers: {wfe: {identity_map: {tls: {roles: {user: [spiffe://trustyca/admin]}}}}}",
+			err:      `invalid configuration of the wfe server: identity_map.tls.roles: "spiffe://trustyca/admin" is listed under "trustyca-admin" and "user": list it under one role`,
+		},
+		{
+			name:     "empty_entry",
+			override: "servers: {wfe: {identity_map: {jwt_dpop: {role_claim: sub, roles: {trustyca-admin: ['']}}}}}",
+			err:      `invalid configuration of the wfe server: identity_map.jwt_dpop.roles."trustyca-admin": an entry is empty and names no identity: set it or remove it`,
+		},
+		{
+			name:     "certificate_method_off",
+			override: "servers: {wfe: {identity_map: {tls: {enabled: false, roles: {user: [spiffe://trustyca/admin]}}}}}",
 		},
 		{
 			name:     "method_off",

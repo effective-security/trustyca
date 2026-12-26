@@ -1,18 +1,11 @@
 package config
 
 import (
-	"cmp"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/cockroachdb/errors"
-	"github.com/effective-security/porto/gserver/roles"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 )
-
-// emailClaim is the claim of a token with the address of the user
-const emailClaim = "email"
 
 // NormalEmail returns the one form in which the service compares an email
 // address or the domain of one: in lower case, without the white space around
@@ -62,51 +55,4 @@ func LoadOAuth2Clients(file string) (*oauth2client.Config, error) {
 		}
 	}
 	return cfg, nil
-}
-
-// MapsEmails reports whether a login method gives roles by the email of a
-// token: it is enabled, and its role claim is the email, which is the default
-// of the listener (roles.New) too.
-func MapsEmails(m *roles.JWTIdentityMap) bool {
-	return m.Enabled && cmp.Or(m.RoleClaim, roles.DefaultRoleClaim) == emailClaim
-}
-
-// CheckRoleEmails refuses an identity map that gives a role to an email
-// no token can have: one that is empty or not in the form of NormalEmail. The
-// listener and the login compare the entry as it is written, so an operator
-// would silently not be one. The entry is refused and not corrected, since it
-// grants a role: what the configuration says is what is granted. An email under
-// two roles of one login method is refused as well: the listener would give it
-// either one, by chance. A login method that does not map emails (MapsEmails)
-// is not checked. A nil map is valid.
-func CheckRoleEmails(m *roles.IdentityMap) error {
-	if m == nil {
-		return nil
-	}
-	for _, method := range []struct {
-		name string
-		cfg  *roles.JWTIdentityMap
-	}{
-		{"jwt", &m.JWT},
-		{"jwt_dpop", &m.DPoP},
-	} {
-		if !MapsEmails(method.cfg) {
-			continue
-		}
-		mapped := map[string]string{}
-		for _, role := range slices.Sorted(maps.Keys(method.cfg.Roles)) {
-			for _, email := range method.cfg.Roles[role] {
-				if email == "" || email != NormalEmail(email) {
-					return errors.Errorf("identity_map.%s.roles.%s: %q matches no address: write the email in lower case, without white space around it",
-						method.name, role, email)
-				}
-				if other, found := mapped[email]; found && other != role {
-					return errors.Errorf("identity_map.%s.roles: %q is listed under %s and %s: list it under one role",
-						method.name, email, other, role)
-				}
-				mapped[email] = role
-			}
-		}
-	}
-	return nil
 }

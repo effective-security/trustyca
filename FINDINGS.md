@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-081.
+not, since an item is removed when it is fixed. The next free ID is F-086.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -23,17 +23,21 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-040 | .project/gen_certs.sh --ec-ca, --store; etc/dev/infra/csr                                                                         | The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA                    | config      | LOW      | Open           |
 | F-051 | internal/ca, KeyIDDerived                                                                                                         | The 60-bit form of a key identifier binds an issuer to its key weakly               | security    | LOW      | Needs Decision |
 | F-053 | internal/db/pgsql: RegisterUpstreamIssuers, ImportCrl; internal/ca: KeyIDDerived                                                  | One key with identifiers of two methods is two upstream CAs with two CRLs           | correctness | LOW      | Needs Decision |
-| F-060 | internal/ca: Registry.FindIssuer, InvalidateIssuer | A lookup that runs during a renewal can cache the replaced issuer after the invalidation | correctness | LOW      | Open           |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
+| F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
+| F-072 | internal/ca: OrgKeyProviders.byID, load, Forget; server/service/backend: verifyKeyProvider, checkKeyProvider | A read that predates `Forget` loads the former version of a key provider again | correctness | LOW      | Open           |
+| F-073 | internal/ca: Registry.InvalidateProfile, responderProfile; server/service/backend: RegisterProfile, DeleteProfile | A changed OCSP responder profile does not reach the issuers in memory | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
 | F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
-| F-078 | internal/config: CheckRoleEmails; porto/gserver/roles: New | An identity listed under two roles of a TLS, AWS or other JWT map gets either role by chance | correctness | LOW      | Open           |
 | F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
 | F-080 | server/service/orgs: DeleteInvite | The withdrawal of an invitation leaves no event and no log | correctness | LOW      | Open           |
+| F-081 | server/app: App.Configuration, loadConfig, WithConfiguration | A configuration that failed its checks is returned by the next call | correctness | LOW      | Open           |
+| F-084 | internal/db/pgsql/query: UpdateIssuer, ActivateIssuer, SetIssuerStatus; internal/ca: newer | Updates of an issuer that overlap can leave its current row with an `updated_at` that is not greater | correctness | LOW      | Open           |
+| F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 
 ## Details
 
@@ -158,16 +162,6 @@ catch it. No org gains anything of another org by it. Fix, if wanted: a
 column with the SHA-256 of the SubjectPublicKeyInfo and the rule on it.
 ROADMAP RM-016 has the open item.
 
-### F-060: The replaced issuer can be cached again after a renewal
-
-`Registry.FindIssuer` reads the row of a label and then adds it to the cache. A
-lookup that read the Active issuer before a renewal was committed can add it
-after `InvalidateIssuer` ran, and the instance then signs with the replaced
-issuer until `ca.issuer_cache_ttl` passes, as another instance may
-(`Documentation/design/issuer-renewal.md`, section 5). Such a certificate is
-valid and its revocation is published. Fix, if wanted: a generation counter that
-the invalidation raises and the add compares.
-
 ### F-061: One key can be the key of two issuers
 
 `unique_issuer_skid` compares key identifiers, and `KeyIDDerived` accepts several
@@ -216,6 +210,57 @@ is therefore never reached. The handler and `GetProviders` answer the same
 address with different statuses. Fix: remove the dead branch, and decide on one
 answer for both.
 
+### F-071: An issuer built from a row that a lookup read before a mutation is kept after the invalidation
+
+`InvalidateIssuer` drops the built issuer of a row, and nothing keeps one from
+being added afterwards that was built from a row read before the mutation, by
+a lookup of the registry that read before the commit and builds after the
+invalidation: `Resolve` by a label, and `IssuerBySKID`. The resolutions of the
+labels are guarded by the generation of the org; the built issuers are not.
+`IssuerBySKID`, `IssuerByKeyHash` and `IssuerByNameHash` look in memory first,
+so they answer with that issuer until a lookup has a newer row of it, or
+until `ca.issuer_cache_ttl` passes or it is evicted when the issuer is
+archived or destroyed, as another instance does. A request by a label is not
+affected: it reads the label again, and the current row builds the issuer
+again or refuses the request (F-084 has the exception). Fix: take the
+generation before the row is looked up, one of the whole registry for
+`IssuerBySKID`, which has no org before it reads, and compare it when the
+built issuer is added. The change must keep three things: the requests that
+wait for one build share it also when it is not kept; a build that is not
+kept leaves the entry of a retired key provider to the lookups by hash; a
+build that fails wakes one waiter, not all.
+
+### F-072: A read that predates `Forget` loads the former version of a key provider again
+
+`OrgKeyProviders.byID` reads the row of a key provider and `load` adds the
+provider to memory afterwards. `Refresh` is safe, since `load` keeps the newer
+version of the row. `Forget` only removes, and the backend calls it when the
+row changed and its new version is not in memory: after a `Refresh` that
+failed (`verifyKeyProvider`), and for a row that is not the one an operation
+was prepared with (`checkKeyProvider`). A lookup that read the row before the
+change can add the former version after `Forget`, with nothing in memory to
+compare it with, and the issuers of the org are then built with the former
+settings and credentials of the provider until `ca.issuer_cache_ttl` passes,
+as on another instance. A deletion is not concerned: `DeleteKeyProvider`
+refuses while an issuer that is not Destroyed has its key in the provider and
+clears the reference of the others, so no usable issuer names a provider that
+is loaded again after its row is deleted. Fix: a generation that `Forget`
+raises and `load` compares, as the registry has for the resolutions of its
+labels.
+
+### F-073: A changed OCSP responder profile does not reach the issuers in memory
+
+An issuer is built with the profile of its delegated OCSP responder
+(`responderProfile`) and keeps it. `RegisterProfile` and `DeleteProfile`
+invalidate the resolutions of the profile only (`InvalidateProfile`), so an
+issuer in memory signs the certificates of its responder with the former
+definition until it is built again: after `ca.issuer_cache_ttl`, an eviction or
+an invalidation of the issuer, on the instance that made the change as on the
+others. The change is checked before it is stored (`checkResponderIssuers`), so
+the issuer still loads with the new definition. Fix: `InvalidateProfile` also
+drops the issuers in memory whose settings name the label in its scope, or the
+backend invalidates the issuers that `ListResponderIssuers` returns.
+
 ### F-074: A failed DB call is answered by the text of its error
 
 `httperror.Wrap` of porto chooses the status of a plain error by its text: one
@@ -249,16 +294,6 @@ not parse or has two clients for one domain passes the dry run and fails the
 real start. Fix: load the clients in the dry run too, when an enabled listener
 has the auth service.
 
-### F-078: An identity under two roles gets either by chance
-
-porto fills the map of each login method by ranging over its roles
-(`roles.New`), so an identity that two roles of one method list gets the role
-that the order of the map leaves, which can differ from one start to the next.
-`CheckRoleEmails` refuses it for the emails of the `jwt` and `jwt_dpop` maps. A
-SPIFFE URI of the TLS map, an ARN of the AWS map and a subject of a JWT map on
-another claim are not checked. Fix: refuse an identity under two roles of one
-method for every map, in the same check at load.
-
 ### F-079: The invitations of a deleted org or project are kept
 
 `DeleteOrg` and `DeleteProject` set the status Inactive and keep the pending
@@ -275,3 +310,42 @@ and records nothing: `pb.EventType` has no value for it, and the service logs
 no line. The events of an org so show an invitation and never its end, unless it
 was accepted. Fix: an event type for the org and for the project scope, recorded
 with a NOTICE line when an invitation was deleted, and not when none matched.
+
+### F-081: A configuration that failed its checks is kept
+
+`App.loadConfig` assigns the configuration to the `App` before it is validated
+and checked, and `App.Configuration` loads only when none is assigned. After a
+load that failed, the next call of `Configuration` returns the configuration
+that was refused, without an error. `WithConfiguration` takes a configuration
+that is neither validated nor checked. `cmd/trustycasvc` exits at the first
+error and nothing but tests calls `WithConfiguration`, so the service does not
+reach either today. Fix: assign the configuration when its checks have passed,
+and run the same checks on the one that `WithConfiguration` takes.
+
+### F-084: Updates of an issuer that overlap can leave its current row with an `updated_at` that is not greater
+
+`Registry.entry` builds an issuer in memory again when the row has a greater
+`updated_at` than the built one (`newer`, a strict comparison). `UpdateIssuer`,
+`ActivateIssuer` and `SetIssuerStatus` set the column to `Now()`, the start of
+the transaction, and the column has milliseconds. The operations of an org
+share its lock, so only the row lock of the issuer orders two updates of it:
+two that commit in the reverse order of their start, or within one
+millisecond, leave the current row with an `updated_at` that is not greater
+than the one of the row before it. A built issuer of the former row that is
+in memory then (F-071, F-085, or on another instance) serves the current row
+until `ca.issuer_cache_ttl` passes or it is evicted. The effect is outdated
+settings only: a renewal has another row ID, and an issuer that is no longer
+Active is refused by its row. Fix: set `updated_at` in the three queries as
+the key providers do (`exprNextVersion` of `query/keyprovider.go`,
+`GREATEST(Now(), updated_at + INTERVAL '1 millisecond')`), so that every
+update of a row has a greater one.
+
+### F-085: An issuer built from a row that a caller read before a mutation is kept after the invalidation
+
+`Registry.Issuer` (the CRL publisher) and `ResolveRequest.Issuer` (a request
+that names its signing issuer by ID, `resolveIssuer`) build the issuer of a
+row that the caller read. When the caller read it before a mutation and the
+build ends after the invalidation, the issuer of the former row is added and
+found as in F-071. The registry cannot tell when the row was read. Fix, after
+F-071: the registry reads the row by its ID itself under the generation, or
+the caller takes the generation before it reads and passes it with the row.
