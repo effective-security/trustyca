@@ -25,6 +25,10 @@ type OrgsReadonlyDb interface {
 	GetUser(ctx context.Context, id uint64) (*model.User, error)
 	// GetUserByEmail returns User
 	GetUserByEmail(ctx context.Context, email string) (*model.User, error)
+	// IsEmailAdmitted tells whether the address is the one of a user or of
+	// an invite that is not expired, in one statement and without their
+	// rows: what admits an address to the login by email
+	IsEmailAdmitted(ctx context.Context, email string) (bool, error)
 	// GetLogin returns a login by ID
 	GetLogin(ctx context.Context, id uint64) (*model.Login, error)
 	// GetLoginsByEmail returns Logins

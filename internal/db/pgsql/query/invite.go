@@ -72,6 +72,13 @@ func GetOrgInvites(args ...any) (string, string) {
 	})
 }
 
+// inviteNotExpired is the condition of an invite that is still pending: it
+// has no expiry, or its expiry is after the time of the DB. GetUserInvites
+// and IsEmailAdmitted share it, so that an invite admits its address for as
+// long as it can be accepted.
+var inviteNotExpired = "(" + schema.Invite.ExpiresAt.Name + " IS NULL OR " +
+	schema.Invite.ExpiresAt.Name + " > " + exprNow + ")"
+
 // GetUserInvites returns SQL query to list the pending, not expired invites
 // for a user's email
 func GetUserInvites(args ...any) (string, string) {
@@ -80,7 +87,7 @@ func GetUserInvites(args ...any) (string, string) {
 		return schema.InviteTableInfo.
 			Select().
 			Where(schema.Invite.Email.Name+" = ?", nil).
-			Where("(" + schema.Invite.ExpiresAt.Name + " IS NULL OR " + schema.Invite.ExpiresAt.Name + " > Now())")
+			Where(inviteNotExpired)
 	})
 }
 

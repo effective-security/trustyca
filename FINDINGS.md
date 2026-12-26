@@ -32,7 +32,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
 | F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
 | F-078 | internal/config: CheckRoleEmails; porto/gserver/roles: New | An identity listed under two roles of a TLS, AWS or other JWT map gets either role by chance | correctness | LOW      | Open           |
-| F-079 | internal/db/pgsql: GetUserInvites; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
+| F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
 | F-080 | server/service/orgs: DeleteInvite | The withdrawal of an invitation leaves no event and no log | correctness | LOW      | Open           |
 
 ## Details
@@ -262,10 +262,10 @@ method for every map, in the same check at load.
 ### F-079: The invitations of a deleted org or project are kept
 
 `DeleteOrg` and `DeleteProject` set the status Inactive and keep the pending
-invitations, and `GetUserInvites` does not look at that status. Such an
-invitation should end with its org or project. Fix: delete the invitations with
-the org or the project, or leave those of an Inactive one out of
-`GetUserInvites`.
+invitations, and `GetUserInvites` and `IsEmailAdmitted` do not look at that
+status. Such an invitation should end with its org or project. Fix: delete the
+invitations with the org or the project, or leave those of an Inactive one out
+of `GetUserInvites` and `IsEmailAdmitted`.
 
 ### F-080: The withdrawal of an invitation is not recorded
 

@@ -43,30 +43,24 @@ const (
 	// unsupportedIDPJSON is the answer of the authorize request for an
 	// address that is refused
 	unsupportedIDPJSON = `{"code":"invalid_request","message":"unsupported IDP"}`
-	// refusalReads is the number of times a login that ends in a refusal
-	// asks the DB for the user of the address: before it reads the
-	// invitations and once more after them
-	refusalReads = 2
 	// heldTimeout is how long a test waits for a read of the DB it holds,
 	// and for the answer of the login it held, before it fails
 	heldTimeout = 10 * time.Second
 )
 
 // emailDb is the DB of the service that counts the times the admission of a
-// login by email asks it about an address, and fails those reads on demand
+// login by email asks it about an address, fails that read on demand and
+// holds its answer
 type emailDb struct {
 	db.OrgsDb
 
-	mu         sync.Mutex
-	userErr    error
-	invitesErr error
-	reads      map[string]int
-	// held receives a read of the invitations that waits for release, when
-	// the test holds them: with its answer, or before it asks the DB
-	// (holdBefore)
-	held       chan struct{}
-	release    chan struct{}
-	holdBefore bool
+	mu    sync.Mutex
+	err   error
+	reads map[string]int
+	// held receives a read of the admission that waits with its answer for
+	// release, when the test holds them
+	held    chan struct{}
+	release chan struct{}
 }
 
 func newEmailDb() *emailDb {
@@ -76,61 +70,38 @@ func newEmailDb() *emailDb {
 	}
 }
 
-// fail makes the reads of the users and of the invitations fail with the
-// errors; a nil error is a read that works
-func (d *emailDb) fail(userErr, invitesErr error) {
+// fail makes the read of the admission fail with the error; nil is a read
+// that works
+func (d *emailDb) fail(err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.userErr = userErr
-	d.invitesErr = invitesErr
+	d.err = err
 }
 
-// count returns the number of times the DB was asked for the user of the
-// address
+// count returns the number of times the DB was asked whether the address
+// is admitted
 func (d *emailDb) count(email string) int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.reads[email]
 }
 
-// asked returns the addresses whose user the DB was asked for
+// asked returns the addresses the DB was asked about
 func (d *emailDb) asked() []string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return slices.Sorted(maps.Keys(d.reads))
 }
 
-func (d *emailDb) GetUserByEmail(ctx context.Context, email string) (*model.User, error) {
-	d.mu.Lock()
-	d.reads[email]++
-	err := d.userErr
-	d.mu.Unlock()
-	if err != nil {
-		return nil, err
-	}
-	return d.OrgsDb.GetUserByEmail(ctx, email)
-}
-
-// hold makes the reads of the invitations wait with their answer, each
+// hold makes the reads of the admission wait with their answer, each
 // announced on the channel it returns, until the test calls the function.
 // It can be called again: a test defers it before anything that can fail,
 // so that no read is left waiting and no later test is held.
 func (d *emailDb) hold() (<-chan struct{}, func()) {
-	return d.holdReads(false)
-}
-
-// holdInvites makes the reads of the invitations wait before they ask the
-// DB, as hold does with their answer: a login is then between its read of
-// the user and its read of the invitations
-func (d *emailDb) holdInvites() (<-chan struct{}, func()) {
-	return d.holdReads(true)
-}
-
-func (d *emailDb) holdReads(before bool) (<-chan struct{}, func()) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	held, release := make(chan struct{}), make(chan struct{})
-	d.held, d.release, d.holdBefore = held, release, before
+	d.held, d.release = held, release
 	var once sync.Once
 	return held, func() {
 		once.Do(func() {
@@ -154,22 +125,20 @@ func waitReleased(held chan<- struct{}, release <-chan struct{}) {
 	}
 }
 
-func (d *emailDb) GetUserInvites(ctx context.Context, email string) (model.InviteSlice, error) {
+func (d *emailDb) IsEmailAdmitted(ctx context.Context, email string) (bool, error) {
 	d.mu.Lock()
-	err := d.invitesErr
-	held, release, before := d.held, d.release, d.holdBefore
+	d.reads[email]++
+	err := d.err
+	held, release := d.held, d.release
 	d.mu.Unlock()
 	if err != nil {
-		return nil, err
+		return false, err
 	}
-	if held != nil && before {
+	admitted, err := d.OrgsDb.IsEmailAdmitted(ctx, email)
+	if held != nil {
 		waitReleased(held, release)
 	}
-	invites, err := d.OrgsDb.GetUserInvites(ctx, email)
-	if held != nil && !before {
-		waitReleased(held, release)
-	}
-	return invites, err
+	return admitted, err
 }
 
 // startLookup asks for the provider of the address in the background, as a
@@ -323,53 +292,37 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 	domain := newDomain()
 	mx.set(domain, googleMX)
 	errDb := errors.New("pq: connection refused")
-	t.Cleanup(func() { edb.fail(nil, nil) })
+	t.Cleanup(func() { edb.fail(nil) })
 
-	tcs := []struct {
-		name       string
-		userErr    error
-		invitesErr error
-	}{
-		{
-			name:    "users",
-			userErr: errDb,
-		},
-		{
-			name:       "invitations",
-			invitesErr: errDb,
-		},
-	}
-	for _, tc := range tcs {
-		t.Run(tc.name, func(t *testing.T) {
-			email := emailAt(domain)
-			inviteEmail(t, email)
+	t.Run("invited", func(t *testing.T) {
+		email := emailAt(domain)
+		inviteEmail(t, email)
 
-			edb.fail(tc.userErr, tc.invitesErr)
-			for range 2 {
-				requireUnavailable(t, service, email, errDb)
-			}
-			// the failure is not remembered: each attempt asked the DB
-			assert.Equal(t, 2, edb.count(email))
+		edb.fail(errDb)
+		for range 2 {
+			requireUnavailable(t, service, email, errDb)
+		}
+		// the failure is not remembered: each attempt asked the DB
+		assert.Equal(t, 2, edb.count(email))
 
-			// and neither is a refusal: the DB is back, the invitee is admitted
-			edb.fail(nil, nil)
-			requireProvider(t, service, email, pb.IDP_Google)
-			assert.Equal(t, 3, edb.count(email))
-		})
-	}
+		// and neither is a refusal: the DB is back, the invitee is admitted
+		edb.fail(nil)
+		requireProvider(t, service, email, pb.IDP_Google)
+		assert.Equal(t, 3, edb.count(email))
+	})
 
 	t.Run("not_admitted", func(t *testing.T) {
 		email := emailAt(domain)
-		edb.fail(errDb, nil)
+		edb.fail(errDb)
 		requireUnavailable(t, service, email, errDb)
 
 		// the DB is back: the refusal of an address nobody admitted is
 		// remembered, the DB is not asked again
-		edb.fail(nil, nil)
+		edb.fail(nil)
 		for range 3 {
 			requireRestricted(t, service, email)
 		}
-		assert.Equal(t, 1+refusalReads, edb.count(email))
+		assert.Equal(t, 2, edb.count(email))
 	})
 
 	t.Run("allowed_domain", func(t *testing.T) {
@@ -379,35 +332,14 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 		mx.set(allowed, googleMX)
 		email := emailAt(allowed)
 
-		edb.fail(errDb, errDb)
+		edb.fail(errDb)
 		requireProvider(t, service, email, pb.IDP_Google)
 		assert.Zero(t, edb.count(email))
 	})
 
-	t.Run("second_user_read", func(t *testing.T) {
-		// the read of the user that a login repeats before it refuses
-		// fails: unavailable, not a refusal, and not remembered
-		edb.fail(nil, nil)
-		email := emailAt(domain)
-		held, release := edb.holdInvites()
-		defer release()
-
-		done := startLookup(service, email)
-		requireHeld(t, held, done)
-		edb.fail(errDb, nil)
-		release()
-		requireUnavailableError(t, lookupAnswer(t, done), errDb)
-		assert.Equal(t, 2, edb.count(email))
-
-		// the DB is back: the next attempt asks it, and is refused
-		edb.fail(nil, nil)
-		requireRestricted(t, service, email)
-		assert.Equal(t, 2+refusalReads, edb.count(email))
-	})
-
 	t.Run("providers_handler", func(t *testing.T) {
 		email := emailAt(domain)
-		edb.fail(errDb, nil)
+		edb.fail(errDb)
 
 		body := strings.NewReader(`{"Email":"` + email + `"}`)
 		w := httptest.NewRecorder()
@@ -421,7 +353,7 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 
 	t.Run("authorize", func(t *testing.T) {
 		email := emailAt(domain)
-		edb.fail(nil, errDb)
+		edb.fail(errDb)
 
 		w := httptest.NewRecorder()
 		service.AuthorizeHandler()(w, httptest.NewRequest(http.MethodGet, authorizeURL(url.Values{
@@ -446,7 +378,7 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 			IssuedAt:     time.Now().Unix(),
 		})
 		require.NoError(t, err)
-		edb.fail(errDb, nil)
+		edb.fail(errDb)
 
 		cb := url.Values{
 			"code":  {"code"},
@@ -468,7 +400,7 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 		// the DB read of a request that has ended fails with its context:
 		// still unavailable and not remembered, with the gRPC code of the
 		// context, which is not the one of a failure of the server
-		edb.fail(nil, nil)
+		edb.fail(nil)
 		email := emailAt(domain)
 		inviteEmail(t, email)
 
@@ -497,7 +429,7 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 	t.Run("too_long", func(t *testing.T) {
 		// an address longer than the API takes is refused on every route
 		// before the DB is asked or anything is remembered
-		edb.fail(nil, nil)
+		edb.fail(nil)
 		const (
 			tooLong     = "bad_request: Email: maximum length is 160"
 			tooLongJSON = `{"code":"bad_request","message":"Email: maximum length is 160"}`
@@ -532,14 +464,14 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 		// the longest address the API takes is looked up
 		longest := long[1:]
 		requireRestricted(t, service, longest)
-		assert.Equal(t, refusalReads, edb.count(longest))
+		assert.Equal(t, 1, edb.count(longest))
 	})
 
 	t.Run("address_the_db_refuses", func(t *testing.T) {
 		// PostgreSQL fails a query for such a text and holds none, so no user
 		// and no invitee has the address: it is the refusal of any other
 		// address, without the DB, and not a failure a caller can repeat
-		edb.fail(nil, nil)
+		edb.fail(nil)
 		for _, local := range []string{"nul\x00", "utf8\xff"} {
 			email := local + emailAt(domain)
 			for range 2 {
@@ -663,7 +595,7 @@ func TestAuthProviderForEmail_FailureLogged(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// the DB fails: one line, an error, with the cause
 			cause := "pq: connection refused " + testDb.NextID().String()
-			edb.fail(errors.New(cause), nil)
+			edb.fail(errors.New(cause))
 			w := tc.call(t.Context(), emailAt(domain))
 			require.Equal(t, tc.status, w.Code, w.Body.String())
 			lines := capture.lines(cause)
@@ -672,7 +604,7 @@ func TestAuthProviderForEmail_FailureLogged(t *testing.T) {
 
 			// the request ended: one line, below an error
 			cause = "context canceled " + testDb.NextID().String()
-			edb.fail(errors.New(cause), nil)
+			edb.fail(errors.New(cause))
 			w = tc.call(ended, emailAt(domain))
 			require.Equal(t, tc.status, w.Code, w.Body.String())
 			lines = capture.lines(cause)
@@ -684,7 +616,7 @@ func TestAuthProviderForEmail_FailureLogged(t *testing.T) {
 
 	// the service itself logs nothing: the gRPC server logs what it returns
 	cause := "pq: connection refused " + testDb.NextID().String()
-	edb.fail(errors.New(cause), nil)
+	edb.fail(errors.New(cause))
 	_, err := service.GetProviders(t.Context(), &pb.AuthProvidersRequest{Email: emailAt(domain)})
 	require.Error(t, err)
 	assert.Empty(t, capture.lines(cause))
@@ -708,14 +640,14 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 		for range 2 {
 			requireRestricted(t, service, email)
 		}
-		assert.Equal(t, refusalReads, edb.count(email))
+		assert.Equal(t, 1, edb.count(email))
 
 		// the instance that creates the invitation is told, here with the
 		// address as the inviter typed it
 		inviteEmail(t, email)
 		admitEmail(t, strings.ToUpper(email))
 		requireProvider(t, service, email, pb.IDP_Google)
-		assert.Equal(t, refusalReads+1, edb.count(email))
+		assert.Equal(t, 2, edb.count(email))
 	})
 
 	t.Run("invited_on_another_instance", func(t *testing.T) {
@@ -731,11 +663,11 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 
 		clock.add(auth.RefusalTTL - time.Second)
 		requireRestricted(t, other, email)
-		assert.Equal(t, refusalReads, edb.count(email))
+		assert.Equal(t, 1, edb.count(email))
 
 		clock.add(time.Second)
 		requireProvider(t, other, email, pb.IDP_Google)
-		assert.Equal(t, refusalReads+1, edb.count(email))
+		assert.Equal(t, 2, edb.count(email))
 	})
 
 	t.Run("signed_up", func(t *testing.T) {
@@ -785,7 +717,7 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 			assert.Contains(t, err.Error(), restrictedLogin)
 		}
 		requireProvider(t, service, email, pb.IDP_Google)
-		assert.Equal(t, logins*refusalReads+1, edb.count(email))
+		assert.Equal(t, logins+1, edb.count(email))
 	})
 
 	t.Run("answered_late", func(t *testing.T) {
@@ -814,7 +746,7 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 
 		clock.add(auth.RefusalTTL - late - time.Second)
 		requireRestricted(t, other, email)
-		assert.Equal(t, refusalReads, edb.count(email))
+		assert.Equal(t, 1, edb.count(email))
 		clock.add(time.Second)
 		requireProvider(t, other, email, pb.IDP_Google)
 
@@ -834,18 +766,18 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 	})
 
 	t.Run("accepted_during_lookup", func(t *testing.T) {
-		// a login on an instance that nobody tells reads that the address
-		// is no user. The first login of the invitee then completes on
-		// another instance, as the callback does it: the address becomes a
-		// user, and the accepted invitation is deleted. The login reads no
-		// invitation: the address was admitted all along, so it is not
-		// refused, and no refusal is remembered
+		// a login on an instance that nobody tells reads the DB while the
+		// address is invited, and the first login of the invitee completes
+		// on another instance before it answers, as the callback does it:
+		// the address becomes a user, and the accepted invitation is
+		// deleted. The address is admitted all along: the login is not
+		// refused, the next one neither, and no refusal is remembered
 		other, err := service.WithEmailMemory(time.Now)
 		require.NoError(t, err)
 		email := emailAt(domain)
 		inviteEmail(t, email)
 		deleteUserOnCleanup(t, email)
-		held, release := edb.holdInvites()
+		held, release := edb.hold()
 		defer release()
 
 		done := startLookup(other, email)
@@ -862,14 +794,11 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 		require.Len(t, accepted, 1)
 		release()
 		require.NoError(t, lookupAnswer(t, done))
-		// the user was read before the invitations, and once more after
-		// them
-		assert.Equal(t, 2, edb.count(email))
+		assert.Equal(t, 1, edb.count(email))
 
-		// nothing was remembered against the address: the next login reads
-		// the user
+		// the next login asks the DB again, which has the user
 		requireProvider(t, other, email, pb.IDP_Google)
-		assert.Equal(t, 3, edb.count(email))
+		assert.Equal(t, 2, edb.count(email))
 	})
 
 	t.Run("signed_up_other_listener", func(t *testing.T) {
@@ -1034,7 +963,7 @@ func TestAuthProviderForEmail_AdmissionEnded(t *testing.T) {
 			end(t)
 			requireRestricted(t, service, email)
 			requireRestricted(t, other, email)
-			asked := 2*logins + 2*refusalReads
+			asked := 2*logins + 2
 			assert.Equal(t, asked, edb.count(email))
 
 			// and the authorize request does not send it to the provider:
@@ -1051,7 +980,7 @@ func TestAuthProviderForEmail_AdmissionEnded(t *testing.T) {
 			assert.Equal(t, http.StatusBadRequest, w.Code)
 			assert.Equal(t, unsupportedIDPJSON, w.Body.String())
 			assert.Empty(t, w.Header().Get(header.Location))
-			assert.Equal(t, asked+refusalReads, edb.count(email))
+			assert.Equal(t, asked+1, edb.count(email))
 			assert.Equal(t, 2, mx.count(domain))
 		})
 	}
@@ -1202,18 +1131,18 @@ func TestAuthProviderForEmail_Spelling(t *testing.T) {
 		mx.set(domain, googleMX)
 		for _, order := range orders {
 			t.Run(order.name, func(t *testing.T) {
-				// one refusal, whatever the spelling: the DB is asked by one
-				// login, for the address in lower case
+				// one refusal, whatever the spelling: the DB is asked once,
+				// for the address in lower case
 				email := newEmail(domain)
 				requireRefused(t, service, order.first(email))
 				requireRefused(t, service, order.second(email))
-				assert.Equal(t, refusalReads, edb.count(email))
+				assert.Equal(t, 1, edb.count(email))
 
 				// and it ends with the admission of either spelling
 				inviteEmail(t, email)
 				service.EmailAdmitted(order.second(email))
 				requireGoogle(t, service, order.first(email))
-				assert.Equal(t, refusalReads+1, edb.count(email))
+				assert.Equal(t, 2, edb.count(email))
 			})
 		}
 		for _, email := range edb.asked() {
@@ -1254,7 +1183,7 @@ func TestAuthProviderForEmail_Spelling(t *testing.T) {
 		r.Header.Set(header.ContentType, header.ApplicationJSON)
 		own.AuthProvidersHandler()(w, r, nil)
 		assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
-		assert.Equal(t, refusalReads, edb.count(email))
+		assert.Equal(t, 1, edb.count(email))
 		assert.ElementsMatch(t, []string{admitted, refused, email}, own.EmailMemory())
 	})
 }

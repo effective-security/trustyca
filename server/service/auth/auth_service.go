@@ -20,7 +20,6 @@ import (
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
-	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/effective-security/xpki/v2/jwt"
@@ -400,19 +399,14 @@ func (s *Service) isAllowedRedirect(redirect string) error {
 // login.
 //
 // A user or an invitation that admits the address is read every time: an
-// invitation counts until it is deleted or its time passes, a user until it
-// is deleted, and a user without a grant is still a user. The reads are by
-// the indexes of the addresses of the users and of the invitations: the
-// user first, which is all a user costs, then the invitations.
-//
-// The two reads are not one view of the DB. The first login of an invitee
-// can complete between them, on any instance: the callback writes the user
-// (LoginUser) and then deletes the invitation it accepts (AcceptInvites),
-// so a login that read no user can then read no invitation of an address
-// that was admitted all along. The user is therefore read once more before
-// the address is refused: the acceptance that removed the invitation has
-// left the user. Only a login that ends in a refusal pays for that read,
-// and the memory of refusals bounds how often.
+// invitation counts until it is deleted or its time passes, by the time of
+// the DB, a user until it is deleted, and a user without a grant is still a
+// user. It is one read that returns one boolean (db.IsEmailAdmitted), by
+// the indexes of the addresses of the users and of the invitations, however
+// many invitations the address has. One statement sees one state of the DB:
+// the first login of an invitee writes the user (LoginUser) before it
+// deletes the invitation it accepts (AcceptInvites), so an address that is
+// admitted all along is never read as neither.
 //
 // The address is in the form of normalEmail, and every source is asked in
 // that form: the allowed domains are compared in it, however they are
@@ -442,38 +436,17 @@ func (s *Service) isEmailAllowedLogin(ctx context.Context, email string) error {
 		return errRestrictedUsers
 	}
 
-	isUser, err := s.emailIsUser(ctx, email)
-	if err != nil || isUser {
-		// nil for a user that already exists
-		return err
-	}
-	invites, err := s.db.GetUserInvites(ctx, email)
+	admitted, err := s.db.IsEmailAdmitted(ctx, email)
 	if err != nil {
-		return admissionUnavailable(ctx, errors.WithMessage(err, "unable to read the invitations of a login by email"))
+		return admissionUnavailable(ctx, errors.WithMessage(err, "unable to read the admission of a login by email"))
 	}
-	if len(invites) > 0 {
-		// user invited
+	if admitted {
+		// a user, or invited
 		return nil
-	}
-	// the same read again, on purpose: an invitation that was accepted
-	// since the first one has left the user
-	isUser, err = s.emailIsUser(ctx, email)
-	if err != nil || isUser {
-		return err
 	}
 
 	logger.ContextKV(ctx, xlog.DEBUG, "reason", "isEmailAllowedLogin", "email", email)
 	return errRestrictedUsers
-}
-
-// emailIsUser reports whether the address is the one of a user. A read
-// that fails is errLoginUnavailable (admissionUnavailable).
-func (s *Service) emailIsUser(ctx context.Context, email string) (bool, error) {
-	user, err := s.db.GetUserByEmail(ctx, email)
-	if err != nil && !xdb.IsNotFoundError(err) {
-		return false, admissionUnavailable(ctx, errors.WithMessage(err, "unable to read the user of a login by email"))
-	}
-	return user != nil, nil
 }
 
 // admissionUnavailable returns the answer of a login by email whose address
