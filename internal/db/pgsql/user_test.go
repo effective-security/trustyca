@@ -2,10 +2,13 @@ package pgsql_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/xdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -176,4 +179,83 @@ func TestGetAndDeleteLogin(t *testing.T) {
 
 	_, err = provider.GetLogin(ctx, loggedIn.ID.UInt64())
 	assert.ErrorContains(t, err, "record not found")
+}
+
+// Test_IsEmailAdmitted follows an address through what admits it to the
+// login by email: an invite, until its time passes or it is accepted, and
+// then the user. Every step asks with the address as the service passes it,
+// in lower case, and as someone types it.
+func Test_IsEmailAdmitted(t *testing.T) {
+	owner, org := setupOwnerAndOrg(t, "Test_IsEmailAdmitted")
+	email := "invitee." + provider.NextID().String() + "@example.com"
+	typed := strings.ToUpper(email)
+
+	requireAdmitted := func(t *testing.T, exp bool, step string) {
+		t.Helper()
+		for _, address := range []string{email, typed} {
+			admitted, err := provider.IsEmailAdmitted(ctx, address)
+			require.NoError(t, err, "%s: %s", step, address)
+			assert.Equal(t, exp, admitted, "%s: %s", step, address)
+		}
+	}
+	// invite creates the org-wide invite of the address, or replaces it
+	invite := func(t *testing.T, expiresAt time.Time) {
+		t.Helper()
+		_, err := provider.CreateInvite(ctx, &model.Invite{
+			OrgID:     org.ID,
+			InviterID: owner.ID,
+			Email:     typed,
+			Role:      pb.Role_User,
+			ExpiresAt: xdb.Time(expiresAt),
+		})
+		require.NoError(t, err)
+	}
+
+	requireAdmitted(t, false, "neither a user nor an invite")
+
+	// an invite past its time admits nothing, as GetUserInvites lists none
+	invite(t, time.Now().Add(-time.Hour))
+	requireAdmitted(t, false, "an expired invite")
+	pending, err := provider.GetUserInvites(ctx, email)
+	require.NoError(t, err)
+	assert.Empty(t, pending)
+
+	invite(t, time.Time{})
+	requireAdmitted(t, true, "an invite")
+	pending, err = provider.GetUserInvites(ctx, email)
+	require.NoError(t, err)
+	assert.Len(t, pending, 1)
+
+	// the acceptance of a first login: the user is registered while the
+	// invite is still there, and the invite is deleted after that. The
+	// address is admitted in every state it passes through.
+	_, user, err := provider.LoginUser(ctx, &model.Login{
+		ExternalID: email,
+		Name:       "Invitee",
+		Email:      typed,
+		Provider:   pb.IDP_Google,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, err := provider.DeleteUserByEmail(ctx, email)
+		assert.NoError(t, err)
+	})
+	requireAdmitted(t, true, "a user and an invite")
+
+	accepted, err := provider.AcceptInvites(ctx, user)
+	require.NoError(t, err)
+	require.Len(t, accepted, 1)
+	pending, err = provider.GetUserInvites(ctx, email)
+	require.NoError(t, err)
+	assert.Empty(t, pending)
+	requireAdmitted(t, true, "a user")
+
+	// a user with an expired invite is still a user
+	invite(t, time.Now().Add(-time.Hour))
+	requireAdmitted(t, true, "a user and an expired invite")
+
+	deleted, err := provider.DeleteUserByEmail(ctx, email)
+	require.NoError(t, err)
+	assert.NotEmpty(t, deleted)
+	requireAdmitted(t, false, "no user and an expired invite")
 }

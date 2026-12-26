@@ -95,6 +95,55 @@ func Test_emailRefusals(t *testing.T) {
 	assert.Error(t, err)
 }
 
+// Test_emailRefusals_Admit checks what an admission costs the memory: a
+// login by email that the DB admits calls admit every time, for an address
+// that was mostly never refused. It keeps nothing for such an address, and
+// it still stops a refusal that was being read.
+func Test_emailRefusals_Admit(t *testing.T) {
+	t.Parallel()
+	const (
+		size     = 4
+		admitted = 10 * size
+		refused  = "refused@x.test"
+		reading  = "reading@x.test"
+	)
+	at := time.Now()
+	r, err := newEmailRefusals(size, time.Minute, func() time.Time { return at })
+	require.NoError(t, err)
+
+	_, lookup := r.lookup(refused)
+	r.add(refused, lookup)
+	require.Equal(t, []string{refused}, r.until.Keys())
+
+	// a refusal of another address is being read
+	_, lookup = r.lookup(reading)
+	for i := range admitted {
+		r.admit(fmt.Sprintf("user%d@x.test", i))
+	}
+	// more admissions than the memory has room for: nothing was added, and
+	// the refusal of another address was not pushed out
+	assert.Equal(t, []string{refused}, r.until.Keys())
+	assert.Equal(t, uint64(admitted), r.generation)
+	found, _ := r.lookup(refused)
+	assert.True(t, found)
+
+	// the refusal that was being read is not kept: an address was admitted
+	// since, and the memory does not know which
+	r.add(reading, lookup)
+	found, lookup = r.lookup(reading)
+	assert.False(t, found)
+	// the next one is
+	r.add(reading, lookup)
+	found, _ = r.lookup(reading)
+	assert.True(t, found)
+
+	// the admission of the refused address itself removes its refusal
+	r.admit(refused)
+	found, _ = r.lookup(refused)
+	assert.False(t, found)
+	assert.Equal(t, []string{reading}, r.until.Keys())
+}
+
 // Test_emailRefusals_Reclaimed checks that the refusals nobody asks for
 // again leave the memory, with nothing that runs for it: the next refusal
 // that is kept drops those whose time is over.

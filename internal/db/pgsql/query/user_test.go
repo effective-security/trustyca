@@ -5,6 +5,7 @@ import (
 
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/db/schema"
+	"github.com/stretchr/testify/assert"
 )
 
 func Test_UserQueries(t *testing.T) {
@@ -68,4 +69,11 @@ FROM trustyca.login
 WHERE email = $1`,
 		},
 	})
+
+	// one statement over both tables, with the condition of GetUserInvites
+	assert.Equal(t,
+		"SELECT EXISTS (SELECT 1 FROM trustyca.user WHERE email = $1)"+
+			" OR EXISTS (SELECT 1 FROM trustyca.invite WHERE email = $1"+
+			" AND (expires_at IS NULL OR expires_at > Now()))",
+		query.IsEmailAdmitted())
 }

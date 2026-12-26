@@ -174,6 +174,26 @@ func (p *Provider) GetUserByEmail(ctx context.Context, email string) (*model.Use
 	return res, nil
 }
 
+// IsEmailAdmitted tells whether the address is the one of a user or of an
+// invite that is not expired, by the time of the DB, as GetUserInvites
+// decides it. The address is compared in lower case, as GetUserByEmail and
+// GetUserInvites compare it.
+//
+// It reads both tables in one statement and returns no row of them: the
+// cost does not grow with the invites of the address, and an acceptance,
+// which registers the user (LoginUser) before it deletes the invite
+// (AcceptInvites), is never seen as neither.
+func (p *Provider) IsEmailAdmitted(ctx context.Context, email string) (bool, error) {
+	defer DbMeasureQuerySince("IsEmailAdmitted", time.Now())
+
+	var admitted bool
+	err := p.QueryRowContext(ctx, query.IsEmailAdmitted(), strings.ToLower(email)).Scan(&admitted)
+	if err != nil {
+		return false, errors.WithStack(err)
+	}
+	return admitted, nil
+}
+
 // GetLoginsByEmail returns Logins
 func (p *Provider) GetLoginsByEmail(ctx context.Context, email string) (model.LoginSlice, error) {
 	q, name := query.GetLoginBy(schema.Login.Email.Name)
