@@ -1,10 +1,13 @@
 package orgs
 
 import (
+	"context"
 	"database/sql"
+	"net/http"
 	"testing"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
@@ -13,6 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -336,7 +341,7 @@ func TestService_AddMember(t *testing.T) {
 	})
 
 	db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
-	db.EXPECT().GetUserByEmail(gomock.Any(), "new@example.com").Return(nil, errors.New("connection failed"))
+	db.EXPECT().GetUserByEmail(gomock.Any(), "new@example.com").Return(nil, xdb.CheckNotFoundError(sql.ErrNoRows, "user", "new@example.com"))
 	db.EXPECT().CreateInvite(gomock.Any(), gomock.Any()).Return(nil, errors.New("db failed"))
 	_, err = svc.AddMember(owner, &pb.AddMemberRequest{Email: "new@example.com", Role: pb.Role_User})
 	assert.EqualError(t, err, "unexpected: request failed")
@@ -360,6 +365,78 @@ func TestService_AddMember(t *testing.T) {
 		require.NotNil(t, res.Invite)
 	}
 	assert.Len(t, auth.admitted, 2)
+}
+
+// TestService_AddMember_UserReadFailed fails the read of the user: the
+// request fails, and nobody is invited. The mock refuses the calls that
+// would create an invitation or a grant.
+func TestService_AddMember_UserReadFailed(t *testing.T) {
+	t.Parallel()
+
+	tcs := []struct {
+		name       string
+		projectID  string
+		err        error
+		httpStatus int
+		code       string
+		grpcCode   codes.Code
+	}{
+		{
+			name:       "org",
+			err:        errors.New("connection failed"),
+			httpStatus: http.StatusInternalServerError,
+			code:       httperror.CodeUnexpected,
+			grpcCode:   codes.Internal,
+		},
+		{
+			name:       "project",
+			projectID:  "201",
+			err:        errors.New("connection failed"),
+			httpStatus: http.StatusInternalServerError,
+			code:       httperror.CodeUnexpected,
+			grpcCode:   codes.Internal,
+		},
+		{
+			name:       "deadline",
+			err:        errors.WithMessage(context.DeadlineExceeded, "query"),
+			httpStatus: http.StatusRequestTimeout,
+			code:       httperror.CodeTimeout,
+			grpcCode:   codes.DeadlineExceeded,
+		},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := mocktrustycadb.NewMockOrgsDb(gomock.NewController(t))
+			events := recordEvents(db)
+			az := newFakeAuthorizer(orgGrant(42, pb.Role_Owner))
+			auth := &fakeAuth{}
+			svc := Service{db: db, authorizer: az, server: newFakeServer(t, auth)}
+
+			db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(&model.Org{ID: xdb.NewID(1), Status: pb.ItemStatus_Active}, nil)
+			db.EXPECT().GetUserByEmail(gomock.Any(), "user@example.com").Return(nil, tc.err)
+
+			res, err := svc.AddMember(testCtx("42", "1"), &pb.AddMemberRequest{
+				Email:     " User@Example.com ",
+				Role:      pb.Role_User,
+				ProjectID: tc.projectID,
+			})
+			assert.Nil(t, res)
+			var herr *httperror.Error
+			require.ErrorAs(t, err, &herr)
+			assert.Equal(t, tc.httpStatus, herr.HTTPStatus)
+			assert.Equal(t, tc.code, herr.Code)
+			assert.Equal(t, "request failed", herr.Message)
+			assert.Equal(t, tc.grpcCode, status.Code(err))
+			// the server logs the cause, which the caller does not see
+			require.ErrorIs(t, herr.Cause(), tc.err)
+
+			events.requireNone(t)
+			assert.Empty(t, az.invalidated)
+			assert.Empty(t, auth.admitted)
+		})
+	}
 }
 
 func TestService_ChangeMemberRole(t *testing.T) {
