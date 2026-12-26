@@ -189,7 +189,7 @@ func checkSignedIssuer(req *IssuerRequest, parent *Resolution) error {
 	if err != nil {
 		return err
 	}
-	if parent == nil || parent.Issuer == nil || parent.Row == nil || parent.Profile == nil {
+	if parent == nil || parent.Issuer == nil || parent.Row == nil || parent.Profile == nil || parent.ProfileRow == nil {
 		return errors.New("parent issuer is required")
 	}
 	if !parent.Profile.CAConstraint.IsCA {

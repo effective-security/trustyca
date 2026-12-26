@@ -1,8 +1,10 @@
 package model_test
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -10,6 +12,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/pem"
+	"math/big"
 	"testing"
 	"time"
 
@@ -288,6 +291,24 @@ func requestPEM(t *testing.T, key any) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der}))
 }
 
+// selfSignedPEM returns the PEM of a self-signed CA certificate of the key
+func selfSignedPEM(t *testing.T, key crypto.Signer) string {
+	t.Helper()
+	now := time.Now()
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "Self-signed CA"},
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+	require.NoError(t, err)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
 // Test_Issuer_KeySpec covers the key an issuer reports: the one of its
 // certificate, or of its request while it is Pending, as a request for a new
 // issuer specifies one
@@ -304,6 +325,10 @@ func Test_Issuer_KeySpec(t *testing.T) {
 	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	require.NoError(t, err)
 	rsa2048, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	mldsa65, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	mldsa87, err := mldsa.GenerateKey(mldsa.MLDSA87())
 	require.NoError(t, err)
 	for _, tc := range []struct {
 		name string
@@ -330,6 +355,30 @@ func Test_Issuer_KeySpec(t *testing.T) {
 			exp: &pb.KeySpec{
 				Algo: "RSA",
 				Size: 2048,
+			},
+		},
+		{
+			// a post-quantum key reports its parameter set, as a request
+			// for a new issuer names it
+			name: "pending ML-DSA request",
+			row: &model.Issuer{
+				Status: pb.IssuerStatus_Pending,
+				CsrPem: requestPEM(t, mldsa65),
+			},
+			exp: &pb.KeySpec{
+				Algo: "ML-DSA",
+				Size: 65,
+			},
+		},
+		{
+			name: "ML-DSA certificate",
+			row: &model.Issuer{
+				Status: pb.IssuerStatus_Active,
+				Pem:    selfSignedPEM(t, mldsa87),
+			},
+			exp: &pb.KeySpec{
+				Algo: "ML-DSA",
+				Size: 87,
 			},
 		},
 		{

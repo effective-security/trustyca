@@ -10400,9 +10400,9 @@ key of the certificate.`,
             SearchOptions:   api.SearchOption_Sortable,
             EnumDescription: IssuerURLField_Enum_EnumDescription,
             Documentation: `UninheritedURLs names the public addresses of the Config that a new
-issuer with the label does not take: a RegisterIssuerRequest for the
-label without a Config is refused while there is one, and has to name
-its own settings. An AIA or CRL address without the issuer in it is
+issuer with the label does not take: a RegisterIssuerRequest or an
+ImportIssuerRequest for the label without a Config is refused while
+there is one, and has to name its own settings. An AIA or CRL address without the issuer in it is
 one fixed address, where the certificates of the new issuer would find
 the certificate or the CRL of another key; an OCSP address with the
 key identifier of the issuer answers for that issuer only. It is
@@ -27556,9 +27556,9 @@ type Issuer struct {
     // key of the certificate.
     KeySpec *KeySpec `protobuf:"bytes,31,opt,name=KeySpec,proto3" json:"KeySpec,omitempty"`
     // UninheritedURLs names the public addresses of the Config that a new
-    // issuer with the label does not take: a RegisterIssuerRequest for the
-    // label without a Config is refused while there is one, and has to name
-    // its own settings. An AIA or CRL address without the issuer in it is
+    // issuer with the label does not take: a RegisterIssuerRequest or an
+    // ImportIssuerRequest for the label without a Config is refused while
+    // there is one, and has to name its own settings. An AIA or CRL address without the issuer in it is
     // one fixed address, where the certificates of the new issuer would find
     // the certificate or the CRL of another key; an OCSP address with the
     // key identifier of the issuer answers for that issuer only. It is

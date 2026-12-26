@@ -267,6 +267,11 @@ func TestKeys_NewSignedIssuer(t *testing.T) {
 	assert.EqualError(t, err, `profile "peer" is not a CA profile`)
 	_, err = f.keys.NewSignedIssuer(f.ctx, req, nil)
 	assert.EqualError(t, err, "parent issuer is required")
+	// a parent without its profile row is refused before a key is made
+	partial := *peer
+	partial.ProfileRow = nil
+	_, err = f.keys.NewSignedIssuer(f.ctx, req, &partial)
+	assert.EqualError(t, err, "parent issuer is required")
 	_, err = f.keys.NewSignedIssuer(f.ctx, &ca.IssuerRequest{}, peer)
 	assert.EqualError(t, err, "org is required", "an issuer without an org is refused before its key is made")
 	_, err = f.keys.NewSignedIssuer(f.ctx, &ca.IssuerRequest{OrgID: org}, peer)
