@@ -395,14 +395,23 @@ func (a *App) dryRun(container *dig.Container) error {
 	if err != nil {
 		return err
 	}
-	for _, svcCfg := range a.cfg.HTTPServers {
-		if !svcCfg.Disabled && slices.Contains(svcCfg.Services, auth.ServiceName) {
-			return container.Invoke(func(_ *oauth2client.Provider) {
-				// this will force the load of auth.oauth2_clients
-			})
-		}
+	if servesAuth(a.cfg) {
+		return container.Invoke(func(_ *oauth2client.Provider) {
+			// this will force the load of auth.oauth2_clients
+		})
 	}
 	return nil
+}
+
+// servesAuth reports whether an enabled listener has the auth service, the
+// only one that uses the settings of the logins
+func servesAuth(cfg *config.Configuration) bool {
+	for _, svcCfg := range cfg.HTTPServers {
+		if !svcCfg.Disabled && slices.Contains(svcCfg.Services, auth.ServiceName) {
+			return true
+		}
+	}
+	return false
 }
 
 // Server returns a running TrustyServer by name
@@ -585,6 +594,13 @@ func (a *App) loadConfig() error {
 			if err != nil {
 				return errors.WithMessagef(err, "invalid configuration of the %s server", name)
 			}
+		}
+	}
+
+	if servesAuth(cfg) {
+		err = config.CheckRedirectDomains(cfg.Auth.AllowedRedirectDomains)
+		if err != nil {
+			return err
 		}
 	}
 

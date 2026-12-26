@@ -137,7 +137,11 @@ type Auth struct {
 	// domain may be written in any case: it is compared in lower case.
 	AllowedDomains []string `json:"allowed_domains" yaml:"allowed_domains"`
 
-	// AllowedRedirectDomains specifies the list of allowed redirect URL domains
+	// AllowedRedirectDomains specifies the list of allowed redirect URL
+	// domains: the whole host of the URL, without a port. The host of a URL
+	// may be written in any case; an entry is in lower case, without white
+	// space, and is not empty: the app does not start otherwise
+	// (CheckRedirectDomains).
 	AllowedRedirectDomains []string `json:"allowed_redirect_domains" yaml:"allowed_redirect_domains"`
 
 	// RecaptchaSiteKey specifies the reCAPTCHA v3 site key rendered on the

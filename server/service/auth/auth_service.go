@@ -373,6 +373,15 @@ func (s *Service) emailAdmitted(ctx context.Context, email string) {
 	}
 }
 
+// isAllowedRedirect compares the host of the redirect URL of a login, whole and
+// without its port, with the entries of auth.allowed_redirect_domains. The host
+// is the one the parser finds: a name before an @ or in the path is none. Only
+// the case of its ASCII letters makes no difference (config.LowerHost): a host
+// with another character that lower case or an IDN mapping would take to an
+// ASCII letter is not the entry it looks like, and neither is a name with a dot
+// at its end. A URL without a host matches no entry. The entries are in lower
+// case and not empty, or the app does not start (config.CheckRedirectDomains);
+// a Service built without the app has them as they are.
 func (s *Service) isAllowedRedirect(redirect string) error {
 	if len(s.cfg.Auth.AllowedRedirectDomains) == 0 {
 		return nil
@@ -383,7 +392,8 @@ func (s *Service) isAllowedRedirect(redirect string) error {
 		return httperror.Forbidden("invalid redirect_url")
 	}
 
-	if !slices.Contains(s.cfg.Auth.AllowedRedirectDomains, u.Hostname()) {
+	host := config.LowerHost(u.Hostname())
+	if host == "" || !slices.Contains(s.cfg.Auth.AllowedRedirectDomains, host) {
 		return httperror.Forbidden("redirect_url not_allowed")
 	}
 	return nil

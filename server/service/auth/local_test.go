@@ -120,6 +120,51 @@ func TestRequireInvitations(t *testing.T) {
 	}
 }
 
+// Test_AuthorizeHandler_RedirectHost drives the check of the redirect URI
+// through the handlers: a host of auth.allowed_redirect_domains is accepted in
+// any case, and the browser lands on it with the case the client wrote; another
+// host is refused before anything is redirected
+func Test_AuthorizeHandler_RedirectHost(t *testing.T) {
+	t.Parallel()
+	service := testServer.Service(auth.ServiceName).(*auth.Service)
+
+	t.Run("accepted", func(t *testing.T) {
+		const redirect = "https://App.Local.TrustyCA.io:4200/auth/authenticated"
+		email := newEmail()
+		deleteUserOnCleanup(t, email)
+
+		w := localLogin(t, service, url.Values{
+			"idpuser.email": {"local+" + email},
+			"redirect_uri":  {redirect},
+			"response_type": {pb.OAuthResponseTypeCode},
+			"response_mode": {"query"},
+		})
+		require.Equal(t, http.StatusSeeOther, w.Code, w.Body.String())
+		target, _, _ := strings.Cut(w.Header().Get(header.Location), "?")
+		assert.Equal(t, redirect, target)
+	})
+
+	for _, tc := range []struct {
+		name     string
+		redirect string
+	}{
+		{"other_host", "https://App.Local.TrustyCA.io.evil.example/auth/authenticated"},
+		{"user_is_host", "https://app.local.trustyca.io@evil.example/auth/authenticated"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodGet, authorizeURL(url.Values{
+				"provider":     {"local"},
+				"redirect_uri": {tc.redirect},
+			}), nil)
+			service.AuthorizeHandler()(w, r, nil)
+			assert.Equal(t, http.StatusForbidden, w.Code)
+			assert.Equal(t, `{"code":"forbidden","message":"redirect_url not_allowed"}`, w.Body.String())
+			assert.Empty(t, w.Header().Get(header.Location))
+		})
+	}
+}
+
 func Test_LocalProvider_Providers(t *testing.T) {
 	t.Parallel()
 	service := testServer.Service(auth.ServiceName).(*auth.Service)
