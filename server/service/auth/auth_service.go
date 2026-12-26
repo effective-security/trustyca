@@ -379,9 +379,9 @@ func (s *Service) emailAdmitted(ctx context.Context, email string) {
 // the case of its ASCII letters makes no difference (config.LowerHost): a host
 // with another character that lower case or an IDN mapping would take to an
 // ASCII letter is not the entry it looks like, and neither is a name with a dot
-// at its end. A URL without a host matches no entry. The entries are in lower
-// case and not empty, or the app does not start (config.CheckRedirectDomains);
-// a Service built without the app has them as they are.
+// at its end. A URL without a host matches no entry. The entries are host names
+// or addresses in the form that config.CheckRedirectDomains accepts, or the app
+// does not start; a Service built without the app has them as they are.
 func (s *Service) isAllowedRedirect(redirect string) error {
 	if len(s.cfg.Auth.AllowedRedirectDomains) == 0 {
 		return nil
