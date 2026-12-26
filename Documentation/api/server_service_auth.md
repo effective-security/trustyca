@@ -251,13 +251,13 @@ func (s *Service) Db() db.OrgsDb
 Db returns OrgsDb for unit tests
 
 <a name="Service.EmailAdmitted"></a>
-### func \(\*Service\) [EmailAdmitted](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L343>)
+### func \(\*Service\) [EmailAdmitted](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L345>)
 
 ```go
 func (s *Service) EmailAdmitted(email string)
 ```
 
-EmailAdmitted tells the service that the address may now start a login by email: it was invited, or it is a user. The service forgets that it refused the address; the instances that are not told keep their refusal for refusalTTL at most. The address can be written in any way: it is taken to its one form \(normalEmail\).
+EmailAdmitted tells the service that the address may now start a login by email: it was invited, or it is a user. The service forgets that it refused the address; the instances that are not told keep their refusal for refusalTTL at most, or until one of their logins reads the admission from the DB \(isEmailAllowedLogin\), which a remembered refusal keeps from asking. The address can be written in any way: it is taken to its one form \(normalEmail\).
 
 <a name="Service.ExchangeCode"></a>
 ### func \(\*Service\) [ExchangeCode](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L881>)
