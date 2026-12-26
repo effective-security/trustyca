@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -47,6 +48,18 @@ const (
 	// buildLocks is the number of locks that serialize the construction of
 	// one issuer; the lock of an issuer is its ID modulo the count
 	buildLocks = 64
+
+	// genStripeBits is the binary logarithm of genStripes
+	genStripeBits = 8
+	// genStripes is the number of generations the orgs share. Two orgs with
+	// one generation cost each other a resolution that is read again, and
+	// nothing else.
+	genStripes = 1 << genStripeBits
+	// genSpread is 2^64 divided by the golden ratio: the upper bits of its
+	// product with an ID depend on every bit of the ID. The lower bits of an
+	// ID name the machine that made it, so they alone would give the orgs of
+	// a deployment one generation.
+	genSpread = 0x9E3779B97F4A7C15
 )
 
 // Options configure a Registry
@@ -77,6 +90,27 @@ type Options struct {
 // (InvalidateIssuer, InvalidateProfile); a mutation made by another instance
 // is visible after the TTL. Resolutions that fail are not cached.
 //
+// Once an invalidation has returned, no lookup that read a label of that org
+// from the DB before it puts that resolution into memory, of an issuer or of
+// a profile; the lookup still returns what it read to its caller, a request
+// that ran beside the mutation. Every org has a generation for that (gens):
+// an invalidation removes its entries and raises the generation of its org,
+// and a lookup takes the generation before it reads the DB and keeps the
+// resolution only under the same one (keep).
+//
+// The built issuers have no such guard. An issuer that is built from a row
+// that was read before the mutation, by a lookup or by the caller that
+// passes it, can be added after the invalidation, and is then found by its
+// ID, by its key identifier and by its hash until the TTL, an eviction or a
+// lookup with a newer row of it. A request that names a label does not sign
+// with it: the label is read again after the invalidation, and its row is
+// the current one: of another issuer after a renewal, and otherwise newer
+// than the built one, which builds the issuer again, when the updates of the
+// issuer did not overlap. Two updates that overlap, or that fall into one
+// millisecond, can leave the current row with an updated_at that is not
+// greater, and the built issuer then serves it with the former settings. A
+// row that is no longer Active refuses the request.
+//
 // A Registry is safe for concurrent use.
 type Registry struct {
 	db   db.CaReadonlyDb
@@ -96,6 +130,16 @@ type Registry struct {
 	// builds serialize the construction of one issuer, so that a burst of
 	// cold requests loads its key once
 	builds [buildLocks]sync.Mutex
+
+	// gens are the generations of the resolutions of the orgs, each picked
+	// by genStripe: an invalidation raises the one of its org, and a lookup
+	// that read the DB under another one does not keep the resolution
+	gens [genStripes]atomic.Uint64
+	// mu makes an invalidation (invalidate) and the comparison of the
+	// generation with the addition of a resolution (keep) exclude each
+	// other. It is not held over a read of the DB, and a lookup that is
+	// served from memory does not take it.
+	mu sync.Mutex
 }
 
 // scopeKey is the exact tenant scope and label of a cached resolution
@@ -257,8 +301,11 @@ func (r *Registry) FindProfile(ctx context.Context, orgID, projectID xdb.ID, lab
 }
 
 // readProfile is FindProfile from the DB: what it finds replaces the
-// resolution in memory, which may be of a profile that another instance changed
+// resolution in memory, which may be of a profile that another instance
+// changed. When the org invalidated something since the read began, the
+// profile is returned and no resolution is left in memory.
 func (r *Registry) readProfile(ctx context.Context, key scopeKey) (*model.CertificateProfile, error) {
+	gen := r.generation(key.orgID)
 	p, err := r.db.FindProfile(ctx, key.orgID, key.projectID, key.label)
 	if err != nil && xdb.IsNotFoundError(err) && key.projectID != 0 {
 		p, err = r.db.FindProfile(ctx, key.orgID, 0, key.label)
@@ -274,14 +321,16 @@ func (r *Registry) readProfile(ctx context.Context, key scopeKey) (*model.Certif
 		r.profiles.Remove(key)
 		return nil, errors.WithStack(ErrProfileNotFound)
 	}
-	r.profiles.Add(key, p)
+	keep(r, gen, r.profiles, key, p)
 	return p, nil
 }
 
 // FindIssuer returns the issuer with the label of the project, or of the
 // org when the project has none, in any lifecycle status: of the issuers that
 // share the label the Active one, else the Pending one, else the newest. Only
-// an Active issuer is kept in memory under its label
+// an Active issuer is kept in memory under its label, and not one that was
+// read while its org invalidated something: it is returned, to a request
+// that ran beside the mutation, and the next lookup reads the label again
 func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.Issuer, error) {
 	key := scopeKey{
 		orgID:     orgID.UInt64(),
@@ -291,6 +340,7 @@ func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, labe
 	if m, ok := r.issuerLabels.Get(key); ok {
 		return m, nil
 	}
+	gen := r.generation(key.orgID)
 	m, err := r.db.FindIssuer(ctx, key.orgID, key.projectID, key.label)
 	if err != nil && xdb.IsNotFoundError(err) && key.projectID != 0 {
 		m, err = r.db.FindIssuer(ctx, key.orgID, 0, key.label)
@@ -305,7 +355,7 @@ func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, labe
 		// any other issuer may be activated, or give its label to an Active
 		// one, by another instance: it is read again, so that the label signs
 		// from then on
-		r.issuerLabels.Add(key, m)
+		keep(r, gen, r.issuerLabels, key, m)
 	}
 	return m, nil
 }
@@ -399,27 +449,81 @@ func (r *Registry) issuerInMemory(ctx context.Context, match func(issuer *author
 }
 
 // InvalidateIssuer drops the issuer and the resolutions of its label from
-// memory, after a mutation of its row is committed
+// memory, after a mutation of its row is committed. A lookup that read the
+// label before does not put its resolution back. The built issuer is only
+// dropped: one that is built from a row that was read before the mutation
+// can be added again.
 func (r *Registry) InvalidateIssuer(row *model.Issuer) {
 	if row == nil {
 		return
 	}
-	r.issuers.Remove(row.ID.UInt64())
-	invalidateLabel(r.issuerLabels, row.OrgID, row.ProjectID, row.Label)
+	r.invalidate(row.OrgID.UInt64(), func() {
+		r.issuers.Remove(row.ID.UInt64())
+		invalidateLabel(r.issuerLabels, row.OrgID, row.ProjectID, row.Label)
+	})
 }
 
 // InvalidateProfile drops the resolutions of the profile label of the scope
 // from memory, after a mutation of the profile is committed: a project
-// profile from its project, an org profile from every project of the org
+// profile from its project, an org profile from every project of the org. A
+// lookup that read the label before does not put its resolution back. The
+// issuers in memory that were built with the profile as their delegated OCSP
+// responder are not dropped.
 func (r *Registry) InvalidateProfile(orgID, projectID xdb.ID, label string) {
-	invalidateLabel(r.profiles, orgID, projectID, label)
+	r.invalidate(orgID.UInt64(), func() {
+		invalidateLabel(r.profiles, orgID, projectID, label)
+	})
 }
 
-// Purge drops every cached issuer and resolution
+// Purge drops every cached issuer and resolution; a lookup that read a label
+// before does not put its resolution back
 func (r *Registry) Purge() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.issuers.Purge()
 	r.issuerLabels.Purge()
 	r.profiles.Purge()
+	for i := range r.gens {
+		r.gens[i].Add(1)
+	}
+}
+
+// invalidate removes entries of the org from memory with drop and raises
+// the generation of the org, as one step for the resolutions that the
+// lookups add
+func (r *Registry) invalidate(orgID uint64, drop func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	drop()
+	r.gens[genStripe(orgID)].Add(1)
+}
+
+// genStripe returns the index of the generation of the org
+func genStripe(orgID uint64) int {
+	return int((orgID * genSpread) >> (64 - genStripeBits))
+}
+
+// generation returns the generation of the org, for a lookup that is about
+// to read a label of the org from the DB
+func (r *Registry) generation(orgID uint64) uint64 {
+	return r.gens[genStripe(orgID)].Load()
+}
+
+// keep adds the resolution of a label that a lookup read from the DB under
+// the generation of its org, unless the org invalidated something since:
+// the row may then be older than the mutation that was invalidated. The
+// caller returns the row either way and does not read again: its request ran
+// beside the mutation. A resolution that is not kept leaves none in memory
+// under its key: the one it would have replaced is superseded, and a newer
+// one that another lookup put there meanwhile is read again, for one query.
+func keep[V any](r *Registry, gen uint64, c *expirable.LRU[scopeKey, V], key scopeKey, value V) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.gens[genStripe(key.orgID)].Load() == gen {
+		c.Add(key, value)
+		return
+	}
+	c.Remove(key)
 }
 
 // Len returns the number of issuers in memory
