@@ -274,15 +274,21 @@ maps the `email` claim, must be in lower case, and an address must not be under
 two roles of one of them: the server does not start with such an entry, and the
 error names it. It does not correct the entry, since the mapping grants a role.
 
-Each instance remembers the provider it chose for an address for 5 minutes,
-and a refusal for 30 seconds, so that repeating such an address does not
-reach the database. An address that is admitted and has no provider is
-looked up again each time. An invitation, a grant to the user, or a first
-login that names its provider, ends the refusal at once on the instance that
-handled it, and within those 30 seconds on the others. When the database
-cannot say whether the address is a user or has an invitation, the answer is
-HTTP 503 `login is temporarily unavailable`, not a refusal, and it is not
-remembered: try again. An address of more than 160 bytes is HTTP 400.
+Whether an address is admitted is read from the database for every login by
+email and is not remembered. An invitation admits its address until it is
+withdrawn or expires, and a user until it is deleted; once nothing admits an
+address any more (no allowed domain, no `trustyca-admin` mapping, no user and
+no other invitation), the next login by email of that address is refused, on
+every instance. Each instance remembers the provider it chose for an address
+for 5 minutes, so that the DNS is not asked every time, and a refusal for 30
+seconds, so that repeating a refused address does not reach the database. An
+address that is admitted and has no provider is looked up again each time.
+An invitation, a grant to the user, or a first login that names its
+provider, ends the refusal at once on the instance that handled it, and
+within those 30 seconds on the others. When the database cannot say whether
+the address is a user or has an invitation, the answer is HTTP 503 `login is
+temporarily unavailable`, not a refusal, and it is not remembered: try
+again. An address of more than 160 bytes is HTTP 400.
 
 Being admitted here sends the browser to the identity provider and nothing
 more. With `auth.require_invitations: true` the callback still requires a

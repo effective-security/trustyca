@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-079.
+not, since an item is removed when it is fixed. The next free ID is F-081.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -28,11 +28,12 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
 | F-066 | server/service/backend: prepareRegisterIssuer; internal/ca: NewRootIssuer, NewSignedIssuer, NewPendingIssuer | A registration with an invalid SAN or extension is refused only after its key was made | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
-| F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-076 | server/service/auth: isAllowedRedirect | A host of `auth.allowed_redirect_domains` or of a redirect URL written with capitals is refused | correctness | LOW      | Open           |
 | F-077 | server/app: App.Run; server/appcontainer: provideOAuth2Clients | The dry run does not load the file of `auth.oauth2_clients` | correctness | LOW      | Open           |
 | F-078 | internal/config: CheckRoleEmails; porto/gserver/roles: New | An identity listed under two roles of a TLS, AWS or other JWT map gets either role by chance | correctness | LOW      | Open           |
+| F-079 | internal/db/pgsql: GetUserInvites; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
+| F-080 | server/service/orgs: DeleteInvite | The withdrawal of an invitation leaves no event and no log | correctness | LOW      | Open           |
 
 ## Details
 
@@ -215,16 +216,6 @@ is therefore never reached. The handler and `GetProviders` answer the same
 address with different statuses. Fix: remove the dead branch, and decide on one
 answer for both.
 
-### F-069: The provider of an address outlives its admission
-
-`AuthProviderForEmail` remembers the provider of an admitted address for five
-minutes (`allowedEmailsCache`, on each instance). Nothing drops the entry when
-the invitation or the user of the address is deleted, so the login by email
-still sends the address to its identity provider until the entry expires. It
-does not decide who gets a token: the callback checks the verified address.
-Fix: drop the entry when the invitation or the user is deleted, or keep it for
-a shorter time.
-
 ### F-074: A failed DB call is answered by the text of its error
 
 `httperror.Wrap` of porto chooses the status of a plain error by its text: one
@@ -267,3 +258,20 @@ that the order of the map leaves, which can differ from one start to the next.
 SPIFFE URI of the TLS map, an ARN of the AWS map and a subject of a JWT map on
 another claim are not checked. Fix: refuse an identity under two roles of one
 method for every map, in the same check at load.
+
+### F-079: The invitations of a deleted org or project are kept
+
+`DeleteOrg` and `DeleteProject` set the status Inactive and keep the pending
+invitations, and `GetUserInvites` does not look at that status. Such an
+invitation should end with its org or project. Fix: delete the invitations with
+the org or the project, or leave those of an Inactive one out of
+`GetUserInvites`.
+
+### F-080: The withdrawal of an invitation is not recorded
+
+`AddMember` records `Member invited` and logs the invitation, and
+`DeleteMember` records `Member removed`. `DeleteInvite` deletes the invitation
+and records nothing: `pb.EventType` has no value for it, and the service logs
+no line. The events of an org so show an invitation and never its end, unless it
+was accepted. Fix: an event type for the org and for the project scope, recorded
+with a NOTICE line when an invitation was deleted, and not when none matched.

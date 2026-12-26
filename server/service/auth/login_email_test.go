@@ -21,7 +21,10 @@ import (
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/internal/db/schema"
 	"github.com/effective-security/trustyca/server/service/auth"
+	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,6 +40,16 @@ const (
 	levelInfo  = "level=I"
 	// loginUnavailableJSON is that answer of a REST handler
 	loginUnavailableJSON = `{"code":"unavailable","message":"` + loginUnavailable + `"}`
+	// unsupportedIDPJSON is the answer of the authorize request for an
+	// address that is refused
+	unsupportedIDPJSON = `{"code":"invalid_request","message":"unsupported IDP"}`
+	// refusalReads is the number of times a login that ends in a refusal
+	// asks the DB for the user of the address: before it reads the
+	// invitations and once more after them
+	refusalReads = 2
+	// heldTimeout is how long a test waits for a read of the DB it holds,
+	// and for the answer of the login it held, before it fails
+	heldTimeout = 10 * time.Second
 )
 
 // emailDb is the DB of the service that counts the times the admission of a
@@ -49,9 +62,11 @@ type emailDb struct {
 	invitesErr error
 	reads      map[string]int
 	// held receives a read of the invitations that waits for release, when
-	// the test holds them
-	held    chan struct{}
-	release chan struct{}
+	// the test holds them: with its answer, or before it asks the DB
+	// (holdBefore)
+	held       chan struct{}
+	release    chan struct{}
+	holdBefore bool
 }
 
 func newEmailDb() *emailDb {
@@ -97,34 +112,101 @@ func (d *emailDb) GetUserByEmail(ctx context.Context, email string) (*model.User
 }
 
 // hold makes the reads of the invitations wait with their answer, each
-// announced on the channel it returns, until the test calls the function
+// announced on the channel it returns, until the test calls the function.
+// It can be called again: a test defers it before anything that can fail,
+// so that no read is left waiting and no later test is held.
 func (d *emailDb) hold() (<-chan struct{}, func()) {
+	return d.holdReads(false)
+}
+
+// holdInvites makes the reads of the invitations wait before they ask the
+// DB, as hold does with their answer: a login is then between its read of
+// the user and its read of the invitations
+func (d *emailDb) holdInvites() (<-chan struct{}, func()) {
+	return d.holdReads(true)
+}
+
+func (d *emailDb) holdReads(before bool) (<-chan struct{}, func()) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	held, release := make(chan struct{}), make(chan struct{})
-	d.held, d.release = held, release
+	d.held, d.release, d.holdBefore = held, release, before
+	var once sync.Once
 	return held, func() {
-		d.mu.Lock()
-		d.held, d.release = nil, nil
-		d.mu.Unlock()
-		close(release)
+		once.Do(func() {
+			d.mu.Lock()
+			if d.release == release {
+				d.held, d.release = nil, nil
+			}
+			d.mu.Unlock()
+			close(release)
+		})
+	}
+}
+
+// waitReleased announces a read on held and waits for release, which also
+// ends the wait of a read that nobody was told about
+func waitReleased(held chan<- struct{}, release <-chan struct{}) {
+	select {
+	case held <- struct{}{}:
+		<-release
+	case <-release:
 	}
 }
 
 func (d *emailDb) GetUserInvites(ctx context.Context, email string) (model.InviteSlice, error) {
 	d.mu.Lock()
 	err := d.invitesErr
-	held, release := d.held, d.release
+	held, release, before := d.held, d.release, d.holdBefore
 	d.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
+	if held != nil && before {
+		waitReleased(held, release)
+	}
 	invites, err := d.OrgsDb.GetUserInvites(ctx, email)
-	if held != nil {
-		held <- struct{}{}
-		<-release
+	if held != nil && !before {
+		waitReleased(held, release)
 	}
 	return invites, err
+}
+
+// startLookup asks for the provider of the address in the background, as a
+// login that the test holds at a read of the DB, and returns its answer
+func startLookup(service *auth.Service, email string) <-chan error {
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.GetProviders(context.Background(), &pb.AuthProvidersRequest{Email: email})
+		done <- err
+	}()
+	return done
+}
+
+// requireHeld waits until the DB holds a read of the login. A login that
+// answers first, or is not held in time, fails the test and does not hang
+// it.
+func requireHeld(t *testing.T, held <-chan struct{}, done <-chan error) {
+	t.Helper()
+	select {
+	case <-held:
+	case err := <-done:
+		require.FailNowf(t, "the login answered before the DB held its read", "%v", err)
+	case <-time.After(heldTimeout):
+		require.FailNow(t, "the DB held no read of the login")
+	}
+}
+
+// lookupAnswer returns the answer of a login started with startLookup
+func lookupAnswer(t *testing.T, done <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(heldTimeout):
+		require.FailNow(t, "the login did not answer")
+		return nil
+	}
 }
 
 // testClock is the time of a service whose refusals expire when the test
@@ -211,6 +293,13 @@ func requireRestricted(t *testing.T, service *auth.Service, email string) {
 func requireUnavailable(t *testing.T, service *auth.Service, email string, cause error) {
 	t.Helper()
 	_, err := service.GetProviders(t.Context(), &pb.AuthProvidersRequest{Email: email})
+	requireUnavailableError(t, err, cause)
+}
+
+// requireUnavailableError checks the answer of a login by email whose
+// address the DB could not check
+func requireUnavailableError(t *testing.T, err, cause error) {
+	t.Helper()
 	require.Error(t, err)
 	assert.Equal(t, "unavailable: "+loginUnavailable, err.Error())
 	assert.Equal(t, http.StatusServiceUnavailable, httperror.Status(err))
@@ -280,7 +369,7 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 		for range 3 {
 			requireRestricted(t, service, email)
 		}
-		assert.Equal(t, 2, edb.count(email))
+		assert.Equal(t, 1+refusalReads, edb.count(email))
 	})
 
 	t.Run("allowed_domain", func(t *testing.T) {
@@ -293,6 +382,27 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 		edb.fail(errDb, errDb)
 		requireProvider(t, service, email, pb.IDP_Google)
 		assert.Zero(t, edb.count(email))
+	})
+
+	t.Run("second_user_read", func(t *testing.T) {
+		// the read of the user that a login repeats before it refuses
+		// fails: unavailable, not a refusal, and not remembered
+		edb.fail(nil, nil)
+		email := emailAt(domain)
+		held, release := edb.holdInvites()
+		defer release()
+
+		done := startLookup(service, email)
+		requireHeld(t, held, done)
+		edb.fail(errDb, nil)
+		release()
+		requireUnavailableError(t, lookupAnswer(t, done), errDb)
+		assert.Equal(t, 2, edb.count(email))
+
+		// the DB is back: the next attempt asks it, and is refused
+		edb.fail(nil, nil)
+		requireRestricted(t, service, email)
+		assert.Equal(t, 2+refusalReads, edb.count(email))
 	})
 
 	t.Run("providers_handler", func(t *testing.T) {
@@ -422,7 +532,7 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 		// the longest address the API takes is looked up
 		longest := long[1:]
 		requireRestricted(t, service, longest)
-		assert.Equal(t, 1, edb.count(longest))
+		assert.Equal(t, refusalReads, edb.count(longest))
 	})
 
 	t.Run("address_the_db_refuses", func(t *testing.T) {
@@ -598,14 +708,14 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 		for range 2 {
 			requireRestricted(t, service, email)
 		}
-		assert.Equal(t, 1, edb.count(email))
+		assert.Equal(t, refusalReads, edb.count(email))
 
 		// the instance that creates the invitation is told, here with the
 		// address as the inviter typed it
 		inviteEmail(t, email)
 		admitEmail(t, strings.ToUpper(email))
 		requireProvider(t, service, email, pb.IDP_Google)
-		assert.Equal(t, 2, edb.count(email))
+		assert.Equal(t, refusalReads+1, edb.count(email))
 	})
 
 	t.Run("invited_on_another_instance", func(t *testing.T) {
@@ -621,11 +731,11 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 
 		clock.add(auth.RefusalTTL - time.Second)
 		requireRestricted(t, other, email)
-		assert.Equal(t, 1, edb.count(email))
+		assert.Equal(t, refusalReads, edb.count(email))
 
 		clock.add(time.Second)
 		requireProvider(t, other, email, pb.IDP_Google)
-		assert.Equal(t, 2, edb.count(email))
+		assert.Equal(t, refusalReads+1, edb.count(email))
 	})
 
 	t.Run("signed_up", func(t *testing.T) {
@@ -675,7 +785,7 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 			assert.Contains(t, err.Error(), restrictedLogin)
 		}
 		requireProvider(t, service, email, pb.IDP_Google)
-		assert.Equal(t, logins+1, edb.count(email))
+		assert.Equal(t, logins*refusalReads+1, edb.count(email))
 	})
 
 	t.Run("answered_late", func(t *testing.T) {
@@ -704,7 +814,7 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 
 		clock.add(auth.RefusalTTL - late - time.Second)
 		requireRestricted(t, other, email)
-		assert.Equal(t, 1, edb.count(email))
+		assert.Equal(t, refusalReads, edb.count(email))
 		clock.add(time.Second)
 		requireProvider(t, other, email, pb.IDP_Google)
 
@@ -721,6 +831,45 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 		release()
 		require.Error(t, <-done)
 		requireProvider(t, other, email, pb.IDP_Google)
+	})
+
+	t.Run("accepted_during_lookup", func(t *testing.T) {
+		// a login on an instance that nobody tells reads that the address
+		// is no user. The first login of the invitee then completes on
+		// another instance, as the callback does it: the address becomes a
+		// user, and the accepted invitation is deleted. The login reads no
+		// invitation: the address was admitted all along, so it is not
+		// refused, and no refusal is remembered
+		other, err := service.WithEmailMemory(time.Now)
+		require.NoError(t, err)
+		email := emailAt(domain)
+		inviteEmail(t, email)
+		deleteUserOnCleanup(t, email)
+		held, release := edb.holdInvites()
+		defer release()
+
+		done := startLookup(other, email)
+		requireHeld(t, held, done)
+		_, user, err := testDb.LoginUser(t.Context(), &model.Login{
+			ExternalID: email,
+			Name:       "Invitee",
+			Email:      email,
+			Provider:   pb.IDP_Github,
+		})
+		require.NoError(t, err)
+		accepted, err := testDb.AcceptInvites(t.Context(), user)
+		require.NoError(t, err)
+		require.Len(t, accepted, 1)
+		release()
+		require.NoError(t, lookupAnswer(t, done))
+		// the user was read before the invitations, and once more after
+		// them
+		assert.Equal(t, 2, edb.count(email))
+
+		// nothing was remembered against the address: the next login reads
+		// the user
+		requireProvider(t, other, email, pb.IDP_Google)
+		assert.Equal(t, 3, edb.count(email))
 	})
 
 	t.Run("signed_up_other_listener", func(t *testing.T) {
@@ -744,6 +893,202 @@ func TestAuthProviderForEmail_Admitted(t *testing.T) {
 		require.Equal(t, http.StatusSeeOther, w.Code, w.Body.String())
 		assert.Equal(t, []string{email}, listener.emails())
 		// and the service of the login itself, which this discovery lacks
+		requireProvider(t, service, email, pb.IDP_Google)
+	})
+}
+
+// TestAuthProviderForEmail_AdmissionEnded is an address that is admitted and
+// then is not: its invitation is deleted or its time passes, its user is
+// deleted, or the rows go with their org or with the user who invited the
+// address. The service does not remember that it admitted an address, so
+// the next login by email is refused at once, whatever ended the admission
+// and whoever did it: on this instance and on one that nobody tells. It
+// registers a Google client with the shared service: not parallel.
+func TestAuthProviderForEmail_AdmissionEnded(t *testing.T) {
+	shared := testServer.Service(auth.ServiceName).(*auth.Service)
+	mx := newMXStub()
+	edb := newEmailDb()
+	service := shared.WithMXLookup(mx.lookup).WithDb(edb)
+	registerGoogle(t, shared)
+
+	// invite invites the address to a new org, until the time, and returns
+	// the invitation with the user who made it
+	invite := func(t *testing.T, email string, until time.Time) (*model.Invite, *model.User) {
+		t.Helper()
+		owner, org := newOwnerOrg(t)
+		inv, err := testDb.CreateInvite(t.Context(), &model.Invite{
+			OrgID:     org.ID,
+			InviterID: owner.ID,
+			Email:     email,
+			Role:      pb.Role_User,
+			ExpiresAt: xdb.Time(until),
+		})
+		require.NoError(t, err)
+		return inv, owner
+	}
+	// withdraw deletes the invitation with the request of orgs.DeleteInvite
+	withdraw := func(t *testing.T, inv *model.Invite) {
+		t.Helper()
+		deleted, err := testDb.DeleteInvite(t.Context(), &query.DeleteInviteRequest{
+			OrgID: inv.OrgID.UInt64(),
+			Email: inv.Email,
+			Scope: pb.Scope_Org,
+		})
+		require.NoError(t, err)
+		require.EqualValues(t, 1, deleted)
+	}
+	deleteUser := func(t *testing.T, email string) {
+		t.Helper()
+		deleted, err := testDb.DeleteUserByEmail(t.Context(), email)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, deleted[schema.UserTableInfo.SchemaName])
+	}
+
+	tcs := []struct {
+		name string
+		// admit makes the address one that may start a login by email, and
+		// returns what ends that
+		admit func(t *testing.T, email string) func(t *testing.T)
+	}{
+		{
+			name: "invitation_deleted",
+			admit: func(t *testing.T, email string) func(t *testing.T) {
+				inv, _ := invite(t, email, time.Time{})
+				return func(t *testing.T) {
+					withdraw(t, inv)
+				}
+			},
+		},
+		{
+			// nothing is deleted and nobody is told: its time passes
+			name: "invitation_expired",
+			admit: func(t *testing.T, email string) func(t *testing.T) {
+				inv, _ := invite(t, email, time.Time{})
+				return func(t *testing.T) {
+					expired := *inv
+					expired.ExpiresAt = xdb.Time(time.Now().Add(-time.Hour))
+					_, err := testDb.CreateInvite(t.Context(), &expired)
+					require.NoError(t, err)
+				}
+			},
+		},
+		{
+			// the rows of an org deleted in the DB, with its invitations
+			name: "org_rows_deleted",
+			admit: func(t *testing.T, email string) func(t *testing.T) {
+				inv, _ := invite(t, email, time.Time{})
+				return func(t *testing.T) {
+					_, err := testDb.DeleteOrg(t.Context(), inv.OrgID.UInt64())
+					require.NoError(t, err)
+				}
+			},
+		},
+		{
+			// the invitations of a user are deleted with the user
+			name: "inviter_deleted",
+			admit: func(t *testing.T, email string) func(t *testing.T) {
+				_, inviter := invite(t, email, time.Time{})
+				return func(t *testing.T) {
+					deleteUser(t, inviter.Email)
+				}
+			},
+		},
+		{
+			name: "user_deleted",
+			admit: func(t *testing.T, email string) func(t *testing.T) {
+				_, _, err := testDb.LoginUser(t.Context(), &model.Login{
+					ExternalID: email,
+					Name:       "Admitted User",
+					Email:      email,
+					Provider:   pb.IDP_Github,
+				})
+				require.NoError(t, err)
+				deleteUserOnCleanup(t, email)
+				return func(t *testing.T) {
+					deleteUser(t, email)
+				}
+			},
+		},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			// an instance with a memory of its own, which nobody tells
+			// anything
+			other, err := service.WithEmailMemory(time.Now)
+			require.NoError(t, err)
+			domain := newDomain()
+			mx.set(domain, googleMX)
+			email := emailAt(domain)
+			end := tc.admit(t, email)
+
+			const logins = 2
+			for range logins {
+				requireProvider(t, service, email, pb.IDP_Google)
+				requireProvider(t, other, email, pb.IDP_Google)
+			}
+			// every login asked the DB whether the address is admitted; the
+			// provider of the address is what an instance remembers
+			assert.Equal(t, 2*logins, edb.count(email))
+			assert.Equal(t, 2, mx.count(domain))
+
+			end(t)
+			requireRestricted(t, service, email)
+			requireRestricted(t, other, email)
+			asked := 2*logins + 2*refusalReads
+			assert.Equal(t, asked, edb.count(email))
+
+			// and the authorize request does not send it to the provider:
+			// on an instance that was never asked for the address, so that
+			// the answer is the one of the DB and not a remembered refusal
+			fresh, err := service.WithEmailMemory(time.Now)
+			require.NoError(t, err)
+			w := httptest.NewRecorder()
+			fresh.AuthorizeHandler()(w, httptest.NewRequest(http.MethodGet, authorizeURL(url.Values{
+				"idpuser.email": {email},
+				"redirect_uri":  {consoleRedirect},
+				"response_type": {pb.OAuthResponseTypeToken},
+			}), nil), nil)
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			assert.Equal(t, unsupportedIDPJSON, w.Body.String())
+			assert.Empty(t, w.Header().Get(header.Location))
+			assert.Equal(t, asked+refusalReads, edb.count(email))
+			assert.Equal(t, 2, mx.count(domain))
+		})
+	}
+
+	t.Run("ended_during_lookup", func(t *testing.T) {
+		// a login that reads the DB before the invitation is deleted and
+		// answers after it is admitted, as it read. It leaves nothing
+		// behind: the next one is refused
+		domain := newDomain()
+		mx.set(domain, googleMX)
+		email := emailAt(domain)
+		inv, _ := invite(t, email, time.Time{})
+		held, release := edb.hold()
+		defer release()
+
+		done := startLookup(service, email)
+		requireHeld(t, held, done)
+		withdraw(t, inv)
+		release()
+		require.NoError(t, lookupAnswer(t, done))
+
+		requireRestricted(t, service, email)
+	})
+
+	t.Run("invited_again", func(t *testing.T) {
+		// the refusal that follows the end of an admission is one like any
+		// other: a new invitation ends it
+		domain := newDomain()
+		mx.set(domain, googleMX)
+		email := emailAt(domain)
+		inv, _ := invite(t, email, time.Time{})
+		requireProvider(t, service, email, pb.IDP_Google)
+		withdraw(t, inv)
+		requireRestricted(t, service, email)
+
+		invite(t, email, time.Time{})
+		admitEmail(t, email)
 		requireProvider(t, service, email, pb.IDP_Google)
 	})
 }
@@ -857,18 +1202,18 @@ func TestAuthProviderForEmail_Spelling(t *testing.T) {
 		mx.set(domain, googleMX)
 		for _, order := range orders {
 			t.Run(order.name, func(t *testing.T) {
-				// one refusal, whatever the spelling: the DB is asked once,
-				// for the address in lower case
+				// one refusal, whatever the spelling: the DB is asked by one
+				// login, for the address in lower case
 				email := newEmail(domain)
 				requireRefused(t, service, order.first(email))
 				requireRefused(t, service, order.second(email))
-				assert.Equal(t, 1, edb.count(email))
+				assert.Equal(t, refusalReads, edb.count(email))
 
 				// and it ends with the admission of either spelling
 				inviteEmail(t, email)
 				service.EmailAdmitted(order.second(email))
 				requireGoogle(t, service, order.first(email))
-				assert.Equal(t, 2, edb.count(email))
+				assert.Equal(t, refusalReads+1, edb.count(email))
 			})
 		}
 		for _, email := range edb.asked() {
@@ -909,7 +1254,7 @@ func TestAuthProviderForEmail_Spelling(t *testing.T) {
 		r.Header.Set(header.ContentType, header.ApplicationJSON)
 		own.AuthProvidersHandler()(w, r, nil)
 		assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
-		assert.Equal(t, 1, edb.count(email))
+		assert.Equal(t, refusalReads, edb.count(email))
 		assert.ElementsMatch(t, []string{admitted, refused, email}, own.EmailMemory())
 	})
 }

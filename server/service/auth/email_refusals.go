@@ -18,8 +18,7 @@ const (
 	// tells about the admission (EmailAdmitted reaches the instances of the
 	// process that created the invitation or the user, not the others).
 	// Half a minute is less than it takes to ask for an invitation, get it
-	// and try again, and a tenth of the time the provider of an admitted
-	// address is kept.
+	// and try again.
 	refusalTTL = 30 * time.Second
 	// maxRefusals is the number of refused addresses an instance remembers:
 	// the one asked for least recently goes first
