@@ -666,7 +666,7 @@ func (p *Provider) DeletePendingIssuer(ctx context.Context, orgID, id uint64) (*
 DeletePendingIssuer deletes an issuer of the org that is still Pending and returns its row, with the reference to the key the caller destroys. The issuer is reported as not found when it does not exist, is not Pending or is not of the org: one that was activated is kept.
 
 <a name="Provider.DeleteProfile"></a>
-### func \(\*Provider\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/profile.go#L114>)
+### func \(\*Provider\) [DeleteProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/profile.go#L116>)
 
 ```go
 func (p *Provider) DeleteProfile(ctx context.Context, orgID, id uint64) (int64, error)
@@ -747,7 +747,7 @@ func (p *Provider) FindOrg(ctx context.Context, alias string) (*model.Org, error
 FindOrg returns Org by alias
 
 <a name="Provider.FindProfile"></a>
-### func \(\*Provider\) [FindProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/profile.go#L67>)
+### func \(\*Provider\) [FindProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/profile.go#L69>)
 
 ```go
 func (p *Provider) FindProfile(ctx context.Context, orgID, projectID uint64, label string) (*model.CertificateProfile, error)
@@ -972,7 +972,7 @@ func (p *Provider) GetPolicy(ctx context.Context, orgID, projectID uint64) (*mod
 GetPolicy returns the approval policy that applies to a scope: the row of the project when it has one, else the row of the org; not found when neither is set, and the caller takes the default. The org is required \(query.ErrOrgRequired\), a zero projectID is the org scope.
 
 <a name="Provider.GetProfile"></a>
-### func \(\*Provider\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/profile.go#L53>)
+### func \(\*Provider\) [GetProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/profile.go#L55>)
 
 ```go
 func (p *Provider) GetProfile(ctx context.Context, id uint64) (*model.CertificateProfile, error)
@@ -1172,7 +1172,7 @@ func (p *Provider) ListOrgs(ctx context.Context, req *query.ListOrgsRequest) (*m
 ListOrgs lists orgs by name
 
 <a name="Provider.ListProfiles"></a>
-### func \(\*Provider\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/profile.go#L90>)
+### func \(\*Provider\) [ListProfiles](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/profile.go#L92>)
 
 ```go
 func (p *Provider) ListProfiles(ctx context.Context, req *query.ListProfilesRequest) (*model.CertificateProfileResult, error)
@@ -1370,13 +1370,13 @@ func (p *Provider) RegisterOrg(ctx context.Context, m *model.Org, ownerID uint64
 RegisterOrg registers a new org and, when ownerID is set, its Owner in one transaction: an org is never left without its Owner
 
 <a name="Provider.RegisterProfile"></a>
-### func \(\*Provider\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/profile.go#L19>)
+### func \(\*Provider\) [RegisterProfile](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/profile.go#L21>)
 
 ```go
 func (p *Provider) RegisterProfile(ctx context.Context, m *model.CertificateProfile) (*model.CertificateProfile, error)
 ```
 
-RegisterProfile creates a certificate profile, or replaces the issuer label, status and config of the profile with the same label in the same scope; the row ID and creation time of a replaced profile are kept
+RegisterProfile creates a certificate profile, or replaces the issuer label, status and config of the profile with the same label in the same scope; the row ID and creation time of a replaced profile are kept, and it has a greater updated\_at than it had, whatever the order in which the transactions started
 
 <a name="Provider.RegisterProject"></a>
 ### func \(\*Provider\) [RegisterProject](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/project.go#L17>)

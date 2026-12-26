@@ -109,7 +109,7 @@ var (
 ```
 
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L468>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L469>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
@@ -127,7 +127,7 @@ type AuthorityTx = pgsql.AuthorityTx
 ```
 
 <a name="CaDb"></a>
-## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L297-L450>)
+## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L297-L451>)
 
 CaDb defines an interface for CRUD operations on the CA tables. Every mutation of an existing row names the org of the row, so a row of another org is not found or not deleted. State changes that must agree are one transaction: a certificate and its issue event, a root issuer and its trust anchor, a revocation and the certificate status, a CRL and the issuer's CRL number.
 
@@ -204,7 +204,8 @@ type CaDb interface {
     DeleteRoot(ctx context.Context, orgID, id uint64) (int64, error)
 
     // RegisterProfile creates a certificate profile, or replaces the
-    // profile with the same label in the same scope
+    // profile with the same label in the same scope, whose updated_at it
+    // raises
     RegisterProfile(ctx context.Context, m *model.CertificateProfile) (*model.CertificateProfile, error)
     // DeleteProfile deletes a certificate profile
     DeleteProfile(ctx context.Context, orgID, id uint64) (int64, error)
@@ -564,7 +565,7 @@ type OrgsReadonlyDb interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L518-L523>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L519-L524>)
 
 Provider provides complete DB access
 
@@ -578,7 +579,7 @@ type Provider interface {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L526>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L527>)
 
 ```go
 func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)
