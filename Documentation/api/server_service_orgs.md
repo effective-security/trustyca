@@ -94,7 +94,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 AddMember grants a role org\-wide \(empty ProjectID\) or in a project. If the user does not exist yet, an invite is created at the same scope.
 
 <a name="Service.ChangeMemberRole"></a>
-### func \(\*Service\) [ChangeMemberRole](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L310>)
+### func \(\*Service\) [ChangeMemberRole](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L308>)
 
 ```go
 func (s *Service) ChangeMemberRole(ctx context.Context, req *pb.ChangeMemberRoleRequest) (*pb.Membership, error)
@@ -130,7 +130,7 @@ func (s *Service) DeleteAPIKey(ctx context.Context, req *pb.APIKeyRequest) (*pb.
 DeleteAPIKey deletes an API key of the org selected in the token. When ProjectID is set it must match the project of the key.
 
 <a name="Service.DeleteInvite"></a>
-### func \(\*Service\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L428>)
+### func \(\*Service\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L426>)
 
 ```go
 func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest) (*emptypb.Empty, error)
@@ -139,7 +139,7 @@ func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest)
 DeleteInvite deletes the invite at the requested scope
 
 <a name="Service.DeleteMember"></a>
-### func \(\*Service\) [DeleteMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L380>)
+### func \(\*Service\) [DeleteMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L378>)
 
 ```go
 func (s *Service) DeleteMember(ctx context.Context, req *pb.DeleteMemberRequest) (*emptypb.Empty, error)

@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-071.
+not, since an item is removed when it is fixed. The next free ID is F-075.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -30,6 +30,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
 | F-069 | server/service/auth: AuthProviderForEmail, allowedEmailsCache | The provider of an address stays remembered for five minutes after the address is no longer admitted | correctness | LOW      | Open           |
 | F-070 | server/service/auth: providerForEmail, isEmailAllowedLogin, loginAdmin | A client of `oauth2_clients` or an operator written with capitals never matches an address | correctness | LOW      | Open           |
+| F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 
 ## Details
 
@@ -233,3 +234,17 @@ matches nothing: the client is not selected by its list, and the operator is
 not one. Nothing says so when the configuration is loaded.
 `auth.allowed_domains` is compared in lower case. Fix: take these entries to
 lower case when the configuration is loaded, or refuse the ones that are not.
+
+### F-074: A failed DB call is answered by the text of its error
+
+`httperror.Wrap` of porto chooses the status of a plain error by its text: one
+that contains `not found`, `Not Found` or `404` is HTTP 404 (gRPC NotFound), one
+that contains `invalid`, `bad` or `400` is HTTP 400. The services answer a failed
+DB call with `httperror.WrapWithCtx(ctx, err, "request failed")`, so a failure
+whose text reads like one of these (`driver: bad connection`, a file of the
+connection that is `not found`, a reset that names a port with `404` in it) is
+answered as a bad request or as not found, not as a failure of the server. porto
+does not log a 404 (`logRequest` of gserver, `logError` of marshal), so the cause
+of that one is in no log. Fix: answer a failed DB call with the status of a
+server failure where the caller knows it is one, in one helper for the services,
+or log the cause before it is wrapped.
