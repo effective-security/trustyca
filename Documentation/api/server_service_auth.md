@@ -177,7 +177,7 @@ The provider of an admitted address \(isEmailAllowedLogin\) is the one whose con
 The address is taken to its one form first \(normalEmail\), however the caller writes it, and that form is what is admitted, selects the provider and is remembered. One longer than the API takes is InvalidArgument \(validLoginEmail\).
 
 <a name="Service.AuthProvidersHandler"></a>
-### func \(\*Service\) [AuthProvidersHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L79>)
+### func \(\*Service\) [AuthProvidersHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L80>)
 
 ```go
 func (s *Service) AuthProvidersHandler() restserver.Handle
@@ -213,7 +213,7 @@ func (s *Service) AuthorizeHandler() restserver.Handle
 AuthorizeHandler handles pb.PathForAuthorize
 
 <a name="Service.CallbackHandler"></a>
-### func \(\*Service\) [CallbackHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L116>)
+### func \(\*Service\) [CallbackHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L117>)
 
 ```go
 func (s *Service) CallbackHandler() restserver.Handle
@@ -285,7 +285,7 @@ func (s *Service) GetCallerScope(ctx context.Context, req *emptypb.Empty) (*pb.C
 GetCallerScope returns the caller's resolved scope and the method access rules
 
 <a name="Service.GetProviders"></a>
-### func \(\*Service\) [GetProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L54>)
+### func \(\*Service\) [GetProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L55>)
 
 ```go
 func (s *Service) GetProviders(ctx context.Context, req *pb.AuthProvidersRequest) (*pb.AuthProvidersResponse, error)
