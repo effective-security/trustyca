@@ -102,6 +102,12 @@ func TestService_RefusedChange_Db(t *testing.T) {
 	requireAnswer(t, err, http.StatusConflict, codes.AlreadyExists, "project alias is already used")
 	_, err = svc.RegisterProject(testCtx(owner.ID.String(), other.ID.String()), &pb.RegisterProjectRequest{Alias: alias, Name: "Payments"})
 	require.NoError(t, err)
+	// an alias that is too long is a refused value, also with the words of the
+	// driver for an alias that is taken
+	worded := `duplicate key value violates unique constraint "` + db.UniqueProjectAlias + `" of the driver`
+	require.Greater(t, len(worded), 64)
+	_, err = svc.RegisterProject(ctx, &pb.RegisterProjectRequest{Alias: worded, Name: "Worded"})
+	requireAnswer(t, err, http.StatusBadRequest, codes.InvalidArgument, "failed to register project")
 
 	// an update that names no field changes nothing, one with the same name does
 	const noField = "name or description is required"

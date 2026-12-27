@@ -299,7 +299,7 @@ func DbMeasureSince(start time.Time)
 DbMeasureSince emit DB operation perf, and logs a Warning for slow operations
 
 <a name="InvalidValue"></a>
-## func [InvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L81>)
+## func [InvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L74>)
 
 ```go
 func InvalidValue(err error) error
@@ -308,7 +308,7 @@ func InvalidValue(err error) error
 InvalidValue marks the error of a write as a value of the caller that the DB does not store \(IsInvalidValue\), so that it is told from a failure of the DB by its type and not by its text; nil stays nil. The provider marks what it refuses of the rows and the requests that have such a value \(validateRow\); a fake of the DB does it for the models it validates.
 
 <a name="IsCanceled"></a>
-## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L105>)
+## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L98>)
 
 ```go
 func IsCanceled(ctx context.Context, err error) bool
@@ -317,7 +317,7 @@ func IsCanceled(ctx context.Context, err error) bool
 IsCanceled reports whether the call failed because its context ended, canceled or past its deadline: the error says so itself. ctx is the context of the call, or the one it is made from. Three errors say so only when ctx did end: a statement that was canceled, which is also what the time limit of the DB and an administrator do, a transaction that is over, which database/sql rolls back when its context ends, and a connection that was not established, which has a time limit of its own. Any other failure is one of the DB, also after ctx ended.
 
 <a name="IsInvalidValue"></a>
-## func [IsInvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L92>)
+## func [IsInvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L85>)
 
 ```go
 func IsInvalidValue(err error) bool
@@ -326,13 +326,13 @@ func IsInvalidValue(err error) bool
 IsInvalidValue reports whether the DB refused a value of the caller: the model does not take it \(InvalidValue\), or it is a text that the encoding of the DB does not have. Any other refusal is a failure of the server: a request that names no org scope, or a row or an event that the service composed.
 
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L50>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L47>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
 ```
 
-IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix; an empty prefix matches every unique constraint. The driver's error is matched by its SQLSTATE and constraint name; an error that only carries the driver's message, as the fakes of the tests return, by the message.
+IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix; an empty prefix matches every unique constraint. Only the driver's error is one, by its SQLSTATE and constraint name, and never an error by its text: the error of a row that its model refuses quotes the value of the caller, which may have the words of the driver.
 
 <a name="AuthorityTx"></a>
 ## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L13-L53>)

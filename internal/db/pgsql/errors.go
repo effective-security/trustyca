@@ -38,25 +38,18 @@ const (
 	queryCanceledCode = "57014"
 )
 
-// uniqueViolationMessage is how the driver words a unique violation; the
-// fakes of the tests fail with the same message
-const uniqueViolationMessage = "violates unique constraint"
-
 // IsUniqueViolation reports whether the error is a unique constraint
 // violation of a constraint whose name starts with the prefix; an empty
-// prefix matches every unique constraint. The driver's error is matched by
-// its SQLSTATE and constraint name; an error that only carries the
-// driver's message, as the fakes of the tests return, by the message.
+// prefix matches every unique constraint. Only the driver's error is one, by
+// its SQLSTATE and constraint name, and never an error by its text: the error
+// of a row that its model refuses quotes the value of the caller, which may
+// have the words of the driver.
 func IsUniqueViolation(err error, prefix string) bool {
-	if err == nil {
+	var pqErr *pq.Error
+	if !errors.As(err, &pqErr) {
 		return false
 	}
-	var pqErr *pq.Error
-	if errors.As(err, &pqErr) {
-		return pqErr.Code == uniqueViolationCode && strings.HasPrefix(pqErr.Constraint, prefix)
-	}
-	msg := err.Error()
-	return strings.Contains(msg, uniqueViolationMessage) && strings.Contains(msg, prefix)
+	return pqErr.Code == uniqueViolationCode && strings.HasPrefix(pqErr.Constraint, prefix)
 }
 
 // invalidValueError is a value of the caller that the DB does not store. It

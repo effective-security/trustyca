@@ -41,7 +41,7 @@ func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvide
 	} else {
 		providers, err = keys.Providers(ctx, orgID, req.Type)
 		if err != nil {
-			return nil, shared.ServerError(ctx, err, "unable to read the key providers")
+			return nil, shared.CallError(ctx, err, "unable to read the key providers")
 		}
 	}
 	res := &pb.KeyProvidersResponse{

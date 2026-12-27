@@ -156,24 +156,37 @@ func TestService_DbFailure(t *testing.T) {
 }
 
 // TestService_KeyProvidersFailure checks that the key providers of an org that
-// are not read are a failure of the server, also when the error has a gRPC
-// status, as the ones of the client of a cloud KMS: it is not the status of the
-// request
+// the DB does not return are a failure of the server, whatever the text of the
+// error says, and a timeout when the request ended: the list reads the rows
+// and loads no provider
 func TestService_KeyProvidersFailure(t *testing.T) {
 	t.Parallel()
 	dp, err := dataprotection.NewSymmetric([]byte(testDPSeed))
 	require.NoError(t, err)
 
-	for _, code := range []codes.Code{codes.Unauthenticated, codes.PermissionDenied, codes.NotFound} {
+	const msg = "unable to read the key providers"
+	call := func(ctx context.Context, failure error) error {
 		tca := newTestCA(t, gomock.NewController(t))
 		own, err := core.NewOrgKeyProviders(tca.cadb, dp, core.OrgKeyProvidersConfig{Enabled: true})
 		require.NoError(t, err)
 		tca.keys.SetOrgProviders(own)
-		failure := status.Error(code, "the key of the server")
 		tca.cadb.EXPECT().GetOrgKeyProviders(gomock.Any(), uint64(1)).Return(nil, failure)
-		_, err = tca.service().GetKeyProviders(testCtx(orgAdminUser, "1"), &privpb.GetKeyProvidersRequest{})
-		requireServerFailure(t, err, "unable to read the key providers", failure)
+		_, err = tca.service().GetKeyProviders(ctx, &privpb.GetKeyProvidersRequest{})
+		return err
 	}
+	for _, text := range dbFailures {
+		failure := errors.New(text)
+		requireServerFailure(t, call(testCtx(orgAdminUser, "1"), failure), msg, failure)
+	}
+
+	ctx, cancel := context.WithCancel(testCtx(orgAdminUser, "1"))
+	cancel()
+	err = call(ctx, errors.WithStack(context.Canceled))
+	var he *httperror.Error
+	require.True(t, errors.As(err, &he), "an httperror: %v", err)
+	assert.Equal(t, http.StatusRequestTimeout, he.HTTPStatus)
+	assert.Equal(t, codes.DeadlineExceeded, status.Code(err))
+	assert.Equal(t, msg, he.Message)
 }
 
 // TestService_StoredData checks that a row the DB returns and that does not

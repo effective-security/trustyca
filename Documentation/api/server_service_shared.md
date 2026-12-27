@@ -87,7 +87,7 @@ Forward invokes a Backend RPC with the original caller context. The error is the
 func ServerError(ctx context.Context, err error, msg string) error
 ```
 
-ServerError returns the answer of a service for a failed call of what is not the service's own and may have errors with a status, as the client of a cloud KMS that signs a token, protects a secret or has the keys of an org: always a failure of the server, Internal, HTTP 500. The status of the error is the answer of the callee to this service and says nothing of the request, so it is not kept: the caller is not told that it has no access because the server has none.
+ServerError returns the answer of a service for a failed call of what is not the service's own and may have errors with a status, as the client of a cloud KMS that signs a token or protects a secret: always a failure of the server, Internal, HTTP 500. The status of the error is the answer of the callee to this service and says nothing of the request, so it is not kept: the caller is not told that it has no access because the server has none.
 
 The client gets msg, and the error is the cause of the answer, as with CallError. A nil err returns nil.
 

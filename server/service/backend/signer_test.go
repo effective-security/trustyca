@@ -234,7 +234,7 @@ func TestService_SignCertificate(t *testing.T) {
 
 	// registration failures
 	cadb.EXPECT().RegisterCertificate(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_certificate_sha256"`))
+		Return(nil, uniqueViolation("unique_certificate_sha256"))
 	_, err = svc.SignCertificate(ctx, &privpb.SignCertificateRequest{Profile: testProfile, Request: csrPEM})
 	assert.EqualError(t, err, "conflict: certificate is already registered")
 	cadb.EXPECT().RegisterCertificate(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, errors.New("db down"))
