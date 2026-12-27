@@ -373,10 +373,11 @@ func loadTokenProvider(cfg *config.Configuration, crypto *cryptoprov.Crypto) (jw
 // does, and returns the same (TestLoadTokenFile). That one opens the file, and
 // each file that a value of it names (`file://`), without a check, so a start
 // or a dry run could wait for a pipe and never end, or read a device as long as
-// there is memory. Here the file is checked before the library opens it, and
-// the files of the values are read by readTokenFile (tokenValues).
+// there is memory. Here the file is read once by readTokenFile and what was
+// read is decoded (decodeTokenConfig), so no library opens it by its name,
+// and the files of the values are read by readTokenFile too (tokenValues).
 func loadTokenFile(file string) (*jwt.ProviderConfig, error) {
-	_, err := readTokenFile(config.PathSetting{
+	content, err := readTokenFile(config.PathSetting{
 		Name: settingTokenProvider,
 		Path: file,
 	})
@@ -384,7 +385,10 @@ func loadTokenFile(file string) (*jwt.ProviderConfig, error) {
 		return nil, err
 	}
 	pcfg := new(jwt.ProviderConfig)
-	err = tokenValues().UnmarshalAndExpand(file, pcfg)
+	err = decodeTokenConfig(file, content, pcfg)
+	if err == nil {
+		err = tokenValues().ExpandAll(pcfg)
+	}
 	if err != nil {
 		return nil, tokenFileError(file, err)
 	}
