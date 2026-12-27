@@ -216,7 +216,12 @@ func TestIssuerURLs_Pb(t *testing.T) {
 	// the registry carries them to the service
 	registry := ca.NewRegistry(nil, nil, ca.Options{IssuerURLs: urls})
 	assert.Same(t, urls, registry.IssuerURLs())
-	assert.Nil(t, ca.NewRegistry(nil, nil, ca.Options{}).IssuerURLs())
+	bare := ca.NewRegistry(nil, nil, ca.Options{})
+	assert.Nil(t, bare.IssuerURLs())
+	// a closed registry still has them
+	assert.NoError(t, registry.Close())
+	assert.NoError(t, bare.Close())
+	assert.Same(t, urls, registry.IssuerURLs())
 }
 
 func TestIssuerURLs_Check(t *testing.T) {

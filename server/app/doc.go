@@ -11,6 +11,13 @@
 // them, and it builds what their constructors take. The codemap lists what it
 // checks and what it leaves to the start.
 //
+// Run returns when the listeners are closed and the task runs in flight have
+// ended or their time is over. App.Close then closes what the container
+// built, a user before what it uses: the issuer registry, the key providers
+// of the authorities, the DB. It waits for the crypto providers to close for
+// a limit only, the longest timeout.shutdown of the listeners: one that does
+// not close is logged and left behind, and the DB is still closed.
+//
 //	app := app.NewApp(os.Args[1:])
 //	defer app.Close()
 //	if err := app.Run(nil); err != nil {

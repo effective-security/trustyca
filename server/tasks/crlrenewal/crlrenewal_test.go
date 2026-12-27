@@ -87,6 +87,7 @@ func newTestCA(t *testing.T, ctrl *gomock.Controller) *testCA {
 		root:   root,
 	}
 	tca.registry = core.NewRegistry(tca.cadb, keys, core.Options{})
+	t.Cleanup(func() { assert.NoError(t, tca.registry.Close()) })
 	tca.cadb.EXPECT().ListIssuers(gomock.Any(), gomock.Any()).DoAndReturn(tca.listIssuers).AnyTimes()
 	tca.cadb.EXPECT().ListUnreportedCrls(gomock.Any(), gomock.Any()).DoAndReturn(tca.unreportedCrls).AnyTimes()
 	tca.cadb.EXPECT().GetIssuer(gomock.Any(), root.ID.UInt64()).DoAndReturn(tca.getIssuer).AnyTimes()

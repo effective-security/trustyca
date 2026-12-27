@@ -1117,14 +1117,15 @@ func Test_App_DryRun_StartsNothing(t *testing.T) {
 	}, 10*time.Second, 10*time.Millisecond, "the client of this address dials when it is built")
 }
 
-// registryCaches is the package of the caches of an issuer registry and of
-// the key providers of the orgs. Each cache starts a goroutine, which nothing
-// stops.
-const registryCaches = "github.com/hashicorp/golang-lru/v2/expirable."
+// registryCaches is in the stack of the goroutine of each cache of an issuer
+// registry and of the key providers of the orgs, from the moment the cache
+// is built: the function of internal/ca that started it. Close of the
+// registry ends the goroutines.
+const registryCaches = "created by github.com/effective-security/trustyca/internal/ca.newClockedCache["
 
 // registryGoroutines returns the number of the goroutines of the process
-// that a cache of an issuer registry started: those with the package of the
-// caches in their stack
+// that a cache of an issuer registry started: those with the function that
+// builds the caches in their stack
 func registryGoroutines(t *testing.T) int {
 	t.Helper()
 	var stacks bytes.Buffer
@@ -1141,8 +1142,8 @@ func registryGoroutines(t *testing.T) int {
 
 // Test_App_DryRun_Goroutines repeats the dry run of a signing pod without a
 // key provider of the authorities: it does not build the issuer registry,
-// whose caches start goroutines that nothing stops. The registry that the
-// container then builds for the test starts them.
+// whose caches start goroutines. The registry that the container then builds
+// for the test starts them, and the closer of the app ends them.
 func Test_App_DryRun_Goroutines(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
@@ -1163,7 +1164,11 @@ func Test_App_DryRun_Goroutines(t *testing.T) {
 			"--backend-listen-url", testutils.CreateURL("http", "localhost"),
 			"--aia-listen-url", "none",
 		})
-		t.Cleanup(func() { assert.NoError(t, app.Close()) })
+		t.Cleanup(func() {
+			if !app.closed {
+				assert.NoError(t, app.Close())
+			}
+		})
 		require.NoError(t, app.Run(nil))
 		requireNoMigrations(t, app)
 		assert.Empty(t, app.cfg.CA.KeyProviders)
@@ -1174,7 +1179,7 @@ func Test_App_DryRun_Goroutines(t *testing.T) {
 		return app
 	}
 
-	// the registries of the tests before this one keep theirs
+	// the registries of the tests before this one may keep theirs
 	before := registryGoroutines(t)
 	const runs = 5
 	var app *App
@@ -1187,6 +1192,13 @@ func Test_App_DryRun_Goroutines(t *testing.T) {
 	// moment it is built
 	require.NoError(t, app.container.Invoke(func(*ca.Registry) {}))
 	assert.Greater(t, registryGoroutines(t), before, "the goroutines of a registry")
+
+	// the container registered the registry with the app, which closes it;
+	// a goroutine that Close ended may still be returning
+	require.NoError(t, app.Close())
+	require.Eventually(t, func() bool {
+		return registryGoroutines(t) == before
+	}, 10*time.Second, 10*time.Millisecond, "the goroutines of the registry remain")
 }
 
 // Test_App_DryRun_PKCS11Loaders runs the dry run of a listener with the auth

@@ -374,6 +374,10 @@ func newOrgFixture(t testing.TB, mod func(cfg *ca.OrgKeyProvidersConfig)) *orgFi
 	f.orgs, err = ca.NewOrgKeyProviders(f.rows, dp, cfg)
 	require.NoError(t, err)
 	f.keys.SetOrgProviders(f.orgs)
+	// the registry of the fixture closes the key providers of its keys,
+	// which a test can replace
+	orgs := f.orgs
+	t.Cleanup(func() { _ = orgs.Close() })
 	return f
 }
 
@@ -494,6 +498,7 @@ func TestOrgKeyProviders_Config(t *testing.T) {
 		o, err := ca.NewOrgKeyProviders(&providerRows{}, dp, tc.cfg)
 		require.NoError(t, err, tc.name)
 		assert.True(t, proto.Equal(tc.exp, o.Metadata()), "%s: %v", tc.name, o.Metadata())
+		assert.NoError(t, o.Close(), tc.name)
 	}
 	var none *ca.OrgKeyProviders
 	assert.True(t, proto.Equal(&pb.OrgKeyProvidersMetadata{}, none.Metadata()), "an instance without them")

@@ -421,6 +421,7 @@ func TestRegistry_TTLAndSize(t *testing.T) {
 	org := xdb.NewID(1)
 	h := f.org(org)
 	registry := ca.NewRegistry(f.db, f.keys, ca.Options{TTL: 50 * time.Millisecond, Size: 2})
+	t.Cleanup(func() { assert.NoError(t, registry.Close()) })
 
 	_, err := registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: peerProfile})
 	require.NoError(t, err)
