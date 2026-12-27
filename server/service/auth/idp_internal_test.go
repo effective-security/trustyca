@@ -718,6 +718,82 @@ func (f *failingBodies) RoundTrip(r *http.Request) (*http.Response, error) {
 	}, nil
 }
 
+// answerOf is the transport of a test that returns the answer of a function
+type answerOf struct {
+	answer   func(r *http.Request) *http.Response
+	requests atomic.Int32
+}
+
+// RoundTrip returns the answer
+func (a *answerOf) RoundTrip(r *http.Request) (*http.Response, error) {
+	a.requests.Add(1)
+	if r.Body != nil {
+		_ = r.Body.Close()
+	}
+	return a.answer(r), nil
+}
+
+// closeFails is a body whose Close fails
+type closeFails struct {
+	io.Reader
+}
+
+// Close returns an error
+func (closeFails) Close() error {
+	return io.ErrClosedPipe
+}
+
+// Test_boundedAnswers_Body checks the code exchange over a transport that is
+// not the one of net/http: an answer without a body is the empty answer that
+// the HTTP client makes of it, which is no token, and a body that was read to
+// its end is the answer also when its Close fails: the exchange is not sent
+// again for it.
+func Test_boundedAnswers_Body(t *testing.T) {
+	t.Parallel()
+	const (
+		code = "the-code-of-the-login"
+		// nothing is asked there: the transport of the test answers
+		endpoint    = "http://127.0.0.1:9/token"
+		accessToken = "at"
+		token       = `{"access_token":"` + accessToken + `","token_type":"bearer"}`
+	)
+	conf := func() *oauth2.Config {
+		return &oauth2.Config{
+			ClientID:     "idp-client",
+			ClientSecret: "client-secret-" + certutil.RandomString(16),
+			Endpoint: oauth2.Endpoint{
+				TokenURL: endpoint,
+			},
+		}
+	}
+	answer := func(body io.ReadCloser) func(r *http.Request) *http.Response {
+		return func(r *http.Request) *http.Response {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header: http.Header{
+					header.ContentType: {header.ApplicationJSON},
+				},
+				Body:    body,
+				Request: r,
+			}
+		}
+	}
+
+	t.Run("no_body", func(t *testing.T) {
+		transport := &answerOf{answer: answer(nil)}
+		c := conf()
+		_, err := exchangeCode(t.Context(), &http.Client{Timeout: idpWait, Transport: transport}, c, code)
+		requireAnswer(t, err, http.StatusServiceUnavailable, codes.Unavailable, exchangeUnavailable, code, c.ClientSecret)
+	})
+	t.Run("close_fails", func(t *testing.T) {
+		transport := &answerOf{answer: answer(closeFails{Reader: strings.NewReader(token)})}
+		got, err := exchangeCode(t.Context(), &http.Client{Timeout: idpWait, Transport: transport}, conf(), code)
+		require.NoError(t, err)
+		assert.Equal(t, accessToken, got.AccessToken)
+		assert.Equal(t, int32(1), transport.requests.Load(), "not sent again")
+	})
+}
+
 // Test_idp_LongAnswerReadError checks an answer of an identity provider whose
 // read ends with an error together with its last bytes: with more bytes than
 // the limit it is the answer that is too long, whatever the error is, for the

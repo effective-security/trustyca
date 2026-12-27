@@ -264,7 +264,7 @@ func (s *Service) EmailAdmitted(email string)
 EmailAdmitted tells the service that the address may now start a login by email: it was invited, or it is a user. The service forgets that it refused the address; the instances that are not told keep their refusal for refusalTTL at most, or until one of their logins reads the admission from the DB \(isEmailAllowedLogin\), which a remembered refusal keeps from asking. The address can be written in any way: it is taken to its one form \(normalEmail\).
 
 <a name="Service.ExchangeCode"></a>
-### func \(\*Service\) [ExchangeCode](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L1001>)
+### func \(\*Service\) [ExchangeCode](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L1004>)
 
 ```go
 func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest) (*pb.Token, error)
@@ -300,13 +300,13 @@ func (s *Service) GetProviders(ctx context.Context, req *pb.AuthProvidersRequest
 GetProviders returns the list of supported providers
 
 <a name="Service.GetUserInfo"></a>
-### func \(\*Service\) [GetUserInfo](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L833>)
+### func \(\*Service\) [GetUserInfo](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L836>)
 
 ```go
 func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oauth2client.ClientConfig, _ *oauth2.Config, token *oauth2.Token) (*pb.UserInfo, jwt.MapClaims, error)
 ```
 
-GetUserInfo returns the user the IdP signed in with the token. A user the service cannot sign in is PermissionDenied: one without a verified email or a name, and one whose address, ID or name the service does not take \(loginAddressClass, userValueClass: the limits of model.Login, no control character, and an address in the form of the address of a login by email\), which is checked here, before anything uses the values. A failed call to the IdP, for the user or for the addresses of a GitHub account, is Unavailable, and HTTP 408 when it failed because the request ended \(askIdp\). An answer that is longer than maxIdpAnswer is no answer. The cause, for the server log, says which endpoint answered and how \(the status, the media type, the size, the class of the failure\), or which value of the user is not taken and why, and the log of an answer that is taken says no more: no error and no line has a part of what the IdP sent for the user.
+GetUserInfo returns the user the IdP signed in with the token. A user the service cannot sign in is PermissionDenied: one without a verified email or a name, and one whose address, ID or name the service does not take \(loginAddressClass, userValueClass: the limits of model.Login, no control character and no other character that is not taken, as the one that a decoder writes for bytes that are no UTF\-8, and an address in the form of the address of a login by email, without white space and with characters that are shown only\), which is checked here, before anything uses the values. A failed call to the IdP, for the user or for the addresses of a GitHub account, is Unavailable, and HTTP 408 when it failed because the request ended \(askIdp\). An answer that is longer than maxIdpAnswer, or that is no UTF\-8, is no answer. The cause, for the server log, says which endpoint answered and how \(the status, the media type, the size, the class of the failure\), or which value of the user is not taken and why, and the log of an answer that is taken says no more: no error and no line has a part of what the IdP sent for the user.
 
 <a name="Service.GetUserToken"></a>
 ### func \(\*Service\) [GetUserToken](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L36>)

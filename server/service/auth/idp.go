@@ -563,7 +563,9 @@ func (e *answerTooLongError) Error() string {
 // body that is longer or does not end. The library reads the same number of
 // bytes and parses what it got, so without this it would take the start of a
 // longer answer for the answer. A body that is not read fails the call with
-// the error of the read, which keeps its type; one of more bytes than the
+// the error of the read, which keeps its type; a body that was read is the
+// answer also when its Close fails, as it is for the library; an answer
+// without a body is returned as it is; one of more bytes than the
 // limit is the answer that is too long whatever its read said afterwards,
 // as the error of a checksum that comes with the last bytes.
 //
@@ -590,11 +592,15 @@ func (b *boundedAnswers) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, long
 	}
 	resp, err := b.next.RoundTrip(req)
-	if err != nil {
-		return nil, err
+	if err != nil || resp == nil || resp.Body == nil {
+		// no body to read: the HTTP client takes an answer without one as an
+		// empty body, and refuses the others
+		return resp, err
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIdpAnswer+1))
-	closeErr := resp.Body.Close()
+	// a body that was read to its end is the answer, whatever its Close
+	// says: an error here would make the library send the exchange again
+	_ = resp.Body.Close()
 	switch {
 	case len(body) > maxIdpAnswer:
 		// the size decides before the error of the read does: a reader may
@@ -607,8 +613,6 @@ func (b *boundedAnswers) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, b.long.Load()
 	case err != nil:
 		return nil, err
-	case closeErr != nil:
-		return nil, closeErr
 	}
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	return resp, nil
