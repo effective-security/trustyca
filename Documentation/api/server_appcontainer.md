@@ -75,7 +75,7 @@ type CloseRegistrator interface {
 ```
 
 <a name="Closer"></a>
-## type [Closer](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L38-L42>)
+## type [Closer](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L37-L41>)
 
 Closer provides a closer interface
 
@@ -86,7 +86,7 @@ type Closer struct {
 ```
 
 <a name="NewCloser"></a>
-### func [NewCloser](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L45>)
+### func [NewCloser](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L44>)
 
 ```go
 func NewCloser(capacity int) *Closer
@@ -95,7 +95,7 @@ func NewCloser(capacity int) *Closer
 NewCloser returns new instance of a closer
 
 <a name="Closer.Close"></a>
-### func \(\*Closer\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L64>)
+### func \(\*Closer\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L63>)
 
 ```go
 func (a *Closer) Close() error
@@ -104,7 +104,7 @@ func (a *Closer) Close() error
 Close implements Closer interface to clean up resources
 
 <a name="Closer.OnClose"></a>
-### func \(\*Closer\) [OnClose](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L52>)
+### func \(\*Closer\) [OnClose](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L51>)
 
 ```go
 func (a *Closer) OnClose(closer io.Closer)
