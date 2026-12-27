@@ -83,13 +83,14 @@ func registryGoroutines() int {
 // TestNewTestRegistry checks what TestMain relies on: the goroutines of the
 // caches are found while a registry is open, and the registry of a test and the
 // key providers of orgs of its keys are closed with the test. It is not
-// parallel: it counts the goroutines of the process. The tests before it have
-// closed theirs, and the parallel ones, which are paused, have built none.
+// parallel: it counts the goroutines of the process against their number at
+// its start, which is the one of the fixtures that paused parallel tests built
+// before they paused; no other test runs beside it.
 func TestNewTestRegistry(t *testing.T) {
+	before := registryGoroutines()
 	noCaches := func() bool {
-		return registryGoroutines() == 0
+		return registryGoroutines() <= before
 	}
-	require.Eventually(t, noCaches, cachesTimeout, cachesPoll, "a test left a registry open")
 	var (
 		registry *ca.Registry
 		own      *ca.OrgKeyProviders
@@ -102,13 +103,17 @@ func TestNewTestRegistry(t *testing.T) {
 		caDb := mocktrustycadb.NewMockCaDb(gomock.NewController(t))
 		registry = backend.NewTestRegistry(t, caDb, keys, ca.Options{})
 		withRegistry := registryGoroutines()
-		assert.Positive(t, withRegistry, "the caches of the registry")
+		assert.Greater(t, withRegistry, before, "the caches of the registry")
 
 		own, err = ca.NewOrgKeyProviders(caDb, dp, ca.OrgKeyProvidersConfig{})
 		require.NoError(t, err)
 		keys.SetOrgProviders(own)
 		assert.Greater(t, registryGoroutines(), withRegistry, "the cache of the key providers of orgs")
 	}))
+	if registry == nil {
+		// t.Run reports success for a subtest that -run filtered out
+		t.Skip("the subtest that builds the registry did not run")
+	}
 	require.Eventually(t, noCaches, cachesTimeout, cachesPoll, "the goroutines of the caches remain")
 	// a closed registry reads no DB
 	_, err := registry.FindProfile(t.Context(), xdb.NewID(1), xdb.ID(0), "nosuchprofile")
