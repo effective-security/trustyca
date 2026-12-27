@@ -2538,7 +2538,7 @@ type Login struct {
 ```
 
 <a name="FindLoginByID"></a>
-### func [FindLoginByID](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/user.go#L83>)
+### func [FindLoginByID](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/user.go#L85>)
 
 ```go
 func FindLoginByID(list []*Login, uid string) *Login
@@ -2565,13 +2565,13 @@ func (m *Login) ScanRow(rows xdb.Row) error
 ScanRow scans one row for login.
 
 <a name="Login.Validate"></a>
-### func \(\*Login\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/user.go#L49>)
+### func \(\*Login\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/user.go#L51>)
 
 ```go
 func (u *Login) Validate() error
 ```
 
-Validate returns error if the model is not valid
+Validate returns error if the model is not valid. The values of a login are the ones that its identity provider gave, so the error has the length of a value that is not taken, and not the value.
 
 <a name="LoginResult"></a>
 ## type [LoginResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L1122-L1127>)
@@ -3974,7 +3974,7 @@ type User struct {
 ```
 
 <a name="NewUser"></a>
-### func [NewUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/user.go#L66>)
+### func [NewUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/user.go#L68>)
 
 ```go
 func NewUser(u *pb.UserInfo) (*User, error)
