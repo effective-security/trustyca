@@ -3,7 +3,6 @@ package query_test
 import (
 	"database/sql"
 	stderrors "errors"
-	"fmt"
 	"testing"
 
 	"github.com/cockroachdb/errors"
@@ -22,7 +21,7 @@ func TestIsNotFound(t *testing.T) {
 	}{
 		{"nil", nil, false},
 		{"no rows", sql.ErrNoRows, true},
-		{"wrapped", errors.WithMessage(fmt.Errorf("read: %w", sql.ErrNoRows), "org"), true},
+		{"wrapped", errors.WithMessage(errors.Errorf("read: %w", sql.ErrNoRows), "org"), true},
 		{"joined", errors.Join(errors.New("rollback failed"), sql.ErrNoRows), true},
 		{"provider", xdb.CheckNotFoundError(sql.ErrNoRows, "org", 1), true},
 		{"wrapped provider", errors.WithMessage(xdb.NewErrorNotFound(nil, "org", 1), "read"), true},

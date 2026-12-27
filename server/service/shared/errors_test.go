@@ -3,7 +3,6 @@ package shared_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -80,7 +79,7 @@ func TestCallError(t *testing.T) {
 		},
 		{
 			name: "canceled with a text of the DB",
-			err:  fmt.Errorf("pq: invalid relation 404 not found: %w", context.Canceled),
+			err:  errors.Errorf("pq: invalid relation 404 not found: %w", context.Canceled),
 			exp:  timeout,
 		},
 		{
@@ -128,7 +127,7 @@ func TestCallError(t *testing.T) {
 		}
 		for how, err := range map[string]error{
 			"as is":   tc.err,
-			"wrapped": errors.WithStack(errors.WithMessage(fmt.Errorf("unable to read: %w", tc.err), "list")),
+			"wrapped": errors.WithStack(errors.WithMessage(errors.Errorf("unable to read: %w", tc.err), "list")),
 			"joined":  errors.Join(errors.New("rollback: 404 not found, invalid"), tc.err),
 		} {
 			name := tc.name + ", " + how
