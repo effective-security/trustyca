@@ -42,7 +42,13 @@ const (
 // it before the lookups do anything with what they read
 type heldDb struct {
 	*fakeDb
+	heldReader
+}
 
+// heldReader counts the reads of a fake store by method and argument and can
+// make some of them wait once they have their rows. The zero value counts and
+// holds nothing yet.
+type heldReader struct {
 	mu    sync.Mutex
 	reads map[string]int
 	// held are the reads that wait, nil for none
@@ -68,9 +74,12 @@ func readKey(method, arg string) string {
 // read counts the read and waits when it is one to hold. Every read yields,
 // as a query does: other goroutines run between the read of a lookup and
 // what the lookup does with the row, also on one CPU.
-func (d *heldDb) read(method, arg string) {
+func (d *heldReader) read(method, arg string) {
 	key := readKey(method, arg)
 	d.mu.Lock()
+	if d.reads == nil {
+		d.reads = map[string]int{}
+	}
 	d.reads[key]++
 	h := d.held
 	waits := h != nil && h.read == key && h.left > 0
@@ -88,14 +97,14 @@ func (d *heldDb) read(method, arg string) {
 }
 
 // count returns the number of reads of the method with the argument
-func (d *heldDb) count(method, arg string) int {
+func (d *heldReader) count(method, arg string) int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.reads[readKey(method, arg)]
 }
 
 // hold makes the next n reads of the method with the argument wait
-func (d *heldDb) hold(n int, method, arg string) *heldReads {
+func (d *heldReader) hold(n int, method, arg string) *heldReads {
 	h := &heldReads{
 		read:    readKey(method, arg),
 		left:    n,
@@ -129,7 +138,7 @@ func (d *heldDb) FindProfile(ctx context.Context, orgID, projectID uint64, label
 // during runs the lookup and, after its read of the method with the
 // argument has the row and before the lookup goes on with it, the change:
 // what another request commits and invalidates while the lookup is on its way
-func (d *heldDb) during(t *testing.T, method, arg string, lookup, change func()) {
+func (d *heldReader) during(t *testing.T, method, arg string, lookup, change func()) {
 	t.Helper()
 	h := d.hold(1, method, arg)
 	done := make(chan struct{})
@@ -165,10 +174,7 @@ func newHeldFixture(t *testing.T) *heldFixture {
 	f := newFixture(t)
 	org := xdb.NewID(1)
 	h := f.org(org)
-	held := &heldDb{
-		fakeDb: f.db,
-		reads:  map[string]int{},
-	}
+	held := &heldDb{fakeDb: f.db}
 	return &heldFixture{
 		fixture:  f,
 		org:      org,

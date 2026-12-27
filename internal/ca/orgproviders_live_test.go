@@ -255,7 +255,7 @@ func TestDestroyAfter(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, keyIDs(), 2, "the key is there until the end of the test")
 		// the provider the test used is of no use by then
-		f.orgs.Forget(5)
+		f.orgs.Forget(1, 5)
 	})
 	assert.Equal(t, kept, keyIDs())
 }

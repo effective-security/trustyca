@@ -155,7 +155,7 @@ func (s *Service) verifyKeyProvider(ctx context.Context, row *model.KeyProvider,
 	err = providers.Refresh(ctx, stored)
 	if err != nil {
 		// the change is stored: the next use loads the row again
-		providers.Forget(id)
+		providers.Forget(orgID, id)
 		logger.ContextKV(ctx, xlog.ERROR,
 			"reason", "load_key_provider",
 			"key_provider_id", stored.ID.UnderscoreString(),
@@ -225,7 +225,7 @@ func (s *Service) DeleteKeyProvider(ctx context.Context, req *privpb.DeleteKeyPr
 		}
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to delete key provider")
 	}
-	s.registry.Keys().OrgProviders().Forget(deleted.ID.UInt64())
+	s.registry.Keys().OrgProviders().Forget(deleted.OrgID.UInt64(), deleted.ID.UInt64())
 	s.keyProviderEvent(ctx, pb.EventType_KeyProviderDeleted, "Key provider deleted", deleted)
 	return &emptypb.Empty{}, nil
 }
@@ -360,6 +360,6 @@ func (s *Service) checkKeyProvider(ctx context.Context, tx db.AuthorityTx, orgID
 		}
 	}
 	// the next request loads the row again
-	providers.Forget(kp.RowID)
+	providers.Forget(orgID.UInt64(), kp.RowID)
 	return preconditionFailed(ctx, keyProviderChangedMsg)
 }
