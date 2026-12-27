@@ -53,7 +53,7 @@ func TestService_RegisterCheck_EndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	keys, err := ca.NewKeys([]*ca.KeyProvider{software}, e.dp)
 	require.NoError(t, err)
-	svc := backend.New(e.provider, e.provider, e.authorizer, ca.NewRegistry(e.provider, keys, ca.Options{}))
+	svc := backend.New(e.provider, e.provider, e.authorizer, backend.NewTestRegistry(t, e.provider, keys, ca.Options{}))
 	o := e.org(t, svc, "Checked Rows")
 	_, err = svc.RegisterProfile(o.ctx, &privpb.RegisterProfileRequest{
 		Profile: &pb.CertProfile{

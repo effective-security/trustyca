@@ -1619,7 +1619,7 @@ func TestDryRun(t *testing.T) {
 
 	// the container gives every type that can have a stand-in
 	testutils.SetDataProtectionSeed(t)
-	container, err := NewContainerFactory(nil).
+	container, err := NewContainerFactory(closing(t)).
 		WithConfigurationProvider(func() (*config.Configuration, error) {
 			return &config.Configuration{}, nil
 		}).

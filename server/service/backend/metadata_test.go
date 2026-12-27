@@ -58,7 +58,7 @@ func (tca *testCA) withIssuerURLs(t testing.TB, cfg core.IssuerURLsConfig) {
 	t.Helper()
 	urls, err := core.NewIssuerURLs(cfg)
 	require.NoError(t, err)
-	tca.registry = core.NewRegistry(tca.cadb, tca.keys, core.Options{IssuerURLs: urls})
+	tca.registry = NewTestRegistry(t, tca.cadb, tca.keys, core.Options{IssuerURLs: urls})
 }
 
 func TestService_GetServerMetadata(t *testing.T) {
@@ -90,7 +90,7 @@ func TestService_GetServerMetadata(t *testing.T) {
 	assert.JSONEq(t, `{"IssuerURLs":{"AiaURL":{"Mode":1},"OcspURL":{"Mode":1},"CrlURL":{"Mode":1}},"OrgKeyProviders":{}}`, string(js))
 
 	// a registry without key management answers both entries too
-	bare := New(tca.cadb, tca.orgsdb, newFakeAuthorizer(), core.NewRegistry(tca.cadb, nil, core.Options{}))
+	bare := New(tca.cadb, tca.orgsdb, newFakeAuthorizer(), NewTestRegistry(t, tca.cadb, nil, core.Options{}))
 	res, err = bare.GetServerMetadata(ctx, &privpb.GetServerMetadataRequest{})
 	require.NoError(t, err)
 	assert.True(t, proto.Equal(unconfigured, res.IssuerURLs.GetAiaURL()), "%v", res.IssuerURLs)
