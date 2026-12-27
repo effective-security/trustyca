@@ -36,7 +36,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb | The extensions of a registration are not limited to a list | security    | MEDIUM   | Open           |
 | F-090 | server/app: App.Run | The dry run opens the metrics port | correctness | LOW      | Open           |
 | F-098 | server/service/backend: SignCertificate | A certificate whose row the database refuses is signed first | correctness | MEDIUM   | Open           |
-| F-099 | api/cli: TestParse | The test fails on a machine where a server listens on port 8880 | test gap    | LOW      | Open           |
 
 ## Details
 
@@ -318,10 +317,3 @@ when the row is stored, by its validation or by the insert: the certificate is
 signed and counted (`CACertIssued`), and is neither stored nor returned. Fix:
 check the row over a preview before the signature, and decide whether an empty
 subject is stored.
-
-### F-099: TestParse needs port 8880 to be unused
-
-`TestParse` (`parse_no_server`, `parse`) expects that the gRPC client cannot
-connect to `localhost:8880`, the address of the WFE in the dev configuration.
-On a machine where an instance listens there the connection succeeds and the
-test fails. Fix: use the address of a listener that the test opened and closed.
