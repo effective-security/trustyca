@@ -214,6 +214,76 @@ func TestFactory_UnreadFile(t *testing.T) {
 	}
 }
 
+// TestFactory_FilesExpandedOnce covers a name of a file that has a variable of
+// the environment: it is expanded as the factory is built, and the dial opens
+// that name, whatever the variable has by then
+func TestFactory_FilesExpandedOnce(t *testing.T) {
+	const (
+		variable = "TRUSTYCA_TEST_CLIENT_FILE"
+		// of a file that is read
+		notPEM = "unable to build TLS configuration: "
+		unread = notPEM + "client_tls.key: unable to read file: "
+	)
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing.pem")
+	// a name that has a variable after the expansion
+	dollar := filepath.Join(dir, "$TRUSTYCA_TEST_UNSET.pem")
+	other := filepath.Join(dir, "other.pem")
+	for _, file := range []string{dollar, other} {
+		require.NoError(t, os.WriteFile(file, []byte("other\n"), 0600))
+	}
+
+	for _, tc := range []struct {
+		name string
+		// built and dialed are the values of the variable
+		built  string
+		dialed string
+		unread bool
+	}{
+		{
+			name:   "changed_to_a_file",
+			built:  missing,
+			dialed: other,
+			unread: true,
+		},
+		{
+			name:   "changed_from_a_file",
+			built:  other,
+			dialed: missing,
+		},
+		{
+			name:   "variable_in_the_expanded_name",
+			built:  dollar,
+			dialed: dollar,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(variable, tc.built)
+			f, err := NewFactory([]Config{
+				{
+					Name: ClientNameCA,
+					ServerURL: map[string]string{
+						"backend": "https://localhost:1",
+					},
+					ClientTLS: gserver.TLSInfo{
+						CertFile: other,
+						KeyFile:  "$" + variable,
+					},
+				},
+			})
+			require.NoError(t, err)
+			t.Setenv(variable, tc.dialed)
+			_, _, err = f.BackendClient(ClientNameCA, "backend")
+			if tc.unread {
+				require.EqualError(t, err, unread+syscall.ENOENT.Error())
+				return
+			}
+			require.ErrorContains(t, err, notPEM)
+			assert.NotErrorIs(t, err, os.ErrNotExist, "the file is read")
+		})
+	}
+}
+
 // TestTLSFileError covers the errors that are not of a file of the section,
 // which are returned as they are
 func TestTLSFileError(t *testing.T) {

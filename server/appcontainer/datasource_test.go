@@ -7,13 +7,17 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/configloader"
+	"github.com/golang-migrate/migrate/v4"
+	"github.com/golang-migrate/migrate/v4/database"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -115,6 +119,22 @@ func TestCheckSQL(t *testing.T) {
 			sql:  config.SQL{DataSource: address + "/db?client_encoding=" + token},
 			err:  refused,
 		},
+		{
+			// an escaped line break passes the parsers
+			name: "data_source_sslcert_content",
+			sql:  config.SQL{DataSource: address + "/db?sslcert=one%0A" + token},
+			err:  "sql.data_source: sslcert" + notAPath,
+		},
+		{
+			name: "data_source_sslkey_content",
+			sql:  config.SQL{DataSource: address + "/db?sslinline=false&sslkey=one%0A" + token},
+			err:  "sql.data_source: sslkey" + notAPath,
+		},
+		{
+			name: "data_source_sslrootcert_content",
+			sql:  config.SQL{DataSource: address + "/db?sslrootcert=one%0A" + token},
+			err:  "sql.data_source: sslrootcert" + notAPath,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &config.Configuration{SQL: tc.sql}
@@ -147,6 +167,178 @@ func TestCheckSQL(t *testing.T) {
 			Path: "/certs/root.pem",
 		},
 	}, source.files)
+
+	// with sslinline the driver takes the values for the content
+	source, err = checkSQL(&config.Configuration{
+		SQL: config.SQL{
+			DataSource: address + "?sslinline=true&sslcert=one%0Atwo&sslkey=one%0Atwo&sslrootcert=one%0Atwo",
+		},
+	})
+	require.NoError(t, err)
+	assert.Empty(t, source.files)
+}
+
+// TestCheckSQL_Environment covers the files of the TLS that the driver takes
+// from its variables of the environment and from its service: they are checked
+// and reported like the ones of the address
+func TestCheckSQL_Environment(t *testing.T) {
+	const (
+		token    = "t0ken-s3cret"
+		notAPath = ": a path is expected, not the content of a file: the value has a line break or another control character"
+		service  = "trustyca"
+	)
+	loaded, err := testutils.LoadConfig("UNIT_TEST")
+	require.NoError(t, err)
+	address, err := url.Parse(loaded.SQL.DataSource)
+	require.NoError(t, err)
+	services := filepath.Join(t.TempDir(), "services.conf")
+	require.NoError(t, os.WriteFile(services, []byte("["+service+"]\nsslkey="+token+"\n"), 0600))
+
+	for _, tc := range []struct {
+		name  string
+		param string
+		env   map[string]string
+		err   string
+	}{
+		{
+			name:  "content",
+			param: "sslkey",
+			env:   map[string]string{"PGSSLKEY": "one\n" + token},
+			err:   "sql.data_source: sslkey" + notAPath,
+		},
+		{
+			name:  "unread_key",
+			param: "sslkey",
+			env:   map[string]string{"PGSSLKEY": token},
+			err:   "sql.data_source: sslkey: unable to read file: " + syscall.ENOENT.Error(),
+		},
+		{
+			name:  "unread_root",
+			param: "sslrootcert",
+			env:   map[string]string{"PGSSLROOTCERT": token},
+			err:   "sql.data_source: sslrootcert: unable to read file: " + syscall.ENOENT.Error(),
+		},
+		{
+			name:  "unread_key_of_a_service",
+			param: "sslkey",
+			env: map[string]string{
+				"PGSERVICE":     service,
+				"PGSERVICEFILE": services,
+			},
+			err: "sql.data_source: sslkey: unable to read file: " + syscall.ENOENT.Error(),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for name, value := range tc.env {
+				t.Setenv(name, value)
+			}
+			without := *address
+			params := without.Query()
+			params.Del(tc.param)
+			without.RawQuery = params.Encode()
+
+			_, _, _, _, _, err := provideDb(&config.Configuration{
+				SQL: config.SQL{DataSource: without.String()},
+			}, nil)
+			require.EqualError(t, err, tc.err)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+		})
+	}
+}
+
+// TestCredentialsMisplaced covers the shapes of an address that has a part of
+// its password after its host, and the ones that have an @ there and are as
+// they should be
+func TestCredentialsMisplaced(t *testing.T) {
+	for address, misplaced := range map[string]bool{
+		"postgres:///user:password@host/db":                                   true,
+		"postgres:///user:password@host":                                      true,
+		"postgres://user:1/rest@host/db":                                      true,
+		"postgres://user:one@two/rest@host/db":                                true,
+		"postgres://user:1?rest@host/db":                                      true,
+		"postgres://user:1#rest@host/db":                                      true,
+		"postgres://user:password@host/db":                                    false,
+		"postgres://user:pass@word@host/db":                                   false,
+		"postgres://user:password@host/db%40eu":                               false,
+		"postgres://user:password@host/db@eu":                                 false,
+		"postgres://user:password@host/db?application_name=worker@node":       false,
+		"postgres:///db?host=@socket&user=user@domain&application_name=a@b/c": false,
+	} {
+		t.Run(address, func(t *testing.T) {
+			u, err := url.Parse(address)
+			require.NoError(t, err)
+			assert.Equal(t, misplaced, credentialsMisplaced(u))
+		})
+	}
+}
+
+// TestOpenError_Migration covers the errors of the migrations, which run after
+// the DB is opened: the text that the operator needs is kept, and a credential
+// of the address in it is replaced
+func TestOpenError_Migration(t *testing.T) {
+	const (
+		token = "t0ken-s3cret"
+		step  = "unable to migrate DB"
+	)
+	for _, address := range []string{
+		"postgres://trustyca:" + token + "@localhost/db?application_name=worker@node",
+		// also when the class alone is told of a connection
+		"postgres:///trustyca:" + token + "@localhost/db",
+		// a parameter that the server took is a part of no credential
+		"postgres://trustyca:" + token + "@localhost/db?role=version",
+	} {
+		source, err := checkSQL(&config.Configuration{
+			SQL: config.SQL{DataSource: address},
+		})
+		require.NoError(t, err)
+		for name, err := range map[string]error{
+			"dirty":       migrate.ErrDirty{Version: 7},
+			"short":       migrate.ErrShortLimit{Short: 1},
+			"locked":      migrate.ErrLocked,
+			"no_version":  migrate.ErrNilVersion,
+			"query":       &database.Error{Err: "migration failed", Query: []byte("SELECT version")},
+			"query_value": database.Error{Err: "migration failed", Query: []byte("SELECT version")},
+		} {
+			t.Run(name, func(t *testing.T) {
+				wrapped := errors.WithStack(err)
+				assert.Same(t, wrapped, source.openError(wrapped), "by the type")
+				wrapped = errors.WithMessage(err, step)
+				assert.Same(t, wrapped, source.openError(wrapped), "by the step")
+			})
+		}
+		wrapped := errors.WithMessage(errors.New("version file is not there"), step)
+		assert.Same(t, wrapped, source.openError(wrapped), "an error of the step without a type")
+	}
+
+	source, err := checkSQL(&config.Configuration{
+		SQL: config.SQL{DataSource: "postgres://trustyca:" + token + "@localhost/db"},
+	})
+	require.NoError(t, err)
+	err = source.openError(errors.WithMessage(&database.Error{
+		Err:   "migration failed",
+		Query: []byte("ALTER ROLE trustyca PASSWORD '" + token + "'"),
+	}, step))
+	require.EqualError(t, err, "unable to migrate DB: migration failed in line 0: ALTER ROLE trustyca PASSWORD '[hidden]' (details: <nil>)")
+	assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+}
+
+// TestProvideDb_MigrationError covers the error of a migration of the
+// configured DB, which is not changed: the folder is not there
+func TestProvideDb_MigrationError(t *testing.T) {
+	loaded, err := testutils.LoadConfig("UNIT_TEST")
+	require.NoError(t, err)
+	address, err := url.Parse(loaded.SQL.DataSource)
+	require.NoError(t, err)
+	missing := filepath.Join(t.TempDir(), "missing")
+
+	_, _, _, _, _, err = provideDb(&config.Configuration{
+		SQL: config.SQL{
+			DataSource:    address.String() + "&application_name=worker@node",
+			MigrationsDir: missing,
+		},
+	}, nil)
+	require.ErrorIs(t, err, os.ErrNotExist)
+	assert.ErrorContains(t, err, "unable to migrate DB: directory \""+missing+"\" inaccessible")
 }
 
 // TestProvideDb_UnreadFile covers a file of the address of the DB that cannot
@@ -215,9 +407,14 @@ func TestProvideDb_NoCredential(t *testing.T) {
 			err:     answer,
 		},
 		{
-			name:    "user_info_in_a_parameter",
-			address: "postgres://trustyca@" + server + "/db?sslmode=disable&application_name=trustyca:" + token + "@localhost",
-			err:     answer,
+			name:    "question_mark_in_the_password",
+			address: "postgres://127.0.0.1:1?" + token + "@localhost/db",
+			err:     failed + syscall.ECONNREFUSED.Error() + hidden,
+		},
+		{
+			name:    "hash_in_the_password",
+			address: "postgres://127.0.0.1:1#" + token + "@localhost/db",
+			err:     failed + syscall.ECONNREFUSED.Error() + hidden,
 		},
 		{
 			name:    "ampersand_in_the_password",
@@ -248,6 +445,12 @@ func TestProvideDb_NoCredential(t *testing.T) {
 			name:    "answer_without_a_credential",
 			address: "postgres://trustyca:" + token + "@" + server + "/orders?sslmode=disable",
 			has:     []string{"failed to open DB: ", "user=trustyca", "database=orders", "(42704)"},
+		},
+		{
+			// an @ that is no part of the credentials
+			name:    "at_in_a_parameter",
+			address: "postgres://trustyca:" + token + "@" + server + "/orders@eu?sslmode=disable&application_name=worker@node",
+			has:     []string{"failed to open DB: ", "database=orders@eu", "application_name=worker@node", "(42704)"},
 		},
 		{
 			name:    "refused_without_a_credential",

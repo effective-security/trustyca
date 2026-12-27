@@ -69,8 +69,9 @@ type Config struct {
 // TLSFiles returns the files of ClientTLS that a client reads, its certificate,
 // the key and the trusted roots, by the names that it opens: a leading ~ and
 // the variables of the environment are expanded (resolve.ExpandPath). What
-// checks the names before a client is dialed checks these. The other settings
-// of ClientTLS are not used by a client, and are not returned.
+// checks the names before a client is dialed checks these; NewFactory calls it
+// once and keeps the names. The other settings of ClientTLS are not used by a
+// client, and are not returned.
 func (c *Config) TLSFiles() *gserver.TLSInfo {
 	return &gserver.TLSInfo{
 		CertFile:      resolve.ExpandPath(c.ClientTLS.CertFile),
@@ -143,14 +144,27 @@ func WithAgent(agent string) Option {
 
 type factory struct {
 	dops options
-	cfgs map[string]*Config
+	cfgs map[string]*namedClient
+}
+
+// namedClient is a client of a factory
+type namedClient struct {
+	Config
+
+	// files are what TLSFiles returned as the factory was built. A client
+	// opens these names at each dial and expands nothing again: a variable of
+	// the environment that changed since, or a name that has a $ after it was
+	// expanded, would give another name than the one that was checked.
+	files *gserver.TLSInfo
 }
 
 // NewFactory returns the Factory of the named clients; a client without a
-// name, or two clients with the same name, is an error
+// name, or two clients with the same name, is an error. The names of the files
+// of ClientTLS are expanded here, once (Config.TLSFiles); a client reads the
+// files when it is dialed.
 func NewFactory(cfgs []Config, ops ...Option) (Factory, error) {
 	f := &factory{
-		cfgs: make(map[string]*Config, len(cfgs)),
+		cfgs: make(map[string]*namedClient, len(cfgs)),
 		dops: options{},
 	}
 	for i, cfg := range cfgs {
@@ -160,7 +174,15 @@ func NewFactory(cfgs []Config, ops ...Option) (Factory, error) {
 		if _, ok := f.cfgs[cfg.Name]; ok {
 			return nil, errors.Errorf("duplicate client: %s", cfg.Name)
 		}
-		f.cfgs[cfg.Name] = &cfg
+		files := cfg.TLSFiles()
+		if cfg.ClientTLS.Empty() {
+			// no certificate without its key
+			files.CertFile, files.KeyFile = "", ""
+		}
+		f.cfgs[cfg.Name] = &namedClient{
+			Config: cfg,
+			files:  files,
+		}
 	}
 
 	for _, op := range ops {
@@ -218,12 +240,7 @@ func (f *factory) NewClient(clientName, server string, ops ...Option) (*rpcclien
 	// client TLS files for an https server
 	tlscfg := dops.tlsCfg
 	if tlscfg == nil && strings.HasPrefix(targetHost, "https://") {
-		files := cfg.TLSFiles()
-		if cfg.ClientTLS.Empty() {
-			// no certificate without its key
-			files.CertFile, files.KeyFile = "", ""
-		}
-
+		files := cfg.files
 		tlscfg, err = tlsconfig.NewClientTLSFromFiles(
 			files.CertFile,
 			files.KeyFile,
