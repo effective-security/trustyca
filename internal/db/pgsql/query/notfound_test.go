@@ -56,6 +56,29 @@ func TestIsNotFound(t *testing.T) {
 	}
 }
 
+func TestIsNoRows(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		err  error
+		exp  bool
+	}{
+		{"nil", nil, false},
+		{"no rows", sql.ErrNoRows, true},
+		{"wrapped", errors.Wrap(sql.ErrNoRows, "read"), true},
+		{"joined", stderrors.Join(errors.New("rollback failed"), sql.ErrNoRows), true},
+		{"not found of the provider", query.NotFound(sql.ErrNoRows, "org", 1), true},
+		{"not found without no rows", xdb.NewErrorNotFound(nil, "org", 1), false},
+		{"same type and text", stderrors.New(sql.ErrNoRows.Error()), false},
+		{"another type, same text", textError(sql.ErrNoRows.Error()), false},
+		{"text with the words", errors.New(wordsOfNoRows), false},
+		{"transaction over", sql.ErrTxDone, false},
+	} {
+		assert.Equal(t, tc.exp, query.IsNoRows(tc.err), tc.name)
+	}
+}
+
 // TestNotFound checks what NotFound returns: the not-found error of the
 // provider for sql.ErrNoRows itself, as it is or wrapped, and any other error
 // as it is, whatever its text says

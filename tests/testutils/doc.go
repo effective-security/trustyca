@@ -37,6 +37,14 @@
 //	require.NoError(t, err)
 //	p, err := pgsql.New(prov)
 //
+// FailingStatement returns a DB over the connector of another one, where only
+// the statement with a given text fails, for a statement that a method runs
+// after others:
+//
+//	connector, err := pq.NewConnector(provider.ConnectionString())
+//	require.NoError(t, err)
+//	sqlDB := testutils.FailingStatement(t, connector, statement, failure)
+//
 // RunTests is the TestMain of a package with such tests: it fails the run that
 // leaves an org, also of a test that did not call CleanupOrg:
 //

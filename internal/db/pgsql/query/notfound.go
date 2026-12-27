@@ -21,7 +21,7 @@ import (
 // is not there, whatever IsNotFound asks after it. sql.ErrNoRows is compared
 // as in IsNotFound.
 func NotFound(err error, table string, id any) error {
-	if isNoRows(err) {
+	if IsNoRows(err) {
 		return errors.WithStack(xdb.NewErrorNotFound(err, table, id))
 	}
 	return errors.WithStack(err)
@@ -36,10 +36,16 @@ func NotFound(err error, table string, id any) error {
 // and text.
 func IsNotFound(err error) bool {
 	var notFound *xdb.ErrorNotFound
-	return errors.As(err, &notFound) || isNoRows(err)
+	return errors.As(err, &notFound) || IsNoRows(err)
 }
 
-// isNoRows reports whether the error is, or wraps, sql.ErrNoRows itself
-func isNoRows(err error) bool {
+// IsNoRows reports whether the error is, or wraps, sql.ErrNoRows itself: the
+// statement returned no row. A statement whose condition says more than that
+// the row is not there, as a move of a ceremony, asks it; the reads of one row
+// return their error through NotFound. It is the one comparison of
+// sql.ErrNoRows, with errors.Is of the standard library, by identity: the one
+// of cockroachdb also takes another error of the same type and text, and a
+// failure with that text is not a statement that returned no row.
+func IsNoRows(err error) bool {
 	return stderrors.Is(err, sql.ErrNoRows)
 }

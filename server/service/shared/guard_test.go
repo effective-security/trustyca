@@ -23,6 +23,9 @@ const (
 	// providerFile is a file of the provider of the DB, whose reads of one
 	// row return their error through db.NotFound
 	providerFile = moduleRoot + "/internal/db/pgsql/org.go"
+	// clientFile and commandFile are a file of api and one of cmd
+	clientFile  = moduleRoot + "/api/cli/cli.go"
+	commandFile = moduleRoot + "/cmd/trustyca/main.go"
 )
 
 // textReader is a package with functions that read the class of a plain error
@@ -95,12 +98,13 @@ func textUses(fset *token.FileSet, file *ast.File) []string {
 }
 
 // TestNoTextStatus checks that no code of the server, the provider of the DB
-// included, reads the class of an error from its text with a function of
-// textReaders, which make a bad request or not found of a failure whose text
-// has such a word: CallError and db.IsNotFound decide by the type of the
-// error, and db.NotFound makes the error of a row that is not there of
-// sql.ErrNoRows only. CallError is the only caller of httperror.WrapWithCtx,
-// for an error that has its status.
+// included, of the clients and of the commands (server, internal, api and cmd)
+// reads the class of an error from its text with a function of textReaders,
+// which make a bad request or not found of a failure whose text has such a
+// word: CallError and db.IsNotFound decide by the type of the error, and
+// db.NotFound makes the error of a row that is not there of sql.ErrNoRows
+// only. CallError is the only caller of httperror.WrapWithCtx, for an error
+// that has its status.
 //
 // It reads the source, so it does not see a status that is read from a text in
 // another way.
@@ -111,7 +115,7 @@ func TestNoTextStatus(t *testing.T) {
 	fset := token.NewFileSet()
 	files := 0
 	var read []string
-	for _, dir := range []string{"server", "internal"} {
+	for _, dir := range []string{"server", "internal", "api", "cmd"} {
 		err := filepath.WalkDir(filepath.Join(moduleRoot, dir), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return err
@@ -132,7 +136,9 @@ func TestNoTextStatus(t *testing.T) {
 		})
 		require.NoError(t, err)
 	}
-	assert.Greater(t, files, 100, "the source of the server is read")
+	assert.Greater(t, files, 100, "the source of the module is read")
+	assert.Contains(t, read, clientFile, "the source of the clients is read")
+	assert.Contains(t, read, commandFile, "the source of the commands is read")
 	assert.Contains(t, read, providerFile, "the source of the provider of the DB is read")
 }
 

@@ -344,3 +344,100 @@ func TestCeremonyState_Failure(t *testing.T) {
 		assert.False(t, stderrors.Is(err, db.ErrCeremonyState), "%s: %v", name, err)
 	}
 }
+
+// statementProvider returns a provider over the DB of the tests whose
+// statement with the text fails with the error and never reaches the DB; its
+// other statements run, so that a method gets to that statement
+func statementProvider(t *testing.T, statement string, failure error) *pgsql.Provider {
+	t.Helper()
+	connector, err := pq.NewConnector(provider.ConnectionString())
+	require.NoError(t, err)
+	prov, err := xdb.New(provider.Name(), testutils.FailingStatement(t, connector, statement, failure), nil)
+	require.NoError(t, err)
+	p, err := pgsql.New(prov)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = p.Close()
+	})
+	return p
+}
+
+// TestNotFound_Statement covers the reads of one row that a method runs in a
+// transaction after other statements, which a DB whose statements all fail
+// does not reach: the statement of the read fails, the ones before it run over
+// the DB of the tests, and the transaction rolls back. As in
+// TestNotFound_Failure, the failure is not a row that is not there.
+func TestNotFound_Statement(t *testing.T) {
+	owner, org := setupOwnerAndOrg(t, "TestNotFound_Statement")
+	orgID := org.ID.UInt64()
+
+	root := testutils.NewTestCA(t, "Statement Root", nil)
+	ca := testutils.NewTestCA(t, "Statement L2", root)
+	registerIssuer(t, newTestIssuer(org.ID, xdb.ID(0), "STATEMENT_L2", ca, pb.AuthorityType_Issuing, xdb.ID(0)))
+	now := time.Now()
+	crt := registerCertificate(t, ca.Issue(t, "statement.example.com", now.Add(-time.Minute), now.Add(time.Hour)), ca, org.ID, xdb.ID(0), "peer", nil)
+
+	// a Pending issuer has no row yet for ActivateIssuer to find: the
+	// statement fails before the DB says so
+	pending := newTestIssuer(org.ID, xdb.ID(0), "STATEMENT_PENDING", testutils.NewTestCA(t, "Statement Pending", root), pb.AuthorityType_Issuing, xdb.ID(0))
+	pending.ID = provider.NextID()
+
+	upstreamCA := testutils.NewTestCA(t, "Statement Upstream", nil)
+	upstream := upstreamRow(t, registerUpstream(t, org.ID, upstreamCA), upstreamCA)
+
+	sqlOf := func(statement, _ string) string {
+		return statement
+	}
+	for _, tc := range []struct {
+		name      string
+		statement string
+		call      func(p *pgsql.Provider) (any, error)
+	}{
+		{"RevokeCertificate, the certificate", sqlOf(query.GetCertificateForUpdate()), func(p *pgsql.Provider) (any, error) {
+			return p.RevokeCertificate(t.Context(), &query.RevokeCertificateRequest{CertificateID: missingID, OrgID: orgID})
+		}},
+		{"RevokeCertificate, the status", sqlOf(query.UpdateCertificateStatus()), func(p *pgsql.Provider) (any, error) {
+			return p.RevokeCertificate(t.Context(), &query.RevokeCertificateRequest{CertificateID: crt.ID.UInt64(), OrgID: orgID})
+		}},
+		{"AcceptInvite", sqlOf(query.TakeInvite()), func(p *pgsql.Provider) (any, error) {
+			return p.AcceptInvite(t.Context(), missingID, owner.ID.UInt64())
+		}},
+		{"ActivateIssuer", sqlOf(query.ActivateIssuer()), func(p *pgsql.Provider) (any, error) {
+			return p.ActivateIssuer(t.Context(), pending)
+		}},
+		{"DeleteKeyProvider", sqlOf(query.DeleteKeyProvider()), func(p *pgsql.Provider) (any, error) {
+			return p.DeleteKeyProvider(t.Context(), orgID, missingID)
+		}},
+		{"DeleteUpstreamIssuer, the row", sqlOf(query.GetUpstreamIssuer()), func(p *pgsql.Provider) (any, error) {
+			return p.DeleteUpstreamIssuer(t.Context(), orgID, upstream.ID.UInt64())
+		}},
+		{"DeleteUpstreamIssuer, the delete", sqlOf(query.DeleteIssuerByStatus()), func(p *pgsql.Provider) (any, error) {
+			return p.DeleteUpstreamIssuer(t.Context(), orgID, upstream.ID.UInt64())
+		}},
+		{"ImportCrl", sqlOf(query.GetUpstreamIssuer()), func(p *pgsql.Provider) (any, error) {
+			return p.ImportCrl(t.Context(), newUpstreamCrl(upstream, 1, xdb.Now(), "crl"))
+		}},
+	} {
+		for how, failure := range map[string]error{
+			"text with the words": errors.New(wordsOfNoRows),
+			"same type and text":  stderrors.New(sql.ErrNoRows.Error()),
+		} {
+			what := tc.name + ", " + how
+			_, err := tc.call(statementProvider(t, tc.statement, failure))
+			require.Error(t, err, what)
+			assert.True(t, stderrors.Is(err, failure), "%s: %v", what, err)
+			assert.False(t, db.IsNotFound(err), "%s: %v", what, err)
+			var notFound *xdb.ErrorNotFound
+			assert.False(t, errors.As(err, &notFound), what)
+		}
+	}
+
+	// nothing was written: each transaction rolled back
+	stored, err := provider.GetCertificate(ctx, crt.ID.UInt64())
+	require.NoError(t, err)
+	assert.Equal(t, pb.CertificateStatus_Active, stored.Status)
+	_, err = provider.GetRevoked(ctx, &query.GetRevokedRequest{CertificateID: crt.ID.UInt64()})
+	assert.True(t, db.IsNotFound(err), "%v", err)
+	_, err = provider.GetIssuer(ctx, upstream.ID.UInt64())
+	require.NoError(t, err)
+}

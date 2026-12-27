@@ -272,7 +272,7 @@ func (p *Provider) DecideCeremony(ctx context.Context, m *model.CeremonyApproval
 		im.Digest,
 	)
 	if err != nil {
-		if isNoRows(err) {
+		if query.IsNoRows(err) {
 			return nil, errors.WithStack(ErrCeremonyState)
 		}
 		return nil, err
@@ -372,7 +372,7 @@ func (p *Provider) CompleteCeremony(ctx context.Context, req *query.CompleteCere
 func (p *Provider) moveCeremony(ctx context.Context, q string, args ...any) (*model.Ceremony, error) {
 	res, err := xdb.QueryRow[model.Ceremony](ctx, p, q, args...)
 	if err != nil {
-		if isNoRows(err) {
+		if query.IsNoRows(err) {
 			return nil, errors.WithStack(ErrCeremonyState)
 		}
 		return nil, err
