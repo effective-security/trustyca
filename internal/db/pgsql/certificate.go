@@ -97,7 +97,9 @@ func (p *Provider) registerCertificate(ctx context.Context, im *model.Certificat
 }
 
 // UpdateCertificate replaces the label, the client metadata or the published
-// locations of a certificate of the exact org scope
+// locations of a certificate of the exact org scope. Values the row does not
+// hold are refused before the statement, as they are when a certificate is
+// registered (model.ValidateCertificateUpdate).
 func (p *Provider) UpdateCertificate(ctx context.Context, req *query.UpdateCertificateRequest) (*model.Certificate, error) {
 	if req.ID == 0 {
 		return nil, errors.New("certificate ID is required")
@@ -105,13 +107,9 @@ func (p *Provider) UpdateCertificate(ctx context.Context, req *query.UpdateCerti
 	if req.Label == nil && req.Metadata == nil && req.Locations == nil {
 		return nil, errors.New("no changes to update")
 	}
-	if req.Label != nil && len(*req.Label) > model.MaxLenForName {
-		return nil, errors.Errorf("invalid label length: %d", len(*req.Label))
-	}
-	for _, loc := range req.Locations {
-		if loc == "" || len(loc) > model.MaxLenForName {
-			return nil, errors.Errorf("invalid location length: %d", len(loc))
-		}
+	err := model.ValidateCertificateUpdate(req.Label, req.Metadata, req.Locations)
+	if err != nil {
+		return nil, errors.WithStack(err)
 	}
 
 	qp := req.QueryParams()

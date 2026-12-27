@@ -34,7 +34,7 @@ if err := app.Run(nil); err != nil {
 
 
 <a name="App"></a>
-## type [App](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L67-L87>)
+## type [App](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L72-L92>)
 
 App provides application container
 
@@ -45,7 +45,7 @@ type App struct {
 ```
 
 <a name="NewApp"></a>
-### func [NewApp](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L90>)
+### func [NewApp](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L95>)
 
 ```go
 func NewApp(args []string) *App
@@ -54,7 +54,7 @@ func NewApp(args []string) *App
 NewApp returns new App
 
 <a name="App.Close"></a>
-### func \(\*App\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L149>)
+### func \(\*App\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L154>)
 
 ```go
 func (a *App) Close() error
@@ -63,7 +63,7 @@ func (a *App) Close() error
 Close implements Closer interface to clean up resources
 
 <a name="App.Configuration"></a>
-### func \(\*App\) [Configuration](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L188>)
+### func \(\*App\) [Configuration](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L193>)
 
 ```go
 func (a *App) Configuration() (*config.Configuration, error)
@@ -72,7 +72,7 @@ func (a *App) Configuration() (*config.Configuration, error)
 Configuration returns the current app configuration, which the first call loads and checks. A configuration that is refused is not kept: the next call loads it again.
 
 <a name="App.Container"></a>
-### func \(\*App\) [Container](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L174>)
+### func \(\*App\) [Container](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L179>)
 
 ```go
 func (a *App) Container() (*dig.Container, error)
@@ -81,7 +81,7 @@ func (a *App) Container() (*dig.Container, error)
 Container returns the current app container populater with dependencies
 
 <a name="App.OnClose"></a>
-### func \(\*App\) [OnClose](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L137>)
+### func \(\*App\) [OnClose](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L142>)
 
 ```go
 func (a *App) OnClose(closer io.Closer)
@@ -90,7 +90,7 @@ func (a *App) OnClose(closer io.Closer)
 OnClose adds a closer to be called when application exists
 
 <a name="App.Run"></a>
-### func \(\*App\) [Run](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L200>)
+### func \(\*App\) [Run](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L205>)
 
 ```go
 func (a *App) Run(startedCh chan<- bool) error
@@ -99,7 +99,7 @@ func (a *App) Run(startedCh chan<- bool) error
 Run the application
 
 <a name="App.Server"></a>
-### func \(\*App\) [Server](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L424>)
+### func \(\*App\) [Server](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L431>)
 
 ```go
 func (a *App) Server(name string) gserver.GServer
@@ -108,7 +108,7 @@ func (a *App) Server(name string) gserver.GServer
 Server returns a running TrustyServer by name
 
 <a name="App.WithConfiguration"></a>
-### func \(\*App\) [WithConfiguration](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L116>)
+### func \(\*App\) [WithConfiguration](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L121>)
 
 ```go
 func (a *App) WithConfiguration(cfg *config.Configuration) *App
@@ -119,7 +119,7 @@ WithConfiguration allows to specify a custom configuration, used mainly for test
 The container keeps what it built from the configuration it resolved, so the App drops it: Container builds another one from cfg. What the former one opened stays open until Close. Call it before Run, not while the App runs.
 
 <a name="App.WithContainerFactory"></a>
-### func \(\*App\) [WithContainerFactory](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L125>)
+### func \(\*App\) [WithContainerFactory](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L130>)
 
 ```go
 func (a *App) WithContainerFactory(f appcontainer.ContainerFactoryFn) *App
@@ -128,7 +128,7 @@ func (a *App) WithContainerFactory(f appcontainer.ContainerFactoryFn) *App
 WithContainerFactory allows to specify an app container factory, used mainly for testing purposes
 
 <a name="App.WithSignal"></a>
-### func \(\*App\) [WithSignal](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L131>)
+### func \(\*App\) [WithSignal](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L136>)
 
 ```go
 func (a *App) WithSignal(sigs chan os.Signal) *App

@@ -250,7 +250,8 @@ func (c *previewKeyCache) fill(ctx context.Context, spec previewKeySpec, key *pr
 // the request of a subordinate CA, after the checks of SignSubordinate,
 // without a signature, with the parsed request: the key of the signing
 // issuer is not used. The serial number and validity are those of the time
-// of the call. Its errors are those of SignSubordinate.
+// of the call: SubordinateRequest.Pinned gives the validity to the
+// signature. Its errors are those of SignSubordinate.
 func PreviewSubordinate(parent *Resolution, req *SubordinateRequest) (*x509.Certificate, *CertificateRequest, error) {
 	cr, err := checkSubordinate(parent, req)
 	if err != nil {

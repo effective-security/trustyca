@@ -99,8 +99,9 @@ var (
     }
 
     // CASignLatency is the sample metric of the time SignCertificate takes
-    // from the resolved issuer to the registered certificate: the signing
-    // and the insert of the certificate and its event
+    // from the resolved issuer to the registered certificate: the check of
+    // the request before the signature, the signing and the insert of the
+    // certificate and its event
     CASignLatency = metrics.Describe{
         Type:         metrics.TypeSample,
         Name:         "ca_sign_latency",

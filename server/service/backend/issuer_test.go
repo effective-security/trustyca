@@ -61,13 +61,17 @@ func storeRootIssuer(tca *testCA, check func(m *model.Issuer, anchor *model.Root
 		})
 }
 
-// storeCertificate is the RegisterCertificate expectation of a signing
+// storeCertificate is the RegisterCertificate expectation of a signing: the
+// DB stores the certificate it does not refuse (validIssuance)
 func storeCertificate(tca *testCA) {
 	tca.cadb.EXPECT().RegisterCertificate(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, m *model.Certificate, _ *model.Event) (*model.Certificate, error) {
-			res := *m
+		func(_ context.Context, m *model.Certificate, evt *model.Event) (*model.Certificate, error) {
+			res, err := validIssuance(m, evt)
+			if err != nil {
+				return nil, err
+			}
 			res.ID = xdb.NewID(800)
-			return &res, nil
+			return res, nil
 		})
 }
 

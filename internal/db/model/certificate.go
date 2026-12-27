@@ -10,6 +10,11 @@ import (
 	"github.com/effective-security/xpki/v2/certutil"
 )
 
+// noSubjectMsg refuses the record of a certificate without a subject: one
+// that has its names in the subject alternative names only (RFC 5280 section
+// 4.1.2.6) is not stored
+const noSubjectMsg = "invalid subject: required: a certificate without a subject, with its names in the SAN only, is not supported"
+
 // NewCertificate builds the issuance record of a signed certificate.
 // The caller sets Label, Locations and Metadata; the status defaults to
 // Active on registration.
@@ -36,7 +41,13 @@ func NewCertificate(crt *x509.Certificate, orgID, projectID xdb.ID, profile, pem
 	}
 }
 
-// Validate returns error if the model is not valid
+// Validate returns an error if the database does not store the row: a column
+// without its value, one that is longer than its limit, and text or metadata
+// that PostgreSQL does not hold (a NUL character, bytes that are not UTF-8).
+// It is the check of db.CaDb.RegisterCertificate, and the one a signing runs
+// on the row of a certificate before the issuer signs it, so every value the
+// database refuses in a row is refused here. An error names the column and
+// not its value, which may be long or not print.
 func (m *Certificate) Validate() error {
 	if err := validateTenancy(m.OrgID); err != nil {
 		return err
@@ -50,6 +61,9 @@ func (m *Certificate) Validate() error {
 	if err := validateLength("serial number", m.SerialNumber, MaxLenForLabel, true); err != nil {
 		return err
 	}
+	if m.Subject == "" {
+		return errors.New(noSubjectMsg)
+	}
 	if err := validateLength("subject", m.Subject, MaxLenForName, true); err != nil {
 		return err
 	}
@@ -62,13 +76,8 @@ func (m *Certificate) Validate() error {
 	if err := validateLength("profile", m.Profile, MaxLenForLabel, true); err != nil {
 		return err
 	}
-	if err := validateLength("label", m.Label, MaxLenForName, false); err != nil {
+	if err := validateCertificateGiven(m.Label, m.Metadata, m.Locations); err != nil {
 		return err
-	}
-	for _, loc := range m.Locations {
-		if err := validateLength("location", loc, MaxLenForName, true); err != nil {
-			return err
-		}
 	}
 	if m.NotBefore.IsZero() || m.NotAfter.IsZero() || !m.NotAfter.UTC().After(m.NotBefore.UTC()) {
 		return errors.New("invalid validity period")
@@ -80,6 +89,34 @@ func (m *Certificate) Validate() error {
 		return errors.New("invalid certificate status")
 	}
 	return nil
+}
+
+// validateCertificateGiven checks what is given to the row of a certificate
+// and may change after it is registered: the label and the metadata of the
+// client, and the locations it is published at
+func validateCertificateGiven(label string, metadata xdb.Metadata, locations []string) error {
+	if err := validateLength("label", label, MaxLenForName, false); err != nil {
+		return err
+	}
+	for _, loc := range locations {
+		if err := validateLength("location", loc, MaxLenForName, true); err != nil {
+			return err
+		}
+	}
+	return validateMetadata("metadata", metadata)
+}
+
+// ValidateCertificateUpdate returns an error if the database does not store
+// what an update gives the row of a certificate: a label, when it is not
+// nil, metadata and locations, checked as Validate checks them in a row. It
+// is the check of db.CaDb.UpdateCertificate, and the one a service runs to
+// refuse the request before it reaches the database.
+func ValidateCertificateUpdate(label *string, metadata xdb.Metadata, locations []string) error {
+	var given string
+	if label != nil {
+		given = *label
+	}
+	return validateCertificateGiven(given, metadata, locations)
 }
 
 // IsExpired returns true if the validity period ended before now

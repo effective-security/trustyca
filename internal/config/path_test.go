@@ -2,9 +2,13 @@ package config_test
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -116,4 +120,66 @@ func TestCheckPath(t *testing.T) {
 			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
 		})
 	}
+}
+
+// TestCheckPaths covers a list of settings: the first one that is refused is
+// named
+func TestCheckPaths(t *testing.T) {
+	const notAPath = ": a path is expected, not the content of a file: the value has a line break or another control character"
+	files := []config.PathSetting{
+		{
+			Name: "tls.trusted_ca",
+		},
+		{
+			Name: "tls.cert",
+			Path: "/etc/trustyca/server.pem",
+		},
+	}
+	require.NoError(t, config.CheckPaths(nil))
+	require.NoError(t, config.CheckPaths(files))
+
+	files = append(files,
+		config.PathSetting{
+			Name: "tls.key",
+			Path: "t0ken\ns3cret",
+		},
+		config.PathSetting{
+			Name: "tls.client_ca",
+			Path: "t0ken\n",
+		},
+	)
+	assert.EqualError(t, config.CheckPaths(files), "tls.key"+notAPath)
+}
+
+// TestUnreadPathError covers the error of a file that cannot be read: the
+// setting and the cause for a file of the settings, and any other error as it
+// is
+func TestUnreadPathError(t *testing.T) {
+	const token = "t0ken-s3cret"
+	files := []config.PathSetting{
+		{
+			Name: "tls.trusted_ca",
+		},
+		{
+			Name: "tls.key",
+			Path: token,
+		},
+	}
+	_, unread := os.ReadFile(token)
+	require.ErrorContains(t, unread, token)
+	err := config.UnreadPathError(files, errors.Wrapf(unread, "unable to load %s", token))
+	require.EqualError(t, err, "tls.key: unable to read file: "+syscall.ENOENT.Error())
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+
+	_, other := os.ReadFile(filepath.Join(t.TempDir(), "other.pem"))
+	require.Error(t, other)
+	assert.Equal(t, other, config.UnreadPathError(files, other))
+	// a setting without a value names no file
+	_, empty := os.ReadFile("")
+	require.Error(t, empty)
+	assert.Equal(t, empty, config.UnreadPathError(files, empty))
+	invalid := errors.New("invalid")
+	assert.Equal(t, invalid, config.UnreadPathError(files, invalid))
+	assert.NoError(t, config.UnreadPathError(files, nil))
 }

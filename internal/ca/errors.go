@@ -37,9 +37,12 @@ var (
 	// CA causes, or the choice of the profile: a field or a key
 	// specification that is not valid, a request that does not parse or is
 	// not signed by its key, a profile that is not a CA profile, a chain
-	// without room for a subordinate. Such an error keeps its own message
-	// (issuerRequestError). What the authority refuses when it signs is
-	// csr.ErrInvalidRequest of xpki.
+	// without room for a subordinate. It is also the one of the row of a
+	// certificate that the model refuses before the certificate is signed
+	// (CertificateRecord.PreviewRow): what the request of a certificate
+	// makes of a row that the database does not store. Such an error keeps
+	// its own message (issuerRequestError). What the authority refuses when
+	// it signs is csr.ErrInvalidRequest of xpki.
 	ErrInvalidIssuerRequest = errors.New("invalid issuer request")
 	// ErrRequestDigest is returned by SignSubordinate when the SHA-256 of
 	// the request is not the one the caller expects: the request is not the

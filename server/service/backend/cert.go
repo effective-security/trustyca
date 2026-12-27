@@ -109,7 +109,10 @@ func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListCertific
 // and its client metadata when the request carries any. The request names
 // the project of the certificate when the caller's role is granted there
 // only (the interceptor authorizes that scope); a certificate of another
-// project is then not found. There is no event type for the change: it is
+// project is then not found. A label or metadata that the row does not
+// hold (model.ValidateCertificateUpdate: a label that is too long, a NUL
+// character, bytes that are not UTF-8) is an invalid argument, before the
+// certificate is looked for. There is no event type for the change: it is
 // logged, not recorded in the audit trail.
 func (s *Service) UpdateCertificateLabel(ctx context.Context, req *privpb.UpdateCertificateLabelRequest) (*pb.CertificateResponse, error) {
 	if req == nil {
@@ -117,6 +120,10 @@ func (s *Service) UpdateCertificateLabel(ctx context.Context, req *privpb.Update
 	}
 	if len(req.Label) > model.MaxLenForName {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid label length")
+	}
+	err := model.ValidateCertificateUpdate(&req.Label, req.Metadata, nil)
+	if err != nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "%s", err.Error())
 	}
 	orgID, err := s.scope.Org(ctx, req.OrgID)
 	if err != nil {

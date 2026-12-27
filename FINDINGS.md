@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-117.
+not, since an item is removed when it is fixed. The next free ID is F-116.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -35,9 +35,11 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-094 | server/appcontainer: provideCrypto, loadKeyProviders, provideCA | The crypto providers that the container loads are never closed | correctness | LOW      | Open           |
 | F-095 | server/app: App.dryRun; server/tasks: the factories; server/service/aia: Factory | What the function of a factory refuses passes the dry run | correctness | LOW      | Open           |
 | F-096 | internal/ca: NewRegistry, NewOrgKeyProviders | The caches of the issuer registry run until the process ends | correctness | LOW      | Open           |
-| F-098 | server/service/backend: SignCertificate | A certificate whose row the database refuses is signed first | correctness | MEDIUM   | Open           |
-| F-102 | server/appcontainer: provideCrypto, provideDb; porto/gserver: the TLS files of a listener | The form of some settings that name a file is not checked before they are read | correctness | LOW      | Open           |
+| F-103 | server/service/backend: SignCertificate, SignIssuerCertificate; internal/db/model: Certificate.Validate | A certificate without a subject is refused | api | LOW      | Needs Decision |
+| F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign | A signing parses the request and verifies its signature twice | performance | LOW      | Open           |
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
+| F-107 | server/appcontainer: dataSourceFiles, checkSQL; lib/pq: sslClientCertificates, pgpass | A file of the DB connection that the driver skips is not reported | correctness | LOW      | Open           |
+| F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
 | F-115 | server/service/auth: Test_CallbackHandler, the other tests that sign in a fixed address; server/service/auth/testdata | The auth tests keep the users of their fixed addresses in the DB | test gap    | LOW      | Open           |
 
 ## Details
@@ -323,30 +325,39 @@ no registry for this reason. Fix: caches that the registry can stop, and a
 of the registry does, so that a lookup that read a row before it adds no
 provider afterwards.
 
-### F-098: A certificate whose row the database refuses is signed first
+### F-103: A certificate without a subject is refused
 
-`SignCertificate` builds the row of a certificate only after the issuer signed
-it. A subject that is empty (names in the SAN only), longer than the column or
-with a NUL character, and a label or metadata with a NUL character, are refused
-when the row is stored, by its validation or by the insert: the certificate is
-signed and counted (`CACertIssued`), and is neither stored nor returned. Fix:
-check the row over a preview before the signature, and decide whether an empty
-subject is stored.
+`SignCertificate` and `SignIssuerCertificate` refuse a request whose
+certificate would have no subject: one with its names in the subject
+alternative names only, or one signed with a profile that does not take the
+subject of the request. The refusal comes before the signature, from the
+validation of the row (`model.Certificate.Validate`: `invalid subject:
+required`). Such an end-entity certificate is valid X.509 (RFC 5280 section
+4.1.2.6, with a critical subject alternative name), and neither DESIGN.md nor
+the API says whether the service issues it. Decide. Storing it needs: the
+validation of the model to accept a row without a subject; a choice of what
+the `subject` column of `certificate` holds for it (the column is NOT NULL,
+and holds an empty string without a migration); and something else to show
+where a certificate is named by its subject: the lists and the record of a
+certificate in the UI and the CLI, the issue and revocation events, and the
+logs. No index and no filter of a list reads the subject. The certificate of
+a CA keeps its subject: DESIGN.md section 5.2 refuses the request of a
+subordinate without one.
 
-### F-102: The form of some settings that name a file is not checked
+### F-104: A signing parses the request and verifies its signature twice
 
-`config.CheckPath` refuses the value of a setting that names a file or a folder
-when the value cannot be a path, with an error that has the name of the setting
-and not its value. It is applied to `auth.jwt_provider`, `auth.oauth2_clients`,
-the files of `cache.redis.client_tls`, `ca.profile_catalog` and the `config` of
-`ca.key_providers`. The same check is missing for `crypto_provider.default` and
-`crypto_provider.providers` (`provideCrypto`), `sql.migrations_dir`
-(`provideDb`) and the files of `server_tls` of a listener (`cert`, `key`,
-`trusted_ca`, `client_ca`, which porto reads as the listener starts): the error
-of a file that cannot be read repeats the value of the setting as it is. Fix:
-run the check on these settings where the start and the dry run both pass
-(`checkCrypto`, a check before `provideDb`, `App.loadConfig` for the
-listeners).
+`SignCertificate` checks the row of a certificate over
+`authority.Issuer.Preview` before `Issuer.Sign`, so that no certificate is
+signed that the database does not store. Each of the two calls parses the
+request, verifies its signature and builds the template: xpki has no call
+that signs the certificate a preview built, or that takes a request that is
+parsed already. On the machine that measured it, BenchmarkService_SignCertificate
+(P-256 keys, the DB mocked) went from 0.79 ms and 542 allocations for a
+request to 1.25 ms and 968, and most of the difference is the second
+verification of the signature of the request; no DB read, no signature of the
+issuer and no key generation is added. Fix: a call of xpki that prepares a
+request once, then previews and signs it, and its use in
+`core.PreviewCertificate` and `core.CheckedCertificate.Sign`.
 
 ### F-105: The authorize request and GetProviders answer the same address differently
 
@@ -367,6 +378,35 @@ Decide on one answer, or document the two. To weigh: how much the answer of
 either route should say; what the user of a refused login needs to read; and
 the clients that depend on the status or the text of either route today. The
 README changes with the decision.
+
+### F-107: A file of the DB connection that the driver skips is not reported
+
+The driver of the DB takes the names of some files from outside the
+configuration: `PGPASSFILE`, or `~/.pgpass`, for the file of the passwords, and
+`PGSSLCERT`, a service or `~/.postgresql` for the certificate of the client. It
+skips a password file that is missing or cannot be read, and a client
+certificate that is not there, and connects without them. The start then fails
+with what the server answers to a connection without a password or a
+certificate, which names no file, or passes when the server asks for neither.
+`checkSQL` checks the form of the names of the certificate, the key and the
+roots, from the address, the environment and a service, and not whether the
+files are there; it does not check the `passfile` of the address or of
+`PGPASSFILE`, whose name is in no error. Fix: when `pq.Config` has a
+certificate or a password file that is named and is not there, log it with the
+name of the setting before the DB is opened.
+
+### F-111: Metadata of an event that is not UTF-8 is recorded with other text
+
+`Event.Validate` refuses the text and the lengths that the table of the
+events does not hold, and accepts metadata whose names or values are not
+UTF-8: the encoding of the map for the jsonb column replaces such bytes with
+U+FFFD, so the event is recorded with a value it was not given. The row of a
+certificate refuses such metadata (`validateMetadata`). An event does not,
+since most events are written in the background (`TryCreateEvent`), where a
+refused event is lost with a line in the log. No writer is known to give
+such metadata. Decide whether such an event is refused or its metadata is
+recorded in a form that keeps the bytes, and check the writers of the auth,
+orgs and backend services first.
 
 ### F-115: The auth tests keep the users of their fixed addresses in the DB
 

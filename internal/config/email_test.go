@@ -28,7 +28,7 @@ func TestNormalEmail(t *testing.T) {
 // TestLoadOAuth2Clients_Path covers the name of the file: one that cannot be
 // a path is refused before it is read, with an error that has the setting
 // and not the value, and a file that is not there is the error of the
-// operating system
+// operating system without the name, which can be one line of the content
 func TestLoadOAuth2Clients_Path(t *testing.T) {
 	t.Parallel()
 	const token = "t0ken-s3cret"
@@ -40,7 +40,12 @@ func TestLoadOAuth2Clients_Path(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing.yaml")
 	_, err = LoadOAuth2Clients(missing)
 	require.ErrorIs(t, err, os.ErrNotExist)
-	assert.ErrorContains(t, err, "auth.oauth2_clients: unable to read file: open "+missing+": ")
+	assert.EqualError(t, err, "auth.oauth2_clients: unable to read file: no such file or directory")
+
+	_, err = LoadOAuth2Clients(`{"clients":[{"client_secret":"` + token + `"}]}`)
+	require.ErrorIs(t, err, os.ErrNotExist)
+	assert.EqualError(t, err, "auth.oauth2_clients: unable to read file: no such file or directory")
+	assert.NotContains(t, fmt.Sprintf("%+v", err), token)
 
 	cfg, err := LoadOAuth2Clients("")
 	require.NoError(t, err)

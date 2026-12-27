@@ -2,11 +2,13 @@ package pgsql_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/xdb"
 	"github.com/stretchr/testify/assert"
@@ -338,5 +340,207 @@ func requireNewestFirst(t *testing.T, events model.EventSlice) {
 			continue
 		}
 		require.True(t, curAt.After(nextAt), "created_at DESC at index %d: %s vs %s", i, curAt, nextAt)
+	}
+}
+
+// Test_Event_Storable records events with the values of their columns at
+// and over their limits, twice: through the provider, where the validation
+// of the model refuses an event before the insert, and with the insert
+// alone, which is the answer of the database. The two agree: what the model
+// refuses the database refuses, and what the model accepts is recorded as
+// it was given. A signing validates the issue event of a certificate with
+// this model before the issuer signs. The provider differs from the insert
+// alone in a title that is longer than it keeps, which it cuts.
+func Test_Event_Storable(t *testing.T) {
+	const notText = ": a NUL character or bytes that are not UTF-8"
+	_, org := setupOwnerAndOrg(t, "Test_Event_Storable")
+	p := provider.(*pgsql.Provider)
+	// insert is the insert of CreateEvent without its validation and
+	// without its cut of the title
+	insert := func(m *model.Event) error {
+		q, _ := query.CreateEvent()
+		_, err := xdb.QueryRow[model.Event](ctx, p, q,
+			p.NextID().UInt64(),
+			m.OrgID,
+			m.ProjectID,
+			m.Type,
+			m.Title,
+			m.Description,
+			query.MetadataArg(m.Metadata),
+			m.ReferenceID.UInt64(),
+			m.Email,
+			m.Source,
+		)
+		return err
+	}
+
+	for _, tc := range []struct {
+		name string
+		mod  func(m *model.Event)
+		// err is the refusal of the model; empty when the event is recorded
+		err string
+		// title is the title that is recorded, when the provider cuts it
+		title string
+		// metadata is the metadata that is recorded, when it is not the one
+		// that was given
+		metadata xdb.Metadata
+	}{
+		{
+			name: "longest email",
+			mod:  func(m *model.Event) { m.Email = xdb.NULLString(strings.Repeat("e", xdb.MaxLenForEmail)) },
+		},
+		{
+			name: "longest email of characters of two bytes",
+			mod:  func(m *model.Event) { m.Email = xdb.NULLString(strings.Repeat("é", xdb.MaxLenForEmail)) },
+		},
+		{
+			name: "email that is too long",
+			mod:  func(m *model.Event) { m.Email = xdb.NULLString(strings.Repeat("e", xdb.MaxLenForEmail+1)) },
+			err:  "invalid email length: 161",
+		},
+		{
+			name: "email with a NUL character",
+			mod:  func(m *model.Event) { m.Email = "a\x00@example.com" },
+			err:  "invalid email" + notText,
+		},
+		{
+			name: "email that is not UTF-8",
+			mod:  func(m *model.Event) { m.Email = "a\xff@example.com" },
+			err:  "invalid email" + notText,
+		},
+		{
+			name: "longest source",
+			mod:  func(m *model.Event) { m.Source = xdb.NULLString(strings.Repeat("s", model.MaxLenForEventSource)) },
+		},
+		{
+			name: "source that is too long",
+			mod:  func(m *model.Event) { m.Source = xdb.NULLString(strings.Repeat("s", model.MaxLenForEventSource+1)) },
+			err:  "invalid source length: 257",
+		},
+		{
+			name: "source with a NUL character",
+			mod:  func(m *model.Event) { m.Source = "ca\x00" },
+			err:  "invalid source" + notText,
+		},
+		{
+			name: "source that is not UTF-8",
+			mod:  func(m *model.Event) { m.Source = "ca\xff" },
+			err:  "invalid source" + notText,
+		},
+		{
+			name: "long description",
+			mod:  func(m *model.Event) { m.Description = xdb.NULLString(strings.Repeat("d", 1<<16)) },
+		},
+		{
+			name: "description with a NUL character",
+			mod:  func(m *model.Event) { m.Description = "issued\x00" },
+			err:  "invalid description" + notText,
+		},
+		{
+			name: "description that is not UTF-8",
+			mod:  func(m *model.Event) { m.Description = "issued\xff" },
+			err:  "invalid description" + notText,
+		},
+		{
+			name:  "long title",
+			mod:   func(m *model.Event) { m.Title = strings.Repeat("t", 300) },
+			title: strings.Repeat("t", 254),
+		},
+		{
+			name:  "long title that is cut in a character",
+			mod:   func(m *model.Event) { m.Title = strings.Repeat("t", 253) + "é" },
+			title: strings.Repeat("t", 253),
+		},
+		{
+			name: "title with a NUL character",
+			mod:  func(m *model.Event) { m.Title = "Issued\x00" },
+			err:  "invalid title" + notText,
+		},
+		{
+			name: "title that is not UTF-8",
+			mod:  func(m *model.Event) { m.Title = "Issued\xff" },
+			err:  "invalid title" + notText,
+		},
+		{
+			name: "metadata that an encoding escapes",
+			mod: func(m *model.Event) {
+				m.Metadata = xdb.Metadata{
+					"escaped": "a \"quoted\" \\u0000 value\n\t",
+					"ünïcode": "日本語",
+					"":        "",
+				}
+			},
+		},
+		{
+			name: "metadata that is not UTF-8",
+			mod: func(m *model.Event) {
+				m.Metadata = xdb.Metadata{
+					"key": "a\xffb",
+				}
+			},
+			metadata: xdb.Metadata{
+				"key": "a\ufffdb",
+			},
+		},
+		{
+			name: "metadata value with a NUL character",
+			mod: func(m *model.Event) {
+				m.Metadata = xdb.Metadata{
+					"key": "a\x00b",
+				}
+			},
+			err: "invalid metadata: a NUL character",
+		},
+		{
+			name: "metadata name with a NUL character",
+			mod: func(m *model.Event) {
+				m.Metadata = xdb.Metadata{
+					"k\x00ey": "ab",
+				}
+			},
+			err: "invalid metadata: a NUL character",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &model.Event{
+				OrgID:       org.ID,
+				Type:        pb.EventType_CertificateIssued,
+				Title:       "Certificate issued",
+				Description: "certificate issued",
+				Email:       "caller@example.com",
+				Source:      "ca",
+			}
+			tc.mod(m)
+
+			res, err := provider.CreateEvent(ctx, m)
+			if tc.err != "" {
+				require.EqualError(t, err, tc.err)
+				assert.Nil(t, res)
+				assert.EqualError(t, m.Validate(), tc.err, "the validation of the model is the refusal")
+				assert.Error(t, insert(m), "the database refuses the event too")
+				return
+			}
+			require.NoError(t, err)
+			got, err := provider.GetEvent(ctx, res.ID.UInt64())
+			require.NoError(t, err)
+			assert.Equal(t, m.Description, got.Description)
+			assert.Equal(t, m.Email, got.Email)
+			assert.Equal(t, m.Source, got.Source)
+			want := m.Metadata
+			if tc.metadata != nil {
+				want = tc.metadata
+			}
+			if len(want) == 0 {
+				assert.Empty(t, got.Metadata)
+			} else {
+				assert.Equal(t, want, got.Metadata)
+			}
+			if tc.title != "" {
+				assert.Equal(t, tc.title, got.Title, "the title is cut")
+				return
+			}
+			assert.Equal(t, m.Title, got.Title)
+			assert.NoError(t, insert(m), "the database records the event as it is")
+		})
 	}
 }
