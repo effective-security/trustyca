@@ -424,9 +424,9 @@ func TestRegistry_ResponderProfile_ProjectOverOrg(t *testing.T) {
 // TestRegistry_ResponderProfileDuringBuild covers a lookup that builds an
 // issuer while the profile of its responder is replaced and invalidated: the
 // lookup, which ran beside the change, gets the issuer it built with the
-// profile it read. That invalidation found no issuer in memory and does not
-// reach the one that is added after it read them; the next invalidation of
-// the profile does.
+// profile it read. That invalidation found no issuer in memory, and the one
+// that was built with the former profile is not added after it: the next
+// lookup builds the issuer with the profile of the change.
 func TestRegistry_ResponderProfileDuringBuild(t *testing.T) {
 	t.Parallel()
 	noProject := xdb.ID(0)
@@ -442,8 +442,8 @@ func TestRegistry_ResponderProfileDuringBuild(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, responderExpiry, responderExpiryOf(t, issuer, ocspProfile), "the issuer the lookup built")
+	assert.Zero(t, f.registry.Len(), "it is not kept")
 
-	f.registry.InvalidateProfile(f.org, noProject, ocspProfile)
 	again, err := f.registry.Issuer(f.ctx, row)
 	require.NoError(t, err)
 	assert.Equal(t, changedExpiry, responderExpiryOf(t, again, ocspProfile))
@@ -453,10 +453,9 @@ func TestRegistry_ResponderProfileDuringBuild(t *testing.T) {
 // TestRegistry_ResponderProfileRace runs the lookups of two issuers against
 // the changes of the profile of their responder by one writer, as the changes
 // of the profiles of an org are serialized. Once an invalidation has
-// returned, no lookup returns an issuer that was in memory when it ran. A
-// lookup that builds an issuer beside a change may still add one with the
-// former definition after the invalidation read the issuers in memory, so
-// the definition is checked once the lookups are over.
+// returned, no lookup returns an issuer that was in memory when it ran, and
+// none returns one with the former definition: a lookup that builds an
+// issuer beside the change does not add it after the invalidation.
 func TestRegistry_ResponderProfileRace(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -539,14 +538,22 @@ func TestRegistry_ResponderProfileRace(t *testing.T) {
 	deadline := time.Now().Add(budget)
 	for round := 0; round < rounds && time.Now().Before(deadline); round++ {
 		before := current()
-		f.profile(org, noProject, responderDef(ocspProfile, expiries[round%len(expiries)]))
+		expiry := expiries[round%len(expiries)]
+		f.profile(org, noProject, responderDef(ocspProfile, expiry))
 		f.registry.InvalidateProfile(org, noProject, ocspProfile)
 		for i, issuer := range current() {
 			require.NotSame(t, before[i], issuer, "round %d: issuer %d was in memory when its responder profile was invalidated", round, i)
+			require.Equal(t, csr.Duration(expiry), issuer.Profile(ocspProfile).Expiry, "round %d: issuer %d has the former definition", round, i)
 		}
-		_, found, err := f.registry.IssuerByKeyHash(f.ctx, crypto.SHA256, keyHash)
+		byHash, found, err := f.registry.IssuerByKeyHash(f.ctx, crypto.SHA256, keyHash)
 		require.NoError(t, err, "round %d: the hash names the issuer", round)
 		require.Equal(t, rows[0].ID.UInt64(), found.ID.UInt64())
+		require.Equal(t, csr.Duration(expiry), byHash.Profile(ocspProfile).Expiry, "round %d: the issuer of the hash has the former definition", round)
+		for i, row := range rows {
+			bySKID, _, err := f.registry.IssuerBySKID(f.ctx, row.Skid)
+			require.NoError(t, err)
+			require.Equal(t, csr.Duration(expiry), bySKID.Profile(ocspProfile).Expiry, "round %d: the issuer %d of the key identifier has the former definition", round, i)
+		}
 	}
 
 	// without a lookup beside it, the last change is the one of every issuer

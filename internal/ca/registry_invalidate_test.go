@@ -2,6 +2,7 @@ package ca_test
 
 import (
 	"context"
+	"crypto"
 	"encoding/json"
 	"runtime"
 	"sync"
@@ -23,6 +24,7 @@ const (
 	// the reads of the registry that heldDb counts and holds
 	readFindIssuer      = "FindIssuer"
 	readFindProfile     = "FindProfile"
+	readGetIssuer       = "GetIssuer"
 	readGetIssuerBySKID = "GetIssuerBySKID"
 
 	// responderLabel is the label of the issuer of heldFixture.responder,
@@ -123,6 +125,12 @@ func (d *heldDb) FindIssuer(ctx context.Context, orgID, projectID uint64, label 
 	return m, err
 }
 
+func (d *heldDb) GetIssuer(ctx context.Context, id uint64) (*model.Issuer, error) {
+	m, err := d.fakeDb.GetIssuer(ctx, id)
+	d.read(readGetIssuer, idArg(id))
+	return m, err
+}
+
 func (d *heldDb) GetIssuerBySKID(ctx context.Context, skid string) (*model.Issuer, error) {
 	m, err := d.fakeDb.GetIssuerBySKID(ctx, skid)
 	d.read(readGetIssuerBySKID, skid)
@@ -204,6 +212,49 @@ func (f *heldFixture) responder() *model.Issuer {
 // builds returns the number of builds of the issuer of responder
 func (f *heldFixture) builds() int {
 	return f.held.count(readFindProfile, ocspProfile)
+}
+
+// joined returns the channel that gets the number of the requests of a build
+// of an issuer whenever a request joins one: the request that builds, and
+// each one that waits for it
+func (f *heldFixture) joined() <-chan int {
+	// more than the requests of a test: the registry does not wait for it
+	joined := make(chan int, 16*burstSize)
+	f.registry.OnBuildJoined(func(_ uint64, requests int) {
+		select {
+		case joined <- requests:
+		default:
+		}
+	})
+	return joined
+}
+
+// awaitRequests waits until a build has n requests at once: all of them wait
+// then, but the one that builds. None of them returns before, which returned
+// would tell.
+func awaitRequests[T any](t *testing.T, joined <-chan int, n int, returned <-chan T) {
+	t.Helper()
+	for {
+		select {
+		case requests := <-joined:
+			if requests == n {
+				return
+			}
+		case <-returned:
+			require.FailNow(t, "a request returned without waiting for the build")
+		}
+	}
+}
+
+// requireHeld waits until the reads that are held all wait: a build is on its
+// way then. No request returns before, which returned would tell.
+func requireHeld[T any](t *testing.T, h *heldReads, returned <-chan T) {
+	t.Helper()
+	select {
+	case <-h.all:
+	case <-returned:
+		require.FailNow(t, "a request returned and no build read", h.read)
+	}
 }
 
 // resolve returns the issuer of responder for a request
@@ -417,40 +468,85 @@ func TestRegistry_InvalidateOtherOrg(t *testing.T) {
 
 // TestRegistry_BurstBuildsOnce covers the requests for an issuer that is not
 // in memory while its org invalidates the issuer and a profile during the
-// build: one build serves them all
+// build, or the registry is purged or closed: one build serves all the
+// requests that wait for it, which asked before the invalidation ended. The
+// issuer was built from what was read before it, so it is not kept, and the
+// request that follows builds the issuer again.
 func TestRegistry_BurstBuildsOnce(t *testing.T) {
 	t.Parallel()
-	f := newHeldFixture(t)
-	row := f.responder()
-	build := f.held.hold(1, readFindProfile, ocspProfile)
-	issuers := make([]*authority.Issuer, burstSize)
-	errs := make([]error, burstSize)
-	var wg sync.WaitGroup
-	for i := range burstSize {
-		wg.Go(func() {
-			issuers[i], errs[i] = f.resolve()
+	tests := []struct {
+		name   string
+		change func(f *heldFixture, row *model.Issuer)
+		// closed is true when the change closes the registry
+		closed bool
+	}{
+		{
+			name: "invalidated",
+			change: func(f *heldFixture, row *model.Issuer) {
+				f.registry.InvalidateProfile(f.org, xdb.ID(0), otherLabel)
+				f.registry.InvalidateIssuer(row)
+			},
+		},
+		{
+			name: "purged",
+			change: func(f *heldFixture, _ *model.Issuer) {
+				f.registry.Purge()
+			},
+		},
+		{
+			name: "closed",
+			change: func(f *heldFixture, _ *model.Issuer) {
+				assert.NoError(f.t, f.registry.Close())
+			},
+			closed: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newHeldFixture(t)
+			row := f.responder()
+			joined := f.joined()
+			build := f.held.hold(1, readFindProfile, ocspProfile)
+			release := sync.OnceFunc(func() { close(build.release) })
+			defer release()
+			issuers := make([]*authority.Issuer, burstSize)
+			errs := make([]error, burstSize)
+			returned := make(chan int, burstSize)
+			for i := range burstSize {
+				go func() {
+					issuers[i], errs[i] = f.resolve()
+					returned <- i
+				}()
+			}
+			// every request has taken its generation and waits for the
+			// build, which waits for the profile of the responder
+			awaitRequests(t, joined, burstSize, returned)
+			requireHeld(t, build, returned)
+			tc.change(f, row)
+			release()
+			for range burstSize {
+				<-returned
+			}
+			for i := range issuers {
+				require.NoError(t, errs[i])
+				assert.Same(t, issuers[0], issuers[i])
+			}
+			assert.Equal(t, 1, f.builds(), "one build serves the requests that waited")
+			assert.Zero(t, f.registry.Len(), "the issuer was built from what was read before the invalidation")
+			assert.Zero(t, f.registry.Builds(), "the build is gone with its last request")
+
+			again, err := f.resolve()
+			if tc.closed {
+				require.ErrorIs(t, err, ca.ErrRegistryClosed)
+				return
+			}
+			require.NoError(t, err)
+			assert.NotSame(t, issuers[0], again, "the next request builds the issuer again")
+			assert.Equal(t, 2, f.builds())
+			assert.Equal(t, 1, f.registry.Len(), "and that one is kept")
 		})
 	}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		wg.Wait()
-	}()
-	select {
-	case <-build.all:
-	case <-done:
-		require.FailNow(t, "no request built the issuer")
-	}
-	f.registry.InvalidateProfile(f.org, xdb.ID(0), otherLabel)
-	f.registry.InvalidateIssuer(row)
-	close(build.release)
-	<-done
-	for i := range issuers {
-		require.NoError(t, errs[i])
-		assert.Same(t, issuers[0], issuers[i])
-	}
-	assert.Equal(t, 1, f.builds())
-	assert.Equal(t, 1, f.registry.Len())
 }
 
 // TestRegistry_RefreshNotKept covers a lookup that read a newer profile than
@@ -495,6 +591,7 @@ func TestRegistry_InvalidateRace(t *testing.T) {
 	noProject := xdb.ID(0)
 	cfg, err := json.Marshal(&pb.IssuerConfig{AllowedProfiles: []string{ocspProfile}})
 	require.NoError(t, err)
+	_, keyHash := ocspHashes(t, h.issuer)
 
 	const (
 		readers = 8
@@ -562,6 +659,17 @@ func TestRegistry_InvalidateRace(t *testing.T) {
 		res, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: peerProfile})
 		require.NoError(t, err)
 		require.Equal(t, issuer.UpdatedAt.UnixMilli(), res.Row.UpdatedAt.UnixMilli(), "round %d: the issuer of a request", round)
+		_, found, err := f.registry.IssuerBySKID(f.ctx, h.issuer.Skid)
+		require.NoError(t, err)
+		require.Equal(t, issuer.UpdatedAt.UnixMilli(), found.UpdatedAt.UnixMilli(), "round %d: the issuer of the key identifier", round)
+		// a hash finds the issuer only while it is in memory, which the
+		// invalidations of the other requests end at any moment
+		_, found, err = f.registry.IssuerByKeyHash(f.ctx, crypto.SHA256, keyHash)
+		if err == nil {
+			require.Equal(t, issuer.UpdatedAt.UnixMilli(), found.UpdatedAt.UnixMilli(), "round %d: the issuer of the key hash", round)
+		} else {
+			require.ErrorIs(t, err, ca.ErrIssuerNotFound)
+		}
 
 		profile := f.profile(org, noProject, peerProfileDef(peerProfile, issuerLabel, expiries[round%len(expiries)]))
 		f.registry.InvalidateProfile(org, noProject, peerProfile)

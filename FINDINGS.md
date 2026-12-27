@@ -25,10 +25,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-053 | internal/db/pgsql: RegisterUpstreamIssuers, ImportCrl; internal/ca: KeyIDDerived                                                  | One key with identifiers of two methods is two upstream CAs with two CRLs           | correctness | LOW      | Needs Decision |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
-| F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
 | F-083 | server/appcontainer: DryRun, provideCrypto, provideJwt, loadKeyProviders | The dry run does not check the crypto providers | correctness | LOW      | Open           |
-| F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb | The extensions of a registration are not limited to a list | security    | MEDIUM   | Open           |
 | F-093 | porto/gserver: Server.resolveDependencies; server/app: App.serverOptions | A listener that cannot build its token parser fails with an error that does not name the cause | correctness | LOW      | Open           |
 | F-095 | server/app: App.dryRun; server/tasks: the factories; server/service/aia: Factory | What the function of a factory refuses passes the dry run | correctness | LOW      | Open           |
@@ -44,6 +42,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider | The read and the removal of a one-time code are two calls of the cache | correctness | LOW      | Open           |
 | F-125 | internal/db: New; xdb/migrate: Migrate | A migration that fails with the words "no change" in its error is taken for a DB that is up to date | correctness | LOW      | Open           |
 | F-126 | server/service/auth: findAPIKey; internal/db/pgsql: UseAPIKey | The use of an API key is counted before the key is verified | correctness | LOW      | Open           |
+| F-127 | internal/ca: Registry.gens, genStripe, keepIssuer | Orgs that share a generation cost each other the build of an issuer | performance | LOW      | Open           |
+| F-128 | internal/ca: Registry.entry, issuerBuild | A request that waits for the build of an issuer does not end with its context | correctness | LOW      | Open           |
 
 ## Details
 
@@ -194,31 +194,6 @@ local PostgreSQL. Fix in `xdb`: run the migrations over a connection that
 error; `pgsql.Provider` refuses the call first, so nothing here reaches it, but
 `xdb` should return an error in the same change.
 
-### F-071: An issuer built from a row that a lookup read before a mutation is kept after the invalidation
-
-`InvalidateIssuer` drops the built issuer of a row, and nothing keeps one from
-being added afterwards that was built from a row read before the mutation, by
-a lookup of the registry that read before the commit and builds after the
-invalidation: `Resolve` by a label, and `IssuerBySKID`. The resolutions of the
-labels are guarded by the generation of the org; the built issuers are not.
-`IssuerBySKID`, `IssuerByKeyHash` and `IssuerByNameHash` look in memory first,
-so they answer with that issuer until a lookup has a newer row of it, or
-until `ca.issuer_cache_ttl` passes or it is evicted when the issuer is
-archived or destroyed, as another instance does. A request by a label is not
-affected: it reads the label again, and the current row, which is newer than
-the one of the built issuer, builds the issuer again or refuses the request.
-`InvalidateProfile` has the same limit for the profile of a delegated OCSP
-responder, which the build of an issuer reads: an issuer whose build read the
-profile before a change of it, and that is added after the invalidation read
-the issuers in memory, is not built again and keeps the former definition as
-long.
-Fix: take the generation before the row is looked up, one of the whole
-registry for `IssuerBySKID`, which has no org before it reads, and compare it
-when the built issuer is added. The change must keep three things: the
-requests that wait for one build share it also when it is not kept; a build
-that is not kept leaves the entry of a retired key provider to the lookups by
-hash; a build that fails wakes one waiter, not all.
-
 ### F-079: The invitations of a deleted org or project are kept
 
 `DeleteOrg` and `DeleteProject` set the status Inactive and keep the pending
@@ -248,16 +223,6 @@ and run that part in the stand-ins of `appcontainer.DryRun`. What a container
 loads is closed by its closer, the registry with its caches included, so a
 dry run of an instance that has the credentials could also build the
 providers and close them; that is a larger change (RM-018).
-
-### F-085: An issuer built from a row that a caller read before a mutation is kept after the invalidation
-
-`Registry.Issuer` (the CRL publisher) and `ResolveRequest.Issuer` (a request
-that names its signing issuer by ID, `resolveIssuer`) build the issuer of a
-row that the caller read. When the caller read it before a mutation and the
-build ends after the invalidation, the issuer of the former row is added and
-found as in F-071. The registry cannot tell when the row was read. Fix, after
-F-071: the registry reads the row by its ID itself under the generation, or
-the caller takes the generation before it reads and passes it with the row.
 
 ### F-087: The extensions of a registration are not limited to a list
 
@@ -448,3 +413,26 @@ use (`used_count`, `used_at`), and the status, the expiry and the signature are
 checked after it: `used_count` and `used_at` have the logins that were refused
 too. Fix: count after the check, in a second statement or in one that takes the
 result of the check.
+
+### F-127: Orgs that share a generation cost each other the build of an issuer
+
+The registry has `genStripes` (256) generations for all the orgs (`genStripe`).
+An invalidation raises the generation of its org, and an issuer that a lookup
+builds meanwhile is returned and not kept (`keepIssuer`), so the next lookup
+builds it again: its key is loaded again, and the certificate of a delegated
+OCSP responder is issued again. For two orgs with one generation, the
+invalidations of one have that cost for the issuers of the other that are not
+in memory yet; an issuer in memory is not affected. For the resolutions of the
+labels the same sharing costs a row that is read again. Fix: a generation for
+each org, in a map under `mu`, or one for each issuer for `InvalidateIssuer`.
+
+### F-128: A request that waits for the build of an issuer does not end with its context
+
+One request builds an issuer at a time, and the others wait for its lock
+(`issuerBuild.mu`), which a context does not end: a request whose context is
+cancelled or past its deadline still waits until the builds before it have
+ended, each for as long as its own key provider answers, and then builds with
+its ended context. The lock that the builds shared before had the same wait.
+Fix: wait for a build on a channel together with the context, and keep the two
+things the lock gives: one build at a time, and a failed build that wakes one
+of the requests that wait.
