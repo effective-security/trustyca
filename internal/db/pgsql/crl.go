@@ -124,7 +124,7 @@ func (p *Provider) GetCrl(ctx context.Context, ikid string) (*model.Crl, error) 
 
 	res, err := xdb.QueryRow[model.Crl](ctx, p, q, ikid)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.CrlTableInfo.Name, ikid)
+		return nil, query.NotFound(err, schema.CrlTableInfo.Name, ikid)
 	}
 	return res, nil
 }

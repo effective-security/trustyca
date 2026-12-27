@@ -264,7 +264,7 @@ func (p *Provider) GetOrgIssuerBySKID(ctx context.Context, orgID uint64, skid st
 
 	res, err := xdb.QueryRow[model.Issuer](ctx, p, q, orgID, skid)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, skid)
+		return nil, query.NotFound(err, schema.IssuerTableInfo.Name, skid)
 	}
 	return res, nil
 }
@@ -416,7 +416,7 @@ func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (
 		q, _ := query.GetUpstreamIssuer()
 		row, err := xdb.QueryRow[model.Issuer](ctx, tx, q, id, orgID)
 		if err != nil {
-			return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, id)
+			return nil, query.NotFound(err, schema.IssuerTableInfo.Name, id)
 		}
 		_, err = tx.lockIssuerKey(ctx, row.Skid, row.Sha256)
 		if err != nil {
@@ -448,7 +448,7 @@ func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (
 
 		res, err := xdb.QueryRow[model.Issuer](ctx, tx, q, id, pb.IssuerStatus_External, orgID)
 		if err != nil {
-			return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, id)
+			return nil, query.NotFound(err, schema.IssuerTableInfo.Name, id)
 		}
 		return res, nil
 	})
@@ -490,7 +490,7 @@ func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, err
 		q, _ := query.GetUpstreamIssuer()
 		issuer, err := xdb.QueryRow[model.Issuer](ctx, tx, q, im.IssuerID, im.OrgID)
 		if err != nil {
-			return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, im.IssuerID)
+			return nil, query.NotFound(err, schema.IssuerTableInfo.Name, im.IssuerID)
 		}
 		if issuer.Skid != im.Ikid {
 			return nil, errors.Errorf("crl ikid %s does not match issuer %s", im.Ikid, im.IssuerID.String())

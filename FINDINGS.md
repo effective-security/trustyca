@@ -38,12 +38,12 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
 | F-116 | server/appcontainer: checkSQL, dataSourceParams; lib/pq: NewConfig, FindService | A service of the DB connection that is not found is not named | correctness | LOW      | Open           |
 | F-118 | server/service/backend: the registries of the tests | The tests of the backend service do not close the registries they build | test gap    | LOW      | Open           |
-| F-119 | internal/db/pgsql: the reads that wrap their error with xdb.CheckNotFoundError | An error of the driver with the words of sql.ErrNoRows is taken for a row that is not found | correctness | LOW      | Open           |
 | F-120 | server/appcontainer: provideDb; lib/pq: Connector.open | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open           |
 | F-121 | server/appcontainer: checkSQL; lib/pq: NewConfig, FindService | A service file of the DB connection that is a pipe stops the start without an error | correctness | LOW      | Open           |
 | F-122 | server/service/auth: handleToken, GetUserInfo, getGithubEmail | A login whose identity provider does not answer can be answered as a refusal | correctness | LOW      | Open           |
 | F-123 | server/appcontainer: provideJwt; porto/pkg/revocation: Validate; porto/gserver/roles | A token whose revocation cannot be read is answered as an invalid one | correctness | LOW      | Open           |
 | F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider | The read and the removal of a one-time code are two calls of the cache | correctness | LOW      | Open           |
+| F-125 | internal/db: New; xdb/migrate: Migrate | A migration that fails with the words "no change" in its error is taken for a DB that is up to date | correctness | LOW      | Open           |
 | F-126 | server/service/auth: findAPIKey; internal/db/pgsql: UseAPIKey | The use of an API key is counted before the key is verified | correctness | LOW      | Open           |
 
 ## Details
@@ -383,16 +383,6 @@ caches and what the caches hold stay until the test process ends. The other
 packages close theirs in a cleanup. Fix: `t.Cleanup` with `Close` where each
 fixture builds its registry.
 
-### F-119: A driver error with the words of sql.ErrNoRows is taken for a missing row
-
-The reads of one row in `internal/db/pgsql` return their error through
-`xdb.CheckNotFoundError`, which makes an `xdb.ErrorNotFound` of
-`sql.ErrNoRows` and also of any error whose text contains "no rows in result
-set". Such a failure of the DB would be answered as not found, whatever
-`db.IsNotFound` checks after it. No error of PostgreSQL or of the driver with
-these words is known. Fix: compare with `sql.ErrNoRows` by `errors.Is`, in
-`xdb` or in a function of the provider that replaces the 45 calls.
-
 ### F-120: An open of the DB with prefer-standby does not end when no host accepts it
 
 With `target_session_attrs=prefer-standby`, in the address, in
@@ -448,6 +438,20 @@ calls, since `cache.Provider` of porto has none that does both. Fix: add one
 call to `cache.Provider` that takes the entry (`GETDEL` of Redis,
 `LoadAndDelete` of the memory provider, passed through by the proxy provider),
 and use it here.
+
+### F-125: A failed migration whose error has the words "no change" is not reported
+
+`db.New` runs the migrations of `sql.migrations_dir` through `xdb.NewProvider`,
+whose `migrate.Migrate` (xdb v1.0.176) takes an error of golang-migrate for a DB
+that is up to date when its text contains "no change", and returns nil. Only
+`migrate.ErrNoChange` says that. The error of a statement that failed has the
+text of the statement and the message of PostgreSQL, so a migration with these
+words, in a comment or in a name, that fails is not reported: the start goes on
+over the schema that the migration left, and the next start fails with the
+version that is dirty. Fix: in xdb, compare with `migrate.ErrNoChange` by
+identity (`errors.Is` of the standard library); then update the module. Read
+in the source of xdb and of golang-migrate v4.20.1, not reproduced: it needs a
+DB of its own.
 
 ### F-126: The use of an API key is counted before the key is verified
 

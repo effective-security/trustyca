@@ -10,6 +10,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/internal/db/schema"
 	"github.com/effective-security/xdb"
 )
 
@@ -78,7 +79,7 @@ func (p *Provider) GetAPIKey(ctx context.Context, orgID, id uint64) (*model.APIK
 
 	res, err := xdb.QueryRow[model.APIKey](ctx, p, q, orgID, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, "api key", fmt.Sprintf("%d/%d", orgID, id))
+		return nil, query.NotFound(err, schema.APIKeyTableInfo.Name, fmt.Sprintf("%d/%d", orgID, id))
 	}
 
 	return res, nil
@@ -104,7 +105,7 @@ func (p *Provider) UseAPIKey(ctx context.Context, orgID, id uint64) (*model.APIK
 
 	res, err := xdb.QueryRow[model.APIKey](ctx, p, q, orgID, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, "api key", fmt.Sprintf("%d/%d", orgID, id))
+		return nil, query.NotFound(err, schema.APIKeyTableInfo.Name, fmt.Sprintf("%d/%d", orgID, id))
 	}
 
 	return res, nil

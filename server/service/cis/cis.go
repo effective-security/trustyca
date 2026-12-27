@@ -235,7 +235,7 @@ func (s *Service) certificateBySKID(ctx context.Context, skid string) (*model.Ce
 		return nil, err
 	}
 	if len(res.Rows) == 0 {
-		return nil, xdb.CheckNotFoundError(sql.ErrNoRows, "certificate", skid)
+		return nil, db.NotFound(sql.ErrNoRows, "certificate", skid)
 	}
 	return res.Rows[0], nil
 }

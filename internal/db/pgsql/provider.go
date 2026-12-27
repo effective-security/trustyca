@@ -232,10 +232,10 @@ func DbMeasureQuerySince(query string, start time.Time) {
 	metricskey.StatsDbQueryCount.IncrCounter(1, query)
 }
 
-// CheckErrIDConflict prints decomposed ID if error is ID conflict
+// CheckErrIDConflict prints decomposed ID if error is ID conflict: a unique
+// violation of the driver, by its SQLSTATE and never by its text
 func (p *Provider) CheckErrIDConflict(ctx context.Context, err error, id uint64) {
-	errStr := err.Error()
-	if strings.Contains(errStr, "duplicate key") {
+	if IsUniqueViolation(err, "") {
 		n, f, l := xlog.Caller(2)
 		caller := fmt.Sprintf("%s [%s:%d]", n, f, l)
 

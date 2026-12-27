@@ -53,7 +53,7 @@ func (p *Provider) UpdateMemberRole(ctx context.Context, req *query.UpdateMember
 
 	res, err := xdb.QueryRow[model.Membership](ctx, p, q, qp.Args()...)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.MembershipTableInfo.Name,
+		return nil, query.NotFound(err, schema.MembershipTableInfo.Name,
 			fmt.Sprintf("%d/%d/%d", req.OrgID, req.ProjectID, req.UserID))
 	}
 	return res, nil

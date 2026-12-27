@@ -103,7 +103,7 @@ func (p *Provider) GetKeyProvider(ctx context.Context, orgID, id uint64) (*model
 
 	res, err := xdb.QueryRow[model.KeyProvider](ctx, p, q, id, orgID)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.KeyProviderTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.KeyProviderTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -137,7 +137,7 @@ func (p *Provider) GetKeyProviderIssuer(ctx context.Context, orgID, id uint64) (
 
 	res, err := xdb.QueryRow[model.Issuer](ctx, p, q, orgID, id, 1)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.IssuerTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -283,7 +283,7 @@ func (p *Provider) DeleteKeyProvider(ctx context.Context, orgID, id uint64) (*mo
 		}
 		res, err := xdb.QueryRow[model.KeyProvider](ctx, tx, q, id, orgID)
 		if err != nil {
-			return nil, xdb.CheckNotFoundError(err, schema.KeyProviderTableInfo.Name, id)
+			return nil, query.NotFound(err, schema.KeyProviderTableInfo.Name, id)
 		}
 		return res, nil
 	})

@@ -8,7 +8,7 @@ import "github.com/effective-security/trustyca/internal/db/pgsql"
 
 Package pgsql implements the database interfaces of internal/db on PostgreSQL.
 
-Provider wraps an xdb.Provider; every method builds its SQL through the query package, measures the query and maps a missing row to xdb.ErrorNotFound. A method that writes more than one row \(AcceptInvite, RegisterCertificate with an event, RegisterIssuer with an anchor, RevokeCertificate, PublishCrl\) opens a transaction with BeginTx and runs every statement on the provider it returns:
+Provider wraps an xdb.Provider; every method builds its SQL through the query package, measures the query and maps a missing row to xdb.ErrorNotFound: sql.ErrNoRows itself, and never an error by its text \(query.NotFound\). A method that writes more than one row \(AcceptInvite, RegisterCertificate with an event, RegisterIssuer with an anchor, RevokeCertificate, PublishCrl\) opens a transaction with BeginTx and runs every statement on the provider it returns:
 
 ```
 tx, err := p.BeginTx(ctx, nil)
@@ -473,16 +473,16 @@ func (p *Provider) Builder() xsql.SQLDialect
 Builder returns SQL dialect
 
 <a name="Provider.CheckErrIDConflict"></a>
-### func \(\*Provider\) [CheckErrIDConflict](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L236>)
+### func \(\*Provider\) [CheckErrIDConflict](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/provider.go#L237>)
 
 ```go
 func (p *Provider) CheckErrIDConflict(ctx context.Context, err error, id uint64)
 ```
 
-CheckErrIDConflict prints decomposed ID if error is ID conflict
+CheckErrIDConflict prints decomposed ID if error is ID conflict: a unique violation of the driver, by its SQLSTATE and never by its text
 
 <a name="Provider.ClaimCeremony"></a>
-### func \(\*Provider\) [ClaimCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L333>)
+### func \(\*Provider\) [ClaimCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L332>)
 
 ```go
 func (p *Provider) ClaimCeremony(ctx context.Context, req *query.ClaimCeremonyRequest) (*model.Ceremony, error)
@@ -509,7 +509,7 @@ func (p *Provider) Commit() error
 
 
 <a name="Provider.CompleteCeremony"></a>
-### func \(\*Provider\) [CompleteCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L350>)
+### func \(\*Provider\) [CompleteCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L349>)
 
 ```go
 func (p *Provider) CompleteCeremony(ctx context.Context, req *query.CompleteCeremonyRequest) (*model.Ceremony, error)
@@ -581,7 +581,7 @@ func (p *Provider) DB() xdb.DB
 DB returns underlying DB connection
 
 <a name="Provider.DecideCeremony"></a>
-### func \(\*Provider\) [DecideCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L244>)
+### func \(\*Provider\) [DecideCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L243>)
 
 ```go
 func (p *Provider) DecideCeremony(ctx context.Context, m *model.CeremonyApproval) (*model.Ceremony, error)
@@ -590,7 +590,7 @@ func (p *Provider) DecideCeremony(ctx context.Context, m *model.CeremonyApproval
 DecideCeremony records the decision of a person about a Pending ceremony and moves it, in one transaction that locks the ceremony, so that two decisions at once are counted one after the other: a refusal makes it Rejected, and the approval that reaches the number the ceremony requires makes it Approved. The decision names the ceremony, its org and the digest the person saw. A ceremony that is not Pending, that has expired or that has another digest fails with ErrCeremonyState; a person who already decided, with a violation of UniqueCeremonyApproval.
 
 <a name="Provider.DeleteAPIKey"></a>
-### func \(\*Provider\) [DeleteAPIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L89>)
+### func \(\*Provider\) [DeleteAPIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L90>)
 
 ```go
 func (p *Provider) DeleteAPIKey(ctx context.Context, orgID, id uint64) (int64, error)
@@ -797,7 +797,7 @@ func (p *Provider) FindProject(ctx context.Context, orgID uint64, alias string) 
 FindProject returns Project by org and alias
 
 <a name="Provider.GetAPIKey"></a>
-### func \(\*Provider\) [GetAPIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L75>)
+### func \(\*Provider\) [GetAPIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L76>)
 
 ```go
 func (p *Provider) GetAPIKey(ctx context.Context, orgID, id uint64) (*model.APIKey, error)
@@ -806,7 +806,7 @@ func (p *Provider) GetAPIKey(ctx context.Context, orgID, id uint64) (*model.APIK
 GetAPIKey returns an API key of the org by ID
 
 <a name="Provider.GetCeremony"></a>
-### func \(\*Provider\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L176>)
+### func \(\*Provider\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L175>)
 
 ```go
 func (p *Provider) GetCeremony(ctx context.Context, id uint64) (*model.Ceremony, error)
@@ -815,7 +815,7 @@ func (p *Provider) GetCeremony(ctx context.Context, id uint64) (*model.Ceremony,
 GetCeremony returns a ceremony by ID
 
 <a name="Provider.GetCeremonyApprovals"></a>
-### func \(\*Provider\) [GetCeremonyApprovals](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L190>)
+### func \(\*Provider\) [GetCeremonyApprovals](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L189>)
 
 ```go
 func (p *Provider) GetCeremonyApprovals(ctx context.Context, req *query.GetCeremonyApprovalsRequest) (model.CeremonyApprovalSlice, error)
@@ -995,7 +995,7 @@ func (p *Provider) GetOrgKeyProviders(ctx context.Context, orgID uint64) (model.
 GetOrgKeyProviders returns the key providers of the org, oldest first: at most model.MaxKeyProviders
 
 <a name="Provider.GetPolicy"></a>
-### func \(\*Provider\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L61>)
+### func \(\*Provider\) [GetPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L60>)
 
 ```go
 func (p *Provider) GetPolicy(ctx context.Context, orgID, projectID uint64) (*model.CaPolicy, error)
@@ -1123,7 +1123,7 @@ IsEmailAdmitted tells whether the address is the one of a user or of an invite t
 It reads both tables in one statement and returns no row of them: the cost does not grow with the invites of the address, and an acceptance, which registers the user \(LoginUser\) before it deletes the invite \(AcceptInvites\), is never seen as neither.
 
 <a name="Provider.ListAPIKeys"></a>
-### func \(\*Provider\) [ListAPIKeys](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L56>)
+### func \(\*Provider\) [ListAPIKeys](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L57>)
 
 ```go
 func (p *Provider) ListAPIKeys(ctx context.Context, r *query.ListAPIKeysRequest) (*model.APIKeyResult, error)
@@ -1132,7 +1132,7 @@ func (p *Provider) ListAPIKeys(ctx context.Context, r *query.ListAPIKeysRequest)
 ListAPIKeys lists API keys of an org
 
 <a name="Provider.ListCeremonies"></a>
-### func \(\*Provider\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L214>)
+### func \(\*Provider\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L213>)
 
 ```go
 func (p *Provider) ListCeremonies(ctx context.Context, req *query.ListCeremoniesRequest) (*model.CeremonyResult, error)
@@ -1348,7 +1348,7 @@ func (p *Provider) QueryRowContext(ctx context.Context, query string, args ...an
 QueryRowContext executes a query that is expected to return at most one row. QueryRowContext always returns a non\-nil value. Errors are deferred until Row's Scan method is called. If the query selects no rows, the \*Row's Scan will return ErrNoRows. Otherwise, the \*Row's Scan scans the first selected row and discards the rest.
 
 <a name="Provider.RegisterAPIKey"></a>
-### func \(\*Provider\) [RegisterAPIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L18>)
+### func \(\*Provider\) [RegisterAPIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L19>)
 
 ```go
 func (p *Provider) RegisterAPIKey(ctx context.Context, m *model.APIKey) (*model.APIKey, error)
@@ -1357,7 +1357,7 @@ func (p *Provider) RegisterAPIKey(ctx context.Context, m *model.APIKey) (*model.
 RegisterAPIKey inserts a new API key; the key and the protected secret are prepared by the caller
 
 <a name="Provider.RegisterCeremony"></a>
-### func \(\*Provider\) [RegisterCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L84>)
+### func \(\*Provider\) [RegisterCeremony](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L83>)
 
 ```go
 func (p *Provider) RegisterCeremony(ctx context.Context, m *model.Ceremony, approval *model.CeremonyApproval) (*model.Ceremony, error)
@@ -1483,7 +1483,7 @@ func (p *Provider) SetKeyProviderCheck(ctx context.Context, req *query.SetKeyPro
 SetKeyProviderCheck stores the result of a repeated check of the role of a key provider, and the event that tells the org of it when there is one, in one transaction. It returns false, and stores nothing, when the row is not the one that was checked: its credentials were verified again, it was deleted, or another check of it was stored since. So of the callers that check one row at once, one records the event.
 
 <a name="Provider.SetPolicy"></a>
-### func \(\*Provider\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L30>)
+### func \(\*Provider\) [SetPolicy](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L29>)
 
 ```go
 func (p *Provider) SetPolicy(ctx context.Context, m *model.CaPolicy) (*model.CaPolicy, error)
@@ -1510,7 +1510,7 @@ func (p *Provider) Tx() xdb.Tx
 Tx returns underlying DB transaction
 
 <a name="Provider.UpdateCeremonyStatus"></a>
-### func \(\*Provider\) [UpdateCeremonyStatus](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L317>)
+### func \(\*Provider\) [UpdateCeremonyStatus](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/ceremony.go#L316>)
 
 ```go
 func (p *Provider) UpdateCeremonyStatus(ctx context.Context, req *query.UpdateCeremonyStatusRequest) (*model.Ceremony, error)
@@ -1582,7 +1582,7 @@ func (p *Provider) UpdateUser(ctx context.Context, id uint64, name string, email
 UpdateUser updates a user's profile
 
 <a name="Provider.UseAPIKey"></a>
-### func \(\*Provider\) [UseAPIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L101>)
+### func \(\*Provider\) [UseAPIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L102>)
 
 ```go
 func (p *Provider) UseAPIKey(ctx context.Context, orgID, id uint64) (*model.APIKey, error)

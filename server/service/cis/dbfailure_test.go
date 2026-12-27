@@ -1,12 +1,18 @@
 package cis_test
 
 import (
+	"database/sql"
+	stderrors "errors"
 	"net/http"
 	"testing"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/db/pgsql"
+	"github.com/effective-security/trustyca/server/service/cis"
+	"github.com/effective-security/trustyca/tests/testutils"
+	"github.com/effective-security/xdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -66,4 +72,59 @@ func TestService_DbFailure(t *testing.T) {
 	e.store.setFail(notFoundErr("certificate", 1))
 	_, err := e.svc.GetCertificateStatus(t.Context(), &pb.GetCertificateInfoRequest{ID: e.leaf.ID.String()})
 	assert.Equal(t, codes.NotFound, status.Code(err))
+}
+
+// TestService_ProviderFailure checks the answers of the service over the
+// provider of the DB itself, whose reads of one row decide what a row that is
+// not there is: the mock of the other tests returns its error to the service
+// as it is, and never runs them. A statement that fails is a failure of the
+// server, also with the words, or with the type and the text, of the error of
+// database/sql for a statement that returned no row.
+func TestService_ProviderFailure(t *testing.T) {
+	t.Parallel()
+
+	const (
+		missingID    = "123"
+		missingKey   = "missing"
+		noIssuer     = "unable to find issuer"
+		noCrl        = "unable to find CRL"
+		noCert       = "unable to find certificate"
+		noRootsFound = "failed to list roots"
+	)
+	failures := []error{stderrors.New(sql.ErrNoRows.Error())}
+	for _, text := range dbFailures {
+		failures = append(failures, errors.New(text))
+	}
+
+	for _, failure := range failures {
+		prov, err := xdb.New("postgres", testutils.FailingDB(t, failure), nil)
+		require.NoError(t, err)
+		caDb, err := pgsql.New(prov)
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			_ = caDb.Close()
+		})
+		svc, err := cis.New(caDb)
+		require.NoError(t, err)
+
+		_, err = svc.GetIssuer(t.Context(), &pb.GetIssuerInfoRequest{IKID: missingKey})
+		requireServerFailure(t, err, noIssuer, failure)
+		_, err = svc.GetCRL(t.Context(), &pb.GetCrlRequest{IKID: missingKey})
+		requireServerFailure(t, err, noCrl, failure)
+		_, err = svc.GetRoots(t.Context(), &pb.GetRootsRequest{OrgID: "1"})
+		requireServerFailure(t, err, noRootsFound, failure)
+
+		// by ID, by thumbprint, by SKID, and by issuer and serial number
+		for _, req := range []*pb.GetCertificateInfoRequest{
+			{ID: missingID},
+			{Sha256: missingKey},
+			{SKID: missingKey},
+			{IssuerSerial: &pb.IssuerSerial{IKID: missingKey, SerialNumber: missingID}},
+		} {
+			_, err = svc.GetCertificate(t.Context(), req)
+			requireServerFailure(t, err, noCert, failure)
+			_, err = svc.GetCertificateStatus(t.Context(), req)
+			requireServerFailure(t, err, noCert, failure)
+		}
+	}
 }

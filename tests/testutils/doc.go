@@ -29,6 +29,22 @@
 // The cleanups registered after it run before it, and delete the issuers, the
 // profiles and the other rows of the test. OrgRows counts the rows of an org.
 //
+// FailingDB returns a DB whose statements all fail with a given error, for a
+// failure that the configured DB does not give on request; a provider over it
+// runs the code of the provider up to the statement:
+//
+//	prov, err := xdb.New("postgres", testutils.FailingDB(t, failure), nil)
+//	require.NoError(t, err)
+//	p, err := pgsql.New(prov)
+//
+// FailingStatement returns a DB over the connector of another one, where only
+// the statement with a given text fails, for a statement that a method runs
+// after others:
+//
+//	connector, err := pq.NewConnector(provider.ConnectionString())
+//	require.NoError(t, err)
+//	sqlDB := testutils.FailingStatement(t, connector, statement, failure)
+//
 // RunTests is the TestMain of a package with such tests: it fails the run that
 // leaves an org, also of a test that did not call CleanupOrg, or a user or a
 // login:
