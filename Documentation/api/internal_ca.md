@@ -526,7 +526,7 @@ var RevocableStatuses = []pb.IssuerStatus_Enum{
 ```
 
 <a name="AuthorityProfile"></a>
-## func [AuthorityProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L998>)
+## func [AuthorityProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L1244>)
 
 ```go
 func AuthorityProfile(p *model.CertificateProfile) (*authority.CertProfile, error)
@@ -562,7 +562,7 @@ func CheckOCSPSigner(cfg *pb.IssuerConfig) error
 CheckOCSPSigner refuses the settings of an issuer with an OcspURL and no DelegatedOcspProfile: the key of an issuer signs no OCSP response, whatever its algorithm, so that a CA certificate needs no digital signature usage \(RFC 5280 section 4.2.1.3\) and the CA key stays off the public OCSP path. It is checked when the issuer is registered, imported, activated or its settings change, before a key is generated, so that the operator learns of it from the request and not from the first OCSP request.
 
 <a name="CheckResponderProfile"></a>
-## func [CheckResponderProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L895>)
+## func [CheckResponderProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L1141>)
 
 ```go
 func CheckResponderProfile(label string, cfg *pb.IssuerConfig, p *model.CertificateProfile) error
@@ -1574,7 +1574,7 @@ type NewOrgKeyProviderRequest struct {
 ```
 
 <a name="Options"></a>
-## type [Options](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L65-L77>)
+## type [Options](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L62-L74>)
 
 Options configure a Registry
 
@@ -1821,7 +1821,7 @@ type PublishCrlsResult struct {
 ```
 
 <a name="Registry"></a>
-## type [Registry](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L149-L184>)
+## type [Registry](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L181-L226>)
 
 Registry resolves the issuer and the profile that serve a tenant request and keeps the built authority issuers in memory.
 
@@ -1829,13 +1829,21 @@ Every lookup names its tenant scope: a label resolves in the project, then in th
 
 A profile that signs certificates reaches an issuer in memory by its version: a request resolves the label and registers the row on the issuer under a name of that version \(addProfile\). The profile of the delegated OCSP responder does not: the issuer gets it when it is built and issues the certificate of its responder with it on its own, with no request that resolves a label. So InvalidateProfile also retires the issuers in memory that name the label as their responder in the scope of the change, and they are built again by the next lookup, with the profile the DB has then. It drops the rows that are in memory under a label with them: the rows of the issuers it retires, and the rows whose settings name the label as their responder in that scope, whether their issuer is in memory or not. The next request that names such a label reads the row again, so it does not build an issuer from settings that name a profile the issuer no longer has. An instance that did not make the change keeps the former definition until the TTL, as for every other change.
 
-A retired issuer, of a responder profile that changed or of a key provider that was replaced, is built again from the newer of two rows: the one it was built from and the one the lookup has. So a lookup with an older row, from a caller that read it before another instance changed the issuer, does not replace it with an issuer of the older settings.
+A retired issuer, of a responder profile that changed or of a key provider that was replaced, is built again from the newer of two rows: the one it was built from and the one the lookup has. So a lookup with an older row, from the resolution of a label that is older than a change of another instance, does not replace it with an issuer of the older settings.
 
-Once an invalidation has returned, no lookup that read a label of that org from the DB before it puts that resolution into memory, of an issuer or of a profile; the lookup still returns what it read to its caller, a request that ran beside the mutation. Every org has a generation for that \(gens\): an invalidation removes its entries and raises the generation of its org, and a lookup takes the generation before it reads the DB and keeps the resolution only under the same one \(keep\).
+The registry keeps only what it read itself. A caller that has the row of an issuer \(Issuer, ResolveRequest.Issuer\) may have read it before a mutation, and the registry cannot tell: the row says which issuer the caller means and which version of it the caller knows. An issuer in memory that is not older serves; otherwise the registry reads the row by its ID and builds the issuer from what it read \(entryOf\).
 
-The built issuers have no such guard. An issuer that is built from a row that was read before the mutation, by a lookup or by the caller that passes it, can be added after the invalidation, and is then found by its ID, by its key identifier and by its hash until the TTL, an eviction or a lookup with a newer row of it. A request that names a label does not sign with it: the label is read again after the invalidation, and its row is the current one: of another issuer after a renewal, and otherwise newer than the built one, which builds the issuer again: every update of the settings or the status of an issuer gives its row a greater updated\_at. A row that is no longer Active refuses the request.
+Once an invalidation has returned, nothing that a lookup got before it ended is put into memory: no resolution of a label, of an issuer or of a profile, and no built issuer. So a lookup that begins afterwards, by a label, a row, a key identifier or a hash, answers with what the DB had after the mutation. A lookup that was on its way still returns what it got or built to its caller, a request that ran beside the mutation. That is the rule of the generations \(gens\), and this is what makes it hold:
 
-Nor does the guard cover the profile of a delegated OCSP responder that a build reads: an issuer whose build read it before the change, and that is added after InvalidateProfile read the issuers in memory, is not retired \(InvalidateProfile marks the issuers that are in memory at one moment, and the build of an issuer is not under its lock\). It keeps the former definition until the TTL, an eviction, a newer row of the issuer or the next invalidation of the profile, also for the requests that name its label: the row of the issuer did not change.
+- Every org has a generation: the number of the invalidations of the org that ended. InvalidateIssuer and InvalidateProfile raise the one of their org, Purge and Close every one. They do it under mu and as their last step under it: after they removed from memory what the mutation superseded \(the built issuer of the row and the resolutions of its label; the resolutions of the label of the profile and the rows that name it as their responder\) and retired the issuers in memory that were built with it \(those with the profile as their responder\).
+- A lookup takes the generation of the org, with no lock, before it gets what it will put into memory or build an issuer from: FindIssuer and readProfile before they read the DB \(generation\); Resolve before the label of the issuer is looked up, in memory or in the DB, and entryOf before it reads the row of an ID \(reading\); IssuerBySKID, which learns the org from the row, takes the generation of every org before it reads \(readAll\). What the build of an issuer gets comes after that: the profile of its responder, and the row of a retired issuer in memory.
+- A resolution and a built issuer are added under mu, and only while the generation is the one that was taken \(keep, keepIssuer\).
+
+So an addition and an invalidation are in one order, the one of mu. What was added before an invalidation is in memory when the invalidation looks, and is removed or retired when the mutation superseded it. What comes after it finds another generation and is not added, unless its lookup took the generation after the invalidation: that lookup got everything afterwards, from the DB, where the mutation was committed before it was invalidated, or from memory, which had nothing older by this rule. The orgs share genStripes generations, so an invalidation of another org may cost a lookup an addition, and nothing else.
+
+Two things raise no generation. A built issuer holds the key provider of its org and asks it at every use whether it was replaced or forgotten \(outdated\), and a provider that a lookup loaded beside such a change is retired from the start \(OrgKeyProviders.load\): the issuer is built again whenever it was added. And the TTL and the size remove what is in memory and say nothing of the DB: they bound how long a change of another instance, which nothing invalidates here, stays unseen.
+
+One issuer is built by one request at a time \(builds\). The requests that wait for a build take what it built when their generation is not newer than the one of the build, whether the issuer was kept or not: they asked before the invalidation ended that kept it out of memory. A request that asked later builds again. A build that fails is the failure of its request alone, which may have been cancelled: the lock wakes one of the requests that wait, and that one builds for itself. An issuer that is not kept changes nothing in memory: a retired issuer of its row stays there, since only an issuer in memory says which row a hash of an OCSP request names.
 
 Close ends the registry: it stops the caches, which each run a goroutine, drops what they hold and closes the key providers of the orgs that its lookups loaded. A closed registry resolves nothing: its lookups return ErrRegistryClosed. The owner of the registry closes it when nothing uses it any more; Close waits for no lookup and for no signature.
 
@@ -1848,7 +1856,7 @@ type Registry struct {
 ```
 
 <a name="NewRegistry"></a>
-### func [NewRegistry](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L246>)
+### func [NewRegistry](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L322>)
 
 ```go
 func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry
@@ -1857,7 +1865,7 @@ func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry
 NewRegistry returns a registry over the CA tables and the key management. Its caches each run a goroutine until Close.
 
 <a name="Registry.Catalog"></a>
-### func \(\*Registry\) [Catalog](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L320>)
+### func \(\*Registry\) [Catalog](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L397>)
 
 ```go
 func (r *Registry) Catalog() *Catalog
@@ -1866,7 +1874,7 @@ func (r *Registry) Catalog() *Catalog
 Catalog returns the profile catalog of the deployment: the templates the orgs copy their profiles from. The registry resolves no template: a request signs with a profile of its org only. A registry without a catalog returns nil, which is an empty catalog.
 
 <a name="Registry.Close"></a>
-### func \(\*Registry\) [Close](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L287>)
+### func \(\*Registry\) [Close](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L364>)
 
 ```go
 func (r *Registry) Close() error
@@ -1883,7 +1891,7 @@ Close does wait for the key providers of the orgs to close, each of which waits 
 It returns the errors of the key providers of the orgs that did not close. Later and concurrent calls wait for the first one and return what it returned.
 
 <a name="Registry.FindIssuer"></a>
-### func \(\*Registry\) [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L439>)
+### func \(\*Registry\) [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L537>)
 
 ```go
 func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.Issuer, error)
@@ -1892,7 +1900,7 @@ func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, labe
 FindIssuer returns the issuer with the label of the project, or of the org when the project has none, in any lifecycle status: of the issuers that share the label the Active one, else the Pending one, else the newest. Only an Active issuer is kept in memory under its label, and not one that was read while its org invalidated something: it is returned, to a request that ran beside the mutation, and the next lookup reads the label again
 
 <a name="Registry.FindProfile"></a>
-### func \(\*Registry\) [FindProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L392>)
+### func \(\*Registry\) [FindProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L490>)
 
 ```go
 func (r *Registry) FindProfile(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.CertificateProfile, error)
@@ -1901,16 +1909,16 @@ func (r *Registry) FindProfile(ctx context.Context, orgID, projectID xdb.ID, lab
 FindProfile returns the active profile with the label of the project, or of the org when the project has none; an inactive profile is not found and does not fall back to the org
 
 <a name="Registry.InvalidateIssuer"></a>
-### func \(\*Registry\) [InvalidateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L575>)
+### func \(\*Registry\) [InvalidateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L681>)
 
 ```go
 func (r *Registry) InvalidateIssuer(row *model.Issuer)
 ```
 
-InvalidateIssuer drops the issuer and the resolutions of its label from memory, after a mutation of its row is committed. A lookup that read the label before does not put its resolution back. The built issuer is only dropped: one that is built from a row that was read before the mutation can be added again.
+InvalidateIssuer drops the issuer and the resolutions of its label from memory, after a mutation of its row is committed, and raises the generation of its org. A lookup that read the label or the row before does not put its resolution or the issuer it builds from it into memory afterwards: the lookups that follow read the row of the mutation.
 
 <a name="Registry.InvalidateProfile"></a>
-### func \(\*Registry\) [InvalidateProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L619>)
+### func \(\*Registry\) [InvalidateProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L727>)
 
 ```go
 func (r *Registry) InvalidateProfile(orgID, projectID xdb.ID, label string)
@@ -1922,19 +1930,19 @@ The issuers in memory whose settings name the label as their delegated OCSP resp
 
 The rows in memory under a label of the org are dropped when they are of an issuer that is retired, or when their settings name the label as the responder in that scope. Such a row may be older than the one the DB has, after a change by another instance: it may name a profile that the issuer no longer has and that this mutation deleted, and an issuer does not load with settings that name a missing profile. The next request that names the label reads the row again. A lookup that read the row before does not put it back, as for the profile.
 
-The issuers are read from memory once, and the build of an issuer is not under the lock of the invalidation: an issuer whose build read the profile before the mutation and that is added after this call read the issuers in memory is not retired.
+The issuers are read from memory once, under the lock of the invalidation and before the generation of the org is raised. The build of an issuer is not under that lock, and it reads the profile after it took the generation: an issuer whose build read the profile before the mutation is in memory by then and is retired here, or is added afterwards under another generation, and is not kept \(keepIssuer\).
 
 <a name="Registry.Issuer"></a>
-### func \(\*Registry\) [Issuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L475>)
+### func \(\*Registry\) [Issuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L577>)
 
 ```go
 func (r *Registry) Issuer(ctx context.Context, row *model.Issuer) (*authority.Issuer, error)
 ```
 
-Issuer returns the authority issuer of the row, built from its certificate, chain and key on the first use and kept until the TTL, an eviction or an invalidation
+Issuer returns the authority issuer of the row that the caller read: the one in memory when it is not older than the row, kept until the TTL, an eviction or an invalidation. Otherwise the registry reads the row by its ID and builds the issuer from the certificate, the chain and the key of what it read, which is a later version of the row when the issuer changed after the caller read it \(entryOf\). An issuer that was deleted since is ErrIssuerNotFound. The status is the caller's to check.
 
 <a name="Registry.IssuerByKeyHash"></a>
-### func \(\*Registry\) [IssuerByKeyHash](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L521>)
+### func \(\*Registry\) [IssuerByKeyHash](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L627>)
 
 ```go
 func (r *Registry) IssuerByKeyHash(ctx context.Context, alg crypto.Hash, hash []byte) (*authority.Issuer, *model.Issuer, error)
@@ -1943,7 +1951,7 @@ func (r *Registry) IssuerByKeyHash(ctx context.Context, alg crypto.Hash, hash []
 IssuerByKeyHash returns the issuer whose public key has the hash, as an OCSP request identifies it. The issuers in memory are matched for any algorithm; a SHA\-1 hash is also the Subject Key Identifier of a CA certificate this CA issued \(RFC 5280 method 1\), so it is looked up in the DB and checked against the key hash of the loaded issuer. A certificate of an issuer that is not in memory and whose key identifier is not its SHA\-1 key hash is not found. An issuer whose key provider was replaced, or the profile of whose delegated OCSP responder changed, is built again.
 
 <a name="Registry.IssuerByNameHash"></a>
-### func \(\*Registry\) [IssuerByNameHash](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L538>)
+### func \(\*Registry\) [IssuerByNameHash](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L644>)
 
 ```go
 func (r *Registry) IssuerByNameHash(ctx context.Context, alg crypto.Hash, hash []byte) (*authority.Issuer, *model.Issuer, error)
@@ -1952,16 +1960,16 @@ func (r *Registry) IssuerByNameHash(ctx context.Context, alg crypto.Hash, hash [
 IssuerByNameHash returns the issuer whose subject name has the hash, as an OCSP request may identify it; only the issuers in memory are matched, and one whose key provider was replaced, or the profile of whose delegated OCSP responder changed, is built again
 
 <a name="Registry.IssuerBySKID"></a>
-### func \(\*Registry\) [IssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L486>)
+### func \(\*Registry\) [IssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L590>)
 
 ```go
 func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Issuer, *model.Issuer, error)
 ```
 
-IssuerBySKID returns the issuer whose Subject Key Identifier is the IKID of the certificates it issued, for revocation status: an Active or Archived issuer, since an Archived one still answers for its certificates
+IssuerBySKID returns the issuer whose Subject Key Identifier is the IKID of the certificates it issued, for revocation status: an Active or Archived issuer, since an Archived one still answers for its certificates. The row says which org it is of, so the lookup takes the generation of every org before it reads.
 
 <a name="Registry.IssuerURLs"></a>
-### func \(\*Registry\) [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L328>)
+### func \(\*Registry\) [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L405>)
 
 ```go
 func (r *Registry) IssuerURLs() *IssuerURLs
@@ -1970,7 +1978,7 @@ func (r *Registry) IssuerURLs() *IssuerURLs
 IssuerURLs returns the public addresses of the issuers of the deployment: the URL templates the settings of an issuer may name and the ones to offer first. A registry without them returns nil, which configures no address and accepts any.
 
 <a name="Registry.Keys"></a>
-### func \(\*Registry\) [Keys](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L312>)
+### func \(\*Registry\) [Keys](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L389>)
 
 ```go
 func (r *Registry) Keys() *Keys
@@ -1979,7 +1987,7 @@ func (r *Registry) Keys() *Keys
 Keys returns the key management of the registry
 
 <a name="Registry.Len"></a>
-### func \(\*Registry\) [Len](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L719>)
+### func \(\*Registry\) [Len](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L865>)
 
 ```go
 func (r *Registry) Len() int
@@ -1988,22 +1996,22 @@ func (r *Registry) Len() int
 Len returns the number of issuers in memory; none after Close
 
 <a name="Registry.Purge"></a>
-### func \(\*Registry\) [Purge](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L669>)
+### func \(\*Registry\) [Purge](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L778>)
 
 ```go
 func (r *Registry) Purge()
 ```
 
-Purge drops every cached issuer and resolution; a lookup that read a label before does not put its resolution back. The registry goes on: Close ends it.
+Purge drops every cached issuer and resolution and raises every generation: a lookup that read a label or a row before does not put its resolution back, nor the issuer it builds from it. The registry goes on: Close ends it.
 
 <a name="Registry.Resolve"></a>
-### func \(\*Registry\) [Resolve](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L337>)
+### func \(\*Registry\) [Resolve](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L418>)
 
 ```go
 func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolution, error)
 ```
 
-Resolve returns the issuer and the profile of a sign request: the profile of the scope, the issuer it binds to \(or the requested one, when the profile binds to any issuer that allows it\), which must be Active, with the profile registered on the issuer. A request with the row of its issuer signs with that issuer, not with the one its label resolves to.
+Resolve returns the issuer and the profile of a sign request: the profile of the scope, the issuer it binds to \(or the requested one, when the profile binds to any issuer that allows it\), which must be Active, with the profile registered on the issuer. A request with the row of its issuer signs with that issuer, not with the one its label resolves to: with the one in memory, or with the one of the row that the registry reads by its ID \(entryOf\). The row of the resolution is the one the issuer was built from, which may be a later version than the lookup or its caller had, and it must be Active too.
 
 <a name="ReportResult"></a>
 ## type [ReportResult](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L246-L253>)
@@ -2022,7 +2030,7 @@ type ReportResult struct {
 ```
 
 <a name="Resolution"></a>
-## type [Resolution](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L230-L242>)
+## type [Resolution](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L305-L318>)
 
 Resolution is the issuer and the profile that sign a request
 
@@ -2030,7 +2038,8 @@ Resolution is the issuer and the profile that sign a request
 type Resolution struct {
     // Issuer signs with the key of Row
     Issuer *authority.Issuer
-    // Row is the issuer row
+    // Row is the issuer row that Issuer was built from, as the registry read
+    // it: a later version than the request passed when the issuer changed
     Row *model.Issuer
     // ProfileRow is the profile row the request resolved to
     ProfileRow *model.CertificateProfile
@@ -2043,7 +2052,7 @@ type Resolution struct {
 ```
 
 <a name="ResolveRequest"></a>
-## type [ResolveRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L213-L227>)
+## type [ResolveRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L285-L302>)
 
 ResolveRequest names the issuer and the profile of a sign request
 
@@ -2060,7 +2069,10 @@ type ResolveRequest struct {
     IssuerLabel string
     // Issuer is the row of the signing issuer, for a request that names it by
     // ID. Its label is not looked up: another issuer may have taken it.
-    // IssuerLabel is ignored
+    // IssuerLabel is ignored. The row says which issuer the caller means and
+    // which version of it the caller read: when no issuer in memory serves
+    // it, the registry reads the row by its ID and signs with the issuer of
+    // what it read.
     Issuer *model.Issuer
 }
 ```
