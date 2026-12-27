@@ -90,6 +90,17 @@ type Options struct {
 // (InvalidateIssuer, InvalidateProfile); a mutation made by another instance
 // is visible after the TTL. Resolutions that fail are not cached.
 //
+// A profile that signs certificates reaches an issuer in memory by its
+// version: a request resolves the label and registers the row on the issuer
+// under a name of that version (addProfile). The profile of the delegated
+// OCSP responder does not: the issuer gets it when it is built and issues
+// the certificate of its responder with it on its own, with no request that
+// resolves a label. So InvalidateProfile also retires the issuers in memory
+// that name the label as their responder in the scope of the change, and
+// they are built again by the next lookup, with the profile the DB has then.
+// An instance that did not make the change keeps the former definition until
+// the TTL, as for every other change.
+//
 // Once an invalidation has returned, no lookup that read a label of that org
 // from the DB before it puts that resolution into memory, of an issuer or of
 // a profile; the lookup still returns what it read to its caller, a request
@@ -108,6 +119,13 @@ type Options struct {
 // than the built one, which builds the issuer again: every update of the
 // settings or the status of an issuer gives its row a greater updated_at. A
 // row that is no longer Active refuses the request.
+//
+// Nor does the guard cover the profile of a delegated OCSP responder that a
+// build reads: an issuer whose build read it before the change, and that is
+// added after InvalidateProfile has returned, is not retired. It keeps the
+// former definition until the TTL, an eviction, a newer row of the issuer or
+// the next invalidation of the profile, also for the requests that name its
+// label: the row of the issuer did not change.
 //
 // A Registry is safe for concurrent use.
 type Registry struct {
@@ -156,6 +174,14 @@ type issuerEntry struct {
 	// provider is the key provider of the org that has the key; nil for a
 	// provider of the deployment
 	provider *KeyProvider
+	// responder is the label of the profile of the delegated OCSP responder
+	// that the settings of the row name and the issuer was built with; empty
+	// for an issuer without one
+	responder string
+	// responderChanged is set by InvalidateProfile when what that label
+	// resolves to in the scope of the issuer may have changed: the issuer
+	// has the former definition and is built again
+	responderChanged atomic.Bool
 }
 
 // ResolveRequest names the issuer and the profile of a sign request
@@ -373,8 +399,8 @@ func (r *Registry) Issuer(ctx context.Context, row *model.Issuer) (*authority.Is
 // of the certificates it issued, for revocation status: an Active or
 // Archived issuer, since an Archived one still answers for its certificates
 func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Issuer, *model.Issuer, error) {
-	for _, e := range r.issuers.Values() {
-		if e.row.Skid == skid && !e.provider.Retired() {
+	for _, e := range r.built() {
+		if e.row.Skid == skid && !e.outdated() {
 			return e.issuer, e.row, nil
 		}
 	}
@@ -401,8 +427,8 @@ func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Is
 // certificate this CA issued (RFC 5280 method 1), so it is looked up in the
 // DB and checked against the key hash of the loaded issuer. A certificate of
 // an issuer that is not in memory and whose key identifier is not its SHA-1
-// key hash is not found. An issuer whose key provider was replaced is built
-// again.
+// key hash is not found. An issuer whose key provider was replaced, or the
+// profile of whose delegated OCSP responder changed, is built again.
 func (r *Registry) IssuerByKeyHash(ctx context.Context, alg crypto.Hash, hash []byte) (*authority.Issuer, *model.Issuer, error) {
 	issuer, row, err := r.issuerInMemory(ctx, func(issuer *authority.Issuer) bool {
 		return bytes.Equal(issuer.KeyHash(alg), hash)
@@ -418,24 +444,26 @@ func (r *Registry) IssuerByKeyHash(ctx context.Context, alg crypto.Hash, hash []
 
 // IssuerByNameHash returns the issuer whose subject name has the hash, as
 // an OCSP request may identify it; only the issuers in memory are matched, and
-// one whose key provider was replaced is built again
+// one whose key provider was replaced, or the profile of whose delegated OCSP
+// responder changed, is built again
 func (r *Registry) IssuerByNameHash(ctx context.Context, alg crypto.Hash, hash []byte) (*authority.Issuer, *model.Issuer, error) {
 	return r.issuerInMemory(ctx, func(issuer *authority.Issuer) bool {
 		return bytes.Equal(issuer.NameHash(alg), hash)
 	})
 }
 
-// issuerInMemory returns the issuer in memory that matches. One whose key
-// provider was replaced, or left the memory, only says which issuer it is:
-// the DB has no index of the hashes, so the entry is what finds the row, which
-// is read and built again.
+// issuerInMemory returns the issuer in memory that matches. One that is
+// outdated (its key provider was replaced or left the memory, or the profile
+// of its delegated OCSP responder changed) only says which issuer it is: the
+// DB has no index of the hashes, so the entry is what finds the row, which is
+// read and built again.
 func (r *Registry) issuerInMemory(ctx context.Context, match func(issuer *authority.Issuer) bool) (*authority.Issuer, *model.Issuer, error) {
 	var retired *issuerEntry
-	for _, e := range r.issuers.Values() {
+	for _, e := range r.built() {
 		if !match(e.issuer) {
 			continue
 		}
-		if !e.provider.Retired() {
+		if !e.outdated() {
 			return e.issuer, e.row, nil
 		}
 		retired = e
@@ -464,12 +492,42 @@ func (r *Registry) InvalidateIssuer(row *model.Issuer) {
 // InvalidateProfile drops the resolutions of the profile label of the scope
 // from memory, after a mutation of the profile is committed: a project
 // profile from its project, an org profile from every project of the org. A
-// lookup that read the label before does not put its resolution back. The
-// issuers in memory that were built with the profile as their delegated OCSP
-// responder are not dropped.
+// lookup that read the label before does not put its resolution back.
+//
+// The issuers in memory whose settings name the label as their delegated
+// OCSP responder, and that resolve it in that scope, were built with what
+// the label resolved to before: they are retired, and the next lookup of
+// each builds it again, which issues the certificate of its responder with
+// the profile the DB has then. They are the issuers of the project for a
+// project profile, also when the profile was added over an org-wide one or
+// removed from over it, and those of the org and of every project of it for
+// an org-wide profile: the issuer of a project that has a profile of its own
+// under the label is built again with that same profile, which costs one
+// build and cannot leave an issuer with a former definition. An issuer that
+// does not name the label as its responder is not touched: a profile that
+// signs certificates reaches it by its version (addProfile). A retired
+// issuer stays in memory until it is built again, since only an issuer in
+// memory says which row a key hash or a name hash of an OCSP request names
+// (issuerInMemory). One whose build read the profile before the mutation and
+// that is added after this call has returned is not retired.
 func (r *Registry) InvalidateProfile(orgID, projectID xdb.ID, label string) {
-	r.invalidate(orgID.UInt64(), func() {
+	org, project := orgID.UInt64(), projectID.UInt64()
+	r.invalidate(org, func() {
 		invalidateLabel(r.profiles, orgID, projectID, label)
+		for _, e := range r.built() {
+			if e.respondsWith(org, project, label) {
+				e.responderChanged.Store(true)
+			}
+		}
+	})
+}
+
+// built returns the issuers in memory, the oldest first. The cache leaves no
+// value in the place of an entry that expired and that it has not removed
+// yet; such an entry is no issuer in memory.
+func (r *Registry) built() []*issuerEntry {
+	return slices.DeleteFunc(r.issuers.Values(), func(e *issuerEntry) bool {
+		return e == nil
 	})
 }
 
@@ -530,8 +588,9 @@ func (r *Registry) Len() int {
 }
 
 // entry returns the built issuer of the row, building it under the lock of
-// its ID when it is not in memory, the row is newer than the build, or the
-// key provider of the org it was built with was replaced
+// its ID when it is not in memory, the row is newer than the build, the key
+// provider of the org it was built with was replaced, or the profile of its
+// delegated OCSP responder changed
 func (r *Registry) entry(ctx context.Context, row *model.Issuer) (*issuerEntry, error) {
 	id := row.ID.UInt64()
 	if e, ok := r.issuers.Get(id); ok && e.serves(row) {
@@ -553,7 +612,28 @@ func (r *Registry) entry(ctx context.Context, row *model.Issuer) (*issuerEntry, 
 
 // serves returns true when the built issuer is the one of the row
 func (e *issuerEntry) serves(row *model.Issuer) bool {
-	return !newer(row, e.row) && !e.provider.Retired()
+	return !newer(row, e.row) && !e.outdated()
+}
+
+// outdated returns true when the issuer is built again whatever row a lookup
+// has: its key provider was replaced, or the profile of its delegated OCSP
+// responder changed. It still says which issuer it is (issuerInMemory).
+func (e *issuerEntry) outdated() bool {
+	return e.provider.Retired() || e.responderChanged.Load()
+}
+
+// respondsWith reports whether the issuer was built with the profile that
+// the label resolved to in the scope as the one of its delegated OCSP
+// responder, or would be now: its settings name the label, and it is of the
+// project, or of the org or any of its projects when the project is zero. An
+// issuer resolves the label in its own project, then in the org, so the
+// org-wide issuers and those of other projects do not see a project profile.
+// An issuer without a responder has none under any label, an empty one too.
+func (e *issuerEntry) respondsWith(orgID, projectID uint64, label string) bool {
+	return e.responder != "" &&
+		e.responder == label &&
+		e.row.OrgID.UInt64() == orgID &&
+		(projectID == 0 || e.row.ProjectID.UInt64() == projectID)
 }
 
 // newer returns true when the row was updated after the built one
@@ -612,17 +692,20 @@ func (r *Registry) build(ctx context.Context, row *model.Issuer) (*issuerEntry, 
 		"issuer", row.Label,
 		"skid", row.Skid)
 	return &issuerEntry{
-		row:      row,
-		issuer:   issuer,
-		allowed:  cfg.AllowedProfiles,
-		provider: kp,
+		row:       row,
+		issuer:    issuer,
+		allowed:   cfg.AllowedProfiles,
+		provider:  kp,
+		responder: acfg.AIA.DelegatedOCSPProfile,
 	}, nil
 }
 
 // responderProfile returns the profile of the delegated OCSP responder that
 // the settings of the issuer name, resolved in the scope of the issuer. It is
 // read from the DB, as the check of the settings reads it: with an older one in
-// memory an issuer that passed the check would not load. It is
+// memory an issuer that passed the check would not load. The issuer keeps it
+// for as long as it is in memory, so a change of what the label resolves to
+// retires the issuer (InvalidateProfile). It is
 // ErrProfileNotFound, or ErrProfileNotAllowed when the profile does not bind to
 // the issuer.
 func (r *Registry) responderProfile(ctx context.Context, row *model.Issuer, cfg *pb.IssuerConfig) (*authority.CertProfile, error) {

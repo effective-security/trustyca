@@ -28,7 +28,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
 | F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-072 | internal/ca: OrgKeyProviders.byID, load, Forget; server/service/backend: verifyKeyProvider, checkKeyProvider | A read that predates `Forget` loads the former version of a key provider again | correctness | LOW      | Open           |
-| F-073 | internal/ca: Registry.InvalidateProfile, responderProfile; server/service/backend: RegisterProfile, DeleteProfile | A changed OCSP responder profile does not reach the issuers in memory | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
 | F-080 | server/service/orgs: DeleteInvite | The withdrawal of an invitation leaves no event and no log | correctness | LOW      | Open           |
@@ -210,6 +209,10 @@ until `ca.issuer_cache_ttl` passes or it is evicted when the issuer is
 archived or destroyed, as another instance does. A request by a label is not
 affected: it reads the label again, and the current row, which is newer than
 the one of the built issuer, builds the issuer again or refuses the request.
+`InvalidateProfile` has the same limit for the profile of a delegated OCSP
+responder, which the build of an issuer reads: an issuer whose build read the
+profile before a change of it, and that is added after the invalidation, is not
+built again and keeps the former definition as long.
 Fix: take the generation before the row is looked up, one of the whole
 registry for `IssuerBySKID`, which has no org before it reads, and compare it
 when the built issuer is added. The change must keep three things: the
@@ -234,19 +237,6 @@ clears the reference of the others, so no usable issuer names a provider that
 is loaded again after its row is deleted. Fix: a generation that `Forget`
 raises and `load` compares, as the registry has for the resolutions of its
 labels.
-
-### F-073: A changed OCSP responder profile does not reach the issuers in memory
-
-An issuer is built with the profile of its delegated OCSP responder
-(`responderProfile`) and keeps it. `RegisterProfile` and `DeleteProfile`
-invalidate the resolutions of the profile only (`InvalidateProfile`), so an
-issuer in memory signs the certificates of its responder with the former
-definition until it is built again: after `ca.issuer_cache_ttl`, an eviction or
-an invalidation of the issuer, on the instance that made the change as on the
-others. The change is checked before it is stored (`checkResponderIssuers`), so
-the issuer still loads with the new definition. Fix: `InvalidateProfile` also
-drops the issuers in memory whose settings name the label in its scope, or the
-backend invalidates the issuers that `ListResponderIssuers` returns.
 
 ### F-074: A failed DB call is answered by the text of its error
 
