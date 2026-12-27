@@ -188,9 +188,7 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 	require.NoError(t, syscall.Mkfifo(filepath.Join(dir, widePipeFile), 0o600))
 	require.NoError(t, os.Chmod(filepath.Join(dir, widePipeFile), 0o644))
 	socket := filepath.Join(dir, socketFile)
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = listener.Close() })
+	require.NoError(t, os.Symlink(listenSocket(t), socket))
 	require.NoError(t, os.Chmod(socket, 0o600))
 	logged := captureLog(t)
 	for name, value := range map[string]string{

@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-133.
+not, since an item is removed when it is fixed. The next free ID is F-136.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -36,15 +36,14 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign | A signing parses the request and verifies its signature twice | performance | LOW      | Open           |
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
-| F-116 | server/appcontainer: checkSQL, dataSourceParams; lib/pq: NewConfig, FindService | A service of the DB connection that is not found is not named | correctness | LOW      | Open           |
 | F-120 | server/appcontainer: provideDb; lib/pq: Connector.open | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open           |
-| F-121 | server/appcontainer: checkSQL; lib/pq: NewConfig, FindService | A service file of the DB connection that is a pipe stops the start without an error | correctness | LOW      | Open           |
 | F-123 | server/appcontainer: provideJwt; porto/pkg/revocation: Validate; porto/gserver/roles | A token whose revocation cannot be read is answered as an invalid one | correctness | LOW      | Open           |
 | F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider | The read and the removal of a one-time code are two calls of the cache | correctness | LOW      | Open           |
 | F-125 | internal/db: New; xdb/migrate: Migrate | A migration that fails with the words "no change" in its error is taken for a DB that is up to date | correctness | LOW      | Open           |
 | F-130 | server/service/auth: handleToken, exchangeCode, grantRefused; golang.org/x/oauth2: Config.Exchange | A code exchange that fails is sent to the token endpoint twice | correctness | LOW      | Open           |
 | F-131 | server/service/auth: clientForMX, providerForEmail | A login by email whose MX lookup fails is answered as an address with no provider | correctness | LOW      | Needs Decision |
 | F-132 | server/service/auth: GetUserInfo, getGithubEmail | The answer of an identity provider for the user is read and logged without a limit | correctness | LOW      | Open           |
+| F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open | A file of the DB connection that is replaced after its check is not seen | correctness | LOW      | Open           |
 
 ## Details
 
@@ -360,18 +359,6 @@ such metadata. Decide whether such an event is refused or its metadata is
 recorded in a form that keeps the bytes, and check the writers of the auth,
 orgs and backend services first.
 
-### F-116: A service of the DB connection that is not found is not named
-
-`checkSQL` answers every error of `pq.NewConfig` with one fixed text, since
-most of them repeat a value of the address: the driver does not accept a
-parameter of the address, or a PG variable of the environment. The driver also
-fails there when `service` or `PGSERVICE` names a service and its file
-(`PGSERVICEFILE`, or `~/.pg_service.conf`) is not there or does not have the
-service. The start and the dry run are refused with that text, which does not
-say that a service is meant. Fix: when a service is named, say in the error that
-the service or its file was not found, without a line of the file, which can have
-a password.
-
 ### F-120: An open of the DB with prefer-standby does not end when no host accepts it
 
 With `target_session_attrs=prefer-standby`, in the address, in
@@ -385,16 +372,6 @@ login, and a pool that is open does the same when it needs a new connection. The
 setting works when a host accepts, so it is not refused. Fix: in the driver, one
 second round; then update the module. Do not reproduce it against a server that is
 in use: the attempts are as fast as the machine allows.
-
-### F-121: A service file of the DB connection that is a pipe stops the start
-
-When `service` or `PGSERVICE` names a service, `pq.NewConfig` opens its file
-(`PGSERVICEFILE`, or `~/.pg_service.conf`) without a look at what it is. The open
-of a pipe waits for a writer, so the start and the dry run stop in `checkSQL`
-without an error. The other files of the connection are refused in this case
-(`checkOpens`), but they are taken from the result of `pq.NewConfig`, which is
-too late for this one. Fix: with F-116, find the service and its file before
-`pq.NewConfig` and check the file with `checkOpens`.
 
 ### F-123: A token whose revocation cannot be read is answered as an invalid one
 
@@ -470,3 +447,17 @@ body, which `writeOauthError` logs. The code exchange reads 1 MiB at most (the
 library) and its cause has the status and the OAuth error only
 (`exchangeAnswer`). Fix: bound the read (`io.LimitReader`) and the part of the
 body that the cause keeps.
+
+### F-135: A file of the DB connection that is replaced after its check is not seen
+
+The files of the connection to the DB (the ones of the TLS, the file of the
+passwords and the file of a service) are checked by `checkSQL` before the driver
+opens them, by their paths, and the driver opens them again at each connection. A
+file that is replaced between the check and the open is not checked, so the open
+can fail with the error of the driver, or wait when the new file is a pipe or
+grows without end. When the DB is opened, `openError` checks the file of a
+service again and answers for the driver. What remains is a file that is changed
+and changed back before that, and the connections that the pool opens later. The
+process does not replace these files itself. Fix: the driver would have to take
+files that are open already, or a limit of time for the open; lib/pq v1.12.3 has
+neither.
