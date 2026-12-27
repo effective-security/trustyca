@@ -34,7 +34,8 @@ type Factory func(
 // CheckSchedule checks the schedule of a task: it is refused when
 // tasks.NewTask of porto refuses it, which is what the function of a factory
 // calls with it. It creates no task that runs. App.scheduleTasks checks each
-// schedule before it invokes that function, in a start and in a dry run.
+// schedule after the container was given that function, which a dry run does
+// not call, and tells the setting in both runs.
 func CheckSchedule(schedule string) error {
 	_, err := tasks.NewTask(schedule)
 	return err

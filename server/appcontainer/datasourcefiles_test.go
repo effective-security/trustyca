@@ -1387,3 +1387,21 @@ func openDB(t *testing.T, dataSource string, params map[string]string) error {
 	require.NoError(t, d.Close())
 	return nil
 }
+
+// TestReadTokenConfig_PinPipe covers the file of a PIN that is no regular file:
+// it is refused without a wait, and the error does not name it
+func TestReadTokenConfig_PinPipe(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, syscall.Mkfifo(filepath.Join(dir, "s3cret"), 0o600))
+	file := filepath.Join(dir, "token.yaml")
+	for name, exp := range map[string]string{
+		"s3cret":    "the file is a pipe or a device",
+		"/dev/zero": "the file is a pipe or a device",
+		"/dev/null": "the file is not a regular file",
+	} {
+		require.NoError(t, os.WriteFile(file, []byte("pin: file:"+name+"\n"), 0o600))
+		_, err := readTokenConfig(settingCryptoDefault, file)
+		assert.EqualError(t, err, "crypto_provider.default: "+file+": the file of its pin: "+exp)
+		assert.NotContains(t, fmt.Sprintf("%+v", err), name)
+	}
+}

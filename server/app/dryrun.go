@@ -50,11 +50,15 @@ const serviceNotRegistered = "service factory is not registered: %q"
 // the function that it runs too: the schedule of a task (scheduleTasks) and
 // the size of the cache of the aia service (service.Checks).
 //
-// It creates no service and no task, and opens no address. It does not check
-// what the loader of a crypto provider refuses, and whether a provider has the
-// key that a setting names; what gserver.Start does after the services of a
-// listener, which reads the files of its TLS; and the metrics. What the
-// container opened is closed by Close.
+// After the services of a listener with a token method it asks for the token
+// parser, as gserver.Start does (checkParser).
+//
+// It creates no service and no task, and opens no address, and it changes
+// nothing of the process: not its environment and not the loaders of xpki. It
+// does not check what the loader of a crypto provider refuses, and whether a
+// provider has the key that a setting names; what else gserver.Start does after
+// the services of a listener, which reads the files of its TLS; and the
+// metrics. What the container opened is closed by Close.
 func (a *App) dryRun() error {
 	check, err := newChecker(a.container, appcontainer.DryRun(a.cfg))
 	if err != nil {
@@ -70,6 +74,10 @@ func (a *App) dryRun() error {
 			return err
 		}
 		err = checkServices(a.cfg, name, svcCfg, check.invoke)
+		if err != nil {
+			return err
+		}
+		err = checkParser(name, svcCfg, check.invoke)
 		if err != nil {
 			return err
 		}

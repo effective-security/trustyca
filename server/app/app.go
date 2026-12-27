@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -289,6 +290,7 @@ func (a *App) Run(startedCh chan<- bool) error {
 		httpServer, err := gserver.Start(name, svcCfg, a.container, service.Factories, opts...)
 		if err != nil {
 			a.stopServers()
+			err = a.parserError(name, svcCfg, err)
 			// the key is the setting of a secret: the error of a file that
 			// cannot be read has the setting and not its value
 			return config.UnreadPathError(serverTLSFiles(name, svcCfg.ServerTLS), err)
@@ -370,12 +372,6 @@ func (a *App) invoke(fn any) error {
 // container in a start. A dry run gives its own (checker.invoke), which has
 // the container build what these functions take and does not call them, so
 // it gets no options.
-//
-// It asks the container for the token parser too, when the listener parses
-// tokens: gserver.Start takes the parser from the container itself, but logs
-// the error of its constructor and goes on without one, and then fails with an
-// error that does not have the cause. It does not ask for a listener without a
-// token method, whose process may have no cache and no token provider.
 func (a *App) serverOptions(name string, svcCfg *gserver.Config, invoke func(fn any) error) ([]gserver.Option, error) {
 	var opts []gserver.Option
 
@@ -424,16 +420,47 @@ func (a *App) serverOptions(name string, svcCfg *gserver.Config, invoke func(fn 
 			return nil, err
 		}
 	}
-
-	// a listener with the auth service needs no question: the function of
-	// the service takes the parser, and its error is returned
-	if parsesTokens(svcCfg.IdentityMap) && !slices.Contains(svcCfg.Services, auth.ServiceName) {
-		err := invoke(func(jwt.Parser) {})
-		if err != nil {
-			return nil, errors.WithMessagef(err, "token parser of the %s server", name)
-		}
-	}
 	return opts, nil
+}
+
+// noParser is the end of the error of gserver.Start for a listener with a token
+// method when the container gave no token parser
+const noParser = ": JWT parser is required"
+
+// checkParser asks the container for the token parser, when the listener parses
+// tokens, and returns the error of its constructor. It does not ask for a
+// listener without a token method, whose process may have no cache and no token
+// provider.
+//
+// gserver.Start asks for the parser itself, after the services of the listener
+// were made and its addresses opened, but logs the error of the constructor and
+// goes on without a parser, and then fails with an error that does not have the
+// cause. So a start asks after that (parserError), and changes nothing of what
+// gserver.Start builds and when; a dry run asks where gserver.Start does, after
+// the services.
+func checkParser(name string, svcCfg *gserver.Config, invoke func(fn any) error) error {
+	if !parsesTokens(svcCfg.IdentityMap) {
+		return nil
+	}
+	err := invoke(func(jwt.Parser) {})
+	if err != nil {
+		return errors.WithMessagef(err, "token parser of the %s server", name)
+	}
+	return nil
+}
+
+// parserError returns the error of the token parser in the place of the one of
+// gserver.Start that says only that there is none (noParser), and any other
+// error of it as it is
+func (a *App) parserError(name string, svcCfg *gserver.Config, err error) error {
+	if !strings.HasSuffix(err.Error(), noParser) {
+		return err
+	}
+	parserErr := checkParser(name, svcCfg, a.invoke)
+	if parserErr != nil {
+		return parserErr
+	}
+	return err
 }
 
 // parsesTokens reports whether an identity map has a token method, which
@@ -713,13 +740,14 @@ func (a *App) scheduleTasks(check func(fn any) error) error {
 			return errors.Errorf("task not registered: %s", task.Name)
 		}
 
-		// what the function of the factory refuses itself, which a dry run
-		// does not call
-		err := trustyTasks.CheckSchedule(task.Schedule)
-		if err != nil {
-			return errors.WithMessagef(err, "failed to create a task: %s: tasks[%d].schedule", task.Name, i)
+		err := invoke(tf(scheduler, task.Name, task.Schedule, task.Args...))
+		// the schedule is what the function refuses itself, after the container
+		// built what it takes: a dry run does not call it, and in a start its
+		// error does not have the setting. An error of the container is kept.
+		refused := trustyTasks.CheckSchedule(task.Schedule)
+		if refused != nil && (err == nil || errors.UnwrapAll(err).Error() == errors.UnwrapAll(refused).Error()) {
+			err = errors.WithMessagef(refused, "tasks[%d].schedule", i)
 		}
-		err = invoke(tf(scheduler, task.Name, task.Schedule, task.Args...))
 		if err != nil {
 			return errors.WithMessagef(err, "failed to create a task: %s", task.Name)
 		}

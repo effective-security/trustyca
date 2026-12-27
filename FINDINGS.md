@@ -435,6 +435,6 @@ crypto providers of `crypto_provider`, that nothing in it uses, and when one of
 them cannot be built the start logs `jwt.Parser not provided` as an ERROR and
 goes on. The dry run does not check them for such a listener, and passes as the
 start does. Fix: in porto, ask for the parser only when the identity map has a
-token method, and return its error then. `App.serverOptions`, which asks for
-the parser before the start, stays for the dry run until porto has the function
-of RM-018.
+token method, and return its error then. `App.parserError`, which asks for the
+parser again after such a start failed, can go then; the dry run keeps its own
+question until porto has the function of RM-018.

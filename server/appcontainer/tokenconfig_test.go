@@ -1,12 +1,14 @@
 package appcontainer
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"maps"
 	mathrand "math/rand/v2"
 	"os"
 	"path/filepath"
@@ -22,6 +24,7 @@ import (
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
+	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/effective-security/xpki/v2/dataprotection"
@@ -85,10 +88,18 @@ func TestTokenConfigError(t *testing.T) {
 	const (
 		token   = "t0ken-s3cret"
 		invalid = "%s: %s: cannot be loaded: its content is not valid"
-		pin     = "%s: %s: unable to read the file of its pin: "
+		pin     = "%s: %s: the file of its pin: "
 		unread  = "%s: unable to read file: "
+		noFile  = pin + "unable to read file: "
 	)
 	dir := t.TempDir()
+	// what a PIN names is never told
+	pinDir := filepath.Join(dir, "s3cret-dir")
+	require.NoError(t, os.Mkdir(pinDir, 0700))
+	pinLong := filepath.Join(dir, "s3cret-long")
+	require.NoError(t, os.WriteFile(pinLong, bytes.Repeat([]byte("t0ken"), maxPinFile), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "s3cret-max"), bytes.Repeat([]byte("t"), maxPinFile), 0600))
+	logged := captureEverything(t)
 	for _, tc := range []struct {
 		name string
 		ext  string
@@ -166,13 +177,37 @@ func TestTokenConfigError(t *testing.T) {
 			// the PIN itself where the name of its file belongs
 			name:    "pin_of_a_missing_file",
 			content: "manufacturer: test\npin: file:" + token + "\n",
-			err:     pin + syscall.ENOENT.Error(),
+			err:     noFile + syscall.ENOENT.Error(),
+			cause:   os.ErrNotExist,
+		},
+		{
+			name:    "pin_of_a_missing_file_with_a_path",
+			content: "manufacturer: test\npin: file:" + filepath.Join(dir, token) + "\n",
+			err:     noFile + syscall.ENOENT.Error(),
+			cause:   os.ErrNotExist,
+		},
+		{
+			name:    "pin_of_a_missing_file_in_json",
+			ext:     ".json",
+			content: `{"Manufacturer": "test", "Pin": "file:` + token + `"}`,
+			err:     noFile + syscall.ENOENT.Error(),
+			cause:   os.ErrNotExist,
+		},
+		{
+			name:    "pin_of_no_name",
+			content: "manufacturer: t0ken\npin: 'file:'\n",
+			err:     pin + "the name of the file is missing: " + os.ErrNotExist.Error(),
 			cause:   os.ErrNotExist,
 		},
 		{
 			name:    "pin_of_a_directory",
-			content: "manufacturer: test\npin: file:" + dir + "\n",
-			err:     pin + syscall.EISDIR.Error(),
+			content: "manufacturer: test\npin: file:" + pinDir + "\n",
+			err:     noFile + syscall.EISDIR.Error(),
+		},
+		{
+			name:    "pin_that_is_too_long",
+			content: "manufacturer: test\npin: file:" + pinLong + "\n",
+			err:     pin + "the file is longer than 65536 bytes",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -228,12 +263,249 @@ func TestTokenConfigError(t *testing.T) {
 					assert.NotContains(t, text, "s3cret", name)
 				}
 			}
+			logger.KV(xlog.TRACE, "captured", tc.name)
+			text := logged()
+			assert.Contains(t, text, tc.name)
+			assert.NotContains(t, text, "t0ken")
+			assert.NotContains(t, text, "s3cret")
+		})
+	}
+
+	// the longest PIN that is taken
+	file := filepath.Join(dir, "max.yaml")
+	require.NoError(t, os.WriteFile(file, []byte("pin: file:s3cret-max\n"), 0600))
+	tc, err := readTokenConfig(settingCryptoDefault, file)
+	require.NoError(t, err)
+	assert.Len(t, tc.Pin(), maxPinFile)
+	assert.NotContains(t, logged(), "s3cret")
+}
+
+// captureEverything collects the log of the process, of every package at the
+// most verbose level, until the test ends. The function that it returns gives
+// what was logged since its last call.
+func captureEverything(t *testing.T) func() string {
+	t.Helper()
+	capture := new(logBuffer)
+	prev := xlog.GetFormatter()
+	xlog.SetFormatter(xlog.NewStringFormatter(capture))
+	xlog.SetGlobalLogLevel(xlog.TRACE)
+	t.Cleanup(func() {
+		xlog.SetGlobalLogLevel(xlog.INFO)
+		xlog.SetFormatter(prev)
+	})
+	return func() string {
+		capture.mu.Lock()
+		defer capture.mu.Unlock()
+		text := capture.buf.String()
+		capture.buf.Reset()
+		return text
+	}
+}
+
+// requireTokenConfig compares readTokenConfig with cryptoprov.LoadTokenConfig,
+// which it is used in the place of: both take the file, and read the same from
+// it, or both refuse it. It returns the PIN, and whether the file was taken.
+func requireTokenConfig(t *testing.T, location string) (string, bool) {
+	t.Helper()
+	tc, err := readTokenConfig(settingCryptoDefault, location)
+	exp, expErr := cryptoprov.LoadTokenConfig(location)
+	require.Equal(t, expErr == nil, err == nil, "%s: %v: %v", location, expErr, err)
+	if err != nil {
+		require.Equal(t, errors.Is(expErr, os.ErrNotExist), errors.Is(err, os.ErrNotExist), "%v: %v", expErr, err)
+		return "", false
+	}
+	require.Equal(t, exp.Manufacturer(), tc.Manufacturer())
+	require.Equal(t, exp.Model(), tc.Model())
+	require.Equal(t, exp.Path(), tc.Path())
+	require.Equal(t, exp.TokenSerial(), tc.TokenSerial())
+	require.Equal(t, exp.TokenLabel(), tc.TokenLabel())
+	require.Equal(t, exp.Pin(), tc.Pin())
+	require.Equal(t, exp.Attributes(), tc.Attributes())
+	return tc.Pin(), true
+}
+
+// TestReadTokenConfig compares the reader with the one of xpki over the formats,
+// the keys and the places of the file of a PIN. It changes the working
+// directory, so it is not parallel.
+func TestReadTokenConfig(t *testing.T) {
+	logged := captureEverything(t)
+	dir, cwd := t.TempDir(), t.TempDir()
+	t.Chdir(cwd)
+	put := func(folder, name, content string) string {
+		path := filepath.Join(folder, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0700))
+		require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+		return path
+	}
+	put(dir, "s3cret-beside", " beside \r\n\n")
+	put(dir, "s3cret-both", "beside")
+	put(cwd, "s3cret-both", "working\r")
+	put(cwd, "sub/s3cret", "sub")
+	absolute := put(t.TempDir(), "s3cret-absolute", "\nabsolute\n")
+	empty := put(dir, "s3cret-empty", "")
+
+	const refused = "refused"
+	for name, exp := range map[string]string{
+		"file:s3cret-beside":   " beside ",
+		"file:s3cret-both":     "working",
+		"file:./sub/s3cret":    "sub",
+		"file:" + absolute:     "\nabsolute",
+		"file:" + empty:        "",
+		"file:s3cret-missing":  refused,
+		"file:sub":             refused,
+		"file:sub/s3cret/none": refused,
+		"file:":                refused,
+		"file: s3cret-beside":  refused,
+		"FILE:s3cret-beside":   "FILE:s3cret-beside",
+		" file:s3cret-beside":  " file:s3cret-beside",
+		"env://HOME":           "env://HOME",
+		"$HOME":                "$HOME",
+		"secret://s3cret":      "secret://s3cret",
+	} {
+		pin := exp
+		location := put(dir, "pin.yaml", "pin: '"+name+"'\n")
+		tc, err := readTokenConfig(settingCryptoDefault, location)
+		text := logged()
+		assert.NotContains(t, text, "s3cret", name)
+		if exp == refused {
+			require.Error(t, err, name)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), "s3cret")
+			pin = ""
+		} else {
+			require.NoError(t, err, name)
+			assert.Equal(t, exp, tc.Pin(), name)
+		}
+		got, ok := requireTokenConfig(t, location)
+		assert.Equal(t, exp != refused, ok, name)
+		assert.Equal(t, pin, got, name)
+		_ = logged()
+	}
+
+	for name, content := range map[string]string{
+		"all.yaml":        "manufacturer: a\nmodel: b\npath: c\ntoken_serial: d\ntoken_label: e\npin: f\nattributes: g\n",
+		"all.json":        `{"Manufacturer":"a","Model":"b","Path":"c","TokenSerial":"d","TokenLabel":"e","Pin":"f","Attributes":"g"}`,
+		"all.toml":        "manufacturer='a'\nmodel='b'\npath='c'\ntoken_serial='d'\ntoken_label='e'\npin='f'\nattributes='g'\n",
+		"all":             "manufacturer: a\nmodel: b\n",
+		"yaml.JSON":       "manufacturer: a\n",
+		"other_case.json": `{"MANUFACTURER":"a","tokenserial":"d","token_serial":"x"}`,
+		"other_case.yaml": "Manufacturer: a\nTokenSerial: d\n",
+		"other_keys.yaml": "x: 1\n",
+		"other_keys.json": `{"x":1}`,
+		"numbers.yaml":    "token_serial: 0123\npin: 1234\nmodel: true\n",
+		"numbers.json":    `{"Pin":1234}`,
+		"twice.yaml":      "pin: a\npin: b\n",
+		"null.yaml":       "pin: null\nmodel: ~\n",
+		"null.json":       "null",
+		"empty.yaml":      "",
+		"empty.json":      "{}",
+		"empty.toml":      "",
+		"list.yaml":       "[]",
+		"documents.yaml":  "model: a\n---\nmodel: b\n",
+	} {
+		_, ok := requireTokenConfig(t, put(dir, name, content))
+		if strings.HasPrefix(name, "all") {
+			assert.True(t, ok, name)
+		}
+	}
+	for _, location := range []string{"", inmemcrypto.ProviderName, "missing.yaml", dir} {
+		requireTokenConfig(t, location)
+	}
+}
+
+// TestProvide_Environment covers the credentials that a constructor sets for the
+// KMS emulators: they are of the whole process, so a constructor that fails, at
+// the list, at a file or at a loader, leaves the environment as it was, and
+// one that does not fail keeps them. A dry run sets none.
+func TestProvide_Environment(t *testing.T) {
+	names := slices.Sorted(maps.Keys(devKMSVariables))
+	environment := func() map[string]string {
+		values := make(map[string]string)
+		for _, name := range names {
+			value, ok := os.LookupEnv(name)
+			if ok {
+				values[name] = value
+			}
+		}
+		return values
+	}
+	for name, before := range map[string]map[string]string{
+		"not_set":    {},
+		"empty":      {envAccessKeyID: "", "AWS_SECRET_ACCESS_KEY": ""},
+		"region_set": {"AWS_DEFAULT_REGION": "eu-west-1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, name := range names {
+				// put back at the end of the test
+				t.Setenv(name, "")
+				require.NoError(t, os.Unsetenv(name))
+			}
+			for name, value := range before {
+				require.NoError(t, os.Setenv(name, value))
+			}
+
+			dir := t.TempDir()
+			dev := filepath.Join(dir, devKMSMarker+".yaml")
+			require.NoError(t, os.WriteFile(dev, []byte("manufacturer: AWSKMS\nmodel: dev\nattributes: Endpoint=http://localhost:1,Region=us-west-2\n"), 0600))
+			unknown := filepath.Join(dir, "unknown.yaml")
+			require.NoError(t, os.WriteFile(unknown, []byte("manufacturer: nosuch\n"), 0600))
+			missing := filepath.Join(dir, "missing.yaml")
+			keys := func(files ...string) config.CA {
+				var c config.CA
+				for i, file := range files {
+					c.KeyProviders = append(c.KeyProviders, config.KeyProvider{
+						Name:   strconv.Itoa(i),
+						Config: file,
+					})
+				}
+				return c
+			}
+			for name, cfg := range map[string]*config.Configuration{
+				"no_default":     {CryptoProv: config.CryptoProv{Providers: []string{dev}}},
+				"not_a_path":     {CryptoProv: config.CryptoProv{Default: dev, Providers: []string{"a\nb"}}},
+				"missing_file":   {CryptoProv: config.CryptoProv{Default: dev, Providers: []string{missing}}},
+				"unknown_loader": {CryptoProv: config.CryptoProv{Default: dev, Providers: []string{unknown}}},
+				"twice":          {CryptoProv: config.CryptoProv{Default: dev, Providers: []string{dev}}},
+				"key_missing":    {CA: keys(dev, missing)},
+				"key_not_a_path": {CA: keys(dev, "a\nb")},
+				"key_unknown":    {CA: keys(dev, unknown)},
+				"key_twice":      {CA: keys(dev, dev)},
+			} {
+				_ = dryRunChecks(t, cfg)
+				assert.Equal(t, before, environment(), "%s: the dry run", name)
+				require.Error(t, construct(t, cfg), name)
+				assert.Equal(t, before, environment(), name)
+			}
+
+			for _, cfg := range []*config.Configuration{
+				{CryptoProv: config.CryptoProv{Default: inmemcrypto.ProviderName, Providers: []string{dev}}},
+				{CA: keys(dev)},
+			} {
+				require.NoError(t, dryRunChecks(t, cfg))
+				assert.Equal(t, before, environment())
+				require.NoError(t, construct(t, cfg))
+				assert.Equal(t, devKMSVariables, environment())
+				for name := range devKMSVariables {
+					value, ok := before[name]
+					if ok {
+						require.NoError(t, os.Setenv(name, value))
+					} else {
+						require.NoError(t, os.Unsetenv(name))
+					}
+				}
+			}
+
+			// credentials of the environment are kept
+			require.NoError(t, os.Setenv(envAccessKeyID, "mine"))
+			kept := environment()
+			require.NoError(t, construct(t, &config.Configuration{CA: keys(dev)}))
+			assert.Equal(t, kept, environment())
 		})
 	}
 }
 
 // TestTokenConfigError_Generated gives the reader files of generated text
-// around a PIN: no error has a part of it
+// around a PIN: no error and no log has a part of it, and it reads what the
+// reader of xpki does
 func TestTokenConfigError_Generated(t *testing.T) {
 	const pin = "qzxjkvwq"
 	pieces := []string{
@@ -242,6 +514,7 @@ func TestTokenConfigError_Generated(t *testing.T) {
 	}
 	dir := t.TempDir()
 	random := mathrand.New(mathrand.NewPCG(1, 2))
+	logged := captureEverything(t)
 	refused := 0
 	for i := range 3000 {
 		var content strings.Builder
@@ -254,6 +527,12 @@ func TestTokenConfigError_Generated(t *testing.T) {
 		file := filepath.Join(dir, strconv.Itoa(i%3)+[]string{".yaml", ".json", ".toml"}[i%3])
 		require.NoError(t, os.WriteFile(file, []byte(content.String()), 0600))
 		_, err := readTokenConfig(settingCryptoDefault, file)
+		log := logged()
+		requireTokenConfig(t, file)
+		_ = logged()
+		for part := 0; part+4 <= len(pin); part++ {
+			require.NotContains(t, log, pin[part:part+4], "%q", content.String())
+		}
 		if err == nil {
 			continue
 		}
@@ -573,7 +852,7 @@ func TestDescribedProvider(t *testing.T) {
 	} {
 		tc, err := readTokenConfig(settingCryptoDefault, location)
 		require.NoError(t, err)
-		loaded, err := loadProvider(location, tc)
+		loaded, err := new(devKMSEnv).loadProvider(location, tc)
 		require.NoError(t, err)
 		closing(t).OnClose(newCryptoProviders(settingCrypto, []cryptoprov.Provider{loaded}, 0))
 		described, err := describeProvider(location, tc)

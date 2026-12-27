@@ -859,15 +859,65 @@ const devKMSMarker = "aws-dev-kms"
 // of an org
 const softwareProviderDescription = "Software keys, stored wrapped in the database: for development only"
 
-// setDevKMSEnv gives the AWS SDK the credentials the KMS emulators of the
-// local stack ignore, when a token configuration is one of theirs and the
-// environment has none
-func setDevKMSEnv(location string) {
-	if strings.Contains(location, devKMSMarker) && os.Getenv("AWS_ACCESS_KEY_ID") == "" {
-		os.Setenv("AWS_ACCESS_KEY_ID", "notusedbyemulator")
-		os.Setenv("AWS_SECRET_ACCESS_KEY", "notusedbyemulator")
-		os.Setenv("AWS_DEFAULT_REGION", "us-west-2")
+// envAccessKeyID is the variable that the credentials of the AWS SDK start with
+const envAccessKeyID = "AWS_ACCESS_KEY_ID"
+
+// devKMSVariables are what the AWS SDK needs for the KMS emulators of the local
+// stack, which ignore the credentials
+var devKMSVariables = map[string]string{
+	envAccessKeyID:          "notusedbyemulator",
+	"AWS_SECRET_ACCESS_KEY": "notusedbyemulator",
+	"AWS_DEFAULT_REGION":    "us-west-2",
+}
+
+// devKMSEnv is the change of the environment of the process that a constructor
+// of crypto providers makes for the KMS emulators. The environment is of every
+// AWS client of the process, so a constructor that fails puts it back
+// (restore). Only the constructors have one: a dry run changes no environment.
+type devKMSEnv struct {
+	// former has the values before the change, nil for a variable that was not
+	// set; it is nil when nothing was changed
+	former map[string]*string
+}
+
+// set gives the environment the credentials, when a token configuration is one
+// of an emulator and the environment has none
+func (e *devKMSEnv) set(locations ...string) {
+	ofEmulator := slices.ContainsFunc(locations, func(location string) bool {
+		return strings.Contains(location, devKMSMarker)
+	})
+	if !ofEmulator || os.Getenv(envAccessKeyID) != "" {
+		return
 	}
+	e.former = make(map[string]*string, len(devKMSVariables))
+	for name, value := range devKMSVariables {
+		former, ok := os.LookupEnv(name)
+		if ok {
+			e.former[name] = &former
+		} else {
+			e.former[name] = nil
+		}
+		_ = os.Setenv(name, value)
+	}
+}
+
+// restore puts back what set changed
+func (e *devKMSEnv) restore() {
+	for name, value := range e.former {
+		if value == nil {
+			_ = os.Unsetenv(name)
+		} else {
+			_ = os.Setenv(name, *value)
+		}
+	}
+	e.former = nil
+}
+
+// loadProvider loads the crypto provider with the loader of its manufacturer,
+// the providerLoader of a start
+func (e *devKMSEnv) loadProvider(location string, tc cryptoprov.TokenConfig) (cryptoprov.Provider, error) {
+	e.set(location)
+	return cryptoprov.LoadProviderFromConfig(tc)
 }
 
 // registerPKCS11 registers the PKCS#11 loader for the manufacturers; one
@@ -912,8 +962,8 @@ func checkCrypto(cfg *config.Configuration) error {
 // refuses what checkCrypto does, a token configuration that cannot be read
 // (readTokenConfig), what load refuses, and two providers with one
 // manufacturer and model (cryptoprov.Crypto.Add). provideCrypto runs it with
-// loadProvider, and a dry run with describeProvider (DryRun). When it fails,
-// the providers that were loaded are closed.
+// devKMSEnv.loadProvider, and a dry run with describeProvider (DryRun). When it
+// fails, the providers that were loaded are closed.
 func loadCrypto(cfg *config.Configuration, load providerLoader) (_ *cryptoprov.Crypto, err error) {
 	err = checkCrypto(cfg)
 	if err != nil {
@@ -963,14 +1013,23 @@ func loadCrypto(cfg *config.Configuration, load providerLoader) (_ *cryptoprov.C
 // with the closer, which closes them after what was built with them (the
 // token signer of provideJwt, which has nothing to close itself). Without a
 // closer the caller closes the providers of the result.
-func provideCrypto(cfg *config.Configuration, closer CloseRegistrator) (*cryptoprov.Crypto, error) {
+func provideCrypto(cfg *config.Configuration, closer CloseRegistrator) (_ *cryptoprov.Crypto, err error) {
 	registerPKCS11(cfg.CryptoProv.PKCS11Manufacturers)
-	// for every provider before the first one is loaded
-	setDevKMSEnv(cfg.CryptoProv.Default)
-	for _, location := range cfg.CryptoProv.Providers {
-		setDevKMSEnv(location)
+	// the list is checked before the environment is changed
+	err = checkCrypto(cfg)
+	if err != nil {
+		return nil, err
 	}
-	crypto, err := loadCrypto(cfg, loadProvider)
+	env := new(devKMSEnv)
+	defer func() {
+		if err != nil {
+			env.restore()
+		}
+	}()
+	// for every provider before the first one is loaded
+	env.set(cfg.CryptoProv.Default)
+	env.set(cfg.CryptoProv.Providers...)
+	crypto, err := loadCrypto(cfg, env.loadProvider)
 	if err != nil {
 		return nil, err
 	}
@@ -1178,9 +1237,9 @@ func loadKeyProviders(cfg *config.Configuration, load providerLoader) (_ []*ca.K
 // providers. It refuses what loadKeyProviders and ca.NewKeys do: a token
 // configuration that cannot be read, what load refuses, a name, an authority
 // type or an org that is not valid, two providers with one name, and one
-// crypto provider listed twice. provideCA runs it with loadProvider, and a dry
-// run with describeProvider (DryRun). When it fails, the providers that were
-// loaded are closed.
+// crypto provider listed twice. provideCA runs it with devKMSEnv.loadProvider,
+// and a dry run with describeProvider (DryRun). When it fails, the providers
+// that were loaded are closed.
 func loadKeys(cfg *config.Configuration, dp dataprotection.Provider, load providerLoader) (*ca.Keys, *cryptoProviders, error) {
 	providers, err := loadKeyProviders(cfg, load)
 	if err != nil {
@@ -1333,7 +1392,13 @@ func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.Ca
 		return nil, err
 	}
 	registerPKCS11(cfg.CA.PKCS11Manufacturers)
-	keys, loaded, err := loadKeys(cfg, dp, loadProvider)
+	env := new(devKMSEnv)
+	defer func() {
+		if err != nil {
+			env.restore()
+		}
+	}()
+	keys, loaded, err := loadKeys(cfg, dp, env.loadProvider)
 	if err != nil {
 		return nil, err
 	}

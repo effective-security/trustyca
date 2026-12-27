@@ -539,7 +539,7 @@ func TestLoadKeyProviders(t *testing.T) {
 			},
 		},
 	}
-	providers, err := loadKeyProviders(cfg, loadProvider)
+	providers, err := loadKeyProviders(cfg, new(devKMSEnv).loadProvider)
 	require.NoError(t, err)
 	// the caller closes what it loads
 	closing(t).OnClose(keyProvidersCloser(providers, 0))
@@ -570,7 +570,7 @@ func TestLoadKeyProviders(t *testing.T) {
 
 	// without software keys there is no software provider
 	cfg.CA.AllowSoftwareKeys = false
-	providers, err = loadKeyProviders(cfg, loadProvider)
+	providers, err = loadKeyProviders(cfg, new(devKMSEnv).loadProvider)
 	require.NoError(t, err)
 	closing(t).OnClose(keyProvidersCloser(providers, 0))
 	assert.Len(t, providers, 2)

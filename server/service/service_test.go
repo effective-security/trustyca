@@ -38,6 +38,7 @@ func TestChecks(t *testing.T) {
 	for name, check := range service.Checks {
 		assert.Contains(t, service.Factories, name)
 		assert.NoError(t, check(new(config.Configuration)), "the defaults of %s", name)
+		assert.Error(t, check(nil), "%s without a configuration", name)
 	}
 }
 

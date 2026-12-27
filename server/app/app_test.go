@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	stdcrypto "crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -37,14 +38,14 @@ import (
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/server/appcontainer"
-	"github.com/effective-security/trustyca/server/service"
-	"github.com/effective-security/trustyca/server/service/auth"
 	trustyTasks "github.com/effective-security/trustyca/server/tasks"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/x/guid"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
+	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
@@ -864,6 +865,14 @@ func Test_App_DryRun_Start(t *testing.T) {
 		{
 			name:   "seed_missing_tasks",
 			tasks:  "tasks: [{name: key_provider_check, schedule: every 1 hour}]\n",
+			args:   aia,
+			noSeed: true,
+			err:    "TRUSTYCA_DP_SEED not defined",
+		},
+		{
+			// an error of the container comes before the one of the schedule
+			name:   "seed_missing_and_schedule_invalid",
+			tasks:  "tasks: [{name: key_provider_check, schedule: nope}]\n",
 			args:   aia,
 			noSeed: true,
 			err:    "TRUSTYCA_DP_SEED not defined",
@@ -1782,38 +1791,175 @@ func Test_App_DryRun_ServiceSettings(t *testing.T) {
 	}
 }
 
-// Test_parsesTokens covers the listeners that need the token parser, and that
-// the function of the auth service takes the parser itself: the listener of
-// that service is not asked about in serverOptions
-func Test_parsesTokens(t *testing.T) {
+// Test_checkParser covers the listeners that need the token parser: only one with
+// a token method in its identity map is asked about, by the dry run and after a
+// start that failed for the parser, and never before gserver.Start
+func Test_checkParser(t *testing.T) {
 	assert.False(t, parsesTokens(nil))
 	assert.False(t, parsesTokens(new(roles.IdentityMap)))
 	assert.False(t, parsesTokens(&roles.IdentityMap{TLS: roles.GenericIdentityMap{Enabled: true}}))
-	assert.True(t, parsesTokens(&roles.IdentityMap{JWT: roles.JWTIdentityMap{Enabled: true}}))
-	assert.True(t, parsesTokens(&roles.IdentityMap{DPoP: roles.JWTIdentityMap{Enabled: true}}))
+	jwtMap := &roles.IdentityMap{JWT: roles.JWTIdentityMap{Enabled: true}}
+	dpopMap := &roles.IdentityMap{DPoP: roles.JWTIdentityMap{Enabled: true}}
+	assert.True(t, parsesTokens(jwtMap))
+	assert.True(t, parsesTokens(dpopMap))
 
-	parser := reflect.TypeFor[jwt.Parser]()
-	fn := reflect.TypeOf(service.Factories[auth.ServiceName](noServer{}))
-	assert.Contains(t, slices.Collect(fn.Ins()), parser)
-
-	// what the options of a listener ask the container for
-	asked := func(name string, svcCfg *gserver.Config) []reflect.Type {
-		var types []reflect.Type
-		_, err := new(App).serverOptions(name, svcCfg, func(fn any) error {
-			types = slices.AppendSeq(types, reflect.TypeOf(fn).Ins())
-			return nil
-		})
-		require.NoError(t, err)
-		return types
+	refused := errors.New("refused")
+	var asked []reflect.Type
+	invoke := func(fn any) error {
+		asked = slices.AppendSeq(asked, reflect.TypeOf(fn).Ins())
+		return refused
 	}
-	tokens := &roles.IdentityMap{JWT: roles.JWTIdentityMap{Enabled: true}}
-	assert.Equal(t, []reflect.Type{parser}, asked(config.AIAServerName, &gserver.Config{IdentityMap: tokens}))
-	assert.Empty(t, asked(config.AIAServerName, &gserver.Config{IdentityMap: new(roles.IdentityMap)}))
-	assert.Empty(t, asked(config.AIAServerName, new(gserver.Config)))
-	assert.Empty(t, asked(config.AIAServerName, &gserver.Config{
-		IdentityMap: tokens,
-		Services:    []string{auth.ServiceName},
-	}))
+	assert.NoError(t, checkParser(config.AIAServerName, new(gserver.Config), invoke))
+	assert.NoError(t, checkParser(config.AIAServerName, &gserver.Config{IdentityMap: new(roles.IdentityMap)}, invoke))
+	assert.Empty(t, asked)
+	err := checkParser(config.AIAServerName, &gserver.Config{IdentityMap: jwtMap}, invoke)
+	assert.EqualError(t, err, "token parser of the aia server: refused")
+	assert.ErrorIs(t, err, refused)
+	assert.Equal(t, []reflect.Type{reflect.TypeFor[jwt.Parser]()}, asked)
+
+	// the options of a start do not ask for it
+	asked = nil
+	_, err = new(App).serverOptions(config.AIAServerName, &gserver.Config{IdentityMap: jwtMap}, invoke)
+	require.NoError(t, err)
+	assert.Empty(t, asked)
+
+	// noParser is the text of porto
+	for _, idm := range []*roles.IdentityMap{jwtMap, dpopMap} {
+		_, err = roles.New(idm, nil)
+		require.Error(t, err)
+		assert.True(t, strings.HasSuffix(err.Error(), noParser), "%v", err)
+	}
+
+	// any other error of a start is kept, and so is the one of a parser that
+	// the container gives when it is asked again
+	other := errors.New("address already in use")
+	app := new(App)
+	app.container = dig.New()
+	svcCfg := &gserver.Config{IdentityMap: jwtMap}
+	assert.Equal(t, other, app.parserError(config.AIAServerName, svcCfg, other))
+	missing := errors.New("unable to create roles AuthZ: jwt" + noParser)
+	assert.ErrorContains(t, app.parserError(config.AIAServerName, svcCfg, missing), "token parser of the aia server: ")
+	require.NoError(t, app.container.Provide(func() jwt.Parser { return nil }))
+	assert.Equal(t, missing, app.parserError(config.AIAServerName, svcCfg, missing))
+}
+
+// vendorProvider is a crypto provider of a vendor of the test, whose signing
+// key is in it
+type vendorProvider struct {
+	closedProvider
+	key *ecdsa.PrivateKey
+}
+
+func (p *vendorProvider) GetKey(context.Context, string) (stdcrypto.PrivateKey, error) {
+	return p.key, nil
+}
+
+// Test_App_Start_ParserAfterServices covers the order in which a start builds
+// the token parser of a listener without the auth service: after the services of
+// the listener, as gserver.Start does. The crypto provider of the key of the
+// tokens is of a vendor that only ca.pkcs11_manufacturers names, which the
+// constructor of the issuer registry registers.
+func Test_App_Start_ParserAfterServices(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	vendor := "trustyca-test-" + guid.MustCreate()
+	t.Cleanup(func() { _, _ = cryptoprov.Unregister(vendor) })
+	dir := t.TempDir()
+	put := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+		return path
+	}
+	override := put("override.yaml", noMigrations+
+		"cache: {provider: memory}\n"+
+		"crypto_provider: {default: '"+put("vendor.yaml", "manufacturer: "+vendor+"\nmodel: svc\n")+"'}\n"+
+		"auth: {jwt_provider: '"+put("tokens.yaml", "issuer: trustyca\nprivate_key: 'pkcs11:manufacturer="+vendor+";model=svc;serial=1;id=1;type=private'\n")+"'}\n"+
+		"ca: {pkcs11_manufacturers: ['"+vendor+"']}\n"+
+		"servers: {backend: {identity_map: {jwt: {enabled: true}}}}\n"+
+		"tasks: [{name: unknown}]\n")
+
+	app := NewApp([]string{
+		"--cfg", cfgFile,
+		"--cfg-override", override,
+		"--wfe-listen-url", "none",
+		"--aia-listen-url", "none",
+		"--backend-listen-url", testutils.CreateURL("http", "localhost"),
+	})
+	var built []string
+	app.WithContainerFactory(func() (*dig.Container, error) {
+		return appcontainer.NewContainerFactory(app).
+			WithConfigurationProvider(app.Configuration).
+			WithCAProvider(func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb, closer appcontainer.CloseRegistrator) (*ca.Registry, error) {
+				built = append(built, "registry")
+				for _, manufacturer := range cfg.CA.PKCS11Manufacturers {
+					err := cryptoprov.Register(manufacturer, func(tc cryptoprov.TokenConfig) (cryptoprov.Provider, error) {
+						built = append(built, "provider")
+						return &vendorProvider{
+							closedProvider: closedProvider{
+								Provider: inmemcrypto.NewProvider(),
+								cfg:      tc,
+								closed:   func(string) {},
+							},
+							key: key,
+						}, nil
+					})
+					if err != nil {
+						return nil, err
+					}
+				}
+				keys, err := ca.NewKeys(nil, dp)
+				if err != nil {
+					return nil, err
+				}
+				registry := ca.NewRegistry(caDb, keys, ca.Options{})
+				closer.OnClose(registry)
+				return registry, nil
+			}).
+			CreateContainerWithDependencies()
+	})
+	defer func() { assert.NoError(t, app.Close()) }()
+	assert.EqualError(t, app.Run(nil), "task not registered: unknown", "the listener started")
+	assert.Equal(t, []string{"registry", "provider"}, built)
+}
+
+// Test_App_DryRun_KeepsProcess covers what a dry run leaves of the process as it
+// is: the environment, also with the token configuration of a KMS emulator, for
+// which a start sets credentials, and the loaders of xpki, also with vendors of
+// PKCS#11
+func Test_App_DryRun_KeepsProcess(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err)
+	for _, name := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION"} {
+		t.Setenv(name, "")
+	}
+	dir := t.TempDir()
+	dev := filepath.Join(dir, "aws-dev-kms.yaml")
+	require.NoError(t, os.WriteFile(dev, []byte("manufacturer: AWSKMS\nmodel: dev\n"), 0600))
+	override := filepath.Join(dir, "override.yaml")
+	vendor := "trustyca-test-" + guid.MustCreate()
+	require.NoError(t, os.WriteFile(override, []byte(noMigrations+
+		"crypto_provider: {default: '"+dev+"', pkcs11_manufacturers: ['"+vendor+"-1']}\n"+
+		"ca: {pkcs11_manufacturers: ['"+vendor+"-2'], key_providers: [{name: dev, config: '"+dev+"'}]}\n"), 0600))
+	app := NewApp([]string{
+		"--dry-run",
+		"--cfg", cfgFile,
+		"--cfg-override", override,
+		"--wfe-listen-url", testutils.CreateURL("http", "localhost"),
+		"--backend-listen-url", testutils.CreateURL("http", "localhost"),
+		"--aia-listen-url", testutils.CreateURL("http", "localhost"),
+	})
+	defer func() { assert.NoError(t, app.Close()) }()
+	// the loader of the configuration sets variables of its own
+	_, err = app.Configuration()
+	require.NoError(t, err)
+	environment, loaders := os.Environ(), cryptoprov.Registered()
+	require.NoError(t, app.Run(nil))
+	assert.ElementsMatch(t, environment, os.Environ())
+	assert.ElementsMatch(t, loaders, cryptoprov.Registered())
 }
 
 // Test_checkServices covers the services of a listener in a dry run: they are

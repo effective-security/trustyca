@@ -69,6 +69,9 @@ func Factory(server gserver.GServer) any {
 // dry run, which does not call that function: `aia.ocsp_cache_size`. It
 // makes the cache as New does and keeps nothing of it.
 func CheckConfig(cfg *config.Configuration) error {
+	if cfg == nil {
+		return errors.New("aia.CheckConfig: invalid parameter")
+	}
 	_, err := newConfiguredCache(cfg)
 	return err
 }

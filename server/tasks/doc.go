@@ -14,9 +14,9 @@
 //	    schedule: "every 1 hour"
 //
 // A factory does nothing but return that function. A dry run of the app looks
-// the name up, checks the schedule (CheckSchedule, as a start does), calls the
-// factory and asks the container for the parameters of the function without
-// calling it: it creates no task.
+// the name up, calls the factory, asks the container for the parameters of the
+// function without calling it, and checks the schedule (CheckSchedule, as a start
+// does): it creates no task.
 //
 // Every task runs once when it is scheduled, then on its schedule: a factory
 // must start that first run, since the shutdown of the app waits for the runs in

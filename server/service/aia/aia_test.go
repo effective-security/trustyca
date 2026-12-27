@@ -22,6 +22,7 @@ func TestFactory(t *testing.T) {
 	cadb := mocktrustycadb.NewMockCaReadonlyDb(ctrl)
 	_, err := aia.New(nil, cadb, nil)
 	assert.EqualError(t, err, "aia.New: invalid parameter")
+	assert.EqualError(t, aia.CheckConfig(nil), "aia.CheckConfig: invalid parameter")
 	_, err = aia.New(&config.Configuration{}, nil, nil)
 	assert.EqualError(t, err, "aia.New: invalid parameter")
 	_, err = aia.New(&config.Configuration{AIA: config.AIA{OcspCacheSize: -1}}, cadb, nil)
