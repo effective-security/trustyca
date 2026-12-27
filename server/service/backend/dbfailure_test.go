@@ -147,7 +147,7 @@ func TestService_DbFailure(t *testing.T) {
 				ctrl := gomock.NewController(t)
 				cadb := mocktrustycadb.NewMockCaDb(ctrl)
 				orgsdb := mocktrustycadb.NewMockOrgsDb(ctrl)
-				svc := New(cadb, orgsdb, newFakeAuthorizer(), core.NewRegistry(cadb, keys, core.Options{}))
+				svc := New(cadb, orgsdb, newFakeAuthorizer(), NewTestRegistry(t, cadb, keys, core.Options{}))
 				failure := errors.New(text)
 				requireServerFailure(t, tc.call(cadb, orgsdb, svc, failure), tc.msg, failure)
 			}
