@@ -52,6 +52,9 @@ const (
 	noCertificateRecord  = "certificate record is required"
 	noCertificate        = "certificate is required"
 	noCheckedCertificate = "checked certificate is required"
+	// otherProfile is the refusal of a request that names another profile
+	// than the one of its resolution
+	otherProfile = "request names a profile other than the resolved one"
 	// serialDigits is the length of the longest serial number in decimal:
 	// one of 20 bytes without its first bit
 	serialDigits = 48
@@ -434,9 +437,8 @@ func TestPreviewCertificate_Refused(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		// profile is the profile of the resolution, the peer profile when
-		// empty, and named the profile the request names, when it is another
+		// empty
 		profile string
-		named   string
 		tmpl    *x509.CertificateRequest
 		subject *csr.X509Subject
 		rec     ca.CertificateRecord
@@ -531,13 +533,6 @@ func TestPreviewCertificate_Refused(t *testing.T) {
 			notBefore: start.Add(9 * tenth),
 			notAfter:  start.Add(11 * tenth),
 		},
-		{
-			name:    "no profile of the issuer",
-			named:   unknownProfile,
-			tmpl:    &x509.CertificateRequest{Subject: pkix.Name{CommonName: "peer.example.com"}},
-			err:     "unsupported profile: " + unknownProfile,
-			request: true,
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -546,7 +541,7 @@ func TestPreviewCertificate_Refused(t *testing.T) {
 			rec.OrgID, rec.Profile = orgID, res.ProfileRow.Label
 			req := csr.SignRequest{
 				Request:   peerCSR(t, tc.tmpl),
-				Profile:   cmp.Or(tc.named, res.ProfileName),
+				Profile:   res.ProfileName,
 				Subject:   tc.subject,
 				NotBefore: tc.notBefore,
 				NotAfter:  tc.notAfter,
@@ -604,6 +599,11 @@ func TestPreviewCertificate_Incomplete(t *testing.T) {
 	crt, crtPEM, err := res.Issuer.Sign(t.Context(), req)
 	require.NoError(t, err)
 	noRecord := (*ca.CertificateRecord)(nil)
+	// a second profile of the same issuer: the issuer in memory has both
+	f.profile(orgID, xdb.ID(0), peerProfileDef(peerOwn, issuerLabel, "168h"))
+	other := f.signer(h.issuer, peerOwn)
+	require.Same(t, res.Issuer, other.Issuer)
+	require.NotEqual(t, res.ProfileName, other.ProfileName)
 
 	for _, tc := range []struct {
 		name string
@@ -630,6 +630,35 @@ func TestPreviewCertificate_Incomplete(t *testing.T) {
 			name: "check without a record",
 			call: func() (any, error) { return ca.PreviewCertificate(res, nil, req) },
 			err:  noCertificateRecord,
+		},
+		{
+			name: "check of a request that names another profile of the issuer",
+			call: func() (any, error) {
+				return ca.PreviewCertificate(res, rec, csr.SignRequest{
+					Request: req.Request,
+					Profile: other.ProfileName,
+				})
+			},
+			err: otherProfile,
+		},
+		{
+			name: "check of a request that names no profile of the issuer",
+			call: func() (any, error) {
+				return ca.PreviewCertificate(res, rec, csr.SignRequest{
+					Request: req.Request,
+					Profile: unknownProfile,
+				})
+			},
+			err: otherProfile,
+		},
+		{
+			name: "check of a request that names no profile",
+			call: func() (any, error) {
+				return ca.PreviewCertificate(res, rec, csr.SignRequest{
+					Request: req.Request,
+				})
+			},
+			err: otherProfile,
 		},
 		{
 			name: "signature of no check",

@@ -742,7 +742,7 @@ func (c *Catalog) Templates() []*pb.CertProfile
 Templates returns a copy of the templates, in the order of their labels
 
 <a name="CertificateRecord"></a>
-## type [CertificateRecord](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L41-L52>)
+## type [CertificateRecord](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L44-L55>)
 
 CertificateRecord is what the record of a certificate has that the certificate does not: its scope, the label of its profile, and the label and the metadata the client gives it. With a certificate it makes the row db.CaDb.RegisterCertificate stores \(Row\), and the same row for a certificate that is not signed yet, which is checked before the issuer signs \(PreviewRow\).
 
@@ -762,7 +762,7 @@ type CertificateRecord struct {
 ```
 
 <a name="CertificateRecord.PreviewRow"></a>
-### func \(\*CertificateRecord\) [PreviewRow](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L87>)
+### func \(\*CertificateRecord\) [PreviewRow](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L90>)
 
 ```go
 func (r *CertificateRecord) PreviewRow(issuer *authority.Issuer, crt *x509.Certificate) (*model.Certificate, error)
@@ -771,7 +771,7 @@ func (r *CertificateRecord) PreviewRow(issuer *authority.Issuer, crt *x509.Certi
 PreviewRow returns the row of a certificate the issuer has not signed yet \(authority.Issuer.Preview\), checked as the DB checks a row before it stores it \(model.Certificate.Validate, which db.CaDb.RegisterCertificate runs\): a subject the row does not hold, as one that is empty, too long or has a NUL character, a label or metadata with one, a validity that is empty once it is encoded, and any other column that the model refuses. The certificate has the subject, the names, the extensions and the validity of the signed one when the issuer signs the validity of the preview \(CheckedCertificate.Sign, SubordinateRequest.Pinned\), so the row differs from the stored one only in what a signature makes anew: the serial number, the digest and the PEM. What refuses the row is of the request: ErrInvalidIssuerRequest for errors.Is, with the message of the validation, which names the column and not its value. A record, an issuer or a certificate that is missing is an error that is not of the request.
 
 <a name="CertificateRecord.Row"></a>
-### func \(\*CertificateRecord\) [Row](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L61>)
+### func \(\*CertificateRecord\) [Row](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L64>)
 
 ```go
 func (r *CertificateRecord) Row(issuer *authority.Issuer, crt *x509.Certificate, pem string) (*model.Certificate, error)
@@ -855,7 +855,7 @@ func FindChainRevocation(ctx context.Context, reader CrlReader, row *model.Issue
 FindChainRevocation looks the certificate of an issuer row and the ones of the CAs above it up in the CRLs the deployment serves, and returns the first one that is revoked, from the issuer up, or nil. A CRL counts when the CA of the chain signed it under its name, and also past its next update: what it revokes stays revoked until a newer CRL says otherwise. A CA without a CRL here revokes nothing the deployment knows of. A stored CRL that does not parse is an error, never a certificate in good standing.
 
 <a name="CheckedCertificate"></a>
-## type [CheckedCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L114-L125>)
+## type [CheckedCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L117-L128>)
 
 CheckedCertificate is a request of a certificate that PreviewCertificate checked: the row of the certificate the issuer would sign, and what signs that certificate and no other \(Sign\). It is made by PreviewCertificate only, so no certificate is signed here without a record whose row was checked. It holds the record and the request as they were checked, in copies of its own \(ownRequest, ownRecord\): what the caller does with its record, with its request or with Row after the check changes neither the certificate that is signed nor its row.
 
@@ -870,20 +870,20 @@ type CheckedCertificate struct {
 ```
 
 <a name="PreviewCertificate"></a>
-### func [PreviewCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L195>)
+### func [PreviewCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L201>)
 
 ```go
 func PreviewCertificate(res *Resolution, rec *CertificateRecord, req csr.SignRequest) (*CheckedCertificate, error)
 ```
 
-PreviewCertificate checks the request of a certificate before its signature and returns the row CheckedCertificate.Sign would return for it, without a signature: the issuer builds the certificate it would sign with the profile of the resolution \(authority.Issuer.Preview, which runs the code of the signature up to the key\), and its row is checked as the DB checks it \(PreviewRow\). The key of the issuer is not used, no key is made and nothing is read: the public key is the one of the request. A request the issuer or the row refuses is refused here, before a certificate exists that would not be stored. An error the request causes is csr.ErrInvalidRequest, as when it is signed, or ErrInvalidIssuerRequest for errors.Is; a resolution without its issuer and a record that is missing are errors that are not of the request.
+PreviewCertificate checks the request of a certificate before its signature and returns the row CheckedCertificate.Sign would return for it, without a signature: the issuer builds the certificate it would sign with the profile of the resolution \(authority.Issuer.Preview, which runs the code of the signature up to the key\), and its row is checked as the DB checks it \(PreviewRow\). The key of the issuer is not used, no key is made and nothing is read: the public key is the one of the request. A request the issuer or the row refuses is refused here, before a certificate exists that would not be stored. An error the request causes is csr.ErrInvalidRequest, as when it is signed, or ErrInvalidIssuerRequest for errors.Is; a resolution without its issuer and a record that is missing are errors that are not of the request, and so is a request that names another profile than the one of the resolution: an issuer in memory has every profile that was resolved for it, so the request would be signed with a profile that the record does not name.
 
 The validity of the preview is the one that is signed \(pinnedValidity\): the issuer computes a validity from the time of each call, so a signature that computed its own could have another one than the row that was checked, and one that is empty once it is encoded.
 
 The record and the request are copied before they are checked \(ownRecord, ownRequest\), and the copies are what is checked and what Sign signs and records: the map, the slices and the subject the caller gave stay the caller's, and so does the row that is returned.
 
 <a name="CheckedCertificate.Sign"></a>
-### func \(\*CheckedCertificate\) [Sign](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L233>)
+### func \(\*CheckedCertificate\) [Sign](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L242>)
 
 ```go
 func (c *CheckedCertificate) Sign(ctx context.Context) (*model.Certificate, error)

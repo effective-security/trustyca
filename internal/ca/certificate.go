@@ -27,6 +27,9 @@ const (
 	noCertificateRecordMsg  = "certificate record is required"
 	noCertificateMsg        = "certificate is required"
 	noCheckedCertificateMsg = "checked certificate is required"
+	// otherProfileMsg refuses a request that names another profile than the
+	// one of its resolution
+	otherProfileMsg = "request names a profile other than the resolved one"
 	// hexValuePrefix starts the value of an extension that is written in
 	// hex (csr.X509Extension.Value)
 	hexValuePrefix = "hex:"
@@ -181,7 +184,10 @@ func ownRequest(req csr.SignRequest) (csr.SignRequest, error) {
 // exists that would not be stored. An error the request causes is
 // csr.ErrInvalidRequest, as when it is signed, or ErrInvalidIssuerRequest
 // for errors.Is; a resolution without its issuer and a record that is
-// missing are errors that are not of the request.
+// missing are errors that are not of the request, and so is a request that
+// names another profile than the one of the resolution: an issuer in memory
+// has every profile that was resolved for it, so the request would be
+// signed with a profile that the record does not name.
 //
 // The validity of the preview is the one that is signed (pinnedValidity):
 // the issuer computes a validity from the time of each call, so a signature
@@ -198,6 +204,9 @@ func PreviewCertificate(res *Resolution, rec *CertificateRecord, req csr.SignReq
 	}
 	if rec == nil {
 		return nil, errors.New(noCertificateRecordMsg)
+	}
+	if req.Profile != res.ProfileName {
+		return nil, errors.New(otherProfileMsg)
 	}
 	checked := &CheckedCertificate{
 		issuer: res.Issuer,
