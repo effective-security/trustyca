@@ -149,6 +149,13 @@ func (s *idpStub) works() {
 // its providers and its BaseURL
 func (s *idpStub) service(t *testing.T, tokenURL string) *auth.Service {
 	t.Helper()
+	return s.serviceAt(t, tokenURL, s.srv.URL+idpUserPath)
+}
+
+// serviceAt is service with the URL of the user as the configuration of the
+// client has it
+func (s *idpStub) serviceAt(t *testing.T, tokenURL, userURL string) *auth.Service {
+	t.Helper()
 	providers, err := oauth2client.NewProvider(&oauth2client.Config{
 		Clients: []*oauth2client.ClientConfig{{
 			ProviderID:   strings.ToLower(pb.IDP_Github.String()),
@@ -158,7 +165,7 @@ func (s *idpStub) service(t *testing.T, tokenURL string) *auth.Service {
 			ResponseType: pb.OAuthResponseTypeCode,
 			AuthURL:      s.srv.URL + "/authorize",
 			TokenURL:     tokenURL,
-			UserinfoURL:  s.srv.URL + idpUserPath,
+			UserinfoURL:  userURL,
 		}},
 	})
 	require.NoError(t, err)

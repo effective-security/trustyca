@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"compress/flate"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -17,6 +19,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -26,6 +29,7 @@ import (
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/tests/testutils"
+	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -444,11 +448,13 @@ func Test_exchangeCode_BodyNotRead(t *testing.T) {
 // have read of it is a token or a refusal; a body that does not end is read
 // to the limit and no further, one that comes too slowly ends at the time
 // limit of the client, and a request that ends while the body comes is HTTP
-// 408.
+// 408. Each exchange has a configuration of its own, as each login has: the
+// library sends a failed exchange of a new configuration twice, and an answer
+// that is longer than the limit once.
 func Test_exchangeCode_AnswerLimit(t *testing.T) {
 	t.Parallel()
 	endpoint := newTokenEndpoint(t)
-	conf := endpoint.config()
+	tokenURL := endpoint.config().Endpoint.TokenURL
 	client := exchangeClientOf(t, idpWait)
 	const (
 		code       = "the-code-of-the-login"
@@ -459,22 +465,23 @@ func Test_exchangeCode_AnswerLimit(t *testing.T) {
 	)
 	longer := func(httpStatus int) string {
 		return fmt.Sprintf("token endpoint %s answered HTTP %d, content type %s, more than %d bytes: %s",
-			conf.Endpoint.TokenURL, httpStatus, header.ApplicationJSON, limit, answerTooLong)
+			tokenURL, httpStatus, header.ApplicationJSON, limit, answerTooLong)
 	}
 
 	t.Run("token_at_the_limit", func(t *testing.T) {
 		endpoint.answer(answered(http.StatusOK, header.ApplicationJSON, PaddedJSON(tokenStart, padEnd, limit)))
-		token, err := exchangeCode(t.Context(), client, conf, code)
+		token, err := exchangeCode(t.Context(), client, endpoint.config(), code)
 		require.NoError(t, err)
 		assert.Equal(t, "at", token.AccessToken)
 	})
 	t.Run("refusal_at_the_limit", func(t *testing.T) {
+		conf := endpoint.config()
 		endpoint.answer(answered(http.StatusBadRequest, header.ApplicationJSON, PaddedJSON(errorStart, padEnd, limit)))
 		_, err := exchangeCode(t.Context(), client, conf, code)
 		he := requireAnswer(t, err, http.StatusForbidden, codes.PermissionDenied, exchangeRefused, code, conf.ClientSecret)
 		assert.Equal(t,
 			fmt.Sprintf("token endpoint %s answered HTTP 400, content type %s, %d bytes: OAuth error invalid_grant",
-				conf.Endpoint.TokenURL, header.ApplicationJSON, limit),
+				tokenURL, header.ApplicationJSON, limit),
 			he.Cause().Error())
 	})
 
@@ -508,7 +515,9 @@ func Test_exchangeCode_AnswerLimit(t *testing.T) {
 	}
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
+			conf := endpoint.config()
 			endpoint.answer(tc.handler)
+			before := endpoint.requests()
 			ctx, cancel := context.WithTimeout(t.Context(), idpWait)
 			defer cancel()
 			token, err := exchangeCode(ctx, client, conf, code)
@@ -516,17 +525,20 @@ func Test_exchangeCode_AnswerLimit(t *testing.T) {
 			he := requireAnswer(t, err, http.StatusServiceUnavailable, codes.Unavailable, exchangeUnavailable, code, conf.ClientSecret)
 			assert.Equal(t, longer(tc.status), he.Cause().Error())
 			assert.NoError(t, ctx.Err(), "the request is still there")
+			assert.Equal(t, 1, endpoint.requests()-before, "not sent again")
 		})
 	}
 
 	// a body that does not end is read to the limit: the endpoint, which
 	// would send much more, sees the client leave
 	t.Run("without_end", func(t *testing.T) {
+		conf := endpoint.config()
 		endless := &EndlessBody{
 			Start: tokenStart,
 			Limit: 64 * limit,
 		}
 		endpoint.answer(endless.ServeHTTP)
+		before := endpoint.requests()
 		ctx, cancel := context.WithTimeout(t.Context(), idpWait)
 		defer cancel()
 		token, err := exchangeCode(ctx, client, conf, code)
@@ -534,15 +546,17 @@ func Test_exchangeCode_AnswerLimit(t *testing.T) {
 		he := requireAnswer(t, err, http.StatusServiceUnavailable, codes.Unavailable, exchangeUnavailable, code, conf.ClientSecret)
 		assert.Equal(t, longer(http.StatusOK), he.Cause().Error())
 		assert.NoError(t, ctx.Err(), "the request is still there")
+		assert.Equal(t, 1, endpoint.requests()-before, "not sent again")
 		require.Eventually(t, func() bool {
 			_, active := endless.Sent()
 			return !active
 		}, idpWait, time.Millisecond)
 		sent, _ := endless.Sent()
-		assert.Less(t, sent, int64(48*limit), "the two requests of the library together")
+		assert.Less(t, sent, int64(48*limit))
 	})
 
 	t.Run("too_slow", func(t *testing.T) {
+		conf := endpoint.config()
 		slow := &EndlessBody{
 			Start: tokenStart,
 			Pause: time.Millisecond,
@@ -559,6 +573,7 @@ func Test_exchangeCode_AnswerLimit(t *testing.T) {
 	})
 
 	t.Run("request_ended", func(t *testing.T) {
+		conf := endpoint.config()
 		came := make(chan struct{}, 1)
 		slow := &EndlessBody{
 			Start: tokenStart,
@@ -581,6 +596,384 @@ func Test_exchangeCode_AnswerLimit(t *testing.T) {
 		he := requireAnswer(t, err, http.StatusRequestTimeout, codes.DeadlineExceeded, exchangeUnavailable, code, conf.ClientSecret)
 		assert.Contains(t, he.Cause().Error(), "did not answer: "+callCanceled+" (*url.Error: ")
 	})
+}
+
+// Test_exchangeCode_LongAnswerSpendsCode checks the exchange of a code that
+// works once, with a provider that answers it with a token and more than the
+// limit after it: the exchange is not sent again, so the refusal that the
+// provider has for a code that is spent is not the answer of the login, which
+// is Unavailable
+func Test_exchangeCode_LongAnswerSpendsCode(t *testing.T) {
+	t.Parallel()
+	const (
+		code  = "the-code-that-works-once"
+		token = `{"access_token":"at","token_type":"bearer"}`
+	)
+	tcs := []struct {
+		name string
+		// first is the answer to the code, which spends it
+		first  http.HandlerFunc
+		status int
+	}{
+		{
+			"token_and_spaces",
+			answered(http.StatusOK, header.ApplicationJSON, token+strings.Repeat(" ", maxIdpAnswer)),
+			http.StatusOK,
+		},
+		{
+			"token_without_end",
+			(&EndlessBody{Start: `{"access_token":"at","pad":"`, Limit: 4 * maxIdpAnswer}).ServeHTTP,
+			http.StatusOK,
+		},
+		{
+			"failure_longer_than_the_limit",
+			answered(http.StatusBadGateway, header.ApplicationJSON, strings.Repeat(" ", maxIdpAnswer+1)),
+			http.StatusBadGateway,
+		},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			endpoint := newTokenEndpoint(t)
+			var spent atomic.Bool
+			endpoint.answer(func(w http.ResponseWriter, r *http.Request) {
+				if spent.Swap(true) {
+					answered(http.StatusBadRequest, header.ApplicationJSON, `{"error":"invalid_grant"}`)(w, r)
+					return
+				}
+				tc.first(w, r)
+			})
+			// the configuration of a login is new, so the library does not
+			// know how the provider takes the credentials of the client
+			conf := endpoint.config()
+			got, err := exchangeCode(t.Context(), exchangeClientOf(t, idpWait), conf, code)
+			assert.Nil(t, got)
+			he := requireAnswer(t, err, http.StatusServiceUnavailable, codes.Unavailable, exchangeUnavailable, code, conf.ClientSecret)
+			assert.Equal(t,
+				fmt.Sprintf("token endpoint %s answered HTTP %d, content type %s, more than %d bytes: %s",
+					conf.Endpoint.TokenURL, tc.status, header.ApplicationJSON, maxIdpAnswer, answerTooLong),
+				he.Cause().Error())
+			assert.Equal(t, 1, endpoint.requests(), "the code is sent once")
+		})
+	}
+}
+
+// closeCounter is a transport that counts the bodies of the answers it
+// returns and the ones that were closed
+type closeCounter struct {
+	base   http.RoundTripper
+	opened atomic.Int32
+	closed atomic.Int32
+}
+
+// countedBody is a body of closeCounter
+type countedBody struct {
+	io.ReadCloser
+	counter *closeCounter
+	once    sync.Once
+}
+
+// Close closes the body and counts it once
+func (b *countedBody) Close() error {
+	b.once.Do(func() { b.counter.closed.Add(1) })
+	return b.ReadCloser.Close()
+}
+
+// RoundTrip returns the answer of the base with a body that is counted
+func (c *closeCounter) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := c.base.RoundTrip(r)
+	if err != nil {
+		return nil, err
+	}
+	c.opened.Add(1)
+	resp.Body = &countedBody{ReadCloser: resp.Body, counter: c}
+	return resp, nil
+}
+
+// Test_idp_BodyClosed checks that the body of every answer of an identity
+// provider is closed, whatever the answer is: a token or a user, a refusal,
+// a body that is longer than the limit and one that is cut
+func Test_idp_BodyClosed(t *testing.T) {
+	t.Parallel()
+	endpoint := newTokenEndpoint(t)
+	const (
+		code  = "the-code-of-the-login"
+		token = `{"access_token":"at","token_type":"bearer"}`
+	)
+	tcs := []struct {
+		name    string
+		handler http.HandlerFunc
+		// bodies is the number of answers of an exchange with a new
+		// configuration
+		bodies int32
+	}{
+		{"taken", answered(http.StatusOK, header.ApplicationJSON, token), 1},
+		{"refused", answered(http.StatusBadRequest, header.ApplicationJSON, `{"error":"invalid_grant"}`), 2},
+		{"longer_than_the_limit", answered(http.StatusOK, header.ApplicationJSON, token+strings.Repeat(" ", maxIdpAnswer)), 1},
+		{"body_cut", hungUp("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4096\r\n\r\n" + token), 2},
+	}
+	for _, tc := range tcs {
+		t.Run("exchange_"+tc.name, func(t *testing.T) {
+			endpoint.answer(tc.handler)
+			client := exchangeClientOf(t, idpWait)
+			counter := &closeCounter{base: client.Transport}
+			client.Transport = counter
+			_, _ = exchangeCode(t.Context(), client, endpoint.config(), code)
+			assert.Equal(t, tc.bodies, counter.opened.Load())
+			assert.Equal(t, tc.bodies, counter.closed.Load())
+		})
+		t.Run("ask_"+tc.name, func(t *testing.T) {
+			endpoint.answer(tc.handler)
+			transport := &http.Transport{}
+			t.Cleanup(transport.CloseIdleConnections)
+			counter := &closeCounter{base: transport}
+			service := &Service{
+				idpTimeout:   idpWait,
+				idpTransport: counter,
+			}
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, endpoint.srv.URL+"/user", nil)
+			require.NoError(t, err)
+			_, _, _ = service.askIdp(t.Context(), callUserInfo, req, userInfoUnavailable, userInfoUnread)
+			assert.Equal(t, int32(1), counter.opened.Load())
+			assert.Equal(t, int32(1), counter.closed.Load())
+		})
+	}
+}
+
+// Test_newIdpTransport checks the transport of the calls to an identity
+// provider: the settings of the default transport of the process, and no
+// connection that is kept
+func Test_newIdpTransport(t *testing.T) {
+	t.Parallel()
+	base, ok := http.DefaultTransport.(*http.Transport)
+	require.True(t, ok)
+	transport, ok := newIdpTransport().(*http.Transport)
+	require.True(t, ok)
+	assert.NotSame(t, base, transport)
+	assert.True(t, transport.DisableKeepAlives)
+	assert.False(t, base.DisableKeepAlives, "the default transport is not changed")
+	assert.NotNil(t, transport.Proxy)
+	assert.Equal(t, base.TLSHandshakeTimeout, transport.TLSHandshakeTimeout)
+	assert.Equal(t, base.ExpectContinueTimeout, transport.ExpectContinueTimeout)
+	assert.Equal(t, base.ForceAttemptHTTP2, transport.ForceAttemptHTTP2)
+
+	// a service that no Factory built has one too
+	client := (&Service{}).idpClient()
+	built, ok := client.Transport.(*http.Transport)
+	require.True(t, ok)
+	assert.True(t, built.DisableKeepAlives)
+	assert.Equal(t, idpAPITimeout, client.Timeout)
+	// and the one of the service is the one it was given
+	own := &http.Transport{}
+	assert.Same(t, own, (&Service{idpTransport: own}).idpClient().Transport)
+}
+
+// Test_endpointText checks the endpoint that the log names: the scheme, the
+// host and the path of the URL of the configuration, without its user, its
+// password, its query and its fragment
+func Test_endpointText(t *testing.T) {
+	t.Parallel()
+	tcs := []struct {
+		endpoint string
+		exp      string
+	}{
+		{"https://github.com/login/oauth/access_token", "https://github.com/login/oauth/access_token"},
+		{"https://idp.test:8443/token", "https://idp.test:8443/token"},
+		{"https://user:PW@idp.test/token?key=K#frag", "https://idp.test/token"},
+		{"https://user@idp.test/token", "https://idp.test/token"},
+		{"https://:PW@idp.test", "https://idp.test"},
+		{"http://127.0.0.1:1234/a%20b/token?client_secret=K", "http://127.0.0.1:1234/a%20b/token"},
+		{"http://[::1]:1234/token#K", "http://[::1]:1234/token"},
+		{"https://idp.test/token;params?key=K", "https://idp.test/token;params"},
+		{"", otherText},
+		{"/token?key=K", otherText},
+		{"idp.test/token", otherText},
+		{"https://user:PW@[::1/token", otherText},
+		{"https://user:PW@idp.test:port/token", otherText},
+		{"://PW", otherText},
+		{"https:///token?key=K", otherText},
+	}
+	for _, tc := range tcs {
+		assert.Equal(t, tc.exp, endpointText(tc.endpoint), "%q", tc.endpoint)
+		// what was reduced once stays as it is
+		assert.Equal(t, tc.exp, endpointText(tc.exp), "%q", tc.endpoint)
+	}
+	// the cause of an endpoint that is no URL has no text of its error
+	_, err := url.Parse("https://user:PW@[::1/token?key=K")
+	require.Error(t, err)
+	cause := endpointInvalid(callUserInfo, err)
+	assert.Equal(t, "user info endpoint [other] is not a URL (*url.Error: *errors.errorString)", cause.Error())
+	assert.NotContains(t, ErrorTexts(cause), "PW")
+}
+
+// Test_exchangeCode_EndpointText checks the causes of an exchange with a
+// token endpoint whose URL in the configuration has a user, a password, a
+// query and a fragment: each names the scheme, the host and the path only
+func Test_exchangeCode_EndpointText(t *testing.T) {
+	t.Parallel()
+	endpoint := newTokenEndpoint(t)
+	client := exchangeClientOf(t, idpWait)
+	const code = "the-code-of-the-login"
+	password := "pw-" + certutil.RandomString(16)
+	key := "key-" + certutil.RandomString(16)
+	fragment := "frag-" + certutil.RandomString(16)
+	plain := endpoint.srv.URL + "/token"
+	configured := strings.Replace(plain, "http://", "http://idp-user:"+password+"@", 1) + "?key=" + key + "#" + fragment
+
+	tcs := []struct {
+		name    string
+		handler http.HandlerFunc
+		status  int
+		cause   string
+	}{
+		{
+			"refused",
+			answered(http.StatusBadRequest, header.ApplicationJSON, `{"error":"invalid_grant"}`),
+			http.StatusForbidden,
+			" answered HTTP 400, content type application/json, 25 bytes: OAuth error invalid_grant",
+		},
+		{
+			"failed",
+			answered(http.StatusBadGateway, header.TextPlain, "no"),
+			http.StatusServiceUnavailable,
+			" answered HTTP 502, content type text/plain, 2 bytes: " + answerNoOAuthErr,
+		},
+		{
+			"no_answer",
+			hungUp(""),
+			http.StatusServiceUnavailable,
+			" did not answer: " + callClosed + " (*url.Error: *errors.errorString)",
+		},
+		{
+			"longer_than_the_limit",
+			answered(http.StatusOK, header.ApplicationJSON, strings.Repeat(" ", maxIdpAnswer+1)),
+			http.StatusServiceUnavailable,
+			fmt.Sprintf(" answered HTTP 200, content type application/json, more than %d bytes: %s", maxIdpAnswer, answerTooLong),
+		},
+		{
+			"no_token",
+			answered(http.StatusOK, header.ApplicationJSON, "{"),
+			http.StatusServiceUnavailable,
+			" did not answer: " + answerNoToken + " (*errors.errorString)",
+		},
+		{
+			"token_past_its_time",
+			answered(http.StatusOK, header.ApplicationJSON, `{"access_token":"at","token_type":"bearer","expires_in":-3600}`),
+			http.StatusServiceUnavailable,
+			" returned a token that is not valid",
+		},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			conf := endpoint.config()
+			conf.Endpoint.TokenURL = configured
+			endpoint.answer(tc.handler)
+			_, err := exchangeCode(t.Context(), client, conf, code)
+			var he *httperror.Error
+			require.True(t, errors.As(err, &he), "an httperror: %v", err)
+			assert.Equal(t, tc.status, he.HTTPStatus)
+			require.Error(t, he.Cause())
+			assert.Equal(t, "token endpoint "+plain+tc.cause, he.Cause().Error())
+			texts := ErrorTexts(err)
+			for _, secret := range []string{password, key, fragment, "idp-user", code, conf.ClientSecret} {
+				assert.NotContains(t, texts, secret)
+			}
+		})
+	}
+}
+
+// Test_userValueClass checks which ID and which name of a user of an identity
+// provider the service takes: not empty, within the limit of the column, and
+// without a control character
+func Test_userValueClass(t *testing.T) {
+	t.Parallel()
+	const limit = xdb.MaxLenForName
+	tcs := []struct {
+		name  string
+		value string
+		class string
+	}{
+		{"short", "u", ""},
+		{"a_name", "Zoë O'Brien-Smith, Jr.", ""},
+		{"at_the_limit", strings.Repeat("a", limit), ""},
+		{"at_the_limit_in_bytes", strings.Repeat("é", limit/2), ""},
+		{"empty", "", valueEmpty},
+		{"one_byte_more", strings.Repeat("a", limit+1), valueTooLong},
+		{"one_byte_more_in_bytes", strings.Repeat("é", limit/2) + "a", valueTooLong},
+		{"long_with_a_line_break", strings.Repeat("a\n", limit), valueTooLong},
+		{"line_break", "a\nlevel=E", valueControl},
+		{"carriage_return", "a\rb", valueControl},
+		{"tab", "a\tb", valueControl},
+		{"nul", "a\x00b", valueControl},
+		{"escape", "a\x1b[31mb", valueControl},
+		{"delete", "a\x7fb", valueControl},
+		{"c1_control", "a\u0085b", valueControl},
+		{"not_utf8", "a\xffb", valueControl},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.class, userValueClass(tc.value, limit))
+		})
+	}
+}
+
+// Test_loginAddressClass checks which address of a user of an identity
+// provider the service takes: one in the form of the address of a login by
+// email, within the limit, that is all that net/mail reads of it
+func Test_loginAddressClass(t *testing.T) {
+	t.Parallel()
+	const limit = xdb.MaxLenForEmail
+	domain := "@example.com"
+	tcs := []struct {
+		name  string
+		email string
+		class string
+	}{
+		{"plain", "user@example.com", ""},
+		{"with_a_tag", "first.last+tag@sub.example.com", ""},
+		{"no_reply", "1234+user@users.noreply.github.com", ""},
+		{"at_the_limit", strings.Repeat("a", limit-len(domain)) + domain, ""},
+		{"empty", "", valueEmpty},
+		{"one_byte_more", strings.Repeat("a", limit+1-len(domain)) + domain, valueTooLong},
+		{"line_break", "user@example.com\nlevel=E", valueControl},
+		{"line_break_inside", "us\ner@example.com", valueControl},
+		{"carriage_return", "user@example.com\r", valueControl},
+		{"nul", "user\x00@example.com", valueControl},
+		{"not_utf8", "user\xff@example.com", valueControl},
+		{"upper_case", "User@example.com", valueNotAddress},
+		{"space_before", " user@example.com", valueNotAddress},
+		{"space_after", "user@example.com ", valueNotAddress},
+		{"space_inside", "us er@example.com", valueNotAddress},
+		{"display_name", "user <user@example.com>", valueNotAddress},
+		{"angle_brackets", "<user@example.com>", valueNotAddress},
+		{"comment", "user@example.com (the user)", valueNotAddress},
+		{"quoted", `"user"@example.com`, valueNotAddress},
+		{"two_addresses", "user@example.com,other@example.com", valueNotAddress},
+		{"no_domain", "user", valueNotAddress},
+		{"no_local_part", "@example.com", valueNotAddress},
+		{"two_at_signs", "user@example.com@example.org", valueNotAddress},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.class, loginAddressClass(t.Context(), tc.email))
+		})
+	}
+
+	// the refusal names the value, the class and the size, and not the value
+	const value = "us\ner@example.com"
+	err := userRefused(t.Context(), fieldEmail, loginAddressClass(t.Context(), value), len(value))
+	var he *httperror.Error
+	require.True(t, errors.As(err, &he))
+	assert.Equal(t, http.StatusForbidden, he.HTTPStatus)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err))
+	assert.Equal(t, userRefusals[fieldEmail], he.Message)
+	assert.Equal(t,
+		"the email of the user of the identity provider is not taken: "+valueControl+", 17 bytes",
+		he.Cause().Error())
+	assert.NotContains(t, ErrorTexts(err), "er@example.com")
+	for _, field := range []string{fieldEmail, fieldID, fieldName} {
+		assert.NotEmpty(t, userRefusals[field])
+	}
 }
 
 // secretForms returns the forms of a secret that a text may have: as it is,
@@ -867,6 +1260,9 @@ func Test_failureClass(t *testing.T) {
 		{"reset", get(&net.OpError{Op: "read", Err: os.NewSyscallError("read", syscall.ECONNRESET)}), callClosed, "*url.Error: *net.OpError: *os.SyscallError: syscall.Errno"},
 		{"closed", get(io.EOF), callClosed, "*url.Error: *errors.errorString"},
 		{"body_cut", io.ErrUnexpectedEOF, callClosed, "*errors.errorString"},
+		{"gzip_header", get(gzip.ErrHeader), callBadCoding, "*url.Error: *errors.errorString"},
+		{"gzip_checksum", gzip.ErrChecksum, callBadCoding, "*errors.errorString"},
+		{"deflate", get(flate.CorruptInputError(7)), callBadCoding, "*url.Error: flate.CorruptInputError"},
 		{"not_http", get(stderrors.New("malformed HTTP response \"" + leak + "\"")), callFailedText, "*url.Error: *errors.errorString"},
 		{"library_body", stderrors.New("oauth2: cannot fetch token: " + leak), answerNotRead, "*errors.errorString"},
 		{"library_json", stderrors.New("oauth2: cannot parse json: " + leak), answerNoToken, "*errors.errorString"},

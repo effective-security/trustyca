@@ -1,14 +1,17 @@
 package auth_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,6 +21,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/server/service/auth"
 	"github.com/effective-security/xpki/v2/certutil"
+	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
@@ -35,6 +39,10 @@ const (
 	// types of the error
 	noAnswerText = " did not answer: "
 	noAnswerLine = `\/[a-z/]+ did not answer: [a-z ]+ \((\*?[A-Za-z0-9]+\.[A-Za-z0-9]+(: )?)+\)"$`
+
+	// primaryAddress is the primary address of a GitHub account of a test
+	// that has no usable one
+	primaryAddress = "primary.address@example.org"
 
 	// levelDebugLine marks a line of the log at DEBUG
 	levelDebugLine = "level=D"
@@ -511,6 +519,21 @@ func Test_CallbackHandler_IdentityProviderAnswerLogged(t *testing.T) {
 			level: levelError,
 		},
 		{
+			name: "token_content_coding",
+			path: idpTokenPath,
+			answer: func(l *idpLeak) (http.HandlerFunc, []string) {
+				return func(w http.ResponseWriter, r *http.Request) {
+						_ = r.ParseForm()
+						w.Header().Set(header.ContentType, header.ApplicationJSON)
+						w.Header().Set("Content-Encoding", "gzip")
+						_, _ = io.WriteString(w, l.object())
+					},
+					[]string{"did not answer: the content coding of the body is not valid (*url.Error: *errors.errorString)"}
+			},
+			exp:   unavailable,
+			level: levelError,
+		},
+		{
 			name: "token_longer_than_the_limit",
 			path: idpTokenPath,
 			answer: func(l *idpLeak) (http.HandlerFunc, []string) {
@@ -631,6 +654,23 @@ func Test_CallbackHandler_IdentityProviderAnswerLogged(t *testing.T) {
 			msg:   userInfoUnavailable,
 		},
 
+		{
+			name: "user_content_coding",
+			path: idpUserPath,
+			answer: func(l *idpLeak) (http.HandlerFunc, []string) {
+				return func(w http.ResponseWriter, _ *http.Request) {
+						w.Header().Set(header.ContentType, header.ApplicationJSON)
+						w.Header().Set("Content-Encoding", "gzip")
+						_, _ = io.WriteString(w, l.object())
+					},
+					[]string{answeredAs(http.StatusOK, header.ApplicationJSON, 0,
+						"the body was not read: the content coding of the body is not valid (*errors.errorString)")}
+			},
+			exp:   unavailable,
+			level: levelError,
+			msg:   userInfoUnread,
+		},
+
 		// the addresses of a GitHub user
 		{
 			name: "emails_no_answer",
@@ -707,16 +747,51 @@ func Test_CallbackHandler_IdentityProviderAnswerLogged(t *testing.T) {
 		},
 		{
 			// GitHub answered: no address of the user is usable. The line
-			// is the one of getGithubEmail, and the user is told
+			// is the one of getGithubEmail, and the user is told. The primary
+			// address is in the line when it is an address
 			name: "emails_no_usable_address",
 			path: idpEmailsPath,
 			answer: func(l *idpLeak) (http.HandlerFunc, []string) {
-				body := `[{` + l.fields() + `,"primary":true,"verified":false},{"email":"1+` + l.codePart + `@users.noreply.github.com","primary":false,"verified":true}]`
+				body := `[{"email":"` + primaryAddress + `","primary":true,"verified":false,"more":{` + l.fields() +
+					`}},{"email":"1+` + l.codePart + `@users.noreply.github.com","primary":false,"verified":true}]`
 				return idpBody(http.StatusOK, header.ApplicationJSON, body),
 					[]string{
 						"reason=no_usable_github_email",
 						answeredAs(http.StatusOK, header.ApplicationJSON, len(body), "no usable address"),
+						"primary=" + primaryAddress + " ",
 						"count=2",
+					}
+			},
+			exp:   unverified,
+			level: levelWarning,
+		},
+		{
+			// and it is not when it is any other text
+			name: "emails_no_usable_address_and_no_address",
+			path: idpEmailsPath,
+			answer: func(l *idpLeak) (http.HandlerFunc, []string) {
+				body := `[{"email":"` + l.name + ` <` + l.address + `>","primary":true,"verified":false}]`
+				return idpBody(http.StatusOK, header.ApplicationJSON, body),
+					[]string{
+						"reason=no_usable_github_email",
+						answeredAs(http.StatusOK, header.ApplicationJSON, len(body), "no usable address"),
+						`primary="[other]" `,
+						"count=1",
+					}
+			},
+			exp:   unverified,
+			level: levelWarning,
+		},
+		{
+			name: "emails_no_usable_address_long",
+			path: idpEmailsPath,
+			answer: func(l *idpLeak) (http.HandlerFunc, []string) {
+				body := `[{"email":"` + strings.Repeat("a", 200) + `.` + l.address + `","primary":true,"verified":false}]`
+				return idpBody(http.StatusOK, header.ApplicationJSON, body),
+					[]string{
+						"reason=no_usable_github_email",
+						`primary="[other]" `,
+						"count=1",
 					}
 			},
 			exp:   unverified,
@@ -826,4 +901,214 @@ func Test_CallbackHandler_IdentityProviderAnswerLogged(t *testing.T) {
 			assert.Contains(t, taken[0], "claims=4", tc.name)
 		}
 	}
+}
+
+// Test_CallbackHandler_EndpointLogged checks the endpoints that the log and
+// the errors of the calls to an identity provider name, with a client whose
+// token endpoint and user info URL have a user, a password, a query and a
+// fragment in the configuration: the scheme, the host and the path, and
+// nothing else of the URL, in every line at the most verbose level. It
+// replaces the log formatter: not parallel.
+func Test_CallbackHandler_EndpointLogged(t *testing.T) {
+	stub := newIdpStub(t)
+	password := "pw-" + certutil.RandomString(16)
+	key := "key-" + certutil.RandomString(16)
+	fragment := "frag-" + certutil.RandomString(16)
+	const user = "idp-user-of-the-url"
+	configured := func(path string) string {
+		return strings.Replace(stub.srv.URL, "http://", "http://"+user+":"+password+"@", 1) + path + "?key=" + key + "#" + fragment
+	}
+	service := stub.serviceAt(t, configured(idpTokenPath), configured(idpUserPath))
+	unavailable := idpError(pb.OAuthErrorTemporarilyUnavailable, http.StatusText(http.StatusServiceUnavailable))
+
+	logEverything(t)
+	capture := captureLog(t)
+	seen := 0
+	// logged returns the lines since the ones before, none of which has a
+	// part of a URL that is not for the log
+	logged := func(name string) []string {
+		t.Helper()
+		all := capture.lines("level=")
+		lines := all[seen:]
+		seen = len(all)
+		for _, line := range lines {
+			for _, secret := range []string{password, key, fragment, user} {
+				assert.NotContains(t, line, secret, name)
+			}
+		}
+		return lines
+	}
+	requireLine := func(name string, lines []string, text string) {
+		t.Helper()
+		for _, line := range lines {
+			if strings.Contains(line, text) {
+				return
+			}
+		}
+		assert.Fail(t, "no line with the endpoint", "%s: %q in %v", name, text, lines)
+	}
+
+	tcs := []struct {
+		name    string
+		path    string
+		handler http.HandlerFunc
+		exp     url.Values
+		// says is in a line of the login
+		says string
+	}{
+		{
+			"token_refused", idpTokenPath, idpAnswer(http.StatusBadRequest, `{"error":"invalid_grant"}`),
+			idpError(pb.OAuthErrorAccessDenied, exchangeRefused),
+			"token endpoint " + stub.srv.URL + idpTokenPath + " answered HTTP 400, ",
+		},
+		{
+			"token_no_answer", idpTokenPath, idpHangUp,
+			unavailable,
+			"token endpoint " + stub.srv.URL + idpTokenPath + " did not answer: ",
+		},
+		{
+			"token_longer_than_the_limit", idpTokenPath, idpBody(http.StatusOK, header.ApplicationJSON, strings.Repeat(" ", auth.MaxIdpAnswer+1)),
+			unavailable,
+			"token endpoint " + stub.srv.URL + idpTokenPath + " answered HTTP 200, content type application/json, more than ",
+		},
+		{
+			"user_not_200", idpUserPath, idpAnswer(http.StatusUnauthorized, `{}`),
+			unavailable,
+			"user info endpoint " + stub.srv.URL + idpUserPath + " answered HTTP 401, ",
+		},
+		{
+			"user_no_answer", idpUserPath, idpHangUp,
+			unavailable,
+			"user info endpoint " + stub.srv.URL + idpUserPath + " did not answer: ",
+		},
+		{
+			"emails_not_200", idpEmailsPath, idpAnswer(http.StatusInternalServerError, `{}`),
+			unavailable,
+			"user emails endpoint " + stub.srv.URL + idpEmailsPath + " answered HTTP 500, ",
+		},
+	}
+	for _, tc := range tcs {
+		stub.works()
+		stub.answer(tc.path, tc.handler)
+		logged(tc.name)
+		assert.Equal(t, tc.exp, idpCallback(t.Context(), t, service, newEmail()), tc.name)
+		lines := logged(tc.name)
+		requireLine(tc.name, lines, tc.says)
+		if tc.path == idpEmailsPath {
+			// the user was taken
+			requireLine(tc.name, lines, "user info endpoint "+stub.srv.URL+idpUserPath+" answered HTTP 200, ")
+		}
+	}
+
+	// a login that works
+	stub.works()
+	email := newEmail()
+	deleteUserOnCleanup(t, email)
+	res := idpCallback(t.Context(), t, service, email)
+	assert.NotEmpty(t, res.Get(pb.OAuthResponseTypeToken), res.Get(pb.OAuthParamErrorDescription))
+	requireLine("works", logged("works"), "user info endpoint "+stub.srv.URL+idpUserPath+" answered HTTP 200, ")
+
+	// a user info URL of the configuration that is no URL: the error of the
+	// parser has it whole, and the cause has none of it
+	notURL := &oauth2client.ClientConfig{
+		ProviderID:  strings.ToLower(pb.IDP_Github.String()),
+		UserinfoURL: "http://" + user + ":" + password + "@[::1/user?key=" + key,
+	}
+	_, _, err := service.GetUserInfo(t.Context(), pb.IDP_Github, notURL, nil, &oauth2.Token{AccessToken: "at"})
+	he := answerError(t, err)
+	assert.Equal(t, http.StatusInternalServerError, he.HTTPStatus)
+	assert.Equal(t, "user info endpoint [other] is not a URL (*url.Error: *errors.errorString)", he.Cause().Error())
+	texts := auth.ErrorTexts(err)
+	for _, secret := range []string{password, key, user} {
+		assert.NotContains(t, texts, secret)
+	}
+	logged("no_url")
+}
+
+// lockedBuffer is a writer of a test that goroutines share
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+// Write adds to the buffer
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+// String returns what was written
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// Test_CallbackHandler_StandardLog checks that nothing of an answer of an
+// identity provider gets to the standard logger of the process, which
+// net/http writes to, outside the log of the service: a provider that sends
+// more than the Content-Length of its answer says, for each of the three
+// calls of a login. The login is the same as without what follows the
+// answers. It replaces the output of the standard logger: not parallel.
+func Test_CallbackHandler_StandardLog(t *testing.T) {
+	stub := newIdpStub(t)
+	service := stub.service(t, stub.srv.URL+idpTokenPath)
+
+	captured := &lockedBuffer{}
+	prev := log.Writer()
+	log.SetOutput(captured)
+	t.Cleanup(func() { log.SetOutput(prev) })
+
+	after := "after the end of the answer " + certutil.RandomString(24)
+	closed := make(chan string, 8)
+	// trailing answers the body with its length, and more after it; it
+	// tells when the client has closed the connection, which is after
+	// net/http read what was sent
+	trailing := func(name string, body func(r *http.Request) string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			_ = r.ParseForm()
+			answer := body(r)
+			conn, _, err := http.NewResponseController(w).Hijack()
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			_, _ = fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s%s",
+				len(answer), answer, after)
+			_ = conn.SetReadDeadline(time.Now().Add(callTimeout))
+			_, _ = io.Copy(io.Discard, conn)
+			closed <- name
+		}
+	}
+	stub.answer(idpTokenPath, trailing("token", func(r *http.Request) string {
+		return `{"access_token":"` + idpTokenPrefix + r.FormValue("code") + `","token_type":"bearer","expires_in":3600}`
+	}))
+	stub.answer(idpUserPath, trailing("user", func(*http.Request) string {
+		return `{"id":35234523453,"login":"github-user","email":null,"name":"Idp User"}`
+	}))
+	stub.answer(idpEmailsPath, trailing("emails", func(r *http.Request) string {
+		return `[{"email":"` + idpEmail(r) + `","primary":true,"verified":true}]`
+	}))
+
+	email := newEmail()
+	deleteUserOnCleanup(t, email)
+	res := idpCallback(t.Context(), t, service, email)
+	assert.NotEmpty(t, res.Get(pb.OAuthResponseTypeToken), res.Get(pb.OAuthParamErrorDescription))
+	requireUser(t, email)
+
+	var calls []string
+	for range 3 {
+		select {
+		case name := <-closed:
+			calls = append(calls, name)
+		case <-time.After(callTimeout):
+			require.Fail(t, "a connection is still open", "closed: %v", calls)
+		}
+	}
+	assert.ElementsMatch(t, []string{"token", "user", "emails"}, calls)
+	text := captured.String()
+	assert.NotContains(t, text, after)
+	assert.NotContains(t, text, "Unsolicited response")
+	assert.NotContains(t, text, email)
 }

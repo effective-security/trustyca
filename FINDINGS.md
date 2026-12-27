@@ -414,9 +414,13 @@ how a provider takes the credentials of the client: it sends them in a header
 first and, after any error, in the body. An exchange that fails is sent twice:
 a token endpoint that does not answer takes two times `idpAPITimeout`, and a
 code that is refused is sent again. When the first request spends the code and
-then fails (HTTP 502, a connection that drops), the second one is answered
+then fails (HTTP 502, a connection that drops, a body that is not read to its
+end, the time limit of the client), the second one is answered
 `invalid_grant`, and the login is Forbidden (`access_denied`) though the
 provider failed; it was Forbidden before the type of the error decided, too.
+One failure of the first request is not sent again: an answer that is longer
+than `maxIdpAnswer`, after which the transport of the exchange
+(`boundedAnswers`) sends nothing, so that login is Unavailable.
 The error is the one of the second
 request, so a refusal of the client itself (`invalid_client`,
 `unauthorized_client`), which the user cannot fix and the operator should read
