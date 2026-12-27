@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/effective-security/trustyca/api/pb"
+	core "github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/privpb"
@@ -174,4 +175,70 @@ func TestService_ResolveIssuer_Changed(t *testing.T) {
 		assert.Equal(t, pb.IssuerStatus_Archived, found.Status, "an archived issuer answers for its certificates")
 		assert.Equal(t, changed.UpdatedAt.UnixMilli(), found.UpdatedAt.UnixMilli())
 	})
+}
+
+// TestService_PublishCrls_IssuerChanged covers a request that names the
+// issuer of its CRL by the key identifier and has read its row when the
+// issuer is destroyed, or its row is gone, and the change is invalidated
+// before the CRL is signed: the registry loads the issuer that the DB has,
+// so the request is refused as it is for a row with that status, and no CRL
+// is signed with a key that the destruction may have left in its provider.
+func TestService_PublishCrls_IssuerChanged(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// change is what happens to the issuer after the request read its
+		// row
+		change func(tca *testCA, t *testing.T, id xdb.ID)
+		err    string
+		// after is the error of the lookup by the key identifier afterwards
+		after error
+	}{
+		{
+			name: "destroyed",
+			change: func(tca *testCA, t *testing.T, id xdb.ID) {
+				tca.changeIssuer(t, id, pb.IssuerStatus_Destroyed)
+			},
+			err:   "conflict: issuer no longer publishes CRLs",
+			after: core.ErrIssuerNotActive,
+		},
+		{
+			name: "deleted",
+			change: func(tca *testCA, t *testing.T, id xdb.ID) {
+				gone := tca.changeIssuer(t, id, pb.IssuerStatus_Pending)
+				_, err := tca.rows.deletePending(tca.ctx, gone.OrgID.UInt64(), id.UInt64())
+				require.NoError(t, err)
+			},
+			err:   "not_found: issuer not found",
+			after: core.ErrIssuerNotFound,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+			tca := newTestCA(t, ctrl)
+			svc := tca.service()
+			archived := tca.changeIssuer(t, tca.issuer.ID, pb.IssuerStatus_Archived)
+			store := newCrlStore(tca.rows)
+			// the publisher reads the current CRL once the request has
+			// the row of the issuer, and the issuer changes then
+			tca.cadb.EXPECT().GetCrl(gomock.Any(), archived.Skid).DoAndReturn(func(ctx context.Context, ikid string) (*model.Crl, error) {
+				tc.change(tca, t, archived.ID)
+				return store.get(ctx, ikid)
+			}).Times(1)
+			store.serve(tca.cadb)
+
+			_, err := svc.PublishCrls(testCtx(orgAdminUser, "1"), &privpb.PublishCrlsRequest{
+				IKID:  archived.Skid,
+				Force: true,
+			})
+			assert.EqualError(t, err, tc.err)
+			_, err = store.get(tca.ctx, archived.Skid)
+			assert.True(t, db.IsNotFound(err), "no CRL is stored: %v", err)
+			_, _, err = tca.registry.IssuerBySKID(tca.ctx, archived.Skid)
+			assert.ErrorIs(t, err, tc.after, "the issuer is not loaded")
+		})
+	}
 }

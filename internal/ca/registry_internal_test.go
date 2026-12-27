@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/xdb"
@@ -45,9 +46,10 @@ func withExpired(t *testing.T) (r *Registry, org xdb.ID, first, last *issuerEntr
 	add := func(id uint64) *issuerEntry {
 		e := &issuerEntry{
 			row: &model.Issuer{
-				ID:    xdb.NewID(id),
-				OrgID: org,
-				Skid:  xdb.IDString(id),
+				ID:     xdb.NewID(id),
+				OrgID:  org,
+				Skid:   xdb.IDString(id),
+				Status: pb.IssuerStatus_Active,
 			},
 			responder: expiredLabel,
 		}

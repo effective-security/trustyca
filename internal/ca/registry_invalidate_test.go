@@ -26,6 +26,7 @@ const (
 	readFindProfile     = "FindProfile"
 	readGetIssuer       = "GetIssuer"
 	readGetIssuerBySKID = "GetIssuerBySKID"
+	readListIssuers     = "ListIssuers"
 
 	// responderLabel is the label of the issuer of heldFixture.responder,
 	// and responderPeer the profile that signs with it
@@ -135,6 +136,14 @@ func (d *heldDb) GetIssuerBySKID(ctx context.Context, skid string) (*model.Issue
 	m, err := d.fakeDb.GetIssuerBySKID(ctx, skid)
 	d.read(readGetIssuerBySKID, skid)
 	return m, err
+}
+
+// ListIssuers reads a page of the issuers of a status, which is the argument
+// of the read
+func (d *heldDb) ListIssuers(ctx context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error) {
+	res, err := d.fakeDb.ListIssuers(ctx, req)
+	d.read(readListIssuers, req.Status.String())
+	return res, err
 }
 
 func (d *heldDb) FindProfile(ctx context.Context, orgID, projectID uint64, label string) (*model.CertificateProfile, error) {

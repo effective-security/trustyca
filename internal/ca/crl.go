@@ -37,7 +37,8 @@ const (
 
 // CrlStatuses are the lifecycle statuses of the issuers that publish CRLs:
 // an Archived issuer signs no certificate but keeps answering for the ones
-// it issued (DESIGN.md section 4.2)
+// it issued (DESIGN.md section 4.2). They are the statuses that the registry
+// builds an issuer from for that use (toAnswer).
 var CrlStatuses = []pb.IssuerStatus_Enum{
 	pb.IssuerStatus_Active,
 	pb.IssuerStatus_Archived,
@@ -69,7 +70,8 @@ type CrlPublisher struct {
 }
 
 // NewCrlPublisher returns a publisher over the CA tables and the registry
-// that loads the issuers
+// that loads the issuers. A publisher without a registry signs nothing: a
+// CRL that is due fails, and one that is not due is skipped as usual.
 func NewCrlPublisher(caDb db.CaDb, registry *Registry) *CrlPublisher {
 	return &CrlPublisher{
 		db:       caDb,
@@ -99,8 +101,9 @@ type PublishCrlsRequest struct {
 type PublishCrlsResult struct {
 	// Crls are the CRLs the run published
 	Crls []*model.Crl
-	// Skipped is the number of issuers whose CRL was not due, and of the
-	// issuers whose certificate has expired
+	// Skipped is the number of issuers whose CRL was not due, of the issuers
+	// whose certificate has expired, and of those that stopped publishing
+	// after they were listed
 	Skipped int
 	// Failed is the number of issuers whose CRL could not be published;
 	// every failure is logged
@@ -112,15 +115,25 @@ type PublishCrlsResult struct {
 // cRLSign key usage (model.Issuer.CrlSign) publishes none and is skipped.
 // The current CRLs of a page of issuers are read in one query (db.GetCrls),
 // and an issuer whose CRL is not due is skipped from the settings of its
-// row, before its signer is loaded. An
-// issuer that fails does not stop the run: the failure is logged and
+// row, before its signer is loaded. The issuers that sign are built from
+// the rows of the page, with no read of each row: the generations of the
+// registry are taken before the page is listed, and a row is read again only
+// when its org invalidated something since, so that no issuer is built from
+// a row that an invalidation superseded (Registry.issuerListed). An issuer
+// that stopped publishing or is gone since its page was listed is skipped.
+// An issuer that fails does not stop the run: the failure is logged and
 // counted. The error is a failure to list the issuers or to read their
 // CRLs; the CRLs published before it are in the result.
 func (p *CrlPublisher) PublishCrls(ctx context.Context, req *PublishCrlsRequest) (*PublishCrlsResult, error) {
 	res := &PublishCrlsResult{}
+	// listed are the generations of the registry before a page is listed
+	var listed readings
 	for _, status := range CrlStatuses {
 		var cursor query.Cursor
 		for {
+			if p.registry != nil {
+				p.registry.readAll(&listed)
+			}
 			page, err := p.db.ListIssuers(ctx, &query.ListIssuersRequest{
 				OrgID:      req.OrgID.UInt64(),
 				AllOrgs:    req.AllOrgs,
@@ -138,7 +151,7 @@ func (p *CrlPublisher) PublishCrls(ctx context.Context, req *PublishCrlsRequest)
 				return res, err
 			}
 			for _, row := range page.Rows {
-				p.publishOne(ctx, row, current[row.Skid], req.Force, res)
+				p.publishOne(ctx, row, &listed, current[row.Skid], req.Force, res)
 			}
 			if !page.HasNextPage {
 				break
@@ -247,9 +260,10 @@ func CountCrls(states []*model.CrlState, now time.Time) (*CrlCounts, error) {
 	return res, nil
 }
 
-// publishOne publishes the CRL of one issuer of a run, given its current
-// CRL, and records the outcome in the result
-func (p *CrlPublisher) publishOne(ctx context.Context, row *model.Issuer, current *model.Crl, force bool, res *PublishCrlsResult) {
+// publishOne publishes the CRL of one issuer of a run, given the row of its
+// page, the generations that were taken before the page was listed and its
+// current CRL, and records the outcome in the result
+func (p *CrlPublisher) publishOne(ctx context.Context, row *model.Issuer, listed *readings, current *model.Crl, force bool, res *PublishCrlsResult) {
 	id := idString(row.ID)
 	if !row.CrlSign {
 		// its certificate has no cRLSign key usage: another party
@@ -272,8 +286,17 @@ func (p *CrlPublisher) publishOne(ctx context.Context, row *model.Issuer, curren
 		res.Skipped++
 		return
 	}
-	crl, published, err := p.publish(ctx, row, current, force)
+	crl, published, err := p.publish(ctx, row, listed, current, force)
 	switch {
+	case errors.Is(err, ErrIssuerNotActive), errors.Is(err, ErrIssuerNotFound):
+		// it was destroyed or deleted after its page was listed: the
+		// registry read its row again
+		logger.ContextKV(ctx, xlog.DEBUG,
+			"status", "crl_skipped",
+			"reason", "issuer_changed",
+			"issuer_id", id,
+			"issuer", row.Label)
+		res.Skipped++
 	case err != nil:
 		logger.ContextKV(ctx, xlog.ERROR,
 			"reason", "publish_crl",
@@ -295,9 +318,13 @@ func (p *CrlPublisher) publishOne(ctx context.Context, row *model.Issuer, curren
 // and returns the CRL and true. When the current CRL (db.GetCrl) is not due
 // it is returned with false. The row must be an Active or Archived issuer
 // whose certificate is valid; its CRL number is the current one, so the row
-// comes from the DB, not from a cache.
+// comes from the DB, not from a cache. The caller read it, so the issuer
+// that signs is the one of the row that the registry has or reads by its ID
+// (Registry.Issuer): an issuer that was destroyed since the caller read the
+// row is ErrIssuerNotActive, as a row with such a status is, and one that
+// was deleted is ErrIssuerNotFound; neither signs a CRL.
 func (p *CrlPublisher) PublishCrl(ctx context.Context, row *model.Issuer, force bool) (*model.Crl, bool, error) {
-	if row.Status != pb.IssuerStatus_Active && row.Status != pb.IssuerStatus_Archived {
+	if !toAnswer.allows(row.Status) {
 		return nil, false, errors.WithStack(ErrIssuerNotActive)
 	}
 	if !row.CrlSign {
@@ -307,7 +334,7 @@ func (p *CrlPublisher) PublishCrl(ctx context.Context, row *model.Issuer, force 
 	if err != nil {
 		return nil, false, err
 	}
-	return p.publish(ctx, row, current, force)
+	return p.publish(ctx, row, nil, current, force)
 }
 
 // publish signs and stores the CRL of the issuer row when the current one
@@ -316,10 +343,14 @@ func (p *CrlPublisher) PublishCrl(ctx context.Context, row *model.Issuer, force 
 // cRLSign key usage is ErrIssuerNoCRLSign, an expired issuer certificate
 // ErrIssuerExpired. The renewal period comes from the settings of the row,
 // so the issuer and its key are loaded through the registry only when a
-// CRL is signed. When another publisher stores a CRL of the issuer first,
-// the row and its CRL are read again and the CRL signed with the next
-// number, once.
-func (p *CrlPublisher) publish(ctx context.Context, row *model.Issuer, current *model.Crl, force bool) (*model.Crl, bool, error) {
+// CRL is signed: from the row itself when the publisher listed it after it
+// took the generations listed and its org invalidated nothing since, and
+// otherwise, as for a row that a caller read (listed is nil), as the
+// registry has or reads it. When another publisher stores a CRL of the
+// issuer first, the row and its CRL are read again and the CRL signed with
+// the next number, once: a row that no longer publishes then is
+// ErrIssuerNotActive.
+func (p *CrlPublisher) publish(ctx context.Context, row *model.Issuer, listed *readings, current *model.Crl, force bool) (*model.Crl, bool, error) {
 	now := time.Now().UTC().Truncate(time.Second)
 	if !row.CrlSign {
 		return nil, false, errors.WithStack(ErrIssuerNoCRLSign)
@@ -334,7 +365,15 @@ func (p *CrlPublisher) publish(ctx context.Context, row *model.Issuer, current *
 	if !force && !CrlDue(current, renewal, now) {
 		return current, false, nil
 	}
-	issuer, err := p.registry.Issuer(ctx, row)
+	if p.registry == nil {
+		return nil, false, errors.New("CRL publisher has no registry to load the issuer")
+	}
+	var issuer *authority.Issuer
+	if listed != nil {
+		issuer, err = p.registry.issuerListed(ctx, row, listed)
+	} else {
+		issuer, err = p.registry.Issuer(ctx, row)
+	}
 	if err != nil {
 		return nil, false, err
 	}
@@ -374,7 +413,7 @@ func (p *CrlPublisher) publish(ctx context.Context, row *model.Issuer, current *
 		if err != nil {
 			return nil, false, errors.WithMessage(err, "unable to read issuer")
 		}
-		if row.Status != pb.IssuerStatus_Active && row.Status != pb.IssuerStatus_Archived {
+		if !toAnswer.allows(row.Status) {
 			return nil, false, errors.WithStack(ErrIssuerNotActive)
 		}
 		current, err = p.currentCrl(ctx, row.Skid)

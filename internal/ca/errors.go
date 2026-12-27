@@ -12,8 +12,10 @@ var (
 	// ErrIssuerNotFound is returned when the scope has no issuer with the
 	// label, in the project or in the org
 	ErrIssuerNotFound = errors.New("issuer not found")
-	// ErrIssuerNotActive is returned when the issuer exists but does not
-	// sign: it is Pending, Archived or Destroyed
+	// ErrIssuerNotActive is returned when the issuer exists but its status
+	// does not allow what it is asked for: it does not sign when it is
+	// Pending, Archived, Destroyed or External, and it publishes no CRL and
+	// answers no OCSP request unless it is Active or Archived
 	ErrIssuerNotActive = errors.New("issuer is not active")
 	// ErrIssuerLabelRequired is returned when the profile binds to any
 	// issuer and the request names none

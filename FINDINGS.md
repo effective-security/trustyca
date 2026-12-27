@@ -400,7 +400,9 @@ builds it again: its key is loaded again, and the certificate of a delegated
 OCSP responder is issued again. For two orgs with one generation, the
 invalidations of one have that cost for the issuers of the other that are not
 in memory yet; an issuer in memory is not affected. For the resolutions of the
-labels the same sharing costs a row that is read again. Fix: a generation for
+labels the same sharing costs a row that is read again, and for the CRL
+publisher the rows of a page of the other org, which are then read one by one
+(`issuerListed`). Fix: a generation for
 each org, in a map under `mu`, or one for each issuer for `InvalidateIssuer`.
 
 ### F-128: A request that waits for the build of an issuer does not end with its context

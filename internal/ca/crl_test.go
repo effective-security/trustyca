@@ -214,6 +214,18 @@ func TestCrlPublisher_PublishCrl_Stale(t *testing.T) {
 	row, err = f.db.GetIssuer(f.ctx, h.issuer.ID.UInt64())
 	require.NoError(t, err)
 	assert.EqualValues(t, 4, row.CrlNumber, "the numbers of the other publisher: 3 on the first attempt, 4 on the retry")
+
+	// the row that is read again after the other publisher's CRL is the
+	// one of an issuer that another instance destroyed, which is not
+	// invalidated here: no CRL is signed again
+	f.db.Stale = 1
+	f.db.setIssuerStatus(h.issuer.ID, pb.IssuerStatus_Destroyed)
+	_, _, err = pub.PublishCrl(f.ctx, row, true)
+	assert.ErrorIs(t, err, ca.ErrIssuerNotActive)
+	assert.Zero(t, f.db.Stale, "one attempt")
+	current, err := f.db.GetCrl(f.ctx, h.issuer.Skid)
+	require.NoError(t, err)
+	assert.Equal(t, "other publisher", current.Pem)
 }
 
 func TestCrlPublisher_PublishCrl_Errors(t *testing.T) {
@@ -416,6 +428,36 @@ func TestCrlPublisher_PublishCrls(t *testing.T) {
 	f.db.ErrOn = "GetCrls"
 	_, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{AllOrgs: true})
 	assert.EqualError(t, err, "unable to read current CRLs: GetCrls failed")
+}
+
+// TestCrlPublisher_NoRegistry covers a publisher that was given no registry:
+// it loads no issuer, so a CRL that is due fails with an error, and the CRLs
+// that are not due are skipped with nothing loaded
+func TestCrlPublisher_NoRegistry(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	h := f.org(xdb.NewID(1))
+	pub := ca.NewCrlPublisher(f.db, nil)
+
+	_, _, err := pub.PublishCrl(f.ctx, h.issuer, false)
+	assert.EqualError(t, err, "CRL publisher has no registry to load the issuer")
+	res, err := pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{AllOrgs: true})
+	require.NoError(t, err)
+	assert.Empty(t, res.Crls)
+	assert.Equal(t, 2, res.Failed, "the root and the issuer have no CRL yet")
+
+	// nothing is due once the CRLs are published
+	published, err := ca.NewCrlPublisher(f.db, f.registry).PublishCrls(f.ctx, &ca.PublishCrlsRequest{AllOrgs: true})
+	require.NoError(t, err)
+	require.Len(t, published.Crls, 2)
+	crl, signed, err := pub.PublishCrl(f.ctx, h.issuer, false)
+	require.NoError(t, err)
+	assert.False(t, signed)
+	assert.Equal(t, h.issuer.Skid, crl.Ikid)
+	res, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{AllOrgs: true})
+	require.NoError(t, err)
+	assert.Zero(t, res.Failed)
+	assert.Equal(t, 2, res.Skipped)
 }
 
 // TestCountCrls covers the CRL counts of the tenant summary: the issuers

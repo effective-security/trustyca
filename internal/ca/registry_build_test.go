@@ -7,12 +7,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/authority"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+)
+
+const (
+	// callerOrg is another org than the one of heldFixture, and
+	// callerProject a project
+	callerOrg     = 2
+	callerProject = 201
 )
 
 // built is what a lookup of an issuer returned
@@ -396,15 +404,146 @@ func TestRegistry_CallerRow(t *testing.T) {
 		assert.Zero(t, f.registry.Len())
 	})
 
-	t.Run("of another org", func(t *testing.T) {
+	// the ID is the one of an issuer of another org, or of another project,
+	// than the row says: the issuer is not found, whether it is in memory or
+	// not, and a request of the tenant that the row names does not sign with
+	// it
+	tenants := []struct {
+		name string
+		// org and project are true when the row names another one than the
+		// issuer has
+		org     bool
+		project bool
+	}{
+		{
+			name: "of another org",
+			org:  true,
+		},
+		{
+			name:    "of another project",
+			project: true,
+		},
+		{
+			name:    "of a project of another org",
+			org:     true,
+			project: true,
+		},
+	}
+	for _, tc := range tenants {
+		for _, warm := range []bool{false, true} {
+			name := tc.name + ", cold"
+			if warm {
+				name = tc.name + ", in memory"
+			}
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				f := newHeldFixture(t)
+				row := f.h.issuer
+				// the org that the row names has the profile too, and an
+				// issuer with the label
+				theirs := xdb.NewID(callerOrg)
+				f.fixture.org(theirs)
+				kept := 0
+				if warm {
+					_, err := f.registry.Issuer(f.ctx, row)
+					require.NoError(t, err)
+					kept = 1
+				}
+				other := *row
+				if tc.org {
+					other.OrgID = theirs
+				}
+				if tc.project {
+					other.ProjectID = xdb.NewID(callerProject)
+				}
+				_, err := f.registry.Issuer(f.ctx, &other)
+				assert.ErrorIs(t, err, ca.ErrIssuerNotFound)
+				_, err = f.registry.Resolve(f.ctx, &ca.ResolveRequest{
+					OrgID:     other.OrgID,
+					ProjectID: other.ProjectID,
+					Profile:   peerProfile,
+					Issuer:    &other,
+				})
+				assert.ErrorIs(t, err, ca.ErrIssuerNotFound)
+				assert.Equal(t, kept, f.registry.Len())
+			})
+		}
+	}
+
+	// the row is the one of an issuer that does not sign for the scope of
+	// the request: of another org, or of a project when the request is of
+	// another one or of none. A label of the scope does not resolve to it.
+	t.Run("the scope of the request", func(t *testing.T) {
 		t.Parallel()
 		f := newHeldFixture(t)
-		// the ID is the one of an issuer of another org than the row says
-		other := *f.h.issuer
-		other.OrgID = xdb.NewID(2)
-		_, err := f.registry.Issuer(f.ctx, &other)
-		assert.ErrorIs(t, err, ca.ErrIssuerNotFound)
-		assert.Zero(t, f.registry.Len())
+		theirs := f.fixture.org(xdb.NewID(callerOrg)).issuer
+		// an issuer of a project, and a profile of the org that names its
+		// label
+		const label, profile = "PRJ", "project-peer"
+		ownProject := xdb.NewID(callerProject)
+		project := f.child(f.h.root, caProfile, f.org, ownProject, label, pb.AuthorityType_Issuing, nil)
+		f.profile(f.org, xdb.ID(0), peerProfileDef(profile, label, "24h"))
+		tests := []struct {
+			name    string
+			project xdb.ID
+			profile string
+			issuer  *model.Issuer
+			err     error
+		}{
+			{
+				name:    "the issuer of another org with the label",
+				profile: peerProfile,
+				issuer:  theirs,
+				err:     ca.ErrIssuerNotFound,
+			},
+			{
+				name:    "the issuer of a project, for the org",
+				profile: profile,
+				issuer:  project,
+				err:     ca.ErrIssuerNotFound,
+			},
+			{
+				name:    "the issuer of a project, for another project",
+				project: xdb.NewID(callerProject + 1),
+				profile: profile,
+				issuer:  project,
+				err:     ca.ErrIssuerNotFound,
+			},
+			{
+				name:    "the issuer of the project",
+				project: ownProject,
+				profile: profile,
+				issuer:  project,
+			},
+			{
+				name:    "the issuer of the org, for a project",
+				project: ownProject,
+				profile: peerProfile,
+				issuer:  f.h.issuer,
+			},
+		}
+		for _, warm := range []bool{false, true} {
+			for _, tc := range tests {
+				res, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{
+					OrgID:     f.org,
+					ProjectID: tc.project,
+					Profile:   tc.profile,
+					Issuer:    tc.issuer,
+				})
+				if tc.err != nil {
+					assert.ErrorIs(t, err, tc.err, "%s, in memory: %t", tc.name, warm)
+					continue
+				}
+				if assert.NoError(t, err, "%s, in memory: %t", tc.name, warm) {
+					assert.Equal(t, tc.issuer.Skid, res.Issuer.SubjectKID(), tc.name)
+				}
+			}
+			// every issuer is in memory now
+			for _, row := range []*model.Issuer{theirs, project, f.h.issuer} {
+				_, err := f.registry.Issuer(f.ctx, row)
+				require.NoError(t, err)
+			}
+		}
 	})
 
 	t.Run("the DB fails", func(t *testing.T) {
@@ -499,11 +638,13 @@ func TestRegistry_NotKept_KeyProvider(t *testing.T) {
 }
 
 // TestRegistry_BuildsRace runs the lookups of three issuers of an org, one of
-// which does not build, against invalidations, purges and the changes of one
-// writer: for the race detector, over the builds of the issuers, their
-// requests and the generations. Once the invalidation of a change has
-// returned, every lookup of the writer answers with the row of the change,
-// and when the lookups are over no build is left.
+// which does not build, and the pages of the CRL publisher, against
+// invalidations, purges and the changes of one writer: for the race detector,
+// over the builds of the issuers, their requests and the generations. Once
+// the invalidation of a change has returned, every lookup of the writer
+// answers with the row of the change, also while the publisher builds the
+// issuers of a page that it listed before, and when the lookups are over no
+// build is left.
 func TestRegistry_BuildsRace(t *testing.T) {
 	t.Parallel()
 	f := newHeldFixture(t)
@@ -567,6 +708,20 @@ func TestRegistry_BuildsRace(t *testing.T) {
 			}
 		})
 	}
+	// the pages of the CRL publisher: the issuers of their rows are built
+	// from what was listed, and the one that does not build fails alone
+	pub := ca.NewCrlPublisher(f.held, f.registry)
+	wg.Go(func() {
+		for !stopped() {
+			res, err := pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{
+				OrgID: org,
+				Force: true,
+			})
+			if !assert.NoError(t, err) || !assert.Equal(t, 1, res.Failed) {
+				return
+			}
+		}
+	})
 	// the invalidations of other requests of the org
 	wg.Go(func() {
 		for n := 0; !stopped(); n++ {
