@@ -305,16 +305,12 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 			},
 		}
 
-		// the exchange uses the client of the context, which is bounded
-		token, err = conf.Exchange(context.WithValue(ctx, oauth2.HTTPClient, idpClient()), code)
+		// only an answer of the provider refuses the login: one that does
+		// not answer is not a refusal (exchangeFailure). The failure is
+		// logged once, by writeOauthError.
+		token, err = exchangeCode(ctx, s.idpClient(), conf, code)
 		if err != nil {
-			err = errors.WithStack(err)
-			logger.KV(xlog.ERROR,
-				"reason", "exchange",
-				"redirect_url", conf.RedirectURL,
-				"token_url", o.TokenURL,
-				"err", err.Error())
-			writeOauthError(w, r, st, httperror.Forbidden("authorization failed: unable to exchange token").WithContext(ctx))
+			writeOauthError(w, r, st, err)
 			return
 		}
 
@@ -323,11 +319,6 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 			"provider", st.Provider,
 			//"token", *token,
 		)
-
-		if !token.Valid() {
-			writeOauthError(w, r, st, httperror.Forbidden("retrieved invalid token"))
-			return
-		}
 	}
 
 	ui, idpClaims, err := s.GetUserInfo(ctx, st.Provider, prov.Config(), conf, token)
@@ -550,12 +541,15 @@ var oauthErrorCodes = []string{
 
 // oauthErrorCode returns the OAuth error code of a failed login: the code of
 // an error that already is one (an IdP error, an invalid request), else the
-// code of its HTTP status
+// code of its HTTP status. A login that the service or its identity provider
+// cannot serve for now (503), or whose request ended (408), is
+// temporarily_unavailable: the code that stands for a status that a redirect
+// cannot carry.
 func oauthErrorCode(e *httperror.Error) string {
 	switch {
 	case slices.Contains(oauthErrorCodes, e.Code):
 		return e.Code
-	case e.HTTPStatus == http.StatusServiceUnavailable:
+	case e.HTTPStatus == http.StatusServiceUnavailable, e.HTTPStatus == http.StatusRequestTimeout:
 		return pb.OAuthErrorTemporarilyUnavailable
 	case e.HTTPStatus >= http.StatusInternalServerError:
 		return pb.OAuthErrorServerError
@@ -582,8 +576,9 @@ func writeOauthError(w http.ResponseWriter, r *http.Request, st *State, err erro
 		descr = http.StatusText(e.HTTPStatus)
 		sev = xlog.ERROR
 	}
-	if requestEnded(r.Context(), err) {
+	if requestEnded(r.Context(), err) || (e.HTTPStatus == http.StatusRequestTimeout && r.Context().Err() != nil) {
 		// the client left or its deadline passed: no failure of the server
+		// or of its identity provider
 		sev = xlog.INFO
 	}
 	msg := e.Error()
@@ -703,14 +698,17 @@ const githubNoReplyDomain = "@users.noreply.github.com"
 // a login
 const idpAPITimeout = 10 * time.Second
 
-// idpClient returns the HTTP client of the calls to an IdP
-func idpClient() *http.Client {
-	return &http.Client{Timeout: idpAPITimeout}
+// idpClient returns the HTTP client of the calls to an IdP, which ends a call
+// after idpAPITimeout, or after the idpTimeout of the service when that is set
+func (s *Service) idpClient() *http.Client {
+	return &http.Client{Timeout: cmp.Or(s.idpTimeout, idpAPITimeout)}
 }
 
 // getGithubEmail returns the user's primary verified email from GitHub.
 // It prefers the primary address, and falls back to any other verified one.
-// An empty string is returned when the account has no usable address.
+// An empty string with no error is returned when GitHub answered and the
+// account has no usable address. An error says that GitHub did not return the
+// addresses, which says nothing of the account.
 func (s *Service) getGithubEmail(ctx context.Context, token *oauth2.Token) (string, error) {
 	emailsURL := "https://api.github.com/user/emails"
 	if s.BaseURL != nil {
@@ -729,7 +727,7 @@ func (s *Service) getGithubEmail(ctx context.Context, token *oauth2.Token) (stri
 	}
 	req.Header.Add(header.Authorization, "Bearer "+token.AccessToken)
 
-	resp, err := idpClient().Do(req)
+	resp, err := s.idpClient().Do(req)
 	if err != nil {
 		return "", errors.WithMessage(err, "unable to get user emails")
 	}
@@ -789,8 +787,10 @@ func (s *Service) getGithubEmail(ctx context.Context, token *oauth2.Token) (stri
 
 // GetUserInfo returns the user the IdP signed in with the token. A user the
 // service cannot sign in (no verified email, no name) is PermissionDenied,
-// a failed call to the IdP is Unavailable; the answer of the IdP stays in
-// the cause, for the server log.
+// a failed call to the IdP, for the user or for the addresses of a GitHub
+// account, is Unavailable, and HTTP 408 when it failed because the request
+// ended (idpUnavailable); the answer of the IdP stays in the cause, for the
+// server log.
 func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oauth2client.ClientConfig, _ *oauth2.Config, token *oauth2.Token) (*pb.UserInfo, jwt.MapClaims, error) {
 	if idpType == pb.IDP_Local {
 		return localUser, nil, nil
@@ -812,15 +812,15 @@ func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oaut
 	}
 	req.Header.Add(header.Authorization, "Bearer "+token.AccessToken)
 
-	resp, err := idpClient().Do(req)
+	resp, err := s.idpClient().Do(req)
 	if err != nil {
-		return nil, nil, httperror.NewGrpcFromCtx(ctx, codes.Unavailable, "unable to get user info").WithCause(err)
+		return nil, nil, idpUnavailable(ctx, errors.WithStack(err), "unable to get user info")
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, nil, httperror.NewGrpcFromCtx(ctx, codes.Unavailable, "unable to decode user info").WithCause(err)
+		return nil, nil, idpUnavailable(ctx, errors.WithStack(err), "unable to decode user info")
 	}
 
 	if resp.StatusCode != http.StatusOK {
@@ -854,7 +854,9 @@ func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oaut
 		// can.
 		email, err := s.getGithubEmail(ctx, token)
 		if err != nil {
-			logger.ContextKV(ctx, xlog.ERROR, "reason", "getGithubEmail", "err", err.Error())
+			// GitHub did not say which addresses the account has: that is
+			// not an account without a verified one
+			return nil, nil, idpUnavailable(ctx, err, emailsUnavailable)
 		}
 		if email != "" {
 			u.Email = email

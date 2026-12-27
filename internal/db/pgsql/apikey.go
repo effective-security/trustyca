@@ -98,12 +98,19 @@ func (p *Provider) DeleteAPIKey(ctx context.Context, orgID, id uint64) (int64, e
 	return res.RowsAffected()
 }
 
-// UseAPIKey increments the used count and sets the used at time
+// UseAPIKey counts a use of an API key of the org that is active and has not
+// expired: it increments the used count, sets the used at time and returns
+// the row. A key that is not there, is not active or has expired is not
+// found, and nothing is counted: the caller reads the key with GetAPIKey and
+// verifies it first, and this statement checks again what can have changed
+// since. It locks the row and then decides by the clock of the DB at that
+// moment, so a key that expires while the statement waits for the row is not
+// found either (query.UseAPIKey).
 func (p *Provider) UseAPIKey(ctx context.Context, orgID, id uint64) (*model.APIKey, error) {
 	q, qn := query.UseAPIKey()
 	defer DbMeasureQuerySince(qn, time.Now())
 
-	res, err := xdb.QueryRow[model.APIKey](ctx, p, q, orgID, id)
+	res, err := xdb.QueryRow[model.APIKey](ctx, p, q, orgID, id, pb.ItemStatus_Active)
 	if err != nil {
 		return nil, query.NotFound(err, schema.APIKeyTableInfo.Name, fmt.Sprintf("%d/%d", orgID, id))
 	}
