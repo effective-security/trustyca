@@ -367,7 +367,7 @@ type ProvideSchedulerFn func() (tasks.Scheduler, error)
 ```
 
 <a name="StandIn"></a>
-## type [StandIn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L885-L901>)
+## type [StandIn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L941-L957>)
 
 StandIn is what a dry run of the app does in the place of building some types of the container, whose constructor connects when it is called, or starts what nothing stops.
 
@@ -392,7 +392,7 @@ type StandIn struct {
 ```
 
 <a name="DryRun"></a>
-### func [DryRun](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L927>)
+### func [DryRun](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L984>)
 
 ```go
 func DryRun(cfg *config.Configuration) []StandIn
@@ -400,7 +400,7 @@ func DryRun(cfg *config.Configuration) []StandIn
 
 DryRun returns the stand\-ins of a dry run under the configuration, for the constructors of NewContainerFactory:
 
-- the crypto providers of the service, always: their constructor registers the PKCS\#11 loaders of the process, and under \`crypto\_provider.default\` it loads a client of a KMS or a PKCS\#11 module, which needs the credentials, and can need the network, of an instance that runs. Nothing checks the settings of a provider without loading it; the list of the providers is checked \(checkCrypto\);
+- the crypto providers of the service, always: their constructor registers the PKCS\#11 loaders of the process, and under \`crypto\_provider.default\` it loads a client of a KMS or a PKCS\#11 module, which needs the credentials, and can need the network, of an instance that runs. Nothing checks the settings of a provider without loading it; the list of the providers and the form of the names of their files are checked \(checkCrypto\);
 - the token parser and signer, always, since they take the crypto providers: the file of \`auth.jwt\_provider\` is loaded \(loadTokenProvider\) without \`crypto\_provider.default\`, when there is no provider to hold its key, and it is not read under it;
 - the cache and the authorizer over it, under \`cache.provider: redis\`: the client of a Redis can dial when it is built. Its settings are checked \(checkCache, checkRedis\);
 - the issuer registry of the CA, always: it loads the key providers of \`ca.key\_providers\`, and its caches start what nothing stops. What it checks before it loads them is checked \(checkCA\).
