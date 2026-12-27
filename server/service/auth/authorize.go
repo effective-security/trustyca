@@ -14,7 +14,6 @@ import (
 	"github.com/effective-security/x/slices"
 	"github.com/effective-security/x/urlutil"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
-	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"golang.org/x/oauth2"
 	"google.golang.org/grpc/codes"
 )
@@ -30,6 +29,11 @@ const (
 	// which has no IdP to issue one; the callback ignores its value
 	localAuthCode = "local"
 
+	// unsupportedIDP is the answer to an authorize request that selects no
+	// provider: it names none and no address, names an unknown one, or its
+	// address is refused or has no provider
+	unsupportedIDP = "unsupported IDP"
+
 	// loginUnavailable is the message of a login that the service cannot
 	// serve for now, whatever failed
 	loginUnavailable = "login is temporarily unavailable"
@@ -42,7 +46,12 @@ var (
 	errLoginUnavailable = httperror.NewGrpc(codes.Unavailable, loginUnavailable)
 )
 
-// AuthorizeHandler handles pb.PathForAuthorize
+// AuthorizeHandler handles pb.PathForAuthorize.
+//
+// The provider of the login is the one the request names, else the one of the
+// address in idpuser.email, which is looked up once. A request that selects
+// none is answered unsupportedIDP, whatever the reason, except for an address
+// that is longer than the API takes or that the DB cannot check.
 func (s *Service) AuthorizeHandler() restserver.Handle {
 	return func(w http.ResponseWriter, r *http.Request, _ restserver.Params) {
 		ctx := r.Context()
@@ -84,24 +93,24 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 				marshal.WriteJSON(w, r, err)
 				return
 			}
-			prov, err := s.providerForEmail(ctx, idpuserEmail)
+			emailProv, err := s.providerForEmail(ctx, idpuserEmail)
 			if errors.Is(err, errLoginUnavailable) {
 				// not the refusal of an address
 				writeLoginError(w, r, err)
 				return
 			}
-			if err == nil && prov != nil {
-				req.Provider = pb.IDPFromString(prov.Config().ProviderID)
+			if err == nil {
+				req.Provider = pb.IDPFromString(emailProv.Config().ProviderID)
 			}
 		}
 
 		switch req.Provider {
 		case pb.IDP_Undefined:
-			marshal.WriteJSON(w, r, httperror.InvalidRequest("unsupported IDP"))
+			marshal.WriteJSON(w, r, httperror.InvalidRequest(unsupportedIDP))
 			return
 		case pb.IDP_Local:
 			if !s.isLocal() {
-				marshal.WriteJSON(w, r, httperror.InvalidRequest("unsupported IDP"))
+				marshal.WriteJSON(w, r, httperror.InvalidRequest(unsupportedIDP))
 				return
 			}
 			// the local provider signs in the address without the prefix
@@ -138,29 +147,9 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 			return
 		}
 
-		var (
-			prov *oauth2client.Client
-		)
-
-		if req.Provider != pb.IDP_Undefined {
-			prov, err = s.AuthProvider(ctx, req.Provider)
-			if err != nil {
-				marshal.WriteJSON(w, r, err)
-				return
-			}
-		} else if idpuserEmail != "" {
-			prov, err = s.AuthProviderForEmail(ctx, idpuserEmail)
-			if prov == nil {
-				marshal.WriteJSON(w, r, err)
-				return
-			}
-		} else {
-			marshal.WriteJSON(w, r, httperror.InvalidRequest("either provider or idpuser.email must be specified"))
-			return
-		}
-
-		if prov == nil {
-			marshal.WriteJSON(w, r, httperror.InvalidRequest("unsupported auth provider"))
+		prov, err := s.AuthProvider(ctx, req.Provider)
+		if err != nil {
+			marshal.WriteJSON(w, r, err)
 			return
 		}
 
