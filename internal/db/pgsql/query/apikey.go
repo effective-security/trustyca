@@ -121,15 +121,23 @@ func DeleteAPIKey(args ...any) (string, string) {
 	})
 }
 
-// UseAPIKey increments the used count and sets the used at time
+// apiKeyNotExpired is the condition of a key that can still sign in: it has
+// no expiry, or its expiry is after the time of the DB
+var apiKeyNotExpired = "(" + schema.APIKey.ExpiresAt.Name + " IS NULL OR " +
+	schema.APIKey.ExpiresAt.Name + " > " + exprNow + ")"
+
+// UseAPIKey returns SQL query that counts a use of an API key of an org: it
+// increments the used count and sets the used at time of the key that has the
+// status of the third argument and has not expired, and of no other
 func UseAPIKey(args ...any) (string, string) {
 	const key = "UseAPIKey"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
 		q := schema.APIKeyTableInfo.Update().
 			Where("org_id = ?", nil).
 			Where("id = ?", nil).
+			Where("status = ?", nil).
+			Where(apiKeyNotExpired).
 			Returning(schema.APIKeyTableInfo.AllColumns())
-		// set all columns to nil as placeholders
 		q.SetExpr(schema.APIKey.UsedCount.Name, schema.APIKey.UsedCount.Name+"+1").
 			SetExpr(schema.APIKey.UsedAt.Name, exprNow)
 		return q

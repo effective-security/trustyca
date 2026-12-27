@@ -64,7 +64,7 @@ WHERE org_id = $1 AND id = $2`,
 			query.UseAPIKey, nil,
 			`UPDATE trustyca.apikey 
 SET used_count=used_count+1, used_at=Now() 
-WHERE org_id = $1 AND id = $2 
+WHERE org_id = $1 AND id = $2 AND status = $3 AND (expires_at IS NULL OR expires_at > Now()) 
 RETURNING ` + schema.APIKeyTableInfo.AllColumns(),
 		},
 		{

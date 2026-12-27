@@ -36,6 +36,8 @@ const (
 	// apiKeyUnavailable is the message of a login with an API key that the
 	// service could not check, whatever failed
 	apiKeyUnavailable = "failed to read API key"
+	// apiKeyRefused is the one answer to every API key that is refused
+	apiKeyRefused = "failed to authenticate API key"
 	// invalidAPIKey is the cause of the refusal of a text that names no key
 	invalidAPIKey = "invalid key"
 )
@@ -73,6 +75,11 @@ func (s *Service) AuthenticateAPIKeyHandler() restserver.Handle {
 // say why. A key that could not be checked, because the DB does not answer, is
 // a failure of the server (Internal, HTTP 500) that the client can retry, and
 // HTTP 408 when the request ended.
+//
+// The use of a key (used_count, used_at) is counted for a login that is
+// accepted and for no other: the key is read without a count, and the count is
+// the last call before the token is returned (useAPIKey). A refused key costs
+// one read of the DB, whatever refuses it.
 func (s *Service) AuthenticateAPIKey(ctx context.Context, req *emptypb.Empty) (*pb.UserTokenResponse, error) {
 	md, ok := metadata.FromIncomingContext(ctx)
 	if !ok {
@@ -113,7 +120,7 @@ func (s *Service) authenticateAPIKey(ctx context.Context, authHeader, timestamp 
 		if answer := uncheckedAnswer(err); answer != nil {
 			return nil, answer
 		}
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "failed to authenticate API key").WithCause(err)
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, apiKeyRefused).WithCause(err)
 	}
 
 	// TODO: add a config option for the email domain
@@ -155,10 +162,18 @@ func (s *Service) authenticateAPIKey(ctx context.Context, authHeader, timestamp 
 	}
 
 	// the IDs come from the key row, so they parse; an empty project is zero
+	orgID, keyID := xdb.TryParseID(key.OrgID), xdb.TryParseID(key.ID)
+
+	// the login is accepted: its use is counted before the token is returned
+	err = s.useAPIKey(ctx, orgID, keyID)
+	if err != nil {
+		return nil, err
+	}
+
 	events.New(ctx, ServiceName, pb.EventType_APIKeyLogin, "API key signed in").
-		Org(xdb.TryParseID(key.OrgID)).
+		Org(orgID).
 		Project(xdb.TryParseID(key.ProjectID)).
-		Reference(xdb.TryParseID(key.ID)).
+		Reference(keyID).
 		Email(email).
 		Description("API key %q signed in", key.Label).
 		Emit(s.db)
@@ -187,10 +202,40 @@ func (s *Service) authenticateAPIKey(ctx context.Context, authHeader, timestamp 
 	return res, nil
 }
 
+// useAPIKey counts the use of the API key of a login that is accepted: the key
+// was read, it is active, it has not expired, its signature is the one of its
+// secret, its project is available and the token is signed. The statement
+// counts only for a key that is still active and not expired, so a key that
+// was deleted since it was read is refused as any other, and nothing is
+// counted for it.
+//
+// A count that fails fails the login, as a read that fails does (failedCheck):
+// no token is returned for a use that is not recorded, since used_at and
+// used_count are what tells the owner of a key that it is in use. The client
+// can try again.
+func (s *Service) useAPIKey(ctx context.Context, orgID, keyID xdb.ID) error {
+	_, err := s.db.UseAPIKey(ctx, orgID.UInt64(), keyID.UInt64())
+	if err == nil {
+		return nil
+	}
+	if db.IsNotFound(err) {
+		logger.ContextKV(ctx, xlog.DEBUG,
+			"reason", "UseAPIKey",
+			"org_id", orgID.String(),
+			"key_id", keyID.String(),
+			"err", err.Error())
+		return httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, apiKeyRefused).
+			WithCause(httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidAPIKey).WithCause(err))
+	}
+	return failedCheck(ctx,
+		errors.WithMessagef(err, "unable to count the use of API key %s of org %s", keyID, orgID),
+		apiKeyUnavailable)
+}
+
 // validateHMAC returns the API key of the Authorization header when the
-// signature of the method and the timestamp is the one of its secret. The
-// error is a refusal, or the one of a key that could not be checked
-// (uncheckedAnswer).
+// signature of the method and the timestamp is the one of its secret. It
+// counts nothing: the DB is read once. The error is a refusal, or the one of
+// a key that could not be checked (uncheckedAnswer).
 func (s *Service) validateHMAC(ctx context.Context, method, authHeader, timestamp string) (*pb.APIKey, error) {
 	// Prevent replay attacks (5 min tolerance)
 	reqTime, err := time.Parse(time.RFC3339, timestamp)
@@ -250,11 +295,13 @@ func parseKeyID(text string) (xdb.ID, error) {
 }
 
 // findAPIKey returns the API key of the text the client sent, with its secret.
-// A text that is not a key, a key that does not exist, one of another org, one
-// that is not active and one that has expired are refused. A DB that does not
-// answer refuses nothing, nor does a stored secret that cannot be read: the
-// error has the answer of failedCheck (uncheckedAnswer). What answers the
-// request logs its cause, which has the IDs of the key and of its org.
+// It reads the key (GetAPIKey) and does not count its use, which is not known
+// to be one before the signature is checked. A text that is not a key, a key
+// that does not exist, one of another org, one that is not active and one that
+// has expired are refused. A DB that does not answer refuses nothing, nor does
+// a stored secret that cannot be read: the error has the answer of
+// failedCheck (uncheckedAnswer). What answers the request logs its cause,
+// which has the IDs of the key and of its org.
 func (s *Service) findAPIKey(ctx context.Context, keyStr string) (*pb.APIKey, error) {
 	// sk_<OrgID>_<encryptedKeyID>
 	parts := strings.SplitN(keyStr, "_", 3)
@@ -286,18 +333,18 @@ func (s *Service) findAPIKey(ctx context.Context, keyStr string) (*pb.APIKey, er
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, invalidAPIKey)
 	}
 
-	m, err := s.db.UseAPIKey(ctx, orgID.UInt64(), keyID.UInt64())
+	m, err := s.db.GetAPIKey(ctx, orgID.UInt64(), keyID.UInt64())
 	if err != nil {
 		if db.IsNotFound(err) {
 			logger.ContextKV(ctx, xlog.DEBUG,
-				"reason", "UseAPIKey",
+				"reason", "GetAPIKey",
 				"org_id", orgID.String(),
 				"key_id", keyID.String(),
 				"err", err.Error())
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidAPIKey).WithCause(err)
 		}
 		return nil, uncheckedKey(failedCheck(ctx,
-			errors.WithMessagef(err, "unable to use API key %s of org %s", keyID, orgID),
+			errors.WithMessagef(err, "unable to read API key %s of org %s", keyID, orgID),
 			apiKeyUnavailable))
 	}
 

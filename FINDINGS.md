@@ -44,7 +44,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-123 | server/appcontainer: provideJwt; porto/pkg/revocation: Validate; porto/gserver/roles | A token whose revocation cannot be read is answered as an invalid one | correctness | LOW      | Open           |
 | F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider | The read and the removal of a one-time code are two calls of the cache | correctness | LOW      | Open           |
 | F-125 | internal/db: New; xdb/migrate: Migrate | A migration that fails with the words "no change" in its error is taken for a DB that is up to date | correctness | LOW      | Open           |
-| F-126 | server/service/auth: findAPIKey; internal/db/pgsql: UseAPIKey | The use of an API key is counted before the key is verified | correctness | LOW      | Open           |
 
 ## Details
 
@@ -452,11 +451,3 @@ version that is dirty. Fix: in xdb, compare with `migrate.ErrNoChange` by
 identity (`errors.Is` of the standard library); then update the module. Read
 in the source of xdb and of golang-migrate v4.20.1, not reproduced: it needs a
 DB of its own.
-
-### F-126: The use of an API key is counted before the key is verified
-
-`findAPIKey` reads the key with `UseAPIKey`, the statement that also counts the
-use (`used_count`, `used_at`), and the status, the expiry and the signature are
-checked after it: `used_count` and `used_at` have the logins that were refused
-too. Fix: count after the check, in a second statement or in one that takes the
-result of the check.

@@ -75,7 +75,8 @@ type OrgsReadonlyDb interface {
 
 	// ListAPIKeys lists API keys
 	ListAPIKeys(ctx context.Context, req *query.ListAPIKeysRequest) (*model.APIKeyResult, error)
-	// GetAPIKey returns API key by ID
+	// GetAPIKey returns an API key of the org by ID, whatever its status and
+	// expiry are, and counts nothing
 	GetAPIKey(ctx context.Context, orgID, id uint64) (*model.APIKey, error)
 }
 
@@ -134,7 +135,11 @@ type OrgsDb interface {
 	// TryCreateEvent creates the event asynchronously and logs failures
 	TryCreateEvent(evt *model.Event)
 
-	// UseAPIKey increments the used count and sets the used at time
+	// UseAPIKey counts a use of an API key of the org that is active and has
+	// not expired: it increments the used count, sets the used at time and
+	// returns the row. A key that is not there, is not active or has expired
+	// is not found, and nothing is counted. The caller verifies the key that
+	// GetAPIKey returns before it counts.
 	UseAPIKey(ctx context.Context, orgID, id uint64) (*model.APIKey, error)
 	// RegisterAPIKey inserts a new API key into the database
 	RegisterAPIKey(ctx context.Context, m *model.APIKey) (*model.APIKey, error)
