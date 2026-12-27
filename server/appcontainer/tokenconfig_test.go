@@ -18,6 +18,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"unicode"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/pkg/cache"
@@ -97,8 +98,8 @@ func TestTokenConfigError(t *testing.T) {
 	pinDir := filepath.Join(dir, "s3cret-dir")
 	require.NoError(t, os.Mkdir(pinDir, 0700))
 	pinLong := filepath.Join(dir, "s3cret-long")
-	require.NoError(t, os.WriteFile(pinLong, bytes.Repeat([]byte("t0ken"), maxPinFile), 0600))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "s3cret-max"), bytes.Repeat([]byte("t"), maxPinFile), 0600))
+	require.NoError(t, os.WriteFile(pinLong, bytes.Repeat([]byte("t0ken"), maxTokenFile), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "s3cret-max"), bytes.Repeat([]byte("t"), maxTokenFile), 0600))
 	logged := captureEverything(t)
 	for _, tc := range []struct {
 		name string
@@ -209,6 +210,34 @@ func TestTokenConfigError(t *testing.T) {
 			content: "manufacturer: test\npin: file:" + pinLong + "\n",
 			err:     pin + "the file is longer than 65536 bytes",
 		},
+		{
+			// one byte more than the limit
+			name:    "too_long",
+			content: "pin: " + token + strings.Repeat(" ", maxTokenFile+1-len("pin: "+token)),
+			err:     "%s: the file is longer than 65536 bytes",
+		},
+		{
+			name:    "manufacturer_too_long",
+			content: "manufacturer: " + token + strings.Repeat("x", maxTokenName) + "\n",
+			err:     "%s: %s: the manufacturer is longer than 64 bytes",
+		},
+		{
+			name:    "manufacturer_with_a_line_break",
+			content: "manufacturer: \"a\\n" + token + "\"\n",
+			err:     "%s: %s: the manufacturer has a line break or another control character",
+		},
+		{
+			name:    "model_too_long",
+			ext:     ".json",
+			content: `{"Manufacturer": "test", "Model": "` + token + strings.Repeat("x", 5000) + `"}`,
+			err:     "%s: %s: the model is longer than 64 bytes",
+		},
+		{
+			name:    "model_with_a_control_character",
+			ext:     ".toml",
+			content: "model = \"" + token + "\\t[1m\"\n",
+			err:     "%s: %s: the model has a line break or another control character",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := tc.file
@@ -276,8 +305,27 @@ func TestTokenConfigError(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, []byte("pin: file:s3cret-max\n"), 0600))
 	tc, err := readTokenConfig(settingCryptoDefault, file)
 	require.NoError(t, err)
-	assert.Len(t, tc.Pin(), maxPinFile)
+	assert.Len(t, tc.Pin(), maxTokenFile)
 	assert.NotContains(t, logged(), "s3cret")
+
+	// and the longest file and names, for both settings and both runs
+	f := newCloseFixture(t)
+	name := f.manufacturer + strings.Repeat("m", maxTokenName-len(f.manufacturer))
+	require.NoError(t, cryptoprov.Register(name, func(tc cryptoprov.TokenConfig) (cryptoprov.Provider, error) {
+		return &describedProvider{
+			tc: tc,
+		}, nil
+	}))
+	t.Cleanup(func() { _, _ = cryptoprov.Unregister(name) })
+	content := "manufacturer: " + name + "\nmodel: " + strings.Repeat("x", maxTokenName) + "\n#"
+	require.NoError(t, os.WriteFile(file, []byte(content+strings.Repeat("#", maxTokenFile-len(content))), 0600))
+	for _, cfg := range []*config.Configuration{
+		{CryptoProv: config.CryptoProv{Default: file}},
+		{CA: config.CA{KeyProviders: []config.KeyProvider{{Name: "max", Config: file}}}},
+	} {
+		assert.NoError(t, dryRunChecks(t, cfg))
+		assert.NoError(t, construct(t, cfg))
+	}
 }
 
 // captureEverything collects the log of the process, of every package at the
@@ -304,11 +352,18 @@ func captureEverything(t *testing.T) func() string {
 
 // requireTokenConfig compares readTokenConfig with cryptoprov.LoadTokenConfig,
 // which it is used in the place of: both take the file, and read the same from
-// it, or both refuse it. It returns the PIN, and whether the file was taken.
+// it, or both refuse it. The names that checkTokenNames refuses are the only
+// difference. It returns the PIN, and whether the file was taken.
 func requireTokenConfig(t *testing.T, location string) (string, bool) {
 	t.Helper()
 	tc, err := readTokenConfig(settingCryptoDefault, location)
 	exp, expErr := cryptoprov.LoadTokenConfig(location)
+	if expErr == nil && slices.ContainsFunc([]string{exp.Manufacturer(), exp.Model()}, func(name string) bool {
+		return len(name) > 64 || strings.IndexFunc(name, unicode.IsControl) >= 0
+	}) {
+		require.ErrorContains(t, err, "control character")
+		return "", false
+	}
 	require.Equal(t, expErr == nil, err == nil, "%s: %v: %v", location, expErr, err)
 	if err != nil {
 		require.Equal(t, errors.Is(expErr, os.ErrNotExist), errors.Is(err, os.ErrNotExist), "%v: %v", expErr, err)
@@ -401,6 +456,23 @@ func TestReadTokenConfig(t *testing.T) {
 		"empty.toml":      "",
 		"list.yaml":       "[]",
 		"documents.yaml":  "model: a\n---\nmodel: b\n",
+		"all.TOML":        "manufacturer='a'\nmodel='b'\n",
+		"all.yml":         "manufacturer: a\n",
+		"all.conf":        "manufacturer: a\n",
+		"all.jsonc":       "manufacturer: a\n",
+		"all.toml.bak":    "manufacturer: a\n",
+		"numbers.toml":    "pin = 1234\nmodel = true\ntoken_serial = 1.50\n",
+		"date.toml":       "pin = 2024-01-02\nmodel = 2024-01-02T03:04:05Z\n",
+		"twice.toml":      "pin = 'a'\npin = 'b'\n",
+		"twice.json":      `{"Pin":"a","pin":"b"}`,
+		"after.json":      `{"Pin":"a"} x`,
+		"utf8.yaml":       "pin: \xff\n",
+		"utf8.json":       "{\"Pin\":\"\xff\"}",
+		"utf8.toml":       "pin = '\xff'\n",
+		"bom.yaml":        "\xef\xbb\xbfpin: a\n",
+		"bom.json":        "\xef\xbb\xbf{}",
+		"other_keys.toml": "x = 1\n",
+		"anchor.yaml":     "x: &a b\npin: *a\nmodel: *a\n",
 	} {
 		_, ok := requireTokenConfig(t, put(dir, name, content))
 		if strings.HasPrefix(name, "all") {

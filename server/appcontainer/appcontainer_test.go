@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -2082,4 +2084,93 @@ func TestCheckCache(t *testing.T) {
 	valid := redisCache(address+"/2?min_idle_conns=2&dial_timeout=3s", nil)
 	assert.NoError(t, checkCache(&config.Configuration{Cache: valid}))
 	assert.NoError(t, checkRedis(valid.Redis))
+}
+
+// TestContainer_Once covers a constructor that fails: the container calls it once,
+// and each request gets the first error, while a second call would succeed
+func TestContainer_Once(t *testing.T) {
+	first := errors.New("first")
+	calls := make(map[string]int)
+	fail := func(name string) error {
+		calls[name]++
+		if calls[name] == 1 {
+			return first
+		}
+		return nil
+	}
+	newContainer := func() *dig.Container {
+		clear(calls)
+		container, err := NewContainerFactory(nil).
+			WithConfigurationProvider(func() (*config.Configuration, error) {
+				return new(config.Configuration), nil
+			}).
+			WithDataprotectionProvider(func() (dataprotection.Provider, error) { return nil, nil }).
+			WithCacheProvider(func(*config.Configuration, CloseRegistrator) (cache.Provider, error) { return nil, nil }).
+			WithCryptoProvider(func(*config.Configuration, CloseRegistrator) (*cryptoprov.Crypto, error) {
+				return nil, fail("crypto")
+			}).
+			WithOAuth2ClientsProvider(func(*config.Configuration) (*oauth2client.Provider, error) {
+				return nil, fail("clients")
+			}).
+			CreateContainerWithDependencies()
+		require.NoError(t, err)
+		return container
+	}
+	container := newContainer()
+	for range 3 {
+		for _, fn := range []any{
+			func(*cryptoprov.Crypto) {},
+			func(jwt.Parser) {},
+			func(jwt.Signer) {},
+			func(*oauth2client.Provider) {},
+		} {
+			err := container.Invoke(fn)
+			require.Error(t, err)
+			assert.Equal(t, first, dig.RootCause(err))
+			assert.Contains(t, err.Error(), "TestContainer_Once", "the container names the constructor")
+		}
+	}
+	assert.Equal(t, map[string]int{"crypto": 1, "clients": 1}, calls)
+
+	// the outcome is of one container
+	container = newContainer()
+	calls["crypto"] = 1
+	assert.NoError(t, container.Invoke(func(jwt.Parser) {}))
+	assert.Equal(t, 2, calls["crypto"])
+}
+
+// TestOnceConstructor covers the function that stands for a constructor when it is
+// called by several goroutines, and after a panic
+func TestOnceConstructor(t *testing.T) {
+	calls := 0
+	fn, ok := onceConstructor(func(name string) (string, error) {
+		calls++
+		return name, errors.New(name)
+	}).(func(string) (string, error))
+	require.True(t, ok)
+	var wg sync.WaitGroup
+	results := make([]string, 8)
+	for i := range results {
+		wg.Go(func() {
+			name, err := fn(strconv.Itoa(i))
+			results[i] = name + err.Error()
+		})
+	}
+	wg.Wait()
+	assert.Equal(t, 1, calls)
+	assert.Len(t, slices.Compact(results), 1)
+
+	calls = 0
+	failing, ok := onceConstructor(func() error {
+		calls++
+		if calls == 1 {
+			panic("first")
+		}
+		return nil
+	}).(func() error)
+	require.True(t, ok)
+	assert.Panics(t, func() { _ = failing() })
+	assert.NoError(t, failing())
+	assert.NoError(t, failing())
+	assert.Equal(t, 2, calls)
 }

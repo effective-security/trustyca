@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -530,7 +531,15 @@ func Test_App_DryRun_Start(t *testing.T) {
 		// ends a start that passed the listeners
 		unknownTask = "tasks: [{name: unknown}]\n"
 		noService   = `service factory is not registered: "nosuch"`
+		// a task that the start makes before a refused one: it does nothing,
+		// since the DB is shared with the tests of other packages, whose CRLs a
+		// real task would publish
+		noTask = "test_nothing"
 	)
+	trustyTasks.Factories[noTask] = func(tasks.Scheduler, string, string, ...string) any {
+		return func() {}
+	}
+	t.Cleanup(func() { delete(trustyTasks.Factories, noTask) })
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "missing.yaml")
 	broken := filepath.Join(dir, "broken.yaml")
@@ -898,7 +907,7 @@ func Test_App_DryRun_Start(t *testing.T) {
 		},
 		{
 			name:  "schedule_invalid",
-			tasks: "tasks: [{name: crl_renewal, schedule: every 1 hour}, {name: cert_status, schedule: every hour now}]\n",
+			tasks: "tasks: [{name: " + noTask + ", schedule: every 1 hour}, {name: cert_status, schedule: every hour now}]\n",
 			args:  aia,
 			err:   `failed to create a task: cert_status: tasks[1].schedule: task format not valid: "every hour now"`,
 		},
@@ -1925,10 +1934,67 @@ func Test_App_Start_ParserAfterServices(t *testing.T) {
 	assert.Equal(t, []string{"registry", "provider"}, built)
 }
 
+// Test_App_Start_ParserOnce covers a start that fails for the token parser of a
+// listener without the auth service: the crypto provider of the key of the tokens
+// is loaded once, since a load is a login, and the error is the one of that load,
+// while a second one would succeed or fail for another reason
+func Test_App_Start_ParserOnce(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err)
+	first := errors.New("the first load failed")
+	for name, second := range map[string]error{
+		"second_succeeds": nil,
+		"second_fails":    errors.New("the second load failed"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			manufacturer := "trustyca-test-" + guid.MustCreate()
+			loads := 0
+			require.NoError(t, cryptoprov.Register(manufacturer, func(cfg cryptoprov.TokenConfig) (cryptoprov.Provider, error) {
+				loads++
+				switch {
+				case loads == 1:
+					return nil, first
+				case second != nil:
+					return nil, second
+				}
+				return &closedProvider{
+					Provider: inmemcrypto.NewProvider(),
+					cfg:      cfg,
+					closed:   func(string) {},
+				}, nil
+			}))
+			t.Cleanup(func() { _, _ = cryptoprov.Unregister(manufacturer) })
+			dir := t.TempDir()
+			token := filepath.Join(dir, "token.yaml")
+			require.NoError(t, os.WriteFile(token, []byte("manufacturer: "+manufacturer+"\n"), 0600))
+			override := filepath.Join(dir, "override.yaml")
+			require.NoError(t, os.WriteFile(override, []byte(noMigrations+
+				"cache: {provider: memory}\n"+
+				"crypto_provider: {default: '"+token+"'}\n"+
+				"servers: {wfe: {services: [status]}}\n"), 0600))
+			app := NewApp([]string{
+				"--cfg", cfgFile,
+				"--cfg-override", override,
+				"--wfe-listen-url", testutils.CreateURL("http", "localhost"),
+				"--backend-listen-url", "none",
+				"--aia-listen-url", "none",
+			})
+			defer func() { assert.NoError(t, app.Close()) }()
+			err := app.Run(nil)
+			assert.ErrorIs(t, err, first)
+			assert.ErrorContains(t, err, "token parser of the wfe server: ")
+			assert.EqualError(t, dig.RootCause(err), "crypto_provider.default: the first load failed")
+			assert.Equal(t, 1, loads)
+		})
+	}
+}
+
 // Test_App_DryRun_KeepsProcess covers what a dry run leaves of the process as it
 // is: the environment, also with the token configuration of a KMS emulator, for
 // which a start sets credentials, and the loaders of xpki, also with vendors of
-// PKCS#11
+// PKCS#11. It writes nothing beside its configuration, and leaves none of the
+// files open (on Linux, where the process can list them).
 func Test_App_DryRun_KeepsProcess(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
@@ -1952,14 +2018,75 @@ func Test_App_DryRun_KeepsProcess(t *testing.T) {
 		"--backend-listen-url", testutils.CreateURL("http", "localhost"),
 		"--aia-listen-url", testutils.CreateURL("http", "localhost"),
 	})
-	defer func() { assert.NoError(t, app.Close()) }()
+	defer func() {
+		if app != nil {
+			assert.NoError(t, app.Close())
+		}
+	}()
 	// the loader of the configuration sets variables of its own
 	_, err = app.Configuration()
 	require.NoError(t, err)
 	environment, loaders := os.Environ(), cryptoprov.Registered()
+	folders := []string{dir, filepath.Dir(cfgFile)}
+	files := filesOf(t, folders)
+	opened, listed := openFiles()
 	require.NoError(t, app.Run(nil))
+	stillOpen, _ := openFiles()
 	assert.ElementsMatch(t, environment, os.Environ())
 	assert.ElementsMatch(t, loaders, cryptoprov.Registered())
+	assert.Equal(t, files, filesOf(t, folders))
+	if listed {
+		for _, name := range stillOpen {
+			for _, folder := range folders {
+				assert.False(t, strings.HasPrefix(name, folder), "left open: %s", name)
+			}
+		}
+		require.NoError(t, app.Close())
+		app = nil
+		assert.EventuallyWithT(t, func(c *assert.CollectT) {
+			left, _ := openFiles()
+			assert.LessOrEqual(c, len(left), len(opened), "%v", left)
+		}, 10*time.Second, 10*time.Millisecond)
+	}
+}
+
+// openFiles returns what the open descriptors of the process are, and whether
+// the platform lists them
+func openFiles() ([]string, bool) {
+	const folder = "/proc/self/fd"
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return nil, false
+	}
+	var names []string
+	for _, entry := range entries {
+		// the one of the listing itself is closed
+		name, err := os.Readlink(filepath.Join(folder, entry.Name()))
+		if err == nil {
+			names = append(names, name)
+		}
+	}
+	return names, true
+}
+
+// filesOf returns the files under the folders, with their sizes and times
+func filesOf(t *testing.T, folders []string) map[string]string {
+	t.Helper()
+	files := make(map[string]string)
+	for _, folder := range folders {
+		require.NoError(t, filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			files[path] = fmt.Sprintf("%d %s %s", info.Size(), info.Mode(), info.ModTime())
+			return nil
+		}))
+	}
+	return files
 }
 
 // Test_checkServices covers the services of a listener in a dry run: they are

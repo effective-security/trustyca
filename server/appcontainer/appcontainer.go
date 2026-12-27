@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -212,18 +213,49 @@ func (f *ContainerFactory) WithOAuth2ClientsProvider(p ProvideOAuth2ClientsFn) *
 // ProvideCacheFn defines Cache provider
 type ProvideCacheFn func(cfg *config.Configuration, closer CloseRegistrator) (cache.Provider, error)
 
-// CreateContainerWithDependencies returns an instance of Container
+// CreateContainerWithDependencies returns an instance of Container. Each
+// constructor is called once at most, also one that fails (onceConstructor).
 func (f *ContainerFactory) CreateContainerWithDependencies() (*dig.Container, error) {
 	container := dig.New()
 
 	for idx, c := range f.constructors() {
-		err := container.Provide(c)
+		// the errors of the container name the constructor, and not the
+		// function that stands for it
+		err := container.Provide(onceConstructor(c), dig.LocationForPC(reflect.ValueOf(c).Pointer()))
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to provide constructor %d: %T", idx, c)
 		}
 	}
 
 	return container, nil
+}
+
+// onceConstructor returns a function with the type of a constructor that calls
+// the constructor the first time, and then returns what that call returned, the
+// error included.
+//
+// The container keeps what a constructor gave, but calls one that failed again
+// when its types are asked for again. The crypto providers of the service, the
+// token parser and the issuer registry load or ask a crypto provider, and a
+// second load is a second login, which can use up an attempt of a token with a
+// wrong PIN; the DB and the cache connect; and a second call can fail for another
+// reason, or for none, and so hide the first one. So the outcome is kept for
+// every constructor, in the container that it is made for. A constructor that
+// panics has no outcome.
+func onceConstructor(constructor any) any {
+	fn := reflect.ValueOf(constructor)
+	var (
+		lock    sync.Mutex
+		outcome []reflect.Value
+	)
+	return reflect.MakeFunc(fn.Type(), func(args []reflect.Value) []reflect.Value {
+		lock.Lock()
+		defer lock.Unlock()
+		if outcome == nil {
+			outcome = fn.Call(args)
+		}
+		return outcome
+	}).Interface()
 }
 
 func provideDiscovery() (discovery.Discovery, error) {
@@ -330,8 +362,12 @@ const (
 // decoder: the digits only, since the rest of the text can quote a value
 var yamlErrorLine = regexp.MustCompile("^yaml: (?:unmarshal errors:\n  )?line ([0-9]+): ")
 
-// extTOML is the extension of a file that is read as TOML
-const extTOML = ".toml"
+// The extensions of the files that are read as JSON and as TOML; any other one
+// is read as YAML
+const (
+	extJSON = ".json"
+	extTOML = ".toml"
+)
 
 // tokenFileError returns the error of a file of a token provider that xpki
 // did not load, without a value of the file. The loader expands the values

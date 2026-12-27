@@ -436,8 +436,9 @@ const noParser = ": JWT parser is required"
 // were made and its addresses opened, but logs the error of the constructor and
 // goes on without a parser, and then fails with an error that does not have the
 // cause. So a start asks after that (parserError), and changes nothing of what
-// gserver.Start builds and when; a dry run asks where gserver.Start does, after
-// the services.
+// gserver.Start builds and when: the container returns the first error of the
+// constructor and does not call it again (appcontainer). A dry run asks where
+// gserver.Start does, after the services.
 func checkParser(name string, svcCfg *gserver.Config, invoke func(fn any) error) error {
 	if !parsesTokens(svcCfg.IdentityMap) {
 		return nil

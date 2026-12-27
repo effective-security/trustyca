@@ -3,18 +3,21 @@ package appcontainer
 import (
 	"context"
 	"crypto"
+	"encoding/json"
 	stderrors "errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/internal/config"
-	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
+	"github.com/pelletier/go-toml/v2"
+	"gopkg.in/yaml.v3"
 )
 
 // What the token configuration file of a crypto provider is refused for, with
@@ -24,7 +27,14 @@ const (
 	// with the line of the document that its decoder refuses
 	tokenConfigInvalidLine = tokenConfigInvalid + " (line %s)"
 	tokenConfigEmpty       = "%s: %s: has no token configuration"
+	// with the field
+	tokenConfigNameLong    = "%s: %s: the %s is longer than %d bytes"
+	tokenConfigNameControl = "%s: %s: the %s has a line break or another control character"
 )
+
+// maxTokenName is the longest manufacturer or model of a token configuration,
+// in bytes: PKCS#11 gives them 32 and 16
+const maxTokenName = 64
 
 // What the file of the PIN of a token configuration is refused for: pinFile
 // names it by the token configuration, and never by its own name, where the PIN
@@ -32,15 +42,22 @@ const (
 const (
 	pinFile        = "%s: %s: the file of its pin"
 	pinFileUnnamed = "%s: the name of the file is missing"
-	pinFileWaits   = "%s: the file is a pipe or a device"
-	pinFileLong    = "%s: the file is longer than %d bytes"
+)
+
+// What a token configuration file and the file of a PIN are both refused for,
+// with the name of the setting
+const (
+	tokenFileWaits = "%s: the file is a pipe or a device"
+	tokenFileLong  = "%s: the file is longer than %d bytes"
 )
 
 // pinFilePrefix is the prefix of a PIN that is read from a file
 const pinFilePrefix = "file:"
 
-// maxPinFile is the longest file of a PIN, in bytes
-const maxPinFile = 1 << 16
+// maxTokenFile is the longest token configuration file and the longest file of a
+// PIN, in bytes. A token configuration is seven short values and a PIN is one,
+// so this is far above both, and a file that does not end is not read far.
+const maxTokenFile = 1 << 16
 
 // addProviderFailed is said of a crypto provider that cannot be used beside
 // those before it, with the setting that names its file
@@ -91,25 +108,39 @@ func (c *tokenConfig) Attributes() string { return c.Attrs }
 // It reads what cryptoprov.LoadTokenConfig reads, and is used in its place
 // since that one logs the name of the file of a PIN, at each folder where it
 // is not: the PIN itself may be written there, and it does so for every name
-// that is not absolute. TestReadTokenConfig compares the two. The file of a PIN
-// is a regular file of maxPinFile bytes at most.
+// that is not absolute. It also waits for a pipe and reads a file without end,
+// where a dry run has to answer: here the file and the one of a PIN are regular
+// files of maxTokenFile bytes at most, each opened and read once. The
+// manufacturer and the model are checked, since they are printed
+// (checkTokenNames). TestReadTokenConfig compares the two readers.
 func readTokenConfig(setting, location string) (cryptoprov.TokenConfig, error) {
 	if location == "" || location == inmemcrypto.ProviderName {
 		// no file: the configuration of the provider in memory
 		return cryptoprov.LoadTokenConfig(location)
 	}
+	content, err := readTokenFile(config.PathSetting{
+		Name: setting,
+		Path: location,
+	})
+	if err != nil {
+		return nil, err
+	}
 	tc := new(tokenConfig)
-	err := configloader.Unmarshal(location, tc)
+	err = decodeTokenConfig(location, content, tc)
 	if err != nil {
 		return nil, tokenConfigError(setting, location, err)
 	}
 	if *tc == (tokenConfig{}) {
 		// other keys alone are taken, no key is not
 		var keys map[string]any
-		err = configloader.Unmarshal(location, &keys)
+		err = decodeTokenConfig(location, content, &keys)
 		if err == nil && len(keys) == 0 {
 			return nil, errors.Errorf(tokenConfigEmpty, setting, location)
 		}
+	}
+	err = checkTokenNames(setting, location, tc)
+	if err != nil {
+		return nil, err
 	}
 	name, inFile := strings.CutPrefix(tc.Pwd, pinFilePrefix)
 	if inFile {
@@ -122,6 +153,72 @@ func readTokenConfig(setting, location string) (cryptoprov.TokenConfig, error) {
 		}
 	}
 	return tc, nil
+}
+
+// readTokenFile reads a file of a crypto provider: its token configuration, or
+// its PIN. It is opened once, without a wait, and must be a regular file of
+// maxTokenFile bytes at most. The error has the name of the setting and the
+// cause, nothing of the file and not its path.
+func readTokenFile(file config.PathSetting) ([]byte, error) {
+	f, err := openFile(file)
+	if err != nil {
+		if errors.Is(err, errFileWaits) {
+			return nil, errors.Errorf(tokenFileWaits, file.Name)
+		}
+		return nil, err
+	}
+	return readLimited(file, f, maxTokenFile, tokenFileLong)
+}
+
+// decodeTokenConfig decodes the content of a token configuration file: JSON,
+// TOML or YAML by its extension, as configloader.Unmarshal, which reads the file
+// itself, selects it. TOML goes through YAML there too, so it has the keys of
+// YAML. The error can quote the content (tokenConfigError).
+func decodeTokenConfig(location string, content []byte, v any) error {
+	switch strings.ToLower(filepath.Ext(location)) {
+	case extJSON:
+		return errors.WithStack(json.Unmarshal(content, v))
+	case extTOML:
+		tree := make(map[string]any)
+		err := toml.Unmarshal(content, &tree)
+		if err != nil {
+			return errors.WithStack(err)
+		}
+		content, err = yaml.Marshal(tree)
+		if err != nil {
+			return errors.WithStack(err)
+		}
+	}
+	return errors.WithStack(yaml.Unmarshal(content, v))
+}
+
+// checkTokenNames checks the manufacturer and the model of a token
+// configuration. They are the two values of the file that are printed, by the
+// container, by ca.Keys and by xpki: they name the provider to the operator. So
+// a value that is no name, such as a part of another file, is refused here,
+// with the field and without the value.
+func checkTokenNames(setting, location string, tc *tokenConfig) error {
+	for _, name := range []struct {
+		field string
+		value string
+	}{
+		{
+			field: "manufacturer",
+			value: tc.Man,
+		},
+		{
+			field: "model",
+			value: tc.Mod,
+		},
+	} {
+		if len(name.value) > maxTokenName {
+			return errors.Errorf(tokenConfigNameLong, setting, location, name.field, maxTokenName)
+		}
+		if strings.ContainsFunc(name.value, unicode.IsControl) {
+			return errors.Errorf(tokenConfigNameControl, setting, location, name.field)
+		}
+	}
+	return nil
 }
 
 // findPin returns the path of the file of a PIN: a relative name is looked for
@@ -146,21 +243,13 @@ func findPin(name, location string) string {
 	return name
 }
 
-// readPin reads a PIN from its file, without the line ends after it. The error
-// has the name of the setting and the cause, nothing of the file and not its
-// path.
+// readPin reads a PIN from its file, without the line ends after it
+// (readTokenFile)
 func readPin(file config.PathSetting) (string, error) {
 	if file.Path == "" {
 		return "", errors.WithMessagef(fs.ErrNotExist, pinFileUnnamed, file.Name)
 	}
-	f, err := openFile(file)
-	if err != nil {
-		if errors.Is(err, errFileWaits) {
-			return "", errors.Errorf(pinFileWaits, file.Name)
-		}
-		return "", err
-	}
-	content, err := readLimited(file, f, maxPinFile, pinFileLong)
+	content, err := readTokenFile(file)
 	if err != nil {
 		return "", err
 	}
@@ -168,19 +257,10 @@ func readPin(file config.PathSetting) (string, error) {
 }
 
 // tokenConfigError returns the error of a token configuration file that was
-// not read or decoded, without a value of the file, which can hold a PIN: the
-// errors of the decoders quote the text they refuse. The error is not wrapped.
-// Kept are the cause of the operating system (config.UnreadPathError: with the
-// setting and without the path), and the line of the document when its YAML
-// decoder gives one.
+// not decoded, without a value of the file, which can hold a PIN: the errors of
+// the decoders quote the text they refuse. The error is not wrapped. Kept is the
+// line of the document when its YAML decoder gives one.
 func tokenConfigError(setting, location string, err error) error {
-	var perr *fs.PathError
-	if errors.As(err, &perr) {
-		return unreadFile(config.PathSetting{
-			Name: setting,
-			Path: location,
-		}, err)
-	}
 	line := refusedLine(location, err)
 	if line != "" {
 		return errors.Errorf(tokenConfigInvalidLine, setting, location, line)
