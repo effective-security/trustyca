@@ -7,10 +7,10 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
-	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"golang.org/x/sync/errgroup"
 )
@@ -286,7 +286,7 @@ func (c *KeyProviderChecker) record(ctx context.Context, row *model.KeyProvider,
 		return nil, err
 	}
 	current, err := c.store.GetKeyProvider(ctx, orgID, id)
-	if xdb.IsNotFoundError(err) {
+	if db.IsNotFound(err) {
 		return &model.KeyProvider{}, nil
 	}
 	if err != nil {

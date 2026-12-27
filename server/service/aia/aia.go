@@ -16,9 +16,9 @@ import (
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/porto/xhttp/marshal"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/metricskey"
-	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"golang.org/x/crypto/ocsp"
 )
@@ -101,7 +101,7 @@ func (s *Service) CRLHandler() restserver.Handle {
 		row, err := s.db.GetCrl(r.Context(), ikid)
 		if err != nil {
 			metricskey.AIADownloadFailCrl.IncrCounter(1)
-			if xdb.IsNotFoundError(err) {
+			if db.IsNotFound(err) {
 				marshal.WriteJSON(w, r, httperror.NotFound("CRL not found"))
 				return
 			}
@@ -128,7 +128,7 @@ func (s *Service) CRLHandler() restserver.Handle {
 func (s *Service) issuedIssuer(ctx context.Context, ikid string) (*model.Issuer, error) {
 	row, err := s.db.GetIssuerBySKID(ctx, ikid)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NotFound("issuer not found")
 		}
 		return nil, httperror.Unexpected("unable to find issuer").WithCause(err)
@@ -249,12 +249,18 @@ func (s *Service) ocspResponse(w http.ResponseWriter, r *http.Request, ikid stri
 	if err != nil {
 		metricskey.AIADownloadFailOCSP.IncrCounter(1)
 		status := httperror.Status(err)
-		logger.ContextKV(ctx, xlog.WARNING,
+		// the client gets an OCSP error, so this is the only line that has a
+		// failure of the backend
+		level := xlog.WARNING
+		if status >= http.StatusInternalServerError {
+			level = xlog.ERROR
+		}
+		logger.ContextKV(ctx, level,
 			"reason", "sign_ocsp",
 			"ikid", ikid,
 			"serial", serial,
 			"status", status,
-			"err", err.Error())
+			"err", errorText(err))
 		switch status {
 		case http.StatusBadRequest:
 			writeOCSPError(w, http.StatusBadRequest, ocsp.MalformedRequestErrorResponse)
@@ -292,6 +298,18 @@ func (s *Service) ocspResponse(w http.ResponseWriter, r *http.Request, ikid stri
 		s.cache.add(key, e)
 	}
 	writeCacheable(w, r, contentTypeOCSPResponse, e.der, e.thisUpdate, e.nextUpdate)
+}
+
+// errorText returns the text of an error of the CA for the log. The backend of
+// the process answers a failure with a fixed text and keeps the failure as its
+// cause, which nothing else logs: the client gets an OCSP error.
+func errorText(err error) string {
+	msg := err.Error()
+	var answer *httperror.Error
+	if errors.As(err, &answer) && answer.Cause() != nil {
+		msg += ": " + answer.Cause().Error()
+	}
+	return msg
 }
 
 // writeOCSPError writes an OCSP error response with the HTTP status; it is

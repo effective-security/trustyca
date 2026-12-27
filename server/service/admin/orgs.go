@@ -3,10 +3,10 @@ package admin
 import (
 	"context"
 
-	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/shared"
 )
 
 // ListOrgs lists the orgs by name, paged by cursor
@@ -22,7 +22,7 @@ func (s *Service) ListOrgs(ctx context.Context, req *privpb.ListOrgsRequest) (*p
 	}
 	orgs, err := s.db.ListOrgs(ctx, qreq)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list orgs")
+		return nil, shared.CallError(ctx, err, "failed to list orgs")
 	}
 	return orgs.Pb(), nil
 }

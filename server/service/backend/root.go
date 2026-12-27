@@ -14,6 +14,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/certutil"
 	"google.golang.org/grpc/codes"
@@ -38,14 +39,14 @@ func (s *Service) RegisterRoot(ctx context.Context, req *privpb.RegisterRootRequ
 	}
 	pem, err := certutil.EncodeToPEMString(false, crt)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to encode certificate")
+		return nil, shared.CallError(ctx, err, "unable to encode certificate")
 	}
 	res, err := s.db.RegisterRoot(ctx, model.NewRootCertificate(crt, orgID, req.Trust, pem))
 	if err != nil {
 		if errors.Is(err, db.ErrRootConflict) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "certificate is registered in another scope")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to register root")
+		return nil, shared.CallError(ctx, err, "failed to register root")
 	}
 	logger.ContextKV(ctx, xlog.NOTICE,
 		"status", "root_registered",
@@ -81,7 +82,7 @@ func (s *Service) ListRoots(ctx context.Context, req *privpb.ListRootsRequest) (
 		Cursor:  cursor,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list roots")
+		return nil, shared.CallError(ctx, err, "failed to list roots")
 	}
 	return res.Pb(), nil
 }

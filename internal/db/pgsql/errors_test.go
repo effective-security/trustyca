@@ -13,7 +13,9 @@ func TestIsUniqueViolation(t *testing.T) {
 	t.Parallel()
 	driverErr := &pq.Error{Code: "23505", Constraint: pgsql.UniqueIssuerLabel, Message: "duplicate key value violates unique constraint"}
 	wrapped := errors.WithMessage(errors.WithStack(driverErr), "unable to register issuer")
-	fake := errors.New(`pq: duplicate key value violates unique constraint "unique_certificate_sha256"`)
+	// the text of the driver alone, as the error of a refused row that quotes
+	// the value of the caller has it
+	worded := errors.New(`invalid alias: "pq: duplicate key value violates unique constraint \"unique_certificate_sha256\""`)
 
 	for _, tc := range []struct {
 		name   string
@@ -27,9 +29,9 @@ func TestIsUniqueViolation(t *testing.T) {
 		{"driver other", driverErr, pgsql.UniqueIssuerSkid, false},
 		{"driver wrapped", wrapped, pgsql.UniqueIssuerLabel, true},
 		{"driver other code", &pq.Error{Code: "23503", Constraint: pgsql.UniqueIssuerLabel}, "", false},
-		{"message prefix", fake, pgsql.UniqueCertificatePrefix, true},
-		{"message other", fake, pgsql.UniqueIssuerLabel, false},
-		{"message any", fake, "", true},
+		{"text prefix", worded, pgsql.UniqueCertificatePrefix, false},
+		{"text any", worded, "", false},
+		{"text marked", pgsql.InvalidValue(worded), pgsql.UniqueCertificatePrefix, false},
 		{"other error", errors.New("connection reset"), "", false},
 	} {
 		assert.Equal(t, tc.want, pgsql.IsUniqueViolation(tc.err, tc.prefix), tc.name)

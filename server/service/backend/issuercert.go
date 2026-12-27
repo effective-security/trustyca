@@ -5,9 +5,10 @@ import (
 
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/privpb"
-	"github.com/effective-security/xdb"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -76,11 +77,11 @@ func (s *Service) DeleteIssuer(ctx context.Context, req *privpb.DeleteIssuerRequ
 	}
 	deleted, err := s.db.DeletePendingIssuer(ctx, orgID.UInt64(), row.ID.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			// activated, or deleted, since it was read
 			return nil, preconditionFailed(ctx, "issuer is not pending")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to delete issuer")
+		return nil, shared.CallError(ctx, err, "failed to delete issuer")
 	}
 	evt := events.New(ctx, EventSource, pb.EventType_IssuerDeleted, "Issuer deleted").
 		Org(orgID).

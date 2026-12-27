@@ -537,7 +537,7 @@ func (r *caRows) registerIssuer(_ context.Context, m *model.Issuer, anchor *mode
 		if cur.OrgID.UInt64() == m.OrgID.UInt64() && cur.ProjectID.UInt64() == m.ProjectID.UInt64() &&
 			cur.Label == m.Label && cur.Status == m.Status && labelRank(cur) > 0 {
 			r.mu.Unlock()
-			return nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`)
+			return nil, uniqueViolation("unique_issuer_org_project_label")
 		}
 	}
 	r.mu.Unlock()
@@ -583,7 +583,7 @@ func (r *caRows) activateIssuer(_ context.Context, m *model.Issuer) (*model.Issu
 	for _, other := range r.issuers {
 		if other.OrgID.UInt64() == m.OrgID.UInt64() && other.ProjectID.UInt64() == m.ProjectID.UInt64() &&
 			other.Label == m.Label && other.Status == pb.IssuerStatus_Active {
-			return nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`)
+			return nil, uniqueViolation("unique_issuer_org_project_label")
 		}
 	}
 	*cur = *m

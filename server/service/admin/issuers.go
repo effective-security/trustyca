@@ -9,6 +9,7 @@ import (
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
 )
@@ -47,7 +48,7 @@ func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListAllIssuersReq
 		Cursor:    cursor,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list issuers")
+		return nil, shared.CallError(ctx, err, "failed to list issuers")
 	}
 	list, err := res.Pb()
 	if err != nil {

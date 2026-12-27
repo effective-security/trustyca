@@ -492,7 +492,7 @@ func (p *CrlPublisher) crlEntries(ctx context.Context, ikid string, now time.Tim
 func (p *CrlPublisher) currentCrl(ctx context.Context, ikid string) (*model.Crl, error) {
 	crl, err := p.db.GetCrl(ctx, ikid)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, nil
 		}
 		return nil, errors.WithMessage(err, "unable to read current CRL")

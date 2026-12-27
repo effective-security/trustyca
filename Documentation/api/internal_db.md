@@ -31,6 +31,10 @@ An issuer row with the status External is what an org has of an upstream CA: a C
 
 - [Constants](<#constants>)
 - [Variables](<#variables>)
+- [func InvalidValue\(err error\) error](<#InvalidValue>)
+- [func IsCanceled\(ctx context.Context, err error\) bool](<#IsCanceled>)
+- [func IsInvalidValue\(err error\) bool](<#IsInvalidValue>)
+- [func IsNotFound\(err error\) bool](<#IsNotFound>)
 - [func IsUniqueViolation\(err error, prefix string\) bool](<#IsUniqueViolation>)
 - [type AuthorityTx](<#AuthorityTx>)
 - [type CaDb](<#CaDb>)
@@ -55,6 +59,8 @@ const (
     UniqueKeyProviderName = pgsql.UniqueKeyProviderName
     // UniqueCeremonyApproval is the decision of a person about a ceremony
     UniqueCeremonyApproval = pgsql.UniqueCeremonyApproval
+    // UniqueProjectAlias is the alias of a project in its org
+    UniqueProjectAlias = pgsql.UniqueProjectAlias
 )
 ```
 
@@ -108,8 +114,44 @@ var (
 )
 ```
 
+<a name="InvalidValue"></a>
+## func [InvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L480>)
+
+```go
+func InvalidValue(err error) error
+```
+
+InvalidValue marks the error of a write as a value of the caller that the DB does not store; nil stays nil. The DB marks what it refuses: only a fake of the DB calls it.
+
+<a name="IsCanceled"></a>
+## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L500>)
+
+```go
+func IsCanceled(ctx context.Context, err error) bool
+```
+
+IsCanceled reports whether the call of the DB failed because its context ended, canceled or past its deadline; ctx is the one of the call. A failure of the DB after the context ended is not, nor is a statement that the DB canceled on its own.
+
+<a name="IsInvalidValue"></a>
+## func [IsInvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L486>)
+
+```go
+func IsInvalidValue(err error) bool
+```
+
+IsInvalidValue reports whether the DB refused a value of the caller: the model does not take it, or it is a text the encoding of the DB does not have
+
+<a name="IsNotFound"></a>
+## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L492>)
+
+```go
+func IsNotFound(err error) bool
+```
+
+IsNotFound reports whether the DB has no such row, by the type of its error and never by its text, as xdb.IsNotFoundError does
+
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L471>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L473>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
@@ -567,7 +609,7 @@ type OrgsReadonlyDb interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L521-L526>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L550-L555>)
 
 Provider provides complete DB access
 
@@ -581,7 +623,7 @@ type Provider interface {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L529>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L558>)
 
 ```go
 func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)

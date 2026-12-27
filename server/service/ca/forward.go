@@ -275,7 +275,8 @@ func forward[Req proto.Message, PReq interface {
 	if req.ProtoReflect().IsValid() {
 		preq, err = counterpart[PReq](req, authctx.FromContext(ctx).OrgID().String())
 		if err != nil {
-			return zero, httperror.WrapWithCtx(ctx, err, "unable to forward the request")
+			// the encoding is the one of the request
+			return zero, httperror.InvalidRequest("unable to forward the request").WithCause(err).WithContext(ctx)
 		}
 	}
 	return shared.Forward(ctx, s.backend, preq, method)

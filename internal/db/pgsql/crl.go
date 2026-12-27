@@ -102,7 +102,7 @@ func (p *Provider) setIssuerCrlNumber(ctx context.Context, issuerID xdb.ID, ikid
 	if err == nil {
 		return res, nil
 	}
-	if !xdb.IsNotFoundError(err) {
+	if !query.IsNotFound(err) {
 		return nil, errors.WithMessage(err, "unable to update issuer crl number")
 	}
 	// no row was updated: the issuer does not exist, the IKID is another
