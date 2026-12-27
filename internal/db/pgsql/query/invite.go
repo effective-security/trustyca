@@ -127,14 +127,16 @@ func (r *DeleteInviteRequest) QueryParams() xdb.QueryParams {
 	return b
 }
 
-// DeleteInvite returns SQL query
+// DeleteInvite returns SQL query to delete the invites of the request and
+// return the deleted rows, so that the caller knows which invites it ended
 func DeleteInvite(args ...any) (string, string) {
 	p := xdb.GetQueryParams(args...)
 	key := p.Name()
 
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
 		q := schema.InviteTableInfo.
-			DeleteFrom()
+			DeleteFrom().
+			Returning(schema.InviteTableInfo.AllColumns())
 
 		if p.IsSet(schema.Invite.OrgID.Position) {
 			q.Where(schema.Invite.OrgID.Name+" = ?", nil)

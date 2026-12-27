@@ -58,29 +58,34 @@ RETURNING ` + schema.InviteTableInfo.AllColumns(),
 			// all scopes
 			query.DeleteInvite, []any{&query.DeleteInviteRequest{OrgID: 1, Email: "a@example.com"}},
 			`DELETE FROM trustyca.invite 
-WHERE org_id = $1 AND email = $2`,
+WHERE org_id = $1 AND email = $2 
+RETURNING ` + schema.InviteTableInfo.AllColumns(),
 		},
 		{
 			// Org scope only
 			query.DeleteInvite, []any{&query.DeleteInviteRequest{OrgID: 1, Email: "a@example.com", Scope: pb.Scope_Org}},
 			`DELETE FROM trustyca.invite 
-WHERE org_id = $1 AND email = $2 AND project_id IS NULL`,
+WHERE org_id = $1 AND email = $2 AND project_id IS NULL 
+RETURNING ` + schema.InviteTableInfo.AllColumns(),
 		},
 		{
 			// Project scope of a project
 			query.DeleteInvite, []any{&query.DeleteInviteRequest{OrgID: 1, ProjectID: 3, Email: "a@example.com"}},
 			`DELETE FROM trustyca.invite 
-WHERE org_id = $1 AND email = $2 AND project_id = $3`,
+WHERE org_id = $1 AND email = $2 AND project_id = $3 
+RETURNING ` + schema.InviteTableInfo.AllColumns(),
 		},
 		{
 			query.DeleteInvite, []any{&query.DeleteInviteRequest{OrgID: 1}},
 			`DELETE FROM trustyca.invite 
-WHERE org_id = $1`,
+WHERE org_id = $1 
+RETURNING ` + schema.InviteTableInfo.AllColumns(),
 		},
 		{
 			query.DeleteInvite, []any{&query.DeleteInviteRequest{Email: "a@example.com"}},
 			`DELETE FROM trustyca.invite 
-WHERE email = $1`,
+WHERE email = $1 
+RETURNING ` + schema.InviteTableInfo.AllColumns(),
 		},
 	})
 }

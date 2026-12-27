@@ -127,10 +127,11 @@ func (p *Provider) DeleteInviteByID(ctx context.Context, id uint64) (int64, erro
 	return res.RowsAffected()
 }
 
-// DeleteInvite deletes invites at the requested scope
-func (p *Provider) DeleteInvite(ctx context.Context, r *query.DeleteInviteRequest) (int64, error) {
+// DeleteInvite deletes invites at the requested scope and returns the
+// deleted rows; the result is empty, without an error, when none matched
+func (p *Provider) DeleteInvite(ctx context.Context, r *query.DeleteInviteRequest) (model.InviteSlice, error) {
 	if r.OrgID == 0 && r.Email == "" {
-		return 0, errors.New("orgID or email is required")
+		return nil, errors.New("orgID or email is required")
 	}
 	req := *r
 	req.Email = strings.ToLower(req.Email)
@@ -138,11 +139,12 @@ func (p *Provider) DeleteInvite(ctx context.Context, r *query.DeleteInviteReques
 	q, name := query.DeleteInvite(qp)
 	defer DbMeasureQuerySince(name, time.Now())
 
-	res, err := p.ExecContext(ctx, q, qp.Args()...)
+	var rs model.InviteResult
+	err := xdb.ExecuteQuery(ctx, p.DB(), &rs, q, qp.Args()...)
 	if err != nil {
-		return 0, errors.WithStack(err)
+		return nil, err
 	}
-	return res.RowsAffected()
+	return rs.Rows, nil
 }
 
 // AcceptInvite accepts an invite for a user, adds the user as a member at

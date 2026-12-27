@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-099.
+not, since an item is removed when it is fixed. The next free ID is F-101.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -31,12 +31,12 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-073 | internal/ca: Registry.InvalidateProfile, responderProfile; server/service/backend: RegisterProfile, DeleteProfile | A changed OCSP responder profile does not reach the issuers in memory | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
-| F-080 | server/service/orgs: DeleteInvite | The withdrawal of an invitation leaves no event and no log | correctness | LOW      | Open           |
 | F-083 | server/app: App.dryRun; server/appcontainer: the constructors | The dry run accepts settings that the start refuses: unknown services and tasks, and what most constructors load | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb | The extensions of a registration are not limited to a list | security    | MEDIUM   | Open           |
 | F-090 | server/app: App.Run | The dry run opens the metrics port | correctness | LOW      | Open           |
 | F-098 | server/service/backend: SignCertificate | A certificate whose row the database refuses is signed first | correctness | MEDIUM   | Open           |
+| F-099 | api/cli: TestParse | The test fails on a machine where a server listens on port 8880 | test gap    | LOW      | Open           |
 
 ## Details
 
@@ -270,15 +270,6 @@ status. Such an invitation should end with its org or project. Fix: delete the
 invitations with the org or the project, or leave those of an Inactive one out
 of `GetUserInvites` and `IsEmailAdmitted`.
 
-### F-080: The withdrawal of an invitation is not recorded
-
-`AddMember` records `Member invited` and logs the invitation, and
-`DeleteMember` records `Member removed`. `DeleteInvite` deletes the invitation
-and records nothing: `pb.EventType` has no value for it, and the service logs
-no line. The events of an org so show an invitation and never its end, unless it
-was accepted. Fix: an event type for the org and for the project scope, recorded
-with a NOTICE line when an invitation was deleted, and not when none matched.
-
 ### F-083: The dry run accepts settings that the start refuses
 
 After the checks of `App.loadConfig`, `--dry-run` opens the DB and loads the
@@ -327,3 +318,10 @@ when the row is stored, by its validation or by the insert: the certificate is
 signed and counted (`CACertIssued`), and is neither stored nor returned. Fix:
 check the row over a preview before the signature, and decide whether an empty
 subject is stored.
+
+### F-099: TestParse needs port 8880 to be unused
+
+`TestParse` (`parse_no_server`, `parse`) expects that the gRPC client cannot
+connect to `localhost:8880`, the address of the WFE in the dev configuration.
+On a machine where an instance listens there the connection succeeds and the
+test fails. Fix: use the address of a listener that the test opened and closed.
