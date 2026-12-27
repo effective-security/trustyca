@@ -11,6 +11,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"google.golang.org/grpc/codes"
 )
 
@@ -82,11 +83,11 @@ func (s *Service) GetSummary(ctx context.Context, req *privpb.GetSummaryRequest)
 		CrlStatuses: core.CrlStateStatuses,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to read the summary")
+		return nil, shared.CallError(ctx, err, "failed to read the summary")
 	}
 	crls, err := core.CountCrls(counts.CrlStates, now)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to count CRLs")
+		return nil, shared.CallError(ctx, err, "failed to count CRLs")
 	}
 	return summaryPb(now, counts.Issuers, counts.Certificates, crls), nil
 }

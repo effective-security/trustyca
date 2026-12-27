@@ -14,6 +14,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/events"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/x/values"
 	"github.com/effective-security/xpki/v2/jwt"
 	"google.golang.org/grpc/codes"
@@ -39,7 +40,7 @@ func (s *Service) GetUserToken(ctx context.Context, _ *emptypb.Empty) (*pb.UserT
 	mapclaims := caller.Claims()
 	err := mapclaims.To(&claims)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "request failed")
+		return nil, shared.CallError(ctx, err, "request failed")
 	}
 
 	res := &pb.UserTokenResponse{
@@ -158,7 +159,7 @@ func (s *Service) revoke(ctx context.Context) error {
 
 	err := revocation.Revoke(ctx, caller.AccessToken(), mapclaims)
 	if err != nil {
-		return httperror.WrapWithCtx(ctx, err, "request failed")
+		return shared.CallError(ctx, err, "request failed")
 	}
 
 	tctx := authctx.FromContext(ctx)

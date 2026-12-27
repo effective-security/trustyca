@@ -16,6 +16,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
@@ -66,7 +67,7 @@ func (s *Service) profileDefinition(ctx context.Context, req *privpb.RegisterPro
 		if errors.Is(err, core.ErrTemplateNotFound) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "profile template not found: %s", template)
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to copy profile template")
+		return nil, shared.CallError(ctx, err, "unable to copy profile template")
 	}
 	return def, nil
 }
@@ -135,7 +136,7 @@ func (s *Service) RegisterProfile(ctx context.Context, req *privpb.RegisterProfi
 		}
 		res, err = tx.RegisterProfile(ctx, m)
 		if err != nil {
-			return httperror.WrapWithCtx(ctx, err, "failed to register profile")
+			return shared.CallError(ctx, err, "failed to register profile")
 		}
 		return nil
 	})
@@ -242,11 +243,11 @@ func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequ
 	}
 	res, err := s.db.ListProfiles(ctx, q)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list profiles")
+		return nil, shared.CallError(ctx, err, "failed to list profiles")
 	}
 	list, err := res.Pb()
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid profile config")
+		return nil, shared.CallError(ctx, err, "invalid profile config")
 	}
 	return list, nil
 }
@@ -277,7 +278,7 @@ func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRe
 			var err error
 			next, err = resolvedProfile(ctx, tx, orgID, xdb.ID(0), row.Label)
 			if err != nil {
-				return httperror.WrapWithCtx(ctx, err, "unable to find profile")
+				return shared.CallError(ctx, err, "unable to find profile")
 			}
 		}
 		err := checkResponderIssuers(ctx, tx, orgID, row.ProjectID, row.Label, next)
@@ -286,7 +287,7 @@ func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRe
 		}
 		deleted, err := tx.DeleteProfile(ctx, orgID.UInt64(), row.ID.UInt64())
 		if err != nil {
-			return httperror.WrapWithCtx(ctx, err, "failed to delete profile")
+			return shared.CallError(ctx, err, "failed to delete profile")
 		}
 		if deleted == 0 {
 			return httperror.NewGrpcFromCtx(ctx, codes.NotFound, "profile not found")
@@ -321,7 +322,7 @@ func (s *Service) DeleteProfile(ctx context.Context, req *privpb.DeleteProfileRe
 func checkResponderIssuers(ctx context.Context, tx db.AuthorityTx, orgID, projectID xdb.ID, label string, next *model.CertificateProfile) error {
 	current, err := resolvedProfile(ctx, tx, orgID, projectID, label)
 	if err != nil {
-		return httperror.WrapWithCtx(ctx, err, "unable to find profile")
+		return shared.CallError(ctx, err, "unable to find profile")
 	}
 	if current == nil {
 		// no issuer loads with it
@@ -335,7 +336,7 @@ func checkResponderIssuers(ctx context.Context, tx db.AuthorityTx, orgID, projec
 	for {
 		page, err := tx.ListResponderIssuers(ctx, req)
 		if err != nil {
-			return httperror.WrapWithCtx(ctx, err, "unable to find the issuers of the profile")
+			return shared.CallError(ctx, err, "unable to find the issuers of the profile")
 		}
 		for _, issuer := range page.Rows {
 			err = checkResponderIssuer(ctx, issuer, label, current, next)
@@ -348,7 +349,7 @@ func checkResponderIssuers(ctx context.Context, tx db.AuthorityTx, orgID, projec
 		}
 		req.Cursor, err = query.ParseCursor(page.Cursor)
 		if err != nil {
-			return httperror.WrapWithCtx(ctx, err, "unable to find the issuers of the profile")
+			return shared.CallError(ctx, err, "unable to find the issuers of the profile")
 		}
 	}
 }
@@ -367,7 +368,7 @@ func checkResponderIssuer(ctx context.Context, issuer *model.ResponderIssuer, la
 		return nil
 	}
 	if !errors.Is(refusal, core.ErrInvalidIssuerRequest) {
-		return httperror.WrapWithCtx(ctx, refusal, "unable to check the issuers of the profile")
+		return shared.CallError(ctx, refusal, "unable to check the issuers of the profile")
 	}
 	return preconditionFailed(ctx, "profile %q is the delegated OCSP responder of issuer %s (%s), which would sign nothing: %s",
 		label, issuer.Label, issuer.ID.String(), refusal.Error())
@@ -383,11 +384,11 @@ type profileFinder interface {
 // then in the org, or nil when there is none
 func resolvedProfile(ctx context.Context, store profileFinder, orgID, projectID xdb.ID, label string) (*model.CertificateProfile, error) {
 	row, err := store.FindProfile(ctx, orgID.UInt64(), projectID.UInt64(), label)
-	if err != nil && xdb.IsNotFoundError(err) && !projectID.IsZero() {
+	if err != nil && db.IsNotFound(err) && !projectID.IsZero() {
 		row, err = store.FindProfile(ctx, orgID.UInt64(), 0, label)
 	}
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, nil
 		}
 		return nil, err
@@ -414,7 +415,7 @@ func (s *Service) invalidateProfile(orgID, projectID xdb.ID, label string) {
 func profilePb(ctx context.Context, row *model.CertificateProfile) (*pb.CertProfile, error) {
 	res, err := row.Pb()
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid profile config")
+		return nil, shared.CallError(ctx, err, "invalid profile config")
 	}
 	return res, nil
 }

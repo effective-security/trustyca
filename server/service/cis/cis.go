@@ -9,8 +9,10 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
@@ -44,7 +46,7 @@ func (s *Service) GetRoots(ctx context.Context, req *pb.GetRootsRequest) (*pb.Ro
 		Cursor: cursor,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list roots")
+		return nil, shared.CallError(ctx, err, "failed to list roots")
 	}
 	return res.Pb(), nil
 }
@@ -130,7 +132,7 @@ func (s *Service) GetCertificateStatus(ctx context.Context, req *pb.GetCertifica
 	case row.Status == pb.CertificateStatus_Revoked:
 		revoked, err := s.db.GetRevoked(ctx, &query.GetRevokedRequest{CertificateID: row.ID.UInt64()})
 		if err != nil {
-			if xdb.IsNotFoundError(err) {
+			if db.IsNotFound(err) {
 				// a Revoked certificate always has its revocation: the two
 				// are written in one transaction
 				logger.ContextKV(ctx, xlog.ERROR,
@@ -140,7 +142,7 @@ func (s *Service) GetCertificateStatus(ctx context.Context, req *pb.GetCertifica
 					"serial", row.SerialNumber)
 				return nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "revocation record is missing")
 			}
-			return nil, httperror.WrapWithCtx(ctx, err, "unable to get revoked certificate")
+			return nil, shared.CallError(ctx, err, "unable to get revoked certificate")
 		}
 		res.RevokedAt = revoked.RevokedAt.String()
 		res.Reason = revoked.Reason
@@ -160,10 +162,10 @@ func (s *Service) GetCRL(ctx context.Context, req *pb.GetCrlRequest) (*pb.CrlRes
 	}
 	row, err := s.db.GetCrl(ctx, req.IKID)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "CRL not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find CRL")
+		return nil, shared.CallError(ctx, err, "unable to find CRL")
 	}
 	return &pb.CrlResponse{
 		Crl: publicCrl(row),
@@ -175,10 +177,10 @@ func (s *Service) GetCRL(ctx context.Context, req *pb.GetCrlRequest) (*pb.CrlRes
 func (s *Service) issuedIssuer(ctx context.Context, ikid string) (*model.Issuer, error) {
 	row, err := s.db.GetIssuerBySKID(ctx, ikid)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find issuer")
+		return nil, shared.CallError(ctx, err, "unable to find issuer")
 	}
 	if row.Status == pb.IssuerStatus_Pending || row.Pem == "" {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
@@ -213,10 +215,10 @@ func (s *Service) findCertificate(ctx context.Context, req *pb.GetCertificateInf
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "certificate ID, SKID, SHA-256 or issuer serial is required")
 	}
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "certificate not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find certificate")
+		return nil, shared.CallError(ctx, err, "unable to find certificate")
 	}
 	return row, nil
 }

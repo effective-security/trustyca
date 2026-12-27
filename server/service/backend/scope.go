@@ -10,6 +10,7 @@ import (
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"google.golang.org/grpc/codes"
 )
@@ -57,10 +58,10 @@ func (s *tenantScope) Org(ctx context.Context, reqOrgID string) (xdb.ID, error) 
 	}
 	org, err := s.orgs.GetOrg(ctx, orgID.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return xdb.ID(0), httperror.NewGrpcFromCtx(ctx, codes.NotFound, "org not found")
 		}
-		return xdb.ID(0), httperror.WrapWithCtx(ctx, err, "unable to find org")
+		return xdb.ID(0), shared.CallError(ctx, err, "unable to find org")
 	}
 	if org.Status != pb.ItemStatus_Active {
 		return xdb.ID(0), preconditionFailed(ctx, "org is deleted")
@@ -112,7 +113,7 @@ func (s *tenantScope) Project(ctx context.Context, orgID xdb.ID, reqProjectID st
 		if errors.Is(err, authctx.ErrAccessDenied) {
 			return xdb.ID(0), httperror.NewGrpcFromCtx(ctx, codes.NotFound, "project not found")
 		}
-		return xdb.ID(0), httperror.WrapWithCtx(ctx, err, "unable to find project")
+		return xdb.ID(0), shared.CallError(ctx, err, "unable to find project")
 	}
 	return projectID, nil
 }
@@ -163,7 +164,7 @@ func (s *tenantScope) RowAccess(ctx context.Context, orgID, projectID xdb.ID, me
 				if errors.Is(err, authctx.ErrAccessDenied) {
 					return httperror.NewGrpcFromCtx(ctx, codes.NotFound, "%s not found", what)
 				}
-				return httperror.WrapWithCtx(ctx, err, "unable to find project")
+				return shared.CallError(ctx, err, "unable to find project")
 			}
 		case !keyProjectID.IsZero() && !authctx.AllowsRole(allowed, pb.Role_Viewer):
 			return httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "access denied")
@@ -175,7 +176,7 @@ func (s *tenantScope) RowAccess(ctx context.Context, orgID, projectID xdb.ID, me
 		if errors.Is(err, authctx.ErrAccessDenied) || errors.Is(err, authctx.ErrInsufficientRole) || errors.Is(err, authctx.ErrOrgNotSelected) {
 			return httperror.NewGrpcFromCtx(ctx, codes.NotFound, "%s not found", what)
 		}
-		return httperror.WrapWithCtx(ctx, err, "unable to resolve access")
+		return shared.CallError(ctx, err, "unable to resolve access")
 	}
 	if grants.HighestRole(projectID.UInt64(), allowed) == pb.Role_None {
 		return httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "access denied")
@@ -197,7 +198,7 @@ func (s *tenantScope) ListProjects(ctx context.Context, orgID xdb.ID) ([]uint64,
 	}
 	grants, err := s.authorizer.Grants(ctx, orgID, tctx.UserID())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to resolve access")
+		return nil, shared.CallError(ctx, err, "unable to resolve access")
 	}
 	if grants.CanListAllProjects() {
 		return nil, nil
@@ -217,10 +218,10 @@ func (s *tenantScope) Issuer(ctx context.Context, orgID, projectID xdb.ID, idVal
 	}
 	row, err := s.db.GetIssuer(ctx, id.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find issuer")
+		return nil, shared.CallError(ctx, err, "unable to find issuer")
 	}
 	if !inProject(row.ProjectID, projectID) {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
@@ -251,14 +252,14 @@ func (s *tenantScope) VisibleIssuer(ctx context.Context, orgID xdb.ID, row *mode
 // org when the project has none, from the DB
 func (s *tenantScope) IssuerByLabel(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.Issuer, error) {
 	row, err := s.db.FindIssuer(ctx, orgID.UInt64(), projectID.UInt64(), label)
-	if err != nil && xdb.IsNotFoundError(err) && !projectID.IsZero() {
+	if err != nil && db.IsNotFound(err) && !projectID.IsZero() {
 		row, err = s.db.FindIssuer(ctx, orgID.UInt64(), 0, label)
 	}
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found: %s", label)
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find issuer")
+		return nil, shared.CallError(ctx, err, "unable to find issuer")
 	}
 	return row, nil
 }
@@ -275,10 +276,10 @@ func (s *tenantScope) Profile(ctx context.Context, orgID, projectID xdb.ID, idVa
 	}
 	row, err := s.db.GetProfile(ctx, id.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "profile not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find profile")
+		return nil, shared.CallError(ctx, err, "unable to find profile")
 	}
 	if row.OrgID.UInt64() != orgID.UInt64() || !inProject(row.ProjectID, projectID) {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "profile not found")
@@ -294,14 +295,14 @@ func (s *tenantScope) Profile(ctx context.Context, orgID, projectID xdb.ID, idVa
 // the org when the project has none, from the DB
 func (s *tenantScope) ProfileByLabel(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.CertificateProfile, error) {
 	row, err := s.db.FindProfile(ctx, orgID.UInt64(), projectID.UInt64(), label)
-	if err != nil && xdb.IsNotFoundError(err) && !projectID.IsZero() {
+	if err != nil && db.IsNotFound(err) && !projectID.IsZero() {
 		row, err = s.db.FindProfile(ctx, orgID.UInt64(), 0, label)
 	}
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "profile not found: %s", label)
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find profile")
+		return nil, shared.CallError(ctx, err, "unable to find profile")
 	}
 	return row, nil
 }

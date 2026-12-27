@@ -11,6 +11,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/authority"
@@ -146,12 +147,12 @@ func (s *Service) caProfile(ctx context.Context, orgID, projectID xdb.ID, label 
 		if errors.Is(err, core.ErrProfileNotFound) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "profile not found: %s", label)
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find profile")
+		return nil, shared.CallError(ctx, err, "unable to find profile")
 	}
 	// the row is the registry's, shared with other requests
 	profile, err := core.AuthorityProfile(row)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid profile")
+		return nil, shared.CallError(ctx, err, "invalid profile")
 	}
 	if !profile.CAConstraint.IsCA {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "profile %q is not a CA profile", label)
@@ -191,7 +192,7 @@ func registerIssuer(ctx context.Context, tx db.AuthorityTx, row *model.Issuer) (
 	if row.Type == pb.AuthorityType_Root {
 		crt, err := certutil.ParseFromPEM([]byte(row.Pem))
 		if err != nil {
-			return nil, httperror.WrapWithCtx(ctx, err, "invalid issuer certificate")
+			return nil, shared.CallError(ctx, err, "invalid issuer certificate")
 		}
 		anchor = model.NewRootCertificate(crt, row.OrgID, pb.Trust_Private, row.Pem)
 	}
@@ -209,7 +210,7 @@ func registerIssuer(ctx context.Context, tx db.AuthorityTx, row *model.Issuer) (
 		case errors.Is(err, db.ErrRootConflict):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "root certificate is registered in another scope")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to register issuer")
+		return nil, shared.CallError(ctx, err, "failed to register issuer")
 	}
 	return registered, nil
 }
@@ -241,10 +242,10 @@ func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (
 		// row of it each
 		row, err = s.db.GetOrgIssuerBySKID(ctx, orgID.UInt64(), req.IKID)
 		if err != nil {
-			if xdb.IsNotFoundError(err) {
+			if db.IsNotFound(err) {
 				return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 			}
-			return nil, httperror.WrapWithCtx(ctx, err, "unable to find issuer")
+			return nil, shared.CallError(ctx, err, "unable to find issuer")
 		}
 		row, err = s.scope.VisibleIssuer(ctx, orgID, row, pb.CA_GetIssuer_FullMethodName)
 	default:
@@ -304,11 +305,11 @@ func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListIssuersReques
 	}
 	res, err := s.db.ListIssuers(ctx, q)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list issuers")
+		return nil, shared.CallError(ctx, err, "failed to list issuers")
 	}
 	list, err := res.Pb()
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid issuer config")
+		return nil, shared.CallError(ctx, err, "invalid issuer config")
 	}
 	list.URLsUnchecked = !s.setUnlistedURLs(list.Issuers...)
 	return list, nil
@@ -322,10 +323,10 @@ func (s *Service) parentRow(ctx context.Context, orgID, projectID xdb.ID, parent
 	}
 	parent, err := s.db.GetIssuer(ctx, id.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "parent issuer not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find parent issuer")
+		return nil, shared.CallError(ctx, err, "unable to find parent issuer")
 	}
 	if parent.OrgID.UInt64() != orgID.UInt64() {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "parent issuer not found")

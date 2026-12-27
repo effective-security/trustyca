@@ -16,6 +16,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
@@ -442,7 +443,7 @@ func (o *OrgKeyProviders) byID(ctx context.Context, orgID, id uint64) (*KeyProvi
 	gen := o.generation(orgID)
 	row, err := o.store.GetKeyProvider(ctx, orgID, id)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, errors.WithStack(ErrKeyProviderNotFound)
 		}
 		return nil, errors.WithMessage(err, "unable to read the key provider")

@@ -410,11 +410,11 @@ func (r *Registry) FindProfile(ctx context.Context, orgID, projectID xdb.ID, lab
 func (r *Registry) readProfile(ctx context.Context, key scopeKey) (*model.CertificateProfile, error) {
 	gen := r.generation(key.orgID)
 	p, err := r.db.FindProfile(ctx, key.orgID, key.projectID, key.label)
-	if err != nil && xdb.IsNotFoundError(err) && key.projectID != 0 {
+	if err != nil && db.IsNotFound(err) && key.projectID != 0 {
 		p, err = r.db.FindProfile(ctx, key.orgID, 0, key.label)
 	}
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			r.profiles.Remove(key)
 			return nil, errors.WithStack(ErrProfileNotFound)
 		}
@@ -449,11 +449,11 @@ func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, labe
 	}
 	gen := r.generation(key.orgID)
 	m, err := r.db.FindIssuer(ctx, key.orgID, key.projectID, key.label)
-	if err != nil && xdb.IsNotFoundError(err) && key.projectID != 0 {
+	if err != nil && db.IsNotFound(err) && key.projectID != 0 {
 		m, err = r.db.FindIssuer(ctx, key.orgID, 0, key.label)
 	}
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, errors.WithStack(ErrIssuerNotFound)
 		}
 		return nil, errors.WithMessage(err, "unable to find issuer")
@@ -493,7 +493,7 @@ func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Is
 	}
 	row, err := r.db.GetIssuerBySKID(ctx, skid)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, nil, errors.WithStack(ErrIssuerNotFound)
 		}
 		return nil, nil, errors.WithMessage(err, "unable to find issuer")

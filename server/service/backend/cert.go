@@ -14,6 +14,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/internal/metricskey"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
@@ -100,7 +101,7 @@ func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListCertific
 	}
 	res, err := s.db.ListCertificates(ctx, q)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list certificates")
+		return nil, shared.CallError(ctx, err, "failed to list certificates")
 	}
 	return res.Pb(), nil
 }
@@ -154,10 +155,10 @@ func (s *Service) UpdateCertificateLabel(ctx context.Context, req *privpb.Update
 	}
 	res, err := s.db.UpdateCertificate(ctx, upd)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "certificate not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to update certificate")
+		return nil, shared.CallError(ctx, err, "failed to update certificate")
 	}
 	logger.ContextKV(ctx, xlog.NOTICE,
 		"status", "certificate_updated",
@@ -223,7 +224,7 @@ func (s *Service) RevokeCertificate(ctx context.Context, req *privpb.RevokeCerti
 		switch {
 		case errors.Is(err, db.ErrAlreadyRevoked):
 			return nil, preconditionFailed(ctx, "certificate is already revoked")
-		case xdb.IsNotFoundError(err):
+		case db.IsNotFound(err):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "certificate not found")
 		}
 		logger.ContextKV(ctx, xlog.ERROR,
@@ -232,7 +233,7 @@ func (s *Service) RevokeCertificate(ctx context.Context, req *privpb.RevokeCerti
 			"ikid", row.Ikid,
 			"serial", row.SerialNumber,
 			"err", err.Error())
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to revoke certificate")
+		return nil, shared.CallError(ctx, err, "failed to revoke certificate")
 	}
 	metricskey.CACertRevoked.IncrCounter(1, res.Ikid)
 
@@ -290,7 +291,7 @@ func (s *Service) ListRevokedCertificates(ctx context.Context, req *privpb.ListR
 	}
 	res, err := s.db.ListRevokedCertificates(ctx, q)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list revoked certificates")
+		return nil, shared.CallError(ctx, err, "failed to list revoked certificates")
 	}
 	return res.Pb(), nil
 }
@@ -325,10 +326,10 @@ func (s *Service) findCertificate(ctx context.Context, orgID xdb.ID, sel *certif
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "certificate ID, SKID, SHA-256 or issuer serial is required")
 	}
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "certificate not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find certificate")
+		return nil, shared.CallError(ctx, err, "unable to find certificate")
 	}
 	if row == nil || row.OrgID.UInt64() != orgID.UInt64() {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "certificate not found")

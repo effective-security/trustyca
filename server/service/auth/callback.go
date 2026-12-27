@@ -23,12 +23,12 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/config"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/internal/metricskey"
 	"github.com/effective-security/x/urlutil"
 	"github.com/effective-security/x/values"
-	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/dataprotection"
@@ -230,7 +230,7 @@ func (s *Service) checkInvitation(ctx context.Context, email string) error {
 	}
 	user, err := s.db.GetUserByEmail(ctx, email)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return httperror.Forbidden(invitationRequired)
 		}
 		return httperror.Unexpected("failed to read user").WithCause(err)

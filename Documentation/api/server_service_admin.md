@@ -315,7 +315,7 @@ func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremonies
 ListCeremonies lists ceremonies in scope. Admin may omit OrgID to list all orgs.
 
 <a name="Service.ListCertificates"></a>
-### func \(\*Service\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/certificates.go#L16>)
+### func \(\*Service\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/certificates.go#L17>)
 
 ```go
 func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListAllCertificatesRequest) (*pb.CertificatesResponse, error)
@@ -324,7 +324,7 @@ func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListAllCerti
 ListCertificates lists the certificates of the org the request names, or of every org, newest first, for support staff
 
 <a name="Service.ListIssuers"></a>
-### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/issuers.go#L21>)
+### func \(\*Service\) [ListIssuers](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/issuers.go#L22>)
 
 ```go
 func (s *Service) ListIssuers(ctx context.Context, req *privpb.ListAllIssuersRequest) (*pb.IssuersResponse, error)
@@ -351,7 +351,7 @@ func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequ
 ListProfiles lists profiles in scope. Admin may omit OrgID to list all orgs.
 
 <a name="Service.ListProjects"></a>
-### func \(\*Service\) [ListProjects](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/projects.go#L15>)
+### func \(\*Service\) [ListProjects](<https://github.com/effective-security/trustyca/blob/main/server/service/admin/projects.go#L17>)
 
 ```go
 func (s *Service) ListProjects(ctx context.Context, req *privpb.ListProjectsRequest) (*pb.ProjectsResponse, error)

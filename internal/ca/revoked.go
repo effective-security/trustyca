@@ -424,7 +424,7 @@ func (r *RevocationReporter) ReportAll(ctx context.Context) (*ReportResult, erro
 func (r *RevocationReporter) reportStored(ctx context.Context, ikid string, res *ReportResult) {
 	stored, err := r.db.GetCrl(ctx, ikid)
 	if err != nil {
-		if !xdb.IsNotFoundError(err) {
+		if !db.IsNotFound(err) {
 			r.failed(ctx, ikid, 0, err, res)
 		}
 		// else the last org left the CA since the list
@@ -437,7 +437,7 @@ func (r *RevocationReporter) reportStored(ctx context.Context, ikid string, res 
 	}
 	upstream, err := r.db.GetIssuerBySKID(ctx, ikid)
 	if err != nil {
-		if !xdb.IsNotFoundError(err) {
+		if !db.IsNotFound(err) {
 			r.failed(ctx, ikid, stored.CrlNumber, err, res)
 		}
 		return

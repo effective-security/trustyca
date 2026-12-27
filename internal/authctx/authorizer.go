@@ -114,7 +114,7 @@ func (a *authorizer) Project(ctx context.Context, orgID, projectID xdb.ID) (*mod
 	}
 	project, err := a.getProject(ctx, projectID)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if query.IsNotFound(err) {
 			return nil, ErrAccessDenied
 		}
 		return nil, errors.WithMessage(err, "unable to get project")

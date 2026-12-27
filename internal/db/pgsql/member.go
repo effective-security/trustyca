@@ -21,7 +21,7 @@ func (p *Provider) AddMember(ctx context.Context, member *model.Membership) (*mo
 		id = p.NextID()
 	}
 
-	err := xdb.Validate(member)
+	err := validateRow(member)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

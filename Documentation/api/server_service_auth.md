@@ -146,7 +146,7 @@ func (s *Service) AuthHTTPHandler() restserver.Handle
 
 
 <a name="Service.AuthOrgHandler"></a>
-### func \(\*Service\) [AuthOrgHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/tenant.go#L199>)
+### func \(\*Service\) [AuthOrgHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/tenant.go#L204>)
 
 ```go
 func (s *Service) AuthOrgHandler() restserver.Handle
@@ -188,7 +188,7 @@ func (s *Service) AuthProvidersHandler() restserver.Handle
 AuthProvidersHandler handles pb.PathForAuthProviders endpoint
 
 <a name="Service.AuthenticateAPIKey"></a>
-### func \(\*Service\) [AuthenticateAPIKey](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/apikey.go#L60>)
+### func \(\*Service\) [AuthenticateAPIKey](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/apikey.go#L62>)
 
 ```go
 func (s *Service) AuthenticateAPIKey(ctx context.Context, req *emptypb.Empty) (*pb.UserTokenResponse, error)
@@ -197,7 +197,7 @@ func (s *Service) AuthenticateAPIKey(ctx context.Context, req *emptypb.Empty) (*
 AuthenticateAPIKey authenticates an API key and returns a user token response
 
 <a name="Service.AuthenticateAPIKeyHandler"></a>
-### func \(\*Service\) [AuthenticateAPIKeyHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/apikey.go#L36>)
+### func \(\*Service\) [AuthenticateAPIKeyHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/apikey.go#L38>)
 
 ```go
 func (s *Service) AuthenticateAPIKeyHandler() restserver.Handle
@@ -226,7 +226,7 @@ func (s *Service) CallbackHandler() restserver.Handle
 CallbackHandler handles pb.PathForAuthCallback
 
 <a name="Service.Caller"></a>
-### func \(\*Service\) [Caller](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L86>)
+### func \(\*Service\) [Caller](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L87>)
 
 ```go
 func (s *Service) Caller(ctx context.Context, _ *emptypb.Empty) (*pb.CallerStatusResponse, error)
@@ -271,7 +271,7 @@ func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest)
 
 
 <a name="Service.GetAllowedMethods"></a>
-### func \(\*Service\) [GetAllowedMethods](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L208>)
+### func \(\*Service\) [GetAllowedMethods](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L209>)
 
 ```go
 func (s *Service) GetAllowedMethods(ctx context.Context, req *emptypb.Empty) (*pb.ServiceAccessInfo, error)
@@ -280,7 +280,7 @@ func (s *Service) GetAllowedMethods(ctx context.Context, req *emptypb.Empty) (*p
 GetAllowedMethods returns the allowed methods for the caller
 
 <a name="Service.GetCallerScope"></a>
-### func \(\*Service\) [GetCallerScope](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L213>)
+### func \(\*Service\) [GetCallerScope](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L214>)
 
 ```go
 func (s *Service) GetCallerScope(ctx context.Context, req *emptypb.Empty) (*pb.CallerScope, error)
@@ -307,7 +307,7 @@ func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oaut
 GetUserInfo returns the user the IdP signed in with the token. A user the service cannot sign in \(no verified email, no name\) is PermissionDenied, a failed call to the IdP is Unavailable; the answer of the IdP stays in the cause, for the server log.
 
 <a name="Service.GetUserToken"></a>
-### func \(\*Service\) [GetUserToken](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L35>)
+### func \(\*Service\) [GetUserToken](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L36>)
 
 ```go
 func (s *Service) GetUserToken(ctx context.Context, _ *emptypb.Empty) (*pb.UserTokenResponse, error)
@@ -388,7 +388,7 @@ func (s *Service) RemoveCookieHandler() restserver.Handle
 RemoveCookieHandler returns handler for removing the auth cookie
 
 <a name="Service.RevokeToken"></a>
-### func \(\*Service\) [RevokeToken](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L137>)
+### func \(\*Service\) [RevokeToken](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L138>)
 
 ```go
 func (s *Service) RevokeToken(ctx context.Context, _ *emptypb.Empty) (*emptypb.Empty, error)
@@ -397,7 +397,7 @@ func (s *Service) RevokeToken(ctx context.Context, _ *emptypb.Empty) (*emptypb.E
 RevokeToken revokes the user token
 
 <a name="Service.RevokeTokenHandler"></a>
-### func \(\*Service\) [RevokeTokenHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L189>)
+### func \(\*Service\) [RevokeTokenHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L190>)
 
 ```go
 func (s *Service) RevokeTokenHandler() restserver.Handle
@@ -406,7 +406,7 @@ func (s *Service) RevokeTokenHandler() restserver.Handle
 RevokeTokenHandler handles DELETE /pb.Auth/RevokeToken, the sign\-out of a REST caller and of a cookie session: it removes the auth and CSRF cookies whatever the outcome, then revokes the caller's token
 
 <a name="Service.SelectOrg"></a>
-### func \(\*Service\) [SelectOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/tenant.go#L93>)
+### func \(\*Service\) [SelectOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/tenant.go#L95>)
 
 ```go
 func (s *Service) SelectOrg(ctx context.Context, req *pb.SelectOrgRequest) (*pb.UserTokenResponse, error)
@@ -435,7 +435,7 @@ func (s *Service) Unprotect(ctx context.Context, protected string, v any) error
 Unprotect decrypts and unmarshals protected string to a struct
 
 <a name="Service.UserTokenHandler"></a>
-### func \(\*Service\) [UserTokenHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L74>)
+### func \(\*Service\) [UserTokenHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L75>)
 
 ```go
 func (s *Service) UserTokenHandler() restserver.Handle
@@ -444,7 +444,7 @@ func (s *Service) UserTokenHandler() restserver.Handle
 UserTokenHandler returns UserTokenResponse
 
 <a name="Service.UserinfoHandler"></a>
-### func \(\*Service\) [UserinfoHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L24>)
+### func \(\*Service\) [UserinfoHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L25>)
 
 ```go
 func (s *Service) UserinfoHandler() restserver.Handle

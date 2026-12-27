@@ -191,10 +191,10 @@ func (f *fakeDb) RegisterIssuer(_ context.Context, m *model.Issuer, anchor *mode
 	defer f.mu.Unlock()
 	for _, r := range f.issuers {
 		if sameScope(r.OrgID, r.ProjectID, m.OrgID.UInt64(), m.ProjectID.UInt64()) && r.Label == m.Label {
-			return nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`)
+			return nil, uniqueViolation("unique_issuer_org_project_label")
 		}
 		if m.Skid != "" && r.Skid == m.Skid {
-			return nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_skid"`)
+			return nil, uniqueViolation("unique_issuer_skid")
 		}
 	}
 	if anchor != nil {

@@ -17,7 +17,9 @@ import (
 	"github.com/effective-security/porto/xhttp/marshal"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/events"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/certutil"
@@ -119,7 +121,7 @@ func (s *Service) authenticateAPIKey(ctx context.Context, authHeader, timestamp 
 		}
 		project, err := s.db.GetProject(ctx, projectID.UInt64())
 		if err != nil {
-			return nil, httperror.WrapWithCtx(ctx, err, "failed to get project")
+			return nil, shared.CallError(ctx, err, "failed to get project")
 		}
 		if project.OrgID.String() != key.OrgID || project.Status != pb.ItemStatus_Active {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "project is not available")
@@ -132,7 +134,7 @@ func (s *Service) authenticateAPIKey(ctx context.Context, authHeader, timestamp 
 
 	tokenStr, err := s.JwtSigner.Sign(ctx, claims)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to sign JWT")
+		return nil, shared.ServerError(ctx, err, "failed to sign JWT")
 	}
 
 	// the IDs come from the key row, so they parse; an empty project is zero
@@ -244,7 +246,7 @@ func (s *Service) findAPIKey(ctx context.Context, keyStr string) (*pb.APIKey, er
 
 	m, err := s.db.UseAPIKey(ctx, orgID.UInt64(), keyID.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			logger.ContextKV(ctx, xlog.DEBUG,
 				"reason", "UseAPIKey",
 				"org_id", orgID.String(),

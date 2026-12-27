@@ -8,6 +8,7 @@ import (
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"google.golang.org/grpc/codes"
 )
 
@@ -31,7 +32,7 @@ func (s *Service) ListEvents(ctx context.Context, req *pb.ListEventsRequest) (*p
 	if keyProject := tctx.ProjectID(); tctx.IsAPIKey() && !keyProject.IsZero() {
 		// a restricted key lists the events of its project only
 		if !projectID.IsZero() && projectID.UInt64() != keyProject.UInt64() {
-			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "project not found")
+			return nil, projectNotFound(ctx)
 		}
 		projectID = keyProject
 	}
@@ -59,7 +60,7 @@ func (s *Service) ListEvents(ctx context.Context, req *pb.ListEventsRequest) (*p
 	if projectID.IsZero() && !tctx.IsAPIKey() {
 		grants, err := s.authorizer.Grants(ctx, orgID, tctx.UserID())
 		if err != nil {
-			return nil, httperror.WrapWithCtx(ctx, err, "failed to resolve access")
+			return nil, shared.CallError(ctx, err, "failed to resolve access")
 		}
 		if !grants.CanListAllProjects() {
 			// a member with project grants only sees the org-wide events
@@ -73,7 +74,7 @@ func (s *Service) ListEvents(ctx context.Context, req *pb.ListEventsRequest) (*p
 	}
 	res, err := s.db.ListEvents(ctx, q)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list events")
+		return nil, shared.CallError(ctx, err, "failed to list events")
 	}
 	return res.Pb(), nil
 }

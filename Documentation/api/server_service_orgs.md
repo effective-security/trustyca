@@ -85,7 +85,7 @@ type Service struct {
 ```
 
 <a name="Service.AddMember"></a>
-### func \(\*Service\) [AddMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L133>)
+### func \(\*Service\) [AddMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L135>)
 
 ```go
 func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.AddMemberResponse, error)
@@ -94,7 +94,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 AddMember grants a role org\-wide \(empty ProjectID\) or in a project. If the user does not exist yet, an invite is created at the same scope.
 
 <a name="Service.ChangeMemberRole"></a>
-### func \(\*Service\) [ChangeMemberRole](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L308>)
+### func \(\*Service\) [ChangeMemberRole](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L310>)
 
 ```go
 func (s *Service) ChangeMemberRole(ctx context.Context, req *pb.ChangeMemberRoleRequest) (*pb.Membership, error)
@@ -112,7 +112,7 @@ func (s *Service) Close()
 Close the subservices and its resources
 
 <a name="Service.CreateAPIKey"></a>
-### func \(\*Service\) [CreateAPIKey](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/apikey.go#L33>)
+### func \(\*Service\) [CreateAPIKey](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/apikey.go#L34>)
 
 ```go
 func (s *Service) CreateAPIKey(ctx context.Context, req *pb.CreateAPIKeyRequest) (*pb.APIKey, error)
@@ -121,7 +121,7 @@ func (s *Service) CreateAPIKey(ctx context.Context, req *pb.CreateAPIKeyRequest)
 CreateAPIKey creates a new API key in the org selected in the token, optionally restricted to a project. The public key is encoded as sk\_\<OrgID\>\_\<protectedKeyID\>, where the key ID is protected with the dataprotection key \(TODO: per org key\); the secret is stored protected and returned to the caller only once.
 
 <a name="Service.DeleteAPIKey"></a>
-### func \(\*Service\) [DeleteAPIKey](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/apikey.go#L146>)
+### func \(\*Service\) [DeleteAPIKey](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/apikey.go#L147>)
 
 ```go
 func (s *Service) DeleteAPIKey(ctx context.Context, req *pb.APIKeyRequest) (*pb.RecordsResult, error)
@@ -130,7 +130,7 @@ func (s *Service) DeleteAPIKey(ctx context.Context, req *pb.APIKeyRequest) (*pb.
 DeleteAPIKey deletes an API key of the org selected in the token. When ProjectID is set it must match the project of the key.
 
 <a name="Service.DeleteInvite"></a>
-### func \(\*Service\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L427>)
+### func \(\*Service\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L429>)
 
 ```go
 func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest) (*emptypb.Empty, error)
@@ -139,7 +139,7 @@ func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest)
 DeleteInvite deletes the invite at the requested scope and records its withdrawal. It succeeds when there is no such invite, and records nothing.
 
 <a name="Service.DeleteMember"></a>
-### func \(\*Service\) [DeleteMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L378>)
+### func \(\*Service\) [DeleteMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L380>)
 
 ```go
 func (s *Service) DeleteMember(ctx context.Context, req *pb.DeleteMemberRequest) (*emptypb.Empty, error)
@@ -148,7 +148,7 @@ func (s *Service) DeleteMember(ctx context.Context, req *pb.DeleteMemberRequest)
 DeleteMember removes the grant at the requested scope: the project grant with ProjectID, otherwise the org\-wide grant. The caller must be allowed to grant the member's role at that scope.
 
 <a name="Service.DeleteOrg"></a>
-### func \(\*Service\) [DeleteOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L92>)
+### func \(\*Service\) [DeleteOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L96>)
 
 ```go
 func (s *Service) DeleteOrg(ctx context.Context, _ *emptypb.Empty) (*pb.Org, error)
@@ -157,7 +157,7 @@ func (s *Service) DeleteOrg(ctx context.Context, _ *emptypb.Empty) (*pb.Org, err
 DeleteOrg deactivates the org selected in the token
 
 <a name="Service.DeleteProject"></a>
-### func \(\*Service\) [DeleteProject](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/projects.go#L225>)
+### func \(\*Service\) [DeleteProject](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/projects.go#L260>)
 
 ```go
 func (s *Service) DeleteProject(ctx context.Context, req *pb.DeleteProjectRequest) (*pb.Project, error)
@@ -166,7 +166,7 @@ func (s *Service) DeleteProject(ctx context.Context, req *pb.DeleteProjectReques
 DeleteProject deactivates a project. Memberships, invites and records owned by the project are kept.
 
 <a name="Service.GetMembers"></a>
-### func \(\*Service\) [GetMembers](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L80>)
+### func \(\*Service\) [GetMembers](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L82>)
 
 ```go
 func (s *Service) GetMembers(ctx context.Context, req *pb.GetMembersRequest) (*pb.MembersResponse, error)
@@ -175,7 +175,7 @@ func (s *Service) GetMembers(ctx context.Context, req *pb.GetMembersRequest) (*p
 GetMembers returns grants and invites of the org selected in the token. With ProjectID only the project's grants are returned; with Scope Org only the org\-wide grants are returned.
 
 <a name="Service.GetOrg"></a>
-### func \(\*Service\) [GetOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L61>)
+### func \(\*Service\) [GetOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L62>)
 
 ```go
 func (s *Service) GetOrg(ctx context.Context, _ *emptypb.Empty) (*pb.Org, error)
@@ -184,7 +184,7 @@ func (s *Service) GetOrg(ctx context.Context, _ *emptypb.Empty) (*pb.Org, error)
 GetOrg returns the org selected in the token
 
 <a name="Service.GetProject"></a>
-### func \(\*Service\) [GetProject](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/projects.go#L136>)
+### func \(\*Service\) [GetProject](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/projects.go#L158>)
 
 ```go
 func (s *Service) GetProject(ctx context.Context, req *pb.GetProjectRequest) (*pb.Project, error)
@@ -193,7 +193,7 @@ func (s *Service) GetProject(ctx context.Context, req *pb.GetProjectRequest) (*p
 GetProject returns a project by ID or alias
 
 <a name="Service.GetUserMemberships"></a>
-### func \(\*Service\) [GetUserMemberships](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L56>)
+### func \(\*Service\) [GetUserMemberships](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L58>)
 
 ```go
 func (s *Service) GetUserMemberships(ctx context.Context, _ *emptypb.Empty) (*pb.UserMemberships, error)
@@ -202,7 +202,7 @@ func (s *Service) GetUserMemberships(ctx context.Context, _ *emptypb.Empty) (*pb
 GetUserMemberships returns the caller's resolved access to the org selected in the token and the caller's explicit grants in that org
 
 <a name="Service.GetUserOrgs"></a>
-### func \(\*Service\) [GetUserOrgs](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L37>)
+### func \(\*Service\) [GetUserOrgs](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L39>)
 
 ```go
 func (s *Service) GetUserOrgs(ctx context.Context, _ *emptypb.Empty) (*pb.UserOrgsResponse, error)
@@ -220,7 +220,7 @@ func (s *Service) IsReady() bool
 IsReady indicates that the service is ready to serve its end\-points
 
 <a name="Service.ListAPIKeys"></a>
-### func \(\*Service\) [ListAPIKeys](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/apikey.go#L115>)
+### func \(\*Service\) [ListAPIKeys](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/apikey.go#L116>)
 
 ```go
 func (s *Service) ListAPIKeys(ctx context.Context, req *pb.ListAPIKeysRequest) (*pb.APIKeysResponse, error)
@@ -229,7 +229,7 @@ func (s *Service) ListAPIKeys(ctx context.Context, req *pb.ListAPIKeysRequest) (
 ListAPIKeys lists a page of the API keys of the org selected in the token, or of a project when ProjectID is set, newest first
 
 <a name="Service.ListEvents"></a>
-### func \(\*Service\) [ListEvents](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/events.go#L21>)
+### func \(\*Service\) [ListEvents](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/events.go#L22>)
 
 ```go
 func (s *Service) ListEvents(ctx context.Context, req *pb.ListEventsRequest) (*pb.EventsResponse, error)
@@ -238,7 +238,7 @@ func (s *Service) ListEvents(ctx context.Context, req *pb.ListEventsRequest) (*p
 ListEvents returns the audit events of the org selected in the token, newest first and paged by cursor: every event of the org for a caller with an org\-wide role or an org\-wide API key, the org\-wide events and those of the caller's projects for a member with project grants only, and the events of one project when the request names it \(the interceptor authorized the caller's role in it\) or when an API key is restricted to it. A project of another org or an inactive project is not found.
 
 <a name="Service.ListProjects"></a>
-### func \(\*Service\) [ListProjects](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/projects.go#L178>)
+### func \(\*Service\) [ListProjects](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/projects.go#L213>)
 
 ```go
 func (s *Service) ListProjects(ctx context.Context, req *pb.ListProjectsRequest) (*pb.ProjectsResponse, error)
@@ -274,7 +274,7 @@ func (s *Service) RegisterGRPC(r *grpc.Server)
 RegisterGRPC registers gRPC handler
 
 <a name="Service.RegisterOrg"></a>
-### func \(\*Service\) [RegisterOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L37>)
+### func \(\*Service\) [RegisterOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L38>)
 
 ```go
 func (s *Service) RegisterOrg(ctx context.Context, req *pb.RegisterOrgRequest) (*pb.Org, error)
@@ -283,7 +283,7 @@ func (s *Service) RegisterOrg(ctx context.Context, req *pb.RegisterOrgRequest) (
 RegisterOrg registers a new org; the caller becomes its Owner
 
 <a name="Service.RegisterProject"></a>
-### func \(\*Service\) [RegisterProject](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/projects.go#L62>)
+### func \(\*Service\) [RegisterProject](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/projects.go#L77>)
 
 ```go
 func (s *Service) RegisterProject(ctx context.Context, req *pb.RegisterProjectRequest) (*pb.Project, error)
@@ -301,7 +301,7 @@ func (s *Service) RegisterRoute(r restserver.Router)
 RegisterRoute adds the Status API endpoints to the overall URL router
 
 <a name="Service.UpdateOrg"></a>
-### func \(\*Service\) [UpdateOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L74>)
+### func \(\*Service\) [UpdateOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L75>)
 
 ```go
 func (s *Service) UpdateOrg(ctx context.Context, req *pb.UpdateOrgRequest) (*pb.Org, error)
@@ -310,7 +310,7 @@ func (s *Service) UpdateOrg(ctx context.Context, req *pb.UpdateOrgRequest) (*pb.
 UpdateOrg updates the org selected in the token
 
 <a name="Service.UpdateProject"></a>
-### func \(\*Service\) [UpdateProject](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/projects.go#L103>)
+### func \(\*Service\) [UpdateProject](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/projects.go#L121>)
 
 ```go
 func (s *Service) UpdateProject(ctx context.Context, req *pb.UpdateProjectRequest) (*pb.Project, error)
