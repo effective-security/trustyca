@@ -664,6 +664,24 @@ TTL.
 | Signed inside the CA | `ParentID` set, `Type != Root`                                      | parent must be an Active issuer of the org, visible from the scope of the new issuer (org-wide, or of the same project); the CA profile is resolved in the scope of the parent (section 6). A parent in another project, another org or another instance signs the request of a `Pending` issuer instead (below). The chain of the parent must leave room for a subordinate CA with the profile's `max_path_len` (RFC 5280 pathLenConstraint): an issuing CA with path length zero signs no subordinate. A `Root` with a `ParentID` is refused: only a self-signed certificate is a trust anchor. |
 | Externally signed    | no `ParentID`, `Type != Root`                                       | key generated, `Pending` with `Csr`, its digest `CsrSha256` and the key identifier of the key as `skid`; `ActivateIssuer` uploads the certificate and chain, which must be for that key and verify to the given root                             |
 
+The key is made last. `RegisterIssuer` first checks the request, the scope,
+the label, the settings, the key provider, the parent and the CA profile,
+and then builds what it would make without a key: the certificate of a root
+or of an issuer signed inside the CA, the certificate request of an
+externally signed one, and the row it would store for either. A `SAN` entry
+that does not parse, an extension without a value, one that does not encode
+or that the CA profile does not allow, a name or a key algorithm that the CA
+profile refuses, and a subject or settings that the row does not hold (a
+subject without a value or longer than the row takes, a NUL character) are
+answered as an invalid argument there, before anything is written and
+before the key provider is asked for a key. After the key, a registration
+still fails on the provider and what it says of the key, on the signature, on
+a label or a key that another issuer took meanwhile, and on the commit. The
+key that was made is destroyed, best effort, when the transaction is known to
+be rolled back. It is kept when the commit itself failed and its outcome is
+not known: the issuer may be registered, and its key cannot be made again
+(section 5.3).
+
 `ImportIssuer` covers bring-your-own-CA: certificate plus either a provider
 key URI (`pkcs11:` form, as the providers export it) or a PEM key that is
 stored wrapped by the `dataprotection.Provider`; the key must match the

@@ -36,6 +36,9 @@ func (m *Issuer) Validate() error {
 	if err := validateLength("CA profile", m.CaProfile, MaxLenForLabel, false); err != nil {
 		return err
 	}
+	if err := validateDocument("config", m.Config); err != nil {
+		return err
+	}
 	if m.Status == pb.IssuerStatus_External {
 		if m.KeyProvider != "" || m.KeyID != "" || m.KeyProtected != "" || !m.KeyProviderID.IsZero() {
 			return errors.New("invalid key: an upstream CA has no key in the deployment")

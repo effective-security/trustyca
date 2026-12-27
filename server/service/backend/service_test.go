@@ -525,8 +525,13 @@ func (r *caRows) archiveIssuer(_ context.Context, orgID, id uint64) (*model.Issu
 	return &res, nil
 }
 
-// registerIssuer stores the row under the unique index of the labels
-func (r *caRows) registerIssuer(_ context.Context, m *model.Issuer, _ *model.RootCertificate) (*model.Issuer, error) {
+// registerIssuer stores the row under the unique index of the labels, when
+// it is one the DB stores (validRegistration)
+func (r *caRows) registerIssuer(_ context.Context, m *model.Issuer, anchor *model.RootCertificate) (*model.Issuer, error) {
+	err := validRegistration(m, anchor)
+	if err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	for _, cur := range r.issuers {
 		if cur.OrgID.UInt64() == m.OrgID.UInt64() && cur.ProjectID.UInt64() == m.ProjectID.UInt64() &&
@@ -537,6 +542,33 @@ func (r *caRows) registerIssuer(_ context.Context, m *model.Issuer, _ *model.Roo
 	}
 	r.mu.Unlock()
 	return r.addIssuer(m), nil
+}
+
+// validRegistration refuses the rows the DB refuses before it stores an
+// issuer (pgsql.Provider.RegisterIssuer): a row or an anchor that is not
+// valid for its model, an upstream CA, and an anchor without a root or a root
+// without one
+func validRegistration(m *model.Issuer, anchor *model.RootCertificate) error {
+	if m.Status == pb.IssuerStatus_External {
+		return errors.New("invalid issuer status: an upstream CA is stored with the issuer under it")
+	}
+	err := xdb.Validate(m)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	isRoot := m.Type == pb.AuthorityType_Root
+	switch {
+	case !isRoot && anchor != nil:
+		return errors.New("only a root issuer has an anchor")
+	case isRoot && anchor == nil:
+		return errors.New("a root issuer requires its anchor")
+	case isRoot:
+		err = xdb.Validate(anchor)
+		if err != nil {
+			return errors.WithStack(err)
+		}
+	}
+	return nil
 }
 
 // activateIssuer stores the certificate of a Pending issuer under the unique
