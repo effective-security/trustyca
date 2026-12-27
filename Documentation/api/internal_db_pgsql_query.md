@@ -461,13 +461,13 @@ func DeleteExpiredCertificates(args ...any) (string, string)
 DeleteExpiredCertificates returns SQL query to delete a batch of certificates that expired before a time; the revocations follow by cascade. The arguments are the time and the batch limit.
 
 <a name="DeleteInvite"></a>
-## func [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L131>)
+## func [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L132>)
 
 ```go
 func DeleteInvite(args ...any) (string, string)
 ```
 
-DeleteInvite returns SQL query
+DeleteInvite returns SQL query to delete the invites of the request and return the deleted rows, so that the caller knows which invites it ended
 
 <a name="DeleteIssuerByStatus"></a>
 ## func [DeleteIssuerByStatus](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/issuer.go#L167>)
