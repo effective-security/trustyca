@@ -73,6 +73,10 @@ type Service struct {
 	// email that no provider is configured for; nil is the resolver of the
 	// host. The tests replace it.
 	lookupMX mxLookup
+
+	// idpTimeout bounds a call of the callback to an identity provider
+	// (idpClient); zero is idpAPITimeout. The tests shorten it.
+	idpTimeout time.Duration
 }
 
 // Factory returns a factory of the service

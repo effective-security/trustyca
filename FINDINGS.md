@@ -35,13 +35,14 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
 | F-120 | server/appcontainer: provideDb; lib/pq: Connector.open | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open           |
-| F-122 | server/service/auth: handleToken, GetUserInfo, getGithubEmail | A login whose identity provider does not answer can be answered as a refusal | correctness | LOW      | Open           |
 | F-123 | server/appcontainer: provideJwt; porto/pkg/revocation: Validate; porto/gserver/roles | A token whose revocation cannot be read is answered as an invalid one | correctness | LOW      | Open           |
 | F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider | The read and the removal of a one-time code are two calls of the cache | correctness | LOW      | Open           |
 | F-125 | internal/db: New; xdb/migrate: Migrate | A migration that fails with the words "no change" in its error is taken for a DB that is up to date | correctness | LOW      | Open           |
-| F-126 | server/service/auth: findAPIKey; internal/db/pgsql: UseAPIKey | The use of an API key is counted before the key is verified | correctness | LOW      | Open           |
 | F-127 | internal/ca: Registry.gens, genStripe, keepIssuer | Orgs that share a generation cost each other the build of an issuer | performance | LOW      | Open           |
 | F-128 | internal/ca: Registry.entry, issuerBuild | A request that waits for the build of an issuer does not end with its context | correctness | LOW      | Open           |
+| F-130 | server/service/auth: handleToken, exchangeCode, grantRefused; golang.org/x/oauth2: Config.Exchange | A code exchange that fails is sent to the token endpoint twice | correctness | LOW      | Open           |
+| F-131 | server/service/auth: clientForMX, providerForEmail | A login by email whose MX lookup fails is answered as an address with no provider | correctness | LOW      | Needs Decision |
+| F-132 | server/service/auth: GetUserInfo, getGithubEmail | The answer of an identity provider for the user is read and logged without a limit | correctness | LOW      | Open           |
 | F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open | A file of the DB connection that is replaced after its check is not seen | correctness | LOW      | Open           |
 
 ## Details
@@ -337,19 +338,6 @@ setting works when a host accepts, so it is not refused. Fix: in the driver, one
 second round; then update the module. Do not reproduce it against a server that is
 in use: the attempts are as fast as the machine allows.
 
-### F-122: A login whose identity provider does not answer can be answered as a refusal
-
-`handleToken` answers any failure of the code exchange with Forbidden
-(`access_denied` on the redirect URI), also when the token endpoint of the
-identity provider is down or times out, and `GetUserInfo` only logs a failed
-call of `getGithubEmail`, so a user of GitHub without a public address is told
-to verify an email address. A failed read of the user info is Unavailable
-already. The login is refused either way. Fix: decide by the type of the error
-(`oauth2.RetrieveError` and its HTTP status): an answer of the provider that
-refuses the code stays Forbidden, anything else is Unavailable, as is a failed
-call for the addresses. Check first what each provider answers for a code that
-is not valid: GitHub does it with HTTP 200.
-
 ### F-123: A token whose revocation cannot be read is answered as an invalid one
 
 The listeners read the revoked tokens from the cache through porto's
@@ -383,14 +371,6 @@ identity (`errors.Is` of the standard library); then update the module. Read
 in the source of xdb and of golang-migrate v4.20.1, not reproduced: it needs a
 DB of its own.
 
-### F-126: The use of an API key is counted before the key is verified
-
-`findAPIKey` reads the key with `UseAPIKey`, the statement that also counts the
-use (`used_count`, `used_at`), and the status, the expiry and the signature are
-checked after it: `used_count` and `used_at` have the logins that were refused
-too. Fix: count after the check, in a second statement or in one that takes the
-result of the check.
-
 ### F-127: Orgs that share a generation cost each other the build of an issuer
 
 The registry has `genStripes` (256) generations for all the orgs (`genStripe`).
@@ -415,6 +395,48 @@ its ended context. The lock that the builds shared before had the same wait.
 Fix: wait for a build on a channel together with the context, and keep the two
 things the lock gives: one build at a time, and a failed build that wakes one
 of the requests that wait.
+
+### F-130: A code exchange that fails is sent to the token endpoint twice
+
+`handleToken` makes the `oauth2.Config` of a login for every callback and names
+no auth style (`oauth2.AuthStyleAutoDetect`), so the library never remembers
+how a provider takes the credentials of the client: it sends them in a header
+first and, after any error, in the body. An exchange that fails is sent twice:
+a token endpoint that does not answer takes two times `idpAPITimeout`, and a
+code that is refused is sent again. When the first request spends the code and
+then fails (HTTP 502, a connection that drops), the second one is answered
+`invalid_grant`, and the login is Forbidden (`access_denied`) though the
+provider failed; it was Forbidden before the type of the error decided, too.
+The error is the one of the second
+request, so a refusal of the client itself (`invalid_client`,
+`unauthorized_client`), which the user cannot fix and the operator should read
+as an error, cannot be told from a refused code: `grantRefused` answers both
+Forbidden. Seen with a token endpoint of a test: two requests for each exchange
+that fails, one for each that works. Fix: name the auth style of each provider
+(a setting of `oauth2client.ClientConfig` in xpki), then answer the OAuth
+errors that are about the client as a failure of the server.
+
+### F-131: A login by email whose MX lookup fails is answered as an address with no provider
+
+`clientForMX` logs a failed lookup of the mail exchangers and returns no
+client, and `providerForEmail` answers Forbidden `no provider for email`
+(`AuthorizeHandler`: HTTP 400 `unsupported IDP`), as for a domain whose mail is
+with no known provider. A resolver that does not answer, or the limit of the
+query (`mxLookupTimeout`), refuses this attempt; the next one asks again. A DB
+that cannot say whether the address is admitted is Unavailable
+(`errLoginUnavailable`), and so is an identity provider that does not answer
+the callback (`idpUnavailable`). To decide, with F-105: whether a lookup that
+failed is Unavailable on each route, and what tells it from a domain without
+mail exchangers (`net.DNSError.IsNotFound`).
+
+### F-132: The answer of an identity provider for the user is read and logged without a limit
+
+`GetUserInfo` and `getGithubEmail` read the body of the answer with
+`io.ReadAll`, and the cause of an answer whose status is not 200 has the whole
+body, which `writeOauthError` logs. The code exchange reads 1 MiB at most (the
+library) and its cause has the status and the OAuth error only
+(`exchangeAnswer`). Fix: bound the read (`io.LimitReader`) and the part of the
+body that the cause keeps.
 
 ### F-135: A file of the DB connection that is replaced after its check is not seen
 

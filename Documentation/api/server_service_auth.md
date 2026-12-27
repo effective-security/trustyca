@@ -71,7 +71,7 @@ const ServiceName = "auth"
 ```
 
 <a name="Factory"></a>
-## func [Factory](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L79>)
+## func [Factory](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L83>)
 
 ```go
 func Factory(server gserver.GServer) any
@@ -122,7 +122,7 @@ func (c *Request) Validate() error
 Validate interface to check the data before saving
 
 <a name="Service"></a>
-## type [Service](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L43-L76>)
+## type [Service](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L43-L80>)
 
 Service defines the Auth service
 
@@ -137,7 +137,7 @@ type Service struct {
 ```
 
 <a name="Service.AuthHTTPHandler"></a>
-### func \(\*Service\) [AuthHTTPHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L156>)
+### func \(\*Service\) [AuthHTTPHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L160>)
 
 ```go
 func (s *Service) AuthHTTPHandler() restserver.Handle
@@ -155,7 +155,7 @@ func (s *Service) AuthOrgHandler() restserver.Handle
 AuthOrgHandler handles pb.PathForAuthOrg: the org switch of a REST caller, the one a cookie session uses. A cookie session \(the auth cookie and no Authorization header\) receives the new token in the auth cookie, with a new CSRF cookie, and the response omits AccessToken; the cookies last until the token expires with RememberMe, else for the browser session. A caller with an Authorization header receives AccessToken, and its cookies are not replaced.
 
 <a name="Service.AuthProvider"></a>
-### func \(\*Service\) [AuthProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L220>)
+### func \(\*Service\) [AuthProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L224>)
 
 ```go
 func (s *Service) AuthProvider(ctx context.Context, provider pb.IDP_Enum) (*oauth2client.Client, error)
@@ -164,7 +164,7 @@ func (s *Service) AuthProvider(ctx context.Context, provider pb.IDP_Enum) (*oaut
 OAuthConfig returns oauth2client.Config, to be used in tests
 
 <a name="Service.AuthProviderForEmail"></a>
-### func \(\*Service\) [AuthProviderForEmail](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L260>)
+### func \(\*Service\) [AuthProviderForEmail](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L264>)
 
 ```go
 func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (*oauth2client.Client, error)
@@ -188,7 +188,7 @@ func (s *Service) AuthProvidersHandler() restserver.Handle
 AuthProvidersHandler handles pb.PathForAuthProviders endpoint
 
 <a name="Service.AuthenticateAPIKey"></a>
-### func \(\*Service\) [AuthenticateAPIKey](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/apikey.go#L76>)
+### func \(\*Service\) [AuthenticateAPIKey](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/apikey.go#L85>)
 
 ```go
 func (s *Service) AuthenticateAPIKey(ctx context.Context, req *emptypb.Empty) (*pb.UserTokenResponse, error)
@@ -196,8 +196,10 @@ func (s *Service) AuthenticateAPIKey(ctx context.Context, req *emptypb.Empty) (*
 
 AuthenticateAPIKey authenticates an API key and returns a user token response. Every key that is refused gets one answer, PermissionDenied, which does not say why. A key that could not be checked, because the DB does not answer, is a failure of the server \(Internal, HTTP 500\) that the client can retry, and HTTP 408 when the request ended.
 
+The use of a key \(used\_count, used\_at\) is counted for a login that is accepted and for no other: the key is read without a count, and the count is the last call before the token is returned \(useAPIKey\). A refused key costs one read of the DB, whatever refuses it.
+
 <a name="Service.AuthenticateAPIKeyHandler"></a>
-### func \(\*Service\) [AuthenticateAPIKeyHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/apikey.go#L48>)
+### func \(\*Service\) [AuthenticateAPIKeyHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/apikey.go#L52>)
 
 ```go
 func (s *Service) AuthenticateAPIKeyHandler() restserver.Handle
@@ -235,7 +237,7 @@ func (s *Service) Caller(ctx context.Context, _ *emptypb.Empty) (*pb.CallerStatu
 Caller returns the status of the caller.
 
 <a name="Service.Close"></a>
-### func \(\*Service\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L148>)
+### func \(\*Service\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L152>)
 
 ```go
 func (s *Service) Close()
@@ -244,7 +246,7 @@ func (s *Service) Close()
 Close is called when the server stops. The service runs nothing on its own, so there is nothing to stop: a request that is still being answered, or that comes later, finds what the service remembers as before.
 
 <a name="Service.Db"></a>
-### func \(\*Service\) [Db](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L208>)
+### func \(\*Service\) [Db](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L212>)
 
 ```go
 func (s *Service) Db() db.OrgsDb
@@ -253,7 +255,7 @@ func (s *Service) Db() db.OrgsDb
 Db returns OrgsDb for unit tests
 
 <a name="Service.EmailAdmitted"></a>
-### func \(\*Service\) [EmailAdmitted](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L337>)
+### func \(\*Service\) [EmailAdmitted](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L341>)
 
 ```go
 func (s *Service) EmailAdmitted(email string)
@@ -262,7 +264,7 @@ func (s *Service) EmailAdmitted(email string)
 EmailAdmitted tells the service that the address may now start a login by email: it was invited, or it is a user. The service forgets that it refused the address; the instances that are not told keep their refusal for refusalTTL at most, or until one of their logins reads the admission from the DB \(isEmailAllowedLogin\), which a remembered refusal keeps from asking. The address can be written in any way: it is taken to its one form \(normalEmail\).
 
 <a name="Service.ExchangeCode"></a>
-### func \(\*Service\) [ExchangeCode](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L957>)
+### func \(\*Service\) [ExchangeCode](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L959>)
 
 ```go
 func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest) (*pb.Token, error)
@@ -304,7 +306,7 @@ GetProviders returns the list of supported providers
 func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oauth2client.ClientConfig, _ *oauth2.Config, token *oauth2.Token) (*pb.UserInfo, jwt.MapClaims, error)
 ```
 
-GetUserInfo returns the user the IdP signed in with the token. A user the service cannot sign in \(no verified email, no name\) is PermissionDenied, a failed call to the IdP is Unavailable; the answer of the IdP stays in the cause, for the server log.
+GetUserInfo returns the user the IdP signed in with the token. A user the service cannot sign in \(no verified email, no name\) is PermissionDenied, a failed call to the IdP, for the user or for the addresses of a GitHub account, is Unavailable, and HTTP 408 when it failed because the request ended \(idpUnavailable\); the answer of the IdP stays in the cause, for the server log.
 
 <a name="Service.GetUserToken"></a>
 ### func \(\*Service\) [GetUserToken](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L36>)
@@ -316,7 +318,7 @@ func (s *Service) GetUserToken(ctx context.Context, _ *emptypb.Empty) (*pb.UserT
 GetUserToken returns the user token info
 
 <a name="Service.IsReady"></a>
-### func \(\*Service\) [IsReady](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L135>)
+### func \(\*Service\) [IsReady](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L139>)
 
 ```go
 func (s *Service) IsReady() bool
@@ -325,7 +327,7 @@ func (s *Service) IsReady() bool
 IsReady indicates that the service is ready to serve its end\-points
 
 <a name="Service.Name"></a>
-### func \(\*Service\) [Name](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L130>)
+### func \(\*Service\) [Name](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L134>)
 
 ```go
 func (s *Service) Name() string
@@ -334,7 +336,7 @@ func (s *Service) Name() string
 Name returns the service name
 
 <a name="Service.OAuthProvider"></a>
-### func \(\*Service\) [OAuthProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L214>)
+### func \(\*Service\) [OAuthProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L218>)
 
 ```go
 func (s *Service) OAuthProvider() *oauth2client.Provider
@@ -343,7 +345,7 @@ func (s *Service) OAuthProvider() *oauth2client.Provider
 OAuthProvider returns the OAuth2 client registry. Config returns a copy, so tests that retarget a provider register a new client.
 
 <a name="Service.OnStarted"></a>
-### func \(\*Service\) [OnStarted](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L141>)
+### func \(\*Service\) [OnStarted](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L145>)
 
 ```go
 func (s *Service) OnStarted() error
@@ -352,7 +354,7 @@ func (s *Service) OnStarted() error
 OnStarted is called when the server started and is ready to serve requests
 
 <a name="Service.Protect"></a>
-### func \(\*Service\) [Protect](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L198>)
+### func \(\*Service\) [Protect](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L202>)
 
 ```go
 func (s *Service) Protect(ctx context.Context, v any) (string, error)
@@ -361,7 +363,7 @@ func (s *Service) Protect(ctx context.Context, v any) (string, error)
 Protect returns encrypted value in base64url encoded format
 
 <a name="Service.RegisterGRPC"></a>
-### func \(\*Service\) [RegisterGRPC](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L193>)
+### func \(\*Service\) [RegisterGRPC](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L197>)
 
 ```go
 func (s *Service) RegisterGRPC(r *grpc.Server)
@@ -370,7 +372,7 @@ func (s *Service) RegisterGRPC(r *grpc.Server)
 RegisterGRPC registers gRPC handler
 
 <a name="Service.RegisterRoute"></a>
-### func \(\*Service\) [RegisterRoute](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L161>)
+### func \(\*Service\) [RegisterRoute](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L165>)
 
 ```go
 func (s *Service) RegisterRoute(r restserver.Router)
@@ -417,7 +419,7 @@ SelectOrg verifies the caller's access to the org and returns a new token scoped
 A cookie session does not receive AccessToken, and gRPC cannot set a cookie: such a session switches the org with POST pb.PathForAuthOrg \(AuthOrgHandler\), which writes the new token into the auth cookie.
 
 <a name="Service.SetAuthProvider"></a>
-### func \(\*Service\) [SetAuthProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L231>)
+### func \(\*Service\) [SetAuthProvider](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L235>)
 
 ```go
 func (s *Service) SetAuthProvider(ctx context.Context, cfg *oauth2client.ClientConfig) error
@@ -426,7 +428,7 @@ func (s *Service) SetAuthProvider(ctx context.Context, cfg *oauth2client.ClientC
 SetAuthProvider sets the OAuth2 client for the provider, override the existing client if it exists. to be used in tests
 
 <a name="Service.Unprotect"></a>
-### func \(\*Service\) [Unprotect](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L203>)
+### func \(\*Service\) [Unprotect](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L207>)
 
 ```go
 func (s *Service) Unprotect(ctx context.Context, protected string, v any) error

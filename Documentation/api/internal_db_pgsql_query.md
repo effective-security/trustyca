@@ -1402,13 +1402,15 @@ func UpdateUser(args ...any) (string, string)
 UpdateUser returns SQL query to update a user's name and email\_verified flag
 
 <a name="UseAPIKey"></a>
-## func [UseAPIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/apikey.go#L125>)
+## func [UseAPIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/apikey.go#L167>)
 
 ```go
 func UseAPIKey(args ...any) (string, string)
 ```
 
-UseAPIKey increments the used count and sets the used at time
+UseAPIKey returns SQL query that counts a use of an API key of an org: it increments the used count and sets the used at time of the key that has the status of the third argument and has not expired, and of no other.
+
+The statement locks the row first \(the CTE, FOR UPDATE\) and then tests the expiry of the row it locked, by the clock at that moment \(exprClock\) and not by the time at which its transaction started: a use that waited for the row is not counted for a key that expired while it waited, whether the transaction it waited for changed the row, as another use does, or only held its lock. PostgreSQL tests a condition again after a wait only for a row that changed, so the expiry is a condition of the row that the CTE returns, which is locked by then and has the values that were committed last, whatever the plan is. The update then finds the row by its primary key.
 
 <a name="BuildQueryFunc"></a>
 ## type [BuildQueryFunc](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/common.go#L33>)
