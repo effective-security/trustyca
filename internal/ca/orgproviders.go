@@ -188,14 +188,18 @@ type OrgKeyProviders struct {
 	// knows which one it loads. Two providers of an org, and two orgs with
 	// one generation, cost each other a provider that is loaded again.
 	gens [genStripes]atomic.Uint64
-	// mu serializes the changes of loaded, and makes them one step with the
-	// change or the comparison of a generation. It is held while a provider
-	// is loaded, which makes no request to a cloud, so that the lookups of one
-	// row load one provider. It is not held over a read of the DB, and a
-	// lookup that is served from memory does not take it.
+	// mu serializes the changes that the lookups, Refresh and Forget make of
+	// loaded, and makes each one step with the change or the comparison of a
+	// generation. It is held while a provider is loaded, which makes no
+	// request to a cloud, so that the lookups of one row load one provider.
+	// It is not held over a read of the DB, and a lookup that is served from
+	// memory does not take it. Close does not take it either: it empties
+	// loaded and raises the generations beside what holds mu, which then
+	// finds the memory closed (ttlCache.Add, closed).
 	mu sync.Mutex
 
-	// closed is set by Close, under mu: a lookup then loads no provider
+	// closed is set by Close, without mu, before it empties the memory: a
+	// lookup then loads no provider, and one that is loading keeps none
 	closed atomic.Bool
 	// closing runs Close once, and closeErr is what it returned
 	closing  sync.Once
@@ -329,7 +333,9 @@ func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg 
 // its way at the limit is an error with the ID of its row (ErrCloseTimeout)
 // and is left behind. Whenever it ends, its provider is not kept in memory
 // and not returned: it is closed, once, at once, and the lookup or the
-// Refresh fails with ErrOrgKeyProvidersClosed.
+// Refresh fails with ErrOrgKeyProvidersClosed, as does one whose load fails
+// after Close began. A lookup, a Refresh or a Forget that begins after Close
+// does not wait for such a load.
 //
 // Close does not stop what uses a provider: a caller that still holds one, or
 // a signer or an issuer of one, gets the error of the closed provider at its
@@ -475,6 +481,20 @@ func (o *OrgKeyProviders) check() error {
 	return nil
 }
 
+// closedOr returns the error of a provider that did not sign in, or
+// ErrOrgKeyProvidersClosed when Close ran meanwhile: a load that Close did
+// not wait for often ends because the process is ending, and its caller is
+// told that, whatever the load failed with. The cause is kept as the
+// secondary error of what is returned, for the log, and is not what
+// errors.Is finds.
+func (o *OrgKeyProviders) closedOr(cause error) error {
+	err := o.check()
+	if err != nil {
+		return errors.WithSecondaryError(err, cause)
+	}
+	return cause
+}
+
 // Metadata returns what the deployment takes of the key providers of the
 // orgs, for the server metadata: whether an org can register one, and whether
 // with an AWS role, which needs the principal that its trust policy names. An
@@ -570,15 +590,23 @@ func (o *OrgKeyProviders) generation(orgID uint64) uint64 {
 // a provider have versions, so what was added since the change is known not
 // to be superseded by this row. After Close nothing is loaded: the lookup
 // fails with ErrOrgKeyProvidersClosed, also one that was signing in when
-// Close ran, whose provider is closed and not returned.
+// Close ran, whose provider is closed and not returned, or whose sign-in
+// failed, whatever with (closedOr). A lookup that begins after Close does
+// not wait for mu.
 func (o *OrgKeyProviders) load(ctx context.Context, gen uint64, row *model.KeyProvider) (*KeyProvider, error) {
 	if row.Status != pb.KeyProviderStatus_Active {
 		return nil, errors.WithMessage(ErrKeyProviderNotActive, row.Name)
 	}
+	// before mu, which a load that does not return holds: the lookup read
+	// its row after the check of byID
+	err := o.check()
+	if err != nil {
+		return nil, err
+	}
 	kp := describeOrgProvider(row)
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	err := o.check()
+	err = o.check()
 	if err != nil {
 		return nil, err
 	}
@@ -592,7 +620,7 @@ func (o *OrgKeyProviders) load(ctx context.Context, gen uint64, row *model.KeyPr
 	defer o.endLoad(loading)
 	err = o.signIn(ctx, row, kp)
 	if err != nil {
-		return nil, err
+		return nil, o.closedOr(err)
 	}
 	// Add does not retire what it replaces
 	o.loaded.Remove(kp.RowID)
@@ -647,7 +675,9 @@ func (o *OrgKeyProviders) signIn(ctx context.Context, row *model.KeyProvider, kp
 // memory; a row of a provider that is not in memory is not loaded, so its
 // error is the one of the next lookup. After Close the memory has no
 // provider and gets none: Refresh returns ErrOrgKeyProvidersClosed, also one
-// that was signing in when Close ran, whose provider is closed.
+// that was signing in when Close ran, whose provider is closed, or whose
+// sign-in failed. A Refresh that begins after Close does not wait for mu;
+// one that waited for it when Close ran gets the error when it has mu.
 func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) error {
 	if o == nil {
 		return errors.WithStack(ErrOrgKeyProvidersDisabled)
@@ -685,7 +715,7 @@ func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) e
 	defer o.endLoad(loading)
 	err = o.signIn(ctx, row, kp)
 	if err != nil {
-		return err
+		return o.closedOr(err)
 	}
 	if !o.loaded.Add(kp.RowID, kp) {
 		// Close ran while the provider signed in
@@ -718,7 +748,8 @@ func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) e
 // found it deleted.
 func (o *OrgKeyProviders) Forget(orgID, id uint64) {
 	// after Close the memory is empty, and mu may be held by a load that
-	// does not return
+	// does not return; a call that waited for mu when Close ran goes on
+	// when it has it, and finds nothing to drop
 	if o == nil || o.closed.Load() {
 		return
 	}
@@ -813,17 +844,17 @@ func CloseCrypto(prov cryptoprov.Provider) (err error) {
 	return c.Close()
 }
 
-// closeProvider ends the client of a crypto provider that this package
-// opened for one call, and logs its error: the caller has nobody to return
-// it to. The model is read before the close, and nothing is asked of the
-// provider afterwards.
-func closeProvider(prov cryptoprov.Provider) {
-	model := prov.Model()
+// closeProvider ends the client that this package opened for one call with
+// the row of a key provider, and logs its error: the caller has nobody to
+// return it to. The log has the ID of the row: nothing but its Close is
+// asked of the provider, so the client is closed whatever the provider says
+// of itself.
+func closeProvider(row *model.KeyProvider, prov cryptoprov.Provider) {
 	err := CloseCrypto(prov)
 	if err != nil {
 		logger.KV(xlog.WARNING,
 			"reason", reasonCloseProvider,
-			"model", model,
+			"key_provider_id", idString(row.ID),
 			"err", err.Error())
 	}
 }
@@ -947,7 +978,7 @@ func (o *OrgKeyProviders) WithCredentials(ctx context.Context, row *model.KeyPro
 		}
 		return nil, err
 	}
-	closeProvider(prov)
+	closeProvider(&res, prov)
 	return &res, nil
 }
 
@@ -1210,7 +1241,7 @@ func (o *OrgKeyProviders) Verify(ctx context.Context, row *model.KeyProvider, is
 	if err != nil {
 		return nil, err
 	}
-	defer closeProvider(prov)
+	defer closeProvider(row, prov)
 	km, ok := prov.(cryptoprov.KeyManager)
 	if !ok {
 		return nil, errors.Errorf("key provider %s does not list keys", idString(row.ID))
