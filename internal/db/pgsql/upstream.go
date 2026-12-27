@@ -155,7 +155,7 @@ func (p *Provider) RegisterUpstreamIssuers(ctx context.Context, rows []*model.Is
 		if im.ID.IsZero() {
 			im.ID = p.NextID()
 		}
-		err := xdb.Validate(&im)
+		err := validateRow(&im)
 		if err != nil {
 			return nil, errors.WithStack(err)
 		}
@@ -522,7 +522,7 @@ func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, err
 		im.ProjectID = issuer.ProjectID
 		im.Issuer = issuer.Subject
 
-		err = xdb.Validate(&im)
+		err = validateRow(&im)
 		if err != nil {
 			return nil, errors.WithStack(err)
 		}

@@ -11,6 +11,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/events"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/certutil"
@@ -29,7 +30,7 @@ type labelHolders struct {
 func (s *Service) labelHolders(ctx context.Context, orgID, projectID xdb.ID, label string) (*labelHolders, error) {
 	rows, err := s.db.GetLabelIssuers(ctx, orgID.UInt64(), projectID.UInt64(), label)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find issuer")
+		return nil, shared.CallError(ctx, err, "unable to find issuer")
 	}
 	held := &labelHolders{label: label}
 	for _, row := range rows {
@@ -99,7 +100,7 @@ func (s *Service) replacedIssuer(ctx context.Context, orgID xdb.ID, held *labelH
 func inheritedConfig(ctx context.Context, active *model.Issuer) (*pb.IssuerConfig, error) {
 	cfg, err := active.GetConfig()
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid issuer")
+		return nil, shared.CallError(ctx, err, "invalid issuer")
 	}
 	// the rule the issuer reports as its UninheritedURLs
 	uninherited := pbconv.UninheritedURLs(cfg, active.Skid)
@@ -126,11 +127,11 @@ func checkNewKey(ctx context.Context, old, row *model.Issuer) error {
 	}
 	oldCrt, err := certutil.ParseFromPEM([]byte(old.Pem))
 	if err != nil {
-		return httperror.WrapWithCtx(ctx, err, "invalid issuer certificate")
+		return shared.CallError(ctx, err, "invalid issuer certificate")
 	}
 	crt, err := certutil.ParseFromPEM([]byte(row.Pem))
 	if err != nil {
-		return httperror.WrapWithCtx(ctx, err, "invalid issuer certificate")
+		return shared.CallError(ctx, err, "invalid issuer certificate")
 	}
 	if core.PublicKeysEqual(oldCrt.PublicKey, crt.PublicKey) {
 		return httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "issuer key is already registered: a renewal needs a new key")
@@ -159,7 +160,7 @@ func (s *Service) checkLoads(ctx context.Context, row *model.Issuer) error {
 	case err == nil:
 		return nil
 	case !errors.Is(err, core.ErrInvalidIssuerRequest):
-		return httperror.WrapWithCtx(ctx, err, "unable to check the settings of the issuer")
+		return shared.CallError(ctx, err, "unable to check the settings of the issuer")
 	case row.Status == pb.IssuerStatus_Pending:
 		return preconditionFailed(ctx, "invalid config of issuer %s: %s", row.ID.String(), err.Error())
 	}
@@ -176,7 +177,7 @@ func checkStored(ctx context.Context, tx db.AuthorityTx, row *model.Issuer) erro
 		return nil
 	}
 	if !errors.Is(err, core.ErrInvalidIssuerRequest) {
-		return httperror.WrapWithCtx(ctx, err, "unable to check the settings of the issuer")
+		return shared.CallError(ctx, err, "unable to check the settings of the issuer")
 	}
 	return preconditionFailed(ctx, "invalid config of issuer %s: %s", row.Label, err.Error())
 }
@@ -232,7 +233,7 @@ func archiveReplaced(ctx context.Context, tx db.AuthorityTx, old *model.Issuer) 
 		if xdb.IsNotFoundError(err) {
 			return preconditionFailed(ctx, "issuer %s is no longer active", old.ID.String())
 		}
-		return httperror.WrapWithCtx(ctx, err, "failed to archive issuer")
+		return shared.CallError(ctx, err, "failed to archive issuer")
 	}
 	return nil
 }

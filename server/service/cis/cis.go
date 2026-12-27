@@ -11,6 +11,7 @@ import (
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
@@ -44,7 +45,7 @@ func (s *Service) GetRoots(ctx context.Context, req *pb.GetRootsRequest) (*pb.Ro
 		Cursor: cursor,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list roots")
+		return nil, shared.CallError(ctx, err, "failed to list roots")
 	}
 	return res.Pb(), nil
 }
@@ -140,7 +141,7 @@ func (s *Service) GetCertificateStatus(ctx context.Context, req *pb.GetCertifica
 					"serial", row.SerialNumber)
 				return nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "revocation record is missing")
 			}
-			return nil, httperror.WrapWithCtx(ctx, err, "unable to get revoked certificate")
+			return nil, shared.CallError(ctx, err, "unable to get revoked certificate")
 		}
 		res.RevokedAt = revoked.RevokedAt.String()
 		res.Reason = revoked.Reason
@@ -163,7 +164,7 @@ func (s *Service) GetCRL(ctx context.Context, req *pb.GetCrlRequest) (*pb.CrlRes
 		if xdb.IsNotFoundError(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "CRL not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find CRL")
+		return nil, shared.CallError(ctx, err, "unable to find CRL")
 	}
 	return &pb.CrlResponse{
 		Crl: publicCrl(row),
@@ -178,7 +179,7 @@ func (s *Service) issuedIssuer(ctx context.Context, ikid string) (*model.Issuer,
 		if xdb.IsNotFoundError(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find issuer")
+		return nil, shared.CallError(ctx, err, "unable to find issuer")
 	}
 	if row.Status == pb.IssuerStatus_Pending || row.Pem == "" {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
@@ -216,7 +217,7 @@ func (s *Service) findCertificate(ctx context.Context, req *pb.GetCertificateInf
 		if xdb.IsNotFoundError(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "certificate not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find certificate")
+		return nil, shared.CallError(ctx, err, "unable to find certificate")
 	}
 	return row, nil
 }

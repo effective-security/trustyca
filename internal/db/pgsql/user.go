@@ -26,7 +26,7 @@ func (p *Provider) LoginUser(ctx context.Context, m *model.Login) (*model.Login,
 	login.Email = strings.ToLower(login.Email)
 	login.Name = cmp.Or(login.Name, login.Email)
 
-	err := xdb.Validate(login)
+	err := validateRow(login)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -110,7 +110,7 @@ func (p *Provider) DeleteUser(ctx context.Context, id uint64) (map[string]int64,
 // UpdateUser updates a user's profile
 func (p *Provider) UpdateUser(ctx context.Context, id uint64, name string, emailVerified bool) (*model.User, error) {
 	if name == "" || len(name) > xdb.MaxLenForName {
-		return nil, errors.Errorf("invalid name: %q", name)
+		return nil, InvalidValue(errors.Errorf("invalid name: %q", name))
 	}
 
 	q, qname := query.UpdateUser()

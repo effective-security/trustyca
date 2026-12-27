@@ -14,6 +14,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
@@ -87,7 +88,7 @@ func readPolicy(ctx context.Context, store db.AuthorityTx, orgID, projectID xdb.
 		if xdb.IsNotFoundError(err) {
 			return model.DefaultPolicy(orgID), nil
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to read the approval policy")
+		return nil, shared.CallError(ctx, err, "unable to read the approval policy")
 	}
 	return policy, nil
 }
@@ -191,7 +192,7 @@ func (s *Service) prepareSetPolicy(ctx context.Context, req *privpb.SetPolicyReq
 		Roles:     approverRoles(),
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to count the members who approve")
+		return nil, shared.CallError(ctx, err, "unable to count the members who approve")
 	}
 	if req.Approvals > approvers {
 		return nil, preconditionFailed(ctx,
@@ -229,7 +230,7 @@ func (op *setPolicyOp) run(ctx context.Context, tx db.AuthorityTx) (*operationRe
 	s := op.s
 	policy, err := tx.SetPolicy(ctx, op.policy)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to set the approval policy")
+		return nil, shared.CallError(ctx, err, "failed to set the approval policy")
 	}
 	return &operationResult{
 		afterCommit: func() {

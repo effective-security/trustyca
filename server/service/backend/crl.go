@@ -12,6 +12,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
@@ -63,7 +64,7 @@ func (s *Service) PublishCrls(ctx context.Context, req *privpb.PublishCrlsReques
 			if xdb.IsNotFoundError(err) {
 				return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 			}
-			return nil, httperror.WrapWithCtx(ctx, err, "unable to find issuer")
+			return nil, shared.CallError(ctx, err, "unable to find issuer")
 		}
 		if !all {
 			projectID, err := s.scope.RequestProject(ctx, orgID, req.ProjectID)
@@ -141,7 +142,7 @@ func (s *Service) PublishCrls(ctx context.Context, req *privpb.PublishCrlsReques
 		resp.Crls[i] = crl.Pb()
 	}
 	if runErr != nil {
-		return nil, httperror.WrapWithCtx(ctx, runErr, "failed to publish CRLs")
+		return nil, shared.CallError(ctx, runErr, "failed to publish CRLs")
 	}
 	if failed > 0 {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "failed to publish %d CRLs", failed)
@@ -178,7 +179,7 @@ func (s *Service) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.Cr
 		if xdb.IsNotFoundError(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "CRL not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find CRL")
+		return nil, shared.CallError(ctx, err, "unable to find CRL")
 	}
 	res := row.Pb()
 	if !public {
@@ -189,7 +190,7 @@ func (s *Service) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.Cr
 				if xdb.IsNotFoundError(err) {
 					return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "CRL not found")
 				}
-				return nil, httperror.WrapWithCtx(ctx, err, "unable to find issuer")
+				return nil, shared.CallError(ctx, err, "unable to find issuer")
 			}
 			if upstream.Status != pb.IssuerStatus_External {
 				return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "CRL not found")

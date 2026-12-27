@@ -24,7 +24,7 @@ func (p *Provider) RegisterRoot(ctx context.Context, m *model.RootCertificate) (
 		im.ID = p.NextID()
 	}
 
-	err := xdb.Validate(&im)
+	err := validateRow(&im)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

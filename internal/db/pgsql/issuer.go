@@ -35,7 +35,7 @@ func (p *Provider) RegisterIssuer(ctx context.Context, m *model.Issuer, anchor *
 		return nil, errors.New("invalid issuer status: an upstream CA is stored with the issuer under it")
 	}
 
-	err := xdb.Validate(&im)
+	err := validateRow(&im)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -186,7 +186,7 @@ func (p *Provider) ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.
 	im.Status = pb.IssuerStatus_Active
 	im.CsrPem = ""
 
-	err := xdb.Validate(&im)
+	err := validateRow(&im)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"google.golang.org/grpc/codes"
 )
@@ -76,7 +77,7 @@ func parseIDs(ctx context.Context, vals []string, what string) ([]uint64, error)
 func (s *Service) issuerPb(ctx context.Context, row *model.Issuer) (*pb.Issuer, error) {
 	res, err := row.Pb()
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid issuer config")
+		return nil, shared.CallError(ctx, err, "invalid issuer config")
 	}
 	s.setUnlistedURLs(res)
 	return res, nil

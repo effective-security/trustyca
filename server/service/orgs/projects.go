@@ -11,6 +11,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
@@ -33,7 +34,7 @@ func parseOptionalID(ctx context.Context, val, what string) (xdb.ID, error) {
 func (s *Service) getActiveOrg(ctx context.Context, orgID xdb.ID) (*model.Org, error) {
 	org, err := s.db.GetOrg(ctx, orgID.UInt64())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find org")
+		return nil, shared.CallError(ctx, err, "unable to find org")
 	}
 	if org.Status == pb.ItemStatus_Inactive {
 		return nil, preconditionFailed(ctx, "org is deleted")
@@ -53,7 +54,7 @@ func (s *Service) getProject(ctx context.Context, orgID, projectID xdb.ID) (*mod
 		if errors.Is(err, authctx.ErrAccessDenied) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "project not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find project")
+		return nil, shared.CallError(ctx, err, "unable to find project")
 	}
 	return project, nil
 }
@@ -82,7 +83,7 @@ func (s *Service) RegisterProject(ctx context.Context, req *pb.RegisterProjectRe
 		Status:      pb.ItemStatus_Active,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to register project")
+		return nil, shared.CallError(ctx, err, "failed to register project")
 	}
 
 	logger.ContextKV(ctx, xlog.NOTICE,
@@ -120,7 +121,7 @@ func (s *Service) UpdateProject(ctx context.Context, req *pb.UpdateProjectReques
 		Description: req.Description,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to update project")
+		return nil, shared.CallError(ctx, err, "failed to update project")
 	}
 	s.authorizer.InvalidateProject(ctx, projectID.String())
 	events.New(ctx, ServiceName, pb.EventType_ProjectUpdated, "Project updated").
@@ -157,7 +158,7 @@ func (s *Service) GetProject(ctx context.Context, req *pb.GetProjectRequest) (*p
 
 	project, err := s.db.FindProject(ctx, orgID.UInt64(), req.Alias)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find project")
+		return nil, shared.CallError(ctx, err, "unable to find project")
 	}
 	// the request carried no ProjectID, so authorize the resolved project:
 	// any role at the project may read it
@@ -166,8 +167,14 @@ func (s *Service) GetProject(ctx context.Context, req *pb.GetProjectRequest) (*p
 		if kp := tctx.ProjectID(); kp.UInt64() != 0 && kp.UInt64() != project.ID.UInt64() {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "project not found")
 		}
-	} else if _, _, err = s.authorizer.CheckRole(ctx, orgID, project.ID, tctx.UserID(), pb.Role_Viewer.String()); err != nil {
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "project not found")
+		return project.Pb(), nil
+	}
+	_, _, err = s.authorizer.CheckRole(ctx, orgID, project.ID, tctx.UserID(), pb.Role_Viewer.String())
+	if err != nil {
+		if errors.IsAny(err, authctx.ErrAccessDenied, authctx.ErrInsufficientRole, authctx.ErrOrgNotSelected) {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "project not found")
+		}
+		return nil, shared.CallError(ctx, err, "failed to resolve access")
 	}
 	return project.Pb(), nil
 }
@@ -192,7 +199,7 @@ func (s *Service) ListProjects(ctx context.Context, req *pb.ListProjectsRequest)
 	} else {
 		grants, err = s.authorizer.Grants(ctx, orgID, tctx.UserID())
 		if err != nil {
-			return nil, httperror.WrapWithCtx(ctx, err, "failed to resolve access")
+			return nil, shared.CallError(ctx, err, "failed to resolve access")
 		}
 	}
 
@@ -215,7 +222,7 @@ func (s *Service) ListProjects(ctx context.Context, req *pb.ListProjectsRequest)
 	}
 	res, err := s.db.ListProjects(ctx, q)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list projects")
+		return nil, shared.CallError(ctx, err, "failed to list projects")
 	}
 	return res.Pb(), nil
 }
@@ -241,7 +248,7 @@ func (s *Service) DeleteProject(ctx context.Context, req *pb.DeleteProjectReques
 		Status: pb.ItemStatus_Inactive,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to update project status")
+		return nil, shared.CallError(ctx, err, "failed to update project status")
 	}
 	s.authorizer.InvalidateProject(ctx, projectID.String())
 

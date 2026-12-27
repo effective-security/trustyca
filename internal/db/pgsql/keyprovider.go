@@ -55,7 +55,7 @@ func (p *Provider) RegisterKeyProvider(ctx context.Context, m *model.KeyProvider
 	if im.ID.IsZero() {
 		im.ID = p.NextID()
 	}
-	err := xdb.Validate(&im)
+	err := validateRow(&im)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -182,7 +182,7 @@ func (p *Provider) UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyPr
 			}
 			return nil, err
 		}
-		err = xdb.Validate(res)
+		err = validateRow(res)
 		if err != nil {
 			return nil, errors.WithStack(err)
 		}

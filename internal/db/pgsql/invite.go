@@ -32,7 +32,7 @@ func (p *Provider) CreateInvite(ctx context.Context, invite *model.Invite) (*mod
 		inv.ExpiresAt = xdb.Time(time.Now().Add(DefaultInviteExpiry))
 	}
 
-	err := xdb.Validate(&inv)
+	err := validateRow(&inv)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

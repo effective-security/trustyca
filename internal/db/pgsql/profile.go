@@ -27,7 +27,7 @@ func (p *Provider) RegisterProfile(ctx context.Context, m *model.CertificateProf
 		im.Status = pb.ItemStatus_Active
 	}
 
-	err := xdb.Validate(&im)
+	err := validateRow(&im)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

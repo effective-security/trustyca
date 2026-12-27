@@ -201,7 +201,7 @@ func TestService_AddMember(t *testing.T) {
 	assert.EqualError(t, err, "forbidden: not allowed to grant role Owner in the project", "Owner is not a project role")
 
 	// org checks
-	db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(nil, errors.New("not found"))
+	db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(nil, notFoundErr("org", 1))
 	_, err = svc.AddMember(owner, &pb.AddMemberRequest{Email: "user@example.com", Role: pb.Role_Admin})
 	assert.EqualError(t, err, "not_found: unable to find org")
 
@@ -503,13 +503,13 @@ func TestService_ChangeMemberRole(t *testing.T) {
 	events.requireNone(t)
 
 	db.EXPECT().ListMemberships(gomock.Any(), orgScope).Return(model.MembershipInfoSlice{adminMember}, nil)
-	db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(nil, errors.New("not found"))
+	db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(nil, notFoundErr("org", 1))
 	_, err = svc.ChangeMemberRole(owner, &pb.ChangeMemberRoleRequest{UserID: "9", Role: pb.Role_User})
 	assert.EqualError(t, err, "not_found: unable to find org")
 
 	db.EXPECT().ListMemberships(gomock.Any(), orgScope).Return(model.MembershipInfoSlice{adminMember}, nil)
 	db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
-	db.EXPECT().GetUser(gomock.Any(), uint64(9)).Return(nil, errors.New("not found"))
+	db.EXPECT().GetUser(gomock.Any(), uint64(9)).Return(nil, notFoundErr("user", 9))
 	_, err = svc.ChangeMemberRole(owner, &pb.ChangeMemberRoleRequest{UserID: "9", Role: pb.Role_User})
 	assert.EqualError(t, err, "not_found: unable to find user")
 

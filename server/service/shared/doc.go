@@ -12,4 +12,13 @@
 //		return err
 //	}
 //	res, err := srv.SignCertificate(ctx, req)
+//
+// CallError returns the answer of a service for a call that failed, of the DB
+// above all: the type of the error decides the status, never its text, and
+// the client gets a fixed message.
+//
+//	org, err := s.db.GetOrg(ctx, orgID.UInt64())
+//	if err != nil {
+//		return nil, shared.CallError(ctx, err, "failed to get org")
+//	}
 package shared

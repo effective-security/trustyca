@@ -10,6 +10,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
@@ -42,7 +43,7 @@ func (s *Service) GetUserOrgs(ctx context.Context, _ *emptypb.Empty) (*pb.UserOr
 
 	memberships, err := s.db.GetUserMemberships(ctx, userID.UInt64())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to get memberships")
+		return nil, shared.CallError(ctx, err, "failed to get memberships")
 	}
 	res := &pb.UserOrgsResponse{}
 	for _, orgID := range memberships.OrgIDs() {
@@ -66,7 +67,7 @@ func (s *Service) GetUserMemberships(ctx context.Context, _ *emptypb.Empty) (*pb
 		OrgStatus: pb.ItemStatus_Active,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to get memberships")
+		return nil, shared.CallError(ctx, err, "failed to get memberships")
 	}
 	return &pb.UserMemberships{
 		Org:         orgAccess(memberships, orgID, userID),
@@ -92,11 +93,11 @@ func (s *Service) GetMembers(ctx context.Context, req *pb.GetMembersRequest) (*p
 		Scope:     req.Scope,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "request failed")
+		return nil, shared.CallError(ctx, err, "request failed")
 	}
 	invites, err := s.db.GetOrgInvites(ctx, orgID.UInt64())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "request failed")
+		return nil, shared.CallError(ctx, err, "request failed")
 	}
 	if projectID.UInt64() != 0 {
 		invites = invites.FilterByProject(projectID.UInt64())
@@ -116,7 +117,7 @@ func (s *Service) checkGrantable(ctx context.Context, orgID, projectID xdb.ID, r
 	callerID := authctx.FromContext(ctx).UserID()
 	grants, err := s.authorizer.Grants(ctx, orgID, callerID)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to resolve access")
+		return nil, shared.CallError(ctx, err, "failed to resolve access")
 	}
 	if projectID.UInt64() == 0 {
 		if !grants.CanGrantOrgRole(role) {
@@ -172,7 +173,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 			UserID: user.ID.UInt64(),
 		})
 		if err != nil {
-			return nil, httperror.WrapWithCtx(ctx, err, "request failed")
+			return nil, shared.CallError(ctx, err, "request failed")
 		}
 
 		if member := list.FindMemberByUserID(user.ID.UInt64(), projectID.UInt64()); member != nil {
@@ -190,7 +191,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 			Role:      req.Role,
 		})
 		if err != nil {
-			return nil, httperror.WrapWithCtx(ctx, err, "request failed")
+			return nil, shared.CallError(ctx, err, "request failed")
 		}
 		res.Membership = member.Pb(org, project, user)
 
@@ -213,7 +214,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 	} else {
 		if !xdb.IsNotFoundError(err) {
 			// the user may exist: do not invite
-			return nil, httperror.WrapWithCtx(ctx, err, "request failed")
+			return nil, shared.CallError(ctx, err, "request failed")
 		}
 
 		invite, err := s.db.CreateInvite(ctx, &model.Invite{
@@ -224,7 +225,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 			Role:      req.Role,
 		})
 		if err != nil {
-			return nil, httperror.WrapWithCtx(ctx, err, "request failed")
+			return nil, shared.CallError(ctx, err, "request failed")
 		}
 		res.Invite = invite.Pb()
 		s.emailAdmitted(ctx, emailAddr)
@@ -261,7 +262,7 @@ func (s *Service) findMember(ctx context.Context, orgID, projectID xdb.ID, userI
 		Scope:     model.ScopeOf(projectID),
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "request failed")
+		return nil, shared.CallError(ctx, err, "request failed")
 	}
 
 	var member *model.MembershipInfo
@@ -294,7 +295,7 @@ func (s *Service) checkLastOwner(ctx context.Context, orgID xdb.ID, member *mode
 		Role:  pb.Role_Owner,
 	})
 	if err != nil {
-		return httperror.WrapWithCtx(ctx, err, "request failed")
+		return shared.CallError(ctx, err, "request failed")
 	}
 	if owners.CountOrgRole(orgID.UInt64(), pb.Role_Owner) <= 1 {
 		return preconditionFailed(ctx, "the org must keep at least one owner")
@@ -348,7 +349,7 @@ func (s *Service) ChangeMemberRole(ctx context.Context, req *pb.ChangeMemberRole
 	}
 	user, err := s.db.GetUser(ctx, member.UserID.UInt64())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find user")
+		return nil, shared.CallError(ctx, err, "unable to find user")
 	}
 
 	m, err := s.db.UpdateMemberRole(ctx, &query.UpdateMemberRoleRequest{
@@ -358,7 +359,7 @@ func (s *Service) ChangeMemberRole(ctx context.Context, req *pb.ChangeMemberRole
 		Role:      req.Role,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "request failed")
+		return nil, shared.CallError(ctx, err, "request failed")
 	}
 
 	s.authorizer.InvalidateUser(ctx, user.ID.String())
@@ -408,7 +409,7 @@ func (s *Service) DeleteMember(ctx context.Context, req *pb.DeleteMemberRequest)
 		Scope:     model.ScopeOf(projectID),
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "request failed")
+		return nil, shared.CallError(ctx, err, "request failed")
 	}
 
 	s.authorizer.InvalidateUser(ctx, member.UserID.String())
@@ -445,7 +446,7 @@ func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest)
 		Scope:     model.ScopeOf(projectID),
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "request failed")
+		return nil, shared.CallError(ctx, err, "request failed")
 	}
 
 	// an address has one invite at a scope, so this is one row or none

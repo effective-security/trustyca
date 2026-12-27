@@ -254,7 +254,7 @@ func (s *Service) ocspResponse(w http.ResponseWriter, r *http.Request, ikid stri
 			"ikid", ikid,
 			"serial", serial,
 			"status", status,
-			"err", err.Error())
+			"err", errorText(err))
 		switch status {
 		case http.StatusBadRequest:
 			writeOCSPError(w, http.StatusBadRequest, ocsp.MalformedRequestErrorResponse)
@@ -292,6 +292,18 @@ func (s *Service) ocspResponse(w http.ResponseWriter, r *http.Request, ikid stri
 		s.cache.add(key, e)
 	}
 	writeCacheable(w, r, contentTypeOCSPResponse, e.der, e.thisUpdate, e.nextUpdate)
+}
+
+// errorText returns the text of an error of the CA for the log. The backend of
+// the process answers a failure with a fixed text and keeps the failure as its
+// cause, which nothing else logs: the client gets an OCSP error.
+func errorText(err error) string {
+	msg := err.Error()
+	var answer *httperror.Error
+	if errors.As(err, &answer) && answer.Cause() != nil {
+		msg += ": " + answer.Cause().Error()
+	}
+	return msg
 }
 
 // writeOCSPError writes an OCSP error response with the HTTP status; it is

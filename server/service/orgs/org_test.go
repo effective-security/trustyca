@@ -66,7 +66,7 @@ func TestService_Org(t *testing.T) {
 	_, err = svc.GetOrg(noOrg, &emptypb.Empty{})
 	assert.EqualError(t, err, "forbidden: org not selected")
 
-	db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(nil, errors.New("not found"))
+	db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(nil, notFoundErr("org", 1))
 	_, err = svc.GetOrg(ctx, &emptypb.Empty{})
 	assert.EqualError(t, err, "not_found: failed to get org")
 
@@ -91,7 +91,7 @@ func TestService_Org(t *testing.T) {
 	_, err = svc.UpdateOrg(noOrg, &pb.UpdateOrgRequest{Name: "x"})
 	assert.EqualError(t, err, "forbidden: org not selected")
 
-	db.EXPECT().UpdateOrg(gomock.Any(), gomock.Any()).Return(nil, errors.New("not found"))
+	db.EXPECT().UpdateOrg(gomock.Any(), gomock.Any()).Return(nil, notFoundErr("org", 1))
 	_, err = svc.UpdateOrg(ctx, &pb.UpdateOrgRequest{Name: "x"})
 	assert.EqualError(t, err, "not_found: failed to update org")
 	events.requireNone(t)
@@ -112,7 +112,7 @@ func TestService_Org(t *testing.T) {
 	_, err = svc.DeleteOrg(noOrg, &emptypb.Empty{})
 	assert.EqualError(t, err, "forbidden: org not selected")
 
-	db.EXPECT().UpdateOrg(gomock.Any(), gomock.Any()).Return(nil, errors.New("not found"))
+	db.EXPECT().UpdateOrg(gomock.Any(), gomock.Any()).Return(nil, notFoundErr("org", 1))
 	_, err = svc.DeleteOrg(ctx, &emptypb.Empty{})
 	assert.EqualError(t, err, "not_found: failed to update org status")
 	events.requireNone(t)

@@ -24,7 +24,7 @@ func (p *Provider) RegisterAPIKey(ctx context.Context, m *model.APIKey) (*model.
 		im.Status = pb.ItemStatus_Active
 	}
 
-	err := xdb.Validate(&im)
+	err := validateRow(&im)
 	if err != nil {
 		return nil, err
 	}

@@ -104,7 +104,7 @@ func TestService_Projects(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "201", project.ID)
 
-	db.EXPECT().FindProject(gomock.Any(), uint64(1), "nope").Return(nil, errors.New("record not found"))
+	db.EXPECT().FindProject(gomock.Any(), uint64(1), "nope").Return(nil, notFoundErr("project", "nope"))
 	_, err = svc.GetProject(ctx, &pb.GetProjectRequest{Alias: "nope"})
 	assert.EqualError(t, err, "not_found: unable to find project")
 

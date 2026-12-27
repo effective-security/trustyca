@@ -13,6 +13,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
@@ -38,7 +39,7 @@ const (
 func upstreamIssuers(ctx context.Context, row *model.Issuer) ([]*model.Issuer, error) {
 	rows, skipped, err := core.UpstreamIssuers(row)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid issuer chain")
+		return nil, shared.CallError(ctx, err, "invalid issuer chain")
 	}
 	if len(skipped) > 0 {
 		logger.ContextKV(ctx, xlog.NOTICE,
@@ -63,7 +64,7 @@ func registerUpstream(ctx context.Context, tx db.AuthorityTx, rows []*model.Issu
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists,
 				"another certificate is registered for the key identifier of a CA above the issuer: the deployment serves one certificate for a key identifier")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to register the upstream CAs")
+		return nil, shared.CallError(ctx, err, "failed to register the upstream CAs")
 	}
 	return inserted, nil
 }
@@ -80,7 +81,7 @@ func registerUpstream(ctx context.Context, tx db.AuthorityTx, rows []*model.Issu
 func checkNotRevoked(ctx context.Context, reader core.CrlReader, row *model.Issuer) error {
 	revocation, err := core.FindChainRevocation(ctx, reader, row)
 	if err != nil {
-		return httperror.WrapWithCtx(ctx, err, "unable to check the revocation of the issuer")
+		return shared.CallError(ctx, err, "unable to check the revocation of the issuer")
 	}
 	if revocation == nil {
 		return nil
@@ -128,7 +129,7 @@ func (s *Service) deleteUpstreamIssuer(ctx context.Context, orgID xdb.ID, row *m
 		case errors.Is(err, db.ErrIssuerInUse):
 			return nil, preconditionFailed(ctx, "an issuer of the org is under the upstream CA: it is removed after them")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to delete issuer")
+		return nil, shared.CallError(ctx, err, "failed to delete issuer")
 	}
 	logger.ContextKV(ctx, xlog.NOTICE,
 		"status", "upstream_deleted",
@@ -176,7 +177,7 @@ func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (
 		if xdb.IsNotFoundError(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, upstreamNotFoundMsg)
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find issuer")
+		return nil, shared.CallError(ctx, err, "unable to find issuer")
 	}
 	err = s.scope.RowAccess(ctx, orgID, row.ProjectID, pb.CA_ImportCrl_FullMethodName, "issuer")
 	if err != nil {
@@ -188,7 +189,7 @@ func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (
 	current, err := s.db.GetCrl(ctx, ikid)
 	if err != nil {
 		if !xdb.IsNotFoundError(err) {
-			return nil, httperror.WrapWithCtx(ctx, err, "unable to find CRL")
+			return nil, shared.CallError(ctx, err, "unable to find CRL")
 		}
 		current = nil
 	}
@@ -223,7 +224,7 @@ func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (
 		case xdb.IsNotFoundError(err):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, upstreamNotFoundMsg)
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to import CRL")
+		return nil, shared.CallError(ctx, err, "failed to import CRL")
 	}
 	logger.ContextKV(ctx, xlog.NOTICE,
 		"status", "crl_imported",

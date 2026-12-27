@@ -18,6 +18,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/internal/metricskey"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/authority"
@@ -140,7 +141,7 @@ func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertifica
 		if db.IsUniqueViolation(err, db.UniqueCertificatePrefix) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "certificate is already registered")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to register certificate")
+		return nil, shared.CallError(ctx, err, "failed to register certificate")
 	}
 	metricskey.CASignLatency.MeasureSince(signStart, issuerLabel, req.Profile)
 
@@ -233,7 +234,7 @@ func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPRe
 	case err != nil && xdb.IsNotFoundError(err):
 		oreq.Status = authority.OCSPStatusUnknown
 	case err != nil:
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to get certificate")
+		return nil, shared.CallError(ctx, err, "unable to get certificate")
 	case crt.Status == pb.CertificateStatus_Revoked:
 		revoked, err := s.db.GetRevoked(ctx, &query.GetRevokedRequest{CertificateID: crt.ID.UInt64()})
 		if err != nil {
@@ -247,7 +248,7 @@ func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPRe
 					"serial", serial)
 				return nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "revocation record is missing")
 			}
-			return nil, httperror.WrapWithCtx(ctx, err, "unable to get revoked certificate")
+			return nil, shared.CallError(ctx, err, "unable to get revoked certificate")
 		}
 		oreq.Status = authority.OCSPStatusRevoked
 		oreq.Reason = int(revoked.Reason)

@@ -32,7 +32,7 @@ func (p *Provider) SetPolicy(ctx context.Context, m *model.CaPolicy) (*model.CaP
 	if im.ID.IsZero() {
 		im.ID = p.NextID()
 	}
-	err := xdb.Validate(&im)
+	err := validateRow(&im)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -89,7 +89,7 @@ func (p *Provider) RegisterCeremony(ctx context.Context, m *model.Ceremony, appr
 	if im.ID.IsZero() {
 		im.ID = p.NextID()
 	}
-	err := xdb.Validate(&im)
+	err := validateRow(&im)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -100,7 +100,7 @@ func (p *Provider) RegisterCeremony(ctx context.Context, m *model.Ceremony, appr
 	if first.ID.IsZero() {
 		first.ID = p.NextID()
 	}
-	err = xdb.Validate(&first)
+	err = validateRow(&first)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -246,7 +246,7 @@ func (p *Provider) DecideCeremony(ctx context.Context, m *model.CeremonyApproval
 	if im.ID.IsZero() {
 		im.ID = p.NextID()
 	}
-	err := xdb.Validate(&im)
+	err := validateRow(&im)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

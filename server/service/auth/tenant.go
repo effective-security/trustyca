@@ -14,6 +14,7 @@ import (
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/events"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/jwt"
 	"google.golang.org/grpc/codes"
@@ -122,12 +123,15 @@ func (s *Service) selectOrgToken(ctx context.Context, req *pb.SelectOrgRequest) 
 
 	user, err := s.db.GetUser(ctx, userID.UInt64())
 	if err != nil {
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "unable to find user").WithCause(err)
+		if xdb.IsNotFoundError(err) {
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "unable to find user").WithCause(err)
+		}
+		return nil, shared.CallError(ctx, err, "unable to find user")
 	}
 
 	memberships, err := s.db.GetUserMemberships(ctx, userID.UInt64())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to get memberships")
+		return nil, shared.CallError(ctx, err, "unable to get memberships")
 	}
 
 	sel := selectOrg(memberships, orgID, userID)
@@ -160,7 +164,7 @@ func (s *Service) selectOrgToken(ctx context.Context, req *pb.SelectOrgRequest) 
 	// the new token keeps the original expiry
 	tokenStr, err := s.JwtSigner.Sign(ctx, claims)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to sign JWT")
+		return nil, shared.CallError(ctx, err, "failed to sign JWT")
 	}
 
 	res := &pb.UserTokenResponse{

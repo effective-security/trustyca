@@ -472,6 +472,26 @@ func IsUniqueViolation(err error, prefix string) bool {
 	return pgsql.IsUniqueViolation(err, prefix)
 }
 
+// InvalidValue marks the error of a write as a value of the caller that the DB
+// does not store; nil stays nil. The DB marks what it refuses: only a fake of
+// the DB calls it.
+func InvalidValue(err error) error {
+	return pgsql.InvalidValue(err)
+}
+
+// IsInvalidValue reports whether the DB refused a value of the caller: the
+// model does not take it, or it is a text the encoding of the DB does not have
+func IsInvalidValue(err error) bool {
+	return pgsql.IsInvalidValue(err)
+}
+
+// IsCanceled reports whether the call of the DB ended with its context,
+// canceled or past its deadline. A DB that cannot be reached in time is not a
+// call that ended.
+func IsCanceled(err error) bool {
+	return pgsql.IsCanceled(err)
+}
+
 // Errors of the CA mutations that the caller resolves from the current state
 var (
 	// ErrAlreadyRevoked is returned by RevokeCertificate for a certificate

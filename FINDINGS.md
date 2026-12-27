@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-113.
+not, since an item is removed when it is fixed. The next free ID is F-115.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -26,7 +26,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
 | F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
-| F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
 | F-083 | server/appcontainer: DryRun, provideCrypto, provideJwt, loadKeyProviders | The dry run does not check the crypto providers | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
@@ -41,6 +40,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
 | F-107 | server/appcontainer: dataSourceFiles, checkSQL; lib/pq: sslClientCertificates, pgpass | A file of the DB connection that the driver skips is not reported | correctness | LOW      | Open           |
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
+| F-113 | server/service/auth: findAPIKey, ExchangeCode | A login that the DB or the cache could not check is answered as a refusal | correctness | LOW      | Open           |
+| F-114 | server/service/orgs: RegisterProject, UpdateProject, UpdateOrg; internal/db/pgsql | A taken project alias and an update without changes are answered as a failure of the server | api | LOW      | Open           |
 
 ## Details
 
@@ -215,20 +216,6 @@ when the built issuer is added. The change must keep three things: the
 requests that wait for one build share it also when it is not kept; a build
 that is not kept leaves the entry of a retired key provider to the lookups by
 hash; a build that fails wakes one waiter, not all.
-
-### F-074: A failed DB call is answered by the text of its error
-
-`httperror.Wrap` of porto chooses the status of a plain error by its text: one
-that contains `not found`, `Not Found` or `404` is HTTP 404 (gRPC NotFound), one
-that contains `invalid`, `bad` or `400` is HTTP 400. The services answer a failed
-DB call with `httperror.WrapWithCtx(ctx, err, "request failed")`, so a failure
-whose text reads like one of these (`driver: bad connection`, a file of the
-connection that is `not found`, a reset that names a port with `404` in it) is
-answered as a bad request or as not found, not as a failure of the server. porto
-does not log a 404 (`logRequest` of gserver, `logError` of marshal), so the cause
-of that one is in no log. Fix: answer a failed DB call with the status of a
-server failure where the caller knows it is one, in one helper for the services,
-or log the cause before it is wrapped.
 
 ### F-079: The invitations of a deleted org or project are kept
 
@@ -429,3 +416,23 @@ refused event is lost with a line in the log. No writer is known to give
 such metadata. Decide whether such an event is refused or its metadata is
 recorded in a form that keeps the bytes, and check the writers of the auth,
 orgs and backend services first.
+
+### F-113: A login that could not be checked is answered as a refusal
+
+`findAPIKey` answers any failure of `UseAPIKey` with PermissionDenied
+(`invalid key`), and `ExchangeCode` any failure to read the one-time code from
+the cache with PermissionDenied (`invalid otc`). When the DB or the cache does
+not answer, a client is told that its credentials are wrong and does not try
+again; the failure of the cache is also in no log. The login is refused either
+way. Fix: refuse only a key or a code that is not found, and answer any other
+failure as one of the server (`shared.CallError`), which `AuthenticateAPIKey`
+must then return as it is.
+
+### F-114: A change the DB refuses is answered as a failure of the server
+
+`RegisterProject` with an alias that another project of the org has violates
+`unique_project_org_alias`, and `UpdateProject` and `UpdateOrg` without a
+change fail with `no changes to update`: the services answer both with
+Internal, HTTP 500, and the caller does not learn what to change. Fix: map the
+violation to AlreadyExists (`db.IsUniqueViolation`), and refuse an empty update
+as InvalidArgument in the service.

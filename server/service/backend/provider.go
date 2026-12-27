@@ -8,6 +8,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	core "github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
 )
@@ -40,7 +41,7 @@ func (s *Service) GetKeyProviders(ctx context.Context, req *privpb.GetKeyProvide
 	} else {
 		providers, err = keys.Providers(ctx, orgID, req.Type)
 		if err != nil {
-			return nil, httperror.WrapWithCtx(ctx, err, "unable to read the key providers")
+			return nil, shared.CallError(ctx, err, "unable to read the key providers")
 		}
 	}
 	res := &pb.KeyProvidersResponse{

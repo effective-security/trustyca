@@ -27,7 +27,7 @@ func (p *Provider) RevokeCertificate(ctx context.Context, req *query.RevokeCerti
 		return nil, errors.New("certificate ID is required")
 	}
 	if len(req.ReasonText) > model.MaxLenForName {
-		return nil, errors.Errorf("invalid reason text length: %d", len(req.ReasonText))
+		return nil, InvalidValue(errors.Errorf("invalid reason text length: %d", len(req.ReasonText)))
 	}
 	revokedAt := req.RevokedAt
 	if revokedAt.IsZero() {
@@ -91,7 +91,7 @@ func (p *Provider) registerRevoked(ctx context.Context, m *model.Revoked) (*mode
 		im.ID = p.NextID()
 	}
 
-	err := xdb.Validate(&im)
+	err := validateRow(&im)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

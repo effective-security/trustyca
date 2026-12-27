@@ -9,6 +9,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -46,7 +47,7 @@ func (s *Service) RegisterOrg(ctx context.Context, req *pb.RegisterOrgRequest) (
 		Status:      pb.ItemStatus_Active,
 	}, userID.UInt64())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to register org")
+		return nil, shared.CallError(ctx, err, "failed to register org")
 	}
 	s.authorizer.InvalidateUser(ctx, userID.String())
 	events.New(ctx, ServiceName, pb.EventType_OrgCreated, "Org created").
@@ -65,7 +66,7 @@ func (s *Service) GetOrg(ctx context.Context, _ *emptypb.Empty) (*pb.Org, error)
 	}
 	org, err := s.db.GetOrg(ctx, orgID.UInt64())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to get org")
+		return nil, shared.CallError(ctx, err, "failed to get org")
 	}
 	return org.Pb(), nil
 }
@@ -78,7 +79,7 @@ func (s *Service) UpdateOrg(ctx context.Context, req *pb.UpdateOrgRequest) (*pb.
 	}
 	org, err := s.db.UpdateOrg(ctx, &query.UpdateOrgRequest{ID: orgID.UInt64(), Name: req.Name, Description: req.Description})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to update org")
+		return nil, shared.CallError(ctx, err, "failed to update org")
 	}
 	events.New(ctx, ServiceName, pb.EventType_OrgUpdated, "Org updated").
 		Org(org.ID).
@@ -97,7 +98,7 @@ func (s *Service) DeleteOrg(ctx context.Context, _ *emptypb.Empty) (*pb.Org, err
 	userID := authctx.FromContext(ctx).UserID()
 	org, err := s.db.UpdateOrg(ctx, &query.UpdateOrgRequest{ID: orgID.UInt64(), Status: pb.ItemStatus_Inactive})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to update org status")
+		return nil, shared.CallError(ctx, err, "failed to update org status")
 	}
 	s.authorizer.InvalidateUser(ctx, userID.String())
 	events.New(ctx, ServiceName, pb.EventType_OrgDeleted, "Org deleted").
