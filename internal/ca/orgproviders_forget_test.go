@@ -41,6 +41,13 @@ const (
 	versionKeyFormat = versionKeyPrefix + "%016d"
 	// lostLookups is the number of lookups that lose a race together
 	lostLookups = 4
+	// shortTTL is a time to live of the providers in memory that a test
+	// waits for: long enough for the lookups that follow a load
+	shortTTL = 200 * time.Millisecond
+	// waitTimeout and waitTick are how long and how often a test asks
+	// whether something that happens later has happened
+	waitTimeout = 5 * time.Second
+	waitTick    = time.Millisecond
 )
 
 // versionKey returns the access key of the version of a row: every version of
@@ -117,8 +124,10 @@ type forgetFixture struct {
 
 // newForgetFixture returns the fixture with the first version of the provider
 // in memory. A provider that leaves the memory is closed after retireDelay:
-// a test whose lookups go on with one sets a delay that does not end.
-func newForgetFixture(t *testing.T, retireDelay time.Duration) *forgetFixture {
+// a test whose lookups go on with one sets a delay that does not end. The
+// mods change the other settings of the key providers, such as the size and
+// the time to live of their memory.
+func newForgetFixture(t *testing.T, retireDelay time.Duration, mods ...func(cfg *ca.OrgKeyProvidersConfig)) *forgetFixture {
 	t.Helper()
 	// the account of every access key of a version, set before the first
 	// client signs in
@@ -127,6 +136,9 @@ func newForgetFixture(t *testing.T, retireDelay time.Duration) *forgetFixture {
 		orgFixture: newOrgFixture(t, func(cfg *ca.OrgKeyProvidersConfig) {
 			load := cfg.Load
 			cfg.RetireDelay = retireDelay
+			for _, mod := range mods {
+				mod(cfg)
+			}
 			cfg.Load = func(cfg cryptoprov.TokenConfig, creds *cryptoprov.Credentials) (cryptoprov.Provider, error) {
 				prov, err := load(cfg, creds)
 				if err != nil {
@@ -285,12 +297,19 @@ var providerLookups = []providerLookup{
 func (f *forgetFixture) requireVersion(version, reads int) {
 	f.t.Helper()
 	before := f.reads()
+	f.requireLookups(version)
+	assert.Equal(f.t, reads, f.reads()-before, "the reads of the row")
+}
+
+// requireLookups checks that every lookup of the provider uses the version
+// now, whatever it reads for that
+func (f *forgetFixture) requireLookups(version int) {
+	f.t.Helper()
 	for _, lookup := range providerLookups {
 		got, err := lookup.run(f)
 		require.NoError(f.t, err, lookup.name)
 		assert.Equal(f.t, version, got, lookup.name)
 	}
-	assert.Equal(f.t, reads, f.reads()-before, "the reads of the row")
 }
 
 // TestOrgKeyProviders_ForgetDuringLookup covers a lookup that read the row of
@@ -343,9 +362,10 @@ func TestOrgKeyProviders_LookupAfterForget(t *testing.T) {
 
 // TestOrgKeyProviders_LookupKept covers what a lookup of a key provider that
 // is not in memory does with the provider when something else happens between
-// its read and the end of its load. Only what changes the providers of its
-// org has it not kept: the generation is one of the org, and a call that
-// changes nothing in memory leaves it as it is.
+// its read and the end of its load. Every Forget and every Refresh of a
+// provider of its org has it not kept, also one that changes nothing in
+// memory: the generation is one of the org, and another org leaves it as it
+// is.
 func TestOrgKeyProviders_LookupKept(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -365,7 +385,6 @@ func TestOrgKeyProviders_LookupKept(t *testing.T) {
 			change: func(f *forgetFixture, _ *model.KeyProvider) {
 				f.refresh(f.row)
 			},
-			kept: true,
 		},
 		{
 			name: "Refresh of an older version than the one in memory",
@@ -377,7 +396,6 @@ func TestOrgKeyProviders_LookupKept(t *testing.T) {
 			change: func(f *forgetFixture, older *model.KeyProvider) {
 				f.refresh(older)
 			},
-			kept: true,
 		},
 		{
 			name: "Forget of a provider of another org",
@@ -455,6 +473,96 @@ func TestOrgKeyProviders_LookupKept(t *testing.T) {
 	}
 }
 
+// TestOrgKeyProviders_RefreshThenEvicted covers a Refresh that changes
+// nothing in memory, where another lookup already put the provider of its row
+// or of a newer one, while a lookup that read an older row is on its way. The
+// provider then leaves the memory, by its size or by the time to live, before
+// that lookup goes on: it has nothing in memory to compare its row with, and
+// still does not add its provider, since Refresh raised the generation.
+func TestOrgKeyProviders_RefreshThenEvicted(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		name string
+		// newer says that the memory has a newer row than the one of Refresh
+		newer bool
+	}{
+		{
+			name: "Refresh of the version in memory",
+		},
+		{
+			name:  "Refresh of an older version than the one in memory",
+			newer: true,
+		},
+	}
+	evictions := []struct {
+		name string
+		cfg  func(cfg *ca.OrgKeyProvidersConfig)
+		// evict makes the provider leave the memory
+		evict func(t *testing.T, f *forgetFixture, kp *ca.KeyProvider)
+		// reads is how many times the lookups read the row afterwards; -1
+		// when the time to live decides
+		reads int
+	}{
+		{
+			name: "evicted by the size of the memory",
+			cfg: func(cfg *ca.OrgKeyProvidersConfig) {
+				cfg.Size = 1
+			},
+			evict: func(t *testing.T, f *forgetFixture, kp *ca.KeyProvider) {
+				require.False(t, kp.Retired(), "Refresh changes nothing in memory")
+				_, err := f.keys.Provider(f.ctx, secondKMS, xdb.NewID(forgetOrg), pb.AuthorityType_Root)
+				require.NoError(t, err)
+				require.True(t, kp.Retired(), "the other provider takes its place")
+			},
+			reads: 1,
+		},
+		{
+			name: "expired by the time to live",
+			cfg: func(cfg *ca.OrgKeyProvidersConfig) {
+				cfg.TTL = shortTTL
+			},
+			evict: func(t *testing.T, _ *forgetFixture, kp *ca.KeyProvider) {
+				require.Eventually(t, kp.Retired, waitTimeout, waitTick)
+			},
+			reads: -1,
+		},
+	}
+	for _, row := range rows {
+		for _, eviction := range evictions {
+			t.Run(row.name+", "+eviction.name, func(t *testing.T) {
+				t.Parallel()
+				f := newForgetFixture(t, time.Minute, eviction.cfg)
+				f.provider(secondProvider, forgetOrg, secondKMS, versionKey(1))
+				f.forget()
+
+				var got int
+				var err error
+				f.rows.during(t, readGetKeyProvider, idArg(forgetProvider), func() {
+					got, err = f.signedVersion()
+				}, func() {
+					stored := f.next()
+					if row.newer {
+						// of a later change, whose Refresh has not run yet
+						f.next()
+					}
+					// another lookup reads the newest row and adds its provider
+					kp, err := f.keys.Provider(f.ctx, ownKMS, xdb.NewID(forgetOrg), pb.AuthorityType_Root)
+					require.NoError(t, err)
+					f.refresh(stored)
+					eviction.evict(t, f, kp)
+				})
+				require.NoError(t, err)
+				assert.Equal(t, 1, got, "the lookup uses the row it read")
+				if eviction.reads < 0 {
+					f.requireLookups(f.version)
+					return
+				}
+				f.requireVersion(f.version, eviction.reads)
+			})
+		}
+	}
+}
+
 // clients returns how many clients signed in to the cloud, closed or not
 func (c *fakeCloud) clients() int {
 	c.mu.Lock()
@@ -491,7 +599,7 @@ func TestOrgKeyProviders_Burst(t *testing.T) {
 			// the client of the provider that left the memory
 			require.Eventually(t, func() bool {
 				return f.cloud.open() == 0
-			}, 5*time.Second, time.Millisecond)
+			}, waitTimeout, waitTick)
 
 			lookup := func() (*ca.KeyProvider, error) {
 				return f.keys.Provider(f.ctx, ownKMS, xdb.NewID(forgetOrg), pb.AuthorityType_Root)
@@ -544,7 +652,7 @@ func TestOrgKeyProviders_Burst(t *testing.T) {
 			assert.Equal(t, lostLookups, f.cloud.clients()-clients, "a client for each lookup")
 			require.Eventually(t, func() bool {
 				return f.cloud.open() == 0
-			}, 5*time.Second, time.Millisecond, "the clients of the lookups are closed")
+			}, waitTimeout, waitTick, "the clients of the lookups are closed")
 
 			kept, err := lookup()
 			require.NoError(t, err)

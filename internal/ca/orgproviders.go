@@ -126,14 +126,15 @@ type OrgKeyProvidersConfig struct {
 // lookup still returns that provider to its caller, a request that ran beside
 // the change, retired, so that an issuer built with it is built again by the
 // next lookup. Every org has a generation for that (gens), as the registry
-// has for the resolutions of its labels: Forget and a Refresh with a newer
-// row raise the one of the org as one step with what they remove, and a
-// lookup takes the generation before it reads the DB and keeps its provider
-// only under the same one (load). A row never replaces a newer one in memory.
+// has for the resolutions of its labels: Forget and Refresh raise the one of
+// the org, every time and as one step with what they remove, and a lookup
+// takes the generation before it reads the DB and keeps its provider only
+// under the same one (load). A row never replaces a newer one in memory.
 //
 // Refresh adds no provider where the memory has none: it cannot tell the row
 // of the last change from one that arrives late, after a newer one left the
-// memory. The next lookup reads the row.
+// memory. The next lookup reads the row, and is the one that reports a row
+// that does not load.
 //
 // An instance that did not make the change keeps the former provider until
 // the TTL, and a request that already has an issuer or a signer of a retired
@@ -345,15 +346,21 @@ func (o *OrgKeyProviders) signIn(ctx context.Context, row *model.KeyProvider, kp
 // Refresh tells the row that a change of this instance stored. When the
 // provider in memory is of an older row, it is replaced by one of this row
 // and retired, so the issuers built with the former credentials are built
-// again. When it is of this row or of a newer one, the row arrived late and
-// changes nothing. When no provider is in memory, none is added: the row may
-// be late too, after a newer one left the memory, so the next lookup reads
-// the row from the DB.
+// again. When it is of this row or of a newer one, another lookup read the
+// row first or the row arrived late, and the memory stays as it is. When no
+// provider is in memory, none is added: the row may be late too, after a
+// newer one left the memory, so the next lookup reads the row from the DB.
 //
 // Once it has returned, with an error or without, the memory has no older
 // version of the provider than the row, and no lookup that read a row of the
-// org before adds one (load). A row that is not Active or does not load is an
-// error, and leaves no provider in memory.
+// org before adds one (load): the generation of the org is raised in every
+// case, also when the memory stays as it is, since the provider in it can
+// leave, by the size of the memory or by the TTL, before such a lookup goes
+// on, which then has nothing to compare its row with. So every Refresh has
+// the lookups of its org that are on their way load once more. A row that
+// is not Active or does not load is an error, and leaves no provider in
+// memory; a row of a provider that is not in memory is not loaded, so its
+// error is the one of the next lookup.
 func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) error {
 	if o == nil {
 		return errors.WithStack(ErrOrgKeyProvidersDisabled)
@@ -361,11 +368,14 @@ func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) e
 	kp := describeOrgProvider(row)
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	orgID := row.OrgID.UInt64()
 	current, ok := o.loaded.Peek(kp.RowID)
 	if ok && !kp.Version.After(current.Version) {
+		// the provider stays, and what a lookup read before does not follow it
+		o.gens[genStripe(orgID)].Add(1)
 		return nil
 	}
-	o.drop(row.OrgID.UInt64(), kp.RowID)
+	o.drop(orgID, kp.RowID)
 	if row.Status != pb.KeyProviderStatus_Active {
 		return errors.WithMessage(ErrKeyProviderNotActive, row.Name)
 	}
@@ -389,7 +399,13 @@ func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) e
 // deleted or found to be another one than the one in memory. A lookup that
 // read a row of the org before does not put its provider there afterwards
 // (load), also when no provider was in memory: the next lookup reads the row.
-// The org is the one of the row: its generation is what the lookups compare.
+//
+// The org is the one of the row, whose generation the lookups compare, and
+// nothing checks it: with another org the provider is removed all the same
+// and the generation of that org is raised, so a lookup of the right org that
+// is on its way still adds what it read. Every caller passes the org of the
+// row it read or stored. The row is not the argument: the caller may have
+// found it deleted.
 func (o *OrgKeyProviders) Forget(orgID, id uint64) {
 	if o == nil {
 		return
