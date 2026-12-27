@@ -28,7 +28,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
 | F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-072 | internal/ca: OrgKeyProviders.byID, load, Forget; server/service/backend: verifyKeyProvider, checkKeyProvider | A read that predates `Forget` loads the former version of a key provider again | correctness | LOW      | Open           |
-| F-073 | internal/ca: Registry.InvalidateProfile, responderProfile; server/service/backend: RegisterProfile, DeleteProfile | A changed OCSP responder profile does not reach the issuers in memory | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
 | F-083 | server/appcontainer: DryRun, provideCrypto, provideJwt, loadKeyProviders | The dry run does not check the crypto providers | correctness | LOW      | Open           |
@@ -39,7 +38,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-095 | server/app: App.dryRun; server/tasks: the factories; server/service/aia: Factory | What the function of a factory refuses passes the dry run | correctness | LOW      | Open           |
 | F-096 | internal/ca: NewRegistry, NewOrgKeyProviders | The caches of the issuer registry run until the process ends | correctness | LOW      | Open           |
 | F-098 | server/service/backend: SignCertificate | A certificate whose row the database refuses is signed first | correctness | MEDIUM   | Open           |
-| F-099 | api/cli: TestParse | The test fails on a machine where a server listens on port 8880 | test gap    | LOW      | Open           |
+| F-101 | internal/db/pgsql: Test_Ceremony, Test_Ceremony_Concurrent, Test_Issuer_Responder; server/service/backend: TestService_Ceremony_EndToEnd, TestService_OrgKeyProviders_Changed, TestService_OrgKeyProviders_OpenRole | Tests over the configured DB leave ceremonies and a profile of deleted orgs behind | test gap    | LOW      | Open           |
 | F-102 | server/appcontainer: provideCrypto, provideDb; porto/gserver: the TLS files of a listener | The form of some settings that name a file is not checked before they are read | correctness | LOW      | Open           |
 
 ## Details
@@ -214,6 +213,11 @@ until `ca.issuer_cache_ttl` passes or it is evicted when the issuer is
 archived or destroyed, as another instance does. A request by a label is not
 affected: it reads the label again, and the current row, which is newer than
 the one of the built issuer, builds the issuer again or refuses the request.
+`InvalidateProfile` has the same limit for the profile of a delegated OCSP
+responder, which the build of an issuer reads: an issuer whose build read the
+profile before a change of it, and that is added after the invalidation read
+the issuers in memory, is not built again and keeps the former definition as
+long.
 Fix: take the generation before the row is looked up, one of the whole
 registry for `IssuerBySKID`, which has no org before it reads, and compare it
 when the built issuer is added. The change must keep three things: the
@@ -238,19 +242,6 @@ clears the reference of the others, so no usable issuer names a provider that
 is loaded again after its row is deleted. Fix: a generation that `Forget`
 raises and `load` compares, as the registry has for the resolutions of its
 labels.
-
-### F-073: A changed OCSP responder profile does not reach the issuers in memory
-
-An issuer is built with the profile of its delegated OCSP responder
-(`responderProfile`) and keeps it. `RegisterProfile` and `DeleteProfile`
-invalidate the resolutions of the profile only (`InvalidateProfile`), so an
-issuer in memory signs the certificates of its responder with the former
-definition until it is built again: after `ca.issuer_cache_ttl`, an eviction or
-an invalidation of the issuer, on the instance that made the change as on the
-others. The change is checked before it is stored (`checkResponderIssuers`), so
-the issuer still loads with the new definition. Fix: `InvalidateProfile` also
-drops the issuers in memory whose settings name the label in its scope, or the
-backend invalidates the issuers that `ListResponderIssuers` returns.
 
 ### F-074: A failed DB call is answered by the text of its error
 
@@ -368,12 +359,27 @@ signed and counted (`CACertIssued`), and is neither stored nor returned. Fix:
 check the row over a preview before the signature, and decide whether an empty
 subject is stored.
 
-### F-099: TestParse needs port 8880 to be unused
+### F-101: Tests over the configured DB leave ceremonies and a profile of deleted orgs behind
 
-`TestParse` (`parse_no_server`, `parse`) expects that the gRPC client cannot
-connect to `localhost:8880`, the address of the WFE in the dev configuration.
-On a machine where an instance listens there the connection succeeds and the
-test fails. Fix: use the address of a listener that the test opened and closed.
+Every run of the suites of `internal/db/pgsql` and `server/service/backend`
+leaves 15 rows in `ceremony`, 30 in `ceremony_approval` and one in
+`certificate_profile`, all of orgs that the tests deleted. `Test_Ceremony` and
+`Test_Ceremony_Concurrent` leave seven ceremonies,
+`TestService_Ceremony_EndToEnd` three, `TestService_OrgKeyProviders_Changed`
+four and `TestService_OrgKeyProviders_OpenRole` one, each with its approvals;
+`Test_Issuer_Responder` registers the profile `ocsp` of a project and does not
+delete it. The cleanups of these tests delete the org, and neither table goes
+with it: `ceremony` and `certificate_profile` have an `org_id` without a
+foreign key, `DeleteOrg` deletes the events, the invitations, the memberships
+and the projects, and the DB has no method that deletes a ceremony (the rows of
+`ceremony_approval` go with their ceremony only). `orgProvidersEnv.cleanup`
+deletes the issuers, the roots, the profiles and the key providers of its org,
+not its ceremonies; only `TestService_RegisterCheck_EndToEnd` removes the
+ceremonies of its org, with a statement of its own. A development DB that is
+not recreated grows with every run, and a test that reads these tables across
+orgs would see the rows of earlier runs. Fix: remove the ceremonies of the org
+in the cleanup of these tests, with one helper for the statement, and the
+profile in `Test_Issuer_Responder`.
 
 ### F-102: The form of some settings that name a file is not checked
 

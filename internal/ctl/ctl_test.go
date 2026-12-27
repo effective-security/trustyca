@@ -2,16 +2,19 @@ package ctl
 
 import (
 	"bytes"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/alecthomas/kong"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/api/pb/mockpb"
+	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/ctl"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -60,6 +63,15 @@ func TestParse(t *testing.T) {
 	// what that run had
 	storage := t.TempDir()
 
+	// a server that does not answer, which the config file lists as the
+	// local one
+	addr := testutils.ClosedAddr(t)
+	server := "https://" + addr
+	noServer := fmt.Sprintf("unable to create client: failed to connect to %q: context deadline exceeded", addr)
+	cfg := strings.Replace(defaultConfig, ServerAlias["local"], server, 1)
+	require.Contains(t, cfg, "host: "+server+"\n")
+	require.NoError(t, os.WriteFile(filepath.Join(storage, "config.yaml"), []byte(cfg), 0600))
+
 	t.Run("after_apply", func(t *testing.T) {
 		var cl struct {
 			Cli
@@ -80,7 +92,7 @@ func TestParse(t *testing.T) {
 	})
 
 	t.Run("parse_no_server", func(t *testing.T) {
-		t.Setenv("TRUSTYCA_SERVER", "https://localhost:8880")
+		t.Setenv("TRUSTYCA_SERVER", server)
 		var cl struct {
 			Cli
 			Cmd struct{} `kong:"cmd"`
@@ -99,7 +111,7 @@ func TestParse(t *testing.T) {
 		require.Equal(t, "cmd", ctx.Command())
 
 		_, err = cl.Cli.RPCClient(true)
-		assert.EqualError(t, err, "unable to create client: failed to connect to \"localhost:8880\": context deadline exceeded")
+		assert.EqualError(t, err, noServer)
 
 		_, err = cl.Cli.HTTPClient(true)
 		assert.NoError(t, err)
@@ -113,7 +125,7 @@ func TestParse(t *testing.T) {
 		p := mustNew(t, &cl)
 		ctx, err := p.Parse([]string{
 			"cmd",
-			"--server", "https://localhost:8880",
+			"--server", server,
 			"--timeout", "1",
 			"--cfg", filepath.Join(storage, "config.yaml"),
 			"--storage", storage,
@@ -127,7 +139,7 @@ func TestParse(t *testing.T) {
 		assert.False(t, cl.IsJSON())
 
 		_, err = cl.Cli.RPCClient(true)
-		assert.EqualError(t, err, "unable to create client: failed to connect to \"localhost:8880\": context deadline exceeded")
+		assert.EqualError(t, err, noServer)
 
 		_, err = cl.Cli.HTTPClient(true)
 		assert.NoError(t, err)
@@ -146,7 +158,7 @@ func TestParse(t *testing.T) {
 		_, err := p.Parse([]string{
 			"cmd",
 			// a host the config file does not list, as the backend listener
-			"--server", "https://localhost:1",
+			"--server", server,
 			"--timeout", "1",
 			"--cfg", filepath.Join(storage, "config.yaml"),
 			"--storage", storage,
@@ -167,7 +179,7 @@ func TestParse(t *testing.T) {
 		exp := strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)
 		require.NoError(t, os.WriteFile(filepath.Join(storage, ".auth_token"), []byte("access_token=tok&exp="+exp), 0600))
 		_, err = cl.Cli.RPCClient(false)
-		assert.EqualError(t, err, "unable to create client: failed to connect to \"localhost:1\": context deadline exceeded")
+		assert.EqualError(t, err, noServer)
 		_, err = cl.Cli.HTTPClient(false)
 		assert.NoError(t, err)
 	})

@@ -396,8 +396,14 @@ func resolvedProfile(ctx context.Context, store profileFinder, orgID, projectID 
 }
 
 // invalidateProfile drops the cached resolutions of the profile in the
-// issuer registry of this instance; another backend instance sees the
-// change after ca.issuer_cache_ttl (DESIGN.md section 5.1)
+// issuer registry of this instance, after the change is committed, and has
+// the issuers in memory that were built with the profile as their delegated
+// OCSP responder built again: they keep the profile for as long as they are
+// in memory (core.Registry.InvalidateProfile). The registry knows which
+// issuers these are, and which rows it has in memory under a label name the
+// profile as the responder, so the service reads no issuer for it. Another
+// backend instance sees the change after ca.issuer_cache_ttl (DESIGN.md
+// section 5.1)
 func (s *Service) invalidateProfile(orgID, projectID xdb.ID, label string) {
 	if s.registry != nil {
 		s.registry.InvalidateProfile(orgID, projectID, label)
