@@ -127,6 +127,19 @@ type OrgKeyProviders struct {
 	mu sync.Mutex
 }
 
+// Validate checks the settings that NewOrgKeyProviders refuses, which runs it:
+// the endpoint and the AWS principal. It builds nothing, so what checks a
+// configuration without building the providers runs it alone.
+func (cfg *OrgKeyProvidersConfig) Validate() error {
+	if strings.ContainsAny(cfg.AWSEndpoint, ",=") {
+		return errors.New("invalid endpoint of the key providers of orgs")
+	}
+	if cfg.AWSPrincipal != "" && !awsPrincipalRE.MatchString(cfg.AWSPrincipal) {
+		return errors.New("invalid AWS principal of the key providers of orgs: the ARN of an IAM role or user is expected")
+	}
+	return nil
+}
+
 // NewOrgKeyProviders returns the key providers of the orgs over their rows.
 // The data protection provider wraps their credentials.
 func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg OrgKeyProvidersConfig) (*OrgKeyProviders, error) {
@@ -136,11 +149,9 @@ func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg 
 	if dp == nil {
 		return nil, errors.New("the key providers of orgs need a data protection provider")
 	}
-	if strings.ContainsAny(cfg.AWSEndpoint, ",=") {
-		return nil, errors.New("invalid endpoint of the key providers of orgs")
-	}
-	if cfg.AWSPrincipal != "" && !awsPrincipalRE.MatchString(cfg.AWSPrincipal) {
-		return nil, errors.New("invalid AWS principal of the key providers of orgs: the ARN of an IAM role or user is expected")
+	err := cfg.Validate()
+	if err != nil {
+		return nil, err
 	}
 	if cfg.Load == nil {
 		cfg.Load = cryptoprov.LoadProviderWithCredentials

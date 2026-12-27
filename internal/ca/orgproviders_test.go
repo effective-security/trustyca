@@ -410,6 +410,21 @@ func TestOrgKeyProviders_Config(t *testing.T) {
 		_, err = ca.NewOrgKeyProviders(&providerRows{}, dp, ca.OrgKeyProvidersConfig{AWSPrincipal: principal})
 		require.ErrorContains(t, err, "invalid AWS principal", principal)
 	}
+	// the settings alone are refused with the same errors
+	for _, cfg := range []ca.OrgKeyProvidersConfig{
+		{AWSEndpoint: "http://kms,Region=x"},
+		{AWSPrincipal: "trustyca"},
+	} {
+		_, err = ca.NewOrgKeyProviders(&providerRows{}, dp, cfg)
+		require.Error(t, err)
+		require.EqualError(t, cfg.Validate(), err.Error())
+	}
+	valid := ca.OrgKeyProvidersConfig{
+		Enabled:      true,
+		AWSPrincipal: awsPrincipal,
+		AWSEndpoint:  "http://localhost:54551",
+	}
+	require.NoError(t, valid.Validate())
 
 	// what the server metadata says of them: an org registers one where they
 	// are on, with a role where the deployment has a principal for its trust

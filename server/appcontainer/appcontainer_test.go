@@ -1,17 +1,24 @@
 package appcontainer
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/pkg/tasks"
+	"github.com/effective-security/porto/pkg/tlsconfig"
 	"github.com/effective-security/trustyca/api/client"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
@@ -22,8 +29,11 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
 	"github.com/effective-security/trustyca/tests/testutils"
+	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/x/guid"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
@@ -630,4 +640,1237 @@ func TestProvideCrypto(t *testing.T) {
 		CryptoProv: config.CryptoProv{Default: "/nonexistent/kms.yaml"},
 	})
 	assert.Error(t, err)
+}
+
+// TestCheckCrypto covers the check of the list of the crypto providers, which
+// a dry run runs alone: it registers no PKCS#11 loader, and the constructor
+// registers the ones of the configuration for the process, with a default
+// provider or without
+func TestCheckCrypto(t *testing.T) {
+	manufacturer := "trustyca-test-" + guid.MustCreate()
+	t.Cleanup(func() {
+		_, _ = cryptoprov.Unregister(manufacturer)
+	})
+	cfg := &config.Configuration{
+		CryptoProv: config.CryptoProv{
+			PKCS11Manufacturers: []string{manufacturer},
+		},
+	}
+	require.NoError(t, checkCrypto(cfg))
+	cfg.CryptoProv.Providers = []string{"inmem"}
+	err := checkCrypto(cfg)
+	require.Error(t, err)
+	assert.NotContains(t, cryptoprov.Registered(), manufacturer)
+
+	_, built := provideCrypto(cfg)
+	assert.EqualError(t, built, err.Error(), "the error of the constructor")
+	assert.Contains(t, cryptoprov.Registered(), manufacturer)
+	cfg.CryptoProv.Default = "inmem"
+	assert.NoError(t, checkCrypto(cfg))
+}
+
+// TestLoadTokenProvider covers the file of auth.jwt_provider, which the
+// constructor of the tokens and the dry run load with one function. An
+// entry of keys without a value, without an id or without a seed, or with a
+// seed that cannot be read or used, is refused before xpki reads it, with
+// an error that names the file and the index. What xpki refuses is returned
+// with its error when the error has no value of the file, and with a fixed
+// text otherwise: no error has a seed, a private key or the text of a
+// document that does not parse
+func TestLoadTokenProvider(t *testing.T) {
+	provider, err := loadTokenProvider(&config.Configuration{}, nil)
+	require.NoError(t, err)
+	assert.Nil(t, provider, "no file is configured")
+
+	const (
+		unsetEnv = "TRUSTYCA_TEST_SEED_THAT_IS_NOT_SET"
+		// sourceEnv has a seed, or the source of one
+		sourceEnv = "TRUSTYCA_TEST_SEED_SOURCE"
+		header    = "issuer: trustyca\nkid: \"1\"\n"
+		oneKey    = header + "keys:\n  - id: \"1\"\n    seed: "
+		noValue   = "auth.jwt_provider: %s: keys[0] has no value"
+		noID      = "auth.jwt_provider: %s: keys[0] has no id"
+		noSeed    = "auth.jwt_provider: %s: keys[0] has no seed"
+		unread    = "auth.jwt_provider: %s: keys[0] has a seed that cannot be read from its "
+		noKey     = "auth.jwt_provider: %s: private_key cannot be loaded"
+		// of a file that the loader of xpki refuses, with the line that its
+		// YAML decoder gives, or without one
+		invalid    = "auth.jwt_provider: %s: cannot be loaded: its content is not valid"
+		unresolved = invalid + ", or a variable, a file or a secret that a value of it names cannot be read"
+		// token is a value of a file that no error has
+		token = "t0ken-s3cret"
+	)
+	require.Empty(t, os.Getenv(unsetEnv))
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "empty.txt")
+	require.NoError(t, os.WriteFile(empty, nil, 0600))
+	seedFile := filepath.Join(dir, "seed.txt")
+	require.NoError(t, os.WriteFile(seedFile, []byte("s33d\n"), 0600))
+	missing := filepath.Join(dir, "missing.txt")
+	// a file whose content names a source
+	sourceFile := filepath.Join(dir, "source.txt")
+	require.NoError(t, os.WriteFile(sourceFile, []byte("file://"+seedFile+"\n"), 0600))
+	// the crypto providers of a file with a private key
+	crypto, err := provideCrypto(&config.Configuration{
+		CryptoProv: config.CryptoProv{Default: inmemcrypto.ProviderName},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, crypto)
+
+	for _, tc := range []struct {
+		name    string
+		content string
+		// source is the value of sourceEnv
+		source string
+		// secrets is the provider of the secrets of the process
+		secrets secrets
+		// ext is the extension of the file, of a YAML document without one
+		ext string
+		// crypto gives the crypto providers
+		crypto bool
+		// err is the error, with %s for the file; a case without one loads
+		err string
+	}{
+		{
+			name:    "seed",
+			content: oneKey + "s33d\n",
+		},
+		{
+			name:    "seed_of_a_file",
+			content: oneKey + "file://" + seedFile + "\n",
+		},
+		{
+			name:    "seed_of_a_variable",
+			content: oneKey + "env://" + sourceEnv + "\n",
+			source:  "s33d",
+		},
+		{
+			name:    "seed_of_a_variable_that_names_a_file",
+			content: oneKey + "env://" + sourceEnv + "\n",
+			source:  "file://" + seedFile,
+		},
+		{
+			name:    "null_key",
+			content: header + "keys: [null]\n",
+			err:     noValue,
+		},
+		{
+			name:    "null_key_after_a_key",
+			content: oneKey + "s33d\n  -\n",
+			err:     "auth.jwt_provider: %s: keys[1] has no value",
+		},
+		{
+			// the keys are not read with a private key, which needs the
+			// crypto providers
+			name:    "null_key_with_private_key",
+			content: header + "private_key: pkcs11:object=tokens\nkeys: [null]\n",
+			err:     "Crypto provider not provided to load private key",
+		},
+		{
+			name:    "no_keys",
+			content: header + "keys: []\n",
+			err:     "missing keys: %q",
+		},
+		{
+			name:    "no_kid",
+			content: "issuer: trustyca\nkeys:\n  - id: \"1\"\n    seed: s33d\n",
+			err:     "missing kid: %q",
+		},
+		{
+			name:    "kid_without_key",
+			content: header + "keys:\n  - id: \"2\"\n    seed: s33d\n",
+			err:     "auth.jwt_provider: %s: kid names no entry of keys",
+		},
+		{
+			name:    "no_issuer",
+			content: "kid: \"1\"\nkeys:\n  - id: \"1\"\n    seed: s33d\n",
+			err:     "issuer not configured",
+		},
+		{
+			name:    "key_without_id",
+			content: header + "keys:\n  - seed: s33d\n",
+			err:     noID,
+		},
+		{
+			name:    "key_without_id_after_a_key",
+			content: oneKey + "s33d\n  - seed: s33d\n",
+			err:     "auth.jwt_provider: %s: keys[1] has no id",
+		},
+		{
+			name:    "empty_seed",
+			content: oneKey + "\"\"\n",
+			err:     noSeed,
+		},
+		{
+			name:    "key_without_seed",
+			content: header + "keys:\n  - id: \"1\"\n",
+			err:     noSeed,
+		},
+		{
+			name:    "key_without_seed_after_a_key",
+			content: oneKey + "s33d\n  - id: \"2\"\n",
+			err:     "auth.jwt_provider: %s: keys[1] has no seed",
+		},
+		{
+			name:    "seed_of_an_empty_file",
+			content: oneKey + "file://" + empty + "\n",
+			err:     noSeed,
+		},
+		{
+			name:    "seed_of_a_name_that_is_not_set",
+			content: oneKey + "${" + unsetEnv + "}\n",
+			err:     noSeed,
+		},
+		{
+			name:    "seed_of_a_variable_that_names_an_empty_file",
+			content: oneKey + "env://" + sourceEnv + "\n",
+			source:  "file://" + empty,
+			err:     noSeed,
+		},
+		{
+			name:    "seed_of_an_unset_variable",
+			content: oneKey + "env://" + unsetEnv + "\n",
+			err:     unresolved,
+		},
+		{
+			// the kind of the source, and nothing of what names it
+			name:    "seed_of_a_variable_that_names_a_missing_file",
+			content: oneKey + "env://" + sourceEnv + "\n",
+			source:  "file://" + missing + "." + token,
+			err:     unread + "file",
+		},
+		{
+			name:    "seed_of_a_variable_that_names_an_unset_variable",
+			content: oneKey + "env://" + sourceEnv + "\n",
+			source:  "env://" + unsetEnv,
+			err:     unread + "variable",
+		},
+		{
+			name:    "seed_of_a_variable_that_names_a_secret_without_a_provider",
+			content: oneKey + "env://" + sourceEnv + "\n",
+			source:  "secret://" + token,
+			err:     unread + "secret",
+		},
+		{
+			// the first entry that is refused is the one of the error
+			name:    "null_key_after_a_seed_of_a_missing_file",
+			content: oneKey + "env://" + sourceEnv + "\n  -\n",
+			source:  "file://" + missing,
+			err:     unread + "file",
+		},
+		{
+			name:    "seed_of_a_variable_that_names_a_file_that_names_a_source",
+			content: oneKey + "env://" + sourceEnv + "\n",
+			source:  "file://" + sourceFile,
+			err:     "auth.jwt_provider: %s: keys[0] has a seed that cannot be used",
+		},
+		{
+			name:    "seed_of_a_secret",
+			content: oneKey + "secret://seed\n",
+			secrets: secrets{"seed": "s33d"},
+		},
+		{
+			name:    "seed_of_an_empty_secret",
+			content: oneKey + "secret://seed\n",
+			secrets: secrets{"seed": ""},
+			err:     noSeed,
+		},
+		{
+			name:    "seed_of_a_secret_without_a_provider",
+			content: oneKey + "secret://seed\n",
+			err:     unresolved,
+		},
+		{
+			// the loader quotes a value with a variable that is not closed
+			name:    "seed_with_an_open_variable",
+			content: oneKey + token + "$" + "{\n",
+			err:     unresolved,
+		},
+		{
+			name:    "seed_of_a_missing_file",
+			content: oneKey + "file://" + missing + "." + token + "\n",
+			err:     unresolved,
+		},
+		{
+			// the decoder quotes the text next to the fault
+			name:    "document_that_does_not_parse",
+			content: oneKey + token + ": x\n",
+			err:     invalid + " (line 5)",
+		},
+		{
+			name:    "keys_that_are_a_text",
+			content: header + "keys: " + token + "\n",
+			err:     invalid + " (line 3)",
+		},
+		{
+			name:    "token_expiry_that_is_a_text",
+			content: oneKey + "s33d\ntoken_expiry: " + token + "\n",
+			err:     unresolved,
+		},
+		{
+			name:    "json_document_that_does_not_parse",
+			ext:     ".json",
+			content: `{"issuer": "trustyca", "kid": "1", "keys": [{"id": "1", "seed": ` + token + `}]}`,
+			err:     unresolved,
+		},
+		{
+			// the parser of a key and the crypto providers quote the key
+			name:    "private_key_that_does_not_parse",
+			content: header + "private_key: " + token + "\n",
+			crypto:  true,
+			err:     noKey,
+		},
+		{
+			name:    "private_key_of_an_unknown_provider",
+			content: header + "private_key: pkcs11:manufacturer=" + token + ";model=" + token + ";id=" + token + "\n",
+			crypto:  true,
+			err:     noKey,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.source != "" {
+				t.Setenv(sourceEnv, tc.source)
+			}
+			if tc.secrets != nil {
+				prev := configloader.SecretProviderInstance
+				configloader.SecretProviderInstance = tc.secrets
+				t.Cleanup(func() {
+					configloader.SecretProviderInstance = prev
+				})
+			}
+			file := filepath.Join(dir, tc.name+cmp.Or(tc.ext, ".yaml"))
+			require.NoError(t, os.WriteFile(file, []byte(tc.content), 0600))
+			cfg := &config.Configuration{Auth: config.Auth{JWT: file}}
+			var providers *cryptoprov.Crypto
+			if tc.crypto {
+				providers = crypto
+			}
+
+			var provider jwt.Provider
+			var err error
+			require.NotPanics(t, func() {
+				provider, err = loadTokenProvider(cfg, providers)
+			})
+			// the constructor returns the same
+			_, _, built := provideJwt(cfg, nil, nil, providers)
+			if tc.err == "" {
+				require.NoError(t, err)
+				assert.NotNil(t, provider)
+				assert.NoError(t, built)
+				return
+			}
+			require.Error(t, err)
+			assert.Nil(t, provider)
+			require.Error(t, built)
+			exp := tc.err
+			if strings.Contains(exp, "%") {
+				exp = fmt.Sprintf(exp, file)
+			}
+			assert.EqualError(t, err, exp)
+			assert.EqualError(t, built, exp, "the error of the constructor")
+			// an error has nothing of a seed or of another value of the
+			// file, with what it wraps
+			for _, e := range []error{err, built} {
+				text := fmt.Sprintf("%+v", e)
+				assert.NotContains(t, text, "s33d")
+				assert.NotContains(t, text, "t0ken")
+				assert.NotContains(t, text, "s3cret")
+			}
+		})
+	}
+
+	// the name of the file: a value that cannot be a path is refused before
+	// it is read, and a file that cannot be read is the error of the
+	// operating system with the setting and without the path, which is the
+	// value as it is: one line of content, a seed where the name belongs,
+	// would be in it
+	const (
+		unreadFile = "auth.jwt_provider: unable to read file: "
+		notAPath   = "auth.jwt_provider: a path is expected, not the content of a file: "
+	)
+	for _, tc := range []struct {
+		name  string
+		file  string
+		err   string
+		cause error
+	}{
+		{
+			name:  "missing",
+			file:  filepath.Join(dir, "missing.yaml"),
+			err:   unreadFile + syscall.ENOENT.Error(),
+			cause: os.ErrNotExist,
+		},
+		{
+			name: "directory",
+			file: dir,
+			err:  unreadFile + syscall.EISDIR.Error(),
+		},
+		{
+			name:  "content_of_one_line",
+			file:  token,
+			err:   unreadFile + syscall.ENOENT.Error(),
+			cause: os.ErrNotExist,
+		},
+		{
+			name: "content",
+			file: oneKey + token + "\n",
+			err:  notAPath + "the value has a line break or another control character",
+		},
+		{
+			name: "long_content",
+			file: token + strings.Repeat("a", config.MaxPathLen),
+			err:  notAPath + "the value is longer than 4096 bytes",
+		},
+	} {
+		cfg := &config.Configuration{Auth: config.Auth{JWT: tc.file}}
+		_, err = loadTokenProvider(cfg, nil)
+		_, _, built := provideJwt(cfg, nil, nil, nil)
+		for _, e := range []error{err, built} {
+			require.EqualError(t, e, tc.err, tc.name)
+			if tc.cause != nil {
+				assert.ErrorIs(t, e, tc.cause, tc.name)
+			}
+			text := fmt.Sprintf("%+v", e)
+			assert.NotContains(t, text, tc.file, tc.name)
+			assert.NotContains(t, text, "t0ken", tc.name)
+		}
+	}
+}
+
+// TestLoadTokenProvider_SeedSource checks that the source of a seed is read
+// once and that the token provider has the seed that was checked, with a
+// source that counts its reads and gives another answer at each: the
+// provider is built with the first answer or refused for it, and never
+// built with the second
+func TestLoadTokenProvider_SeedSource(t *testing.T) {
+	const (
+		// sourceEnv has the source of a seed, or a seed
+		sourceEnv = "TRUSTYCA_TEST_SEED_SOURCE"
+		issuer    = "trustyca"
+		keyID     = "1"
+		content   = "issuer: " + issuer + "\nkid: \"" + keyID + "\"\nkeys:\n  - id: \"" + keyID + "\"\n    seed: "
+		// the names of the secrets
+		seedName = "seed"
+		nextName = "n3xt"
+		// the answers of a source
+		first  = "s33d-one"
+		second = "s33d-two"
+		// variable is not expanded in a seed
+		variable = "$" + "{" + sourceEnv + "}"
+		ofSecret = configloader.SecretSource + seedName
+		ofEnv    = configloader.EnvSource + sourceEnv
+		noSeed   = "auth.jwt_provider: %s: keys[0] has no seed"
+		unusable = "auth.jwt_provider: %s: keys[0] has a seed that cannot be used"
+	)
+	dir := t.TempDir()
+	seedFile := filepath.Join(dir, "seed.txt")
+	require.NoError(t, os.WriteFile(seedFile, []byte(second+"\n"), 0600))
+
+	// reference returns a provider of a seed, to verify the tokens of
+	// another one
+	reference := func(t *testing.T, seed string) jwt.Provider {
+		t.Helper()
+		provider, err := jwt.NewProvider(t.Context(), &jwt.ProviderConfig{
+			Issuer: issuer,
+			KeyID:  keyID,
+			Keys: []*jwt.Key{
+				{
+					ID:   keyID,
+					Seed: seed,
+				},
+			},
+		}, nil)
+		require.NoError(t, err)
+		return provider
+	}
+	verify := &jwt.VerifyConfig{
+		ExpectedIssuer: issuer,
+	}
+
+	for _, tc := range []struct {
+		name string
+		// seed is the seed in the file
+		seed string
+		// env is the value of sourceEnv
+		env string
+		// answers are the answers of each secret, in the order of its reads
+		answers map[string][]string
+		// key is the seed of the provider that is built, which is never the
+		// second answer nor not, and err the error of one that is not built,
+		// with %s for the file
+		key string
+		not string
+		err string
+		// reads is the number of reads of each secret
+		reads map[string]int
+	}{
+		{
+			name:    "secret",
+			seed:    ofSecret,
+			answers: map[string][]string{seedName: {first, second}},
+			key:     first,
+			reads:   map[string]int{seedName: 1},
+		},
+		{
+			name:    "variable_that_names_a_secret",
+			seed:    ofEnv,
+			env:     ofSecret,
+			answers: map[string][]string{seedName: {first, second}},
+			key:     first,
+			reads:   map[string]int{seedName: 1},
+		},
+		{
+			name:    "variable_that_names_a_secret_that_is_empty_afterwards",
+			seed:    ofEnv,
+			env:     ofSecret,
+			answers: map[string][]string{seedName: {first, ""}},
+			key:     first,
+			reads:   map[string]int{seedName: 1},
+		},
+		{
+			name:    "secret_that_is_empty_at_first",
+			seed:    ofSecret,
+			answers: map[string][]string{seedName: {"", second}},
+			err:     noSeed,
+			reads:   map[string]int{seedName: 1},
+		},
+		{
+			name:    "variable_that_names_a_secret_that_is_empty_at_first",
+			seed:    ofEnv,
+			env:     ofSecret,
+			answers: map[string][]string{seedName: {"", second}},
+			err:     noSeed,
+			reads:   map[string]int{seedName: 1},
+		},
+		{
+			// two sources, each read once
+			name: "secret_that_names_a_secret",
+			seed: ofSecret,
+			answers: map[string][]string{
+				seedName: {configloader.SecretSource + nextName, second},
+				nextName: {first, second},
+			},
+			key: first,
+			reads: map[string]int{
+				seedName: 1,
+				nextName: 1,
+			},
+		},
+		{
+			// the third source is not read
+			name: "variable_that_names_a_secret_that_names_a_secret",
+			seed: ofEnv,
+			env:  ofSecret,
+			answers: map[string][]string{
+				seedName: {configloader.SecretSource + nextName},
+				nextName: {second},
+			},
+			err:   unusable,
+			reads: map[string]int{seedName: 1},
+		},
+		{
+			name:    "variable_that_names_a_secret_that_names_a_file",
+			seed:    ofEnv,
+			env:     ofSecret,
+			answers: map[string][]string{seedName: {configloader.FileSource + seedFile}},
+			err:     unusable,
+			reads:   map[string]int{seedName: 1},
+		},
+		{
+			name:    "variable_that_names_a_secret_that_names_a_variable",
+			seed:    ofEnv,
+			env:     ofSecret,
+			answers: map[string][]string{seedName: {ofEnv}},
+			err:     unusable,
+			reads:   map[string]int{seedName: 1},
+		},
+		{
+			// what is not at the start of a seed names no source, and a
+			// variable in a seed is not expanded: the seed is the text
+			name:    "variable_that_names_a_secret_with_a_variable",
+			seed:    ofEnv,
+			env:     ofSecret,
+			answers: map[string][]string{seedName: {first + variable + " " + ofSecret, second}},
+			key:     first + variable + " " + ofSecret,
+			not:     first + ofSecret + " " + ofSecret,
+			reads:   map[string]int{seedName: 1},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.env != "" {
+				t.Setenv(sourceEnv, tc.env)
+			}
+			source := &seedSource{
+				answers: tc.answers,
+				reads:   map[string]int{},
+			}
+			prev := configloader.SecretProviderInstance
+			configloader.SecretProviderInstance = source
+			t.Cleanup(func() {
+				configloader.SecretProviderInstance = prev
+			})
+			file := filepath.Join(dir, tc.name+".yaml")
+			require.NoError(t, os.WriteFile(file, []byte(content+tc.seed+"\n"), 0600))
+
+			provider, err := loadTokenProvider(&config.Configuration{
+				Auth: config.Auth{JWT: file},
+			}, nil)
+			assert.Equal(t, tc.reads, source.reads, "the reads of each source")
+			if tc.err != "" {
+				require.EqualError(t, err, fmt.Sprintf(tc.err, file))
+				assert.Nil(t, provider)
+				// an error has nothing of a seed or of what a source gave
+				text := fmt.Sprintf("%+v", err)
+				assert.NotContains(t, text, "s33d")
+				assert.NotContains(t, text, nextName)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, provider)
+
+			// the tokens of the provider are the ones of its seed
+			now := time.Now()
+			token, err := provider.Sign(t.Context(), jwt.MapClaims{
+				"iss": issuer,
+				"sub": tc.name,
+				"iat": now,
+				"exp": now.Add(time.Hour),
+			})
+			require.NoError(t, err)
+			claims, err := reference(t, tc.key).ParseToken(t.Context(), token, verify)
+			require.NoError(t, err)
+			assert.Equal(t, tc.name, claims["sub"])
+			for _, other := range []string{second, tc.not} {
+				if other == "" {
+					continue
+				}
+				_, err = reference(t, other).ParseToken(t.Context(), token, verify)
+				assert.Error(t, err, "a token of the provider is not one of another seed")
+			}
+		})
+	}
+}
+
+// seedSource is a configloader.SecretProvider that gives the next of the
+// answers of a secret at each read of it, the last one once they are all
+// given, and counts the reads
+type seedSource struct {
+	answers map[string][]string
+	reads   map[string]int
+}
+
+// GetSecret returns the next answer of the secret of the name
+func (s *seedSource) GetSecret(name string) (string, error) {
+	answers := s.answers[name]
+	if len(answers) == 0 {
+		return "", errors.Errorf("secret not found: %s", name)
+	}
+	answer := answers[min(s.reads[name], len(answers)-1)]
+	s.reads[name]++
+	return answer, nil
+}
+
+// secrets is a configloader.SecretProvider of a test
+type secrets map[string]string
+
+// GetSecret returns the secret of the name
+func (s secrets) GetSecret(name string) (string, error) {
+	val, ok := s[name]
+	if !ok {
+		return "", errors.Errorf("secret not found: %s", name)
+	}
+	return val, nil
+}
+
+// TestDryRun lists what a dry run does not ask the container for: the crypto
+// providers of the service, the token parser and signer and the issuer
+// registry always, the cache and the authorizer over it under a Redis. A
+// stand-in takes what the constructor of its types takes, and no other
+// constructor of the container takes a type with a stand-in, which it would
+// build.
+func TestDryRun(t *testing.T) {
+	var (
+		crypto     = reflect.TypeFor[*cryptoprov.Crypto]()
+		cached     = reflect.TypeFor[cache.Provider]()
+		authorizer = reflect.TypeFor[authctx.Authorizer]()
+		parser     = reflect.TypeFor[jwt.Parser]()
+		signer     = reflect.TypeFor[jwt.Signer]()
+		registry   = reflect.TypeFor[*ca.Registry]()
+		errorType  = reflect.TypeFor[error]()
+	)
+	redisCache := config.Cache{Provider: "redis"}
+	always := []reflect.Type{crypto, parser, signer, registry}
+	underRedis := []reflect.Type{crypto, parser, signer, cached, authorizer, registry}
+
+	// the constructors of the container, by a type each one gives
+	constructors := NewContainerFactory(nil).
+		WithConfigurationProvider(func() (*config.Configuration, error) {
+			return &config.Configuration{}, nil
+		}).
+		constructors()
+	results := func(constructor reflect.Type) []reflect.Type {
+		var types []reflect.Type
+		for typ := range constructor.Outs() {
+			if typ != errorType {
+				types = append(types, typ)
+			}
+		}
+		return types
+	}
+	givenBy := make(map[reflect.Type]reflect.Type)
+	for _, constructor := range constructors {
+		typ := reflect.TypeOf(constructor)
+		require.Equal(t, reflect.Func, typ.Kind())
+		require.False(t, typ.IsVariadic(), typ.String())
+		for param := range typ.Ins() {
+			// the checker of the dry run does not look into one
+			require.False(t, dig.IsIn(param), "%v takes a parameter object", typ)
+		}
+		for _, result := range results(typ) {
+			require.False(t, dig.IsOut(result), "%v returns a result object", typ)
+			require.NotContains(t, givenBy, result)
+			givenBy[result] = typ
+		}
+	}
+
+	for _, tc := range []struct {
+		name string
+		cfg  config.Configuration
+		exp  []reflect.Type
+	}{
+		{
+			name: "none",
+			exp:  always,
+		},
+		{
+			// refused by the check of the crypto providers
+			name: "providers_without_default",
+			cfg: config.Configuration{
+				CryptoProv: config.CryptoProv{Providers: []string{"inmem"}},
+			},
+			exp: always,
+		},
+		{
+			name: "memory_cache",
+			cfg: config.Configuration{
+				Cache: config.Cache{Provider: "memory"},
+			},
+			exp: always,
+		},
+		{
+			name: "crypto_provider",
+			cfg: config.Configuration{
+				CryptoProv: config.CryptoProv{Default: "inmem"},
+			},
+			exp: always,
+		},
+		{
+			name: "redis",
+			cfg: config.Configuration{
+				Cache: redisCache,
+			},
+			exp: underRedis,
+		},
+		{
+			name: "both",
+			cfg: config.Configuration{
+				CryptoProv: config.CryptoProv{Default: "inmem"},
+				Cache:      redisCache,
+			},
+			exp: underRedis,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var types []reflect.Type
+			standIns := DryRun(&tc.cfg)
+			for _, standIn := range standIns {
+				types = append(types, standIn.Types...)
+				check := reflect.TypeOf(standIn.Check)
+				require.Equal(t, reflect.Func, check.Kind())
+				if count := check.NumOut(); count > 0 {
+					require.Equal(t, 1, count)
+					assert.Equal(t, errorType, check.Out(0))
+				}
+				// the stand-in is for all that one constructor gives, and
+				// takes what it takes
+				constructor := givenBy[standIn.Types[0]]
+				require.NotNil(t, constructor, standIn.Types[0].String())
+				assert.Equal(t, results(constructor), standIn.Types)
+				assert.Equal(t, slices.Collect(constructor.Ins()), slices.Collect(check.Ins()),
+					"the parameters of the constructor of %v", standIn.Types)
+			}
+			assert.Equal(t, tc.exp, types)
+
+			// a constructor that is called takes no type that is not built
+			for _, constructor := range constructors {
+				typ := reflect.TypeOf(constructor)
+				if slices.ContainsFunc(results(typ), func(result reflect.Type) bool {
+					return slices.Contains(types, result)
+				}) {
+					continue
+				}
+				for param := range typ.Ins() {
+					assert.False(t, slices.Contains(types, param),
+						"%v takes %v, which a dry run does not build: give it a stand-in", typ, param)
+				}
+			}
+		})
+	}
+
+	// the container gives every type that can have a stand-in
+	testutils.SetDataProtectionSeed(t)
+	container, err := NewContainerFactory(nil).
+		WithConfigurationProvider(func() (*config.Configuration, error) {
+			return &config.Configuration{}, nil
+		}).
+		WithDbProvider(func(*config.Configuration, CloseRegistrator) (db.Provider, db.OrgsDb, db.OrgsReadonlyDb, db.CaDb, db.CaReadonlyDb, error) {
+			ctrl := gomock.NewController(t)
+			orgsDb := mocktrustycadb.NewMockOrgsDb(ctrl)
+			caDb := mocktrustycadb.NewMockCaDb(ctrl)
+			return nil, orgsDb, orgsDb, caDb, caDb, nil
+		}).
+		CreateContainerWithDependencies()
+	require.NoError(t, err)
+	for _, typ := range underRedis {
+		fn := reflect.MakeFunc(reflect.FuncOf([]reflect.Type{typ}, nil, false), func([]reflect.Value) []reflect.Value {
+			return nil
+		})
+		assert.NoError(t, container.Invoke(fn.Interface()), typ.String())
+	}
+}
+
+// TestDryRun_Checks calls the checks of the stand-ins: the one of the crypto
+// providers checks their list, the one of the tokens loads their file when
+// no crypto provider is configured, the one of a Redis checks its settings,
+// and the one of the registry checks the ca section
+func TestDryRun_Checks(t *testing.T) {
+	check := func(cfg *config.Configuration, typ reflect.Type) any {
+		t.Helper()
+		for _, standIn := range DryRun(cfg) {
+			if slices.Contains(standIn.Types, typ) {
+				return standIn.Check
+			}
+		}
+		require.Fail(t, "no stand-in", typ.String())
+		return nil
+	}
+	missing := filepath.Join(t.TempDir(), "missing.yaml")
+	cfg := &config.Configuration{
+		Cache: config.Cache{Provider: "redis"},
+		Auth:  config.Auth{JWT: missing},
+	}
+
+	cached, ok := check(cfg, reflect.TypeFor[cache.Provider]()).(func(*config.Configuration, CloseRegistrator) error)
+	require.True(t, ok)
+	closer := NewCloser(1)
+	assert.EqualError(t, cached(cfg, closer), "invalid redis config")
+	cfg.Cache.Redis = &cache.RedisConfig{Server: "http://localhost"}
+	assert.ErrorContains(t, cached(cfg, closer), "invalid redis address: ")
+	cfg.Cache.Redis.Server = "redis://localhost:1?min_idle_conns=2"
+	assert.NoError(t, cached(cfg, closer))
+	assert.NoError(t, closer.Close(), "nothing was built")
+	_, ok = check(cfg, reflect.TypeFor[authctx.Authorizer]()).(func(db.OrgsDb, cache.Provider))
+	assert.True(t, ok)
+
+	type tokensCheck = func(*config.Configuration, dataprotection.Provider, cache.Provider, *cryptoprov.Crypto) error
+	tokens, ok := check(cfg, reflect.TypeFor[jwt.Signer]()).(tokensCheck)
+	require.True(t, ok)
+	err := tokens(cfg, nil, nil, nil)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	_, _, exp := provideJwt(cfg, nil, nil, nil)
+	assert.EqualError(t, err, exp.Error(), "the error of the constructor")
+	cfg.Auth.JWT = ""
+	assert.NoError(t, tokens(cfg, nil, nil, nil))
+
+	// the file can name a key of the crypto providers, which are not built:
+	// it is not read
+	cfg.Auth.JWT = missing
+	cfg.CryptoProv.Default = "inmem"
+	tokens, ok = check(cfg, reflect.TypeFor[jwt.Parser]()).(tokensCheck)
+	require.True(t, ok)
+	assert.NoError(t, tokens(cfg, nil, nil, nil))
+
+	crypto, ok := check(cfg, reflect.TypeFor[*cryptoprov.Crypto]()).(func(*config.Configuration) error)
+	require.True(t, ok)
+	assert.NoError(t, crypto(cfg))
+	cfg.CryptoProv.Default = ""
+	cfg.CryptoProv.Providers = []string{"inmem"}
+	assert.EqualError(t, crypto(cfg), "crypto_provider.default is required with crypto_provider.providers")
+
+	registry, ok := check(cfg, reflect.TypeFor[*ca.Registry]()).(func(*config.Configuration, dataprotection.Provider, db.CaDb) error)
+	require.True(t, ok)
+	// a key provider is not loaded
+	cfg.CA.KeyProviders = []config.KeyProvider{
+		{
+			Name:   "issuing",
+			Config: missing,
+		},
+	}
+	assert.NoError(t, registry(cfg, nil, nil))
+	_, err = provideCA(cfg, nil, nil)
+	assert.ErrorContains(t, err, "ca.key_providers: unable to load issuing")
+	// what names a file or a folder with a value that cannot be a path is
+	// refused before it is read, by the dry run and by the constructor
+	const (
+		token    = "t0ken-s3cret"
+		notAPath = ": a path is expected, not the content of a file: the value has a line break or another control character"
+	)
+	for _, tc := range []struct {
+		set func(value string)
+		err string
+	}{
+		{
+			set: func(value string) { cfg.CA.KeyProviders[0].Config = value },
+			err: "ca.key_providers[0].config" + notAPath,
+		},
+		{
+			set: func(value string) { cfg.CA.ProfileCatalog = value },
+			err: "ca.profile_catalog" + notAPath,
+		},
+	} {
+		tc.set("manufacturer: test\npin: " + token + "\n")
+		err = registry(cfg, nil, nil)
+		_, exp = provideCA(cfg, nil, nil)
+		for _, e := range []error{err, exp} {
+			require.EqualError(t, e, tc.err)
+			assert.NotContains(t, fmt.Sprintf("%+v", e), token)
+		}
+		tc.set("")
+	}
+	cfg.CA.KeyProviders[0].Config = missing
+	cfg.Service.Environment = config.EnvironmentProd
+	cfg.CA.AllowSoftwareKeys = true
+	err = registry(cfg, nil, nil)
+	require.Error(t, err)
+	_, exp = provideCA(cfg, nil, nil)
+	assert.EqualError(t, err, exp.Error(), "the error of the constructor")
+}
+
+// TestCheckCache covers the settings of the cache that are refused before it
+// is built. The provider is checked by one function for the constructor and
+// the dry run. The settings of a Redis are checked by the dry run alone,
+// where porto checks them for the constructor: the two refuse the same
+// settings, and the constructor returns the error of the dry run. The error
+// of an address has nothing of the address, which can have a password.
+func TestCheckCache(t *testing.T) {
+	// what an address has, and no error may repeat
+	const (
+		user     = "us3rOfRedis"
+		password = "s3cretOfRedis"
+		host     = "h0stOfRedis"
+		path     = "p4thOfRedis"
+		option   = "opt10nOfRedis"
+		value    = "v4lueOfRedis"
+		// token is in the value of a file of client_tls that is not a path
+		token = "t0ken-s3cret"
+
+		credentials = user + ":" + password + "@"
+		address     = "redis://" + credentials + host + ":1"
+		tlsAddress  = "rediss://" + credentials + host + ":1"
+
+		notParsed     = "invalid redis address: cache.redis.server cannot be parsed"
+		notParsedTCP  = notParsed + " as an address of the scheme redis"
+		badScheme     = "invalid redis address: the scheme is not redis, rediss or unix"
+		badDatabase   = "invalid redis address: the database, which is the path or the option db, is not a number that is not negative"
+		badOption     = "invalid redis address: an option of the address is not supported"
+		badMinIdle    = "invalid redis address: the value of the option min_idle_conns is not valid"
+		noRedisConfig = "invalid redis config"
+
+		local      = "redis://localhost:1"
+		tlsSetting = "cache.redis.client_tls."
+		unreadFile = ": unable to read file: "
+		notAPath   = ": a path is expected, not the content of a file: the value has a line break or another control character"
+		pem        = "-----BEGIN PRIVATE KEY-----\n" + token + "\n-----END PRIVATE KEY-----"
+	)
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing.pem")
+	// a file that is there, and has no certificate and no key
+	other := filepath.Join(dir, "other.pem")
+	require.NoError(t, os.WriteFile(other, []byte("other\n"), 0600))
+	redisCache := func(server string, clientTLS *tlsconfig.ClientTLS) config.Cache {
+		return config.Cache{
+			Provider: "redis",
+			Redis: &cache.RedisConfig{
+				Server:    server,
+				ClientTLS: clientTLS,
+			},
+		}
+	}
+	// check returns the error of the dry run for the cache, and requires
+	// the one of the constructor to be the same and porto to agree
+	check := func(t *testing.T, cached config.Cache, redis bool) error {
+		t.Helper()
+		cfg := &config.Configuration{Cache: cached}
+		err := checkCache(cfg)
+		if redis {
+			// what porto refuses as it builds the client
+			require.NoError(t, err)
+			err = checkRedis(cfg.Cache.Redis)
+			require.Error(t, err)
+			_, perr := cache.NewRedisProvider(*cfg.Cache.Redis, cacheRootKey)
+			require.Error(t, perr, "porto takes what the dry run refuses")
+		}
+		closer := NewCloser(1)
+		_, built := provideCache(cfg, closer)
+		require.NoError(t, closer.Close())
+		if err == nil {
+			require.NoError(t, built)
+			return nil
+		}
+		require.EqualError(t, built, err.Error(), "the error of the constructor")
+		for _, e := range []error{err, built} {
+			text := fmt.Sprintf("%+v", e)
+			for _, part := range []string{user, password, host, path, option, value, token} {
+				require.NotContains(t, text, part)
+			}
+		}
+		return err
+	}
+
+	for _, tc := range []struct {
+		name  string
+		cache config.Cache
+		// redis is whether the settings of a Redis are refused, and the
+		// provider is not
+		redis bool
+		// err is the whole error, or errPrefix the part before the text of
+		// a library; a case without them passes
+		err       string
+		errPrefix string
+		cause     error
+	}{
+		{
+			name: "default",
+		},
+		{
+			name:  "memory",
+			cache: config.Cache{Provider: "memory"},
+		},
+		{
+			name:  "unsupported",
+			cache: config.Cache{Provider: "other"},
+			err:   "unsupported cache provider: other",
+		},
+		{
+			name:  "redis_without_settings",
+			cache: config.Cache{Provider: "redis"},
+			err:   noRedisConfig,
+		},
+		{
+			name:  "redis_without_address",
+			cache: redisCache("", nil),
+			err:   noRedisConfig,
+		},
+		{
+			name:  "redis_scheme",
+			cache: redisCache("http://"+credentials+host, nil),
+			redis: true,
+			err:   badScheme,
+		},
+		{
+			// the user is read as the scheme
+			name:  "redis_without_scheme",
+			cache: redisCache(credentials+host+":6379", nil),
+			redis: true,
+			err:   badScheme,
+		},
+		{
+			// one slash: the rest is read as the path, the database
+			name:  "redis_one_slash",
+			cache: redisCache("redis:/"+credentials+host+":6379", nil),
+			redis: true,
+			err:   badDatabase,
+		},
+		{
+			// no host: the password is read as the port
+			name:  "redis_without_host",
+			cache: redisCache("redis://"+user+":"+password, nil),
+			redis: true,
+			err:   notParsedTCP,
+		},
+		{
+			name:  "redis_escape",
+			cache: redisCache("rediss://"+user+":%zz"+password+"@"+host, nil),
+			redis: true,
+			err:   notParsed + " as an address of the scheme rediss",
+		},
+		{
+			name:  "redis_port",
+			cache: redisCache(address+"x", nil),
+			redis: true,
+			err:   notParsedTCP,
+		},
+		{
+			name:  "redis_no_scheme_at_all",
+			cache: redisCache("://"+credentials+host, nil),
+			redis: true,
+			err:   notParsed,
+		},
+		{
+			name:  "redis_database",
+			cache: redisCache(address+"/"+path, nil),
+			redis: true,
+			err:   badDatabase,
+		},
+		{
+			name:  "redis_path",
+			cache: redisCache(address+"/1/"+path, nil),
+			redis: true,
+			err:   badDatabase,
+		},
+		{
+			name:  "redis_database_option",
+			cache: redisCache(address+"?db="+value, nil),
+			redis: true,
+			err:   badDatabase,
+		},
+		{
+			name:  "redis_option_value",
+			cache: redisCache(address+"?min_idle_conns="+value, nil),
+			redis: true,
+			err:   badMinIdle,
+		},
+		{
+			name:  "redis_option_negative",
+			cache: redisCache(address+"?pool_size=-1", nil),
+			redis: true,
+			err:   "invalid redis address: the value of the option pool_size is not valid",
+		},
+		{
+			name:  "redis_unknown_option",
+			cache: redisCache(address+"?"+option+"=1", nil),
+			redis: true,
+			err:   badOption,
+		},
+		{
+			name:  "redis_unix_without_path",
+			cache: redisCache("unix://", nil),
+			redis: true,
+			err:   "invalid redis address: the path of the unix socket is empty",
+		},
+		{
+			name:  "redis_skip_verify",
+			cache: redisCache(tlsAddress+"?skip_verify="+value, nil),
+			redis: true,
+			err:   "invalid redis address: the value of the option skip_verify is not valid",
+		},
+		{
+			// it is no option of an address without TLS
+			name:  "redis_skip_verify_without_tls",
+			cache: redisCache(address+"?skip_verify=true", nil),
+			redis: true,
+			err:   badOption,
+		},
+		{
+			name:  "redis_dialer_retry_timeout",
+			cache: redisCache(address+"?dialer_retry_timeout=-1s", nil),
+			redis: true,
+			err:   "invalid redis address: the value of the option dialer_retry_timeout is not valid",
+		},
+		{
+			// a file that cannot be read: the setting, and not its value
+			name: "redis_client_tls_trusted_ca_missing",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				TrustedCAFile: missing,
+			}),
+			redis: true,
+			err:   tlsSetting + "trusted_ca" + unreadFile + syscall.ENOENT.Error(),
+			cause: os.ErrNotExist,
+		},
+		{
+			name: "redis_client_tls_cert_missing",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				CertFile: missing,
+				KeyFile:  other,
+			}),
+			redis: true,
+			err:   tlsSetting + "cert" + unreadFile + syscall.ENOENT.Error(),
+			cause: os.ErrNotExist,
+		},
+		{
+			// one line where the name of the key belongs is read as a name
+			name: "redis_client_tls_key_of_one_line",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				CertFile: other,
+				KeyFile:  token,
+			}),
+			redis: true,
+			err:   tlsSetting + "key" + unreadFile + syscall.ENOENT.Error(),
+			cause: os.ErrNotExist,
+		},
+		{
+			// the error of porto for a file that was read has its path
+			name: "redis_client_tls_without_certificates",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				TrustedCAFile: other,
+			}),
+			redis:     true,
+			errPrefix: "client_tls: ",
+		},
+		{
+			// the content of a file where its name belongs is not read
+			name: "redis_client_tls_key_content",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				CertFile: other,
+				KeyFile:  pem,
+			}),
+			err: tlsSetting + "key" + notAPath,
+		},
+		{
+			name: "redis_client_tls_cert_content",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				CertFile: pem,
+				KeyFile:  other,
+			}),
+			err: tlsSetting + "cert" + notAPath,
+		},
+		{
+			name: "redis_client_tls_trusted_ca_content",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				TrustedCAFile: pem,
+			}),
+			err: tlsSetting + "trusted_ca" + notAPath,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := check(t, tc.cache, tc.redis)
+			switch {
+			case tc.err != "":
+				assert.EqualError(t, err, tc.err)
+			case tc.errPrefix != "":
+				require.Error(t, err)
+				assert.True(t, strings.HasPrefix(err.Error(), tc.errPrefix), "%v", err)
+				// the error of porto
+				_, perr := cache.NewRedisProvider(*tc.cache.Redis, cacheRootKey)
+				assert.EqualError(t, perr, err.Error(), "the error of porto")
+			default:
+				assert.NoError(t, err)
+			}
+			if tc.cause != nil {
+				assert.ErrorIs(t, err, tc.cause)
+			}
+		})
+	}
+
+	// an error names an option when go-redis checks its value, which it
+	// does for each of them in an address with TLS
+	for _, name := range redisOptions {
+		err := check(t, redisCache(tlsAddress+"?"+name+"="+value, nil), true)
+		assert.EqualError(t, err, "invalid redis address: the value of the option "+name+" is not valid")
+	}
+	// and no other text of go-redis is taken for the name of an option
+	assert.Equal(t, "the value of an option is not valid",
+		redisAddressProblem(address, "redis: invalid some_new_option number: "+value))
+	assert.Equal(t, "cache.redis.server cannot be parsed as an address of the scheme redis",
+		redisAddressProblem(address, "redis: invalid "+option+" number: "+value))
+	assert.Equal(t, "cache.redis.server cannot be parsed as an address of the scheme redis",
+		redisAddressProblem(address, "redis: "+password))
+	assert.Equal(t, "cache.redis.server cannot be parsed",
+		redisAddressProblem(user+"://"+host, "parse \""+password+"\""))
+
+	// the options of the address are checked, and nothing is built for them
+	valid := redisCache(address+"/2?min_idle_conns=2&dial_timeout=3s", nil)
+	assert.NoError(t, checkCache(&config.Configuration{Cache: valid}))
+	assert.NoError(t, checkRedis(valid.Redis))
 }

@@ -1,2 +1,19 @@
 // Package app configures the trustyca service listeners and runs the server.
+//
+// App.Run loads and checks the configuration, starts the metrics, the enabled
+// listeners with their services and the scheduled tasks, and waits for a
+// signal. With --dry-run it starts nothing: it looks up the services of the
+// enabled listeners and the tasks as a start does, and has the application
+// container build what they take, in the order of the start, so it ends with
+// the cause of the error that a start would end with there. It opens the DB
+// and no address. It builds no crypto provider, no client of Redis and no
+// issuer registry: it checks the settings of the last two without building
+// them, and it builds what their constructors take. The codemap lists what it
+// checks and what it leaves to the start.
+//
+//	app := app.NewApp(os.Args[1:])
+//	defer app.Close()
+//	if err := app.Run(nil); err != nil {
+//		return err
+//	}
 package app

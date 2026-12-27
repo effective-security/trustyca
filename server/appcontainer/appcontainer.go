@@ -2,8 +2,13 @@ package appcontainer
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,11 +17,13 @@ import (
 	"github.com/effective-security/porto/pkg/discovery"
 	"github.com/effective-security/porto/pkg/revocation"
 	"github.com/effective-security/porto/pkg/tasks"
+	"github.com/effective-security/porto/pkg/tlsconfig"
 	"github.com/effective-security/trustyca/api/client"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
+	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/xdb/pkg/flake"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/crypto11"
@@ -26,6 +33,7 @@ import (
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/accesstoken"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
+	"github.com/redis/go-redis/v9"
 	"go.uber.org/dig"
 
 	// register providers
@@ -204,25 +212,7 @@ type ProvideCacheFn func(cfg *config.Configuration, closer CloseRegistrator) (ca
 func (f *ContainerFactory) CreateContainerWithDependencies() (*dig.Container, error) {
 	container := dig.New()
 
-	constructors := []any{
-		f.configProvider,
-		func() CloseRegistrator {
-			return f.closer
-		},
-		f.discoveryProvider,
-		f.schedulerProvider,
-		f.jwtProvider,
-		f.dbProvider,
-		f.clientFactoryProvider,
-		f.dpProvider,
-		f.cacheProvider,
-		f.authorizerProvider,
-		f.oauthProviderProvider,
-		f.cryptoProvider,
-		f.caProvider,
-	}
-
-	for idx, c := range constructors {
+	for idx, c := range f.constructors() {
 		err := container.Provide(c)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to provide constructor %d: %T", idx, c)
@@ -236,21 +226,254 @@ func provideDiscovery() (discovery.Discovery, error) {
 	return discovery.New(), nil
 }
 
+// loadTokenProvider loads the token provider of `auth.jwt_provider`, or none
+// when the configuration names no file. The crypto providers of the service
+// (crypto_provider) hold the signing key when the file names one by its URI;
+// they are nil when none is configured. provideJwt builds the parser and the
+// signer over the provider, and a dry run, which does not build them, runs
+// it alone when no crypto provider is configured (DryRun).
+//
+// The file is loaded and the provider is built by xpki
+// (jwt.LoadProviderConfig, jwt.NewProvider). Between the two, the entries of
+// `keys` are checked when the file has no `private_key`, which is when xpki
+// reads them (checkTokenKeys), and the provider takes the seeds that were
+// checked: each replaces the seed of its entry in the configuration given to
+// xpki, which reads no source again, since a checked seed names none.
+//
+// An error names the file and has no value of it: the file holds the seeds
+// or the private key of the tokens, and the errors of the loader and of the
+// key parsers quote the values they refuse (tokenFileError,
+// tokenProviderError). The name of the file is checked first: a value that
+// cannot be a path is refused before it is read (config.CheckPath), and the
+// error of a file that cannot be read has the setting and not its value.
+func loadTokenProvider(cfg *config.Configuration, crypto *cryptoprov.Crypto) (jwt.Provider, error) {
+	file := cfg.Auth.JWT
+	if file == "" {
+		return nil, nil
+	}
+	err := config.CheckPath(settingTokenProvider, file)
+	if err != nil {
+		return nil, err
+	}
+	pcfg, err := jwt.LoadProviderConfig(file)
+	if err != nil {
+		return nil, tokenFileError(file, err)
+	}
+	withKeys := pcfg.PrivateKey == ""
+	if withKeys {
+		var seeds []string
+		seeds, err = checkTokenKeys(file, pcfg.KeyID, pcfg.Keys)
+		if err != nil {
+			return nil, err
+		}
+		for i, seed := range seeds {
+			pcfg.Keys[i].Seed = seed
+		}
+	}
+	provider, err := jwt.NewProvider(context.Background(), pcfg, crypto)
+	if err != nil {
+		return nil, tokenProviderError(file, withKeys, err)
+	}
+	return provider, nil
+}
+
+// The settings that name a file or a folder, by the names of the
+// configuration, for the errors that have the setting and not its value
+const (
+	settingTokenProvider     = "auth.jwt_provider"
+	settingRedisTLSCert      = "cache.redis.client_tls.cert"
+	settingRedisTLSKey       = "cache.redis.client_tls.key"
+	settingRedisTLSTrustedCA = "cache.redis.client_tls.trusted_ca"
+	settingProfileCatalog    = "ca.profile_catalog"
+	// with the index of the key provider
+	settingKeyProviderConfig = "ca.key_providers[%d].config"
+
+	// fileUnread is said of a file of a setting that cannot be read, before
+	// the error of the operating system without the path
+	fileUnread = "unable to read file"
+)
+
+// What the file of a token provider is refused for, with the file
+const (
+	tokenFileInvalid = "auth.jwt_provider: %s: cannot be loaded: its content is not valid"
+	// with the line of the document that its decoder refuses
+	tokenFileInvalidLine = tokenFileInvalid + " (line %s)"
+	// when the decoder gives no line: the document, or what a value names
+	tokenFileUnresolved = tokenFileInvalid + ", or a variable, a file or a secret that a value of it names cannot be read"
+	tokenFileUnread     = settingTokenProvider + ": " + fileUnread
+	tokenKidNoKey       = "auth.jwt_provider: %s: kid names no entry of keys"
+	tokenPrivateKey     = "auth.jwt_provider: %s: private_key cannot be loaded"
+	tokenProviderFailed = "auth.jwt_provider: %s: the provider cannot be built"
+)
+
+// The errors of xpki that have no value of the file of a token provider:
+// the ones of jwt.LoadProviderConfig, with the file, and the ones of
+// jwt.NewProvider
+const (
+	xpkiMissingKid  = "missing kid: %q"
+	xpkiMissingKeys = "missing keys: %q"
+	xpkiNoIssuer    = "issuer not configured"
+	xpkiNoCrypto    = "Crypto provider not provided to load private key"
+)
+
+// yamlErrorLine takes the line of the document from the error of its YAML
+// decoder: the digits only, since the rest of the text can quote a value
+var yamlErrorLine = regexp.MustCompile("^yaml: (?:unmarshal errors:\n  )?line ([0-9]+): ")
+
+// tokenFileError returns the error of a file of a token provider that xpki
+// did not load, without a value of the file. The loader expands the values
+// and its errors quote them: the value with a variable it cannot expand,
+// the name of what a value names, the text that a decoder refuses.
+//
+// Kept are the error of the operating system for the file itself, which is
+// the cause (os.ErrNotExist), and the errors of xpki that have the file
+// only. The first is returned with the setting and without the path: the
+// path of a file that was not read is the value of the setting as it is, and
+// a seed written where the name of the file belongs is one line that passes
+// for a path. Any other error is answered by a fixed text, with the line of
+// the document when its YAML decoder gives one.
+func tokenFileError(file string, err error) error {
+	var perr *fs.PathError
+	if errors.As(err, &perr) && perr.Path == file {
+		return errors.WithMessage(perr.Err, tokenFileUnread)
+	}
+	text := err.Error()
+	if text == fmt.Sprintf(xpkiMissingKid, file) || text == fmt.Sprintf(xpkiMissingKeys, file) {
+		return err
+	}
+	line := yamlErrorLine.FindStringSubmatch(errors.UnwrapAll(err).Error())
+	if line != nil {
+		return errors.Errorf(tokenFileInvalidLine, file, line[1])
+	}
+	return errors.Errorf(tokenFileUnresolved, file)
+}
+
+// tokenProviderError returns the error of a token provider that xpki did
+// not build from the file, without a value of the file: the errors of xpki
+// that have none are kept, and any other is answered by a fixed text. With
+// a private key these are the errors of its parser and of its crypto
+// provider, which quote the key or its URI. With keys, which were checked,
+// xpki has no other error.
+func tokenProviderError(file string, withKeys bool, err error) error {
+	switch err.Error() {
+	case xpkiNoIssuer, xpkiNoCrypto:
+		return err
+	}
+	if withKeys {
+		return errors.Errorf(tokenProviderFailed, file)
+	}
+	return errors.Errorf(tokenPrivateKey, file)
+}
+
+// What an entry of the keys of a token provider is refused for
+const (
+	// tokenKeyEntry names the entry: the file and the index
+	tokenKeyEntry        = "auth.jwt_provider: %s: keys[%d] %s"
+	tokenKeyNoValue      = "has no value"
+	tokenKeyNoID         = "has no id"
+	tokenKeyNoSeed       = "has no seed"
+	tokenKeySeedUnusable = "has a seed that cannot be used"
+	// with the name of the source
+	tokenKeySeedUnread = "has a seed that cannot be read from its "
+)
+
+// seedSources are the prefixes of a value that configloader.ResolveValue
+// reads from a source, with the name of the source in an error; it returns
+// any other value as it is
+var seedSources = []struct {
+	prefix string
+	name   string
+}{
+	{
+		prefix: configloader.FileSource,
+		name:   "file",
+	},
+	{
+		prefix: configloader.EnvSource,
+		name:   "variable",
+	},
+	{
+		prefix: configloader.SecretSource,
+		name:   "secret",
+	},
+}
+
+// seedSourceName returns the name of the source that a seed names, or nothing
+// for a seed that names none
+func seedSourceName(seed string) string {
+	for _, source := range seedSources {
+		if strings.HasPrefix(seed, source.prefix) {
+			return source.name
+		}
+	}
+	return ""
+}
+
+// checkTokenKeys returns the seeds of the keys of the token provider in the
+// file, in the order of the entries. It refuses an entry that has no value,
+// no id or no seed (a key needs a seed), and a kid that names no entry. The
+// error names the file and the index of the entry, and no value of it.
+func checkTokenKeys(file, kid string, keys []*jwt.Key) ([]string, error) {
+	seeds := make([]string, 0, len(keys))
+	for i, key := range keys {
+		seed, problem := tokenKeySeed(key)
+		if problem != "" {
+			return nil, errors.Errorf(tokenKeyEntry, file, i, problem)
+		}
+		seeds = append(seeds, seed)
+	}
+	if !slices.ContainsFunc(keys, func(key *jwt.Key) bool {
+		return key.ID == kid
+	}) {
+		return nil, errors.Errorf(tokenKidNoKey, file)
+	}
+	return seeds, nil
+}
+
+// tokenKeySeed returns the seed of an entry of the keys of a token
+// provider, or what the entry is refused for.
+//
+// The seed is the one of the loaded configuration, or what its source gives
+// when it names one: the source is read once, here, with the function xpki
+// calls for a seed as it builds the provider (configloader.ResolveValue).
+// The error of a source is not returned, since it has the text that names
+// the source, which is the value of the seed: the entry is refused with the
+// name of the kind of its source.
+//
+// xpki calls the function again for the seed it is given, and that call
+// must read nothing, or the provider would have another seed than the
+// checked one: the function reads a source only for a value that starts
+// with a prefix of seedSources, ${} in a value is not expanded, and a seed
+// that still names a source after its source was read is refused.
+func tokenKeySeed(key *jwt.Key) (seed string, problem string) {
+	switch {
+	case key == nil:
+		return "", tokenKeyNoValue
+	case key.ID == "":
+		return "", tokenKeyNoID
+	case key.Seed == "":
+		return "", tokenKeyNoSeed
+	}
+	seed, err := configloader.ResolveValue(key.Seed)
+	switch {
+	case err != nil:
+		return "", tokenKeySeedUnread + seedSourceName(key.Seed)
+	case seed == "":
+		return "", tokenKeyNoSeed
+	case seedSourceName(seed) != "":
+		return "", tokenKeySeedUnusable
+	}
+	return seed, ""
+}
+
 // provideJwt returns the token parser and signer. A revoked token (Auth.RevokeToken,
 // the sign-out of a bearer or cookie session) is refused at once by the
 // process that revoked it, and by the others once they reload the revoked
-// IDs from the cache, within the snapshot TTL of porto/pkg/revocation. The
-// crypto providers of the service (crypto_provider) hold the signing key
-// when the provider configuration names one by its URI; they are nil when
-// none is configured.
+// IDs from the cache, within the snapshot TTL of porto/pkg/revocation.
 func provideJwt(cfg *config.Configuration, dp dataprotection.Provider, cache cache.Provider, crypto *cryptoprov.Crypto) (jwt.Parser, jwt.Signer, error) {
-	var provider jwt.Provider
-	var err error
-	if cfg.Auth.JWT != "" {
-		provider, err = jwt.LoadProvider(context.Background(), cfg.Auth.JWT, crypto)
-		if err != nil {
-			return nil, nil, err
-		}
+	provider, err := loadTokenProvider(cfg, crypto)
+	if err != nil {
+		return nil, nil, err
 	}
 	// we encrypt Admin access token,
 	// the accesstoken provider handles both, encrypted PAT and plain JWT
@@ -320,36 +543,249 @@ func provideDp() (dataprotection.Provider, error) {
 	return p, nil
 }
 
+const (
+	// cacheRootKey is the root of the keys of the cache: the same for all
+	// services
+	cacheRootKey = "/trustyca"
+	// cacheRedis is the `cache.provider` of a Redis; the others are the
+	// memory of the process
+	cacheRedis = "redis"
+)
+
+// redisTLSFile is a file of the `client_tls` of a Redis: the name of its
+// setting and its value
+type redisTLSFile struct {
+	setting string
+	path    string
+}
+
+// redisTLSFiles returns the files of the `client_tls` of a Redis, in the
+// order in which porto reads them
+func redisTLSFiles(tls *tlsconfig.ClientTLS) []redisTLSFile {
+	return []redisTLSFile{
+		{
+			setting: settingRedisTLSTrustedCA,
+			path:    tls.TrustedCAFile,
+		},
+		{
+			setting: settingRedisTLSCert,
+			path:    tls.CertFile,
+		},
+		{
+			setting: settingRedisTLSKey,
+			path:    tls.KeyFile,
+		},
+	}
+}
+
+// checkCache checks the provider of the cache: its name, that a Redis has
+// its settings, and that the files of its `client_tls` are named by what
+// can be a path (config.CheckPath), before porto reads them. provideCache
+// runs it before it builds, and a dry run in the place of building a Redis
+// (DryRun), so these refusals are the same in both.
+func checkCache(cfg *config.Configuration) error {
+	switch cfg.Cache.Provider {
+	case cacheRedis:
+		rcfg := cfg.Cache.Redis
+		if rcfg == nil || rcfg.Server == "" {
+			return errors.New("invalid redis config")
+		}
+		if rcfg.ClientTLS != nil {
+			for _, file := range redisTLSFiles(rcfg.ClientTLS) {
+				err := config.CheckPath(file.setting, file.path)
+				if err != nil {
+					return err
+				}
+			}
+		}
+	case "memory", "default", "":
+	default:
+		return errors.Errorf("unsupported cache provider: %s", cfg.Cache.Provider)
+	}
+	return nil
+}
+
+// The errors of go-redis for an address, by how they begin. What follows
+// the first four is taken from the address.
+const (
+	redisErrScheme   = "redis: invalid URL scheme: "
+	redisErrOption   = "redis: unexpected option: "
+	redisErrDatabase = "redis: invalid database number: "
+	redisErrPath     = "redis: invalid URL path: "
+	redisErrUnix     = "redis: empty unix socket path"
+)
+
+var (
+	// redisSchemes are the schemes of the address of a Redis
+	redisSchemes = []string{"redis", "rediss", "unix"}
+
+	// redisOptionError matches the error of go-redis for the value of an
+	// option of the address: it has the name that go-redis gives the
+	// option, and then the value
+	redisOptionError = regexp.MustCompile(`^redis: invalid ([a-z_]+) (?:number|duration|boolean): `)
+
+	// redisOptions are the options of the address whose value go-redis
+	// checks as it parses the address (TestCheckCache tries each one): an
+	// error names an option only when it is one of these. skip_verify is
+	// an option of an address with TLS only (rediss).
+	redisOptions = []string{
+		"auth_empty_password",
+		"conn_max_idle_time",
+		"conn_max_lifetime",
+		"conn_max_lifetime_jitter",
+		"conn_max_lifetime_reap_interval",
+		"context_timeout_enabled",
+		"dial_timeout",
+		"dialer_retries",
+		"dialer_retry_timeout",
+		"disable_identity",
+		"idle_timeout",
+		"max_active_conns",
+		"max_concurrent_dials",
+		"max_conn_age",
+		"max_idle_conns",
+		"max_retries",
+		"max_retry_backoff",
+		"min_idle_conns",
+		"min_retry_backoff",
+		"pipeline_min_idle_conns",
+		"pipeline_pool_size",
+		"pipeline_read_buffer_size",
+		"pipeline_write_buffer_size",
+		"pool_fifo",
+		"pool_size",
+		"pool_timeout",
+		"protocol",
+		"read_buffer_size",
+		"read_timeout",
+		"skip_verify",
+		"write_buffer_size",
+		"write_timeout",
+	}
+)
+
+// checkRedisAddress checks the address of a Redis with the options of its
+// URL, as go-redis parses it for the client. The error says what part is
+// refused and has nothing of the address: an address can have a password,
+// and the errors of the parsers repeat the part they refuse, which is the
+// password when the address is not written as it should be. So the error
+// of the parser is not returned, and not wrapped.
+func checkRedisAddress(server string) error {
+	_, err := redis.ParseURL(server)
+	if err == nil {
+		return nil
+	}
+	return errors.Errorf("invalid redis address: %s", redisAddressProblem(server, err.Error()))
+}
+
+// redisAddressProblem returns what to say of an address that go-redis
+// refused with the text: one of the texts below, with the name of an option
+// of redisOptions or a scheme of redisSchemes at most. A text that is not
+// known is answered with the last one.
+func redisAddressProblem(server, text string) string {
+	switch {
+	case strings.HasPrefix(text, redisErrScheme):
+		return "the scheme is not redis, rediss or unix"
+	case strings.HasPrefix(text, redisErrOption):
+		return "an option of the address is not supported"
+	case strings.HasPrefix(text, redisErrDatabase), strings.HasPrefix(text, redisErrPath):
+		return "the database, which is the path or the option db, is not a number that is not negative"
+	case text == redisErrUnix:
+		return "the path of the unix socket is empty"
+	}
+	if match := redisOptionError.FindStringSubmatch(text); match != nil {
+		if i := slices.Index(redisOptions, match[1]); i >= 0 {
+			return "the value of the option " + redisOptions[i] + " is not valid"
+		}
+		return "the value of an option is not valid"
+	}
+	problem := "cache.redis.server cannot be parsed"
+	scheme, _, _ := strings.Cut(server, ":")
+	if i := slices.Index(redisSchemes, strings.ToLower(scheme)); i >= 0 {
+		problem += " as an address of the scheme " + redisSchemes[i]
+	}
+	return problem
+}
+
+// checkRedis checks the settings of a Redis without building its client,
+// which can dial as soon as it is built (`min_idle_conns`): the address with
+// the options of its URL (checkRedisAddress), and the files of `client_tls`.
+// It does not connect, so it does not tell whether the Redis is there.
+//
+// Only a dry run runs it (DryRun). A start leaves these checks to
+// cache.NewRedisProvider of porto, which makes them as it builds the client,
+// so the files are read once. They are repeated here in the order of porto,
+// since porto has no function that runs them without building the client,
+// and TestCheckCache compares the two: both refuse the same settings, the
+// error of `client_tls` is the one of porto or, for a file that cannot be
+// read, the one of redisTLSError, and the error of an address is the one of
+// checkRedisAddress; provideCache returns the same two.
+func checkRedis(rcfg *cache.RedisConfig) error {
+	err := checkRedisAddress(rcfg.Server)
+	if err != nil {
+		return err
+	}
+	if rcfg.ClientTLS != nil {
+		_, err = rcfg.ClientTLS.Config()
+		if err != nil {
+			return redisTLSError(rcfg.ClientTLS, errors.WithMessage(err, "client_tls"))
+		}
+	}
+	return nil
+}
+
+// redisTLSError returns the error of the `client_tls` of a Redis for the
+// error of porto. For a file that cannot be read it is the error of the
+// operating system with the name of the setting and without the path: the
+// path of a file that was not read is the value of the setting as it is,
+// and the key is the setting of a secret. Any other error is the one of
+// porto, which has at most a path that was read.
+func redisTLSError(tls *tlsconfig.ClientTLS, err error) error {
+	var perr *fs.PathError
+	if tls == nil || !errors.As(err, &perr) {
+		return err
+	}
+	for _, file := range redisTLSFiles(tls) {
+		if file.path != "" && file.path == perr.Path {
+			return errors.WithMessagef(perr.Err, "%s: %s", file.setting, fileUnread)
+		}
+	}
+	return err
+}
+
 // provideCache returns the cache of the deployment: Redis, which its instances
 // share, or the memory of a process that runs alone. A Redis must not evict
 // keys (maxmemory-policy noeviction): the accepted DPoP proofs are in it, and
-// one that is evicted can be replayed.
-func provideCache(cfg *config.Configuration, closer CloseRegistrator) (p cache.Provider, err error) {
-	// the root should be the same for all services
-	rootKey := "/trustyca"
-	switch cfg.Cache.Provider {
-	case "redis":
-		if cfg.Cache.Redis == nil ||
-			cfg.Cache.Redis.Server == "" {
-			return nil, errors.New("invalid redis config")
-		}
-		p, err = cache.NewRedisProvider(*cfg.Cache.Redis, rootKey)
+// one that is evicted can be replayed. The provider is checked first
+// (checkCache); porto checks the settings of a Redis as it builds the client.
+// When porto refuses the address, the error is the one of checkRedisAddress,
+// which has nothing of the address, and the error of a file of `client_tls`
+// that cannot be read is the one of redisTLSError.
+func provideCache(cfg *config.Configuration, closer CloseRegistrator) (cache.Provider, error) {
+	err := checkCache(cfg)
+	if err != nil {
+		return nil, err
+	}
+	var p cache.Provider
+	if cfg.Cache.Provider == cacheRedis {
+		p, err = cache.NewRedisProvider(*cfg.Cache.Redis, cacheRootKey)
 		if err != nil {
-			return
+			aerr := checkRedisAddress(cfg.Cache.Redis.Server)
+			if aerr != nil {
+				return nil, aerr
+			}
+			return nil, redisTLSError(cfg.Cache.Redis.ClientTLS, err)
 		}
-	case "memory", "default", "":
-		p = cache.NewMemoryProvider(rootKey)
+	} else {
+		p = cache.NewMemoryProvider(cacheRootKey)
 		if closer != nil {
 			p = newCleanedCache(p, memoryCleanInterval)
 		}
 	}
-	if p == nil {
-		return nil, errors.Errorf("unsupported cache provider: %s", cfg.Cache.Provider)
-	}
 	if closer != nil {
 		closer.OnClose(p)
 	}
-	return
+	return p, nil
 }
 
 // devKMSMarker is in the name of the token configurations of the KMS
@@ -379,20 +815,33 @@ func registerPKCS11(manufacturers []string) {
 	}
 }
 
+// checkCrypto checks the list of the crypto providers of the service: it
+// needs a default one. It loads and registers nothing; provideCrypto runs
+// it, and a dry run runs it alone (DryRun).
+func checkCrypto(cfg *config.Configuration) error {
+	if cfg.CryptoProv.Default == "" && len(cfg.CryptoProv.Providers) > 0 {
+		return errors.New("crypto_provider.default is required with crypto_provider.providers")
+	}
+	return nil
+}
+
 // provideCrypto returns the crypto providers of the service itself
 // (crypto_provider), or nil when the configuration names none. The keys of
 // the issuers are in the key providers of the authorities, which provideCA
-// loads.
+// loads. It registers the PKCS#11 loader of
+// `crypto_provider.pkcs11_manufacturers` with xpki, for the process, whether
+// the configuration names a provider or not.
 func provideCrypto(cfg *config.Configuration) (*cryptoprov.Crypto, error) {
 	logger.KV(xlog.TRACE,
 		"default", cfg.CryptoProv.Default,
 		"providers", cfg.CryptoProv.Providers)
 
 	registerPKCS11(cfg.CryptoProv.PKCS11Manufacturers)
+	err := checkCrypto(cfg)
+	if err != nil {
+		return nil, err
+	}
 	if cfg.CryptoProv.Default == "" {
-		if len(cfg.CryptoProv.Providers) > 0 {
-			return nil, errors.New("crypto_provider.default is required with crypto_provider.providers")
-		}
 		return nil, nil
 	}
 	setDevKMSEnv(cfg.CryptoProv.Default)
@@ -405,6 +854,123 @@ func provideCrypto(cfg *config.Configuration) (*cryptoprov.Crypto, error) {
 		return nil, err
 	}
 	return crypto, nil
+}
+
+// constructors returns the constructors of the container. None takes a
+// parameter object (dig.In), and one that takes a type that a dry run does
+// not build has a stand-in itself (DryRun): TestDryRun checks both.
+func (f *ContainerFactory) constructors() []any {
+	return []any{
+		f.configProvider,
+		func() CloseRegistrator {
+			return f.closer
+		},
+		f.discoveryProvider,
+		f.schedulerProvider,
+		f.jwtProvider,
+		f.dbProvider,
+		f.clientFactoryProvider,
+		f.dpProvider,
+		f.cacheProvider,
+		f.authorizerProvider,
+		f.oauthProviderProvider,
+		f.cryptoProvider,
+		f.caProvider,
+	}
+}
+
+// StandIn is what a dry run of the app does in the place of building some
+// types of the container, whose constructor connects when it is called, or
+// starts what nothing stops.
+type StandIn struct {
+	// Types are the types that the dry run does not ask the container for:
+	// the results of one constructor
+	Types []reflect.Type
+	// Check is a function with the parameters of the constructor of the
+	// types (TestDryRun compares the parameters; the checks of the two
+	// agree because both call one function), which returns an error or
+	// nothing.
+	// The dry run calls it once, where the start would call the
+	// constructor, with what the container builds for its parameters, and
+	// with the zero value for a parameter whose type has a StandIn itself,
+	// after the Check of that one. So what the constructor takes is still
+	// built or checked, in the order of the start. Check runs what the
+	// constructor checks before it builds, when that is a function of its
+	// own, and must not use a parameter that can be a zero value.
+	Check any
+}
+
+// DryRun returns the stand-ins of a dry run under the configuration, for the
+// constructors of NewContainerFactory:
+//
+//   - the crypto providers of the service, always: their constructor
+//     registers the PKCS#11 loaders of the process, and under
+//     `crypto_provider.default` it loads a client of a KMS or a PKCS#11
+//     module, which needs the credentials, and can need the network, of an
+//     instance that runs. Nothing checks the settings of a provider without
+//     loading it; the list of the providers is checked (checkCrypto);
+//   - the token parser and signer, always, since they take the crypto
+//     providers: the file of `auth.jwt_provider` is loaded
+//     (loadTokenProvider) without `crypto_provider.default`, when there is
+//     no provider to hold its key, and it is not read under it;
+//   - the cache and the authorizer over it, under `cache.provider: redis`:
+//     the client of a Redis can dial when it is built. Its settings are
+//     checked (checkCache, checkRedis);
+//   - the issuer registry of the CA, always: it loads the key providers of
+//     `ca.key_providers`, and its caches start what nothing stops. What it
+//     checks before it loads them is checked (checkCA).
+//
+// The other constructors are called as in a start. Of them only the one of
+// the DB connects; the memory cache starts its cleaning, which the closer
+// stops. The stand-ins take the place of the types whatever constructor the
+// factory was given for them (With*Provider).
+func DryRun(cfg *config.Configuration) []StandIn {
+	noCrypto := cfg.CryptoProv.Default == ""
+	list := []StandIn{
+		{
+			Types: []reflect.Type{reflect.TypeFor[*cryptoprov.Crypto]()},
+			Check: checkCrypto,
+		},
+		{
+			Types: []reflect.Type{
+				reflect.TypeFor[jwt.Parser](),
+				reflect.TypeFor[jwt.Signer](),
+			},
+			Check: func(cfg *config.Configuration, _ dataprotection.Provider, _ cache.Provider, _ *cryptoprov.Crypto) error {
+				if !noCrypto {
+					return nil
+				}
+				// the constructor of the crypto providers returns none
+				_, err := loadTokenProvider(cfg, nil)
+				return err
+			},
+		},
+	}
+	if cfg.Cache.Provider == cacheRedis {
+		list = append(list,
+			StandIn{
+				Types: []reflect.Type{reflect.TypeFor[cache.Provider]()},
+				Check: func(cfg *config.Configuration, _ CloseRegistrator) error {
+					err := checkCache(cfg)
+					if err != nil {
+						return err
+					}
+					return checkRedis(cfg.Cache.Redis)
+				},
+			},
+			StandIn{
+				Types: []reflect.Type{reflect.TypeFor[authctx.Authorizer]()},
+				Check: func(db.OrgsDb, cache.Provider) {},
+			},
+		)
+	}
+	return append(list, StandIn{
+		Types: []reflect.Type{reflect.TypeFor[*ca.Registry]()},
+		Check: func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) error {
+			_, err := checkCA(cfg, dp, caDb)
+			return err
+		},
+	})
 }
 
 // loadKeyProviders loads the key providers of the authorities
@@ -467,22 +1033,90 @@ func retireDelay(cfg *config.Configuration) time.Duration {
 	return longest + retireGrace
 }
 
-// provideCA gives the CA service its issuer registry over the CA tables,
-// the key providers of the authorities, the data protection provider, the
-// profile catalog of `ca.profile_catalog` (a template that does not
-// validate fails the start) and the public addresses of the issuers of
-// `ca.issuer_urls`. It registers nothing: a deployment starts with
-// no issuer, trust anchor or profile, and the orgs make theirs. Only what
-// needs the registry builds it (the
-// backend service, the crl_renewal and key_provider_check tasks), so a
-// process without them loads no key provider of the authorities.
-func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) (*ca.Registry, error) {
+// caSettings is what checkCA makes of the `ca` section for provideCA
+type caSettings struct {
+	// orgProviders are the settings of the key providers of the orgs; nil
+	// when the instance has none
+	orgProviders *ca.OrgKeyProvidersConfig
+	// catalog is the profile catalog of `ca.profile_catalog`; nil without one
+	catalog *ca.Catalog
+	// urls are the public addresses of the issuers of `ca.issuer_urls`
+	urls *ca.IssuerURLs
+}
+
+// checkCA checks what provideCA refuses of the `ca` section before it loads a
+// key provider, and builds nothing that runs: what the prod environment does
+// not allow, the form of what names a folder or a file (the profile catalog
+// and the configuration of each key provider: config.CheckPath), the
+// settings of the key providers of the orgs, the templates of the profile
+// catalog and the public addresses of the issuers. provideCA runs it first,
+// and a dry run runs it alone (DryRun).
+func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) (*caSettings, error) {
 	if cfg.CA.AllowSoftwareKeys && cfg.Service.Environment == config.EnvironmentProd {
 		return nil, errors.New("ca.allow_software_keys is not allowed in the prod environment: issuer keys must live in a crypto provider")
 	}
 	orgProviders := &cfg.CA.OrgKeyProviders
 	if orgProviders.AWSEndpoint != "" && cfg.Service.Environment == config.EnvironmentProd {
 		return nil, errors.New("ca.org_key_providers.aws_endpoint is not allowed in the prod environment: it is the address of an emulator")
+	}
+	// what the section names as a folder or a file is checked before it is
+	// read: the key providers are loaded after these checks
+	err := config.CheckPath(settingProfileCatalog, cfg.CA.ProfileCatalog)
+	if err != nil {
+		return nil, err
+	}
+	for i, kc := range cfg.CA.KeyProviders {
+		err = config.CheckPath(fmt.Sprintf(settingKeyProviderConfig, i), kc.Config)
+		if err != nil {
+			return nil, err
+		}
+	}
+	settings := new(caSettings)
+	// an instance that takes no new provider of an org still signs with the
+	// issuers that have their key in one
+	if orgProviders.Enabled || (dp != nil && caDb != nil) {
+		settings.orgProviders = &ca.OrgKeyProvidersConfig{
+			Enabled:      orgProviders.Enabled,
+			AWSPrincipal: orgProviders.AWSPrincipal,
+			AWSEndpoint:  orgProviders.AWSEndpoint,
+			TTL:          cfg.CA.IssuerCacheTTL,
+			RetireDelay:  retireDelay(cfg),
+		}
+		err = settings.orgProviders.Validate()
+		if err != nil {
+			return nil, errors.WithMessage(err, "ca.org_key_providers")
+		}
+	}
+	if dir := cfg.CA.ProfileCatalog; dir != "" {
+		settings.catalog, err = ca.LoadCatalog(dir)
+		if err != nil {
+			return nil, errors.WithMessagef(err, settingProfileCatalog+": %s", dir)
+		}
+		logger.KV(xlog.NOTICE,
+			"status", "profile_catalog_loaded",
+			"templates", settings.catalog.Len())
+	}
+	settings.urls, err = issuerURLs(&cfg.CA.IssuerURLs)
+	if err != nil {
+		return nil, err
+	}
+	return settings, nil
+}
+
+// provideCA gives the CA service its issuer registry over the CA tables,
+// the key providers of the authorities, the data protection provider, the
+// profile catalog of `ca.profile_catalog` (a template that does not
+// validate fails the start) and the public addresses of the issuers of
+// `ca.issuer_urls`. What needs no key provider is checked first (checkCA).
+// It registers nothing: a deployment starts with
+// no issuer, trust anchor or profile, and the orgs make theirs. Only what
+// needs the registry builds it (the
+// backend service, the crl_renewal and key_provider_check tasks), so a
+// process without them loads no key provider of the authorities.
+func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) (*ca.Registry, error) {
+	settings, err := checkCA(cfg, dp, caDb)
+	if err != nil {
+		return nil, err
 	}
 	providers, err := loadKeyProviders(cfg)
 	if err != nil {
@@ -495,44 +1129,22 @@ func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.Ca
 	if !cfg.CA.AllowSoftwareKeys {
 		keys.DisableSoftwareKeys()
 	}
-	// an instance that takes no new provider of an org still signs with the
-	// issuers that have their key in one
-	if orgProviders.Enabled || (dp != nil && caDb != nil) {
-		own, err := ca.NewOrgKeyProviders(caDb, dp, ca.OrgKeyProvidersConfig{
-			Enabled:      orgProviders.Enabled,
-			AWSPrincipal: orgProviders.AWSPrincipal,
-			AWSEndpoint:  orgProviders.AWSEndpoint,
-			TTL:          cfg.CA.IssuerCacheTTL,
-			RetireDelay:  retireDelay(cfg),
-		})
+	if settings.orgProviders != nil {
+		own, err := ca.NewOrgKeyProviders(caDb, dp, *settings.orgProviders)
 		if err != nil {
 			return nil, errors.WithMessage(err, "ca.org_key_providers")
 		}
 		keys.SetOrgProviders(own)
 		logger.KV(xlog.NOTICE,
 			"status", "org_key_providers",
-			"enabled", orgProviders.Enabled,
-			"aws_principal", orgProviders.AWSPrincipal)
-	}
-	var catalog *ca.Catalog
-	if dir := cfg.CA.ProfileCatalog; dir != "" {
-		catalog, err = ca.LoadCatalog(dir)
-		if err != nil {
-			return nil, errors.WithMessagef(err, "ca.profile_catalog: %s", dir)
-		}
-		logger.KV(xlog.NOTICE,
-			"status", "profile_catalog_loaded",
-			"templates", catalog.Len())
-	}
-	urls, err := issuerURLs(&cfg.CA.IssuerURLs)
-	if err != nil {
-		return nil, err
+			"enabled", settings.orgProviders.Enabled,
+			"aws_principal", settings.orgProviders.AWSPrincipal)
 	}
 	registry := ca.NewRegistry(caDb, keys, ca.Options{
 		TTL:        cfg.CA.IssuerCacheTTL,
 		Size:       cfg.CA.IssuerCacheSize,
-		Catalog:    catalog,
-		IssuerURLs: urls,
+		Catalog:    settings.catalog,
+		IssuerURLs: settings.urls,
 	})
 	return registry, nil
 }

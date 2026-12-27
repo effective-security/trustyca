@@ -22,6 +22,8 @@ const (
 // container invokes with the dependencies of the task. That function adds the
 // task to the scheduler and starts one run of it at once (`go task.Run()`): the
 // shutdown waits for that run, and until its timeout when there is none.
+// The factory itself does nothing else: a dry run calls it for the parameters
+// of the function, which it does not call.
 type Factory func(
 	scheduler tasks.Scheduler,
 	name string,
