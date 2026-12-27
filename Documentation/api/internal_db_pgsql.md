@@ -495,7 +495,7 @@ func (p *Provider) ConnectionString() string
 
 
 <a name="Provider.CountCertificates"></a>
-### func \(\*Provider\) [CountCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L195>)
+### func \(\*Provider\) [CountCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L193>)
 
 ```go
 func (p *Provider) CountCertificates(ctx context.Context, req *query.CountCertificatesRequest) (*model.CertificateCounts, error)
@@ -522,13 +522,13 @@ func (p *Provider) CountMembers(ctx context.Context, req *query.CountMembersRequ
 CountMembers counts the different users with one of the roles at a scope of an org: org\-wide and, with a project, in the project
 
 <a name="Provider.CreateEvent"></a>
-### func \(\*Provider\) [CreateEvent](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/event.go#L32>)
+### func \(\*Provider\) [CreateEvent](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/event.go#L37>)
 
 ```go
 func (p *Provider) CreateEvent(ctx context.Context, m *model.Event) (*model.Event, error)
 ```
 
-CreateEvent returns new Event
+CreateEvent records the event and returns it. An event the model refuses \(model.Event.Validate\) is not recorded; a title that is longer than maxEventTitle is cut on a character \(model.CutText\).
 
 <a name="Provider.CreateInvite"></a>
 ### func \(\*Provider\) [CreateInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L23>)
@@ -567,7 +567,7 @@ func (p *Provider) DeleteAPIKey(ctx context.Context, orgID, id uint64) (int64, e
 DeleteAPIKey deletes an API key of the org and returns the number of deleted rows
 
 <a name="Provider.DeleteCertificate"></a>
-### func \(\*Provider\) [DeleteCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L277>)
+### func \(\*Provider\) [DeleteCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L275>)
 
 ```go
 func (p *Provider) DeleteCertificate(ctx context.Context, orgID, id uint64) (int64, error)
@@ -585,7 +585,7 @@ func (p *Provider) DeleteCrl(ctx context.Context, orgID uint64, ikid string) (in
 DeleteCrl deletes the current CRL of the issuer with the key identifier in the org and returns the number of deleted rows
 
 <a name="Provider.DeleteExpiredCertificates"></a>
-### func \(\*Provider\) [DeleteExpiredCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L313>)
+### func \(\*Provider\) [DeleteExpiredCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L311>)
 
 ```go
 func (p *Provider) DeleteExpiredCertificates(ctx context.Context, req *query.DeleteExpiredCertificatesRequest) (int64, error)
@@ -720,7 +720,7 @@ func (p *Provider) ExecContext(ctx context.Context, query string, args ...any) (
 ExecContext executes a query without returning any rows. The args are for any placeholder parameters in the query.
 
 <a name="Provider.ExpireCertificates"></a>
-### func \(\*Provider\) [ExpireCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L293>)
+### func \(\*Provider\) [ExpireCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L291>)
 
 ```go
 func (p *Provider) ExpireCertificates(ctx context.Context, req *query.ExpireCertificatesRequest) (int64, error)
@@ -792,7 +792,7 @@ func (p *Provider) GetCeremonyApprovals(ctx context.Context, req *query.GetCerem
 GetCeremonyApprovals returns the decisions for selected ceremonies, oldest first. The list is bounded by the caller: a ceremony, or a page of them.
 
 <a name="Provider.GetCertificate"></a>
-### func \(\*Provider\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L155>)
+### func \(\*Provider\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L153>)
 
 ```go
 func (p *Provider) GetCertificate(ctx context.Context, id uint64) (*model.Certificate, error)
@@ -801,7 +801,7 @@ func (p *Provider) GetCertificate(ctx context.Context, id uint64) (*model.Certif
 GetCertificate returns a certificate by ID
 
 <a name="Provider.GetCertificateByIssuerSerial"></a>
-### func \(\*Provider\) [GetCertificateByIssuerSerial](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L181>)
+### func \(\*Provider\) [GetCertificateByIssuerSerial](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L179>)
 
 ```go
 func (p *Provider) GetCertificateByIssuerSerial(ctx context.Context, ikid, serial string) (*model.Certificate, error)
@@ -810,7 +810,7 @@ func (p *Provider) GetCertificateByIssuerSerial(ctx context.Context, ikid, seria
 GetCertificateByIssuerSerial returns a certificate by the key identifier of its issuer and its serial number
 
 <a name="Provider.GetCertificateBySha256"></a>
-### func \(\*Provider\) [GetCertificateBySha256](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L168>)
+### func \(\*Provider\) [GetCertificateBySha256](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L166>)
 
 ```go
 func (p *Provider) GetCertificateBySha256(ctx context.Context, sha256 string) (*model.Certificate, error)
@@ -837,7 +837,7 @@ func (p *Provider) GetCrls(ctx context.Context, ikids []string) ([]*model.Crl, e
 GetCrls returns the current CRLs of the issuers with the key identifiers, in any order; an issuer without a CRL has none in the result. The CRL publisher reads the CRLs of a page of issuers in one query, so the list is bounded by the caller's page; no key identifiers read nothing.
 
 <a name="Provider.GetEvent"></a>
-### func \(\*Provider\) [GetEvent](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/event.go#L83>)
+### func \(\*Provider\) [GetEvent](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/event.go#L88>)
 
 ```go
 func (p *Provider) GetEvent(ctx context.Context, id uint64) (*model.Event, error)
@@ -1109,7 +1109,7 @@ func (p *Provider) ListCeremonies(ctx context.Context, req *query.ListCeremonies
 ListCeremonies lists ceremonies, newest first; the request names its org scope
 
 <a name="Provider.ListCertificates"></a>
-### func \(\*Provider\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L252>)
+### func \(\*Provider\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L250>)
 
 ```go
 func (p *Provider) ListCertificates(ctx context.Context, req *query.ListCertificatesRequest) (*model.CertificateResult, error)
@@ -1136,7 +1136,7 @@ func (p *Provider) ListCrls(ctx context.Context, req *query.ListCrlsRequest) (*m
 ListCrls lists the current CRLs, newest first; the request names its org scope
 
 <a name="Provider.ListEvents"></a>
-### func \(\*Provider\) [ListEvents](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/event.go#L64>)
+### func \(\*Provider\) [ListEvents](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/event.go#L69>)
 
 ```go
 func (p *Provider) ListEvents(ctx context.Context, r *query.ListEventsRequest) (*model.EventResult, error)
@@ -1460,7 +1460,7 @@ func (p *Provider) SetPolicy(ctx context.Context, m *model.CaPolicy) (*model.CaP
 SetPolicy sets the approval policy of an org, or of a project: the row of the scope is created or its approvals and time to wait are replaced; the row ID and creation time of a replaced policy are kept
 
 <a name="Provider.TryCreateEvent"></a>
-### func \(\*Provider\) [TryCreateEvent](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/event.go#L18>)
+### func \(\*Provider\) [TryCreateEvent](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/event.go#L17>)
 
 ```go
 func (p *Provider) TryCreateEvent(evt *model.Event)
@@ -1487,13 +1487,13 @@ func (p *Provider) UpdateCeremonyStatus(ctx context.Context, req *query.UpdateCe
 UpdateCeremonyStatus moves a ceremony that waits and that no execution holds from one of the statuses of the request to another; a ceremony that is not in one of them, that has expired or that is being executed fails with ErrCeremonyState
 
 <a name="Provider.UpdateCertificate"></a>
-### func \(\*Provider\) [UpdateCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L101>)
+### func \(\*Provider\) [UpdateCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L103>)
 
 ```go
 func (p *Provider) UpdateCertificate(ctx context.Context, req *query.UpdateCertificateRequest) (*model.Certificate, error)
 ```
 
-UpdateCertificate replaces the label, the client metadata or the published locations of a certificate of the exact org scope
+UpdateCertificate replaces the label, the client metadata or the published locations of a certificate of the exact org scope. Values the row does not hold are refused before the statement, as they are when a certificate is registered \(model.ValidateCertificateUpdate\).
 
 <a name="Provider.UpdateIssuer"></a>
 ### func \(\*Provider\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/issuer.go#L149>)

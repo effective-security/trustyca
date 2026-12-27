@@ -730,6 +730,14 @@ method makes no key and no issuer, so the two tiers share no row and no
   whatever the request asks for. `NotAfter` shortens the validity of the
   profile and never extends it, and a certificate never outlives the
   issuer that signs it.
+- The certificate the signing issuer would sign is built without a
+  signature first, and the row and the issue event that would be stored for
+  it are validated as the database validates them: a request that is refused
+  then, as one whose subject the profile does not take or the row does not
+  hold, is refused before a signature, for a direct call and for a ceremony,
+  at its creation and at its execution. The check runs once more in the
+  transaction of the signature, and the signing issuer signs the validity of
+  that check.
 - The certificate and its issue event are one transaction in the scope of
   the signing issuer: it is listed there, and `RevokeCertificate` puts it on
   the CRL of the signing issuer.
@@ -1102,10 +1110,44 @@ UI ──pb.CA/SignCertificate──▶ CA service (wfe): OrgID of the token ─
   3. resolve profile and issuer (section 6)
   4. build csr.SignRequest: CSR bytes (PEM/DER), SAN, Subject, NotBefore/NotAfter,
      Extensions; profile limits win over request values
-  5. authority.Issuer.Sign -> x509.Certificate
-  6. INSERT certificate (status Active) + INSERT event CertificateIssued  [tx]
-  7. return pb.Certificate with Pem and IssuersPem
+  5. authority.Issuer.Preview -> the certificate without a signature; validate
+     the row and the event of step 7 for it: a request that is refused ends
+     here as an invalid argument, with nothing signed
+  6. authority.Issuer.Sign -> x509.Certificate
+  7. INSERT certificate (status Active) + INSERT event CertificateIssued  [tx]
+  8. return pb.Certificate with Pem and IssuersPem
 ```
+
+Step 5 builds the certificate the issuer would sign with the code that signs
+it, up to the key: it has the subject, the names and the extensions of the
+signed certificate, as the profile leaves them, and differs in what a
+signature makes anew, the serial number. The issuer computes a validity from
+the time of a call, so step 6 signs the validity of step 5 and none of its
+own: the certificate that is signed has the validity that was checked. Step
+5 checks a copy of the request and of its record, and step 6 signs that
+copy, so no change of them after the check is signed or stored. The row of
+step 7 is built for it by the function that builds the row of the signed
+certificate, and validated as the database validates a row before it stores
+it. A certificate whose row is not stored is therefore not signed: one
+without a subject (its names in the subject alternative names only, or
+a profile that does not take the subject of the request), with a subject
+longer than its column or with a NUL character, with a label or metadata
+that PostgreSQL does not hold as text, with a validity that is empty once it
+is encoded (a certificate keeps the seconds of its bounds), or with any
+other value that the model refuses. The issue event is validated in the same
+step, with the email of the caller, which is one of its columns. The step
+reads nothing, makes no key and asks no signature of the key of the issuer;
+the request is parsed and its own signature verified once more than the
+signature alone needs.
+
+Steps 6 and 7 are not one unit: the key of an issuer is not part of a
+database transaction. After the check, step 7 fails on what the database
+alone knows: a certificate that is registered already, an org or a project
+that was removed since, the database or its commit. The certificate of step
+6 is then signed and neither stored nor returned: the request fails, the
+failure is logged with the digest of the certificate, and the client asks
+again and gets a certificate with another serial number. Such a certificate
+is in no hand: it left the service in no response.
 
 `NotAfter` in the request may only shorten the profile expiry. Extensions not
 in `allowed_extensions` fail the request unless the issuer has
@@ -1520,8 +1562,9 @@ issuer, with no actor and no reference: the text names the issuer. The
 changes, with no actor.
 Metrics follow `internal/metricskey`: `ca_cert_issued{ca,profile,org}` and
 `ca_fail_sign_cert{ca,profile,org}`, the `ca_sign_latency{ca,profile}`
-sample of a signing (the signature and the insert of the certificate with
-its event), `ca_cert_revoked{ikid}`, `ca_crl_published{ca}` and
+sample of a signing (the check of the request before the signature, the
+signature and the insert of the certificate with its event),
+`ca_cert_revoked{ikid}`, `ca_crl_published{ca}` and
 `ca_fail_publish_crl{ca}`, `ca_ocsp_signed{ikid,status}`,
 `aia_cache_hit{type}` and `aia_cache_miss{type}`, the `aia_download_*`
 counters of the AIA routes, `perf_db_query{method}` and `perf_task_run{task}`.

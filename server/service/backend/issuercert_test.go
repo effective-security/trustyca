@@ -42,17 +42,20 @@ func rowID(t testing.TB, id string) uint64 {
 }
 
 // storeIssuerCertificate is the RegisterCertificate expectation of a signing
-// step: the certificate and its issue event go in one call, and the check
-// sees both
+// step: the certificate and its issue event go in one call, the check sees
+// both, and the DB stores what it does not refuse (validIssuance)
 func storeIssuerCertificate(tca *testCA, check func(m *model.Certificate, evt *model.Event)) {
 	tca.cadb.EXPECT().RegisterCertificate(gomock.Any(), gomock.Any(), gomock.Not(gomock.Nil())).DoAndReturn(
 		func(_ context.Context, m *model.Certificate, evt *model.Event) (*model.Certificate, error) {
 			if check != nil {
 				check(m, evt)
 			}
-			res := *m
+			res, err := validIssuance(m, evt)
+			if err != nil {
+				return nil, err
+			}
 			res.ID = xdb.NewID(900)
-			return &res, nil
+			return res, nil
 		})
 }
 

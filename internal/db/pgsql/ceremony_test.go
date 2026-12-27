@@ -469,6 +469,13 @@ func Test_Ceremony(t *testing.T) {
 	_, err = complete(c.ID, pb.CeremonyStatus_Failed, xdb.UTC(claimed.LockedUntil.UTC().Add(time.Second)), 0, "late")
 	assert.ErrorIs(t, err, db.ErrCeremonyState)
 
+	// a failure whose message ends in a part of a character is not text the
+	// database stores: the ceremony stays claimed
+	_, err = complete(c.ID, pb.CeremonyStatus_Failed, claimed.LockedUntil, 0, "the provider refused the key: é"[:len("the provider refused the key: é")-1])
+	assert.ErrorContains(t, err, "invalid byte sequence")
+	_, err = claim(c.ID, time.Minute)
+	assert.ErrorIs(t, err, db.ErrCeremonyState)
+
 	failed, err := complete(c.ID, pb.CeremonyStatus_Failed, claimed.LockedUntil, 0, "the provider refused the key")
 	require.NoError(t, err)
 	assert.Equal(t, pb.CeremonyStatus_Failed, failed.Status)

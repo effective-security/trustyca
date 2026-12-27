@@ -24,11 +24,25 @@ res, err := registry.Resolve(ctx, &ca.ResolveRequest{
 if err != nil {
 	// errors.Is(err, ca.ErrProfileNotFound), ca.ErrIssuerNotFound, ...
 }
-crt, pem, err := res.Issuer.Sign(csr.SignRequest{
+rec := &ca.CertificateRecord{
+	OrgID:     orgID,
+	ProjectID: projectID,
+	Profile:   "server",
+}
+req := csr.SignRequest{
 	Request: csrPEM,
 	Profile: res.ProfileName,
-})
+}
+checked, err := ca.PreviewCertificate(res, rec, req)
+if err != nil {
+	// the issuer or the row of the certificate refuses the request:
+	// nothing was signed
+	return nil, err
+}
+row, err := checked.Sign(ctx)
 ```
+
+PreviewCertificate builds the certificate the issuer would sign, without a signature, and validates the row that would be stored for it; Sign signs that certificate, with the validity that was checked, and the caller stores the row it returns with its issue event \(db.CaDb.RegisterCertificate\).
 
 Keys holds the key providers of the authorities, in their order of preference: Keys.Provider returns the one an issuer of an org and an authority type keeps its key in, by name or the first that admits them. It generates the key of a new issuer in that provider, or wraps a software key with the data protection provider, and loads the key of a row; NewRootIssuer, NewSignedIssuer, NewPendingIssuer, ImportIssuer and ActivatedIssuer build the rows the service registers, and SignSubordinate signs the request of a CA whose key is in another tier. The first three make the key before the certificate request, and return a row that the registry validates when it stores it: PreviewRootIssuer, PreviewSignedIssuer and PreviewPendingIssuer build the same request, certificate and row without a key in the provider, and validate the row, so a caller runs the preview first and makes no key for a request that it refuses:
 
@@ -116,12 +130,18 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
   - [func \(c \*Catalog\) Profile\(template string, changes \*pb.CertProfile\) \(\*pb.CertProfile, error\)](<#Catalog.Profile>)
   - [func \(c \*Catalog\) Template\(name string\) \(\*pb.CertProfile, error\)](<#Catalog.Template>)
   - [func \(c \*Catalog\) Templates\(\) \[\]\*pb.CertProfile](<#Catalog.Templates>)
+- [type CertificateRecord](<#CertificateRecord>)
+  - [func \(r \*CertificateRecord\) PreviewRow\(issuer \*authority.Issuer, crt \*x509.Certificate\) \(\*model.Certificate, error\)](<#CertificateRecord.PreviewRow>)
+  - [func \(r \*CertificateRecord\) Row\(issuer \*authority.Issuer, crt \*x509.Certificate, pem string\) \(\*model.Certificate, error\)](<#CertificateRecord.Row>)
 - [type CertificateRequest](<#CertificateRequest>)
   - [func ParseCertificateRequest\(pemText string\) \(\*CertificateRequest, error\)](<#ParseCertificateRequest>)
   - [func PreviewPendingIssuer\(ctx context.Context, req \*IssuerRequest\) \(\*CertificateRequest, error\)](<#PreviewPendingIssuer>)
   - [func PreviewSubordinate\(parent \*Resolution, req \*SubordinateRequest\) \(\*x509.Certificate, \*CertificateRequest, error\)](<#PreviewSubordinate>)
 - [type ChainRevocation](<#ChainRevocation>)
   - [func FindChainRevocation\(ctx context.Context, reader CrlReader, row \*model.Issuer\) \(\*ChainRevocation, error\)](<#FindChainRevocation>)
+- [type CheckedCertificate](<#CheckedCertificate>)
+  - [func PreviewCertificate\(res \*Resolution, rec \*CertificateRecord, req csr.SignRequest\) \(\*CheckedCertificate, error\)](<#PreviewCertificate>)
+  - [func \(c \*CheckedCertificate\) Sign\(ctx context.Context\) \(\*model.Certificate, error\)](<#CheckedCertificate.Sign>)
 - [type CrlCounts](<#CrlCounts>)
   - [func CountCrls\(states \[\]\*model.CrlState, now time.Time\) \(\*CrlCounts, error\)](<#CountCrls>)
 - [type CrlPublisher](<#CrlPublisher>)
@@ -221,6 +241,7 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
 - [type Subordinate](<#Subordinate>)
   - [func SignSubordinate\(ctx context.Context, parent \*Resolution, req \*SubordinateRequest\) \(\*Subordinate, error\)](<#SignSubordinate>)
 - [type SubordinateRequest](<#SubordinateRequest>)
+  - [func \(r \*SubordinateRequest\) Pinned\(preview \*x509.Certificate\) \*SubordinateRequest](<#SubordinateRequest.Pinned>)
 - [type URLTemplates](<#URLTemplates>)
 
 
@@ -338,9 +359,12 @@ var (
     // CA causes, or the choice of the profile: a field or a key
     // specification that is not valid, a request that does not parse or is
     // not signed by its key, a profile that is not a CA profile, a chain
-    // without room for a subordinate. Such an error keeps its own message
-    // (issuerRequestError). What the authority refuses when it signs is
-    // csr.ErrInvalidRequest of xpki.
+    // without room for a subordinate. It is also the one of the row of a
+    // certificate that the model refuses before the certificate is signed
+    // (CertificateRecord.PreviewRow): what the request of a certificate
+    // makes of a row that the database does not store. Such an error keeps
+    // its own message (issuerRequestError). What the authority refuses when
+    // it signs is csr.ErrInvalidRequest of xpki.
     ErrInvalidIssuerRequest = errors.New("invalid issuer request")
     // ErrRequestDigest is returned by SignSubordinate when the SHA-256 of
     // the request is not the one the caller expects: the request is not the
@@ -472,7 +496,7 @@ func AuthorityProfile(p *model.CertificateProfile) (*authority.CertProfile, erro
 AuthorityProfile converts a profile row to the profile the authority signs with. It reads the row only: a row the registry returned is shared with other requests, and its IDs must not be formatted \(model.Definition\).
 
 <a name="CertificatePreview"></a>
-## func [CertificatePreview](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L270>)
+## func [CertificatePreview](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L271>)
 
 ```go
 func CertificatePreview(crt *x509.Certificate) *pb.CeremonyPreview
@@ -481,7 +505,7 @@ func CertificatePreview(crt *x509.Certificate) *pb.CeremonyPreview
 CertificatePreview returns what a reviewer of a ceremony needs to see of a certificate: one that is signed, or one a preview built without a signature. The digest of the certificate is the caller's: a preview has none to compare.
 
 <a name="CertificateSha256"></a>
-## func [CertificateSha256](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L293>)
+## func [CertificateSha256](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L294>)
 
 ```go
 func CertificateSha256(crt *x509.Certificate) string
@@ -535,7 +559,7 @@ func IsKeyURI(key string) bool
 IsKeyURI returns true when the key is a reference to a key in a crypto provider rather than key material
 
 <a name="IsProviderError"></a>
-## func [IsProviderError](<https://github.com/effective-security/trustyca/blob/main/internal/ca/errors.go#L197>)
+## func [IsProviderError](<https://github.com/effective-security/trustyca/blob/main/internal/ca/errors.go#L200>)
 
 ```go
 func IsProviderError(err error) bool
@@ -717,8 +741,46 @@ func (c *Catalog) Templates() []*pb.CertProfile
 
 Templates returns a copy of the templates, in the order of their labels
 
+<a name="CertificateRecord"></a>
+## type [CertificateRecord](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L44-L55>)
+
+CertificateRecord is what the record of a certificate has that the certificate does not: its scope, the label of its profile, and the label and the metadata the client gives it. With a certificate it makes the row db.CaDb.RegisterCertificate stores \(Row\), and the same row for a certificate that is not signed yet, which is checked before the issuer signs \(PreviewRow\).
+
+```go
+type CertificateRecord struct {
+    // OrgID is the owning org; required
+    OrgID xdb.ID
+    // ProjectID is the owning project; zero is the org scope
+    ProjectID xdb.ID
+    // Profile is the label of the profile, as the caller names it
+    Profile string
+    // Label is given by the client for search and display
+    Label string
+    // Metadata is given by the client
+    Metadata xdb.Metadata
+}
+```
+
+<a name="CertificateRecord.PreviewRow"></a>
+### func \(\*CertificateRecord\) [PreviewRow](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L90>)
+
+```go
+func (r *CertificateRecord) PreviewRow(issuer *authority.Issuer, crt *x509.Certificate) (*model.Certificate, error)
+```
+
+PreviewRow returns the row of a certificate the issuer has not signed yet \(authority.Issuer.Preview\), checked as the DB checks a row before it stores it \(model.Certificate.Validate, which db.CaDb.RegisterCertificate runs\): a subject the row does not hold, as one that is empty, too long or has a NUL character, a label or metadata with one, a validity that is empty once it is encoded, and any other column that the model refuses. The certificate has the subject, the names, the extensions and the validity of the signed one when the issuer signs the validity of the preview \(CheckedCertificate.Sign, SubordinateRequest.Pinned\), so the row differs from the stored one only in what a signature makes anew: the serial number, the digest and the PEM. What refuses the row is of the request: ErrInvalidIssuerRequest for errors.Is, with the message of the validation, which names the column and not its value. A record, an issuer or a certificate that is missing is an error that is not of the request.
+
+<a name="CertificateRecord.Row"></a>
+### func \(\*CertificateRecord\) [Row](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L64>)
+
+```go
+func (r *CertificateRecord) Row(issuer *authority.Issuer, crt *x509.Certificate, pem string) (*model.Certificate, error)
+```
+
+Row returns the row of a certificate of the issuer with its PEM: the one that is stored for a signed certificate, and the one PreviewRow checks for a certificate that is not signed yet. Nothing else builds the row of a certificate that is signed here, so what is checked is what is stored. The row has metadata of its own: a change of it is no change of the record, and a change of the record none of the row. A record, an issuer or a certificate that is missing is an error.
+
 <a name="CertificateRequest"></a>
-## type [CertificateRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/subordinate.go#L54-L61>)
+## type [CertificateRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/subordinate.go#L73-L80>)
 
 CertificateRequest is a parsed PKCS\#10 request with the digest people compare between two tiers
 
@@ -734,7 +796,7 @@ type CertificateRequest struct {
 ```
 
 <a name="ParseCertificateRequest"></a>
-### func [ParseCertificateRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/subordinate.go#L66>)
+### func [ParseCertificateRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/subordinate.go#L85>)
 
 ```go
 func ParseCertificateRequest(pemText string) (*CertificateRequest, error)
@@ -752,13 +814,13 @@ func PreviewPendingIssuer(ctx context.Context, req *IssuerRequest) (*Certificate
 PreviewPendingIssuer returns the certificate request NewPendingIssuer would make for the request, after the checks of NewPendingIssuer, as the party that signs it reads it: no key is made in the provider of the request. A key of the previews \(previewKeys\), of the algorithm and size of the request, takes the place of the key of the issuer, so the public key, the signature and the digest of the request are placeholders. The row NewPendingIssuer would return for the request is checked as the registry checks it before it stores it \(registrable\). What the party that signs the request refuses is not known here: its profile is its own.
 
 <a name="PreviewSubordinate"></a>
-### func [PreviewSubordinate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L254>)
+### func [PreviewSubordinate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/preview.go#L255>)
 
 ```go
 func PreviewSubordinate(parent *Resolution, req *SubordinateRequest) (*x509.Certificate, *CertificateRequest, error)
 ```
 
-PreviewSubordinate returns the certificate SignSubordinate would sign for the request of a subordinate CA, after the checks of SignSubordinate, without a signature, with the parsed request: the key of the signing issuer is not used. The serial number and validity are those of the time of the call. Its errors are those of SignSubordinate.
+PreviewSubordinate returns the certificate SignSubordinate would sign for the request of a subordinate CA, after the checks of SignSubordinate, without a signature, with the parsed request: the key of the signing issuer is not used. The serial number and validity are those of the time of the call: SubordinateRequest.Pinned gives the validity to the signature. Its errors are those of SignSubordinate.
 
 <a name="ChainRevocation"></a>
 ## type [ChainRevocation](<https://github.com/effective-security/trustyca/blob/main/internal/ca/revoked.go#L139-L153>)
@@ -791,6 +853,43 @@ func FindChainRevocation(ctx context.Context, reader CrlReader, row *model.Issue
 ```
 
 FindChainRevocation looks the certificate of an issuer row and the ones of the CAs above it up in the CRLs the deployment serves, and returns the first one that is revoked, from the issuer up, or nil. A CRL counts when the CA of the chain signed it under its name, and also past its next update: what it revokes stays revoked until a newer CRL says otherwise. A CA without a CRL here revokes nothing the deployment knows of. A stored CRL that does not parse is an error, never a certificate in good standing.
+
+<a name="CheckedCertificate"></a>
+## type [CheckedCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L117-L128>)
+
+CheckedCertificate is a request of a certificate that PreviewCertificate checked: the row of the certificate the issuer would sign, and what signs that certificate and no other \(Sign\). It is made by PreviewCertificate only, so no certificate is signed here without a record whose row was checked. It holds the record and the request as they were checked, in copies of its own \(ownRequest, ownRecord\): what the caller does with its record, with its request or with Row after the check changes neither the certificate that is signed nor its row.
+
+```go
+type CheckedCertificate struct {
+    // Row is the row of the certificate, built without a signature: the
+    // stored one has another serial number, digest and PEM, and is the same
+    // in the rest. It is the caller's: Sign does not read it.
+    Row *model.Certificate
+    // contains filtered or unexported fields
+}
+```
+
+<a name="PreviewCertificate"></a>
+### func [PreviewCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L201>)
+
+```go
+func PreviewCertificate(res *Resolution, rec *CertificateRecord, req csr.SignRequest) (*CheckedCertificate, error)
+```
+
+PreviewCertificate checks the request of a certificate before its signature and returns the row CheckedCertificate.Sign would return for it, without a signature: the issuer builds the certificate it would sign with the profile of the resolution \(authority.Issuer.Preview, which runs the code of the signature up to the key\), and its row is checked as the DB checks it \(PreviewRow\). The key of the issuer is not used, no key is made and nothing is read: the public key is the one of the request. A request the issuer or the row refuses is refused here, before a certificate exists that would not be stored. An error the request causes is csr.ErrInvalidRequest, as when it is signed, or ErrInvalidIssuerRequest for errors.Is; a resolution without its issuer and a record that is missing are errors that are not of the request, and so is a request that names another profile than the one of the resolution: an issuer in memory has every profile that was resolved for it, so the request would be signed with a profile that the record does not name.
+
+The validity of the preview is the one that is signed \(pinnedValidity\): the issuer computes a validity from the time of each call, so a signature that computed its own could have another one than the row that was checked, and one that is empty once it is encoded.
+
+The record and the request are copied before they are checked \(ownRecord, ownRequest\), and the copies are what is checked and what Sign signs and records: the map, the slices and the subject the caller gave stay the caller's, and so does the row that is returned.
+
+<a name="CheckedCertificate.Sign"></a>
+### func \(\*CheckedCertificate\) [Sign](<https://github.com/effective-security/trustyca/blob/main/internal/ca/certificate.go#L242>)
+
+```go
+func (c *CheckedCertificate) Sign(ctx context.Context) (*model.Certificate, error)
+```
+
+Sign signs the certificate of the checked request with the issuer and the profile it was checked with, and returns its row, which the caller stores: the row that was checked, with the serial number, the digest and the PEM of the signed certificate. It reads the copies the check made and not Row, which the caller may have changed. The validity is the one of the preview, so the issuer refuses a signature that starts more than half a minute after it, with the words of a NotBefore that is too early: the caller checks the request again. An error the request causes is csr.ErrInvalidRequest for errors.Is; a value that PreviewCertificate did not return is an error and signs nothing.
 
 <a name="CrlCounts"></a>
 ## type [CrlCounts](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L194-L207>)
@@ -1978,7 +2077,7 @@ type RevokedIssuer struct {
 ```
 
 <a name="Subordinate"></a>
-## type [Subordinate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/subordinate.go#L37-L50>)
+## type [Subordinate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/subordinate.go#L56-L69>)
 
 Subordinate is the certificate of a subordinate CA with what its tier needs to activate its issuer
 
@@ -2000,7 +2099,7 @@ type Subordinate struct {
 ```
 
 <a name="SignSubordinate"></a>
-### func [SignSubordinate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/subordinate.go#L160>)
+### func [SignSubordinate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/subordinate.go#L181>)
 
 ```go
 func SignSubordinate(ctx context.Context, parent *Resolution, req *SubordinateRequest) (*Subordinate, error)
@@ -2013,10 +2112,10 @@ SignSubordinate signs the request of a subordinate CA with the CA profile the si
 - the request has a subject, and it is not the subject of the signing issuer: a self\-issued certificate is not counted in a path length \(RFC 5280 section 6.1\), so it would pass the constraint above;
 - the key of the request is not the key of the signing issuer.
 
-The subject and the names come from the request, within what the profile allows; the validity is the one of the profile, shortened by NotAfter and by the validity of the signing issuer. An error the request causes is ErrInvalidIssuerRequest for errors.Is, or ErrRequestDigest.
+The subject and the names come from the request, within what the profile allows; the validity is the one of the profile, shortened by NotAfter and by the validity of the signing issuer, or the one of a preview \(SubordinateRequest.Pinned\). An error the request causes is ErrInvalidIssuerRequest for errors.Is, or ErrRequestDigest.
 
 <a name="SubordinateRequest"></a>
-## type [SubordinateRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/subordinate.go#L25-L33>)
+## type [SubordinateRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/subordinate.go#L25-L36>)
 
 SubordinateRequest is the request of a subordinate CA whose key is outside the scope of the issuer that signs it: the signing step between two tiers
 
@@ -2029,8 +2128,18 @@ type SubordinateRequest struct {
     Sha256 string
     // NotAfter shortens the validity of the profile; zero keeps it
     NotAfter time.Time
+    // contains filtered or unexported fields
 }
 ```
+
+<a name="SubordinateRequest.Pinned"></a>
+### func \(\*SubordinateRequest\) [Pinned](<https://github.com/effective-security/trustyca/blob/main/internal/ca/subordinate.go#L45>)
+
+```go
+func (r *SubordinateRequest) Pinned(preview *x509.Certificate) *SubordinateRequest
+```
+
+Pinned returns the request with the validity of the certificate a preview built for it \(PreviewSubordinate\), so that SignSubordinate signs the validity of the row that was checked and not one of the time of the signature \(pinnedValidity\). The signing issuer refuses a signature that starts more than half a minute after the preview, as a NotBefore that is too early: the caller previews again before it signs. Without a preview the request is returned as it is.
 
 <a name="URLTemplates"></a>
 ## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/ca/urls.go#L21-L27>)

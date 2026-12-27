@@ -23,12 +23,14 @@ Every CA row belongs to an org: a row without one is not valid \(validateTenancy
 - [Variables](<#variables>)
 - [func CeremonyDigest\(request \[\]byte\) string](<#CeremonyDigest>)
 - [func CeremonyWaits\(\) \[\]pb.CeremonyStatus\_Enum](<#CeremonyWaits>)
+- [func CutText\(val string, maxBytes int\) string](<#CutText>)
 - [func KeySpecOf\(pub crypto.PublicKey\) \*pb.KeySpec](<#KeySpecOf>)
 - [func NormalizeDigest\(digest string\) string](<#NormalizeDigest>)
 - [func RequestSha256\(csrPem string\) string](<#RequestSha256>)
 - [func ScopeOf\(projectID xdb.ID\) pb.Scope\_Enum](<#ScopeOf>)
 - [func SignsCRL\(crt \*x509.Certificate\) bool](<#SignsCRL>)
 - [func UserPrincipal\(userID xdb.ID\) string](<#UserPrincipal>)
+- [func ValidateCertificateUpdate\(label \*string, metadata xdb.Metadata, locations \[\]string\) error](<#ValidateCertificateUpdate>)
 - [type APIKey](<#APIKey>)
   - [func \(m \*APIKey\) IsExpired\(now time.Time\) bool](<#APIKey.IsExpired>)
   - [func \(m \*APIKey\) Pb\(\) \*pb.APIKey](<#APIKey.Pb>)
@@ -384,6 +386,12 @@ const (
 const AnyIssuerLabel = "*"
 ```
 
+<a name="MaxLenForEventSource"></a>MaxLenForEventSource is the length of the source of an event, in characters
+
+```go
+const MaxLenForEventSource = 256
+```
+
 <a name="ProjectAliasPrefix"></a>ProjectAliasPrefix is used for generated project aliases
 
 ```go
@@ -415,6 +423,15 @@ func CeremonyWaits() []pb.CeremonyStatus_Enum
 ```
 
 CeremonyWaits returns the statuses of a ceremony that still waits for a move: Pending, Approved and Failed. A ceremony in one of them past its ExpiresAt is Expired.
+
+<a name="CutText"></a>
+## func [CutText](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/tenancy.go#L58>)
+
+```go
+func CutText(val string, maxBytes int) string
+```
+
+CutText returns the text cut to maxBytes bytes at most, on a character: a cut that divides a character leaves bytes that are not UTF\-8, which PostgreSQL refuses in a row \(validateText\), so the bytes of the divided character are left out too. A text that fits is returned as it is. It is for the text the service writes itself and shortens to its column, as the title of an event or the failure of a ceremony.
 
 <a name="KeySpecOf"></a>
 ## func [KeySpecOf](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/issuer.go#L179>)
@@ -469,6 +486,15 @@ func UserPrincipal(userID xdb.ID) string
 ```
 
 UserPrincipal returns the identity an approval is counted by for a user
+
+<a name="ValidateCertificateUpdate"></a>
+## func [ValidateCertificateUpdate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L114>)
+
+```go
+func ValidateCertificateUpdate(label *string, metadata xdb.Metadata, locations []string) error
+```
+
+ValidateCertificateUpdate returns an error if the database does not store what an update gives the row of a certificate: a label, when it is not nil, metadata and locations, checked as Validate checks them in a row. It is the check of db.CaDb.UpdateCertificate, and the one a service runs to refuse the request before it reaches the database.
 
 <a name="APIKey"></a>
 ## type [APIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L27-L54>)
@@ -1128,7 +1154,7 @@ type Certificate struct {
 ```
 
 <a name="NewCertificate"></a>
-### func [NewCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L16>)
+### func [NewCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L21>)
 
 ```go
 func NewCertificate(crt *x509.Certificate, orgID, projectID xdb.ID, profile, pem, issuersPem, label string, locations []string, metadata xdb.Metadata) *Certificate
@@ -1137,7 +1163,7 @@ func NewCertificate(crt *x509.Certificate, orgID, projectID xdb.ID, profile, pem
 NewCertificate builds the issuance record of a signed certificate. The caller sets Label, Locations and Metadata; the status defaults to Active on registration.
 
 <a name="Certificate.IsExpired"></a>
-### func \(\*Certificate\) [IsExpired](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L86>)
+### func \(\*Certificate\) [IsExpired](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L123>)
 
 ```go
 func (m *Certificate) IsExpired(now time.Time) bool
@@ -1146,7 +1172,7 @@ func (m *Certificate) IsExpired(now time.Time) bool
 IsExpired returns true if the validity period ended before now
 
 <a name="Certificate.Pb"></a>
-### func \(\*Certificate\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L91>)
+### func \(\*Certificate\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L128>)
 
 ```go
 func (m *Certificate) Pb() *pb.Certificate
@@ -1164,13 +1190,13 @@ func (m *Certificate) ScanRow(rows xdb.Row) error
 ScanRow scans one row for certificate.
 
 <a name="Certificate.Validate"></a>
-### func \(\*Certificate\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L40>)
+### func \(\*Certificate\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L51>)
 
 ```go
 func (m *Certificate) Validate() error
 ```
 
-Validate returns error if the model is not valid
+Validate returns an error if the database does not store the row: a column without its value, one that is longer than its limit, and text or metadata that PostgreSQL does not hold \(a NUL character, bytes that are not UTF\-8\). It is the check of db.CaDb.RegisterCertificate, and the one a signing runs on the row of a certificate before the issuer signs it, so every value the database refuses in a row is refused here. An error names the column and not its value, which may be long or not print.
 
 <a name="CertificateCounts"></a>
 ## type [CertificateCounts](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/counts.go#L30-L38>)
@@ -1369,7 +1395,7 @@ func (p *CertificateResult) GetTableInfo() *xdbschema.TableInfo
 
 
 <a name="CertificateResult.NextPage"></a>
-### func \(\*CertificateResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L116>)
+### func \(\*CertificateResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L153>)
 
 ```go
 func (v *CertificateResult) NextPage() *pb.NextPage
@@ -1378,7 +1404,7 @@ func (v *CertificateResult) NextPage() *pb.NextPage
 NextPage returns the next page of the result
 
 <a name="CertificateResult.Pb"></a>
-### func \(\*CertificateResult\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L121>)
+### func \(\*CertificateResult\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/certificate.go#L158>)
 
 ```go
 func (v *CertificateResult) Pb() *pb.CertificatesResponse
@@ -1647,7 +1673,7 @@ type Event struct {
 ```
 
 <a name="Event.Pb"></a>
-### func \(\*Event\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/event.go#L26>)
+### func \(\*Event\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/event.go#L33>)
 
 ```go
 func (v *Event) Pb() *pb.Event
@@ -1665,13 +1691,15 @@ func (m *Event) ScanRow(rows xdb.Row) error
 ScanRow scans one row for event.
 
 <a name="Event.Validate"></a>
-### func \(\*Event\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/event.go#L44>)
+### func \(\*Event\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/event.go#L64>)
 
 ```go
 func (m *Event) Validate() error
 ```
 
-Validate the model
+Validate returns an error if the database does not record the event: one without a title or a type, a title, a description, an email or a source that is not text PostgreSQL holds \(a NUL character, bytes that are not UTF\-8\), an email or a source that is longer than its column, and metadata with a NUL character. It is the check of db.OrgsDb.CreateEvent, and the one a signing runs on the issue event of a certificate before the issuer signs it. The limits are counted in characters, as the columns count them, so no event that the table records is refused, and an error names the column and not its value.
+
+Two values are not refused, since the insert does not refuse them: a title that is longer than the insert keeps, which it cuts, and metadata that is not UTF\-8, which is recorded with U\+FFFD in the place of the bytes.
 
 <a name="EventResult"></a>
 ## type [EventResult](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/model.gen.go#L675-L680>)
@@ -1697,7 +1725,7 @@ func (p *EventResult) GetTableInfo() *xdbschema.TableInfo
 
 
 <a name="EventResult.NextPage"></a>
-### func \(\*EventResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/event.go#L9>)
+### func \(\*EventResult\) [NextPage](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/event.go#L16>)
 
 ```go
 func (v *EventResult) NextPage() *pb.NextPage
@@ -1706,7 +1734,7 @@ func (v *EventResult) NextPage() *pb.NextPage
 NextPage returns the next page of the result
 
 <a name="EventResult.Pb"></a>
-### func \(\*EventResult\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/event.go#L14>)
+### func \(\*EventResult\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/db/model/event.go#L21>)
 
 ```go
 func (v *EventResult) Pb() *pb.EventsResponse
