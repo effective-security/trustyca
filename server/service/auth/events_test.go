@@ -398,7 +398,7 @@ func oauthServer(t *testing.T) *httptest.Server {
 		login, _, _ := strings.Cut(email, "@")
 		w.Header().Set(header.ContentType, header.ApplicationJSON)
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"id":    35234523453,
+			"id":    int64(35234523453),
 			"login": "github-" + login,
 			"email": email,
 			"name":  "Events User",

@@ -166,7 +166,7 @@ func Test_AuthenticateAPIKey_Unchecked(t *testing.T) {
 
 	// the largest ID that the DB holds is asked for
 	parts := strings.SplitN(key.Key, "_", 3)
-	largest := &testAPIKey{Key: fmt.Sprintf("sk_%d_%s", math.MaxInt64, parts[2]), Secret: key.Secret}
+	largest := &testAPIKey{Key: fmt.Sprintf("sk_%d_%s", int64(math.MaxInt64), parts[2]), Secret: key.Secret}
 	res, err = authenticateKey(t.Context(), failing, largest)
 	assert.Nil(t, res)
 	assert.Equal(t, codes.Internal, status.Code(err))

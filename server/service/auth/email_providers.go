@@ -28,12 +28,16 @@ const (
 //
 // Nothing runs on its own for it, no goroutine and no timer, so there is
 // nothing to stop when the service is closed. An entry whose time is over is
-// absent: every call of lookup and add drops all of them first.
+// absent: every call of lookup and add drops all of them first, and looks
+// through the entries for it only once the time of the first of them is over.
 type emailProviders struct {
 	mu      sync.Mutex
 	ttl     time.Duration
 	now     func() time.Time
 	entries *simplelru.LRU[string, emailProvider]
+	// nextEnd is no later than the time the first entry ends, and zero when
+	// there is no entry: before it no entry has ended
+	nextEnd time.Time
 }
 
 // emailProvider is the provider selected for an address
@@ -77,19 +81,35 @@ func (p *emailProviders) add(email string, client *oauth2client.Client) {
 	defer p.mu.Unlock()
 	now := p.now()
 	p.dropEnded(now)
+	until := now.Add(p.ttl)
 	p.entries.Add(strings.Clone(email), emailProvider{
 		client: client,
-		until:  now.Add(p.ttl),
+		until:  until,
 	})
+	if p.nextEnd.IsZero() || until.Before(p.nextEnd) {
+		p.nextEnd = until
+	}
 }
 
-// dropEnded removes the entries whose time is over. The caller holds the
-// lock.
+// dropEnded removes the entries whose time is over, and does nothing before
+// the first of them can have ended. The caller holds the lock.
 func (p *emailProviders) dropEnded(now time.Time) {
+	if p.nextEnd.IsZero() || now.Before(p.nextEnd) {
+		return
+	}
+	var next time.Time
 	for _, email := range p.entries.Keys() {
 		entry, found := p.entries.Peek(email)
-		if found && !now.Before(entry.until) {
+		if !found {
+			continue
+		}
+		if !now.Before(entry.until) {
 			p.entries.Remove(email)
+			continue
+		}
+		if next.IsZero() || entry.until.Before(next) {
+			next = entry.until
 		}
 	}
+	p.nextEnd = next
 }
