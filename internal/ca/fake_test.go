@@ -429,8 +429,8 @@ func (f *fakeDb) configJSON(id xdb.ID) map[string]any {
 	return res
 }
 
-// ListIssuers serves the org scope, project, visible projects, status and
-// IDs of the request, newest first, paged by the cursor
+// ListIssuers serves the org scope, project, visible projects and status
+// of the request, newest first, paged by the cursor
 func (f *fakeDb) ListIssuers(_ context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error) {
 	if err := f.enter("ListIssuers"); err != nil {
 		return nil, err
@@ -447,7 +447,6 @@ func (f *fakeDb) ListIssuers(_ context.Context, req *query.ListIssuersRequest) (
 		case req.ProjectID != 0 && m.ProjectID.UInt64() != req.ProjectID:
 		case req.ProjectID == 0 && req.ProjectIDs != nil && !m.ProjectID.IsZero() && !slices.Contains(req.ProjectIDs, m.ProjectID.UInt64()):
 		case req.Status != pb.IssuerStatus_Unknown && m.Status != req.Status:
-		case len(req.IDs) > 0 && !slices.Contains(req.IDs, m.ID.UInt64()):
 		default:
 			row := *m
 			rows = append(rows, &row)

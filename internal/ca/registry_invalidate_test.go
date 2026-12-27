@@ -28,9 +28,10 @@ const (
 	readGetIssuer       = "GetIssuer"
 	readGetIssuerBySKID = "GetIssuerBySKID"
 	readListIssuers     = "ListIssuers"
-	// readAgain is the argument of a read of ListIssuers that names its rows
-	// by their IDs: the rest of a page that the CRL publisher lists again
-	readAgain = "again"
+	// the reads of the current CRLs that the fake DB counts: of a page of
+	// issuers, and of one issuer
+	readGetCrls = "GetCrls"
+	readGetCrl  = "GetCrl"
 
 	// responderLabel is the label of the issuer of heldFixture.responder,
 	// and responderPeer the profile that signs with it
@@ -50,9 +51,32 @@ const (
 type heldDb struct {
 	*fakeDb
 	heldReader
-	// again are the IDs of the rows of each read of ListIssuers that named
-	// them, in the order of the reads; the lock of the reader guards them
-	again [][]uint64
+	// lists are the pages of issuers that were listed, in the order of the
+	// reads; the lock of the reader guards them
+	lists []listedPage
+}
+
+// listedPage is a read of a page of issuers: their status, and the ID of the
+// issuer that the page begins after, zero for the first page
+type listedPage struct {
+	status pb.IssuerStatus_Enum
+	after  uint64
+}
+
+// firstPage returns the read of the first page of the issuers of a status
+func firstPage(status pb.IssuerStatus_Enum) listedPage {
+	return listedPage{
+		status: status,
+	}
+}
+
+// pageAfter returns the read of the page of the issuers of a status that
+// begins after the row
+func pageAfter(status pb.IssuerStatus_Enum, row *model.Issuer) listedPage {
+	return listedPage{
+		status: status,
+		after:  row.ID.UInt64(),
+	}
 }
 
 // heldReader counts the reads of a fake store by method and argument and can
@@ -146,27 +170,25 @@ func (d *heldDb) GetIssuerBySKID(ctx context.Context, skid string) (*model.Issue
 }
 
 // ListIssuers reads a page of the issuers of a status, which is the argument
-// of the read, or the rows with the IDs of the request, which is the read
-// readAgain
+// of the read, and records the page
 func (d *heldDb) ListIssuers(ctx context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error) {
 	res, err := d.fakeDb.ListIssuers(ctx, req)
-	arg := req.Status.String()
-	if len(req.IDs) > 0 {
-		arg = readAgain
-		d.heldReader.mu.Lock()
-		d.again = append(d.again, slices.Clone(req.IDs))
-		d.heldReader.mu.Unlock()
-	}
-	d.read(readListIssuers, arg)
+	d.heldReader.mu.Lock()
+	d.lists = append(d.lists, listedPage{
+		status: req.Status,
+		after:  req.Cursor.LastID(),
+	})
+	d.heldReader.mu.Unlock()
+	d.read(readListIssuers, req.Status.String())
 	return res, err
 }
 
-// listedAgain returns the IDs of the rows of each read of ListIssuers that
-// named its rows, in the order of the reads
-func (d *heldDb) listedAgain() [][]uint64 {
+// listed returns the pages of issuers that were listed, in the order of the
+// reads
+func (d *heldDb) listed() []listedPage {
 	d.heldReader.mu.Lock()
 	defer d.heldReader.mu.Unlock()
-	return slices.Clone(d.again)
+	return slices.Clone(d.lists)
 }
 
 func (d *heldDb) FindProfile(ctx context.Context, orgID, projectID uint64, label string) (*model.CertificateProfile, error) {

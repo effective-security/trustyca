@@ -51,7 +51,7 @@ const (
 	// one generation cost each other what an invalidation of the org itself
 	// costs the lookups beside it, and nothing else: a resolution that is
 	// read again, an issuer that is built and not kept, and for the CRL
-	// publisher the rest of a page that is listed again.
+	// publisher a page that is listed again, with its current CRLs.
 	genStripes = 1 << genStripeBits
 	// genSpread is 2^64 divided by the golden ratio: the upper bits of its
 	// product with an ID depend on every bit of the ID. The lower bits of an
@@ -128,10 +128,11 @@ type Options struct {
 // and builds the issuer from what it read (entryOf). The CRL publisher, which
 // is of this package, lists the rows of a page itself after it took the
 // generations, and its issuers are built from those rows while no
-// invalidation of their org ended since; after one, the publisher lists the
-// rest of its page again, in one read and under generations that it takes
-// anew, and only a page that was listed again several times has its rows
-// read as the row of a caller is (issuerListed, CrlPublisher.PublishCrls).
+// invalidation of their org ended since; after one, the publisher lists a
+// page again from the issuer that it is at, as it lists any page, under
+// generations that it takes anew, and only a row at which it did so several
+// times is read as the row of a caller is (issuerListed,
+// CrlPublisher.PublishCrls).
 //
 // Whatever a lookup returns passed the same checks, wherever it came from:
 // memory, the build that another request shared, or its own build from a row
@@ -193,8 +194,8 @@ type Options struct {
 // afterwards, from the DB, where the mutation was committed before it was
 // invalidated, or from memory, which had nothing older by this rule. The
 // orgs share genStripes generations, so an invalidation of another org may
-// cost a lookup an addition, and the CRL publisher a read of the rest of a
-// page, and nothing else.
+// cost a lookup an addition, and the CRL publisher the listing of a page,
+// and nothing else.
 //
 // Two things raise no generation. A built issuer holds the key provider of
 // its org and asks it at every use whether it was replaced or forgotten
@@ -750,10 +751,9 @@ func (r *Registry) Issuer(ctx context.Context, row *model.Issuer) (*authority.Is
 // an invalidation of the org has ended since, the row may be older than it.
 // An issuer in memory that is not older than the row still serves, as it
 // serves the row of any caller. Otherwise nothing is built from the row, and
-// current is false, with no issuer and no error: the caller reads the row
-// again, with the rest of its page and under generations that it takes anew,
-// or leaves the read to the registry (Issuer). The errors are those of
-// Issuer.
+// current is false, with no issuer and no error: the caller lists its page
+// again from that row, under generations that it takes anew, or leaves the
+// read of the row to the registry (Issuer). The errors are those of Issuer.
 func (r *Registry) issuerListed(ctx context.Context, row *model.Issuer, all *readings) (issuer *authority.Issuer, current bool, err error) {
 	err = r.check()
 	if err != nil {
@@ -782,23 +782,39 @@ func (r *Registry) issuerListed(ctx context.Context, row *model.Issuer, all *rea
 	return entry.issuer, true, nil
 }
 
-// issuerRead reads the row of the issuer of a row that the caller read
-// before, by its ID, and returns the row as the DB has it now with the
-// issuer of that row, to publish its CRL (toAnswer): for the CRL publisher
-// when another publisher stored a CRL of the issuer first, which needs the
-// CRL number of the row and signs with the issuer of the same read, not with
-// the one that it loaded before. The read is under the generation of the org
-// (readEntry). The errors are those of Issuer.
-func (r *Registry) issuerRead(ctx context.Context, row *model.Issuer) (*model.Issuer, *authority.Issuer, error) {
+// issuerRow reads the row of the issuer of a row that the caller read
+// before, by its ID and under the generation of its org, and returns the row
+// as the DB has it now with that generation, and builds nothing: for the CRL
+// publisher when another publisher stored a CRL of the issuer first, which
+// tells from the row whether a signature is still needed, and resolves the
+// signer only then (issuerAt). An issuer that was deleted, or that is of
+// another org or project than the row of the caller, is ErrIssuerNotFound,
+// and one that publishes no CRL any more is ErrIssuerNotActive (toAnswer).
+func (r *Registry) issuerRow(ctx context.Context, row *model.Issuer) (*model.Issuer, reading, error) {
 	err := r.check()
 	if err != nil {
-		return nil, nil, err
+		return nil, reading{}, err
 	}
-	read, entry, err := r.readEntry(ctx, row, toAnswer)
+	read, at, err := r.readRow(ctx, row)
 	if err != nil {
-		return nil, nil, err
+		return nil, reading{}, err
 	}
-	return read, entry.issuer, nil
+	if !toAnswer.allows(read.Status) {
+		return nil, reading{}, errors.WithStack(ErrIssuerNotActive)
+	}
+	return read, at, nil
+}
+
+// issuerAt returns the authority issuer of a row that issuerRow read under
+// the generation at, to publish its CRL (toAnswer): the one in memory when
+// it is not older than the row, or the one that is built from the row and
+// kept under that generation (entry)
+func (r *Registry) issuerAt(ctx context.Context, row *model.Issuer, at reading) (*authority.Issuer, error) {
+	entry, err := r.entry(ctx, row, at, toAnswer)
+	if err != nil {
+		return nil, err
+	}
+	return entry.issuer, nil
 }
 
 // IssuerBySKID returns the issuer whose Subject Key Identifier is the IKID
@@ -1178,8 +1194,11 @@ func (r *Registry) entryOf(ctx context.Context, row *model.Issuer, to use) (*iss
 	if ok {
 		return e, err
 	}
-	_, e, err = r.readEntry(ctx, row, to)
-	return e, err
+	read, at, err := r.readRow(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	return r.entry(ctx, read, at, to)
 }
 
 // inMemory returns the issuer in memory that serves a row that the caller of
@@ -1199,30 +1218,26 @@ func (r *Registry) inMemory(row *model.Issuer, to use) (e *issuerEntry, ok bool,
 	return e, true, err
 }
 
-// readEntry reads the row of the issuer of a row that the caller of the
-// registry read, by its ID and under the generation of its org, which it
-// takes before the read, and returns what it read with the built issuer of
-// that row, for the use (entry). An issuer that was deleted, or that is of
-// another org or project than the row of the caller, is ErrIssuerNotFound.
-func (r *Registry) readEntry(ctx context.Context, row *model.Issuer, to use) (*model.Issuer, *issuerEntry, error) {
+// readRow reads the row of the issuer of a row that the caller of the
+// registry read, by its ID, and returns it with the generation of its org,
+// which it takes before the read: what an issuer of the row is built and
+// kept under. An issuer that was deleted, or that is of another org or
+// project than the row of the caller, is ErrIssuerNotFound.
+func (r *Registry) readRow(ctx context.Context, row *model.Issuer) (*model.Issuer, reading, error) {
 	at := r.reading(row.OrgID.UInt64())
 	read, err := r.db.GetIssuer(ctx, row.ID.UInt64())
 	if err != nil {
 		if db.IsNotFound(err) {
-			return nil, nil, errors.WithStack(ErrIssuerNotFound)
+			return nil, reading{}, errors.WithStack(ErrIssuerNotFound)
 		}
-		return nil, nil, errors.WithMessage(err, "unable to find issuer")
+		return nil, reading{}, errors.WithMessage(err, "unable to find issuer")
 	}
 	if !sameTenant(read, row) {
 		// the ID is of an issuer of another org or project than the caller
 		// says
-		return nil, nil, errors.WithStack(ErrIssuerNotFound)
+		return nil, reading{}, errors.WithStack(ErrIssuerNotFound)
 	}
-	e, err := r.entry(ctx, read, at, to)
-	if err != nil {
-		return nil, nil, err
-	}
-	return read, e, nil
+	return read, at, nil
 }
 
 // joinBuild returns the build of the issuer with the row ID, for a request

@@ -2,9 +2,9 @@ package ca
 
 import "time"
 
-// PageRereads is the number of times that the CRL publisher lists the rest
-// of a page of issuers again
-const PageRereads = pageRereads
+// PageRestarts is the number of times that the CRL publisher lists a page of
+// issuers again from one issuer
+const PageRestarts = pageRestarts
 
 // OnListed makes the registry call fn whenever the CRL publisher asks it for
 // the issuer of a row of a page and the registry found the generation of the
