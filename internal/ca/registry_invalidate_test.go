@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"encoding/json"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -27,6 +28,9 @@ const (
 	readGetIssuer       = "GetIssuer"
 	readGetIssuerBySKID = "GetIssuerBySKID"
 	readListIssuers     = "ListIssuers"
+	// readAgain is the argument of a read of ListIssuers that names its rows
+	// by their IDs: the rest of a page that the CRL publisher lists again
+	readAgain = "again"
 
 	// responderLabel is the label of the issuer of heldFixture.responder,
 	// and responderPeer the profile that signs with it
@@ -46,6 +50,9 @@ const (
 type heldDb struct {
 	*fakeDb
 	heldReader
+	// again are the IDs of the rows of each read of ListIssuers that named
+	// them, in the order of the reads; the lock of the reader guards them
+	again [][]uint64
 }
 
 // heldReader counts the reads of a fake store by method and argument and can
@@ -139,11 +146,27 @@ func (d *heldDb) GetIssuerBySKID(ctx context.Context, skid string) (*model.Issue
 }
 
 // ListIssuers reads a page of the issuers of a status, which is the argument
-// of the read
+// of the read, or the rows with the IDs of the request, which is the read
+// readAgain
 func (d *heldDb) ListIssuers(ctx context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error) {
 	res, err := d.fakeDb.ListIssuers(ctx, req)
-	d.read(readListIssuers, req.Status.String())
+	arg := req.Status.String()
+	if len(req.IDs) > 0 {
+		arg = readAgain
+		d.heldReader.mu.Lock()
+		d.again = append(d.again, slices.Clone(req.IDs))
+		d.heldReader.mu.Unlock()
+	}
+	d.read(readListIssuers, arg)
 	return res, err
+}
+
+// listedAgain returns the IDs of the rows of each read of ListIssuers that
+// named its rows, in the order of the reads
+func (d *heldDb) listedAgain() [][]uint64 {
+	d.heldReader.mu.Lock()
+	defer d.heldReader.mu.Unlock()
+	return slices.Clone(d.again)
 }
 
 func (d *heldDb) FindProfile(ctx context.Context, orgID, projectID uint64, label string) (*model.CertificateProfile, error) {

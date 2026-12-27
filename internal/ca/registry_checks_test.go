@@ -1,12 +1,16 @@
 package ca_test
 
 import (
+	"context"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/authority"
 	"github.com/stretchr/testify/assert"
@@ -359,20 +363,34 @@ func TestCrlPublisher_PublishCrls_Rows(t *testing.T) {
 	assert.Equal(t, want, f.registry.Len())
 }
 
+// rowIDs returns the IDs of the rows
+func rowIDs(rows ...*model.Issuer) []uint64 {
+	ids := make([]uint64, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID.UInt64()
+	}
+	return ids
+}
+
 // TestCrlPublisher_PublishCrls_Invalidated covers a page of the publisher
 // that was listed before a change of one of its issuers, which is
-// invalidated before the publisher builds the issuer. The row of the page may
-// be older than the change then, as the row of any caller: the registry reads
-// the rows of that org again, and no issuer is built from the row of the
-// page. The CRL is signed by the issuer of the change, which is kept, and an
-// issuer that was destroyed is skipped: no CRL of it is signed.
+// invalidated before the publisher builds the issuer. The rows of the page
+// may be older than the change then: the publisher lists them again, in one
+// read for the page and with no read of each row, and no issuer is built
+// from the row that the page had. The CRL is signed by the issuer of the
+// change, which is kept, and an issuer that was destroyed or deleted is
+// skipped: no CRL of it is signed, and it does not count as a failure.
 func TestCrlPublisher_PublishCrls_Invalidated(t *testing.T) {
 	t.Parallel()
 	changes := []struct {
 		name   string
 		status pb.IssuerStatus_Enum
-		// skipped is true when the issuer publishes no CRL after the change
+		// deleted is true when the issuer is deleted
+		deleted bool
+		// skipped is true when the issuer publishes no CRL after the change,
+		// and gone is the error of a lookup of it by its key identifier then
 		skipped bool
+		gone    error
 	}{
 		{
 			name: "the settings",
@@ -385,6 +403,13 @@ func TestCrlPublisher_PublishCrls_Invalidated(t *testing.T) {
 			name:    "destroyed",
 			status:  pb.IssuerStatus_Destroyed,
 			skipped: true,
+			gone:    ca.ErrIssuerNotActive,
+		},
+		{
+			name:    "deleted",
+			deleted: true,
+			skipped: true,
+			gone:    ca.ErrIssuerNotFound,
 		},
 	}
 	for _, tc := range changes {
@@ -392,26 +417,29 @@ func TestCrlPublisher_PublishCrls_Invalidated(t *testing.T) {
 			t.Parallel()
 			f := newHeldFixture(t)
 			row, root := f.h.issuer, f.h.root
-			reads := func(m *model.Issuer) int {
-				return f.held.count(readGetIssuer, idArg(m.ID.UInt64()))
-			}
 			pub := ca.NewCrlPublisher(f.held, f.registry)
 			var res *ca.PublishCrlsResult
 			var err error
 			var changed *model.Issuer
+			f.db.ResetCalls()
 			f.held.during(t, readListIssuers, pb.IssuerStatus_Active.String(), func() {
 				res, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{OrgID: f.org})
 			}, func() {
-				if tc.status == pb.IssuerStatus_Unknown {
+				switch {
+				case tc.deleted:
+					f.db.deleteIssuer(row.ID)
+					f.registry.InvalidateIssuer(row)
+				case tc.status == pb.IssuerStatus_Unknown:
 					changed = f.changeSettings(row)
-				} else {
+				default:
 					changed = f.changeStatus(row, tc.status)
 				}
 			})
 			require.NoError(t, err)
 			assert.Zero(t, res.Failed)
-			assert.Equal(t, 1, reads(row), "the row of the page is read again: its org invalidated since")
-			assert.Equal(t, 1, reads(root))
+			assert.Equal(t, [][]uint64{rowIDs(row, root)}, f.held.listedAgain(), "the rows of the page are listed again, once: their org invalidated since")
+			assert.Equal(t, 3, f.db.Calls(readListIssuers), "the Active page, its rows again, and the Archived page")
+			assert.Zero(t, f.db.Calls(readGetIssuer), "no read of a row")
 			if tc.skipped {
 				assert.Len(t, res.Crls, 1, "the root")
 				assert.Equal(t, 1, res.Skipped)
@@ -423,11 +451,11 @@ func TestCrlPublisher_PublishCrls_Invalidated(t *testing.T) {
 					assert.ErrorIs(t, err, ca.ErrIssuerNotFound, h.name)
 				}
 				_, _, err = f.registry.IssuerBySKID(f.ctx, row.Skid)
-				assert.ErrorIs(t, err, ca.ErrIssuerNotActive)
+				assert.ErrorIs(t, err, tc.gone)
 				return
 			}
 			assert.Len(t, res.Crls, 2, "the root and the issuer")
-			assert.Equal(t, 2, f.registry.Len(), "the issuers of the rows that were read again are kept")
+			assert.Equal(t, 2, f.registry.Len(), "the issuers of the rows that were listed again are kept")
 			issuer, found, err := f.registry.IssuerBySKID(f.ctx, row.Skid)
 			require.NoError(t, err)
 			assert.Equal(t, changed.UpdatedAt.UnixMilli(), found.UpdatedAt.UnixMilli(), "the row of the change")
@@ -441,30 +469,35 @@ func TestCrlPublisher_PublishCrls_Invalidated(t *testing.T) {
 			require.NoError(t, err)
 			assert.Len(t, res.Crls, 2)
 			assert.Equal(t, 2, f.registry.Len())
-			assert.Equal(t, 1, reads(row))
-			assert.Equal(t, 1, reads(root))
+			assert.Len(t, f.held.listedAgain(), 1)
+			assert.Zero(t, f.db.Calls(readGetIssuer))
 		})
 	}
 }
 
-// TestCrlPublisher_PublishCrls_InvalidatedBesideBuild covers a page of the
-// publisher when an issuer of its org is invalidated while the publisher
-// builds an issuer from the row of the page, under the generation that was
-// taken before the page was listed: the CRL is signed, by a run that built
-// beside the change, and the issuer is not kept. The other issuers of the
-// org, which the page lists after it, are read again.
+// TestCrlPublisher_PublishCrls_InvalidatedBesideBuild covers a page of
+// several issuers when an issuer of its org is invalidated in the middle of
+// it: while the publisher builds an issuer from the row of the page, under
+// the generation that was taken before the page was listed. The CRL is
+// signed, by a run that built beside the change, and the issuer is not kept.
+// The issuers before it were built from the rows of the page and stay. The
+// rows that follow are listed again, together: one read of the DB more than
+// the pages, and no read of a row.
 func TestCrlPublisher_PublishCrls_InvalidatedBesideBuild(t *testing.T) {
 	t.Parallel()
 	f := newHeldFixture(t)
-	// the newest issuer of the org: the first of its page
 	row := f.responder()
-	reads := func(m *model.Issuer) int {
-		return f.held.count(readGetIssuer, idArg(m.ID.UInt64()))
+	// the newest issuers of the org: the first of its page, before the
+	// one that is built beside the change
+	const newer = 2
+	for i := range newer {
+		f.root(f.org, xdb.ID(0), "NEWER"+strconv.Itoa(i), nil)
 	}
 	pub := ca.NewCrlPublisher(f.held, f.registry)
 	var res *ca.PublishCrlsResult
 	var err error
 	var changed *model.Issuer
+	f.db.ResetCalls()
 	// the build of the issuer reads the profile of its responder
 	f.held.during(t, readFindProfile, ocspProfile, func() {
 		res, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{OrgID: f.org})
@@ -473,14 +506,14 @@ func TestCrlPublisher_PublishCrls_InvalidatedBesideBuild(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Zero(t, res.Failed)
-	if assert.Len(t, res.Crls, 3) {
-		assert.Equal(t, row.Skid, res.Crls[0].Ikid, "the issuer that was built beside the change")
+	if assert.Len(t, res.Crls, newer+3) {
+		assert.Equal(t, row.Skid, res.Crls[newer].Ikid, "the issuer that was built beside the change")
 	}
-	assert.Zero(t, reads(row), "the generation was the one of the page when the build began")
-	assert.Equal(t, 1, f.builds())
-	assert.Equal(t, 1, reads(f.h.issuer), "the rows that follow are read again")
-	assert.Equal(t, 1, reads(f.h.root))
-	assert.Equal(t, 2, f.registry.Len(), "the issuer of the row of the page is not kept")
+	assert.Equal(t, 1, f.builds(), "the generation was the one of the page when the build began")
+	assert.Equal(t, [][]uint64{rowIDs(f.h.issuer, f.h.root)}, f.held.listedAgain(), "the rows that follow are listed again, in one read")
+	assert.Equal(t, 3, f.db.Calls(readListIssuers), "the Active page, the rest of it again, and the Archived page")
+	assert.Zero(t, f.db.Calls(readGetIssuer), "no read of a row")
+	assert.Equal(t, newer+2, f.registry.Len(), "the issuer of the row of the page is not kept")
 
 	for _, h := range f.byHashes(t, row) {
 		_, _, err := h.lookup()
@@ -491,5 +524,146 @@ func TestCrlPublisher_PublishCrls_InvalidatedBesideBuild(t *testing.T) {
 	assert.Equal(t, changed.UpdatedAt.UnixMilli(), found.UpdatedAt.UnixMilli(), "the row of the change")
 	assert.Equal(t, changedOcspExpiry, issuer.OcspExpiry())
 	assert.Equal(t, 2, f.builds(), "it is built again")
-	assert.Equal(t, 3, f.registry.Len())
+	assert.Equal(t, newer+3, f.registry.Len())
+}
+
+// TestCrlPublisher_PublishCrls_InvalidatedAfterCheck covers an invalidation
+// that ends after the registry found the generation of a page unchanged and
+// before it builds the issuer of the row: the issuer is built under the
+// generation that was taken before the page was listed, not under one that
+// is taken at the build, so it is not kept, and the lookups that follow find
+// the row of the change.
+func TestCrlPublisher_PublishCrls_InvalidatedAfterCheck(t *testing.T) {
+	t.Parallel()
+	f := newHeldFixture(t)
+	// the newest issuer of the org: the first of its page
+	row := f.responder()
+	var changed *model.Issuer
+	f.registry.OnListed(func() {
+		if changed == nil {
+			changed = f.changeSettings(row)
+		}
+	})
+	res, err := ca.NewCrlPublisher(f.held, f.registry).PublishCrls(f.ctx, &ca.PublishCrlsRequest{OrgID: f.org})
+	require.NoError(t, err)
+	require.NotNil(t, changed, "the registry found the generation of the page unchanged")
+	assert.Zero(t, res.Failed)
+	assert.Len(t, res.Crls, 3)
+	assert.Equal(t, 1, f.builds(), "the issuer of the row of the page, beside the change")
+	assert.Equal(t, 2, f.registry.Len(), "it is not kept")
+	assert.Equal(t, [][]uint64{rowIDs(f.h.issuer, f.h.root)}, f.held.listedAgain(), "the rows that follow are listed again")
+
+	issuer, found, err := f.registry.IssuerBySKID(f.ctx, row.Skid)
+	require.NoError(t, err)
+	assert.Equal(t, changed.UpdatedAt.UnixMilli(), found.UpdatedAt.UnixMilli(), "the row of the change")
+	assert.Equal(t, changedOcspExpiry, issuer.OcspExpiry())
+	assert.Equal(t, 2, f.builds(), "it is built again")
+}
+
+// invalidatingDb is a heldDb whose lists of issuers are each followed by
+// what invalidate does, given the request of the list: what the publisher
+// lists is superseded when it has it
+type invalidatingDb struct {
+	*heldDb
+	invalidate func(req *query.ListIssuersRequest)
+}
+
+func (d *invalidatingDb) ListIssuers(ctx context.Context, req *query.ListIssuersRequest) (*model.IssuerResult, error) {
+	res, err := d.heldDb.ListIssuers(ctx, req)
+	d.invalidate(req)
+	return res, err
+}
+
+// TestCrlPublisher_PublishCrls_InvalidatedAgain covers a page of the
+// publisher under a steady stream of invalidations of its org: every list of
+// the publisher is superseded by one when it returns. The rest of the page
+// is listed again a fixed number of times, not for ever: after that the
+// registry reads the rows that remain one by one, as the row of any caller,
+// and every CRL is published by an issuer of a row that no invalidation
+// superseded.
+func TestCrlPublisher_PublishCrls_InvalidatedAgain(t *testing.T) {
+	t.Parallel()
+	f := newHeldFixture(t)
+	rows := []*model.Issuer{f.h.issuer, f.h.root}
+	const more = 3
+	for i := range more {
+		rows = slices.Insert(rows, 0, f.root(f.org, xdb.ID(0), "MORE"+strconv.Itoa(i), nil))
+	}
+	invalidations := 0
+	pub := ca.NewCrlPublisher(&invalidatingDb{
+		heldDb: f.held,
+		invalidate: func(*query.ListIssuersRequest) {
+			invalidations++
+			f.registry.InvalidateProfile(f.org, xdb.ID(0), otherLabel)
+		},
+	}, f.registry)
+
+	f.db.ResetCalls()
+	res, err := pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{OrgID: f.org})
+	require.NoError(t, err)
+	assert.Zero(t, res.Failed)
+	assert.Len(t, res.Crls, len(rows))
+	again := f.held.listedAgain()
+	if assert.Len(t, again, ca.PageRereads, "the page is listed again a fixed number of times") {
+		for _, ids := range again {
+			assert.Equal(t, rowIDs(rows...), ids, "all of it: no row was done yet")
+		}
+	}
+	assert.Equal(t, 2+ca.PageRereads, invalidations, "an invalidation for each list")
+	for _, row := range rows {
+		assert.Equal(t, 1, f.held.count(readGetIssuer, idArg(row.ID.UInt64())), "then each row is read once: %s", row.Label)
+	}
+	assert.Equal(t, len(rows), f.registry.Len(), "the issuers of the rows that the registry read are kept")
+
+	// from memory then: an issuer in memory serves a row whatever the
+	// generation of its page
+	f.db.ResetCalls()
+	res, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{OrgID: f.org, Force: true})
+	require.NoError(t, err)
+	assert.Len(t, res.Crls, len(rows))
+	assert.Len(t, f.held.listedAgain(), ca.PageRereads, "no row is listed again")
+	assert.Zero(t, f.db.Calls(readGetIssuer))
+}
+
+// TestCrlPublisher_PublishCrls_InvalidatedBesideListAgain covers a change of
+// an issuer that is invalidated while the publisher lists the rest of a page
+// again: the generations of that read were taken before it, so its rows are
+// superseded in their turn, and the page is listed once more. No issuer is
+// built from a row that an invalidation superseded, and none is read alone.
+func TestCrlPublisher_PublishCrls_InvalidatedBesideListAgain(t *testing.T) {
+	t.Parallel()
+	f := newHeldFixture(t)
+	row, root := f.h.issuer, f.h.root
+	var changed *model.Issuer
+	pub := ca.NewCrlPublisher(&invalidatingDb{
+		heldDb: f.held,
+		invalidate: func(req *query.ListIssuersRequest) {
+			switch {
+			case len(req.IDs) == 0 && req.Status == pb.IssuerStatus_Active:
+				// the page is superseded when the publisher has it
+				f.registry.InvalidateProfile(f.org, xdb.ID(0), otherLabel)
+			case len(req.IDs) > 0 && changed == nil:
+				// and so are the rows that it lists again, the first time
+				changed = f.changeSettings(row)
+			}
+		},
+	}, f.registry)
+
+	f.db.ResetCalls()
+	res, err := pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{OrgID: f.org})
+	require.NoError(t, err)
+	require.NotNil(t, changed)
+	assert.Zero(t, res.Failed)
+	assert.Len(t, res.Crls, 2)
+	ids := rowIDs(row, root)
+	assert.Equal(t, [][]uint64{ids, ids}, f.held.listedAgain(), "the rows are listed again after each invalidation")
+	assert.Zero(t, f.db.Calls(readGetIssuer), "no read of a row")
+	assert.Equal(t, 2, f.registry.Len(), "the issuers of the last read are kept")
+
+	f.db.ResetCalls()
+	issuer, found, err := f.registry.IssuerBySKID(f.ctx, row.Skid)
+	require.NoError(t, err)
+	assert.Zero(t, f.db.Calls(readGetIssuerBySKID), "from memory")
+	assert.Equal(t, changed.UpdatedAt.UnixMilli(), found.UpdatedAt.UnixMilli(), "the row of the change")
+	assert.Equal(t, changedOcspExpiry, issuer.OcspExpiry())
 }

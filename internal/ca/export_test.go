@@ -2,6 +2,18 @@ package ca
 
 import "time"
 
+// PageRereads is the number of times that the CRL publisher lists the rest
+// of a page of issuers again
+const PageRereads = pageRereads
+
+// OnListed makes the registry call fn whenever the CRL publisher asks it for
+// the issuer of a row of a page and the registry found the generation of the
+// page unchanged, before it builds the issuer from the row: what fn
+// invalidates ends between the two. Set it before the publisher runs.
+func (r *Registry) OnListed(fn func()) {
+	r.listed = fn
+}
+
 // OnBuildJoined makes the registry tell fn of every request that joins the
 // build of an issuer, the one that builds and those that wait for it, with
 // the ID of the row and the number of the requests of that build: the tests

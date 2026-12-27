@@ -191,6 +191,61 @@ func TestRegistry_BuildNotShared_NewerRow(t *testing.T) {
 	assert.Same(t, after.issuer, again, "the issuer of the newer row is the one in memory")
 }
 
+// TestRegistry_BuildHeld_OlderRow covers a request that waits for the build
+// of a request with an older row of the issuer. Another instance changed the
+// issuer between the reads of the two, which invalidates nothing here, so
+// both asked under one generation; and something else of the org is
+// invalidated while the first one builds, so its issuer is not kept and the
+// build holds it for the requests that wait. The generation of that build
+// covers the request that waits, and the issuer that it holds is older than
+// the row of that request: it does not answer it, and the request builds
+// the issuer from its own row.
+func TestRegistry_BuildHeld_OlderRow(t *testing.T) {
+	t.Parallel()
+	f := newHeldFixture(t)
+	row := f.responder()
+	joined := f.joined()
+	// the build of the first request reads the profile of the responder
+	build := f.held.hold(1, readFindProfile, ocspProfile)
+	release := sync.OnceFunc(func() { close(build.release) })
+	defer release()
+	first := make(chan built, 1)
+	go func() {
+		issuer, err := f.registry.Issuer(f.ctx, row)
+		first <- built{
+			issuer: issuer,
+			err:    err,
+		}
+	}()
+	requireHeld(t, build, first)
+
+	cfg, err := row.GetConfig()
+	require.NoError(t, err)
+	cfg.OcspExpiry = changedOcspExpiry.String()
+	changed := f.changedElsewhere(row, cfg)
+	second := make(chan built, 1)
+	go func() {
+		issuer, err := f.registry.Issuer(f.ctx, changed)
+		second <- built{
+			issuer: issuer,
+			err:    err,
+		}
+	}()
+	awaitRequests(t, joined, 2, second)
+	f.registry.InvalidateProfile(f.org, xdb.ID(0), otherLabel)
+	release()
+
+	older := <-first
+	require.NoError(t, older.err)
+	assert.NotEqual(t, changedOcspExpiry, older.issuer.OcspExpiry(), "the first request built from the row it read")
+	newer := <-second
+	require.NoError(t, newer.err)
+	assert.Equal(t, changedOcspExpiry, newer.issuer.OcspExpiry(), "the request that waited has a newer row: it does not take the older issuer")
+	assert.Equal(t, 2, f.builds(), "it builds")
+	assert.Zero(t, f.registry.Len(), "neither is kept: both asked before the invalidation")
+	assert.Zero(t, f.registry.Builds())
+}
+
 // retiredIssuer is an issuer in memory that a test retires
 type retiredIssuer struct {
 	registry *ca.Registry

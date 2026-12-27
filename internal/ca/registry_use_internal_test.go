@@ -183,6 +183,45 @@ func TestRegistry_AnswersUse(t *testing.T) {
 			assert.Zero(t, r.Len())
 		})
 
+		t.Run("in memory after the wait, "+status.String(), func(t *testing.T) {
+			t.Parallel()
+			type answer struct {
+				entry *issuerEntry
+				err   error
+			}
+			for _, to := range uses {
+				r, row := usedRegistry(t, status)
+				e := &issuerEntry{row: row}
+				at := r.reading(useOrg)
+				waits := make(chan struct{})
+				r.OnBuildJoined(func(_ uint64, requests int) {
+					if requests == 2 {
+						close(waits)
+					}
+				})
+				// a request builds the issuer, and another one, which has
+				// the row before the change of its status, waits for it
+				b := r.joinBuild(useIssuer)
+				b.mu.Lock()
+				done := make(chan answer, 1)
+				go func() {
+					got, err := r.entry(ctx, earlier(row), at, to)
+					done <- answer{
+						entry: got,
+						err:   err,
+					}
+				}()
+				<-waits
+				// the build is kept: the request that waited finds the
+				// issuer in memory when it looks again
+				require.True(t, r.issuers.Add(useIssuer, e))
+				r.leaveBuild(useIssuer, b)
+				got := <-done
+				requireUse(t, to, status, e, got.entry, got.err)
+				assert.Zero(t, r.Builds())
+			}
+		})
+
 		t.Run("retired in memory, "+status.String(), func(t *testing.T) {
 			t.Parallel()
 			if toSign.allows(status) {
@@ -199,6 +238,35 @@ func TestRegistry_AnswersUse(t *testing.T) {
 			assert.Nil(t, got)
 			assert.Zero(t, r.Builds())
 		})
+	}
+}
+
+// TestRegistry_Invalidate_Order covers the order of an invalidation: what it
+// supersedes is removed from memory before the generation of the org is
+// raised, both under the lock of the additions. A lookup takes the
+// generation with no lock and then answers from memory: one that took the
+// raised generation while the superseded resolution was still in memory
+// would keep the issuer that it builds from that resolution, after the
+// invalidation has returned.
+func TestRegistry_Invalidate_Order(t *testing.T) {
+	t.Parallel()
+	r, _ := usedRegistry(t, pb.IssuerStatus_Active)
+	before := r.reading(useOrg)
+	dropped := false
+	r.invalidate(useOrg, func() {
+		dropped = true
+		assert.Equal(t, before, r.reading(useOrg), "the generation is raised after the removal")
+		if r.mu.TryLock() {
+			r.mu.Unlock()
+			assert.Fail(t, "the removal is not under the lock of the additions")
+		}
+	})
+	require.True(t, dropped)
+	after := r.reading(useOrg)
+	assert.Equal(t, before.stripe, after.stripe)
+	assert.Equal(t, before.gen+1, after.gen, "and raised once")
+	if assert.True(t, r.mu.TryLock(), "the lock is released") {
+		r.mu.Unlock()
 	}
 }
 
