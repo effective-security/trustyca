@@ -11,22 +11,28 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/porto/xhttp/identity"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/internal/db/schema"
 	"github.com/effective-security/trustyca/server/service/auth"
+	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/urlutil"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -40,6 +46,41 @@ const (
 	// dateHeader carries the timestamp an API key signs
 	dateHeader = "Date"
 )
+
+// eventsDb is the DB of the tests and of their service. It remembers the events
+// that have no org, such as the sign-in of a user without one: nothing deletes
+// them with an org or a user. The users of testdata have the same address in
+// every run, so only the IDs of the events tell whose they are.
+type eventsDb struct {
+	db.Provider
+
+	writes sync.WaitGroup
+	lock   sync.Mutex
+	ids    pq.Int64Array
+}
+
+// TryCreateEvent records the event in the background, as the DB does
+func (d *eventsDb) TryCreateEvent(evt *model.Event) {
+	d.writes.Go(func() {
+		res, err := d.CreateEvent(context.Background(), evt)
+		if err != nil || !res.OrgID.IsZero() {
+			// not recorded, as when the org is deleted, or goes with its org
+			return
+		}
+		d.lock.Lock()
+		defer d.lock.Unlock()
+		d.ids = append(d.ids, int64(res.ID.UInt64()))
+	})
+}
+
+// deleteEvents deletes the events without an org that the tests recorded. Call
+// it after the last test, when the service is closed.
+func (d *eventsDb) deleteEvents() error {
+	d.writes.Wait()
+	_, err := d.ExecContext(context.Background(),
+		"DELETE FROM "+schema.EventTableInfo.SchemaName+" WHERE "+schema.Event.ID.Name+" = ANY($1)", d.ids)
+	return errors.WithStack(err)
+}
 
 // wantEvent holds the fields of an expected event that the query used to
 // find it does not already fix
@@ -102,15 +143,6 @@ func deleteUserOnCleanup(t *testing.T, email string) {
 	})
 }
 
-// deleteOrgOnCleanup removes the org with its projects, members and events
-// when the test ends
-func deleteOrgOnCleanup(t *testing.T, orgID xdb.ID) {
-	t.Cleanup(func() {
-		_, err := testDb.DeleteOrg(context.Background(), orgID.UInt64())
-		assert.NoError(t, err)
-	})
-}
-
 // newOwnerOrg registers a user and an active org the user owns, both
 // removed when the test ends
 func newOwnerOrg(t *testing.T) (*model.User, *model.Org) {
@@ -131,7 +163,7 @@ func newOwnerOrg(t *testing.T) (*model.User, *model.Org) {
 		Status: pb.ItemStatus_Active,
 	}, owner.ID.UInt64())
 	require.NoError(t, err)
-	deleteOrgOnCleanup(t, org.ID)
+	testutils.CleanupOrg(t, testDb, org.ID.UInt64())
 	return owner, org
 }
 

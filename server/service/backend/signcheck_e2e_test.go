@@ -138,17 +138,14 @@ func TestService_SignCheck_EndToEnd(t *testing.T) {
 		require.NoError(t, err)
 		return len(res.Rows)
 	}
-	// registered before the first request of the test: the certificates of
-	// the org of the test, and a ceremony, which only a failure of the test
-	// stores, have no other removal
+	// registered before the first request of the test: neither the cleanup of
+	// the org of the test nor the one of its issuers deletes a certificate
 	t.Cleanup(func() {
 		ctx := context.Background()
 		for _, m := range certificates() {
 			_, err := e.provider.DeleteCertificate(ctx, o.id.UInt64(), m.ID.UInt64())
 			assert.NoError(t, err, "the certificates of the test are removed")
 		}
-		_, err := e.provider.ExecContext(ctx, deleteOrgCeremonies, o.id.UInt64())
-		assert.NoError(t, err, "the ceremonies of the test are removed")
 	})
 
 	root, err := svc.RegisterIssuer(o.ctx, rootRequest(signedRootLabel, ""))

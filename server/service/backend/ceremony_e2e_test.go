@@ -101,7 +101,7 @@ func TestService_Ceremony_EndToEnd(t *testing.T) {
 	ownerUser := login("Ceremony Owner")
 	org, err := provider.RegisterOrg(ctx, &model.Org{Name: "Ceremony Org"}, ownerUser.ID.UInt64())
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = provider.DeleteOrg(ctx, org.ID.UInt64()) })
+	testutils.CleanupOrg(t, provider, org.ID.UInt64())
 	orgID := org.ID.String()
 	member := func(name string, role pb.Role_Enum) context.Context {
 		t.Helper()
@@ -261,7 +261,7 @@ func TestService_Ceremony_EndToEnd(t *testing.T) {
 	strangerUser := login("Ceremony Stranger")
 	otherOrg, err := provider.RegisterOrg(ctx, &model.Org{Name: "Ceremony Other Org"}, strangerUser.ID.UInt64())
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = provider.DeleteOrg(ctx, otherOrg.ID.UInt64()) })
+	testutils.CleanupOrg(t, provider, otherOrg.ID.UInt64())
 	stranger := memberCtx(strangerUser, otherOrg.ID.String())
 	_, err = svc.GetCeremony(stranger, &privpb.GetCeremonyRequest{ID: c.ID})
 	requireStatus(t, err, codes.NotFound, "ceremony not found")
