@@ -3,6 +3,7 @@ package ca_test
 import (
 	"crypto"
 	"crypto/x509"
+	"encoding/json"
 	"math/big"
 	"runtime"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/authority"
 	"github.com/effective-security/xpki/v2/certutil"
@@ -30,6 +32,9 @@ const (
 	laterExpiry     = 504 * time.Hour
 	// otherResponder is the label of a second responder profile
 	otherResponder = "ocsp2"
+	// anyPeer is the label of an end-entity profile for any issuer that
+	// allows it
+	anyPeer = "any-peer"
 )
 
 // responderDef is a responder profile with the label and the validity, for
@@ -51,6 +56,23 @@ func (f *fixture) responderRoot(orgID, projectID xdb.ID, label, responder string
 		cfg.DelegatedOcspProfile = responder
 	}
 	return f.root(orgID, projectID, label, cfg)
+}
+
+// changedElsewhere stores new settings of the issuer as another instance
+// does: the row gets a later version, and nothing in the memory of this
+// instance is invalidated
+func (f *fixture) changedElsewhere(row *model.Issuer, cfg *pb.IssuerConfig) *model.Issuer {
+	f.t.Helper()
+	settings, err := json.Marshal(cfg)
+	require.NoError(f.t, err)
+	res, err := f.db.UpdateIssuer(f.ctx, &query.UpdateIssuerRequest{
+		ID:     row.ID.UInt64(),
+		OrgID:  row.OrgID.UInt64(),
+		Config: settings,
+	})
+	require.NoError(f.t, err)
+	require.True(f.t, res.UpdatedAt.UTC().After(row.UpdatedAt.UTC()), "a later version of the row")
+	return res
 }
 
 // responderCert returns the certificate of the delegated responder that the
@@ -403,8 +425,8 @@ func TestRegistry_ResponderProfile_ProjectOverOrg(t *testing.T) {
 // issuer while the profile of its responder is replaced and invalidated: the
 // lookup, which ran beside the change, gets the issuer it built with the
 // profile it read. That invalidation found no issuer in memory and does not
-// reach the one that is added after it; the next invalidation of the profile
-// does.
+// reach the one that is added after it read them; the next invalidation of
+// the profile does.
 func TestRegistry_ResponderProfileDuringBuild(t *testing.T) {
 	t.Parallel()
 	noProject := xdb.ID(0)
@@ -433,8 +455,8 @@ func TestRegistry_ResponderProfileDuringBuild(t *testing.T) {
 // of the profiles of an org are serialized. Once an invalidation has
 // returned, no lookup returns an issuer that was in memory when it ran. A
 // lookup that builds an issuer beside a change may still add one with the
-// former definition after the invalidation, so the definition is checked once
-// the lookups are over.
+// former definition after the invalidation read the issuers in memory, so
+// the definition is checked once the lookups are over.
 func TestRegistry_ResponderProfileRace(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -534,4 +556,213 @@ func TestRegistry_ResponderProfileRace(t *testing.T) {
 	for i, issuer := range current() {
 		assert.Equal(t, csr.Duration(laterExpiry), issuer.Profile(ocspProfile).Expiry, "issuer %d", i)
 	}
+}
+
+// TestRegistry_RetiredIssuer_NewerRow covers an issuer in memory that is
+// retired and was built from a newer row than the one the next lookup has:
+// another instance changed the settings of the issuer, a caller that read the
+// row from the DB (the CRL publisher) built the issuer from it, and then the
+// profile of its responder changed here. What replaces the retired issuer is
+// built from the newer row, whether the lookup has the older row from the
+// resolution of the label that was in memory or from its caller.
+func TestRegistry_RetiredIssuer_NewerRow(t *testing.T) {
+	t.Parallel()
+	org, noProject := xdb.NewID(1), xdb.ID(0)
+	tests := []struct {
+		name    string
+		request func(older *model.Issuer) *ca.ResolveRequest
+	}{
+		{
+			name: "by label",
+			request: func(*model.Issuer) *ca.ResolveRequest {
+				return &ca.ResolveRequest{
+					OrgID:       org,
+					Profile:     anyPeer,
+					IssuerLabel: responderLabel,
+				}
+			},
+		},
+		{
+			name: "with the row",
+			request: func(older *model.Issuer) *ca.ResolveRequest {
+				return &ca.ResolveRequest{
+					OrgID:   org,
+					Profile: anyPeer,
+					Issuer:  older,
+				}
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			f.profile(org, noProject, ocspProfileDef(ocspProfile))
+			f.profile(org, noProject, peerProfileDef(anyPeer, model.AnyIssuerLabel, "1h"))
+			older := f.responderRoot(org, noProject, responderLabel, ocspProfile)
+			// the label and the issuer of the older row are in memory
+			cached, err := f.registry.FindIssuer(f.ctx, org, noProject, responderLabel)
+			require.NoError(t, err)
+			_, err = f.registry.Issuer(f.ctx, cached)
+			require.NoError(t, err)
+			_, err = f.registry.Resolve(f.ctx, tc.request(older))
+			require.ErrorIs(t, err, ca.ErrProfileNotAllowed, "the older settings do not allow the profile")
+
+			// the newer row allows the profile of the request
+			newer := f.changedElsewhere(older, &pb.IssuerConfig{
+				AllowedProfiles:      []string{ocspProfile, anyPeer},
+				DelegatedOcspProfile: ocspProfile,
+			})
+			built, err := f.registry.Issuer(f.ctx, newer)
+			require.NoError(t, err)
+
+			f.profile(org, noProject, responderDef(ocspProfile, changedExpiry))
+			f.registry.InvalidateProfile(org, noProject, ocspProfile)
+
+			res, err := f.registry.Resolve(f.ctx, tc.request(older))
+			require.NoError(t, err, "the issuer has the settings of the newer row")
+			assert.Equal(t, newer.UpdatedAt.UTC(), res.Row.UpdatedAt.UTC())
+			assert.NotSame(t, built, res.Issuer, "the retired issuer is built again")
+			assert.Equal(t, changedExpiry, responderExpiryOf(t, res.Issuer, ocspProfile))
+
+			// the newer row stays the one in memory
+			f.db.ResetCalls()
+			again, found, err := f.registry.IssuerBySKID(f.ctx, older.Skid)
+			require.NoError(t, err)
+			assert.Same(t, res.Issuer, again)
+			assert.Equal(t, newer.UpdatedAt.UTC(), found.UpdatedAt.UTC())
+			assert.Zero(t, f.db.Calls("GetIssuerBySKID"), "it is found in memory")
+			same, err := f.registry.Issuer(f.ctx, older)
+			require.NoError(t, err)
+			assert.Same(t, res.Issuer, same, "an older row does not replace it")
+		})
+	}
+}
+
+// TestRegistry_RetiredProvider_NewerRow covers an issuer in memory that was
+// built from a newer row than the one a caller has, when the key provider of
+// its org is replaced: what replaces it is built from the newer row
+func TestRegistry_RetiredProvider_NewerRow(t *testing.T) {
+	t.Parallel()
+	const orgID = 1
+	f := newOrgFixture(t, nil)
+	provider := f.provider(11, orgID, ownKMS, accountA)
+	older := f.ownRoot(orgID, ownKMS, "A")
+	_, err := f.registry.Issuer(f.ctx, older)
+	require.NoError(t, err)
+	newer := f.changedElsewhere(older, &pb.IssuerConfig{OcspExpiry: "2h"})
+	built, err := f.registry.Issuer(f.ctx, newer)
+	require.NoError(t, err)
+
+	former := f.kp
+	require.NoError(t, f.orgs.Refresh(f.ctx, f.active(provider, accessKey(accountANext))))
+	require.True(t, former.Retired())
+
+	replaced, err := f.registry.Issuer(f.ctx, older)
+	require.NoError(t, err)
+	assert.NotSame(t, built, replaced, "the issuer of the former key provider is built again")
+	f.db.ResetCalls()
+	again, found, err := f.registry.IssuerBySKID(f.ctx, older.Skid)
+	require.NoError(t, err)
+	assert.Same(t, replaced, again)
+	assert.Equal(t, newer.UpdatedAt.UTC(), found.UpdatedAt.UTC(), "it is built from the newer row")
+	assert.Zero(t, f.db.Calls("GetIssuerBySKID"), "it is found in memory")
+}
+
+// TestRegistry_ResponderProfileDeleted_RowInMemory covers a row in memory
+// under its label that names a responder profile the issuer no longer has:
+// another instance gave the issuer another responder profile, so the former
+// one is deleted here, where no issuer names it in the DB. The row is read
+// again by the next request that names the label, which signs with the issuer
+// of the current row instead of failing to load the one of the former row.
+func TestRegistry_ResponderProfileDeleted_RowInMemory(t *testing.T) {
+	t.Parallel()
+	org, noProject := xdb.NewID(1), xdb.ID(0)
+	req := &ca.ResolveRequest{OrgID: org, Profile: responderPeer}
+	tests := []struct {
+		name string
+		// load puts the row into memory under its label
+		load func(t *testing.T, f *fixture)
+	}{
+		{
+			name: "with its issuer",
+			load: func(t *testing.T, f *fixture) {
+				_, err := f.registry.Resolve(f.ctx, req)
+				require.NoError(t, err)
+				require.Equal(t, 1, f.registry.Len())
+			},
+		},
+		{
+			name: "without an issuer",
+			load: func(t *testing.T, f *fixture) {
+				_, err := f.registry.FindIssuer(f.ctx, org, noProject, responderLabel)
+				require.NoError(t, err)
+				require.Zero(t, f.registry.Len())
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			former := f.profile(org, noProject, ocspProfileDef(ocspProfile))
+			f.profile(org, noProject, responderDef(otherResponder, changedExpiry))
+			f.profile(org, noProject, peerProfileDef(responderPeer, responderLabel, "1h"))
+			row := f.responderRoot(org, noProject, responderLabel, ocspProfile)
+			tc.load(t, f)
+
+			current := f.changedElsewhere(row, &pb.IssuerConfig{
+				AllowedProfiles:      []string{otherResponder},
+				DelegatedOcspProfile: otherResponder,
+			})
+			deleted, err := f.db.DeleteProfile(f.ctx, org.UInt64(), former.ID.UInt64())
+			require.NoError(t, err)
+			require.EqualValues(t, 1, deleted)
+			f.registry.InvalidateProfile(org, noProject, ocspProfile)
+
+			res, err := f.registry.Resolve(f.ctx, req)
+			require.NoError(t, err, "the label is read again")
+			assert.Equal(t, current.UpdatedAt.UTC(), res.Row.UpdatedAt.UTC())
+			assert.Equal(t, changedExpiry, validity(responderCert(t, res.Issuer, current)), "the responder of the current row")
+			assert.Equal(t, 1, f.registry.Len())
+		})
+	}
+}
+
+// TestRegistry_ResponderProfileChanged_LabelOfRetired covers the row that is
+// in memory under the label of an issuer that is retired, when that row is
+// older than the one the issuer was built from and names another responder
+// profile: it is dropped with the retirement, so the next request that names
+// the label reads the row the DB has then
+func TestRegistry_ResponderProfileChanged_LabelOfRetired(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	org, noProject := xdb.NewID(1), xdb.ID(0)
+	f.profile(org, noProject, ocspProfileDef(ocspProfile))
+	f.profile(org, noProject, ocspProfileDef(otherResponder))
+	f.profile(org, noProject, peerProfileDef(responderPeer, responderLabel, "1h"))
+	first := f.responderRoot(org, noProject, responderLabel, ocspProfile)
+	_, err := f.registry.FindIssuer(f.ctx, org, noProject, responderLabel)
+	require.NoError(t, err)
+
+	// another instance changes the responder, and the issuer is built here
+	// from the row a caller read from the DB
+	settings := &pb.IssuerConfig{
+		AllowedProfiles:      []string{otherResponder},
+		DelegatedOcspProfile: otherResponder,
+	}
+	second := f.changedElsewhere(first, settings)
+	built, err := f.registry.Issuer(f.ctx, second)
+	require.NoError(t, err)
+	settings.OcspExpiry = "2h"
+	third := f.changedElsewhere(second, settings)
+
+	f.profile(org, noProject, responderDef(otherResponder, changedExpiry))
+	f.registry.InvalidateProfile(org, noProject, otherResponder)
+
+	res, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: responderPeer})
+	require.NoError(t, err)
+	assert.Equal(t, third.UpdatedAt.UTC(), res.Row.UpdatedAt.UTC(), "the label is read again")
+	assert.NotSame(t, built, res.Issuer)
+	assert.Equal(t, changedExpiry, responderExpiryOf(t, res.Issuer, otherResponder))
 }

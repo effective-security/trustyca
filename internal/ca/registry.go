@@ -98,8 +98,19 @@ type Options struct {
 // resolves a label. So InvalidateProfile also retires the issuers in memory
 // that name the label as their responder in the scope of the change, and
 // they are built again by the next lookup, with the profile the DB has then.
-// An instance that did not make the change keeps the former definition until
-// the TTL, as for every other change.
+// It drops the rows that are in memory under a label with them: the rows of
+// the issuers it retires, and the rows whose settings name the label as
+// their responder in that scope, whether their issuer is in memory or not.
+// The next request that names such a label reads the row again, so it does
+// not build an issuer from settings that name a profile the issuer no longer
+// has. An instance that did not make the change keeps the former definition
+// until the TTL, as for every other change.
+//
+// A retired issuer, of a responder profile that changed or of a key provider
+// that was replaced, is built again from the newer of two rows: the one it
+// was built from and the one the lookup has. So a lookup with an older row,
+// from a caller that read it before another instance changed the issuer,
+// does not replace it with an issuer of the older settings.
 //
 // Once an invalidation has returned, no lookup that read a label of that org
 // from the DB before it puts that resolution into memory, of an issuer or of
@@ -122,9 +133,11 @@ type Options struct {
 //
 // Nor does the guard cover the profile of a delegated OCSP responder that a
 // build reads: an issuer whose build read it before the change, and that is
-// added after InvalidateProfile has returned, is not retired. It keeps the
-// former definition until the TTL, an eviction, a newer row of the issuer or
-// the next invalidation of the profile, also for the requests that name its
+// added after InvalidateProfile read the issuers in memory, is not retired
+// (InvalidateProfile marks the issuers that are in memory at one moment, and
+// the build of an issuer is not under its lock). It keeps the former
+// definition until the TTL, an eviction, a newer row of the issuer or the
+// next invalidation of the profile, also for the requests that name its
 // label: the row of the issuer did not change.
 //
 // A Registry is safe for concurrent use.
@@ -508,18 +521,57 @@ func (r *Registry) InvalidateIssuer(row *model.Issuer) {
 // signs certificates reaches it by its version (addProfile). A retired
 // issuer stays in memory until it is built again, since only an issuer in
 // memory says which row a key hash or a name hash of an OCSP request names
-// (issuerInMemory). One whose build read the profile before the mutation and
-// that is added after this call has returned is not retired.
+// (issuerInMemory).
+//
+// The rows in memory under a label of the org are dropped when they are of
+// an issuer that is retired, or when their settings name the label as the
+// responder in that scope. Such a row may be older than the one the DB has,
+// after a change by another instance: it may name a profile that the issuer
+// no longer has and that this mutation deleted, and an issuer does not load
+// with settings that name a missing profile. The next request that names the
+// label reads the row again. A lookup that read the row before does not put
+// it back, as for the profile.
+//
+// The issuers are read from memory once, and the build of an issuer is not
+// under the lock of the invalidation: an issuer whose build read the profile
+// before the mutation and that is added after this call read the issuers in
+// memory is not retired.
 func (r *Registry) InvalidateProfile(orgID, projectID xdb.ID, label string) {
 	org, project := orgID.UInt64(), projectID.UInt64()
 	r.invalidate(org, func() {
 		invalidateLabel(r.profiles, orgID, projectID, label)
+		retired := map[uint64]bool{}
 		for _, e := range r.built() {
 			if e.respondsWith(org, project, label) {
 				e.responderChanged.Store(true)
+				retired[e.row.ID.UInt64()] = true
+			}
+		}
+		for _, key := range r.issuerLabels.Keys() {
+			if key.orgID != org {
+				continue
+			}
+			row, ok := r.issuerLabels.Peek(key)
+			if !ok {
+				continue
+			}
+			if retired[row.ID.UInt64()] || respondsWith(row, responderOf(row, label), org, project, label) {
+				r.issuerLabels.Remove(key)
 			}
 		}
 	})
+}
+
+// responderOf returns the label of the profile that the settings of the row
+// name as the one of its delegated OCSP responder, empty when they name none.
+// Settings that cannot be read name the label that is asked about: the row is
+// then read again, and the lookup that builds its issuer reports them.
+func responderOf(row *model.Issuer, label string) string {
+	cfg := new(pb.IssuerConfig)
+	if err := row.Config.Unmarshal(cfg); err != nil {
+		return label
+	}
+	return cfg.DelegatedOcspProfile
 }
 
 // built returns the issuers in memory, the oldest first. The cache leaves no
@@ -590,7 +642,10 @@ func (r *Registry) Len() int {
 // entry returns the built issuer of the row, building it under the lock of
 // its ID when it is not in memory, the row is newer than the build, the key
 // provider of the org it was built with was replaced, or the profile of its
-// delegated OCSP responder changed
+// delegated OCSP responder changed. In the last two cases the issuer in
+// memory is retired, and the row may be older than the one it was built
+// from: the issuer is then built again from that newer row, so that an older
+// row does not replace it then either.
 func (r *Registry) entry(ctx context.Context, row *model.Issuer) (*issuerEntry, error) {
 	id := row.ID.UInt64()
 	if e, ok := r.issuers.Get(id); ok && e.serves(row) {
@@ -599,8 +654,15 @@ func (r *Registry) entry(ctx context.Context, row *model.Issuer) (*issuerEntry, 
 	mu := &r.builds[id%buildLocks]
 	mu.Lock()
 	defer mu.Unlock()
-	if e, ok := r.issuers.Get(id); ok && e.serves(row) {
-		return e, nil
+	if e, ok := r.issuers.Get(id); ok {
+		if e.serves(row) {
+			return e, nil
+		}
+		if newer(e.row, row) {
+			// the issuer does not serve because it is retired, not because
+			// the row is newer: it is not replaced by one of an older row
+			row = e.row
+		}
 	}
 	e, err := r.build(ctx, row)
 	if err != nil {
@@ -630,10 +692,17 @@ func (e *issuerEntry) outdated() bool {
 // org-wide issuers and those of other projects do not see a project profile.
 // An issuer without a responder has none under any label, an empty one too.
 func (e *issuerEntry) respondsWith(orgID, projectID uint64, label string) bool {
-	return e.responder != "" &&
-		e.responder == label &&
-		e.row.OrgID.UInt64() == orgID &&
-		(projectID == 0 || e.row.ProjectID.UInt64() == projectID)
+	return respondsWith(e.row, e.responder, orgID, projectID, label)
+}
+
+// respondsWith reports whether an issuer with the row, whose settings name
+// the responder, resolves the label in the scope as the profile of its
+// delegated OCSP responder
+func respondsWith(row *model.Issuer, responder string, orgID, projectID uint64, label string) bool {
+	return responder != "" &&
+		responder == label &&
+		row.OrgID.UInt64() == orgID &&
+		(projectID == 0 || row.ProjectID.UInt64() == projectID)
 }
 
 // newer returns true when the row was updated after the built one

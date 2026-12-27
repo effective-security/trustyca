@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-099.
+not, since an item is removed when it is fixed. The next free ID is F-103.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -36,6 +36,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb | The extensions of a registration are not limited to a list | security    | MEDIUM   | Open           |
 | F-090 | server/app: App.Run | The dry run opens the metrics port | correctness | LOW      | Open           |
 | F-098 | server/service/backend: SignCertificate | A certificate whose row the database refuses is signed first | correctness | MEDIUM   | Open           |
+| F-101 | internal/db/pgsql: Test_Ceremony, Test_Ceremony_Concurrent, Test_Issuer_Responder; server/service/backend: TestService_Ceremony_EndToEnd, TestService_OrgKeyProviders_Changed, TestService_OrgKeyProviders_OpenRole | Tests over the configured DB leave ceremonies and a profile of deleted orgs behind | test gap    | LOW      | Open           |
 
 ## Details
 
@@ -211,8 +212,9 @@ affected: it reads the label again, and the current row, which is newer than
 the one of the built issuer, builds the issuer again or refuses the request.
 `InvalidateProfile` has the same limit for the profile of a delegated OCSP
 responder, which the build of an issuer reads: an issuer whose build read the
-profile before a change of it, and that is added after the invalidation, is not
-built again and keeps the former definition as long.
+profile before a change of it, and that is added after the invalidation read
+the issuers in memory, is not built again and keeps the former definition as
+long.
 Fix: take the generation before the row is looked up, one of the whole
 registry for `IssuerBySKID`, which has no org before it reads, and compare it
 when the built issuer is added. The change must keep three things: the
@@ -317,3 +319,25 @@ when the row is stored, by its validation or by the insert: the certificate is
 signed and counted (`CACertIssued`), and is neither stored nor returned. Fix:
 check the row over a preview before the signature, and decide whether an empty
 subject is stored.
+
+### F-101: Tests over the configured DB leave ceremonies and a profile of deleted orgs behind
+
+Every run of the suites of `internal/db/pgsql` and `server/service/backend`
+leaves 15 rows in `ceremony`, 30 in `ceremony_approval` and one in
+`certificate_profile`, all of orgs that the tests deleted. `Test_Ceremony` and
+`Test_Ceremony_Concurrent` leave seven ceremonies,
+`TestService_Ceremony_EndToEnd` three, `TestService_OrgKeyProviders_Changed`
+four and `TestService_OrgKeyProviders_OpenRole` one, each with its approvals;
+`Test_Issuer_Responder` registers the profile `ocsp` of a project and does not
+delete it. The cleanups of these tests delete the org, and neither table goes
+with it: `ceremony` and `certificate_profile` have an `org_id` without a
+foreign key, `DeleteOrg` deletes the events, the invitations, the memberships
+and the projects, and the DB has no method that deletes a ceremony (the rows of
+`ceremony_approval` go with their ceremony only). `orgProvidersEnv.cleanup`
+deletes the issuers, the roots, the profiles and the key providers of its org,
+not its ceremonies; only `TestService_RegisterCheck_EndToEnd` removes the
+ceremonies of its org, with a statement of its own. A development DB that is
+not recreated grows with every run, and a test that reads these tables across
+orgs would see the rows of earlier runs. Fix: remove the ceremonies of the org
+in the cleanup of these tests, with one helper for the statement, and the
+profile in `Test_Issuer_Responder`.
