@@ -22,10 +22,14 @@ func TestLogin(t *testing.T) {
 		u   *model.Login
 		err string
 	}{
-		{&model.Login{}, "invalid external_id: \"\""},
-		{&model.Login{ExternalID: "123"}, "invalid name: \"\""},
-		{&model.Login{ExternalID: "123", Name: longVal}, fmt.Sprintf("invalid name: %q", longVal)},
-		{&model.Login{ExternalID: "123", Name: "n1", Email: longVal}, fmt.Sprintf("invalid email: %q", longVal)},
+		// the values are the ones of an identity provider: the error has
+		// their length only
+		{&model.Login{}, "invalid external_id length: 0"},
+		{&model.Login{ExternalID: longVal}, fmt.Sprintf("invalid external_id length: %d", len(longVal))},
+		{&model.Login{ExternalID: "123"}, "invalid name length: 0"},
+		{&model.Login{ExternalID: "123", Name: longVal}, fmt.Sprintf("invalid name length: %d", len(longVal))},
+		{&model.Login{ExternalID: "123", Name: "n1"}, "invalid email length: 0"},
+		{&model.Login{ExternalID: "123", Name: "n1", Email: longVal}, fmt.Sprintf("invalid email length: %d", len(longVal))},
 		{&model.Login{ExternalID: "123", Name: "n1", Email: "email", Provider: pb.IDP_Undefined}, "invalid provider"},
 	}
 	for _, tc := range tcases {

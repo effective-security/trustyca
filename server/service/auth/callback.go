@@ -31,6 +31,7 @@ import (
 	"github.com/effective-security/trustyca/internal/metricskey"
 	"github.com/effective-security/x/urlutil"
 	"github.com/effective-security/x/values"
+	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/dataprotection"
@@ -699,22 +700,55 @@ const githubNoReplyDomain = "@users.noreply.github.com"
 const idpAPITimeout = 10 * time.Second
 
 // idpClient returns the HTTP client of the calls to an IdP, which ends a call
-// after idpAPITimeout, or after the idpTimeout of the service when that is set
+// after idpAPITimeout, or after the idpTimeout of the service when that is
+// set, over the transport of the service (newIdpTransport)
 func (s *Service) idpClient() *http.Client {
-	return &http.Client{Timeout: cmp.Or(s.idpTimeout, idpAPITimeout)}
+	transport := s.idpTransport
+	if transport == nil {
+		// a service that no Factory built
+		transport = newIdpTransport()
+	}
+	return &http.Client{
+		Timeout:   cmp.Or(s.idpTimeout, idpAPITimeout),
+		Transport: transport,
+	}
 }
+
+// newIdpTransport returns the transport of the calls to an IdP: a copy of the
+// default transport of the process, with its proxy, its TLS configuration and
+// its time limits, that keeps no connection after an answer. On a connection
+// that it keeps, net/http writes what a provider sends after the end of an
+// answer (a body that is longer than its Content-Length) to the standard
+// logger of the process, as it came; a connection that is closed with the
+// answer reads nothing more. The cost is a connection for each call of a
+// login. A default transport that the process replaced with another type is
+// used as it is: its settings are not known here.
+func newIdpTransport() http.RoundTripper {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return http.DefaultTransport
+	}
+	transport := base.Clone()
+	transport.DisableKeepAlives = true
+	return transport
+}
+
+// githubEmailsURL is where GitHub returns the addresses of the user of a token
+const githubEmailsURL = "https://api.github.com/user/emails"
 
 // getGithubEmail returns the user's primary verified email from GitHub.
 // It prefers the primary address, and falls back to any other verified one.
 // An empty string with no error is returned when GitHub answered and the
 // account has no usable address. An error says that GitHub did not return the
-// addresses, which says nothing of the account.
+// addresses, which says nothing of the account: it is the answer of the
+// login, Unavailable or HTTP 408 (askIdp), and its cause has no part of the
+// answer of GitHub.
 func (s *Service) getGithubEmail(ctx context.Context, token *oauth2.Token) (string, error) {
-	emailsURL := "https://api.github.com/user/emails"
+	emailsURL := githubEmailsURL
 	if s.BaseURL != nil {
 		u, err := url.Parse(emailsURL)
 		if err != nil {
-			return "", errors.WithMessage(err, "unable to parse user emails URL")
+			return "", idpUnavailable(ctx, endpointInvalid(callUserEmail, err), emailsUnavailable)
 		}
 		u.Scheme = s.BaseURL.Scheme
 		u.Host = s.BaseURL.Host
@@ -723,22 +757,13 @@ func (s *Service) getGithubEmail(ctx context.Context, token *oauth2.Token) (stri
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, emailsURL, nil)
 	if err != nil {
-		return "", errors.WithMessage(err, "unable to create user emails request")
+		return "", idpUnavailable(ctx, endpointInvalid(callUserEmail, err), emailsUnavailable)
 	}
 	req.Header.Add(header.Authorization, "Bearer "+token.AccessToken)
 
-	resp, err := s.idpClient().Do(req)
+	body, answer, err := s.askIdp(ctx, callUserEmail, req, emailsUnavailable, emailsUnavailable)
 	if err != nil {
-		return "", errors.WithMessage(err, "unable to get user emails")
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", errors.WithMessage(err, "unable to read user emails")
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", errors.Errorf("unable to get user emails from %s: %s: %s", emailsURL, resp.Status, string(body))
+		return "", err
 	}
 
 	var emails []struct {
@@ -748,7 +773,7 @@ func (s *Service) getGithubEmail(ctx context.Context, token *oauth2.Token) (stri
 	}
 	err = json.Unmarshal(body, &emails)
 	if err != nil {
-		return "", errors.WithMessage(err, "unable to decode user emails")
+		return "", idpUnavailable(ctx, answer.failure(answerNotJSON, err), emailsUnavailable)
 	}
 
 	// primary is remembered whether or not it is usable, so a login that fails
@@ -776,9 +801,15 @@ func (s *Service) getGithubEmail(ctx context.Context, token *oauth2.Token) (stri
 		// The account has no address we can write to: either none is verified,
 		// or the only verified one is the private noreply address. The primary
 		// address is logged so support can reach whoever could not sign in,
-		// even though we would not send to it ourselves.
+		// even though we would not send to it ourselves: when it is an
+		// address in the form of a login, and as otherText when it is any
+		// other text of the provider.
+		if primary != "" && loginAddressClass(ctx, primary) != "" {
+			primary = otherText
+		}
 		logger.ContextKV(ctx, xlog.WARNING,
 			"reason", "no_usable_github_email",
+			"answer", answer.String()+": "+answerNoAddress,
 			"primary", primary,
 			"count", len(emails))
 	}
@@ -786,11 +817,22 @@ func (s *Service) getGithubEmail(ctx context.Context, token *oauth2.Token) (stri
 }
 
 // GetUserInfo returns the user the IdP signed in with the token. A user the
-// service cannot sign in (no verified email, no name) is PermissionDenied,
-// a failed call to the IdP, for the user or for the addresses of a GitHub
-// account, is Unavailable, and HTTP 408 when it failed because the request
-// ended (idpUnavailable); the answer of the IdP stays in the cause, for the
-// server log.
+// service cannot sign in is PermissionDenied: one without a verified email or
+// a name, and one whose address, ID or name the service does not take
+// (loginAddressClass, userValueClass: the limits of model.Login, no control
+// character and no other character that is not taken, as the one that a
+// decoder writes for bytes that are no UTF-8, and an address in the form of
+// the address of a login by email, without white space and with characters
+// that are shown only), which is checked here, before anything uses the
+// values. A failed call to the IdP, for the user or for the addresses of a
+// GitHub account, is Unavailable, and HTTP 408 when it failed because the
+// request ended (askIdp). An answer that is longer than maxIdpAnswer, or
+// that is no UTF-8, is no answer.
+// The cause, for the server log, says which endpoint answered and how (the
+// status, the media type, the size, the class of the failure), or which
+// value of the user is not taken and why, and the log of an answer that is
+// taken says no more: no error and no line has a part of what the IdP sent
+// for the user.
 func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oauth2client.ClientConfig, _ *oauth2.Config, token *oauth2.Token) (*pb.UserInfo, jwt.MapClaims, error) {
 	if idpType == pb.IDP_Local {
 		return localUser, nil, nil
@@ -800,7 +842,8 @@ func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oaut
 	if s.BaseURL != nil {
 		u, err := url.Parse(userInfoURL)
 		if err != nil {
-			return nil, nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "invalid user info URL").WithCause(err)
+			return nil, nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "invalid user info URL").
+				WithCause(endpointInvalid(callUserInfo, err))
 		}
 		u.Scheme = s.BaseURL.Scheme
 		u.Host = s.BaseURL.Host
@@ -808,35 +851,26 @@ func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oaut
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, userInfoURL, nil)
 	if err != nil {
-		return nil, nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "invalid user info URL").WithCause(err)
+		return nil, nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "invalid user info URL").
+			WithCause(endpointInvalid(callUserInfo, err))
 	}
 	req.Header.Add(header.Authorization, "Bearer "+token.AccessToken)
 
-	resp, err := s.idpClient().Do(req)
+	body, answer, err := s.askIdp(ctx, callUserInfo, req, userInfoUnavailable, userInfoUnread)
 	if err != nil {
-		return nil, nil, idpUnavailable(ctx, errors.WithStack(err), "unable to get user info")
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, nil, idpUnavailable(ctx, errors.WithStack(err), "unable to decode user info")
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		// the answer of the IdP is for the server log, not for the redirect
-		// URI of the client
-		return nil, nil, httperror.NewGrpcFromCtx(ctx, codes.Unavailable, "unable to get user info").
-			WithCause(errors.Errorf("unable to get user info from %s: %s: %s", userInfoURL, resp.Status, string(body)))
+		return nil, nil, err
 	}
 
 	var res jwt.MapClaims
 	err = json.Unmarshal(body, &res)
 	if err != nil {
-		return nil, nil, httperror.NewGrpcFromCtx(ctx, codes.Unavailable, "unable to decode user info").WithCause(err)
+		return nil, nil, idpUnavailable(ctx, answer.failure(answerNotJSON, err), userInfoUnread)
 	}
 
-	logger.ContextKV(ctx, xlog.DEBUG, "userinfo", res)
+	logger.ContextKV(ctx, xlog.DEBUG,
+		"reason", "userinfo",
+		"answer", answer.String(),
+		"claims", len(res))
 
 	u := &pb.UserInfo{
 		Email:         strings.ToLower(res.String("email")),
@@ -856,7 +890,7 @@ func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oaut
 		if err != nil {
 			// GitHub did not say which addresses the account has: that is
 			// not an account without a verified one
-			return nil, nil, idpUnavailable(ctx, err, emailsUnavailable)
+			return nil, nil, err
 		}
 		if email != "" {
 			u.Email = email
@@ -870,6 +904,14 @@ func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oaut
 				"no verified email address: verify an email address in your GitHub account settings, then sign in again")
 		}
 		return nil, nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "email is required")
+	}
+	// the values are checked before anything uses them: the address before
+	// a name is made of it
+	if class := loginAddressClass(ctx, u.Email); class != "" {
+		return nil, nil, userRefused(ctx, fieldEmail, class, len(u.Email))
+	}
+	if class := userValueClass(u.ID, xdb.MaxLenForName); class != "" {
+		return nil, nil, userRefused(ctx, fieldID, class, len(u.ID))
 	}
 
 	if u.Name == "" {
@@ -892,6 +934,9 @@ func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oaut
 
 	if u.Name == "" {
 		return nil, nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "name is required")
+	}
+	if class := userValueClass(u.Name, xdb.MaxLenForName); class != "" {
+		return nil, nil, userRefused(ctx, fieldName, class, len(u.Name))
 	}
 
 	return u, res, nil
