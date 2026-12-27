@@ -13,7 +13,6 @@ import (
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
-	"github.com/hashicorp/golang-lru/v2/expirable"
 )
 
 // WithCache returns a copy of the service that keeps its one-time codes in
@@ -81,14 +80,18 @@ func (s *Service) SetDb(d db.OrgsDb) {
 
 // WithEmailMemory returns a copy of the service that remembers the
 // providers and the refusals of the logins by email on its own, as another
-// instance does, and takes the time of its refusals from now
+// instance does, and takes the time from now
 func (s *Service) WithEmailMemory(now func() time.Time) (*Service, error) {
 	refused, err := newEmailRefusals(maxRefusals, refusalTTL, now)
 	if err != nil {
 		return nil, err
 	}
+	providers, err := newEmailProviders(maxEmailProviders, emailProviderTTL, now)
+	if err != nil {
+		return nil, err
+	}
 	svc := *s
-	svc.emailProviders = expirable.NewLRU[string, *oauth2client.Client](maxEmailProviders, nil, emailProviderTTL)
+	svc.emailProviders = providers
 	svc.refusedEmails = refused
 	return &svc, nil
 }
@@ -97,10 +100,12 @@ func (s *Service) WithEmailMemory(now func() time.Time) (*Service, error) {
 // email, as it keeps them: those whose provider it keeps and the refused
 // ones, ended or not
 func (s *Service) EmailMemory() []string {
-	r := s.refusedEmails
+	p, r := s.emailProviders, s.refusedEmails
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return slices.Concat(s.emailProviders.Keys(), r.until.Keys())
+	return slices.Concat(p.entries.Keys(), r.until.Keys())
 }
 
 // PartOf reports whether the bytes of sub are bytes of s and not a copy of

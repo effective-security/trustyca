@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-122.
+not, since an item is removed when it is fixed. The next free ID is F-127.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -36,14 +36,15 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign | A signing parses the request and verifies its signature twice | performance | LOW      | Open           |
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
-| F-113 | server/service/auth: findAPIKey, ExchangeCode | A login that the DB or the cache could not check is answered as a refusal | correctness | LOW      | Open           |
-| F-115 | server/service/auth: Test_CallbackHandler, the other tests that sign in a fixed address; server/service/auth/testdata | The auth tests keep the users of their fixed addresses in the DB | test gap    | LOW      | Open           |
 | F-116 | server/appcontainer: checkSQL, dataSourceParams; lib/pq: NewConfig, FindService | A service of the DB connection that is not found is not named | correctness | LOW      | Open           |
-| F-117 | server/service/auth: Factory, Service.Close | The memory of the login providers of the auth service runs until the process ends | correctness | LOW      | Open           |
 | F-118 | server/service/backend: the registries of the tests | The tests of the backend service do not close the registries they build | test gap    | LOW      | Open           |
 | F-119 | internal/db/pgsql: the reads that wrap their error with xdb.CheckNotFoundError | An error of the driver with the words of sql.ErrNoRows is taken for a row that is not found | correctness | LOW      | Open           |
 | F-120 | server/appcontainer: provideDb; lib/pq: Connector.open | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open           |
 | F-121 | server/appcontainer: checkSQL; lib/pq: NewConfig, FindService | A service file of the DB connection that is a pipe stops the start without an error | correctness | LOW      | Open           |
+| F-122 | server/service/auth: handleToken, GetUserInfo, getGithubEmail | A login whose identity provider does not answer can be answered as a refusal | correctness | LOW      | Open           |
+| F-123 | server/appcontainer: provideJwt; porto/pkg/revocation: Validate; porto/gserver/roles | A token whose revocation cannot be read is answered as an invalid one | correctness | LOW      | Open           |
+| F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider | The read and the removal of a one-time code are two calls of the cache | correctness | LOW      | Open           |
+| F-126 | server/service/auth: findAPIKey; internal/db/pgsql: UseAPIKey | The use of an API key is counted before the key is verified | correctness | LOW      | Open           |
 
 ## Details
 
@@ -359,30 +360,6 @@ such metadata. Decide whether such an event is refused or its metadata is
 recorded in a form that keeps the bytes, and check the writers of the auth,
 orgs and backend services first.
 
-### F-113: A login that could not be checked is answered as a refusal
-
-`findAPIKey` answers any failure of `UseAPIKey` with PermissionDenied
-(`invalid key`), and `ExchangeCode` any failure to read the one-time code from
-the cache with PermissionDenied (`invalid otc`). When the DB or the cache does
-not answer, a client is told that its credentials are wrong and does not try
-again; the failure of the cache is also in no log. The login is refused either
-way. Fix: refuse only a key or a code that is not found, and answer any other
-failure as one of the server (`shared.CallError`), which `AuthenticateAPIKey`
-must then return as it is.
-
-### F-115: The auth tests keep the users of their fixed addresses in the DB
-
-The tests of `server/service/auth` that sign in the user of a file in
-`testdata`, or the default user of the `local` provider, use the same three
-addresses in every run and do not delete the rows. The first run on a new
-database leaves three rows in `user` and three in `login`; later runs sign the
-same users in again, so the number does not grow. The result of a login
-depends on the earlier runs: only the first one is a sign-up. Deleting the
-users at the end is not safe while another run uses the same database and
-signs the same addresses in. Fix: have the stub of the identity provider answer
-an address that no other test uses, as `newEmail` makes one, and delete the
-user with `deleteUserOnCleanup`.
-
 ### F-116: A service of the DB connection that is not found is not named
 
 `checkSQL` answers every error of `pq.NewConfig` with one fixed text, since
@@ -394,18 +371,6 @@ service. The start and the dry run are refused with that text, which does not
 say that a service is meant. Fix: when a service is named, say in the error that
 the service or its file was not found, without a line of the file, which can have
 a password.
-
-### F-117: The memory of the login providers of the auth service runs until the process ends
-
-The auth service keeps the provider selected for an email address in
-`emailProviders`, an `expirable.LRU` of golang-lru, which starts a goroutine
-that drops the expired entries and has no way to stop it. `Service.Close`
-only logs, so a process that builds several auth services, such as an `App`
-after `WithConfiguration` or a test (`WithEmailMemory`), keeps the goroutine
-and the clients of every one of them. Fix: a memory that `Service.Close`
-stops, such as the cache of `internal/ca` (`ttlCache`, which is of that
-package today: move it where both can import it), or one that runs nothing
-on its own, as `refusedEmails`.
 
 ### F-118: The tests of the backend service do not close the registries they build
 
@@ -451,3 +416,43 @@ without an error. The other files of the connection are refused in this case
 (`checkOpens`), but they are taken from the result of `pq.NewConfig`, which is
 too late for this one. Fix: with F-116, find the service and its file before
 `pq.NewConfig` and check the file with `checkOpens`.
+
+### F-122: A login whose identity provider does not answer can be answered as a refusal
+
+`handleToken` answers any failure of the code exchange with Forbidden
+(`access_denied` on the redirect URI), also when the token endpoint of the
+identity provider is down or times out, and `GetUserInfo` only logs a failed
+call of `getGithubEmail`, so a user of GitHub without a public address is told
+to verify an email address. A failed read of the user info is Unavailable
+already. The login is refused either way. Fix: decide by the type of the error
+(`oauth2.RetrieveError` and its HTTP status): an answer of the provider that
+refuses the code stays Forbidden, anything else is Unavailable, as is a failed
+call for the addresses. Check first what each provider answers for a code that
+is not valid: GitHub does it with HTTP 200.
+
+### F-123: A token whose revocation cannot be read is answered as an invalid one
+
+The listeners read the revoked tokens from the cache through porto's
+`revocation`, whose `Validate` returns an error without a type for a token that
+is revoked and for a cache that does not answer. The identity mapper answers
+both with HTTP 401, and takes a cookie session for a guest, so that during an
+outage of the cache a client signs in again instead of trying again later. No
+request passes with the token. Fix: have `revocation` tell the two apart by
+type, and answer a cache that fails with an `httperror` of HTTP 503, which the
+mapper returns as it is; a cookie session needs a change of porto's mapper.
+
+### F-124: The read and the removal of a one-time code are two calls of the cache
+
+`ExchangeCode` reads a one-time code from the cache and then removes it, in two
+calls, since `cache.Provider` of porto has none that does both. Fix: add one
+call to `cache.Provider` that takes the entry (`GETDEL` of Redis,
+`LoadAndDelete` of the memory provider, passed through by the proxy provider),
+and use it here.
+
+### F-126: The use of an API key is counted before the key is verified
+
+`findAPIKey` reads the key with `UseAPIKey`, the statement that also counts the
+use (`used_count`, `used_at`), and the status, the expiry and the signature are
+checked after it: `used_count` and `used_at` have the logins that were refused
+too. Fix: count after the check, in a second statement or in one that takes the
+result of the check.

@@ -18,8 +18,8 @@ import (
 const exitFailed = 1
 
 // OrgGuard fails the run of the tests of a package that leaves an org, also
-// when the test that made it did not call CleanupOrg. It knows the orgs by the
-// IDs that this process generated, so the rows of other processes that use the
+// when the test that made it did not call CleanupOrg, or a user or a login. It
+// knows them by the IDs that this process generated, so the rows of other processes that use the
 // database meanwhile are not counted.
 type OrgGuard struct {
 	// Output gets the report of Check; nil is the standard error
@@ -96,7 +96,7 @@ func (g *OrgGuard) Check(code int) int {
 		_, _ = fmt.Fprintf(out, "unable to check the rows that the tests left: %+v\n", err)
 	case len(left) > 0:
 		_, _ = fmt.Fprintf(out, "the tests left rows, by org (0 for the ones without an org) and table: %v\n"+
-			"call testutils.CleanupOrg where the test registers the org\n", left)
+			"call testutils.CleanupOrg where the test registers the org, and delete the user it signs in\n", left)
 	default:
 		return code
 	}
@@ -114,8 +114,8 @@ func (g *OrgGuard) left() (map[uint64]map[string]int64, error) {
 
 // Left returns the number of rows that are left, by org and table: the ones of
 // the orgs, and under the org 0 the events without an org and the last_crl
-// records of the CAs of NewTestCA. Users and logins are not counted: the tests
-// of the auth service keep the ones of their fixed addresses.
+// records of the CAs of NewTestCA, and the users and the logins with the
+// generated IDs.
 func (g *OrgGuard) Left(ctx context.Context, db rowsDB) (map[uint64]map[string]int64, error) {
 	return countRows(ctx, db, leftRowsQuery(), g.known(), pq.Array(testCAKeys.all()))
 }
@@ -130,5 +130,7 @@ var leftRowsQuery = sync.OnceValue(func() string {
 	return orgRowsQuery() +
 		unionAll + withoutOrg(schema.EventTableInfo.Name,
 		schema.Event.OrgID.Name+" IS NULL AND "+schema.Event.ID.Name+" = ANY($1)") +
-		unionAll + withoutOrg(schema.LastCrlTableInfo.Name, schema.LastCrl.Ikid.Name+" = ANY($2)")
+		unionAll + withoutOrg(schema.LastCrlTableInfo.Name, schema.LastCrl.Ikid.Name+" = ANY($2)") +
+		unionAll + withoutOrg(schema.UserTableInfo.Name, schema.User.ID.Name+" = ANY($1)") +
+		unionAll + withoutOrg(schema.LoginTableInfo.Name, schema.Login.ID.Name+" = ANY($1)")
 })

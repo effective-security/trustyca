@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver/roles"
+	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/restserver"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/porto/xhttp/httperror"
@@ -43,8 +45,23 @@ import (
 
 const (
 	invitationRequired = "you are not invited to any org"
-	DefaultTokenTTL    = 48 * time.Hour
-	DefaultOTCSeconds  = 30
+	// invalidOTC is the answer to a one-time code that is not there
+	invalidOTC = "invalid otc"
+	// otcUnread and otcUnused are the messages of an exchange whose code the
+	// cache did not return, or did not remove
+	otcUnread = "unable to read otc"
+	otcUnused = "unable to use otc"
+	// otcKeyPrefix is the prefix of the cache key of a one-time code, which
+	// ends with the code
+	otcKeyPrefix = "/auth/otc/"
+	// otcLength and otcAlphabet are the form of a one-time code: newOTC makes
+	// it and isOTC checks it. The alphabet is the one of
+	// certutil.RandomString, which does not export it.
+	otcLength   = 32
+	otcAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
+	DefaultTokenTTL   = 48 * time.Hour
+	DefaultOTCSeconds = 30
 
 	// claimProvider is the claim of a token that names the identity
 	// provider of the login, by the name of its pb.IDP_Enum value
@@ -471,7 +488,7 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 		}
 		setAuthCookie(w, ccfg, tokenStr, values.Select(st.RememberMe, validFor, 0))
 	case pb.OAuthResponseTypeCode:
-		otc := certutil.RandomString(32)
+		otc := newOTC()
 		protectedToken := OTCState{
 			Token:               tokenStr,
 			ExpiresIn:           uint32(validFor.Seconds()),
@@ -483,9 +500,9 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 			writeOauthError(w, r, st, httperror.Unexpected("failed to protect Access Token").WithCause(err))
 			return
 		}
-		err = s.cache.Set(ctx, fmt.Sprintf("/auth/otc/%s", otc), data, DefaultOTCSeconds*time.Second)
+		err = s.cache.Set(ctx, otcKeyPrefix+otc, data, DefaultOTCSeconds*time.Second)
 		if err != nil {
-			writeOauthError(w, r, st, httperror.Unexpected("failed to set otc").WithCause(err))
+			writeOauthError(w, r, st, httperror.Unexpected("failed to set otc").WithCause(otcCacheError(err)))
 			return
 		}
 
@@ -878,29 +895,97 @@ func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oaut
 	return u, res, nil
 }
 
+// otcError is a failure of the cache of the one-time codes without the code:
+// the cache names the key in its errors, and the key ends with the code, which
+// no log may have. It has no Unwrap, since a log writes the texts of what an
+// error wraps; errors.Is and errors.As find what the failure is.
+type otcError struct {
+	err  error
+	text string
+}
+
+// otcCacheError returns the failure of the cache for the log. Its text is the
+// one of the first error in the chain that does not name the key.
+func otcCacheError(err error) error {
+	res := &otcError{
+		err:  err,
+		text: fmt.Sprintf("%T", errors.UnwrapAll(err)),
+	}
+	for cause := err; cause != nil; cause = errors.UnwrapOnce(cause) {
+		text := cause.Error()
+		if !strings.Contains(text, otcKeyPrefix) {
+			res.text = text
+			break
+		}
+	}
+	return errors.WithStack(res)
+}
+
+// Error returns the text of the failure, without the code
+func (e *otcError) Error() string {
+	return "cache of the one-time codes: " + e.text
+}
+
+// Is reports whether the failure is the target, for errors.Is
+func (e *otcError) Is(target error) bool {
+	return stderrors.Is(e.err, target)
+}
+
+// As finds an error of the type of the target in the failure, for errors.As
+func (e *otcError) As(target any) bool {
+	return errors.As(e.err, target)
+}
+
+// newOTC returns a new one-time code
+func newOTC() string {
+	return certutil.RandomString(otcLength)
+}
+
+// isOTC reports whether the code has the form of the codes that newOTC makes
+func isOTC(code string) bool {
+	return len(code) == otcLength && strings.Trim(code, otcAlphabet) == ""
+}
+
+// ExchangeCode returns the token of a login for its one-time code and the
+// verifier of its challenge. The form of the code is checked before the cache
+// is read: a code of another form is answered as one that is not there
+// (unknown, used, past its time), which is PermissionDenied. A cache that does
+// not answer refuses nothing: the error is the one of failedCheck, and no
+// token is returned. A code is deleted once it is read and before the verifier
+// is checked, so a later exchange does not find it; a failed read leaves it as
+// it was, for another try until its time ends.
 func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest) (*pb.Token, error) {
-	if req.Code == "" || req.Verifier == "" {
+	if !isOTC(req.Code) {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidOTC)
+	}
+	if req.Verifier == "" {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "invalid code or verifier")
 	}
 
-	key := fmt.Sprintf("/auth/otc/%s", req.Code)
+	key := otcKeyPrefix + req.Code
 	// read as the string it was stored as: the memory cache of a
 	// deployment without Redis encodes a value by its type, and a string
 	// does not come back as bytes
 	var data string
 	err := s.cache.Get(ctx, key, &data)
-	if err != nil || data == "" {
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "invalid otc")
+	// errors.Is of the standard library compares by identity: the one of
+	// cockroachdb also takes another error of the same type and text
+	missing := stderrors.Is(err, cache.ErrNotFound)
+	if err != nil && !missing {
+		return nil, failedCheck(ctx, otcCacheError(err), otcUnread)
+	}
+	if missing || data == "" {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidOTC)
 	}
 	err = s.cache.Delete(ctx, key)
 	if err != nil {
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "unable to use otc").WithCause(err)
+		return nil, failedCheck(ctx, otcCacheError(err), otcUnused)
 	}
 
 	var protectedToken OTCState
 	err = dataprotection.UnprotectObject(ctx, s.dataprotection, data, &protectedToken)
 	if err != nil {
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "invalid otc")
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidOTC)
 	}
 	challenge := req.Verifier
 	if protectedToken.CodeChallengeMethod == "S256" {
