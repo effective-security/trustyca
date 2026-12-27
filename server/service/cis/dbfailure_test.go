@@ -20,6 +20,7 @@ var dbFailures = []string{
 	"dial tcp: lookup db.internal: server not found",
 	"pq: could not read block 404 of relation base/16384/2611",
 	"pq: invalid memory alloc request size",
+	"pq: unexpected state: no rows in result set",
 }
 
 // requireServerFailure checks the answer for a failure of the DB: Internal,

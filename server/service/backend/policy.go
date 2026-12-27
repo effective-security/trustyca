@@ -85,7 +85,7 @@ func (s *Service) SetPolicy(ctx context.Context, req *privpb.SetPolicyRequest) (
 func readPolicy(ctx context.Context, store db.AuthorityTx, orgID, projectID xdb.ID) (*model.CaPolicy, error) {
 	policy, err := store.GetPolicy(ctx, orgID.UInt64(), projectID.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return model.DefaultPolicy(orgID), nil
 		}
 		return nil, shared.CallError(ctx, err, "unable to read the approval policy")

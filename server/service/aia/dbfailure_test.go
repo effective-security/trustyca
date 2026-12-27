@@ -13,6 +13,7 @@ import (
 	"github.com/effective-security/xlog"
 	"github.com/stretchr/testify/assert"
 	"golang.org/x/crypto/ocsp"
+	"google.golang.org/grpc/codes"
 )
 
 // TestService_SignOCSP_FailureLogged checks that the log has the cause of an
@@ -34,4 +35,29 @@ func TestService_SignOCSP_FailureLogged(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(out.String(), "reason=sign_ocsp"), out.String())
 	assert.Contains(t, out.String(), "unable to get certificate")
 	assert.Equal(t, 1, strings.Count(out.String(), failure), out.String())
+	assert.Contains(t, out.String(), "level=E")
+
+	// a failure of the backend is an error, and what it refuses a warning
+	for _, tc := range []struct {
+		err   error
+		level string
+	}{
+		{httperror.Unexpected("failed"), "level=E"},
+		{errors.New("plain failure"), "level=E"},
+		{httperror.NewGrpc(codes.Unavailable, "down"), "level=E"},
+		{httperror.NotFound("unknown issuer"), "level=W"},
+		{httperror.InvalidRequest("malformed"), "level=W"},
+		{httperror.Timeout("ended"), "level=W"},
+	} {
+		out.Reset()
+		e.ca.setFail(tc.err)
+		e.post(t, pb.PathForOCSP, e.ocspRequest(t, e.leafCrt, crypto.SHA256))
+		var line string
+		for l := range strings.Lines(out.String()) {
+			if strings.Contains(l, "reason=sign_ocsp") {
+				line = l
+			}
+		}
+		assert.Contains(t, line, tc.level, "%v", tc.err)
+	}
 }

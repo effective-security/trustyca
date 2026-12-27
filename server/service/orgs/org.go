@@ -77,6 +77,9 @@ func (s *Service) UpdateOrg(ctx context.Context, req *pb.UpdateOrgRequest) (*pb.
 	if err != nil {
 		return nil, err
 	}
+	if req.Name == "" && req.Description == "" {
+		return nil, noFieldToUpdate(ctx)
+	}
 	org, err := s.db.UpdateOrg(ctx, &query.UpdateOrgRequest{ID: orgID.UInt64(), Name: req.Name, Description: req.Description})
 	if err != nil {
 		return nil, shared.CallError(ctx, err, "failed to update org")

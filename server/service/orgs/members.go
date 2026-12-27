@@ -7,6 +7,7 @@ import (
 	"github.com/effective-security/porto/xhttp/httperror"
 	pb "github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
@@ -212,7 +213,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 			Description("%s added as %s", user.Email, member.Role.DisplayName()).
 			Emit(s.db)
 	} else {
-		if !xdb.IsNotFoundError(err) {
+		if !db.IsNotFound(err) {
 			// the user may exist: do not invite
 			return nil, shared.CallError(ctx, err, "request failed")
 		}

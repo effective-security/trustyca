@@ -26,7 +26,8 @@ func (p *Provider) LoginUser(ctx context.Context, m *model.Login) (*model.Login,
 	login.Email = strings.ToLower(login.Email)
 	login.Name = cmp.Or(login.Name, login.Email)
 
-	err := validateRow(login)
+	// the identity is the one the provider of the login gave
+	err := xdb.Validate(login)
 	if err != nil {
 		return nil, nil, err
 	}

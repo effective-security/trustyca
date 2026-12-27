@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-116.
+not, since an item is removed when it is fixed. The next free ID is F-119.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -40,8 +40,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-107 | server/appcontainer: dataSourceFiles, checkSQL; lib/pq: sslClientCertificates, pgpass | A file of the DB connection that the driver skips is not reported | correctness | LOW      | Open           |
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
 | F-113 | server/service/auth: findAPIKey, ExchangeCode | A login that the DB or the cache could not check is answered as a refusal | correctness | LOW      | Open           |
-| F-114 | server/service/orgs: RegisterProject, UpdateProject, UpdateOrg; internal/db/pgsql | A taken project alias and an update without changes are answered as a failure of the server | api | LOW      | Open           |
 | F-115 | server/service/auth: Test_CallbackHandler, the other tests that sign in a fixed address; server/service/auth/testdata | The auth tests keep the users of their fixed addresses in the DB | test gap    | LOW      | Open           |
+| F-116 | internal/db/pgsql: the reads that wrap their error with xdb.CheckNotFoundError | An error of the driver with the words of sql.ErrNoRows is taken for a row that is not found | correctness | LOW      | Open           |
 
 ## Details
 
@@ -406,15 +406,6 @@ way. Fix: refuse only a key or a code that is not found, and answer any other
 failure as one of the server (`shared.CallError`), which `AuthenticateAPIKey`
 must then return as it is.
 
-### F-114: A change the DB refuses is answered as a failure of the server
-
-`RegisterProject` with an alias that another project of the org has violates
-`unique_project_org_alias`, and `UpdateProject` and `UpdateOrg` without a
-change fail with `no changes to update`: the services answer both with
-Internal, HTTP 500, and the caller does not learn what to change. Fix: map the
-violation to AlreadyExists (`db.IsUniqueViolation`), and refuse an empty update
-as InvalidArgument in the service.
-
 ### F-115: The auth tests keep the users of their fixed addresses in the DB
 
 The tests of `server/service/auth` that sign in the user of a file in
@@ -427,3 +418,13 @@ users at the end is not safe while another run uses the same database and
 signs the same addresses in. Fix: have the stub of the identity provider answer
 an address that no other test uses, as `newEmail` makes one, and delete the
 user with `deleteUserOnCleanup`.
+
+### F-116: A driver error with the words of sql.ErrNoRows is taken for a missing row
+
+The reads of one row in `internal/db/pgsql` return their error through
+`xdb.CheckNotFoundError`, which makes an `xdb.ErrorNotFound` of
+`sql.ErrNoRows` and also of any error whose text contains "no rows in result
+set". Such a failure of the DB would be answered as not found, whatever
+`db.IsNotFound` checks after it. No error of PostgreSQL or of the driver with
+these words is known. Fix: compare with `sql.ErrNoRows` by `errors.Is`, in
+`xdb` or in a function of the provider that replaces the 45 calls.

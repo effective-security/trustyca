@@ -242,7 +242,7 @@ func (s *Service) GetIssuer(ctx context.Context, req *privpb.GetIssuerRequest) (
 		// row of it each
 		row, err = s.db.GetOrgIssuerBySKID(ctx, orgID.UInt64(), req.IKID)
 		if err != nil {
-			if xdb.IsNotFoundError(err) {
+			if db.IsNotFound(err) {
 				return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 			}
 			return nil, shared.CallError(ctx, err, "unable to find issuer")
@@ -323,7 +323,7 @@ func (s *Service) parentRow(ctx context.Context, orgID, projectID xdb.ID, parent
 	}
 	parent, err := s.db.GetIssuer(ctx, id.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "parent issuer not found")
 		}
 		return nil, shared.CallError(ctx, err, "unable to find parent issuer")

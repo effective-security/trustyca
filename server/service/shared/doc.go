@@ -21,4 +21,13 @@
 //	if err != nil {
 //		return nil, shared.CallError(ctx, err, "failed to get org")
 //	}
+//
+// ServerError is the answer for a failed call of what is not the service's own,
+// as a cloud KMS: the status of the error is the one of that call, not of the
+// request, and is not kept.
+//
+//	token, err := s.JwtSigner.Sign(ctx, claims)
+//	if err != nil {
+//		return nil, shared.ServerError(ctx, err, "failed to sign JWT")
+//	}
 package shared

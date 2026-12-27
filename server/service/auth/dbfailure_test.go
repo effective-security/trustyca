@@ -13,6 +13,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/server/service/auth"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -27,6 +28,7 @@ var dbFailures = []string{
 	"dial tcp: lookup db.internal: server not found",
 	"pq: could not read block 404 of relation base/16384/2611",
 	"pq: invalid memory alloc request size",
+	"pq: unexpected state: no rows in result set",
 }
 
 // requireServerFailure checks the answer for a failure of the DB: Internal,
@@ -104,13 +106,52 @@ func Test_DbFailure(t *testing.T) {
 
 	// a user who does not exist is refused
 	_, missing := testDb.GetUser(t.Context(), testDb.NextID().UInt64())
-	require.True(t, xdb.IsNotFoundError(missing), "%v", missing)
+	require.True(t, db.IsNotFound(missing), "%v", missing)
 	_, err := shared.WithDb(&failingUserDb{OrgsDb: testDb, err: missing}).SelectOrg(ctx, &pb.SelectOrgRequest{OrgID: org.ID.String()})
 	assert.Equal(t, codes.PermissionDenied, status.Code(err))
 
 	// a project that does not exist is not found
 	_, missing = testDb.GetProject(t.Context(), testDb.NextID().UInt64())
-	require.True(t, xdb.IsNotFoundError(missing), "%v", missing)
+	require.True(t, db.IsNotFound(missing), "%v", missing)
 	err = authenticate(shared.WithDb(&failingDb{OrgsDb: testDb, err: missing}))
 	assert.Equal(t, codes.NotFound, status.Code(err))
+}
+
+// failingSigner is a signer of tokens whose key does not sign
+type failingSigner struct {
+	jwt.Signer
+	err error
+}
+
+func (f *failingSigner) Sign(context.Context, jwt.MapClaims) (string, error) {
+	return "", f.err
+}
+
+// Test_SignerFailure checks that a token that is not signed is a failure of the
+// server: the client of a cloud KMS returns errors with a gRPC status, which is
+// the answer of the KMS to the server and not the one of the request
+func Test_SignerFailure(t *testing.T) {
+	t.Parallel()
+	const msg = "failed to sign JWT"
+	service := *testServer.Service(auth.ServiceName).(*auth.Service)
+	owner, org := newOwnerOrg(t)
+	key := registerAPIKey(t, org.ID, xdb.ID(0), time.Now().Add(time.Hour))
+	ctx := tokenCtx(owner.ID.String(), "", map[string]any{
+		"sub":   owner.ID.String(),
+		"email": owner.Email,
+	})
+
+	for _, code := range []codes.Code{codes.Unauthenticated, codes.PermissionDenied, codes.NotFound} {
+		failure := status.Error(code, "the key of the server")
+		service.JwtSigner = &failingSigner{Signer: service.JwtSigner, err: failure}
+
+		_, err := service.SelectOrg(ctx, &pb.SelectOrgRequest{OrgID: org.ID.String()})
+		requireServerFailure(t, err, msg, failure)
+
+		now := time.Now().UTC().Format(time.RFC3339)
+		_, err = service.AuthenticateAPIKey(apiKeyCtx(t,
+			"authorization", apiKeyAuthorization(key.Key, key.Secret, now),
+			"timestamp", now), &emptypb.Empty{})
+		requireServerFailure(t, err, msg, failure)
+	}
 }

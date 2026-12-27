@@ -124,7 +124,7 @@ func (s *Service) deleteUpstreamIssuer(ctx context.Context, orgID xdb.ID, row *m
 	deleted, err := s.db.DeleteUpstreamIssuer(ctx, orgID.UInt64(), row.ID.UInt64())
 	if err != nil {
 		switch {
-		case xdb.IsNotFoundError(err):
+		case db.IsNotFound(err):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 		case errors.Is(err, db.ErrIssuerInUse):
 			return nil, preconditionFailed(ctx, "an issuer of the org is under the upstream CA: it is removed after them")
@@ -174,7 +174,7 @@ func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (
 	}
 	row, err := s.db.GetOrgIssuerBySKID(ctx, orgID.UInt64(), ikid)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, upstreamNotFoundMsg)
 		}
 		return nil, shared.CallError(ctx, err, "unable to find issuer")
@@ -188,7 +188,7 @@ func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (
 	}
 	current, err := s.db.GetCrl(ctx, ikid)
 	if err != nil {
-		if !xdb.IsNotFoundError(err) {
+		if !db.IsNotFound(err) {
 			return nil, shared.CallError(ctx, err, "unable to find CRL")
 		}
 		current = nil
@@ -221,7 +221,7 @@ func (s *Service) ImportCrl(ctx context.Context, req *privpb.ImportCrlRequest) (
 				stale.CrlNumber, stale.ThisUpdate.UTC().Format(time.RFC3339))
 		case errors.Is(err, db.ErrIssuerKeyConflict):
 			return nil, preconditionFailed(ctx, "the key of the CA is in the deployment: its CRL is published, not imported")
-		case xdb.IsNotFoundError(err):
+		case db.IsNotFound(err):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, upstreamNotFoundMsg)
 		}
 		return nil, shared.CallError(ctx, err, "failed to import CRL")

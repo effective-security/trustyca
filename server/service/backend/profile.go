@@ -384,11 +384,11 @@ type profileFinder interface {
 // then in the org, or nil when there is none
 func resolvedProfile(ctx context.Context, store profileFinder, orgID, projectID xdb.ID, label string) (*model.CertificateProfile, error) {
 	row, err := store.FindProfile(ctx, orgID.UInt64(), projectID.UInt64(), label)
-	if err != nil && xdb.IsNotFoundError(err) && !projectID.IsZero() {
+	if err != nil && db.IsNotFound(err) && !projectID.IsZero() {
 		row, err = store.FindProfile(ctx, orgID.UInt64(), 0, label)
 	}
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, nil
 		}
 		return nil, err

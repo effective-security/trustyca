@@ -12,6 +12,7 @@ import (
 	"github.com/effective-security/porto/xhttp/marshal"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/server/service/shared"
@@ -123,7 +124,7 @@ func (s *Service) selectOrgToken(ctx context.Context, req *pb.SelectOrgRequest) 
 
 	user, err := s.db.GetUser(ctx, userID.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "unable to find user").WithCause(err)
 		}
 		return nil, shared.CallError(ctx, err, "unable to find user")
@@ -164,7 +165,7 @@ func (s *Service) selectOrgToken(ctx context.Context, req *pb.SelectOrgRequest) 
 	// the new token keeps the original expiry
 	tokenStr, err := s.JwtSigner.Sign(ctx, claims)
 	if err != nil {
-		return nil, shared.CallError(ctx, err, "failed to sign JWT")
+		return nil, shared.ServerError(ctx, err, "failed to sign JWT")
 	}
 
 	res := &pb.UserTokenResponse{

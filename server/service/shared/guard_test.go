@@ -16,47 +16,74 @@ import (
 )
 
 const (
-	// httperrorPath is the package whose Wrap reads the status of a plain
-	// error from its text
 	httperrorPath = "github.com/effective-security/porto/xhttp/httperror"
+	xdbPath       = "github.com/effective-security/xdb"
 	// moduleRoot is the root of the module, from this package
 	moduleRoot = "../../.."
 )
 
-// textWrappers are the functions of httperror that do it
-var textWrappers = []string{"Wrap", "WrapWithCtx"}
+// textReader is a package with functions that read the class of a plain error
+// from its text
+type textReader struct {
+	// name is the one of the package
+	name  string
+	funcs []string
+}
 
-// textWraps returns the positions in the file where it names one of
-// textWrappers, called or not, under any name of the import
-func textWraps(fset *token.FileSet, file *ast.File) []string {
-	var name string
+// textReaders are those packages, by import path
+var textReaders = map[string]textReader{
+	httperrorPath: {
+		name:  "httperror",
+		funcs: []string{"Wrap", "WrapWithCtx", "IsNotFound", "IsInvalidRequestError", "IsInvalidModel", "IsTimeout"},
+	},
+	xdbPath: {
+		name:  "xdb",
+		funcs: []string{"IsNotFoundError"},
+	},
+}
+
+// textUses returns the positions in the file where it names one of the
+// functions of textReaders, called or not, under any name of the import: a
+// file may import a package more than once
+func textUses(fset *token.FileSet, file *ast.File) []string {
+	// the functions by the name of the import; "." is the file itself
+	banned := map[string][]string{}
 	for _, spec := range file.Imports {
 		path, err := strconv.Unquote(spec.Path.Value)
-		if err != nil || path != httperrorPath {
+		if err != nil {
 			continue
 		}
-		name = "httperror"
+		reader, ok := textReaders[path]
+		if !ok {
+			continue
+		}
+		name := reader.name
 		if spec.Name != nil {
 			name = spec.Name.Name
 		}
+		banned[name] = append(banned[name], reader.funcs...)
 	}
-	if name == "" {
+	if len(banned) == 0 {
 		return nil
 	}
 	var found []string
+	// the names after a dot, which are not of the file itself
+	selected := map[*ast.Ident]bool{}
 	ast.Inspect(file, func(n ast.Node) bool {
 		var fn *ast.Ident
+		var names []string
 		switch n := n.(type) {
 		case *ast.SelectorExpr:
-			if x, ok := n.X.(*ast.Ident); ok && x.Name == name {
-				fn = n.Sel
+			selected[n.Sel] = true
+			if x, ok := n.X.(*ast.Ident); ok {
+				fn, names = n.Sel, banned[x.Name]
 			}
 		case *ast.Ident:
-			if name == "." {
-				fn = n
+			if !selected[n] {
+				fn, names = n, banned["."]
 			}
 		}
-		if fn != nil && slices.Contains(textWrappers, fn.Name) {
+		if fn != nil && slices.Contains(names, fn.Name) {
 			found = append(found, fset.Position(fn.Pos()).String())
 		}
 		return true
@@ -64,10 +91,11 @@ func textWraps(fset *token.FileSet, file *ast.File) []string {
 	return found
 }
 
-// TestNoTextStatus checks that no code of the server answers with
-// httperror.Wrap or WrapWithCtx, which make a bad request or not found of a
-// failure whose text has such a word: CallError decides by the type of the
-// error, and it is the only caller, for an error that has its status.
+// TestNoTextStatus checks that no code of the server reads the class of an
+// error from its text with a function of textReaders, which make a bad request
+// or not found of a failure whose text has such a word: CallError and
+// db.IsNotFound decide by the type of the error. CallError is the only caller
+// of httperror.WrapWithCtx, for an error that has its status.
 //
 // It reads the source, so it does not see a status that is read from a text in
 // another way.
@@ -87,12 +115,12 @@ func TestNoTextStatus(t *testing.T) {
 				return err
 			}
 			files++
-			found := textWraps(fset, file)
+			found := textUses(fset, file)
 			if path == allowed {
 				assert.Len(t, found, 1, "CallError wraps the errors that have a status")
 				return nil
 			}
-			assert.Empty(t, found, "answer with shared.CallError: httperror.Wrap reads the status from the text of the error")
+			assert.Empty(t, found, "answer with shared.CallError and ask db.IsNotFound: the function reads the text of the error")
 			return nil
 		})
 		require.NoError(t, err)
@@ -100,11 +128,14 @@ func TestNoTextStatus(t *testing.T) {
 	assert.Greater(t, files, 100, "the source of the server is read")
 }
 
-// TestTextWraps checks what the guard sees
-func TestTextWraps(t *testing.T) {
+// TestTextUses checks what the guard sees
+func TestTextUses(t *testing.T) {
 	t.Parallel()
 
-	const quoted = `"` + httperrorPath + `"`
+	const (
+		quoted    = `"` + httperrorPath + `"`
+		quotedXdb = `"` + xdbPath + `"`
+	)
 	for _, tc := range []struct {
 		name string
 		src  string
@@ -114,6 +145,16 @@ func TestTextWraps(t *testing.T) {
 		{"alias", "import he " + quoted + "\nvar e = he.Wrap(nil)", 1},
 		{"dot", "import . " + quoted + "\nvar e = Wrap(nil)", 1},
 		{"value", "import " + quoted + "\nvar wrap = httperror.Wrap", 1},
+		{"two aliases, the first", "import he " + quoted + "\nimport other " + quoted + "\nvar e = he.Wrap(nil)\nvar f = other.Status(nil)", 1},
+		{"two aliases, the second", "import he " + quoted + "\nimport other " + quoted + "\nvar e = he.Status(nil)\nvar f = other.Wrap(nil)", 1},
+		{"two aliases, both", "import he " + quoted + "\nimport " + quoted + "\nvar e = he.Wrap(nil)\nvar f = httperror.IsTimeout(nil)", 2},
+		{"alias and dot", "import . " + quoted + "\nimport he " + quoted + "\nvar e = he.Wrap(nil)\nvar f = IsNotFound(nil)", 2},
+		{"dot, other package", "import . " + quoted + "\nimport \"github.com/cockroachdb/errors\"\nvar e = errors.Wrap(Status(nil), \"x\")", 0},
+		{"predicates", "import " + quoted + "\nvar e = httperror.IsNotFound(nil) || httperror.IsInvalidRequestError(nil) || httperror.IsInvalidModel(nil) || httperror.IsTimeout(nil)", 4},
+		{"xdb", "import " + quotedXdb + "\nvar e = xdb.IsNotFoundError(nil)", 1},
+		{"xdb alias", "import x " + quotedXdb + "\nvar e = x.IsNotFoundError(nil)", 1},
+		{"other function of xdb", "import " + quotedXdb + "\nvar e = xdb.IsNotFound(nil)", 0},
+		{"both packages", "import " + quotedXdb + "\nimport " + quoted + "\nvar e = xdb.IsNotFoundError(nil) || httperror.IsNotFound(nil)", 2},
 		{"other function", "import " + quoted + "\nvar e = httperror.Unexpected(\"x\")", 0},
 		{"other package", "import \"github.com/cockroachdb/errors\"\nvar e = errors.Wrap(nil, \"x\")", 0},
 		{"comment", "import " + quoted + "\n// httperror.Wrap is not used\nvar e = httperror.Status(nil)", 0},
@@ -121,6 +162,6 @@ func TestTextWraps(t *testing.T) {
 		fset := token.NewFileSet()
 		file, err := parser.ParseFile(fset, tc.name, "package x\n"+tc.src, 0)
 		require.NoError(t, err, tc.name)
-		assert.Len(t, textWraps(fset, file), tc.exp, tc.name)
+		assert.Len(t, textUses(fset, file), tc.exp, tc.name)
 	}
 }

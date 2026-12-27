@@ -125,7 +125,7 @@ func (p *Provider) getLastCrl(ctx context.Context, ikid string) (*model.LastCrl,
 	q, _ := query.GetLastCrl()
 	last, err := xdb.QueryRow[model.LastCrl](ctx, p, q, ikid)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if query.IsNotFound(err) {
 			return nil, nil
 		}
 		return nil, errors.WithMessage(err, "unable to read the last crl of the upstream CA")
@@ -229,7 +229,7 @@ func (p *Provider) registerUpstreamIssuer(ctx context.Context, im *model.Issuer)
 		im.CrlSign,
 	)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if query.IsNotFound(err) {
 			// the org has the row
 			return nil, nil
 		}
@@ -439,7 +439,7 @@ func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (
 			if err != nil {
 				return nil, errors.WithMessage(err, "unable to move the crl of the upstream CA")
 			}
-		case !xdb.IsNotFoundError(err):
+		case !query.IsNotFound(err):
 			return nil, errors.WithMessage(err, "unable to find the upstream CA of another org")
 		}
 
@@ -511,7 +511,7 @@ func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, err
 					ThisUpdate: current.ThisUpdate,
 				})
 			}
-		case xdb.IsNotFoundError(err):
+		case query.IsNotFound(err):
 			err = tx.checkLastCrl(ctx, &im)
 			if err != nil {
 				return nil, err
@@ -522,7 +522,8 @@ func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, err
 		im.ProjectID = issuer.ProjectID
 		im.Issuer = issuer.Subject
 
-		err = validateRow(&im)
+		// the service verified the CRL, the rest is of the row of the issuer
+		err = xdb.Validate(&im)
 		if err != nil {
 			return nil, errors.WithStack(err)
 		}

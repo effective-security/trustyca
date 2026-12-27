@@ -230,7 +230,7 @@ func archiveReplaced(ctx context.Context, tx db.AuthorityTx, old *model.Issuer) 
 	}
 	_, err := tx.ArchiveIssuer(ctx, old.OrgID.UInt64(), old.ID.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return preconditionFailed(ctx, "issuer %s is no longer active", old.ID.String())
 		}
 		return shared.CallError(ctx, err, "failed to archive issuer")

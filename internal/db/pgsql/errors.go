@@ -2,6 +2,7 @@ package pgsql
 
 import (
 	"context"
+	"database/sql"
 	"net"
 	"strings"
 
@@ -10,9 +11,11 @@ import (
 	"github.com/lib/pq"
 )
 
-// The unique constraints of the CA tables, as PostgreSQL names them in a
+// The unique constraints that a caller maps, as PostgreSQL names them in a
 // violation (SQLSTATE 23505)
 const (
+	// UniqueProjectAlias is the alias of a project in its org
+	UniqueProjectAlias = "unique_project_org_alias"
 	// UniqueIssuerLabel is the label of an issuer in its org and project
 	UniqueIssuerLabel = "unique_issuer_org_project_label"
 	// UniqueIssuerSkid is the key identifier of an issuer, across the table
@@ -29,8 +32,9 @@ const (
 	// badEncodingCode is a text that the encoding of the DB does not have: a
 	// NUL character, or bytes that are not UTF-8
 	badEncodingCode = "22021"
-	// queryCanceledCode is a statement that was canceled: the driver cancels
-	// it when the context of the call ends
+	// queryCanceledCode is a statement that was canceled: by the driver when
+	// the context of the call ends, by the time limit of the DB, or by an
+	// administrator
 	queryCanceledCode = "57014"
 )
 
@@ -71,8 +75,9 @@ func (e *invalidValueError) Unwrap() error {
 
 // InvalidValue marks the error of a write as a value of the caller that the DB
 // does not store (IsInvalidValue), so that it is told from a failure of the DB
-// by its type and not by its text; nil stays nil. The DB marks what it refuses;
-// a fake of the DB does it for the models it validates.
+// by its type and not by its text; nil stays nil. The provider marks what it
+// refuses of the rows and the requests that have such a value (validateRow); a
+// fake of the DB does it for the models it validates.
 func InvalidValue(err error) error {
 	if err == nil {
 		return nil
@@ -83,23 +88,29 @@ func InvalidValue(err error) error {
 // IsInvalidValue reports whether the DB refused a value of the caller: the
 // model does not take it (InvalidValue), or it is a text that the encoding of
 // the DB does not have. Any other refusal is a failure of the server: a request
-// that names no org scope, an event the service built.
+// that names no org scope, or a row or an event that the service composed.
 func IsInvalidValue(err error) bool {
 	var invalid *invalidValueError
 	return errors.As(err, &invalid) || hasCode(err, badEncodingCode)
 }
 
-// IsCanceled reports whether the call ended with its context, canceled or past
-// its deadline, which the driver also reports as a statement that was
-// canceled. A connection that is not established in time is not a call that
-// ended: the time limit of the dial is the driver's own, and the DB does not
-// answer.
-func IsCanceled(err error) bool {
+// IsCanceled reports whether the call failed because its context ended,
+// canceled or past its deadline: the error says so itself. ctx is the context
+// of the call, or the one it is made from. Three errors say so only when ctx
+// did end: a statement that was canceled, which is also what the time limit of
+// the DB and an administrator do, a transaction that is over, which database/sql
+// rolls back when its context ends, and a connection that was not established,
+// which has a time limit of its own. Any other failure is one of the DB, also
+// after ctx ended.
+func IsCanceled(ctx context.Context, err error) bool {
 	var dial *net.OpError
-	if errors.As(err, &dial) {
-		return false
+	switch {
+	case errors.As(err, &dial):
+		return ctx.Err() != nil && errors.Is(err, ctx.Err())
+	case hasCode(err, queryCanceledCode), errors.Is(err, sql.ErrTxDone):
+		return ctx.Err() != nil
 	}
-	return errors.IsAny(err, context.Canceled, context.DeadlineExceeded) || hasCode(err, queryCanceledCode)
+	return errors.IsAny(err, context.Canceled, context.DeadlineExceeded)
 }
 
 // hasCode reports whether the error is the one of the driver with the SQLSTATE
@@ -108,8 +119,11 @@ func hasCode(err error, code string) bool {
 	return errors.As(err, &pqErr) && string(pqErr.Code) == code
 }
 
-// validateRow validates a row before it is stored: what its model refuses is a
-// value of the caller (InvalidValue)
+// validateRow validates a row that has a value of the caller, as a name, a
+// label or an uploaded certificate: what its model refuses is taken for that
+// value (InvalidValue). A row that the service composed, or whose values of the
+// caller it checked before, is validated with xdb.Validate: a refusal is then a
+// defect of the server.
 func validateRow(row xdb.Validator) error {
 	return InvalidValue(row.Validate())
 }

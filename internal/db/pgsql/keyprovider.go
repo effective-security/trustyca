@@ -177,12 +177,13 @@ func (p *Provider) UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyPr
 			req.LastCheckedAt,
 		)
 		if err != nil {
-			if xdb.IsNotFoundError(err) {
+			if query.IsNotFound(err) {
 				return nil, errors.WithStack(ErrKeyProviderChanged)
 			}
 			return nil, err
 		}
-		err = validateRow(res)
+		// the row as it is stored: the service checked the credentials
+		err = xdb.Validate(res)
 		if err != nil {
 			return nil, errors.WithStack(err)
 		}
@@ -195,7 +196,7 @@ func (p *Provider) UpdateKeyProvider(ctx context.Context, req *query.UpdateKeyPr
 func (p *Provider) keyProviderIssuerID(ctx context.Context, orgID, id uint64) (uint64, error) {
 	issuer, err := p.GetKeyProviderIssuer(ctx, orgID, id)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if query.IsNotFound(err) {
 			return 0, nil
 		}
 		return 0, err

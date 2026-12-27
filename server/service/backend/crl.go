@@ -9,6 +9,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
 	core "github.com/effective-security/trustyca/internal/ca"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/privpb"
@@ -61,7 +62,7 @@ func (s *Service) PublishCrls(ctx context.Context, req *privpb.PublishCrlsReques
 			row, err = s.db.GetOrgIssuerBySKID(ctx, orgID.UInt64(), req.IKID)
 		}
 		if err != nil {
-			if xdb.IsNotFoundError(err) {
+			if db.IsNotFound(err) {
 				return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 			}
 			return nil, shared.CallError(ctx, err, "unable to find issuer")
@@ -176,7 +177,7 @@ func (s *Service) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.Cr
 	}
 	row, err := s.db.GetCrl(ctx, req.IKID)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "CRL not found")
 		}
 		return nil, shared.CallError(ctx, err, "unable to find CRL")
@@ -187,7 +188,7 @@ func (s *Service) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.Cr
 		if row.OrgID.UInt64() != orgID.UInt64() {
 			upstream, err := s.db.GetOrgIssuerBySKID(ctx, orgID.UInt64(), req.IKID)
 			if err != nil {
-				if xdb.IsNotFoundError(err) {
+				if db.IsNotFound(err) {
 					return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "CRL not found")
 				}
 				return nil, shared.CallError(ctx, err, "unable to find issuer")

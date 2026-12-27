@@ -14,6 +14,7 @@ import (
 	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -28,6 +29,7 @@ var dbFailures = []string{
 	"dial tcp: lookup db.internal: server not found",
 	"pq: could not read block 404 of relation base/16384/2611",
 	"pq: invalid memory alloc request size",
+	"pq: unexpected state: no rows in result set",
 }
 
 // requireServerFailure checks the answer for a failure of the DB: Internal,
@@ -150,6 +152,27 @@ func TestService_DbFailure(t *testing.T) {
 				requireServerFailure(t, tc.call(cadb, orgsdb, svc, failure), tc.msg, failure)
 			}
 		})
+	}
+}
+
+// TestService_KeyProvidersFailure checks that the key providers of an org that
+// are not read are a failure of the server, also when the error has a gRPC
+// status, as the ones of the client of a cloud KMS: it is not the status of the
+// request
+func TestService_KeyProvidersFailure(t *testing.T) {
+	t.Parallel()
+	dp, err := dataprotection.NewSymmetric([]byte(testDPSeed))
+	require.NoError(t, err)
+
+	for _, code := range []codes.Code{codes.Unauthenticated, codes.PermissionDenied, codes.NotFound} {
+		tca := newTestCA(t, gomock.NewController(t))
+		own, err := core.NewOrgKeyProviders(tca.cadb, dp, core.OrgKeyProvidersConfig{Enabled: true})
+		require.NoError(t, err)
+		tca.keys.SetOrgProviders(own)
+		failure := status.Error(code, "the key of the server")
+		tca.cadb.EXPECT().GetOrgKeyProviders(gomock.Any(), uint64(1)).Return(nil, failure)
+		_, err = tca.service().GetKeyProviders(testCtx(orgAdminUser, "1"), &privpb.GetKeyProvidersRequest{})
+		requireServerFailure(t, err, "unable to read the key providers", failure)
 	}
 }
 

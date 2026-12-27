@@ -18,6 +18,7 @@ import (
 	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
+	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -33,6 +34,7 @@ var dbFailures = []string{
 	"dial tcp: lookup db.internal: server not found",
 	"pq: could not read block 404 of relation base/16384/2611",
 	"pq: invalid memory alloc request size",
+	"pq: unexpected state: no rows in result set",
 }
 
 // notFoundErr is how the DB reports a row that does not exist
@@ -150,6 +152,45 @@ func TestService_DbFailure(t *testing.T) {
 				requireServerFailure(t, tc.call(db, svc, failure), tc.msg, failure)
 			}
 		})
+	}
+}
+
+// failingProtector is a data protection provider whose key fails after it
+// protected a number of values
+type failingProtector struct {
+	dataprotection.Provider
+	protects int
+	err      error
+}
+
+func (f *failingProtector) Protect(_ context.Context, data []byte) ([]byte, error) {
+	if f.protects == 0 {
+		return nil, f.err
+	}
+	f.protects--
+	return data, nil
+}
+
+// TestService_ProtectFailure checks that a key or a secret that is not
+// protected is a failure of the server: the client of a cloud KMS returns
+// errors with a gRPC status, which is the answer of the KMS to the server and
+// not the one of the request
+func TestService_ProtectFailure(t *testing.T) {
+	t.Parallel()
+
+	for protects, msg := range []string{"failed to protect key", "failed to protect secret"} {
+		for _, code := range []codes.Code{codes.Unauthenticated, codes.PermissionDenied, codes.NotFound} {
+			db := mocktrustycadb.NewMockOrgsDb(gomock.NewController(t))
+			db.EXPECT().NextID().Return(xdb.NewID(555))
+			failure := status.Error(code, "the key of the server")
+			svc := &Service{
+				db:             db,
+				authorizer:     newFakeAuthorizer(orgGrant(42, pb.Role_Admin)),
+				dataprotection: &failingProtector{protects: protects, err: failure},
+			}
+			_, err := svc.CreateAPIKey(testCtx("42", "1"), &pb.CreateAPIKeyRequest{Label: "ci"})
+			requireServerFailure(t, err, msg, failure)
+		}
 	}
 }
 

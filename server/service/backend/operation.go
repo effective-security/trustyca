@@ -841,7 +841,7 @@ func (op *activateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 		switch {
 		case db.IsUniqueViolation(err, db.UniqueIssuerLabel):
 			return nil, labelTaken(ctx, op.row.Label)
-		case xdb.IsNotFoundError(err):
+		case db.IsNotFound(err):
 			return nil, preconditionFailed(ctx, "issuer is not pending")
 		case db.IsUniqueViolation(err, db.UniqueIssuerSkid):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "issuer key is already registered")
@@ -1020,7 +1020,7 @@ func (op *updateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operatio
 	s := op.s
 	updated, err := tx.UpdateIssuer(ctx, op.update)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 		}
 		return nil, shared.CallError(ctx, err, "failed to update issuer")

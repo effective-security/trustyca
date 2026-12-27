@@ -30,7 +30,8 @@ func (p *Provider) RegisterCertificate(ctx context.Context, m *model.Certificate
 		return nil, errors.New("invalid status: cannot register a revoked certificate")
 	}
 
-	err := validateRow(&im)
+	// the service checked the values of the caller before the issuer signed
+	err := xdb.Validate(&im)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

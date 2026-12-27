@@ -155,7 +155,7 @@ func (s *Service) UpdateCertificateLabel(ctx context.Context, req *privpb.Update
 	}
 	res, err := s.db.UpdateCertificate(ctx, upd)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "certificate not found")
 		}
 		return nil, shared.CallError(ctx, err, "failed to update certificate")
@@ -224,7 +224,7 @@ func (s *Service) RevokeCertificate(ctx context.Context, req *privpb.RevokeCerti
 		switch {
 		case errors.Is(err, db.ErrAlreadyRevoked):
 			return nil, preconditionFailed(ctx, "certificate is already revoked")
-		case xdb.IsNotFoundError(err):
+		case db.IsNotFound(err):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "certificate not found")
 		}
 		logger.ContextKV(ctx, xlog.ERROR,
@@ -326,7 +326,7 @@ func (s *Service) findCertificate(ctx context.Context, orgID xdb.ID, sel *certif
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "certificate ID, SKID, SHA-256 or issuer serial is required")
 	}
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "certificate not found")
 		}
 		return nil, shared.CallError(ctx, err, "unable to find certificate")

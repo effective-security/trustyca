@@ -742,7 +742,7 @@ func (s *Service) ceremony(ctx context.Context, reqOrgID, reqProjectID, idVal, m
 	}
 	row, err := s.db.GetCeremony(ctx, id.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "ceremony not found")
 		}
 		return nil, shared.CallError(ctx, err, "unable to find ceremony")

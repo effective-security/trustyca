@@ -58,7 +58,7 @@ func (s *tenantScope) Org(ctx context.Context, reqOrgID string) (xdb.ID, error) 
 	}
 	org, err := s.orgs.GetOrg(ctx, orgID.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return xdb.ID(0), httperror.NewGrpcFromCtx(ctx, codes.NotFound, "org not found")
 		}
 		return xdb.ID(0), shared.CallError(ctx, err, "unable to find org")
@@ -218,7 +218,7 @@ func (s *tenantScope) Issuer(ctx context.Context, orgID, projectID xdb.ID, idVal
 	}
 	row, err := s.db.GetIssuer(ctx, id.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 		}
 		return nil, shared.CallError(ctx, err, "unable to find issuer")
@@ -252,11 +252,11 @@ func (s *tenantScope) VisibleIssuer(ctx context.Context, orgID xdb.ID, row *mode
 // org when the project has none, from the DB
 func (s *tenantScope) IssuerByLabel(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.Issuer, error) {
 	row, err := s.db.FindIssuer(ctx, orgID.UInt64(), projectID.UInt64(), label)
-	if err != nil && xdb.IsNotFoundError(err) && !projectID.IsZero() {
+	if err != nil && db.IsNotFound(err) && !projectID.IsZero() {
 		row, err = s.db.FindIssuer(ctx, orgID.UInt64(), 0, label)
 	}
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found: %s", label)
 		}
 		return nil, shared.CallError(ctx, err, "unable to find issuer")
@@ -276,7 +276,7 @@ func (s *tenantScope) Profile(ctx context.Context, orgID, projectID xdb.ID, idVa
 	}
 	row, err := s.db.GetProfile(ctx, id.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "profile not found")
 		}
 		return nil, shared.CallError(ctx, err, "unable to find profile")
@@ -295,11 +295,11 @@ func (s *tenantScope) Profile(ctx context.Context, orgID, projectID xdb.ID, idVa
 // the org when the project has none, from the DB
 func (s *tenantScope) ProfileByLabel(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.CertificateProfile, error) {
 	row, err := s.db.FindProfile(ctx, orgID.UInt64(), projectID.UInt64(), label)
-	if err != nil && xdb.IsNotFoundError(err) && !projectID.IsZero() {
+	if err != nil && db.IsNotFound(err) && !projectID.IsZero() {
 		row, err = s.db.FindProfile(ctx, orgID.UInt64(), 0, label)
 	}
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "profile not found: %s", label)
 		}
 		return nil, shared.CallError(ctx, err, "unable to find profile")

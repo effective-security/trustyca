@@ -231,14 +231,14 @@ func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPRe
 	}
 	crt, err := s.db.GetCertificateByIssuerSerial(ctx, ikid, serial)
 	switch {
-	case err != nil && xdb.IsNotFoundError(err):
+	case err != nil && db.IsNotFound(err):
 		oreq.Status = authority.OCSPStatusUnknown
 	case err != nil:
 		return nil, shared.CallError(ctx, err, "unable to get certificate")
 	case crt.Status == pb.CertificateStatus_Revoked:
 		revoked, err := s.db.GetRevoked(ctx, &query.GetRevokedRequest{CertificateID: crt.ID.UInt64()})
 		if err != nil {
-			if xdb.IsNotFoundError(err) {
+			if db.IsNotFound(err) {
 				// a Revoked certificate always has its revocation: the two
 				// are written in one transaction
 				logger.ContextKV(ctx, xlog.ERROR,

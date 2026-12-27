@@ -32,7 +32,7 @@ func (s *Service) ListEvents(ctx context.Context, req *pb.ListEventsRequest) (*p
 	if keyProject := tctx.ProjectID(); tctx.IsAPIKey() && !keyProject.IsZero() {
 		// a restricted key lists the events of its project only
 		if !projectID.IsZero() && projectID.UInt64() != keyProject.UInt64() {
-			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "project not found")
+			return nil, projectNotFound(ctx)
 		}
 		projectID = keyProject
 	}

@@ -66,13 +66,31 @@ func TestCallError(t *testing.T) {
 
 		{name: "canceled", err: context.Canceled, exp: timeout},
 		{name: "deadline", err: context.DeadlineExceeded, exp: timeout},
-		{name: "statement canceled", err: &pq.Error{Code: "57014", Message: "canceling statement due to user request"}, exp: timeout},
+		{
+			name: "statement canceled with the request",
+			ctx:  ended,
+			err:  &pq.Error{Code: "57014", Message: "canceling statement due to user request"},
+			exp:  timeout,
+		},
+		{
+			// the time limit of the DB, or an administrator
+			name: "statement canceled by the DB",
+			err:  &pq.Error{Code: "57014", Message: "canceling statement due to statement timeout"},
+			exp:  server,
+		},
 		{
 			name: "canceled with a text of the DB",
 			err:  fmt.Errorf("pq: invalid relation 404 not found: %w", context.Canceled),
 			exp:  timeout,
 		},
-		{name: "request ended", ctx: ended, err: errors.New("driver: bad connection"), exp: timeout},
+		{
+			// the end of the request does not hide the failure from the log
+			name: "bad connection, request ended",
+			ctx:  ended,
+			err:  errors.New("driver: bad connection"),
+			exp:  server,
+		},
+		{name: "invalid value, request ended", ctx: ended, err: db.InvalidValue(errors.New("name is required")), exp: invalid},
 		{name: "request ended, not found", ctx: ended, err: sql.ErrNoRows, exp: notFound},
 		{
 			// the time limit of the dial is not the one of the request
@@ -130,6 +148,36 @@ func TestCallError(t *testing.T) {
 func TestCallError_Nil(t *testing.T) {
 	t.Parallel()
 	assert.True(t, shared.CallError(t.Context(), nil, "request failed") == nil)
+	assert.True(t, shared.ServerError(t.Context(), nil, "request failed") == nil)
+}
+
+// TestServerError checks that the failure of a callee that is not the
+// service's own is a failure of the server, whatever status the error has
+func TestServerError(t *testing.T) {
+	t.Parallel()
+
+	const msg = "failed to sign JWT"
+	ctx := correlation.WithID(t.Context())
+	for _, err := range []error{
+		errors.New("invalid key: not found"),
+		status.Error(codes.Unauthenticated, "invalid credentials"),
+		status.Error(codes.PermissionDenied, "no permission to use the key"),
+		status.Error(codes.NotFound, "key not found"),
+		errors.WithMessage(status.Error(codes.InvalidArgument, "bad digest"), "unable to sign"),
+		httperror.NewGrpc(codes.PermissionDenied, "denied"),
+		httperror.NewMany(http.StatusTooManyRequests, httperror.CodeRateLimitExceeded, "slow down"),
+		sql.ErrNoRows,
+	} {
+		res := shared.ServerError(ctx, err, msg)
+		var he *httperror.Error
+		require.True(t, errors.As(res, &he), "%v", err)
+		assert.Equal(t, http.StatusInternalServerError, he.HTTPStatus, "%v", err)
+		assert.Equal(t, httperror.CodeUnexpected, he.Code, "%v", err)
+		assert.Equal(t, codes.Internal, status.Code(res), "%v", err)
+		assert.Equal(t, msg, status.Convert(res).Message(), "%v", err)
+		assert.Equal(t, err, he.Cause(), "the cause is kept for the log")
+		assert.Equal(t, correlation.ID(ctx), he.RequestID)
+	}
 }
 
 // TestCallError_Request checks that the answer has the ID of the request, and

@@ -5,10 +5,10 @@ import (
 
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/trustyca/server/service/shared"
-	"github.com/effective-security/xdb"
 	"google.golang.org/grpc/codes"
 )
 
@@ -41,7 +41,7 @@ func (s *Service) ListCertificates(ctx context.Context, req *privpb.ListAllCerti
 		case err == nil:
 			scope.allOrgs = false
 			scope.orgID = issuer.OrgID.UInt64()
-		case !xdb.IsNotFoundError(err):
+		case !db.IsNotFound(err):
 			return nil, shared.CallError(ctx, err, "unable to find issuer")
 		}
 	}

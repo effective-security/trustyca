@@ -9,6 +9,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/ca/pbconv"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/server/service/shared"
@@ -131,7 +132,7 @@ func (s *Service) GetCertificateStatus(ctx context.Context, req *pb.GetCertifica
 	case row.Status == pb.CertificateStatus_Revoked:
 		revoked, err := s.db.GetRevoked(ctx, &query.GetRevokedRequest{CertificateID: row.ID.UInt64()})
 		if err != nil {
-			if xdb.IsNotFoundError(err) {
+			if db.IsNotFound(err) {
 				// a Revoked certificate always has its revocation: the two
 				// are written in one transaction
 				logger.ContextKV(ctx, xlog.ERROR,
@@ -161,7 +162,7 @@ func (s *Service) GetCRL(ctx context.Context, req *pb.GetCrlRequest) (*pb.CrlRes
 	}
 	row, err := s.db.GetCrl(ctx, req.IKID)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "CRL not found")
 		}
 		return nil, shared.CallError(ctx, err, "unable to find CRL")
@@ -176,7 +177,7 @@ func (s *Service) GetCRL(ctx context.Context, req *pb.GetCrlRequest) (*pb.CrlRes
 func (s *Service) issuedIssuer(ctx context.Context, ikid string) (*model.Issuer, error) {
 	row, err := s.db.GetIssuerBySKID(ctx, ikid)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 		}
 		return nil, shared.CallError(ctx, err, "unable to find issuer")
@@ -214,7 +215,7 @@ func (s *Service) findCertificate(ctx context.Context, req *pb.GetCertificateInf
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "certificate ID, SKID, SHA-256 or issuer serial is required")
 	}
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "certificate not found")
 		}
 		return nil, shared.CallError(ctx, err, "unable to find certificate")
