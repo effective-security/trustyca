@@ -36,6 +36,7 @@ An issuer row with the status External is what an org has of an upstream CA: a C
 - [func IsInvalidValue\(err error\) bool](<#IsInvalidValue>)
 - [func IsNotFound\(err error\) bool](<#IsNotFound>)
 - [func IsUniqueViolation\(err error, prefix string\) bool](<#IsUniqueViolation>)
+- [func NotFound\(err error, table string, id any\) error](<#NotFound>)
 - [type AuthorityTx](<#AuthorityTx>)
 - [type CaDb](<#CaDb>)
 - [type CaReadonlyDb](<#CaReadonlyDb>)
@@ -124,7 +125,7 @@ func InvalidValue(err error) error
 InvalidValue marks the error of a write as a value of the caller that the DB does not store; nil stays nil. The DB marks what it refuses: only a fake of the DB calls it.
 
 <a name="IsCanceled"></a>
-## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L500>)
+## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L508>)
 
 ```go
 func IsCanceled(ctx context.Context, err error) bool
@@ -142,7 +143,7 @@ func IsInvalidValue(err error) bool
 IsInvalidValue reports whether the DB refused a value of the caller: the model does not take it, or it is a text the encoding of the DB does not have
 
 <a name="IsNotFound"></a>
-## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L492>)
+## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L500>)
 
 ```go
 func IsNotFound(err error) bool
@@ -158,6 +159,15 @@ func IsUniqueViolation(err error, prefix string) bool
 ```
 
 IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix \(empty for any\), so that a caller maps a conflict without parsing the message
+
+<a name="NotFound"></a>
+## func [NotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L494>)
+
+```go
+func NotFound(err error, table string, id any) error
+```
+
+NotFound returns the error of a read of one row as the provider returns it: the not\-found error of the table and the ID for sql.ErrNoRows, and any other error as it is, whatever its text says; nil stays nil. A service that reads a list for one row makes the error of a row that is not there with it.
 
 <a name="AuthorityTx"></a>
 ## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L287>)
@@ -609,7 +619,7 @@ type OrgsReadonlyDb interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L550-L555>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L558-L563>)
 
 Provider provides complete DB access
 
@@ -623,7 +633,7 @@ type Provider interface {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L558>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L566>)
 
 ```go
 func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)

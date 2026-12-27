@@ -167,7 +167,7 @@ func (p *Provider) UpdateIssuer(ctx context.Context, req *query.UpdateIssuerRequ
 
 	res, err := xdb.QueryRow[model.Issuer](ctx, p, q, qp.Args()...)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, req.ID)
+		return nil, query.NotFound(err, schema.IssuerTableInfo.Name, req.ID)
 	}
 	return res, nil
 }
@@ -218,7 +218,7 @@ func (p *Provider) ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.
 			im.OrgID,
 		)
 		if err != nil {
-			return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, im.ID)
+			return nil, query.NotFound(err, schema.IssuerTableInfo.Name, im.ID)
 		}
 		return res, nil
 	})
@@ -234,7 +234,7 @@ func (p *Provider) ArchiveIssuer(ctx context.Context, orgID, id uint64) (*model.
 
 	res, err := xdb.QueryRow[model.Issuer](ctx, p, q, pb.IssuerStatus_Archived, id, pb.IssuerStatus_Active, orgID)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.IssuerTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -246,7 +246,7 @@ func (p *Provider) GetIssuer(ctx context.Context, id uint64) (*model.Issuer, err
 
 	res, err := xdb.QueryRow[model.Issuer](ctx, p, q, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.IssuerTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -272,7 +272,7 @@ func (p *Provider) FindIssuer(ctx context.Context, orgID, projectID uint64, labe
 
 	res, err := xdb.QueryRow[model.Issuer](ctx, p, q, qp.Args()...)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, fmt.Sprintf("%d/%d/%s", orgID, projectID, label))
+		return nil, query.NotFound(err, schema.IssuerTableInfo.Name, fmt.Sprintf("%d/%d/%s", orgID, projectID, label))
 	}
 	return res, nil
 }
@@ -334,7 +334,7 @@ func (p *Provider) GetIssuerBySKID(ctx context.Context, skid string) (*model.Iss
 
 	res, err := xdb.QueryRow[model.Issuer](ctx, p, q, skid)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, skid)
+		return nil, query.NotFound(err, schema.IssuerTableInfo.Name, skid)
 	}
 	return res, nil
 }
@@ -394,7 +394,7 @@ func (p *Provider) DeletePendingIssuer(ctx context.Context, orgID, id uint64) (*
 
 	res, err := xdb.QueryRow[model.Issuer](ctx, p, q, id, pb.IssuerStatus_Pending, orgID)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.IssuerTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.IssuerTableInfo.Name, id)
 	}
 	return res, nil
 }

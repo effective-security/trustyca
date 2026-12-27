@@ -91,7 +91,7 @@ func (p *Provider) UpdateOrg(ctx context.Context, req *query.UpdateOrgRequest) (
 
 	res, err := xdb.QueryRow[model.Org](ctx, p, q, qp.Args()...)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.OrgTableInfo.Name, req.ID)
+		return nil, query.NotFound(err, schema.OrgTableInfo.Name, req.ID)
 	}
 	return res, nil
 }
@@ -122,7 +122,7 @@ func (p *Provider) GetOrg(ctx context.Context, id uint64) (*model.Org, error) {
 
 	res, err := xdb.QueryRow[model.Org](ctx, p, q, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.OrgTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.OrgTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -134,7 +134,7 @@ func (p *Provider) FindOrg(ctx context.Context, alias string) (*model.Org, error
 
 	res, err := xdb.QueryRow[model.Org](ctx, p, q, alias)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.OrgTableInfo.Name, alias)
+		return nil, query.NotFound(err, schema.OrgTableInfo.Name, alias)
 	}
 	return res, nil
 }

@@ -62,7 +62,7 @@ func (p *Provider) GetRoot(ctx context.Context, id uint64) (*model.RootCertifica
 
 	res, err := xdb.QueryRow[model.RootCertificate](ctx, p, q, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.RootCertificateTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.RootCertificateTableInfo.Name, id)
 	}
 	return res, nil
 }
