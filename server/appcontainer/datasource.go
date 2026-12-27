@@ -53,6 +53,8 @@ type dataSource struct {
 	// address is the value of `sql.data_source`, or what the source it names
 	// gave: the DB is opened with it, so the source is read once
 	address string
+	// url is the address, parsed
+	url *url.URL
 	// files are the files of the connection that are named (dataSourceFiles)
 	files []config.PathSetting
 	// credentials are the address, its user and password, and the password:
@@ -71,10 +73,11 @@ type dataSource struct {
 // form of the name of the folder of the migrations (config.CheckPath), and
 // that the address of the DB is one that the driver accepts, with files that
 // have the form of a path and that the driver can use (checkConnectionFiles,
-// which logs the ones that the driver goes on without). The address has a
-// password, and the errors of its parsers repeat it, so they are answered by a
-// fixed text; the error of a source that cannot be read has the name of the
-// source.
+// which logs the ones that the driver goes on without). A service that it names
+// is checked before the driver parses the address, since the driver reads the
+// file of the service then (checkService). The address has a password, and the
+// errors of its parsers repeat it, so they are answered by a fixed text; the
+// error of a source that cannot be read has the name of the source.
 func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 	err := config.CheckPath(settingMigrationsDir, cfg.SQL.MigrationsDir)
 	if err != nil {
@@ -99,17 +102,17 @@ func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 	if err != nil {
 		return nil, errors.New(dataSourceInvalid)
 	}
-	params, err := pq.NewConfig(address)
+	params, err := driverConfig(u, address)
 	if err != nil {
-		return nil, errors.New(dataSourceParams)
+		return nil, err
 	}
 
-	files := dataSourceFiles(&params)
+	files := dataSourceFiles(params)
 	err = config.CheckPaths(files)
 	if err != nil {
 		return nil, err
 	}
-	err = checkConnectionFiles(&params)
+	err = checkConnectionFiles(params)
 	if err != nil {
 		return nil, err
 	}
@@ -143,11 +146,28 @@ func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 	}
 	return &dataSource{
 		address:     address,
+		url:         u,
 		files:       files,
 		credentials: slices.DeleteFunc(credentials, empty),
 		unknown:     slices.DeleteFunc(unknown, empty),
 		misplaced:   credentialsMisplaced(u),
 	}, nil
+}
+
+// driverConfig returns the configuration that the driver makes of an address,
+// after a service that it names is checked (checkService), since the driver reads
+// the file of the service. The error has no value: the ones of the driver have
+// one of the address or a line of the file, so they are answered by a fixed text.
+func driverConfig(u *url.URL, address string) (*pq.Config, error) {
+	err := checkService(u)
+	if err != nil {
+		return nil, err
+	}
+	params, err := pq.NewConfig(address)
+	if err != nil {
+		return nil, errors.New(dataSourceParams)
+	}
+	return &params, nil
 }
 
 // credentialsMisplaced tells whether an address that was parsed has a part of
@@ -190,6 +210,11 @@ func trimDataSource(value string) string {
 // cannot be read is the name of its parameter and the cause
 // (config.UnreadPathError).
 //
+// The driver parses the address and reads the file of its service again at each
+// connection, and its error then has a value of the file. So when the address is
+// refused now, as after the file was changed, the answer is the one of
+// driverConfig, whatever the error is.
+//
 // The error of a migration is returned as it is, since the operator needs its
 // text, such as the version of a DB that is dirty; a credential that it has is
 // replaced. Any other error is of the connection: it is returned as it is,
@@ -197,6 +222,10 @@ func trimDataSource(value string) string {
 // the address has its credentials in a wrong place: then only the class of the
 // cause is told.
 func (s *dataSource) openError(err error) error {
+	_, refused := driverConfig(s.url, s.address)
+	if refused != nil {
+		return refused
+	}
 	err = config.UnreadPathError(s.files, err)
 	text := err.Error()
 	if isMigrationError(err) {
