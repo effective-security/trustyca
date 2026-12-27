@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/ecdsa"
@@ -8,30 +9,38 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
+	"runtime/pprof"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver"
+	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/pkg/tasks"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
+	"github.com/effective-security/trustyca/server/appcontainer"
 	trustyTasks "github.com/effective-security/trustyca/server/tasks"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/x/guid"
 	"github.com/effective-security/xlog"
+	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
@@ -325,7 +334,7 @@ func Test_App_ShippedConfigurations(t *testing.T) {
 }
 
 // Test_App_DryRun_OAuth2Clients covers the file of auth.oauth2_clients: the dry
-// run refuses what the start refuses, with the error of the start, and accepts
+// run refuses what the start refuses, with the cause of the start, and accepts
 // what it accepts. Only the auth service of an enabled listener reads the file.
 func Test_App_DryRun_OAuth2Clients(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
@@ -478,6 +487,746 @@ func Test_App_DryRun_OAuth2Clients(t *testing.T) {
 			assert.EqualError(t, startErr, "task not registered: unknown", "the listeners started")
 		})
 	}
+}
+
+// Test_App_DryRun_Start compares the dry run with the start for what a start
+// refuses after the configuration: a service or a task without a factory, and
+// what a constructor of the container refuses when a service of an enabled
+// listener asks for it. The dry run ends with the cause of the start, the one
+// of the first check that fails in the order of the start, and it passes what
+// the start gets past. The cache of the configuration is a Redis, which the
+// dry run does not build, and the issuer registry is never built by it: their
+// checks and what they take are compared as well.
+func Test_App_DryRun_Start(t *testing.T) {
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+
+	const (
+		// ends a start that passed the listeners
+		unknownTask = "tasks: [{name: unknown}]\n"
+		noService   = `service factory is not registered: "nosuch"`
+	)
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing.yaml")
+	broken := filepath.Join(dir, "broken.yaml")
+	require.NoError(t, os.WriteFile(broken, []byte("clients: [\n"), 0600))
+	brokenClients := "auth: {oauth2_clients: '" + broken + "'}\n"
+	// a file of the token provider with an entry of keys without a value
+	nullKey := filepath.Join(dir, "null-key.yaml")
+	require.NoError(t, os.WriteFile(nullKey, []byte("issuer: trustyca\nkid: \"1\"\nkeys: [null]\n"), 0600))
+	// and with an entry that has no seed: a key needs one
+	noSeed := filepath.Join(dir, "no-seed.yaml")
+	require.NoError(t, os.WriteFile(noSeed, []byte("issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n"), 0600))
+	const none = "none"
+	listen := func(wfe, backend, aia bool) []string {
+		url := func(enabled bool) string {
+			if enabled {
+				return testutils.CreateURL("http", "localhost")
+			}
+			return none
+		}
+		return []string{
+			"--wfe-listen-url", url(wfe),
+			"--backend-listen-url", url(backend),
+			"--aia-listen-url", url(aia),
+		}
+	}
+	wfe := listen(true, false, false)
+	// a signing pod
+	backend := listen(false, true, false)
+	aia := listen(false, false, true)
+
+	for _, tc := range []struct {
+		name     string
+		override string
+		// tasks is the list of the tasks of both runs; without one the dry
+		// run has no task, and an unknown one ends the start
+		tasks string
+		args  []string
+		// noSeed takes the seed of the data protection provider from the
+		// environment of both runs
+		noSeed bool
+		// err is the whole error, or errPrefix the part before the text of
+		// the operating system or of a library; a case without them passes
+		err       string
+		errPrefix string
+		// cause is the sentinel under errPrefix, when there is one
+		cause error
+	}{
+		{
+			name:     "unknown_service",
+			override: "servers: {wfe: {services: [status, nosuch]}}\n",
+			args:     wfe,
+			err:      noService,
+		},
+		{
+			// the services are taken in their order: the one before the
+			// clients of the auth service
+			name:     "unknown_service_first",
+			override: "servers: {wfe: {services: [nosuch, auth]}}\n" + brokenClients,
+			args:     wfe,
+			err:      noService,
+		},
+		{
+			name:      "unknown_service_last",
+			override:  "servers: {wfe: {services: [auth, nosuch]}}\n" + brokenClients,
+			args:      wfe,
+			errPrefix: "auth.oauth2_clients: unable parse YAML: " + broken + ": ",
+		},
+		{
+			name:     "unknown_service_of_a_disabled_listener",
+			override: "servers: {wfe: {services: [nosuch]}}\n",
+			args:     aia,
+		},
+		{
+			name:  "unknown_task",
+			tasks: "tasks: [{name: nosuch}]\n",
+			args:  wfe,
+			err:   "task not registered: nosuch",
+		},
+		{
+			// the listeners come before the tasks
+			name:     "unknown_service_and_task",
+			override: "servers: {wfe: {services: [nosuch]}}\n",
+			tasks:    "tasks: [{name: nosuch}]\n",
+			args:     wfe,
+			err:      noService,
+		},
+		{
+			name:      "jwt_provider_missing",
+			override:  "auth: {jwt_provider: '" + missing + "'}\n",
+			args:      wfe,
+			errPrefix: "unable to read file: open " + missing + ": ",
+			cause:     os.ErrNotExist,
+		},
+		{
+			// the aia listener has no service that signs a token
+			name:     "jwt_provider_missing_without_user",
+			override: "auth: {jwt_provider: '" + missing + "'}\n",
+			args:     aia,
+		},
+		{
+			name:     "cache_provider_unsupported",
+			override: "cache: {provider: nosuch}\n",
+			args:     wfe,
+			err:      "unsupported cache provider: nosuch",
+		},
+		{
+			// the aia listener has no proofs to keep and no authorizer
+			name:     "cache_provider_unsupported_without_user",
+			override: "cache: {provider: nosuch}\n",
+			args:     aia,
+		},
+		{
+			// the cache of a process, which the dry run builds
+			name:      "jwt_provider_missing_memory_cache",
+			override:  "cache: {provider: memory}\nauth: {jwt_provider: '" + missing + "'}\n",
+			args:      wfe,
+			errPrefix: "unable to read file: open " + missing + ": ",
+			cause:     os.ErrNotExist,
+		},
+		{
+			// neither run panics on it
+			name:     "jwt_provider_null_key",
+			override: "auth: {jwt_provider: '" + nullKey + "'}\n",
+			args:     wfe,
+			err:      "auth.jwt_provider: " + nullKey + ": keys[0] has no value",
+		},
+		{
+			name:     "jwt_provider_null_key_memory_cache",
+			override: "cache: {provider: memory}\nauth: {jwt_provider: '" + nullKey + "'}\n",
+			args:     wfe,
+			err:      "auth.jwt_provider: " + nullKey + ": keys[0] has no value",
+		},
+		{
+			name:     "jwt_provider_key_without_seed",
+			override: "auth: {jwt_provider: '" + noSeed + "'}\n",
+			args:     wfe,
+			err:      "auth.jwt_provider: " + noSeed + ": keys[0] has no seed",
+		},
+		{
+			// one slash is missing: neither run repeats the address, which
+			// has a password
+			name:     "redis_address_with_credentials",
+			override: "cache: {provider: redis, redis: {server: 'redis:/us3r:s3cret@localhost:6379'}}\n",
+			args:     wfe,
+			err:      "invalid redis address: the database, which is the path or the option db, is not a number that is not negative",
+		},
+		{
+			// the settings of a Redis are checked, and nothing dials it
+			name:      "redis_address_invalid",
+			override:  "cache: {provider: redis, redis: {server: 'http://localhost'}}\n",
+			args:      wfe,
+			errPrefix: "invalid redis address: ",
+		},
+		{
+			name:      "redis_option_invalid",
+			override:  "cache: {provider: redis, redis: {server: 'redis://localhost:1?min_idle_conns=few'}}\n",
+			args:      wfe,
+			errPrefix: "invalid redis address: ",
+		},
+		{
+			name:      "redis_client_tls_missing",
+			override:  "cache: {redis: {client_tls: {trusted_ca: '" + missing + "'}}}\n",
+			args:      wfe,
+			errPrefix: "client_tls: ",
+			cause:     os.ErrNotExist,
+		},
+		{
+			// the registry of a signing pod takes the data protection
+			// provider, and nothing else of the pod asks for it
+			name:   "seed_missing_signing_pod",
+			args:   backend,
+			noSeed: true,
+			err:    "TRUSTYCA_DP_SEED not defined",
+		},
+		{
+			name:   "seed_missing_tasks",
+			tasks:  "tasks: [{name: key_provider_check, schedule: every 1 hour}]\n",
+			args:   aia,
+			noSeed: true,
+			err:    "TRUSTYCA_DP_SEED not defined",
+		},
+		{
+			// what the registry checks before it loads a key provider
+			name:      "profile_catalog_missing",
+			override:  "ca: {profile_catalog: '" + missing + "'}\n",
+			args:      backend,
+			errPrefix: "ca.profile_catalog: " + missing + ": ",
+		},
+		{
+			name:     "aws_principal_invalid",
+			override: "ca: {org_key_providers: {aws_principal: trustyca}}\n",
+			args:     backend,
+			err:      "ca.org_key_providers: invalid AWS principal of the key providers of orgs: the ARN of an IAM role or user is expected",
+		},
+		{
+			// a web pod builds no registry
+			name:     "aws_principal_invalid_without_user",
+			override: "ca: {org_key_providers: {aws_principal: trustyca}}\n",
+			args:     wfe,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.noSeed {
+				t.Setenv(testutils.DataProtectionSeedEnv, "")
+			} else {
+				testutils.SetDataProtectionSeed(t)
+			}
+			run := func(tasks string, args ...string) error {
+				t.Helper()
+				file := filepath.Join(t.TempDir(), "override.yaml")
+				require.NoError(t, os.WriteFile(file, []byte(tasks+tc.override), 0600))
+				app := NewApp(slices.Concat(args, tc.args, []string{
+					"--cfg", cfgFile,
+					"--cfg-override", file,
+				}))
+				defer func() { assert.NoError(t, app.Close()) }()
+				var err error
+				require.NotPanics(t, func() {
+					err = app.Run(nil)
+				})
+				if err != nil {
+					// with what the container adds
+					assert.NotContains(t, fmt.Sprintf("%+v", err), "s3cret")
+				}
+				// the container adds where it needed what failed
+				return dig.RootCause(err)
+			}
+
+			dryErr := run(tc.tasks, "--dry-run")
+			startErr := run(cmp.Or(tc.tasks, unknownTask))
+			if tc.err == "" && tc.errPrefix == "" {
+				assert.NoError(t, dryErr)
+				assert.EqualError(t, startErr, "task not registered: unknown", "the listeners started")
+				return
+			}
+			require.Error(t, dryErr)
+			assert.EqualError(t, startErr, dryErr.Error(), "the cause of the dry run")
+			if tc.err != "" {
+				assert.EqualError(t, dryErr, tc.err)
+			} else {
+				assert.True(t, strings.HasPrefix(dryErr.Error(), tc.errPrefix), "%v", dryErr)
+			}
+			if tc.cause != nil {
+				assert.ErrorIs(t, dryErr, tc.cause)
+			}
+		})
+	}
+}
+
+// Test_App_DryRun_StartsNothing runs a dry run next to what a running
+// instance with the same arguments and configuration holds: the addresses of
+// its Prometheus metrics and of its listeners are in use, and the dry run
+// passes, since it opens none. It writes no CPU profile, and it does not build
+// the client of the Redis of the cache, which dials as soon as it is built
+// under this address: nothing connects to it.
+func Test_App_DryRun_StartsNothing(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+
+	hold := func() (net.Listener, string) {
+		t.Helper()
+		addr := testutils.CreateBindAddr("127.0.0.1")
+		listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", addr)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = listener.Close() })
+		return listener, addr
+	}
+	_, promAddr := hold()
+	_, wfeAddr := hold()
+	_, backendAddr := hold()
+	_, aiaAddr := hold()
+	redis, redisAddr := hold()
+	// the client keeps connections ready from the moment it is built
+	redisURL := "redis://" + redisAddr + "?min_idle_conns=2"
+	var connected atomic.Int32
+	go func() {
+		var conns []net.Conn
+		for {
+			conn, err := redis.Accept()
+			if err != nil {
+				// the listener is closed
+				for _, conn := range conns {
+					_ = conn.Close()
+				}
+				return
+			}
+			connected.Add(1)
+			conns = append(conns, conn)
+		}
+	}()
+
+	dir := t.TempDir()
+	cpuProfile := filepath.Join(dir, "cpu.prof")
+	override := filepath.Join(dir, "override.yaml")
+	require.NoError(t, os.WriteFile(override, []byte(
+		"metrics: {disabled: false, provider: prometheus}\n"+
+			"cache: {provider: redis, redis: {server: '"+redisURL+"'}}\n"), 0600))
+
+	app := NewApp([]string{
+		"--dry-run",
+		"--cfg", cfgFile,
+		"--cfg-override", override,
+		"--cpu-profile", cpuProfile,
+		"--prom-addr", promAddr,
+		"--wfe-listen-url", "http://" + wfeAddr,
+		"--backend-listen-url", "http://" + backendAddr,
+		"--aia-listen-url", "http://" + aiaAddr,
+	})
+	defer func() { assert.NoError(t, app.Close()) }()
+	require.NoError(t, app.Run(nil))
+
+	// what a start with this configuration would open
+	cfg := app.cfg
+	require.False(t, cfg.Metrics.GetDisabled())
+	assert.Equal(t, "prometheus", cfg.Metrics.Provider)
+	assert.Equal(t, promAddr, cfg.Metrics.Prometheus.Addr)
+	assert.Equal(t, redisURL, cfg.Cache.Redis.Server)
+	for name, addr := range map[string]string{
+		config.WFEServerName:     wfeAddr,
+		config.BackendServerName: backendAddr,
+		config.AIAServerName:     aiaAddr,
+	} {
+		srv := cfg.HTTPServers[name]
+		assert.False(t, srv.Disabled, name)
+		assert.NotEmpty(t, srv.Services, name)
+		assert.Equal(t, []string{"http://" + addr}, srv.ListenURLs, name)
+	}
+	// the wfe keeps the DPoP proofs in the cache, and its services take it
+	require.True(t, cfg.HTTPServers[config.WFEServerName].IdentityMap.DPoP.Enabled)
+	assert.NoFileExists(t, cpuProfile)
+
+	// the dry run opened the DB, and did not build the cache
+	built := len(app.closers)
+	require.NoError(t, app.container.Invoke(func(_ db.Provider) {}))
+	assert.Len(t, app.closers, built, "the DB was built, with its closer")
+	assert.Never(t, func() bool {
+		return connected.Load() > 0
+	}, 300*time.Millisecond, 10*time.Millisecond, "the dry run connected to Redis")
+
+	// the client that the dry run did not build would have connected
+	require.NoError(t, app.container.Invoke(func(_ cache.Provider) {}))
+	assert.Len(t, app.closers, built+1, "the cache is built now, with its closer")
+	assert.Eventually(t, func() bool {
+		return connected.Load() > 0
+	}, 10*time.Second, 10*time.Millisecond, "the client of this address dials when it is built")
+}
+
+// registryCaches is the package of the caches of an issuer registry and of
+// the key providers of the orgs. Each cache starts a goroutine, which nothing
+// stops.
+const registryCaches = "github.com/hashicorp/golang-lru/v2/expirable."
+
+// registryGoroutines returns the number of the goroutines of the process
+// that a cache of an issuer registry started: those with the package of the
+// caches in their stack
+func registryGoroutines(t *testing.T) int {
+	t.Helper()
+	var stacks bytes.Buffer
+	// the stacks of all goroutines, a blank line between two
+	require.NoError(t, pprof.Lookup("goroutine").WriteTo(&stacks, 2))
+	count := 0
+	for stack := range strings.SplitSeq(stacks.String(), "\n\n") {
+		if strings.Contains(stack, registryCaches) {
+			count++
+		}
+	}
+	return count
+}
+
+// Test_App_DryRun_Goroutines repeats the dry run of a signing pod without a
+// key provider of the authorities: it does not build the issuer registry,
+// whose caches start goroutines that nothing stops. The registry that the
+// container then builds for the test starts them.
+func Test_App_DryRun_Goroutines(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+	override := filepath.Join(t.TempDir(), "override.yaml")
+	require.NoError(t, os.WriteFile(override, []byte(
+		"cache: {provider: memory}\n"+
+			"ca: {key_providers: []}\n"+
+			"tasks: [{name: key_provider_check, schedule: every 1 hour}]\n"), 0600))
+
+	dryRun := func() *App {
+		t.Helper()
+		app := NewApp([]string{
+			"--dry-run",
+			"--cfg", cfgFile,
+			"--cfg-override", override,
+			"--wfe-listen-url", "none",
+			"--backend-listen-url", testutils.CreateURL("http", "localhost"),
+			"--aia-listen-url", "none",
+		})
+		t.Cleanup(func() { assert.NoError(t, app.Close()) })
+		require.NoError(t, app.Run(nil))
+		assert.Empty(t, app.cfg.CA.KeyProviders)
+		backend := app.cfg.HTTPServers[config.BackendServerName]
+		assert.False(t, backend.Disabled)
+		assert.Contains(t, backend.Services, "backend")
+		assert.Len(t, app.cfg.Tasks, 1)
+		return app
+	}
+
+	// the registries of the tests before this one keep theirs
+	before := registryGoroutines(t)
+	const runs = 5
+	var app *App
+	for range runs {
+		app = dryRun()
+	}
+	assert.Equal(t, before, registryGoroutines(t), "%d dry runs built a registry", runs)
+
+	// the registry of this configuration has such goroutines from the
+	// moment it is built
+	require.NoError(t, app.container.Invoke(func(*ca.Registry) {}))
+	assert.Greater(t, registryGoroutines(t), before, "the goroutines of a registry")
+}
+
+// Test_App_DryRun_PKCS11Loaders runs the dry run of a listener with the auth
+// service, which takes the crypto providers of the service: the dry run does
+// not call their constructor, which registers the PKCS#11 loaders of
+// crypto_provider.pkcs11_manufacturers for the process, as the container
+// then does for the test
+func Test_App_DryRun_PKCS11Loaders(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+	manufacturer := "trustyca-test-" + guid.MustCreate()
+	t.Cleanup(func() {
+		_, _ = cryptoprov.Unregister(manufacturer)
+	})
+	override := filepath.Join(t.TempDir(), "override.yaml")
+	require.NoError(t, os.WriteFile(override, []byte(
+		"crypto_provider: {pkcs11_manufacturers: ["+manufacturer+"]}\n"), 0600))
+
+	app := NewApp([]string{
+		"--dry-run",
+		"--cfg", cfgFile,
+		"--cfg-override", override,
+		"--wfe-listen-url", testutils.CreateURL("http", "localhost"),
+		"--backend-listen-url", "none",
+		"--aia-listen-url", "none",
+	})
+	defer func() { assert.NoError(t, app.Close()) }()
+	require.NoError(t, app.Run(nil))
+
+	cfg := app.cfg
+	assert.Equal(t, []string{manufacturer}, cfg.CryptoProv.PKCS11Manufacturers)
+	assert.Empty(t, cfg.CryptoProv.Default)
+	wfe := cfg.HTTPServers[config.WFEServerName]
+	assert.False(t, wfe.Disabled)
+	assert.Contains(t, wfe.Services, "auth")
+	assert.NotContains(t, cryptoprov.Registered(), manufacturer, "the dry run registered a loader")
+
+	// the constructor that the dry run did not call
+	require.NoError(t, app.container.Invoke(func(*cryptoprov.Crypto) {}))
+	assert.Contains(t, cryptoprov.Registered(), manufacturer)
+}
+
+type (
+	// checked* are what the container of Test_checker gives, and what has
+	// a stand-in in it: the second and the third
+	checkedFirst  struct{}
+	checkedSecond struct{}
+	checkedThird  struct{}
+	checkedFourth struct{}
+)
+
+// Test_checker covers what takes the place of the container in a dry run: it
+// has the container build the parameters of a function in their order, runs
+// the check of a stand-in once in the place of building its types, with what
+// the check takes, and calls no function it is given.
+func Test_checker(t *testing.T) {
+	refused := errors.New("refused")
+	for _, tc := range []struct {
+		name string
+		// fn is what the checker is given
+		fn any
+		// refuse is what fails: a constructor or the check of a stand-in
+		refuse string
+		// exp is what was built and checked, in the order
+		exp []string
+		err string
+	}{
+		{
+			name: "built_in_order",
+			fn:   func(*checkedFourth, *checkedFirst) {},
+			exp:  []string{"fourth", "first"},
+		},
+		{
+			name:   "constructor_refuses",
+			fn:     func(*checkedFirst, *checkedFourth) {},
+			refuse: "first",
+			exp:    []string{"first"},
+			err:    "refused",
+		},
+		{
+			// the check of the third takes the first and the stand-in of the
+			// second, as its constructor does
+			name: "stand_in",
+			fn:   func(*checkedThird, *checkedFirst) {},
+			exp:  []string{"first", "check second", "check third"},
+		},
+		{
+			name: "stand_in_checked_once",
+			fn:   func(*checkedSecond, *checkedThird, *checkedSecond) {},
+			exp:  []string{"check second", "first", "check third"},
+		},
+		{
+			name:   "stand_in_refuses",
+			fn:     func(*checkedSecond, *checkedFirst) {},
+			refuse: "check second",
+			exp:    []string{"check second"},
+			err:    "refused",
+		},
+		{
+			// what the constructor of a stand-in takes is built
+			name:   "stand_in_prerequisite_refused",
+			fn:     func(*checkedThird) {},
+			refuse: "first",
+			exp:    []string{"first"},
+			err:    "refused",
+		},
+		{
+			name:   "stand_in_of_a_stand_in_refuses",
+			fn:     func(*checkedThird) {},
+			refuse: "check second",
+			exp:    []string{"first", "check second"},
+			err:    "refused",
+		},
+		{
+			// the container gives a variadic parameter nothing
+			name: "variadic",
+			fn:   func(*checkedFirst, ...*checkedSecond) {},
+			exp:  []string{"first"},
+		},
+		{
+			name: "no_parameters",
+			fn:   func() {},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var done []string
+			step := func(name string) error {
+				done = append(done, name)
+				if name == tc.refuse {
+					return refused
+				}
+				return nil
+			}
+			container := dig.New()
+			require.NoError(t, container.Provide(func() (*checkedFirst, error) {
+				return &checkedFirst{}, step("first")
+			}))
+			// the constructor of the second is not called
+			require.NoError(t, container.Provide(func() (*checkedSecond, error) {
+				return &checkedSecond{}, step("second")
+			}))
+			require.NoError(t, container.Provide(func() (*checkedFourth, error) {
+				return &checkedFourth{}, step("fourth")
+			}))
+			c, err := newChecker(container, []appcontainer.StandIn{
+				{
+					Types: []reflect.Type{reflect.TypeFor[*checkedSecond]()},
+					Check: func() error {
+						return step("check second")
+					},
+				},
+				{
+					Types: []reflect.Type{reflect.TypeFor[*checkedThird]()},
+					Check: func(first *checkedFirst, second *checkedSecond) error {
+						assert.NotNil(t, first, "what the container built")
+						assert.Nil(t, second, "the zero value of a stand-in")
+						return step("check third")
+					},
+				},
+			})
+			require.NoError(t, err)
+
+			err = c.invoke(tc.fn)
+			if tc.err == "" {
+				require.NoError(t, err)
+				// a check that passed is not run again
+				require.NoError(t, c.invoke(tc.fn))
+			} else {
+				// the error is one of the container, as the one of a
+				// constructor
+				require.Error(t, err)
+				assert.NotEqual(t, tc.err, err.Error())
+				assert.EqualError(t, dig.RootCause(err), tc.err)
+				assert.ErrorIs(t, dig.RootCause(err), refused)
+			}
+			assert.Equal(t, tc.exp, done)
+		})
+	}
+
+	t.Run("not_called", func(t *testing.T) {
+		container := dig.New()
+		require.NoError(t, container.Provide(func() *checkedFirst { return &checkedFirst{} }))
+		c, err := newChecker(container, []appcontainer.StandIn{
+			{
+				Types: []reflect.Type{
+					reflect.TypeFor[*checkedSecond](),
+					reflect.TypeFor[*checkedThird](),
+				},
+				// a check may return nothing
+				Check: func(*checkedFirst) {},
+			},
+		})
+		require.NoError(t, err)
+		called := false
+		fn := func(*checkedFirst, *checkedSecond, *checkedThird, ...string) error {
+			called = true
+			return errors.New("called")
+		}
+		require.NoError(t, c.invoke(fn))
+		assert.False(t, called)
+
+		// the function that the container is given names what is not built
+		stub, err := c.dependencies(fn)
+		require.NoError(t, err)
+		assert.Equal(t,
+			"func(*app.checkedFirst, struct { NotBuilt *app.checkedSecond }, struct { NotBuilt *app.checkedThird })",
+			reflect.TypeOf(stub).String())
+		// the container itself has no stand-in
+		assert.Error(t, container.Invoke(func(*checkedSecond) {}))
+	})
+
+	t.Run("not_a_function", func(t *testing.T) {
+		c, err := newChecker(dig.New(), nil)
+		require.NoError(t, err)
+		// what is no function is for the container to refuse
+		for _, fn := range []any{nil, "task"} {
+			exp := dig.New().Invoke(fn)
+			require.Error(t, exp)
+			assert.EqualError(t, c.invoke(fn), exp.Error())
+		}
+		// and what the container cannot build
+		assert.Error(t, c.invoke(func(*checkedFirst) {}))
+
+		for _, check := range []any{nil, "check", func(...*checkedFirst) {}} {
+			_, err = newChecker(dig.New(), []appcontainer.StandIn{
+				{
+					Types: []reflect.Type{reflect.TypeFor[*checkedSecond]()},
+					Check: check,
+				},
+			})
+			assert.EqualError(t, err, "the check of the stand-in of [*app.checkedSecond] is not a function of the container")
+		}
+		// a parameter object has fields that the checker does not see: the
+		// container would build a type that has a stand-in
+		type object struct {
+			dig.In
+
+			First  *checkedFirst
+			Second *checkedSecond
+		}
+		built := false
+		container := dig.New()
+		require.NoError(t, container.Provide(func() *checkedFirst { return &checkedFirst{} }))
+		require.NoError(t, container.Provide(func() *checkedSecond {
+			built = true
+			return &checkedSecond{}
+		}))
+		standIn := appcontainer.StandIn{
+			Types: []reflect.Type{reflect.TypeFor[*checkedSecond]()},
+			Check: func() {},
+		}
+		c, err = newChecker(container, []appcontainer.StandIn{standIn})
+		require.NoError(t, err)
+		assert.EqualError(t, c.invoke(func(*checkedFirst, object) {}),
+			"the dry run does not take the parameter object app.object (dig.In) of func(*app.checkedFirst, app.object): list its fields as parameters")
+		_, err = newChecker(container, []appcontainer.StandIn{
+			standIn,
+			{
+				Types: []reflect.Type{reflect.TypeFor[*checkedThird]()},
+				Check: func(object) {},
+			},
+		})
+		assert.EqualError(t, err,
+			"the stand-in of [*app.checkedThird]: the dry run does not take the parameter object app.object (dig.In) of func(app.object): list its fields as parameters")
+		assert.False(t, built)
+
+		// a type has one stand-in
+		_, err = newChecker(dig.New(), []appcontainer.StandIn{
+			{
+				Types: []reflect.Type{reflect.TypeFor[*checkedSecond]()},
+				Check: func() {},
+			},
+			{
+				Types: []reflect.Type{reflect.TypeFor[*checkedSecond]()},
+				Check: func() {},
+			},
+		})
+		assert.ErrorContains(t, err, "the stand-in of [*app.checkedSecond]: ")
+	})
+}
+
+// Test_checkServices covers the services of a listener in a dry run: they are
+// looked up in their order, and the function of each one is given to invoke
+func Test_checkServices(t *testing.T) {
+	var invoked []any
+	invoke := func(fn any) error {
+		invoked = append(invoked, fn)
+		return nil
+	}
+	require.NoError(t, checkServices("aia", &gserver.Config{}, invoke))
+	assert.Empty(t, invoked, "a listener without services")
+
+	err := checkServices("wfe", &gserver.Config{Services: []string{"status", "nosuch", "auth"}}, invoke)
+	assert.EqualError(t, err, `service factory is not registered: "nosuch"`)
+	require.Len(t, invoked, 1)
+	assert.Equal(t, reflect.Func, reflect.TypeOf(invoked[0]).Kind())
+
+	refused := errors.New("refused")
+	err = checkServices("wfe", &gserver.Config{Services: []string{"status"}}, func(any) error {
+		return refused
+	})
+	assert.EqualError(t, err, "service status of the wfe server: refused")
+	assert.ErrorIs(t, err, refused)
 }
 
 // Test_App_RefusedConfiguration asks twice for a configuration that is refused:
@@ -656,6 +1405,7 @@ func Test_App_WithConfiguration(t *testing.T) {
 	})
 
 	t.Run("dry_run", func(t *testing.T) {
+		testutils.SetDataProtectionSeed(t)
 		app := NewApp([]string{"--dry-run"}).WithConfiguration(newConfig(t))
 		assert.NoError(t, app.Run(nil))
 		require.NoError(t, app.Close())
@@ -666,6 +1416,7 @@ func Test_App_WithConfiguration(t *testing.T) {
 // container resolved: the dry run loads the OAuth2 clients of the new one, and
 // Close closes the DB of each container
 func Test_App_WithConfiguration_Container(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
 	cfg, err := testutils.LoadConfig("UNIT_TEST")
 	require.NoError(t, err)
 	app := NewApp([]string{"--dry-run"}).WithConfiguration(cfg)
@@ -736,6 +1487,7 @@ func Test_App_LogLevels(t *testing.T) {
 }
 
 func Test_AppInitWithRun(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
 	require.NoError(t, err, "unable to determine config file")
 

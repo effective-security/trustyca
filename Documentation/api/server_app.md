@@ -8,6 +8,16 @@ import "github.com/effective-security/trustyca/server/app"
 
 Package app configures the trustyca service listeners and runs the server.
 
+App.Run loads and checks the configuration, starts the metrics, the enabled listeners with their services and the scheduled tasks, and waits for a signal. With \-\-dry\-run it starts nothing: it looks up the services of the enabled listeners and the tasks as a start does, and has the application container build what they take, in the order of the start, so it ends with the cause of the error that a start would end with there. It opens the DB and no address. It builds no crypto provider, no client of Redis and no issuer registry: it checks the settings of the last two without building them, and it builds what their constructors take. The codemap lists what it checks and what it leaves to the start.
+
+```
+app := app.NewApp(os.Args[1:])
+defer app.Close()
+if err := app.Run(nil); err != nil {
+	return err
+}
+```
+
 ## Index
 
 - [type App](<#App>)
@@ -24,7 +34,7 @@ Package app configures the trustyca service listeners and runs the server.
 
 
 <a name="App"></a>
-## type [App](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L68-L88>)
+## type [App](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L67-L87>)
 
 App provides application container
 
@@ -35,7 +45,7 @@ type App struct {
 ```
 
 <a name="NewApp"></a>
-### func [NewApp](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L91>)
+### func [NewApp](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L90>)
 
 ```go
 func NewApp(args []string) *App
@@ -44,7 +54,7 @@ func NewApp(args []string) *App
 NewApp returns new App
 
 <a name="App.Close"></a>
-### func \(\*App\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L150>)
+### func \(\*App\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L149>)
 
 ```go
 func (a *App) Close() error
@@ -53,7 +63,7 @@ func (a *App) Close() error
 Close implements Closer interface to clean up resources
 
 <a name="App.Configuration"></a>
-### func \(\*App\) [Configuration](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L189>)
+### func \(\*App\) [Configuration](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L188>)
 
 ```go
 func (a *App) Configuration() (*config.Configuration, error)
@@ -62,7 +72,7 @@ func (a *App) Configuration() (*config.Configuration, error)
 Configuration returns the current app configuration, which the first call loads and checks. A configuration that is refused is not kept: the next call loads it again.
 
 <a name="App.Container"></a>
-### func \(\*App\) [Container](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L175>)
+### func \(\*App\) [Container](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L174>)
 
 ```go
 func (a *App) Container() (*dig.Container, error)
@@ -71,7 +81,7 @@ func (a *App) Container() (*dig.Container, error)
 Container returns the current app container populater with dependencies
 
 <a name="App.OnClose"></a>
-### func \(\*App\) [OnClose](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L138>)
+### func \(\*App\) [OnClose](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L137>)
 
 ```go
 func (a *App) OnClose(closer io.Closer)
@@ -80,7 +90,7 @@ func (a *App) OnClose(closer io.Closer)
 OnClose adds a closer to be called when application exists
 
 <a name="App.Run"></a>
-### func \(\*App\) [Run](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L201>)
+### func \(\*App\) [Run](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L200>)
 
 ```go
 func (a *App) Run(startedCh chan<- bool) error
@@ -89,7 +99,7 @@ func (a *App) Run(startedCh chan<- bool) error
 Run the application
 
 <a name="App.Server"></a>
-### func \(\*App\) [Server](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L418>)
+### func \(\*App\) [Server](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L424>)
 
 ```go
 func (a *App) Server(name string) gserver.GServer
@@ -98,7 +108,7 @@ func (a *App) Server(name string) gserver.GServer
 Server returns a running TrustyServer by name
 
 <a name="App.WithConfiguration"></a>
-### func \(\*App\) [WithConfiguration](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L117>)
+### func \(\*App\) [WithConfiguration](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L116>)
 
 ```go
 func (a *App) WithConfiguration(cfg *config.Configuration) *App
@@ -109,7 +119,7 @@ WithConfiguration allows to specify a custom configuration, used mainly for test
 The container keeps what it built from the configuration it resolved, so the App drops it: Container builds another one from cfg. What the former one opened stays open until Close. Call it before Run, not while the App runs.
 
 <a name="App.WithContainerFactory"></a>
-### func \(\*App\) [WithContainerFactory](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L126>)
+### func \(\*App\) [WithContainerFactory](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L125>)
 
 ```go
 func (a *App) WithContainerFactory(f appcontainer.ContainerFactoryFn) *App
@@ -118,7 +128,7 @@ func (a *App) WithContainerFactory(f appcontainer.ContainerFactoryFn) *App
 WithContainerFactory allows to specify an app container factory, used mainly for testing purposes
 
 <a name="App.WithSignal"></a>
-### func \(\*App\) [WithSignal](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L132>)
+### func \(\*App\) [WithSignal](<https://github.com/effective-security/trustyca/blob/main/server/app/app.go#L131>)
 
 ```go
 func (a *App) WithSignal(sigs chan os.Signal) *App

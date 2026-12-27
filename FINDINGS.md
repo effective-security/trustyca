@@ -31,10 +31,13 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-073 | internal/ca: Registry.InvalidateProfile, responderProfile; server/service/backend: RegisterProfile, DeleteProfile | A changed OCSP responder profile does not reach the issuers in memory | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
-| F-083 | server/app: App.dryRun; server/appcontainer: the constructors | The dry run accepts settings that the start refuses: unknown services and tasks, and what most constructors load | correctness | LOW      | Open           |
+| F-083 | server/appcontainer: DryRun, provideCrypto, provideJwt, loadKeyProviders | The dry run does not check the crypto providers | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb | The extensions of a registration are not limited to a list | security    | MEDIUM   | Open           |
-| F-090 | server/app: App.Run | The dry run opens the metrics port | correctness | LOW      | Open           |
+| F-093 | porto/gserver: Server.resolveDependencies; server/app: App.serverOptions | A listener that cannot build its token parser fails with an error that does not name the cause | correctness | LOW      | Open           |
+| F-094 | server/appcontainer: provideCrypto, loadKeyProviders, provideCA | The crypto providers that the container loads are never closed | correctness | LOW      | Open           |
+| F-095 | server/app: App.dryRun; server/tasks: the factories; server/service/aia: Factory | What the function of a factory refuses passes the dry run | correctness | LOW      | Open           |
+| F-096 | internal/ca: NewRegistry, NewOrgKeyProviders | The caches of the issuer registry run until the process ends | correctness | LOW      | Open           |
 | F-098 | server/service/backend: SignCertificate | A certificate whose row the database refuses is signed first | correctness | MEDIUM   | Open           |
 | F-099 | api/cli: TestParse | The test fails on a machine where a server listens on port 8880 | test gap    | LOW      | Open           |
 
@@ -270,19 +273,24 @@ status. Such an invitation should end with its org or project. Fix: delete the
 invitations with the org or the project, or leave those of an Inactive one out
 of `GetUserInvites` and `IsEmailAdmitted`.
 
-### F-083: The dry run accepts settings that the start refuses
+### F-083: The dry run does not check the crypto providers
 
-After the checks of `App.loadConfig`, `--dry-run` opens the DB and loads the
-OAuth2 clients, and nothing else. It does not look up the names in the
-`services` of an enabled listener (`service.Factories`) and in `tasks`
-(`tasks.Factories`), and it does not run the other constructors of the
-container that these services and tasks need: a `jwt_provider` file that does
-not exist, or a `cache.provider` that is not supported, passes the dry run and
-fails the start. Fix: in `App.dryRun`, look up the names, and resolve the
-constructors that the enabled listeners and the tasks need where that has no
-side effect. It must open no listener, no metrics port and no connection that
-the dry run does not need: of a constructor that connects (Redis, a KMS), check
-only the settings. It can be done one constructor at a time.
+`App.dryRun` builds no crypto provider (`appcontainer.DryRun`): a client of a
+KMS or a PKCS#11 module needs the credentials, and can need the network, of
+an instance that runs. So what only their constructors refuse passes the dry
+run and fails the start:
+
+- under `crypto_provider.default`, the token configuration files of
+  `crypto_provider` (`provideCrypto`) and the file of `auth.jwt_provider`
+  (`provideJwt`), which can name a signing key of these providers;
+- under `ca.key_providers`, what `loadKeyProviders` and `ca.NewKeys` refuse:
+  a token configuration file that does not load, a duplicate name, one crypto
+  provider listed twice.
+
+The other settings of the issuer registry are checked (`checkCA`). Fix: part
+what needs no provider from the load (`cryptoprov.LoadTokenConfig` reads a
+token configuration without loading its provider, and the names need none),
+and run that part in the stand-ins of `appcontainer.DryRun`.
 
 ### F-085: An issuer built from a row that a caller read before a mutation is kept after the invalidation
 
@@ -301,13 +309,53 @@ has no list of its own of the extensions a registration may carry. Fix: define
 that list and refuse the others before the key is made. Details are with the
 maintainers.
 
-### F-090: The dry run opens the metrics port
+### F-093: A listener that cannot build its token parser fails with an error that does not name the cause
 
-`App.Run` sets up the metrics before it reaches the branch of `--dry-run`, so a
-dry run with the Prometheus metrics enabled listens on their address. Next to a
-running instance of the same configuration it fails with the address in use,
-though it is meant to check the configuration without starting anything. Fix:
-set up the metrics after the branch of the dry run.
+A listener with a token method in its `identity_map` (`jwt`, `jwt_dpop`) needs
+the token parser of the container. When the constructor of the parser fails,
+such as on a file of `auth.jwt_provider` that does not exist,
+`gserver.Start` (`resolveDependencies`) logs the error and goes on without a
+parser, and the start then fails with `unable to create roles AuthZ: dpop: JWT
+parser is required`: the error that `trustycasvc` prints does not name the
+file. A listener with the auth service is not affected: the factory of the
+service asks for the token signer first, and its error is returned. Fix:
+return the error of the parser from `resolveDependencies` in porto, or ask
+the container for the parser in `App.serverOptions` when the listener has a
+token method, which would let the dry run report it too (RM-018).
+
+### F-094: The crypto providers that the container loads are never closed
+
+`provideDb` and `provideCache` register what they open with the closer of the
+container. `provideCrypto` (`crypto_provider`) and `loadKeyProviders`
+(`ca.key_providers`) register nothing, and neither `ca.Keys` nor the registry
+has a `Close`: a PKCS#11 module stays logged in to its token and a client of
+Google Cloud KMS keeps its connection until the process ends, though the
+providers of xpki have a `Close`. A process that builds several containers,
+such as an `App` after `WithConfiguration` or a test, keeps them all. Fix:
+register the loaded providers with the closer, after what uses them.
+
+### F-095: What the function of a factory refuses passes the dry run
+
+A factory of a service or of a task returns a function, which the container
+calls with what the service or the task takes. `App.dryRun` has the container
+build what that function takes and does not call it, since it would create
+the service or the task. So what the function itself refuses passes the dry
+run and fails the start: a schedule of a task that `tasks.NewTask` refuses,
+and an `aia.ocsp_cache_size` that the cache of the aia service refuses. Fix:
+a check that the function and the dry run share, such as one of the schedule
+in `App.scheduleTasks` and one of the cache size next to the configuration
+of the aia service.
+
+### F-096: The caches of the issuer registry run until the process ends
+
+`ca.NewRegistry` and `ca.NewOrgKeyProviders` keep what they loaded in caches
+with a time to live (`expirable.LRU` of golang-lru), each of which starts a
+goroutine that drops the expired entries and has no way to stop it. The
+registry has no `Close`, so a process that builds several containers with a
+registry, such as an `App` after `WithConfiguration` or a test, keeps the
+goroutines and what the caches hold of every one of them. The dry run builds
+no registry for this reason. Fix: caches that the registry can stop, and a
+`Close` of the registry that `provideCA` registers with the closer.
 
 ### F-098: A certificate whose row the database refuses is signed first
 

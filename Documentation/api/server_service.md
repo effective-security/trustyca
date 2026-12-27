@@ -14,7 +14,7 @@ import "github.com/effective-security/trustyca/server/service"
 
 ## Variables
 
-<a name="Factories"></a>Factories provides map of gserver.ServiceFactory
+<a name="Factories"></a>Factories provides map of gserver.ServiceFactory by the name of a service in the configuration of a listener. A factory does nothing but return the function that the container invokes with the dependencies of the service, and it does not use its server before that function is called: a dry run of the app calls the factory, with a server that is not started, for the parameters of that function, which it does not call.
 
 ```go
 var Factories = map[string]gserver.ServiceFactory{
@@ -31,7 +31,7 @@ var Factories = map[string]gserver.ServiceFactory{
 ```
 
 <a name="GetPublicServerURL"></a>
-## func [GetPublicServerURL](<https://github.com/effective-security/trustyca/blob/main/server/service/service.go#L34>)
+## func [GetPublicServerURL](<https://github.com/effective-security/trustyca/blob/main/server/service/service.go#L39>)
 
 ```go
 func GetPublicServerURL(r *http.Request, relativeEndpoint string) *url.URL
