@@ -51,23 +51,23 @@ func driverHome() string {
 	return filepath.Join(home, ".postgresql")
 }
 
-// driverPassfileName is the path of driverPassfile as the messages have it
-const driverPassfileName = "~/.pgpass"
+// homeFolder is the folder of homeFile as the messages have it
+const homeFolder = "~/"
 
-// driverPassfile returns the path of the default file of the passwords of the
-// driver, or an empty string when it finds none
-func driverPassfile() string {
+// homeFile returns the path of a default file of the driver that is not one of
+// the TLS, or an empty string when it finds no home
+func homeFile(name string) string {
 	home, _ := userHome()
 	if home == "" {
 		return ""
 	}
-	return filepath.Join(home, ".pgpass")
+	return filepath.Join(home, name)
 }
 
 // userHome returns the home of the user as the driver finds it (Home of lib/pq):
 // the one of the environment, or the one that the system has for the user. ok is
 // false for a user without an entry in the system. The home of an entry can be
-// empty: the driver then has no file of the passwords, and takes the folder of
+// empty: the driver then has no file of homeFile, and takes the folder of
 // its other files under the current one.
 func userHome() (home string, ok bool) {
 	home, _ = os.UserHomeDir()

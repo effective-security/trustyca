@@ -33,6 +33,9 @@ const (
 	defaultRoot = "root.crt"
 )
 
+// passfileName is the default file of the passwords, in the folder of homeFile
+const passfileName = ".pgpass"
+
 // errFileWaits marks the error of a file that the driver opens and can wait for
 // without end: the DB is not opened with it, whatever the driver goes on without
 var errFileWaits = errors.New("the open of the file can wait without end")
@@ -289,12 +292,12 @@ func checkPassfile(params *pq.Config) error {
 	if file.Path != "" {
 		return checkPasswords(file)
 	}
-	path := driverPassfile()
+	path := homeFile(passfileName)
 	if path == "" {
 		return nil
 	}
 	return onlyWaits(checkPasswords(config.PathSetting{
-		Name: fmt.Sprintf(defaultFileSetting, file.Name, driverPassfileName),
+		Name: fmt.Sprintf(defaultFileSetting, file.Name, homeFolder+passfileName),
 		Path: path,
 	}))
 }

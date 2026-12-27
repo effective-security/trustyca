@@ -94,8 +94,11 @@ the deployment ([etc/dev/infra](etc/dev/infra/README.md)). They are ML-DSA
   root file must be there. A certificate, a key or a password file that the
   connection is made without is logged as a warning, with the reason
   `db_file_not_used`. A pipe or a device in the place of a file that the
-  connection reads is refused. For a password file with a mode that is not
-  taken, the driver of PostgreSQL also writes a line with its path to stderr.
+  connection reads is refused. So is a service (`service` of the address, or
+  `PGSERVICE`) that is not in its file (`PGSERVICEFILE`, or
+  `~/.pg_service.conf`), or whose file cannot be read. For a password file
+  with a mode that is not taken, the driver of PostgreSQL also writes a line
+  with its path to stderr.
 
 One certificate can be issued again alone, without `--force` (which
 `make gen_test_certs` passes, and which makes every CA key and certificate

@@ -71,10 +71,11 @@ type dataSource struct {
 // form of the name of the folder of the migrations (config.CheckPath), and
 // that the address of the DB is one that the driver accepts, with files that
 // have the form of a path and that the driver can use (checkConnectionFiles,
-// which logs the ones that the driver goes on without). The address has a
-// password, and the errors of its parsers repeat it, so they are answered by a
-// fixed text; the error of a source that cannot be read has the name of the
-// source.
+// which logs the ones that the driver goes on without). A service that it names
+// is checked before the driver parses the address, since the driver reads the
+// file of the service then (checkService). The address has a password, and the
+// errors of its parsers repeat it, so they are answered by a fixed text; the
+// error of a source that cannot be read has the name of the source.
 func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 	err := config.CheckPath(settingMigrationsDir, cfg.SQL.MigrationsDir)
 	if err != nil {
@@ -91,13 +92,17 @@ func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 		return nil, errors.WithMessage(err, settingDataSource)
 	}
 	address := trimDataSource(value)
-	rest, ok := strings.CutPrefix(address, dataSourceScheme)
-	if !ok {
+	if !strings.HasPrefix(address, dataSourceScheme) {
 		return nil, errors.New(dataSourceInvalid)
 	}
 	u, err := url.Parse(address)
 	if err != nil {
 		return nil, errors.New(dataSourceInvalid)
+	}
+	credentials := addressCredentials(address, u)
+	err = checkService(u, credentials)
+	if err != nil {
+		return nil, err
 	}
 	params, err := pq.NewConfig(address)
 	if err != nil {
@@ -114,19 +119,37 @@ func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 		return nil, err
 	}
 
+	if params.Password != "" {
+		// the one that the driver uses, which can be of the environment or of its
+		// service
+		credentials = append(credentials, params.Password)
+	}
+	unknown := make([]string, 0, 2*len(params.Runtime))
+	for name, val := range params.Runtime {
+		unknown = append(unknown, name, val)
+	}
+	return &dataSource{
+		address:     address,
+		files:       files,
+		credentials: credentials,
+		unknown:     slices.DeleteFunc(unknown, isEmpty),
+		misplaced:   credentialsMisplaced(u),
+	}, nil
+}
+
+// addressCredentials returns what no error has of an address: the address, its
+// user and password as they are written, and the password as it is decoded or as
+// the parameter has it. A user alone is not a credential.
+func addressCredentials(address string, u *url.URL) []string {
 	userPassword, _ := u.User.Password()
 	credentials := []string{
 		address,
 		userPassword,
 		u.Query().Get("password"),
-		// the one that the driver uses, which can be of the environment
-		params.Password,
 	}
-	// the user and the password as they are written; a user alone is not a
-	// credential
-	authority := rest
-	if end := strings.IndexAny(rest, "/?#"); end >= 0 {
-		authority = rest[:end]
+	authority := strings.TrimPrefix(address, dataSourceScheme)
+	if end := strings.IndexAny(authority, "/?#"); end >= 0 {
+		authority = authority[:end]
 	}
 	if at := strings.LastIndex(authority, "@"); at >= 0 {
 		_, password, found := strings.Cut(authority[:at], ":")
@@ -134,20 +157,12 @@ func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 			credentials = append(credentials, authority[:at], password)
 		}
 	}
-	unknown := make([]string, 0, 2*len(params.Runtime))
-	for name, val := range params.Runtime {
-		unknown = append(unknown, name, val)
-	}
-	empty := func(s string) bool {
-		return s == ""
-	}
-	return &dataSource{
-		address:     address,
-		files:       files,
-		credentials: slices.DeleteFunc(credentials, empty),
-		unknown:     slices.DeleteFunc(unknown, empty),
-		misplaced:   credentialsMisplaced(u),
-	}, nil
+	return slices.DeleteFunc(credentials, isEmpty)
+}
+
+// isEmpty tells whether a text is empty
+func isEmpty(s string) bool {
+	return s == ""
 }
 
 // credentialsMisplaced tells whether an address that was parsed has a part of
@@ -210,10 +225,7 @@ func (s *dataSource) openError(err error) error {
 		}
 		return err
 	}
-	shown := func(secret string) bool {
-		return strings.Contains(text, secret)
-	}
-	if s.misplaced || slices.ContainsFunc(s.credentials, shown) || slices.ContainsFunc(s.unknown, shown) {
+	if s.misplaced || hasCredential(text, s.credentials) || hasCredential(text, s.unknown) {
 		return errors.Errorf(dataSourceFailed, dbErrorClass(err))
 	}
 	return err

@@ -36,10 +36,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign | A signing parses the request and verifies its signature twice | performance | LOW      | Open           |
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
-| F-116 | server/appcontainer: checkSQL, dataSourceParams; lib/pq: NewConfig, FindService | A service of the DB connection that is not found is not named | correctness | LOW      | Open           |
 | F-118 | server/service/backend: the registries of the tests | The tests of the backend service do not close the registries they build | test gap    | LOW      | Open           |
 | F-120 | server/appcontainer: provideDb; lib/pq: Connector.open | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open           |
-| F-121 | server/appcontainer: checkSQL; lib/pq: NewConfig, FindService | A service file of the DB connection that is a pipe stops the start without an error | correctness | LOW      | Open           |
 | F-122 | server/service/auth: handleToken, GetUserInfo, getGithubEmail | A login whose identity provider does not answer can be answered as a refusal | correctness | LOW      | Open           |
 | F-123 | server/appcontainer: provideJwt; porto/pkg/revocation: Validate; porto/gserver/roles | A token whose revocation cannot be read is answered as an invalid one | correctness | LOW      | Open           |
 | F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider | The read and the removal of a one-time code are two calls of the cache | correctness | LOW      | Open           |
@@ -360,18 +358,6 @@ such metadata. Decide whether such an event is refused or its metadata is
 recorded in a form that keeps the bytes, and check the writers of the auth,
 orgs and backend services first.
 
-### F-116: A service of the DB connection that is not found is not named
-
-`checkSQL` answers every error of `pq.NewConfig` with one fixed text, since
-most of them repeat a value of the address: the driver does not accept a
-parameter of the address, or a PG variable of the environment. The driver also
-fails there when `service` or `PGSERVICE` names a service and its file
-(`PGSERVICEFILE`, or `~/.pg_service.conf`) is not there or does not have the
-service. The start and the dry run are refused with that text, which does not
-say that a service is meant. Fix: when a service is named, say in the error that
-the service or its file was not found, without a line of the file, which can have
-a password.
-
 ### F-118: The tests of the backend service do not close the registries they build
 
 The fixtures of `server/service/backend` build an issuer registry, and some
@@ -396,16 +382,6 @@ login, and a pool that is open does the same when it needs a new connection. The
 setting works when a host accepts, so it is not refused. Fix: in the driver, one
 second round; then update the module. Do not reproduce it against a server that is
 in use: the attempts are as fast as the machine allows.
-
-### F-121: A service file of the DB connection that is a pipe stops the start
-
-When `service` or `PGSERVICE` names a service, `pq.NewConfig` opens its file
-(`PGSERVICEFILE`, or `~/.pg_service.conf`) without a look at what it is. The open
-of a pipe waits for a writer, so the start and the dry run stop in `checkSQL`
-without an error. The other files of the connection are refused in this case
-(`checkOpens`), but they are taken from the result of `pq.NewConfig`, which is
-too late for this one. Fix: with F-116, find the service and its file before
-`pq.NewConfig` and check the file with `checkOpens`.
 
 ### F-122: A login whose identity provider does not answer can be answered as a refusal
 
