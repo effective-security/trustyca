@@ -163,7 +163,12 @@ func TestCheckSQL(t *testing.T) {
 	key := filepath.Join(dir, keyFile)
 	source, err := checkSQL(&config.Configuration{
 		SQL: config.SQL{
-			DataSource:    address + "?sslmode=verify-full&sslrootcert=" + root + "&sslcert=" + cert + "&sslkey=" + key,
+			DataSource: withParams(t, address, map[string]string{
+				"sslmode":     "verify-full",
+				"sslrootcert": root,
+				"sslcert":     cert,
+				"sslkey":      key,
+			}),
 			MigrationsDir: "../../sql/trustycadb/migrations",
 		},
 	})
@@ -772,4 +777,22 @@ func writeMode(t *testing.T, path string, content []byte, mode fs.FileMode) {
 	t.Helper()
 	require.NoError(t, os.WriteFile(path, content, 0o600))
 	require.NoError(t, os.Chmod(path, mode))
+}
+
+// withParams returns an address with its parameters replaced, or removed for an
+// empty value
+func withParams(t *testing.T, dataSource string, params map[string]string) string {
+	t.Helper()
+	address, err := url.Parse(dataSource)
+	require.NoError(t, err)
+	query := address.Query()
+	for name, value := range params {
+		if value == "" {
+			query.Del(name)
+			continue
+		}
+		query.Set(name, value)
+	}
+	address.RawQuery = query.Encode()
+	return address.String()
 }

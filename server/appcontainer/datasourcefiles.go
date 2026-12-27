@@ -344,7 +344,7 @@ func checkOpens(file config.PathSetting) error {
 	if err != nil {
 		return unreadFile(file, err)
 	}
-	null := isNullDevice(info)
+	null := isNullDevice(file.Path, info)
 	if info.Mode()&(fs.ModeNamedPipe|fs.ModeDevice) != 0 && !null {
 		return errors.Mark(errors.Errorf(fileWaits, file.Name), errFileWaits)
 	}
@@ -389,10 +389,4 @@ func kindError(file config.PathSetting, info fs.FileInfo) error {
 		return errors.Errorf(fileNotRegular, file.Name)
 	}
 	return nil
-}
-
-// isNullDevice tells whether a file is the null device
-func isNullDevice(info fs.FileInfo) bool {
-	null, err := os.Stat(os.DevNull)
-	return err == nil && os.SameFile(info, null)
 }

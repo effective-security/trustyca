@@ -80,3 +80,10 @@ func userHome() (home string, ok bool) {
 	}
 	return current.HomeDir, true
 }
+
+// isNullDevice tells whether a file is the null device: the same file as the
+// one the platform names
+func isNullDevice(_ string, info fs.FileInfo) bool {
+	null, err := os.Stat(os.DevNull)
+	return err == nil && os.SameFile(info, null)
+}

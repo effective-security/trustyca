@@ -1141,14 +1141,20 @@ func TestFileModes(t *testing.T) {
 			writeMode(t, path, key, mode)
 			info, err := os.Stat(path)
 			require.NoError(t, err)
-			starts, _ := driverStarts(t, "postgres://trustyca:"+password+"@localhost/db?sslcert="+filepath.Join(dir, certFile)+"&sslkey="+path)
+			starts, _ := driverStarts(t, withParams(t, "postgres://trustyca:"+password+"@localhost/db", map[string]string{
+				"sslcert": filepath.Join(dir, certFile),
+				"sslkey":  path,
+			}))
 			assert.Equal(t, starts == "", isKeyModeRefused(info), "the key; the driver: %q", starts)
 
 			path = filepath.Join(dir, fmt.Sprintf("pass%o", mode))
 			writeMode(t, path, []byte("*:*:*:*:"+password+"\n"), mode)
 			info, err = os.Stat(path)
 			require.NoError(t, err)
-			sent := sentPassword(t, "postgres://trustyca@localhost/db?sslmode=disable&passfile="+path)
+			sent := sentPassword(t, withParams(t, "postgres://trustyca@localhost/db", map[string]string{
+				"sslmode":  "disable",
+				"passfile": path,
+			}))
 			assert.Equal(t, sent == "", isPassfileModeRefused(info), "the file of the passwords")
 			if sent != "" {
 				assert.Equal(t, password, sent)
@@ -1368,24 +1374,6 @@ func TestProvideDb_FileNotUsed(t *testing.T) {
 			assertNotUsed(t, lines, tc.logged)
 		})
 	}
-}
-
-// withParams returns an address with its parameters replaced, or removed for an
-// empty value
-func withParams(t *testing.T, dataSource string, params map[string]string) string {
-	t.Helper()
-	address, err := url.Parse(dataSource)
-	require.NoError(t, err)
-	query := address.Query()
-	for name, value := range params {
-		if value == "" {
-			query.Del(name)
-			continue
-		}
-		query.Set(name, value)
-	}
-	address.RawQuery = query.Encode()
-	return address.String()
 }
 
 // openDB opens and closes the DB of an address, with its parameters replaced

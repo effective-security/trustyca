@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // driverStatsKey: the driver does not look at a key before it opens the
@@ -48,4 +49,18 @@ func driverPassfile() string {
 		return ""
 	}
 	return filepath.Join(home, passfileName)
+}
+
+// nullDevicePath is the null device as a device path
+const nullDevicePath = `\\.\` + os.DevNull
+
+// isNullDevice tells whether a file is the null device, by its name: a device
+// and a pipe have no identity on Windows that tells them apart, so the console
+// would be the same file as the null device. Any other device is one whose
+// open can wait.
+func isNullDevice(path string, info fs.FileInfo) bool {
+	if info.Mode()&fs.ModeDevice == 0 {
+		return false
+	}
+	return strings.EqualFold(path, os.DevNull) || strings.EqualFold(path, nullDevicePath)
 }
