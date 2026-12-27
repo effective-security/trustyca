@@ -173,7 +173,9 @@ func exchangeSecrets(conf *oauth2.Config, code string) []string {
 // invalid_grant for a code that is not valid, was used or has expired) that is
 // not one of a failure of the provider, with an HTTP status that is not one
 // either. The status may be a success: some providers answer an error with
-// HTTP 200, and the library returns it as any other.
+// HTTP 200, and the library returns it as any other. A redirect is no answer
+// to the exchange, which follows none (exchangeClient), whatever its body
+// says.
 //
 // Every other code refuses the login, not only invalid_grant: the library
 // tries both ways of sending the credentials of the client for every exchange
@@ -186,6 +188,9 @@ func grantRefused(answer *oauth2.RetrieveError) bool {
 		return false
 	}
 	status := answerStatus(answer)
+	if status >= http.StatusMultipleChoices && status < http.StatusBadRequest {
+		return false
+	}
 	return status < http.StatusInternalServerError &&
 		status != http.StatusTooManyRequests &&
 		status != http.StatusRequestTimeout

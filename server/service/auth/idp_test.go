@@ -314,8 +314,15 @@ func Test_CallbackHandler_IdentityProvider(t *testing.T) {
 	t.Run("token_redirect", func(t *testing.T) {
 		stub.works()
 		var followed atomic.Int32
-		stub.answer(idpTokenPath, func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, idpMovedPath, http.StatusTemporaryRedirect)
+		// the body of the redirect has an OAuth error, which refuses nothing
+		stub.answer(idpTokenPath, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set(header.Location, idpMovedPath)
+			w.Header().Set(header.ContentType, header.ApplicationJSON)
+			w.WriteHeader(http.StatusTemporaryRedirect)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error":             "invalid_grant",
+				"error_description": "the code is not valid",
+			})
 		})
 		stub.answer(idpMovedPath, func(w http.ResponseWriter, r *http.Request) {
 			followed.Add(1)

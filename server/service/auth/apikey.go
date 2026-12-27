@@ -212,11 +212,10 @@ func (s *Service) authenticateAPIKey(ctx context.Context, authHeader, timestamp 
 // the statement waited for the row, is refused as any other, and nothing is
 // counted for it.
 //
-// The statement decides by the clock of the DB. The row it returns is checked
-// again by the clock of the service, as findAPIKey checked the one it read:
-// both must find the key good, so clocks that differ refuse a key sooner and
-// never later. A key that only the service finds expired is refused with its
-// use counted, which is a use that the DB accepted.
+// The statement decides by the clock of the DB, and it is the last check of
+// the login: a use that it counts is the use of a login that is accepted, and
+// nothing refuses the login after it. findAPIKey checked the key it read by
+// the clock of the service, so a login has passed both clocks.
 //
 // A refusal here is the one of every key that is refused, and it is not
 // logged above DEBUG, as no refusal of a key is.
@@ -226,21 +225,11 @@ func (s *Service) authenticateAPIKey(ctx context.Context, authHeader, timestamp 
 // used_count are what tells the owner of a key that it is in use. The client
 // can try again.
 func (s *Service) useAPIKey(ctx context.Context, orgID, keyID xdb.ID) error {
-	used, err := s.db.UseAPIKey(ctx, orgID.UInt64(), keyID.UInt64())
-	var cause *httperror.Error
-	// reason is what the log says of the refusal
-	var reason string
-	switch {
-	case err == nil:
-		if used == nil || !used.IsExpired(time.Now()) {
-			return nil
-		}
-		reason = expiredAPIKey
-		cause = httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, expiredAPIKey)
-	case db.IsNotFound(err):
-		reason = err.Error()
-		cause = httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidAPIKey).WithCause(err)
-	default:
+	_, err := s.db.UseAPIKey(ctx, orgID.UInt64(), keyID.UInt64())
+	if err == nil {
+		return nil
+	}
+	if !db.IsNotFound(err) {
 		return failedCheck(ctx,
 			errors.WithMessagef(err, "unable to count the use of API key %s of org %s", keyID, orgID),
 			apiKeyUnavailable)
@@ -249,7 +238,8 @@ func (s *Service) useAPIKey(ctx context.Context, orgID, keyID xdb.ID) error {
 		"reason", "UseAPIKey",
 		"org_id", orgID.String(),
 		"key_id", keyID.String(),
-		"err", reason)
+		"err", err.Error())
+	cause := httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidAPIKey).WithCause(err)
 	return httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, apiKeyRefused).WithCause(cause)
 }
 

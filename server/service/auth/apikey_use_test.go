@@ -28,18 +28,15 @@ import (
 
 // keyUseDb is the DB of the service that counts its calls for an API key: the
 // reads and the counted uses. Its count of a use fails with useErr when that
-// is set, a key that revoke names is deleted once it is read, and the row of a
-// counted use has the expiry of usedExpiry when that is set, as the row of a
-// DB whose clock is behind the one of the service.
+// is set, and a key that revoke names is deleted once it is read.
 type keyUseDb struct {
 	db.OrgsDb
 
-	mu         sync.Mutex
-	reads      int
-	uses       int
-	useErr     error
-	revoke     uint64
-	usedExpiry time.Time
+	mu     sync.Mutex
+	reads  int
+	uses   int
+	useErr error
+	revoke uint64
 }
 
 func (d *keyUseDb) GetAPIKey(ctx context.Context, orgID, id uint64) (*model.APIKey, error) {
@@ -59,16 +56,11 @@ func (d *keyUseDb) UseAPIKey(ctx context.Context, orgID, id uint64) (*model.APIK
 	d.mu.Lock()
 	d.uses++
 	err := d.useErr
-	expiry := d.usedExpiry
 	d.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	used, err := d.OrgsDb.UseAPIKey(ctx, orgID, id)
-	if err == nil && !expiry.IsZero() {
-		used.ExpiresAt = xdb.Time(expiry)
-	}
-	return used, err
+	return d.OrgsDb.UseAPIKey(ctx, orgID, id)
 }
 
 // calls returns the number of reads of a key and of counted uses so far
@@ -294,22 +286,12 @@ func Test_AuthenticateAPIKey_UseFailed(t *testing.T) {
 	count, _ = keyUse(t, orgID, keyID)
 	assert.EqualValues(t, 1, count)
 
-	// the DB counts the use of a key that the clock of the service finds
-	// expired by then: both clocks must find it good
-	behind := &keyUseDb{OrgsDb: testDb, usedExpiry: time.Now().Add(-time.Second)}
-	res, err = authenticateKey(t.Context(), shared.WithDb(behind), key)
-	requireKeyRefused(t, res, err, "expired by the clock of the service")
-	assert.Equal(t, "forbidden: key expired", causeOf(t, err))
-	reads, uses := behind.calls()
-	assert.Equal(t, 1, reads)
-	assert.Equal(t, 1, uses)
-
 	// a key that is deleted between its read and its count, over the DB
 	revoking := &keyUseDb{OrgsDb: testDb, revoke: keyID}
 	res, err = authenticateKey(t.Context(), shared.WithDb(revoking), key)
 	requireKeyRefused(t, res, err, "deleted since it was read")
 	assert.Equal(t, "forbidden: invalid key", causeOf(t, err))
-	reads, uses = revoking.calls()
+	reads, uses := revoking.calls()
 	assert.Equal(t, 1, reads)
 	assert.Equal(t, 1, uses)
 	_, err = testDb.GetAPIKey(t.Context(), orgID, keyID)
@@ -494,13 +476,6 @@ func Test_AuthenticateAPIKey_UseRefusedLogged(t *testing.T) {
 				return &keyUseDb{OrgsDb: testDb, revoke: keyID}
 			},
 			cause: "forbidden: invalid key",
-		},
-		{
-			name: "expired_by_the_clock_of_the_service",
-			refusing: func(uint64) *keyUseDb {
-				return &keyUseDb{OrgsDb: testDb, usedExpiry: time.Now().Add(-time.Second)}
-			},
-			cause: "forbidden: key expired",
 		},
 	}
 

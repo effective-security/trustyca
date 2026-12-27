@@ -1582,13 +1582,13 @@ func (p *Provider) UpdateUser(ctx context.Context, id uint64, name string, email
 UpdateUser updates a user's profile
 
 <a name="Provider.UseAPIKey"></a>
-### func \(\*Provider\) [UseAPIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L102>)
+### func \(\*Provider\) [UseAPIKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/apikey.go#L109>)
 
 ```go
 func (p *Provider) UseAPIKey(ctx context.Context, orgID, id uint64) (*model.APIKey, error)
 ```
 
-UseAPIKey increments the used count and sets the used at time
+UseAPIKey counts a use of an API key of the org that is active and has not expired: it increments the used count, sets the used at time and returns the row. A key that is not there, is not active or has expired is not found, and nothing is counted: the caller reads the key with GetAPIKey and verifies it first, and this statement checks again what can have changed since. It locks the row and then decides by the clock of the DB at that moment, so a key that expires while the statement waits for the row is not found either \(query.UseAPIKey\).
 
 <a name="Provider.WithAuthorityTx"></a>
 ### func \(\*Provider\) [WithAuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/authority.go#L60>)
