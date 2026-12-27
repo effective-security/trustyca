@@ -1369,10 +1369,13 @@ func TestOrgKeyProviders_Close_Owner(t *testing.T) {
 			logged: 1,
 		},
 		{
-			name:  "its timer fires and the load of another ends between the takes",
-			delay: time.Millisecond,
+			name: "its timer fires and the load of another ends between the takes",
 			run: func(t *testing.T, f *retireFixture, client *closedClient) error {
+				// the timer of this one is the long one of the fixture, and
+				// the test fires it; only what is retired after it would get
+				// a short one, before any other goroutine runs
 				r := f.retired(1, client)
+				f.o.cfg.RetireDelay = time.Millisecond
 				other := new(closedClient)
 				other.err = errors.New(closeFailure)
 				f.next = other
