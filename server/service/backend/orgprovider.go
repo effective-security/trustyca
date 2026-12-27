@@ -13,6 +13,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
@@ -76,7 +77,7 @@ func (s *Service) RegisterKeyProvider(ctx context.Context, req *privpb.RegisterK
 		case errors.Is(err, db.ErrTooManyKeyProviders):
 			return nil, preconditionFailed(ctx, "an org has at most %d key providers", model.MaxKeyProviders)
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to register key provider")
+		return nil, shared.CallError(ctx, err, "failed to register key provider")
 	}
 	s.keyProviderEvent(ctx, pb.EventType_KeyProviderRegistered, "Key provider registered", row)
 	return s.orgProviderPb(ctx, row)
@@ -94,7 +95,7 @@ func (s *Service) VerifyKeyProvider(ctx context.Context, req *privpb.VerifyKeyPr
 	}
 	hasCredentials, err := row.HasCredentials()
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid key provider")
+		return nil, shared.CallError(ctx, err, "invalid key provider")
 	}
 	if !hasCredentials {
 		return nil, preconditionFailed(ctx, "the key provider has no credentials: update it with those of the account")
@@ -130,11 +131,11 @@ func (s *Service) verifyKeyProvider(ctx context.Context, row *model.KeyProvider,
 	stored, err := s.storeVerified(ctx, row)
 	for attempt := 1; attempt < verifyAttempts && errors.Is(err, db.ErrKeyProviderChanged); attempt++ {
 		current, getErr := s.db.GetKeyProvider(ctx, orgID, id)
-		if xdb.IsNotFoundError(getErr) {
+		if db.IsNotFound(getErr) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, keyProviderNotFoundMsg)
 		}
 		if getErr != nil {
-			return nil, httperror.WrapWithCtx(ctx, getErr, "unable to find key provider")
+			return nil, shared.CallError(ctx, getErr, "unable to find key provider")
 		}
 		if !current.UpdatedAt.UTC().Equal(row.UpdatedAt.UTC()) || current.CheckedAt.UTC().Equal(row.CheckedAt.UTC()) {
 			break
@@ -175,10 +176,10 @@ func (s *Service) storeVerified(ctx context.Context, row *model.KeyProvider) (*m
 	switch {
 	case err == nil:
 		issuerID = issuer.ID.UInt64()
-	case xdb.IsNotFoundError(err):
+	case db.IsNotFound(err):
 		issuer = nil
 	default:
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find the issuers of the key provider")
+		return nil, shared.CallError(ctx, err, "unable to find the issuers of the key provider")
 	}
 	verified, err := s.registry.Keys().OrgProviders().Verify(ctx, row, issuer)
 	if err != nil {
@@ -198,10 +199,10 @@ func (s *Service) storeVerified(ctx context.Context, row *model.KeyProvider) (*m
 		return stored, nil
 	case errors.Is(err, db.ErrKeyProviderChanged):
 		return nil, err
-	case xdb.IsNotFoundError(err):
+	case db.IsNotFound(err):
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, keyProviderNotFoundMsg)
 	}
-	return nil, httperror.WrapWithCtx(ctx, err, "failed to update key provider")
+	return nil, shared.CallError(ctx, err, "failed to update key provider")
 }
 
 // DeleteKeyProvider removes a key provider of the org with its credentials,
@@ -218,12 +219,12 @@ func (s *Service) DeleteKeyProvider(ctx context.Context, req *privpb.DeleteKeyPr
 	deleted, err := s.db.DeleteKeyProvider(ctx, row.OrgID.UInt64(), row.ID.UInt64())
 	if err != nil {
 		switch {
-		case xdb.IsNotFoundError(err):
+		case db.IsNotFound(err):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, keyProviderNotFoundMsg)
 		case errors.Is(err, db.ErrKeyProviderInUse):
 			return nil, preconditionFailed(ctx, "the key provider has the key of an issuer that is not destroyed")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to delete key provider")
+		return nil, shared.CallError(ctx, err, "failed to delete key provider")
 	}
 	s.registry.Keys().OrgProviders().Forget(deleted.OrgID.UInt64(), deleted.ID.UInt64())
 	s.keyProviderEvent(ctx, pb.EventType_KeyProviderDeleted, "Key provider deleted", deleted)
@@ -242,7 +243,7 @@ func (s *Service) GetOrgKeyProviders(ctx context.Context, req *privpb.GetOrgKeyP
 	}
 	rows, err := s.db.GetOrgKeyProviders(ctx, orgID.UInt64())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to read the key providers")
+		return nil, shared.CallError(ctx, err, "unable to read the key providers")
 	}
 	res := &pb.OrgKeyProvidersResponse{
 		Providers: make([]*pb.OrgKeyProvider, 0, len(rows)),
@@ -279,10 +280,10 @@ func (s *Service) orgProvider(ctx context.Context, reqOrgID, reqID string) (*mod
 	}
 	row, err := s.db.GetKeyProvider(ctx, orgID.UInt64(), id.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, keyProviderNotFoundMsg)
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find key provider")
+		return nil, shared.CallError(ctx, err, "unable to find key provider")
 	}
 	return row, nil
 }
@@ -292,7 +293,7 @@ func (s *Service) orgProvider(ctx context.Context, reqOrgID, reqID string) (*mod
 func (s *Service) orgProviderPb(ctx context.Context, row *model.KeyProvider) (*pb.OrgKeyProvider, error) {
 	res, err := s.registry.Keys().OrgProviders().Pb(row)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid key provider")
+		return nil, shared.CallError(ctx, err, "invalid key provider")
 	}
 	return res, nil
 }
@@ -347,8 +348,8 @@ func (s *Service) checkKeyProvider(ctx context.Context, tx db.AuthorityTx, orgID
 	}
 	providers := s.registry.Keys().OrgProviders()
 	row, err := tx.GetKeyProvider(ctx, orgID.UInt64(), kp.RowID)
-	if err != nil && !xdb.IsNotFoundError(err) {
-		return httperror.WrapWithCtx(ctx, err, "unable to find key provider")
+	if err != nil && !db.IsNotFound(err) {
+		return shared.CallError(ctx, err, "unable to find key provider")
 	}
 	if err == nil {
 		err = providers.CheckNewIssuer(row)

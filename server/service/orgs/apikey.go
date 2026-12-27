@@ -14,6 +14,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/dataprotection"
@@ -84,18 +85,18 @@ func (s *Service) CreateAPIKey(ctx context.Context, req *pb.CreateAPIKeyRequest)
 	// the key carries the org ID in clear and the protected key ID
 	protectedKeyID, err := dataprotection.ProtectObject(ctx, s.dataprotection, m.ID.String())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to protect key")
+		return nil, shared.ServerError(ctx, err, "failed to protect key")
 	}
 	m.Key = fmt.Sprintf("sk_%s_%s", orgID, protectedKeyID)
 	secret := strongRandom(32)
 	m.Secret, err = dataprotection.ProtectObject(ctx, s.dataprotection, secret)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to protect secret")
+		return nil, shared.ServerError(ctx, err, "failed to protect secret")
 	}
 
 	a, err := s.db.RegisterAPIKey(ctx, &m)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to register API key")
+		return nil, shared.CallError(ctx, err, "failed to register API key")
 	}
 	events.New(ctx, ServiceName, pb.EventType_APIKeyCreated, "API key created").
 		Org(orgID).
@@ -136,7 +137,7 @@ func (s *Service) ListAPIKeys(ctx context.Context, req *pb.ListAPIKeysRequest) (
 
 	lres, err := s.db.ListAPIKeys(ctx, lreq)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list API keys")
+		return nil, shared.CallError(ctx, err, "failed to list API keys")
 	}
 	return lres.Pb(), nil
 }
@@ -155,7 +156,7 @@ func (s *Service) DeleteAPIKey(ctx context.Context, req *pb.APIKeyRequest) (*pb.
 
 	key, err := s.db.GetAPIKey(ctx, orgID.UInt64(), id.UInt64())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to get API key")
+		return nil, shared.CallError(ctx, err, "unable to get API key")
 	}
 	if req.ProjectID != "" && key.ProjectID.String() != req.ProjectID {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "API key not found in the project")
@@ -163,7 +164,7 @@ func (s *Service) DeleteAPIKey(ctx context.Context, req *pb.APIKeyRequest) (*pb.
 
 	res, err := s.db.DeleteAPIKey(ctx, orgID.UInt64(), id.UInt64())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to delete API key")
+		return nil, shared.CallError(ctx, err, "unable to delete API key")
 	}
 	events.New(ctx, ServiceName, pb.EventType_APIKeyDeleted, "API key deleted").
 		Org(orgID).

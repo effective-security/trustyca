@@ -20,6 +20,7 @@ import (
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/internal/metricskey"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/certutil"
@@ -152,7 +153,7 @@ func (s *Service) runOperation(ctx context.Context, op operation, claim *model.C
 		if errors.Is(err, db.ErrCeremonyState) {
 			return nil, nil, preconditionFailed(ctx, "the ceremony claim is no longer current")
 		}
-		return nil, nil, httperror.WrapWithCtx(ctx, err, "failed to commit authority operation")
+		return nil, nil, shared.CallError(ctx, err, "failed to commit authority operation")
 	}
 	res.afterCommit()
 	return res, done, nil
@@ -171,7 +172,7 @@ func (s *Service) authorityTx(ctx context.Context, orgID xdb.ID, exclusive bool,
 		return changeErr
 	}
 	if err != nil {
-		return httperror.WrapWithCtx(ctx, err, "failed to commit change")
+		return shared.CallError(ctx, err, "failed to commit change")
 	}
 	return nil
 }
@@ -292,7 +293,7 @@ func (s *Service) prepareRegisterIssuer(ctx context.Context, req *privpb.Registe
 	}
 	err = candidate.SetConfig(req.Config)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid config")
+		return nil, httperror.InvalidRequest("invalid config").WithCause(err).WithContext(ctx)
 	}
 	err = s.checkResponder(ctx, replaces, candidate)
 	if err != nil {
@@ -719,7 +720,7 @@ func (op *importIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operatio
 func issuerCertificatePreview(ctx context.Context, row *model.Issuer) (*pb.CeremonyPreview, error) {
 	crt, err := certutil.ParseFromPEM([]byte(row.Pem))
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid issuer certificate")
+		return nil, shared.CallError(ctx, err, "invalid issuer certificate")
 	}
 	p := core.CertificatePreview(crt)
 	p.Sha256 = core.CertificateSha256(crt)
@@ -840,7 +841,7 @@ func (op *activateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 		switch {
 		case db.IsUniqueViolation(err, db.UniqueIssuerLabel):
 			return nil, labelTaken(ctx, op.row.Label)
-		case xdb.IsNotFoundError(err):
+		case db.IsNotFound(err):
 			return nil, preconditionFailed(ctx, "issuer is not pending")
 		case db.IsUniqueViolation(err, db.UniqueIssuerSkid):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "issuer key is already registered")
@@ -849,7 +850,7 @@ func (op *activateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 		case errors.Is(err, db.ErrFormerUpstream):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, issuerKeyFormerMsg)
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to activate issuer")
+		return nil, shared.CallError(ctx, err, "failed to activate issuer")
 	}
 	if op.replaces != nil {
 		err = checkStored(ctx, tx, res)
@@ -955,7 +956,7 @@ func (s *Service) prepareUpdateIssuer(ctx context.Context, req *privpb.UpdateIss
 		}
 		j, err := model.MarshalJSONValue(req.Config)
 		if err != nil {
-			return nil, httperror.WrapWithCtx(ctx, err, "invalid config")
+			return nil, httperror.InvalidRequest("invalid config").WithCause(err).WithContext(ctx)
 		}
 		if isLoaded(cmp.Or(req.Status, row.Status)) {
 			changed := *row
@@ -1019,10 +1020,10 @@ func (op *updateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operatio
 	s := op.s
 	updated, err := tx.UpdateIssuer(ctx, op.update)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to update issuer")
+		return nil, shared.CallError(ctx, err, "failed to update issuer")
 	}
 	if len(op.update.Config) > 0 && isLoaded(updated.Status) {
 		err = checkStored(ctx, tx, updated)
@@ -1284,7 +1285,7 @@ func (op *signIssuerCertificateOp) run(ctx context.Context, tx db.AuthorityTx) (
 		if db.IsUniqueViolation(err, db.UniqueCertificatePrefix) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "certificate is already registered")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to register certificate")
+		return nil, shared.CallError(ctx, err, "failed to register certificate")
 	}
 
 	return &operationResult{

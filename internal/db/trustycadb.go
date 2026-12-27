@@ -463,6 +463,8 @@ const (
 	UniqueKeyProviderName = pgsql.UniqueKeyProviderName
 	// UniqueCeremonyApproval is the decision of a person about a ceremony
 	UniqueCeremonyApproval = pgsql.UniqueCeremonyApproval
+	// UniqueProjectAlias is the alias of a project in its org
+	UniqueProjectAlias = pgsql.UniqueProjectAlias
 )
 
 // IsUniqueViolation reports whether the error is a unique constraint
@@ -470,6 +472,33 @@ const (
 // any), so that a caller maps a conflict without parsing the message
 func IsUniqueViolation(err error, prefix string) bool {
 	return pgsql.IsUniqueViolation(err, prefix)
+}
+
+// InvalidValue marks the error of a write as a value of the caller that the DB
+// does not store; nil stays nil. The DB marks what it refuses: only a fake of
+// the DB calls it.
+func InvalidValue(err error) error {
+	return pgsql.InvalidValue(err)
+}
+
+// IsInvalidValue reports whether the DB refused a value of the caller: the
+// model does not take it, or it is a text the encoding of the DB does not have
+func IsInvalidValue(err error) bool {
+	return pgsql.IsInvalidValue(err)
+}
+
+// IsNotFound reports whether the DB has no such row, by the type of its error
+// and never by its text, as xdb.IsNotFoundError does
+func IsNotFound(err error) bool {
+	return query.IsNotFound(err)
+}
+
+// IsCanceled reports whether the call of the DB failed because its context
+// ended, canceled or past its deadline; ctx is the one of the call. A failure
+// of the DB after the context ended is not, nor is a statement that the DB
+// canceled on its own.
+func IsCanceled(ctx context.Context, err error) bool {
+	return pgsql.IsCanceled(ctx, err)
 }
 
 // Errors of the CA mutations that the caller resolves from the current state

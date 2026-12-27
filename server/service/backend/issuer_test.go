@@ -328,11 +328,11 @@ func TestService_RegisterIssuer(t *testing.T) {
 	req = valid()
 	req.Label = "L6"
 	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).
-		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`))
+		Return(nil, uniqueViolation("unique_issuer_org_project_label"))
 	_, err = svc.RegisterIssuer(ctx, req)
 	assert.EqualError(t, err, "conflict: issuer label is already registered: L6")
 	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).
-		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_skid"`))
+		Return(nil, uniqueViolation("unique_issuer_skid"))
 	_, err = svc.RegisterIssuer(ctx, req)
 	assert.EqualError(t, err, "conflict: issuer key is already registered")
 	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).Return(nil, errors.New("db down"))
@@ -501,7 +501,7 @@ func TestService_ImportIssuer(t *testing.T) {
 	req = valid()
 	req.Label = "BYO_RACE"
 	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).
-		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`))
+		Return(nil, uniqueViolation("unique_issuer_org_project_label"))
 	_, err = svc.ImportIssuer(ctx, req)
 	assert.EqualError(t, err, "conflict: issuer label is already registered: BYO_RACE")
 
@@ -630,11 +630,11 @@ func TestService_ActivateIssuer(t *testing.T) {
 	_, err = svc.ActivateIssuer(ctx, req2)
 	assert.EqualError(t, err, "conflict: issuer is not pending")
 	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).
-		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_skid"`))
+		Return(nil, uniqueViolation("unique_issuer_skid"))
 	_, err = svc.ActivateIssuer(ctx, req2)
 	assert.EqualError(t, err, "conflict: issuer key is already registered")
 	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).
-		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_issuer_org_project_label"`))
+		Return(nil, uniqueViolation("unique_issuer_org_project_label"))
 	_, err = svc.ActivateIssuer(ctx, req2)
 	assert.EqualError(t, err, "conflict: issuer label is already registered: EXT2")
 	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).Return(nil, errors.WithStack(db.ErrIssuerKeyConflict))

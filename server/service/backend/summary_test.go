@@ -206,7 +206,7 @@ func TestService_GetSummary(t *testing.T) {
 	require.NoError(t, err)
 	tca.cadb.EXPECT().GetSummaryCounts(gomock.Any(), gomock.Any()).Return(counts(bad), nil)
 	_, err = svc.GetSummary(admin, &privpb.GetSummaryRequest{})
-	assert.EqualError(t, err, "invalid_request: failed to count CRLs", "the settings of the row are the error, as the lists report it")
+	assert.EqualError(t, err, "unexpected: failed to count CRLs", "the settings of the row are the error, as the lists report it")
 }
 
 // TestService_GetSummary_CheckAccess runs the access check of the

@@ -1,12 +1,14 @@
 package orgs
 
 import (
+	"context"
 	"math"
 	"testing"
 	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/mocks/mocktrustycadb"
@@ -14,6 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func TestService_Projects(t *testing.T) {
@@ -104,9 +108,9 @@ func TestService_Projects(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "201", project.ID)
 
-	db.EXPECT().FindProject(gomock.Any(), uint64(1), "nope").Return(nil, errors.New("record not found"))
+	db.EXPECT().FindProject(gomock.Any(), uint64(1), "nope").Return(nil, notFoundErr("project", "nope"))
 	_, err = svc.GetProject(ctx, &pb.GetProjectRequest{Alias: "nope"})
-	assert.EqualError(t, err, "not_found: unable to find project")
+	assert.EqualError(t, err, "not_found: project not found")
 
 	// by alias resolves the project and authorizes project:read for it:
 	// a project-only member of 201 cannot read project 203 by alias
@@ -193,4 +197,47 @@ func TestService_Projects(t *testing.T) {
 	_, err = svc.DeleteProject(ctx, &pb.DeleteProjectRequest{ProjectID: "301"})
 	assert.EqualError(t, err, "not_found: project not found")
 	events.requireNone(t)
+}
+
+// TestService_GetProject_NotFound checks that the answer for an alias does not
+// say why the caller gets no project: there is none, it is inactive, or the
+// caller has no access to it
+func TestService_GetProject_NotFound(t *testing.T) {
+	t.Parallel()
+	const alias = "other"
+	otherProject := func(status pb.ItemStatus_Enum) *model.Project {
+		return &model.Project{
+			ID:     xdb.NewID(202),
+			OrgID:  xdb.NewID(1),
+			Alias:  alias,
+			Name:   "Other",
+			Status: status,
+		}
+	}
+	projectOnly := newFakeAuthorizer(projectGrant(7, 201, pb.Role_Admin))
+	// the grants are not read for a project that is refused without them
+	failing := &failingAuthorizer{err: errors.New("driver: bad connection")}
+
+	for _, tc := range []struct {
+		name    string
+		ctx     context.Context
+		az      authctx.Authorizer
+		project *model.Project
+		err     error
+	}{
+		{name: "no such alias", ctx: testCtx("7", "1"), az: projectOnly, err: notFoundErr("project", alias)},
+		{name: "no such alias, API key", ctx: apiKeyCtx("1", "201"), az: projectOnly, err: notFoundErr("project", alias)},
+		{name: "no role", ctx: testCtx("7", "1"), az: projectOnly, project: otherProject(pb.ItemStatus_Active)},
+		{name: "API key of another project", ctx: apiKeyCtx("1", "201"), az: projectOnly, project: otherProject(pb.ItemStatus_Active)},
+		{name: "inactive", ctx: testCtx("7", "1"), az: projectOnly, project: otherProject(pb.ItemStatus_Inactive)},
+		{name: "inactive, the grants fail", ctx: testCtx("42", "1"), az: failing, project: otherProject(pb.ItemStatus_Inactive)},
+		{name: "inactive, API key of the org", ctx: apiKeyCtx("1", ""), az: projectOnly, project: otherProject(pb.ItemStatus_Inactive)},
+	} {
+		db := mocktrustycadb.NewMockOrgsDb(gomock.NewController(t))
+		db.EXPECT().FindProject(gomock.Any(), uint64(1), alias).Return(tc.project, tc.err)
+		svc := &Service{db: db, authorizer: tc.az}
+		_, err := svc.GetProject(tc.ctx, &pb.GetProjectRequest{Alias: alias})
+		assert.EqualError(t, err, "not_found: project not found", tc.name)
+		assert.Equal(t, codes.NotFound, status.Code(err), tc.name)
+	}
 }

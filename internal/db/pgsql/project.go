@@ -23,7 +23,7 @@ func (p *Provider) RegisterProject(ctx context.Context, m *model.Project) (*mode
 		project.Alias = model.ProjectAliasPrefix + certutil.RandomString(28)
 	}
 
-	err := xdb.Validate(&project)
+	err := validateRow(&project)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -52,7 +52,7 @@ func (p *Provider) UpdateProject(ctx context.Context, req *query.UpdateProjectRe
 		return nil, errors.New("no changes to update")
 	}
 	if len(req.Name) > 64 {
-		return nil, errors.Errorf("invalid name: %q", req.Name)
+		return nil, InvalidValue(errors.Errorf("invalid name: %q", req.Name))
 	}
 
 	qp := req.QueryParams()

@@ -128,7 +128,7 @@ func TestService_APIKeys(t *testing.T) {
 	// delete
 	_, err = svc.DeleteAPIKey(ctx, &pb.APIKeyRequest{ID: "bad"})
 	assert.EqualError(t, err, "bad_request: invalid ID")
-	db.EXPECT().GetAPIKey(gomock.Any(), uint64(1), uint64(555)).Return(nil, errors.New("record not found"))
+	db.EXPECT().GetAPIKey(gomock.Any(), uint64(1), uint64(555)).Return(nil, notFoundErr("api_key", 555))
 	_, err = svc.DeleteAPIKey(ctx, &pb.APIKeyRequest{ID: "555"})
 	assert.EqualError(t, err, "not_found: unable to get API key")
 

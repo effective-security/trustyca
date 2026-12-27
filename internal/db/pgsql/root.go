@@ -24,7 +24,7 @@ func (p *Provider) RegisterRoot(ctx context.Context, m *model.RootCertificate) (
 		im.ID = p.NextID()
 	}
 
-	err := xdb.Validate(&im)
+	err := validateRow(&im)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -44,7 +44,7 @@ func (p *Provider) RegisterRoot(ctx context.Context, m *model.RootCertificate) (
 		im.Pem,
 	)
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if query.IsNotFound(err) {
 			// the conflicting row belongs to another scope, so the
 			// conditional update returned no row
 			return nil, errors.WithStack(ErrRootConflict)

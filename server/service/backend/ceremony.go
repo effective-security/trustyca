@@ -16,6 +16,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/events"
 	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/shared"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"google.golang.org/grpc/codes"
@@ -122,7 +123,7 @@ func (s *Service) CreateCeremony(ctx context.Context, req *privpb.CreateCeremony
 	}
 	data, err := bindRequest(typ, frozen, op)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to encode the request")
+		return nil, shared.CallError(ctx, err, "unable to encode the request")
 	}
 
 	status := pb.CeremonyStatus_Pending
@@ -148,7 +149,7 @@ func (s *Service) CreateCeremony(ctx context.Context, req *privpb.CreateCeremony
 	}
 	err = m.SetPreview(preview)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to encode the preview")
+		return nil, shared.CallError(ctx, err, "unable to encode the preview")
 	}
 	row, err := s.db.RegisterCeremony(ctx, m, &model.CeremonyApproval{
 		Principal: who.principal(),
@@ -156,7 +157,7 @@ func (s *Service) CreateCeremony(ctx context.Context, req *privpb.CreateCeremony
 		Decision:  pb.ApprovalDecision_Approved,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to create ceremony")
+		return nil, shared.CallError(ctx, err, "failed to create ceremony")
 	}
 	logger.ContextKV(ctx, xlog.NOTICE,
 		"status", "ceremony_created",
@@ -227,7 +228,7 @@ func ceremonyRequest(ctx context.Context, req *privpb.CreateCeremonyRequest, org
 	fields := m.Descriptor().Fields()
 	orgField, projectField := fields.ByName(orgIDField), fields.ByName(projectIDField)
 	if orgField == nil || projectField == nil {
-		return typ, nil, httperror.WrapWithCtx(ctx,
+		return typ, nil, shared.CallError(ctx,
 			errors.Errorf("%s names no scope", m.Descriptor().FullName()), "invalid operation")
 	}
 	project := projectID.String()
@@ -305,7 +306,7 @@ func (s *Service) prepareOperation(ctx context.Context, msg proto.Message) (oper
 	case *privpb.SetPolicyRequest:
 		return asOperation(s.prepareSetPolicy(ctx, req))
 	default:
-		return nil, httperror.WrapWithCtx(ctx, errors.Errorf("unsupported operation: %T", msg), "invalid operation")
+		return nil, shared.CallError(ctx, errors.Errorf("unsupported operation: %T", msg), "invalid operation")
 	}
 }
 
@@ -384,7 +385,7 @@ func (s *Service) decide(ctx context.Context, d *decision) (*pb.Ceremony, error)
 	if d.decision == pb.ApprovalDecision_Approved && row.Type == pb.CeremonyType_IssuerKey && !row.ProjectID.IsZero() {
 		frozen, err := frozenRequest(row)
 		if err != nil {
-			return nil, httperror.WrapWithCtx(ctx, err, "invalid ceremony request")
+			return nil, shared.CallError(ctx, err, "invalid ceremony request")
 		}
 		if parentID := frozen.(*privpb.RegisterIssuerRequest).ParentID; parentID != "" {
 			if _, err = s.parentRow(ctx, row.OrgID, row.ProjectID, parentID, d.method); err != nil {
@@ -408,7 +409,7 @@ func (s *Service) decide(ctx context.Context, d *decision) (*pb.Ceremony, error)
 		case errors.Is(err, db.ErrCeremonyState):
 			return nil, preconditionFailed(ctx, "the ceremony is no longer pending")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to record the decision")
+		return nil, shared.CallError(ctx, err, "failed to record the decision")
 	}
 
 	evtType, title, logStatus := pb.EventType_CeremonyApproved, "Ceremony approved", "ceremony_approved"
@@ -460,7 +461,7 @@ func (s *Service) CancelCeremony(ctx context.Context, req *privpb.CancelCeremony
 		if errors.Is(err, db.ErrCeremonyState) {
 			return nil, preconditionFailed(ctx, "the ceremony is being executed, or no longer waits")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to cancel ceremony")
+		return nil, shared.CallError(ctx, err, "failed to cancel ceremony")
 	}
 	logger.ContextKV(ctx, xlog.NOTICE,
 		"status", "ceremony_canceled",
@@ -521,7 +522,7 @@ func (s *Service) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremo
 			"reason", "frozen_request",
 			"ceremony_id", row.ID.UnderscoreString(),
 			"err", err.Error())
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid ceremony request")
+		return nil, shared.CallError(ctx, err, "invalid ceremony request")
 	}
 	// the approvals are counted from their rows, not taken from the status
 	approvals, err := s.approvals(ctx, row.OrgID, row.ID.UInt64())
@@ -550,7 +551,7 @@ func (s *Service) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremo
 	}
 	bound, err := bindRequest(row.Type, frozen, op)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to verify ceremony inputs")
+		return nil, shared.CallError(ctx, err, "unable to verify ceremony inputs")
 	}
 	if model.CeremonyDigest(bound) != row.Digest {
 		return nil, preconditionFailed(ctx, "the ceremony inputs changed, create a new ceremony")
@@ -566,7 +567,7 @@ func (s *Service) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremo
 		if errors.Is(err, db.ErrCeremonyState) {
 			return nil, preconditionFailed(ctx, "the ceremony is being executed, or is no longer approved")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to execute ceremony")
+		return nil, shared.CallError(ctx, err, "failed to execute ceremony")
 	}
 
 	res, done, err := s.runOperation(ctx, op, claimed, approved, who.email)
@@ -693,7 +694,7 @@ func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremonies
 	}
 	res, err := s.db.ListCeremonies(ctx, q)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "failed to list ceremonies")
+		return nil, shared.CallError(ctx, err, "failed to list ceremonies")
 	}
 	// the decisions of the page are read at once
 	approvals, err := s.db.GetCeremonyApprovals(ctx, &query.GetCeremonyApprovalsRequest{
@@ -702,7 +703,7 @@ func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremonies
 		CeremonyIDs: res.Rows.IDs(),
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to read the approvals")
+		return nil, shared.CallError(ctx, err, "unable to read the approvals")
 	}
 	byCeremony := approvals.ByCeremony()
 	now := time.Now()
@@ -713,7 +714,7 @@ func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremonies
 	for i, row := range res.Rows {
 		c, err := row.Pb(now)
 		if err != nil {
-			return nil, httperror.WrapWithCtx(ctx, err, "invalid ceremony")
+			return nil, shared.CallError(ctx, err, "invalid ceremony")
 		}
 		c.Approvals = byCeremony[row.ID.UInt64()]
 		list.Ceremonies[i] = c
@@ -741,10 +742,10 @@ func (s *Service) ceremony(ctx context.Context, reqOrgID, reqProjectID, idVal, m
 	}
 	row, err := s.db.GetCeremony(ctx, id.UInt64())
 	if err != nil {
-		if xdb.IsNotFoundError(err) {
+		if db.IsNotFound(err) {
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "ceremony not found")
 		}
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to find ceremony")
+		return nil, shared.CallError(ctx, err, "unable to find ceremony")
 	}
 	if row.OrgID.UInt64() != orgID.UInt64() || !inProject(row.ProjectID, projectID) {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "ceremony not found")
@@ -764,7 +765,7 @@ func (s *Service) approvals(ctx context.Context, orgID xdb.ID, ids ...uint64) (m
 		CeremonyIDs: ids,
 	})
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to read the approvals")
+		return nil, shared.CallError(ctx, err, "unable to read the approvals")
 	}
 	return list, nil
 }
@@ -784,7 +785,7 @@ func (s *Service) ceremonyPb(ctx context.Context, row *model.Ceremony) (*pb.Cere
 func ceremonyRecord(ctx context.Context, row *model.Ceremony, approvals model.CeremonyApprovalSlice) (*pb.Ceremony, error) {
 	res, err := row.Pb(time.Now())
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid ceremony")
+		return nil, shared.CallError(ctx, err, "invalid ceremony")
 	}
 	res.Approvals = make([]*pb.CeremonyApproval, len(approvals))
 	for i, a := range approvals {
@@ -792,11 +793,11 @@ func ceremonyRecord(ctx context.Context, row *model.Ceremony, approvals model.Ce
 	}
 	frozen, err := frozenRequest(row)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "invalid ceremony request")
+		return nil, shared.CallError(ctx, err, "invalid ceremony request")
 	}
 	text, err := json.Marshal(frozen)
 	if err != nil {
-		return nil, httperror.WrapWithCtx(ctx, err, "unable to encode the request")
+		return nil, shared.CallError(ctx, err, "unable to encode the request")
 	}
 	res.Request = string(text)
 	return res, nil

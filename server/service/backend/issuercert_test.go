@@ -221,7 +221,7 @@ func TestService_SignIssuerCertificate(t *testing.T) {
 
 	// DB failures
 	tca.cadb.EXPECT().RegisterCertificate(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(nil, errors.New(`pq: duplicate key value violates unique constraint "unique_certificate_ikid_serial"`))
+		Return(nil, uniqueViolation("unique_certificate_ikid_serial"))
 	_, err = svc.SignIssuerCertificate(ctx, valid())
 	assert.EqualError(t, err, "conflict: certificate is already registered")
 	tca.cadb.EXPECT().RegisterCertificate(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, errors.New("db down"))

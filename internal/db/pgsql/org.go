@@ -26,7 +26,7 @@ func (p *Provider) RegisterOrg(ctx context.Context, m *model.Org, ownerID uint64
 		org.Alias = "cp_" + certutil.RandomString(29)
 	}
 
-	err := xdb.Validate(&org)
+	err := validateRow(&org)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -82,7 +82,7 @@ func (p *Provider) UpdateOrg(ctx context.Context, req *query.UpdateOrgRequest) (
 		return nil, errors.New("no changes to update")
 	}
 	if req.Name != "" && len(req.Name) > 64 {
-		return nil, errors.Errorf("invalid name: %q", req.Name)
+		return nil, InvalidValue(errors.Errorf("invalid name: %q", req.Name))
 	}
 
 	qp := req.QueryParams()
