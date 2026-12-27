@@ -1,16 +1,19 @@
 package ca_test
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
 	"math/big"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/xdb"
@@ -214,6 +217,233 @@ func TestCrlPublisher_PublishCrl_Stale(t *testing.T) {
 	row, err = f.db.GetIssuer(f.ctx, h.issuer.ID.UInt64())
 	require.NoError(t, err)
 	assert.EqualValues(t, 4, row.CrlNumber, "the numbers of the other publisher: 3 on the first attempt, 4 on the retry")
+
+	// the row that is read again after the other publisher's CRL is the
+	// one of an issuer that another instance destroyed, which is not
+	// invalidated here: no CRL is signed again
+	f.db.Stale = 1
+	f.db.setIssuerStatus(h.issuer.ID, pb.IssuerStatus_Destroyed)
+	_, _, err = pub.PublishCrl(f.ctx, row, true)
+	assert.ErrorIs(t, err, ca.ErrIssuerNotActive)
+	assert.Zero(t, f.db.Stale, "one attempt")
+	current, err := f.db.GetCrl(f.ctx, h.issuer.Skid)
+	require.NoError(t, err)
+	assert.Equal(t, "other publisher", current.Pem)
+}
+
+// staleDb is a fake DB that runs then, once, after it refused a CRL because
+// another publisher stored one of the issuer first: what another instance
+// does before the publisher reads the issuer again
+type staleDb struct {
+	*fakeDb
+	then func()
+}
+
+func (d *staleDb) PublishCrl(ctx context.Context, m *model.Crl) (*model.Crl, error) {
+	res, err := d.fakeDb.PublishCrl(ctx, m)
+	if errors.Is(err, db.ErrStaleCrlNumber) && d.then != nil {
+		then := d.then
+		d.then = nil
+		then()
+	}
+	return res, err
+}
+
+// TestCrlPublisher_PublishCrl_StaleChanged covers the issuer that changed
+// when the publisher reads its row again, after another publisher stored a
+// CRL of the issuer first, by another instance, which invalidates nothing
+// here: the CRL is signed with the next number by the issuer of the row that
+// was read, with its settings, not by the one that was loaded before, and an
+// issuer that was deleted is ErrIssuerNotFound, as it is when it was deleted
+// before its CRL is stored.
+func TestCrlPublisher_PublishCrl_StaleChanged(t *testing.T) {
+	t.Parallel()
+	const changedCrlExpiry = 36 * time.Hour
+	// loaded returns a publisher whose registry has the issuer of the org in
+	// memory, with the row that the publisher has, and the validity of the
+	// CRL that it signs
+	loaded := func(t *testing.T) (*fixture, *staleDb, *ca.CrlPublisher, *model.Issuer, time.Duration) {
+		t.Helper()
+		f := newFixture(t)
+		h := f.org(xdb.NewID(1))
+		stale := &staleDb{fakeDb: f.db}
+		pub := ca.NewCrlPublisher(stale, f.registry)
+		crl, published, err := pub.PublishCrl(f.ctx, h.issuer, true)
+		require.NoError(t, err)
+		require.True(t, published)
+		row, err := f.db.GetIssuer(f.ctx, h.issuer.ID.UInt64())
+		require.NoError(t, err)
+		return f, stale, pub, row, crl.NextUpdate.UTC().Sub(crl.ThisUpdate.UTC())
+	}
+
+	t.Run("the settings", func(t *testing.T) {
+		t.Parallel()
+		f, stale, pub, row, expiry := loaded(t)
+		require.NotEqual(t, changedCrlExpiry, expiry)
+		f.db.Stale = 1
+		stale.then = func() {
+			cfg, err := row.GetConfig()
+			require.NoError(t, err)
+			cfg.CrlExpiry = changedCrlExpiry.String()
+			f.changedElsewhere(row, cfg)
+		}
+		f.db.ResetCalls()
+		crl, published, err := pub.PublishCrl(f.ctx, row, true)
+		require.NoError(t, err)
+		assert.True(t, published)
+		assert.EqualValues(t, row.CrlNumber+2, crl.CrlNumber, "the number after the one of the other publisher")
+		assert.Equal(t, changedCrlExpiry, crl.NextUpdate.UTC().Sub(crl.ThisUpdate.UTC()), "signed by the issuer of the row that was read again")
+		assert.Equal(t, 1, f.db.Calls(readGetIssuer), "one read of the row")
+		issuer, err := f.registry.Issuer(f.ctx, row)
+		require.NoError(t, err)
+		assert.Equal(t, changedCrlExpiry, issuer.CrlExpiry(), "which is the one in memory now")
+	})
+
+	t.Run("the renewal period", func(t *testing.T) {
+		t.Parallel()
+		f, stale, pub, row, expiry := loaded(t)
+		// the CRL is due, and the one of the other publisher is not, by
+		// the renewal period that the publisher has; by the one of the row
+		// that is read again it is due as well
+		f.db.setCrlNextUpdate(row.Skid, time.Now())
+		f.db.Stale = 1
+		stale.then = func() {
+			cfg, err := row.GetConfig()
+			require.NoError(t, err)
+			cfg.CrlRenewal = (2 * expiry).String()
+			f.changedElsewhere(row, cfg)
+		}
+		crl, published, err := pub.PublishCrl(f.ctx, row, false)
+		require.NoError(t, err)
+		assert.True(t, published, "the settings of the row that was read again say when a CRL is due")
+		assert.EqualValues(t, row.CrlNumber+2, crl.CrlNumber)
+		assert.NotEqual(t, "other publisher", crl.Pem)
+	})
+
+	t.Run("destroyed, and not forced", func(t *testing.T) {
+		t.Parallel()
+		f, stale, pub, row, _ := loaded(t)
+		// the CRL is due, and the one of the other publisher is not: the
+		// issuer that publishes no CRL any more is refused all the same
+		f.db.setCrlNextUpdate(row.Skid, time.Now())
+		f.db.Stale = 1
+		stale.then = func() {
+			f.db.setIssuerStatus(row.ID, pb.IssuerStatus_Destroyed)
+		}
+		_, _, err := pub.PublishCrl(f.ctx, row, false)
+		assert.ErrorIs(t, err, ca.ErrIssuerNotActive)
+		assert.Zero(t, f.db.Stale, "one attempt")
+	})
+
+	t.Run("deleted before the row is read again", func(t *testing.T) {
+		t.Parallel()
+		f, stale, pub, row, _ := loaded(t)
+		f.db.Stale = 1
+		stale.then = func() {
+			f.db.deleteIssuer(row.ID)
+		}
+		_, _, err := pub.PublishCrl(f.ctx, row, true)
+		assert.ErrorIs(t, err, ca.ErrIssuerNotFound)
+		assert.Zero(t, f.db.Stale, "one attempt")
+	})
+
+	t.Run("deleted before the CRL is stored", func(t *testing.T) {
+		t.Parallel()
+		f, _, pub, row, _ := loaded(t)
+		// the issuer is in memory, and the row of the caller is not older
+		f.db.deleteIssuer(row.ID)
+		f.db.ResetCalls()
+		_, _, err := pub.PublishCrl(f.ctx, row, true)
+		assert.ErrorIs(t, err, ca.ErrIssuerNotFound)
+		assert.Zero(t, f.db.Calls(readGetIssuer), "memory served the issuer")
+	})
+}
+
+// TestCrlPublisher_PublishCrl_StaleNotNeeded covers the order of a
+// publication after another publisher stored a CRL of the issuer first: the
+// publisher reads the row and the current CRL again, and resolves the signer
+// only when a CRL is still to be signed. The issuer left memory meanwhile, by
+// an invalidation, and cannot be built any more. A publication that is not
+// forced returns the CRL of the other publisher, which is not due, and loads
+// nothing: the build would fail a publication that has nothing to sign. A
+// forced one signs, so it loads the signer, and fails on it.
+func TestCrlPublisher_PublishCrl_StaleNotNeeded(t *testing.T) {
+	t.Parallel()
+	for _, force := range []bool{false, true} {
+		t.Run("force "+strconv.FormatBool(force), func(t *testing.T) {
+			t.Parallel()
+			f := newHeldFixture(t)
+			row := f.responder()
+			id := idArg(row.ID.UInt64())
+			stale := &staleDb{fakeDb: f.db}
+			pub := ca.NewCrlPublisher(stale, f.registry)
+			// the signer of the first attempt is in memory
+			_, err := f.registry.Issuer(f.ctx, row)
+			require.NoError(t, err)
+			require.Equal(t, 1, f.builds())
+			require.Equal(t, 1, f.held.count(readGetIssuer, id))
+
+			f.db.Stale = 1
+			stale.then = func() {
+				f.deleteResponderProfile(t)
+				f.registry.InvalidateIssuer(row)
+			}
+			f.db.ResetCalls()
+			crl, published, err := pub.PublishCrl(f.ctx, row, force)
+			assert.Zero(t, f.db.Stale, "the other publisher was first")
+			assert.Equal(t, 2, f.held.count(readGetIssuer, id), "one read of the row")
+			assert.Equal(t, 2, f.db.Calls(readGetCrl), "the current CRL, before the publication and after the CRL of the other publisher")
+			assert.Zero(t, f.registry.Len())
+			if force {
+				require.ErrorContains(t, err, "is not found", "the signer of the row that was read is not built")
+				assert.Equal(t, 2, f.builds(), "it is loaded once")
+				return
+			}
+			require.NoError(t, err, "the CRL of the other publisher is the one: nothing is signed")
+			assert.False(t, published)
+			assert.Equal(t, "other publisher", crl.Pem)
+			assert.Equal(t, 1, f.builds(), "no signer is loaded")
+		})
+	}
+}
+
+// TestCrlPublisher_PublishCrl_StaleBesideInvalidation covers a change of the
+// issuer that is stored and invalidated while the publisher reads its row
+// again, after another publisher stored a CRL first: the generation of that
+// read was taken before it, so the signer that is built from the row is the
+// one of a publication that ran beside the change, and is not kept. The
+// lookups that follow find the row of the change.
+func TestCrlPublisher_PublishCrl_StaleBesideInvalidation(t *testing.T) {
+	t.Parallel()
+	f := newHeldFixture(t)
+	row := f.responder()
+	stale := &staleDb{fakeDb: f.db}
+	pub := ca.NewCrlPublisher(stale, f.registry)
+	// the signer of the first attempt is in memory
+	_, err := f.registry.Issuer(f.ctx, row)
+	require.NoError(t, err)
+
+	f.db.Stale = 1
+	stale.then = func() {
+		// the issuer leaves memory: the retry builds its signer
+		f.registry.InvalidateIssuer(row)
+	}
+	var published bool
+	var changed *model.Issuer
+	f.held.during(t, readGetIssuer, idArg(row.ID.UInt64()), func() {
+		_, published, err = pub.PublishCrl(f.ctx, row, true)
+	}, func() {
+		changed = f.changeSettings(row)
+	})
+	require.NoError(t, err)
+	assert.True(t, published, "the publication ran beside the change")
+	assert.Equal(t, 2, f.builds(), "the signer of the row that was read")
+	assert.Zero(t, f.registry.Len(), "it is not kept")
+
+	issuer, found, err := f.registry.IssuerBySKID(f.ctx, row.Skid)
+	require.NoError(t, err)
+	assert.Equal(t, changed.UpdatedAt.UnixMilli(), found.UpdatedAt.UnixMilli(), "the row of the change")
+	assert.Equal(t, changedOcspExpiry, issuer.OcspExpiry())
 }
 
 func TestCrlPublisher_PublishCrl_Errors(t *testing.T) {
@@ -416,6 +646,36 @@ func TestCrlPublisher_PublishCrls(t *testing.T) {
 	f.db.ErrOn = "GetCrls"
 	_, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{AllOrgs: true})
 	assert.EqualError(t, err, "unable to read current CRLs: GetCrls failed")
+}
+
+// TestCrlPublisher_NoRegistry covers a publisher that was given no registry:
+// it loads no issuer, so a CRL that is due fails with an error, and the CRLs
+// that are not due are skipped with nothing loaded
+func TestCrlPublisher_NoRegistry(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	h := f.org(xdb.NewID(1))
+	pub := ca.NewCrlPublisher(f.db, nil)
+
+	_, _, err := pub.PublishCrl(f.ctx, h.issuer, false)
+	assert.EqualError(t, err, "CRL publisher has no registry to load the issuer")
+	res, err := pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{AllOrgs: true})
+	require.NoError(t, err)
+	assert.Empty(t, res.Crls)
+	assert.Equal(t, 2, res.Failed, "the root and the issuer have no CRL yet")
+
+	// nothing is due once the CRLs are published
+	published, err := ca.NewCrlPublisher(f.db, f.registry).PublishCrls(f.ctx, &ca.PublishCrlsRequest{AllOrgs: true})
+	require.NoError(t, err)
+	require.Len(t, published.Crls, 2)
+	crl, signed, err := pub.PublishCrl(f.ctx, h.issuer, false)
+	require.NoError(t, err)
+	assert.False(t, signed)
+	assert.Equal(t, h.issuer.Skid, crl.Ikid)
+	res, err = pub.PublishCrls(f.ctx, &ca.PublishCrlsRequest{AllOrgs: true})
+	require.NoError(t, err)
+	assert.Zero(t, res.Failed)
+	assert.Equal(t, 2, res.Skipped)
 }
 
 // TestCountCrls covers the CRL counts of the tenant summary: the issuers
