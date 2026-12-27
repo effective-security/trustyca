@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"fmt"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +20,7 @@ import (
 	"github.com/effective-security/porto/pkg/tlsconfig"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/api/pb/mockpb"
+	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/ctl"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -69,8 +72,17 @@ func TestParse(t *testing.T) {
 	// what that run had
 	storage := t.TempDir()
 
+	// a server that does not answer, which the config file lists as the
+	// local one
+	addr := testutils.ClosedAddr(t)
+	server := "https://" + addr
+	noServer := fmt.Sprintf("unable to create client: failed to connect to %q: context deadline exceeded", addr)
+	cfg := strings.Replace(defaultConfig, ServerAlias["local"], server, 1)
+	require.Contains(t, cfg, "host: "+server+"\n")
+	require.NoError(t, os.WriteFile(filepath.Join(storage, "config.yaml"), []byte(cfg), 0600))
+
 	t.Run("parse_no_server", func(t *testing.T) {
-		t.Setenv("TRUSTYCA_SERVER", "https://localhost:8880")
+		t.Setenv("TRUSTYCA_SERVER", server)
 		var cl struct {
 			Cli
 			Cmd struct{} `kong:"cmd"`
@@ -87,7 +99,7 @@ func TestParse(t *testing.T) {
 		require.Equal(t, "cmd", ctx.Command())
 
 		_, err = cl.Cli.RPCClient(true)
-		assert.EqualError(t, err, "unable to create client: failed to connect to \"localhost:8880\": context deadline exceeded")
+		assert.EqualError(t, err, noServer)
 
 		_, err = cl.Cli.HTTPClient(true)
 		assert.NoError(t, err)
@@ -101,7 +113,7 @@ func TestParse(t *testing.T) {
 		p := mustNew(t, &cl)
 		ctx, err := p.Parse([]string{
 			"cmd",
-			"--server", "https://localhost:8880",
+			"--server", server,
 			"--timeout", "1",
 			"--cfg", filepath.Join(storage, "config.yaml"),
 			"--storage", storage,
@@ -113,7 +125,7 @@ func TestParse(t *testing.T) {
 		assert.False(t, cl.IsJSON())
 
 		_, err = cl.Cli.RPCClient(true)
-		assert.EqualError(t, err, "unable to create client: failed to connect to \"localhost:8880\": context deadline exceeded")
+		assert.EqualError(t, err, noServer)
 
 		_, err = cl.Cli.HTTPClient(true)
 		assert.NoError(t, err)

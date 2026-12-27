@@ -1,6 +1,7 @@
 package pgsql_test
 
 import (
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -56,12 +57,14 @@ func Test_Invite(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, pb.Role_Admin, invite2.Role)
 
-	count, err := provider.DeleteInvite(ctx, &query.DeleteInviteRequest{
+	deleted, err := provider.DeleteInvite(ctx, &query.DeleteInviteRequest{
 		OrgID: org.ID.UInt64(),
 		Email: inviteeEmail,
 	})
 	require.NoError(t, err)
-	assert.EqualValues(t, 1, count)
+	require.Len(t, deleted, 1)
+	assert.Equal(t, invite.ID.UInt64(), deleted[0].ID.UInt64())
+	assert.Equal(t, pb.Role_Admin, deleted[0].Role, "the role of the re-issued invite")
 
 	_, err = provider.GetInvite(ctx, invite.ID.UInt64())
 	assert.ErrorContains(t, err, "record not found")
@@ -75,12 +78,97 @@ func Test_Invite(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, pb.Role_User, invite3.Role)
 
-	count, err = provider.DeleteInviteByID(ctx, invite3.ID.UInt64())
+	count, err := provider.DeleteInviteByID(ctx, invite3.ID.UInt64())
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, count)
 
 	_, err = provider.GetInvite(ctx, invite3.ID.UInt64())
 	assert.ErrorContains(t, err, "record not found")
+}
+
+// Test_DeleteInvite_Scopes checks that a delete returns the invites it
+// deleted, those of the requested scope only, and none when nothing matched
+func Test_DeleteInvite_Scopes(t *testing.T) {
+	owner, org := setupOwnerAndOrg(t, "Test_DeleteInvite_Scopes")
+	orgID := org.ID.UInt64()
+
+	projectID := provider.NextID()
+	project, err := provider.RegisterProject(ctx, &model.Project{
+		ID:     projectID,
+		OrgID:  org.ID,
+		Alias:  "p" + projectID.String(),
+		Name:   "Test_DeleteInvite_Scopes",
+		Status: pb.ItemStatus_Active,
+	})
+	require.NoError(t, err)
+
+	email := provider.NextID().String() + "@example.com"
+	newInvite := func(projectID xdb.ID, role pb.Role_Enum) *model.Invite {
+		t.Helper()
+		invite, err := provider.CreateInvite(ctx, &model.Invite{
+			OrgID:     org.ID,
+			ProjectID: projectID,
+			InviterID: owner.ID,
+			Email:     email,
+			Role:      role,
+		})
+		require.NoError(t, err)
+		return invite
+	}
+	requireInvite := func(want, got *model.Invite) {
+		t.Helper()
+		assert.Equal(t, want.ID.UInt64(), got.ID.UInt64())
+		assert.Equal(t, orgID, got.OrgID.UInt64())
+		assert.Equal(t, want.ProjectID.UInt64(), got.ProjectID.UInt64())
+		assert.Equal(t, owner.ID.UInt64(), got.InviterID.UInt64())
+		assert.Equal(t, email, got.Email)
+		assert.Equal(t, want.Role, got.Role)
+	}
+	var orgWide xdb.ID
+	orgInvite := newInvite(orgWide, pb.Role_Viewer)
+	projectInvite := newInvite(project.ID, pb.Role_User)
+
+	orgScope := &query.DeleteInviteRequest{OrgID: orgID, Email: strings.ToUpper(email), Scope: pb.Scope_Org}
+	projectScope := &query.DeleteInviteRequest{OrgID: orgID, ProjectID: project.ID.UInt64(), Email: email, Scope: pb.Scope_Project}
+
+	// another org does not have the invite
+	deleted, err := provider.DeleteInvite(ctx, &query.DeleteInviteRequest{OrgID: provider.NextID().UInt64(), Email: email, Scope: pb.Scope_Org})
+	require.NoError(t, err)
+	assert.Empty(t, deleted)
+
+	deleted, err = provider.DeleteInvite(ctx, orgScope)
+	require.NoError(t, err)
+	require.Len(t, deleted, 1)
+	requireInvite(orgInvite, deleted[0])
+
+	// it is gone, and the invite of the project is still pending
+	deleted, err = provider.DeleteInvite(ctx, orgScope)
+	require.NoError(t, err)
+	assert.Empty(t, deleted)
+	pending, err := provider.GetOrgInvites(ctx, orgID)
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+	requireInvite(projectInvite, pending[0])
+
+	deleted, err = provider.DeleteInvite(ctx, projectScope)
+	require.NoError(t, err)
+	require.Len(t, deleted, 1)
+	requireInvite(projectInvite, deleted[0])
+	deleted, err = provider.DeleteInvite(ctx, projectScope)
+	require.NoError(t, err)
+	assert.Empty(t, deleted)
+
+	// without a scope, the invites of every scope are deleted and returned
+	orgInvite = newInvite(orgWide, pb.Role_Billing)
+	projectInvite = newInvite(project.ID, pb.Role_Admin)
+	deleted, err = provider.DeleteInvite(ctx, &query.DeleteInviteRequest{OrgID: orgID, Email: email})
+	require.NoError(t, err)
+	require.Len(t, deleted, 2)
+	if deleted[0].ProjectID.UInt64() != 0 {
+		deleted[0], deleted[1] = deleted[1], deleted[0]
+	}
+	requireInvite(orgInvite, deleted[0])
+	requireInvite(projectInvite, deleted[1])
 }
 
 func Test_Invite_InvalidRequests(t *testing.T) {

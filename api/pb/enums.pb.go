@@ -12,153 +12,155 @@ import (
 )
 
 const (
-	Display_ApprovalDecision_Unknown           = "Unknown"
-	Display_ApprovalDecision_Approved          = "Approved"
-	Display_ApprovalDecision_Rejected          = "Rejected"
-	Display_AuthorityType_Unknown              = "Unknown"
-	Display_AuthorityType_Root                 = "Root"
-	Display_AuthorityType_Intermediate         = "Intermediate"
-	Display_AuthorityType_Issuing              = "Issuing"
-	Display_AuthorityType_Shaken               = "Shaken"
-	Display_AuthorityType_ShakenDelegated      = "Shaken Delegated"
-	Display_CeremonyStatus_Unknown             = "Unknown"
-	Display_CeremonyStatus_Pending             = "Pending"
-	Display_CeremonyStatus_Approved            = "Approved"
-	Display_CeremonyStatus_Rejected            = "Rejected"
-	Display_CeremonyStatus_Canceled            = "Canceled"
-	Display_CeremonyStatus_Expired             = "Expired"
-	Display_CeremonyStatus_Executed            = "Executed"
-	Display_CeremonyStatus_Failed              = "Failed"
-	Display_CeremonyType_Unknown               = "Unknown"
-	Display_CeremonyType_IssuerKey             = "Issuer Key"
-	Display_CeremonyType_IssuerCertificate     = "Issuer Certificate"
-	Display_CeremonyType_IssuerActivation      = "Issuer Activation"
-	Display_CeremonyType_IssuerImport          = "Issuer Import"
-	Display_CeremonyType_IssuerDestruction     = "Issuer Destruction"
-	Display_CeremonyType_PolicyChange          = "Policy Change"
-	Display_CertificateStatus_Unknown          = "Unknown"
-	Display_CertificateStatus_Active           = "Active"
-	Display_CertificateStatus_Expired          = "Expired"
-	Display_CertificateStatus_Revoked          = "Revoked"
-	Display_EncodingFormat_PEM                 = "PEM"
-	Display_EncodingFormat_DER                 = "DER"
-	Display_EncodingFormat_PKCS7               = "PKCS7"
-	Display_EventType_Unknown                  = "Unknown"
-	Display_EventType_OrgCreated               = "Org Created"
-	Display_EventType_OrgUpdated               = "Org Updated"
-	Display_EventType_OrgDeleted               = "Org Deleted"
-	Display_EventType_OrgMemberAdded           = "Org Member Added"
-	Display_EventType_OrgMemberRemoved         = "Org Member Removed"
-	Display_EventType_OrgMemberRoleChanged     = "Org Member Role Changed"
-	Display_EventType_OrgMemberInvited         = "Org Member Invited"
-	Display_EventType_OrgMemberAccepted        = "Org Member Accepted"
-	Display_EventType_ProjectCreated           = "Project Created"
-	Display_EventType_ProjectUpdated           = "Project Updated"
-	Display_EventType_ProjectDeleted           = "Project Deleted"
-	Display_EventType_ProjectMemberAdded       = "Project Member Added"
-	Display_EventType_ProjectMemberRemoved     = "Project Member Removed"
-	Display_EventType_ProjectMemberRoleChanged = "Project Member Role Changed"
-	Display_EventType_ProjectMemberInvited     = "Project Member Invited"
-	Display_EventType_ProjectMemberAccepted    = "Project Member Accepted"
-	Display_EventType_UserSignup               = "User Signup"
-	Display_EventType_UserSignedOut            = "User Signed Out"
-	Display_EventType_UserSignedIn             = "User Signed In"
-	Display_EventType_UserDisabled             = "User Disabled"
-	Display_EventType_UserEnabled              = "User Enabled"
-	Display_EventType_TokenRevoked             = "Token Revoked"
-	Display_EventType_APIKeyCreated            = "API Key Created"
-	Display_EventType_APIKeyDeleted            = "API Key Deleted"
-	Display_EventType_APIKeyLogin              = "API Key Login"
-	Display_EventType_OrganizationDisabled     = "Organization Disabled"
-	Display_EventType_OrganizationEnabled      = "Organization Enabled"
-	Display_EventType_IssuerRegistered         = "Issuer Registered"
-	Display_EventType_IssuerActivated          = "Issuer Activated"
-	Display_EventType_IssuerUpdated            = "Issuer Updated"
-	Display_EventType_ProfileRegistered        = "Profile Registered"
-	Display_EventType_ProfileDeleted           = "Profile Deleted"
-	Display_EventType_CertificateIssued        = "Certificate Issued"
-	Display_EventType_CertificateRevoked       = "Certificate Revoked"
-	Display_EventType_CrlPublished             = "Crl Published"
-	Display_EventType_RootRegistered           = "Root Registered"
-	Display_EventType_IssuerDeleted            = "Issuer Deleted"
-	Display_EventType_CeremonyCreated          = "Ceremony Created"
-	Display_EventType_CeremonyApproved         = "Ceremony Approved"
-	Display_EventType_CeremonyRejected         = "Ceremony Rejected"
-	Display_EventType_CeremonyExecuted         = "Ceremony Executed"
-	Display_EventType_CeremonyCanceled         = "Ceremony Canceled"
-	Display_EventType_PolicyChanged            = "Policy Changed"
-	Display_EventType_CrlImported              = "Crl Imported"
-	Display_EventType_KeyProviderRegistered    = "Key Provider Registered"
-	Display_EventType_KeyProviderVerified      = "Key Provider Verified"
-	Display_EventType_KeyProviderUpdated       = "Key Provider Updated"
-	Display_EventType_KeyProviderDeleted       = "Key Provider Deleted"
-	Display_EventType_KeyProviderCheckFailed   = "Key Provider Check Failed"
-	Display_EventType_KeyProviderCheckPassed   = "Key Provider Check Passed"
-	Display_IDP_Undefined                      = "undefined"
-	Display_IDP_Google                         = "google"
-	Display_IDP_Github                         = "github"
-	Display_IDP_Gitlab                         = "gitlab"
-	Display_IDP_Local                          = "local"
-	Display_IssuerStatus_Unknown               = "Unknown"
-	Display_IssuerStatus_Pending               = "Pending"
-	Display_IssuerStatus_Active                = "Active"
-	Display_IssuerStatus_Archived              = "Archived"
-	Display_IssuerStatus_Destroyed             = "Destroyed"
-	Display_IssuerStatus_External              = "External"
-	Display_IssuerURLField_Unknown             = "Unknown"
-	Display_IssuerURLField_AiaURL              = "Aia URL"
-	Display_IssuerURLField_OcspURL             = "Ocsp URL"
-	Display_IssuerURLField_CrlURL              = "Crl URL"
-	Display_IssuerURLMode_Unknown              = "Unknown"
-	Display_IssuerURLMode_Unconfigured         = "Unconfigured"
-	Display_IssuerURLMode_Suggested            = "Suggested"
-	Display_IssuerURLMode_Restricted           = "Restricted"
-	Display_ItemStatus_Unknown                 = "Unknown"
-	Display_ItemStatus_Inactive                = "Inactive"
-	Display_ItemStatus_Active                  = "Active"
-	Display_ItemStatus_Invalid                 = "Invalid"
-	Display_KeyProviderCheck_Unknown           = "Unknown"
-	Display_KeyProviderCheck_Passed            = "Passed"
-	Display_KeyProviderCheck_Open              = "Open"
-	Display_KeyProviderCheck_Denied            = "Denied"
-	Display_KeyProviderCloud_Unknown           = "Unknown"
-	Display_KeyProviderCloud_AWS               = "AWS"
-	Display_KeyProviderCloud_GCP               = "GCP"
-	Display_KeyProviderKind_Unknown            = "Unknown"
-	Display_KeyProviderKind_KMS                = "KMS"
-	Display_KeyProviderKind_PKCS11             = "PKCS#11"
-	Display_KeyProviderKind_Software           = "Software"
-	Display_KeyProviderStatus_Unknown          = "Unknown"
-	Display_KeyProviderStatus_Pending          = "Pending"
-	Display_KeyProviderStatus_Active           = "Active"
-	Display_ReasonCode_Unspecified             = "Unspecified"
-	Display_ReasonCode_KeyCompromise           = "Key Compromise"
-	Display_ReasonCode_CACompromise            = "CA Compromise"
-	Display_ReasonCode_AffiliationChanged      = "Affiliation Changed"
-	Display_ReasonCode_Superseded              = "Superseded"
-	Display_ReasonCode_CessationOfOperation    = "Cessation of Operation"
-	Display_ReasonCode_CertificateHold         = "Certificate Hold"
-	Display_ReasonCode_RemoveFromCRL           = "Remove From CRL"
-	Display_ReasonCode_PrivilegeWithdrawn      = "Privilege Withdrawn"
-	Display_ReasonCode_AACompromise            = "AA Compromise"
-	Display_Role_None                          = "None"
-	Display_Role_APIKey                        = "API Key"
-	Display_Role_Viewer                        = "Viewer"
-	Display_Role_User                          = "User"
-	Display_Role_Support                       = "Support"
-	Display_Role_Billing                       = "Billing"
-	Display_Role_Security                      = "Security"
-	Display_Role_Admin                         = "Admin"
-	Display_Role_Owner                         = "Owner"
-	Display_RoleSource_Unknown                 = "Unknown"
-	Display_RoleSource_Direct                  = "Direct"
-	Display_RoleSource_Project                 = "Project"
-	Display_Scope_Undefined                    = "Undefined"
-	Display_Scope_Org                          = "Org"
-	Display_Scope_Project                      = "Project"
-	Display_Trust_Any                          = "Any"
-	Display_Trust_Public                       = "Public"
-	Display_Trust_Private                      = "Private"
+	Display_ApprovalDecision_Unknown             = "Unknown"
+	Display_ApprovalDecision_Approved            = "Approved"
+	Display_ApprovalDecision_Rejected            = "Rejected"
+	Display_AuthorityType_Unknown                = "Unknown"
+	Display_AuthorityType_Root                   = "Root"
+	Display_AuthorityType_Intermediate           = "Intermediate"
+	Display_AuthorityType_Issuing                = "Issuing"
+	Display_AuthorityType_Shaken                 = "Shaken"
+	Display_AuthorityType_ShakenDelegated        = "Shaken Delegated"
+	Display_CeremonyStatus_Unknown               = "Unknown"
+	Display_CeremonyStatus_Pending               = "Pending"
+	Display_CeremonyStatus_Approved              = "Approved"
+	Display_CeremonyStatus_Rejected              = "Rejected"
+	Display_CeremonyStatus_Canceled              = "Canceled"
+	Display_CeremonyStatus_Expired               = "Expired"
+	Display_CeremonyStatus_Executed              = "Executed"
+	Display_CeremonyStatus_Failed                = "Failed"
+	Display_CeremonyType_Unknown                 = "Unknown"
+	Display_CeremonyType_IssuerKey               = "Issuer Key"
+	Display_CeremonyType_IssuerCertificate       = "Issuer Certificate"
+	Display_CeremonyType_IssuerActivation        = "Issuer Activation"
+	Display_CeremonyType_IssuerImport            = "Issuer Import"
+	Display_CeremonyType_IssuerDestruction       = "Issuer Destruction"
+	Display_CeremonyType_PolicyChange            = "Policy Change"
+	Display_CertificateStatus_Unknown            = "Unknown"
+	Display_CertificateStatus_Active             = "Active"
+	Display_CertificateStatus_Expired            = "Expired"
+	Display_CertificateStatus_Revoked            = "Revoked"
+	Display_EncodingFormat_PEM                   = "PEM"
+	Display_EncodingFormat_DER                   = "DER"
+	Display_EncodingFormat_PKCS7                 = "PKCS7"
+	Display_EventType_Unknown                    = "Unknown"
+	Display_EventType_OrgCreated                 = "Org Created"
+	Display_EventType_OrgUpdated                 = "Org Updated"
+	Display_EventType_OrgDeleted                 = "Org Deleted"
+	Display_EventType_OrgMemberAdded             = "Org Member Added"
+	Display_EventType_OrgMemberRemoved           = "Org Member Removed"
+	Display_EventType_OrgMemberRoleChanged       = "Org Member Role Changed"
+	Display_EventType_OrgMemberInvited           = "Org Member Invited"
+	Display_EventType_OrgMemberAccepted          = "Org Member Accepted"
+	Display_EventType_ProjectCreated             = "Project Created"
+	Display_EventType_ProjectUpdated             = "Project Updated"
+	Display_EventType_ProjectDeleted             = "Project Deleted"
+	Display_EventType_ProjectMemberAdded         = "Project Member Added"
+	Display_EventType_ProjectMemberRemoved       = "Project Member Removed"
+	Display_EventType_ProjectMemberRoleChanged   = "Project Member Role Changed"
+	Display_EventType_ProjectMemberInvited       = "Project Member Invited"
+	Display_EventType_ProjectMemberAccepted      = "Project Member Accepted"
+	Display_EventType_OrgMemberInviteDeleted     = "Org Member Invite Deleted"
+	Display_EventType_ProjectMemberInviteDeleted = "Project Member Invite Deleted"
+	Display_EventType_UserSignup                 = "User Signup"
+	Display_EventType_UserSignedOut              = "User Signed Out"
+	Display_EventType_UserSignedIn               = "User Signed In"
+	Display_EventType_UserDisabled               = "User Disabled"
+	Display_EventType_UserEnabled                = "User Enabled"
+	Display_EventType_TokenRevoked               = "Token Revoked"
+	Display_EventType_APIKeyCreated              = "API Key Created"
+	Display_EventType_APIKeyDeleted              = "API Key Deleted"
+	Display_EventType_APIKeyLogin                = "API Key Login"
+	Display_EventType_OrganizationDisabled       = "Organization Disabled"
+	Display_EventType_OrganizationEnabled        = "Organization Enabled"
+	Display_EventType_IssuerRegistered           = "Issuer Registered"
+	Display_EventType_IssuerActivated            = "Issuer Activated"
+	Display_EventType_IssuerUpdated              = "Issuer Updated"
+	Display_EventType_ProfileRegistered          = "Profile Registered"
+	Display_EventType_ProfileDeleted             = "Profile Deleted"
+	Display_EventType_CertificateIssued          = "Certificate Issued"
+	Display_EventType_CertificateRevoked         = "Certificate Revoked"
+	Display_EventType_CrlPublished               = "Crl Published"
+	Display_EventType_RootRegistered             = "Root Registered"
+	Display_EventType_IssuerDeleted              = "Issuer Deleted"
+	Display_EventType_CeremonyCreated            = "Ceremony Created"
+	Display_EventType_CeremonyApproved           = "Ceremony Approved"
+	Display_EventType_CeremonyRejected           = "Ceremony Rejected"
+	Display_EventType_CeremonyExecuted           = "Ceremony Executed"
+	Display_EventType_CeremonyCanceled           = "Ceremony Canceled"
+	Display_EventType_PolicyChanged              = "Policy Changed"
+	Display_EventType_CrlImported                = "Crl Imported"
+	Display_EventType_KeyProviderRegistered      = "Key Provider Registered"
+	Display_EventType_KeyProviderVerified        = "Key Provider Verified"
+	Display_EventType_KeyProviderUpdated         = "Key Provider Updated"
+	Display_EventType_KeyProviderDeleted         = "Key Provider Deleted"
+	Display_EventType_KeyProviderCheckFailed     = "Key Provider Check Failed"
+	Display_EventType_KeyProviderCheckPassed     = "Key Provider Check Passed"
+	Display_IDP_Undefined                        = "undefined"
+	Display_IDP_Google                           = "google"
+	Display_IDP_Github                           = "github"
+	Display_IDP_Gitlab                           = "gitlab"
+	Display_IDP_Local                            = "local"
+	Display_IssuerStatus_Unknown                 = "Unknown"
+	Display_IssuerStatus_Pending                 = "Pending"
+	Display_IssuerStatus_Active                  = "Active"
+	Display_IssuerStatus_Archived                = "Archived"
+	Display_IssuerStatus_Destroyed               = "Destroyed"
+	Display_IssuerStatus_External                = "External"
+	Display_IssuerURLField_Unknown               = "Unknown"
+	Display_IssuerURLField_AiaURL                = "Aia URL"
+	Display_IssuerURLField_OcspURL               = "Ocsp URL"
+	Display_IssuerURLField_CrlURL                = "Crl URL"
+	Display_IssuerURLMode_Unknown                = "Unknown"
+	Display_IssuerURLMode_Unconfigured           = "Unconfigured"
+	Display_IssuerURLMode_Suggested              = "Suggested"
+	Display_IssuerURLMode_Restricted             = "Restricted"
+	Display_ItemStatus_Unknown                   = "Unknown"
+	Display_ItemStatus_Inactive                  = "Inactive"
+	Display_ItemStatus_Active                    = "Active"
+	Display_ItemStatus_Invalid                   = "Invalid"
+	Display_KeyProviderCheck_Unknown             = "Unknown"
+	Display_KeyProviderCheck_Passed              = "Passed"
+	Display_KeyProviderCheck_Open                = "Open"
+	Display_KeyProviderCheck_Denied              = "Denied"
+	Display_KeyProviderCloud_Unknown             = "Unknown"
+	Display_KeyProviderCloud_AWS                 = "AWS"
+	Display_KeyProviderCloud_GCP                 = "GCP"
+	Display_KeyProviderKind_Unknown              = "Unknown"
+	Display_KeyProviderKind_KMS                  = "KMS"
+	Display_KeyProviderKind_PKCS11               = "PKCS#11"
+	Display_KeyProviderKind_Software             = "Software"
+	Display_KeyProviderStatus_Unknown            = "Unknown"
+	Display_KeyProviderStatus_Pending            = "Pending"
+	Display_KeyProviderStatus_Active             = "Active"
+	Display_ReasonCode_Unspecified               = "Unspecified"
+	Display_ReasonCode_KeyCompromise             = "Key Compromise"
+	Display_ReasonCode_CACompromise              = "CA Compromise"
+	Display_ReasonCode_AffiliationChanged        = "Affiliation Changed"
+	Display_ReasonCode_Superseded                = "Superseded"
+	Display_ReasonCode_CessationOfOperation      = "Cessation of Operation"
+	Display_ReasonCode_CertificateHold           = "Certificate Hold"
+	Display_ReasonCode_RemoveFromCRL             = "Remove From CRL"
+	Display_ReasonCode_PrivilegeWithdrawn        = "Privilege Withdrawn"
+	Display_ReasonCode_AACompromise              = "AA Compromise"
+	Display_Role_None                            = "None"
+	Display_Role_APIKey                          = "API Key"
+	Display_Role_Viewer                          = "Viewer"
+	Display_Role_User                            = "User"
+	Display_Role_Support                         = "Support"
+	Display_Role_Billing                         = "Billing"
+	Display_Role_Security                        = "Security"
+	Display_Role_Admin                           = "Admin"
+	Display_Role_Owner                           = "Owner"
+	Display_RoleSource_Unknown                   = "Unknown"
+	Display_RoleSource_Direct                    = "Direct"
+	Display_RoleSource_Project                   = "Project"
+	Display_Scope_Undefined                      = "Undefined"
+	Display_Scope_Org                            = "Org"
+	Display_Scope_Project                        = "Project"
+	Display_Trust_Any                            = "Any"
+	Display_Trust_Public                         = "Public"
+	Display_Trust_Private                        = "Private"
 )
 
 var EnumNameTypes = map[string]reflect.Type{
@@ -1462,7 +1464,7 @@ var EncodingFormat_Enum_Meta = map[EncodingFormat_Enum]*api.EnumMeta{
 
 type EventType_EnumSlice []EventType_Enum
 
-const EventType_Enum_SupportedNamesHelp = "Unknown,OrgCreated,OrgUpdated,OrgDeleted,OrgMemberAdded,OrgMemberRemoved,OrgMemberRoleChanged,OrgMemberInvited,OrgMemberAccepted,ProjectCreated,ProjectUpdated,ProjectDeleted,ProjectMemberAdded,ProjectMemberRemoved,ProjectMemberRoleChanged,ProjectMemberInvited,ProjectMemberAccepted,UserSignup,UserSignedOut,UserSignedIn,UserDisabled,UserEnabled,TokenRevoked,APIKeyCreated,APIKeyDeleted,APIKeyLogin,OrganizationDisabled,OrganizationEnabled,IssuerRegistered,IssuerActivated,IssuerUpdated,ProfileRegistered,ProfileDeleted,CertificateIssued,CertificateRevoked,CrlPublished,RootRegistered,IssuerDeleted,CeremonyCreated,CeremonyApproved,CeremonyRejected,CeremonyExecuted,CeremonyCanceled,PolicyChanged,CrlImported,KeyProviderRegistered,KeyProviderVerified,KeyProviderUpdated,KeyProviderDeleted,KeyProviderCheckFailed,KeyProviderCheckPassed"
+const EventType_Enum_SupportedNamesHelp = "Unknown,OrgCreated,OrgUpdated,OrgDeleted,OrgMemberAdded,OrgMemberRemoved,OrgMemberRoleChanged,OrgMemberInvited,OrgMemberAccepted,ProjectCreated,ProjectUpdated,ProjectDeleted,ProjectMemberAdded,ProjectMemberRemoved,ProjectMemberRoleChanged,ProjectMemberInvited,ProjectMemberAccepted,OrgMemberInviteDeleted,ProjectMemberInviteDeleted,UserSignup,UserSignedOut,UserSignedIn,UserDisabled,UserEnabled,TokenRevoked,APIKeyCreated,APIKeyDeleted,APIKeyLogin,OrganizationDisabled,OrganizationEnabled,IssuerRegistered,IssuerActivated,IssuerUpdated,ProfileRegistered,ProfileDeleted,CertificateIssued,CertificateRevoked,CrlPublished,RootRegistered,IssuerDeleted,CeremonyCreated,CeremonyApproved,CeremonyRejected,CeremonyExecuted,CeremonyCanceled,PolicyChanged,CrlImported,KeyProviderRegistered,KeyProviderVerified,KeyProviderUpdated,KeyProviderDeleted,KeyProviderCheckFailed,KeyProviderCheckPassed"
 
 // ValuesMap returns a map of enum values
 func (s EventType_Enum) ValuesMap() map[string]int32 {
@@ -1581,165 +1583,171 @@ func (_ EventType_Enum) Parse(val any) EventType_Enum {
 }
 
 var EventType_Enum_Name = map[EventType_Enum]string{
-	EventType_Unknown:                  "Unknown",
-	EventType_OrgCreated:               "OrgCreated",
-	EventType_OrgUpdated:               "OrgUpdated",
-	EventType_OrgDeleted:               "OrgDeleted",
-	EventType_OrgMemberAdded:           "OrgMemberAdded",
-	EventType_OrgMemberRemoved:         "OrgMemberRemoved",
-	EventType_OrgMemberRoleChanged:     "OrgMemberRoleChanged",
-	EventType_OrgMemberInvited:         "OrgMemberInvited",
-	EventType_OrgMemberAccepted:        "OrgMemberAccepted",
-	EventType_ProjectCreated:           "ProjectCreated",
-	EventType_ProjectUpdated:           "ProjectUpdated",
-	EventType_ProjectDeleted:           "ProjectDeleted",
-	EventType_ProjectMemberAdded:       "ProjectMemberAdded",
-	EventType_ProjectMemberRemoved:     "ProjectMemberRemoved",
-	EventType_ProjectMemberRoleChanged: "ProjectMemberRoleChanged",
-	EventType_ProjectMemberInvited:     "ProjectMemberInvited",
-	EventType_ProjectMemberAccepted:    "ProjectMemberAccepted",
-	EventType_UserSignup:               "UserSignup",
-	EventType_UserSignedOut:            "UserSignedOut",
-	EventType_UserSignedIn:             "UserSignedIn",
-	EventType_UserDisabled:             "UserDisabled",
-	EventType_UserEnabled:              "UserEnabled",
-	EventType_TokenRevoked:             "TokenRevoked",
-	EventType_APIKeyCreated:            "APIKeyCreated",
-	EventType_APIKeyDeleted:            "APIKeyDeleted",
-	EventType_APIKeyLogin:              "APIKeyLogin",
-	EventType_OrganizationDisabled:     "OrganizationDisabled",
-	EventType_OrganizationEnabled:      "OrganizationEnabled",
-	EventType_IssuerRegistered:         "IssuerRegistered",
-	EventType_IssuerActivated:          "IssuerActivated",
-	EventType_IssuerUpdated:            "IssuerUpdated",
-	EventType_ProfileRegistered:        "ProfileRegistered",
-	EventType_ProfileDeleted:           "ProfileDeleted",
-	EventType_CertificateIssued:        "CertificateIssued",
-	EventType_CertificateRevoked:       "CertificateRevoked",
-	EventType_CrlPublished:             "CrlPublished",
-	EventType_RootRegistered:           "RootRegistered",
-	EventType_IssuerDeleted:            "IssuerDeleted",
-	EventType_CeremonyCreated:          "CeremonyCreated",
-	EventType_CeremonyApproved:         "CeremonyApproved",
-	EventType_CeremonyRejected:         "CeremonyRejected",
-	EventType_CeremonyExecuted:         "CeremonyExecuted",
-	EventType_CeremonyCanceled:         "CeremonyCanceled",
-	EventType_PolicyChanged:            "PolicyChanged",
-	EventType_CrlImported:              "CrlImported",
-	EventType_KeyProviderRegistered:    "KeyProviderRegistered",
-	EventType_KeyProviderVerified:      "KeyProviderVerified",
-	EventType_KeyProviderUpdated:       "KeyProviderUpdated",
-	EventType_KeyProviderDeleted:       "KeyProviderDeleted",
-	EventType_KeyProviderCheckFailed:   "KeyProviderCheckFailed",
-	EventType_KeyProviderCheckPassed:   "KeyProviderCheckPassed",
+	EventType_Unknown:                    "Unknown",
+	EventType_OrgCreated:                 "OrgCreated",
+	EventType_OrgUpdated:                 "OrgUpdated",
+	EventType_OrgDeleted:                 "OrgDeleted",
+	EventType_OrgMemberAdded:             "OrgMemberAdded",
+	EventType_OrgMemberRemoved:           "OrgMemberRemoved",
+	EventType_OrgMemberRoleChanged:       "OrgMemberRoleChanged",
+	EventType_OrgMemberInvited:           "OrgMemberInvited",
+	EventType_OrgMemberAccepted:          "OrgMemberAccepted",
+	EventType_ProjectCreated:             "ProjectCreated",
+	EventType_ProjectUpdated:             "ProjectUpdated",
+	EventType_ProjectDeleted:             "ProjectDeleted",
+	EventType_ProjectMemberAdded:         "ProjectMemberAdded",
+	EventType_ProjectMemberRemoved:       "ProjectMemberRemoved",
+	EventType_ProjectMemberRoleChanged:   "ProjectMemberRoleChanged",
+	EventType_ProjectMemberInvited:       "ProjectMemberInvited",
+	EventType_ProjectMemberAccepted:      "ProjectMemberAccepted",
+	EventType_OrgMemberInviteDeleted:     "OrgMemberInviteDeleted",
+	EventType_ProjectMemberInviteDeleted: "ProjectMemberInviteDeleted",
+	EventType_UserSignup:                 "UserSignup",
+	EventType_UserSignedOut:              "UserSignedOut",
+	EventType_UserSignedIn:               "UserSignedIn",
+	EventType_UserDisabled:               "UserDisabled",
+	EventType_UserEnabled:                "UserEnabled",
+	EventType_TokenRevoked:               "TokenRevoked",
+	EventType_APIKeyCreated:              "APIKeyCreated",
+	EventType_APIKeyDeleted:              "APIKeyDeleted",
+	EventType_APIKeyLogin:                "APIKeyLogin",
+	EventType_OrganizationDisabled:       "OrganizationDisabled",
+	EventType_OrganizationEnabled:        "OrganizationEnabled",
+	EventType_IssuerRegistered:           "IssuerRegistered",
+	EventType_IssuerActivated:            "IssuerActivated",
+	EventType_IssuerUpdated:              "IssuerUpdated",
+	EventType_ProfileRegistered:          "ProfileRegistered",
+	EventType_ProfileDeleted:             "ProfileDeleted",
+	EventType_CertificateIssued:          "CertificateIssued",
+	EventType_CertificateRevoked:         "CertificateRevoked",
+	EventType_CrlPublished:               "CrlPublished",
+	EventType_RootRegistered:             "RootRegistered",
+	EventType_IssuerDeleted:              "IssuerDeleted",
+	EventType_CeremonyCreated:            "CeremonyCreated",
+	EventType_CeremonyApproved:           "CeremonyApproved",
+	EventType_CeremonyRejected:           "CeremonyRejected",
+	EventType_CeremonyExecuted:           "CeremonyExecuted",
+	EventType_CeremonyCanceled:           "CeremonyCanceled",
+	EventType_PolicyChanged:              "PolicyChanged",
+	EventType_CrlImported:                "CrlImported",
+	EventType_KeyProviderRegistered:      "KeyProviderRegistered",
+	EventType_KeyProviderVerified:        "KeyProviderVerified",
+	EventType_KeyProviderUpdated:         "KeyProviderUpdated",
+	EventType_KeyProviderDeleted:         "KeyProviderDeleted",
+	EventType_KeyProviderCheckFailed:     "KeyProviderCheckFailed",
+	EventType_KeyProviderCheckPassed:     "KeyProviderCheckPassed",
 }
 
 var EventType_Enum_Value = map[string]EventType_Enum{
-	"Unknown":                  EventType_Unknown,
-	"OrgCreated":               EventType_OrgCreated,
-	"OrgUpdated":               EventType_OrgUpdated,
-	"OrgDeleted":               EventType_OrgDeleted,
-	"OrgMemberAdded":           EventType_OrgMemberAdded,
-	"OrgMemberRemoved":         EventType_OrgMemberRemoved,
-	"OrgMemberRoleChanged":     EventType_OrgMemberRoleChanged,
-	"OrgMemberInvited":         EventType_OrgMemberInvited,
-	"OrgMemberAccepted":        EventType_OrgMemberAccepted,
-	"ProjectCreated":           EventType_ProjectCreated,
-	"ProjectUpdated":           EventType_ProjectUpdated,
-	"ProjectDeleted":           EventType_ProjectDeleted,
-	"ProjectMemberAdded":       EventType_ProjectMemberAdded,
-	"ProjectMemberRemoved":     EventType_ProjectMemberRemoved,
-	"ProjectMemberRoleChanged": EventType_ProjectMemberRoleChanged,
-	"ProjectMemberInvited":     EventType_ProjectMemberInvited,
-	"ProjectMemberAccepted":    EventType_ProjectMemberAccepted,
-	"UserSignup":               EventType_UserSignup,
-	"UserSignedOut":            EventType_UserSignedOut,
-	"UserSignedIn":             EventType_UserSignedIn,
-	"UserDisabled":             EventType_UserDisabled,
-	"UserEnabled":              EventType_UserEnabled,
-	"TokenRevoked":             EventType_TokenRevoked,
-	"APIKeyCreated":            EventType_APIKeyCreated,
-	"APIKeyDeleted":            EventType_APIKeyDeleted,
-	"APIKeyLogin":              EventType_APIKeyLogin,
-	"OrganizationDisabled":     EventType_OrganizationDisabled,
-	"OrganizationEnabled":      EventType_OrganizationEnabled,
-	"IssuerRegistered":         EventType_IssuerRegistered,
-	"IssuerActivated":          EventType_IssuerActivated,
-	"IssuerUpdated":            EventType_IssuerUpdated,
-	"ProfileRegistered":        EventType_ProfileRegistered,
-	"ProfileDeleted":           EventType_ProfileDeleted,
-	"CertificateIssued":        EventType_CertificateIssued,
-	"CertificateRevoked":       EventType_CertificateRevoked,
-	"CrlPublished":             EventType_CrlPublished,
-	"RootRegistered":           EventType_RootRegistered,
-	"IssuerDeleted":            EventType_IssuerDeleted,
-	"CeremonyCreated":          EventType_CeremonyCreated,
-	"CeremonyApproved":         EventType_CeremonyApproved,
-	"CeremonyRejected":         EventType_CeremonyRejected,
-	"CeremonyExecuted":         EventType_CeremonyExecuted,
-	"CeremonyCanceled":         EventType_CeremonyCanceled,
-	"PolicyChanged":            EventType_PolicyChanged,
-	"CrlImported":              EventType_CrlImported,
-	"KeyProviderRegistered":    EventType_KeyProviderRegistered,
-	"KeyProviderVerified":      EventType_KeyProviderVerified,
-	"KeyProviderUpdated":       EventType_KeyProviderUpdated,
-	"KeyProviderDeleted":       EventType_KeyProviderDeleted,
-	"KeyProviderCheckFailed":   EventType_KeyProviderCheckFailed,
-	"KeyProviderCheckPassed":   EventType_KeyProviderCheckPassed,
+	"Unknown":                    EventType_Unknown,
+	"OrgCreated":                 EventType_OrgCreated,
+	"OrgUpdated":                 EventType_OrgUpdated,
+	"OrgDeleted":                 EventType_OrgDeleted,
+	"OrgMemberAdded":             EventType_OrgMemberAdded,
+	"OrgMemberRemoved":           EventType_OrgMemberRemoved,
+	"OrgMemberRoleChanged":       EventType_OrgMemberRoleChanged,
+	"OrgMemberInvited":           EventType_OrgMemberInvited,
+	"OrgMemberAccepted":          EventType_OrgMemberAccepted,
+	"ProjectCreated":             EventType_ProjectCreated,
+	"ProjectUpdated":             EventType_ProjectUpdated,
+	"ProjectDeleted":             EventType_ProjectDeleted,
+	"ProjectMemberAdded":         EventType_ProjectMemberAdded,
+	"ProjectMemberRemoved":       EventType_ProjectMemberRemoved,
+	"ProjectMemberRoleChanged":   EventType_ProjectMemberRoleChanged,
+	"ProjectMemberInvited":       EventType_ProjectMemberInvited,
+	"ProjectMemberAccepted":      EventType_ProjectMemberAccepted,
+	"OrgMemberInviteDeleted":     EventType_OrgMemberInviteDeleted,
+	"ProjectMemberInviteDeleted": EventType_ProjectMemberInviteDeleted,
+	"UserSignup":                 EventType_UserSignup,
+	"UserSignedOut":              EventType_UserSignedOut,
+	"UserSignedIn":               EventType_UserSignedIn,
+	"UserDisabled":               EventType_UserDisabled,
+	"UserEnabled":                EventType_UserEnabled,
+	"TokenRevoked":               EventType_TokenRevoked,
+	"APIKeyCreated":              EventType_APIKeyCreated,
+	"APIKeyDeleted":              EventType_APIKeyDeleted,
+	"APIKeyLogin":                EventType_APIKeyLogin,
+	"OrganizationDisabled":       EventType_OrganizationDisabled,
+	"OrganizationEnabled":        EventType_OrganizationEnabled,
+	"IssuerRegistered":           EventType_IssuerRegistered,
+	"IssuerActivated":            EventType_IssuerActivated,
+	"IssuerUpdated":              EventType_IssuerUpdated,
+	"ProfileRegistered":          EventType_ProfileRegistered,
+	"ProfileDeleted":             EventType_ProfileDeleted,
+	"CertificateIssued":          EventType_CertificateIssued,
+	"CertificateRevoked":         EventType_CertificateRevoked,
+	"CrlPublished":               EventType_CrlPublished,
+	"RootRegistered":             EventType_RootRegistered,
+	"IssuerDeleted":              EventType_IssuerDeleted,
+	"CeremonyCreated":            EventType_CeremonyCreated,
+	"CeremonyApproved":           EventType_CeremonyApproved,
+	"CeremonyRejected":           EventType_CeremonyRejected,
+	"CeremonyExecuted":           EventType_CeremonyExecuted,
+	"CeremonyCanceled":           EventType_CeremonyCanceled,
+	"PolicyChanged":              EventType_PolicyChanged,
+	"CrlImported":                EventType_CrlImported,
+	"KeyProviderRegistered":      EventType_KeyProviderRegistered,
+	"KeyProviderVerified":        EventType_KeyProviderVerified,
+	"KeyProviderUpdated":         EventType_KeyProviderUpdated,
+	"KeyProviderDeleted":         EventType_KeyProviderDeleted,
+	"KeyProviderCheckFailed":     EventType_KeyProviderCheckFailed,
+	"KeyProviderCheckPassed":     EventType_KeyProviderCheckPassed,
 }
 
 var EventType_Enum_DisplayName = map[EventType_Enum]string{
-	EventType_Unknown:                  Display_EventType_Unknown,
-	EventType_OrgCreated:               Display_EventType_OrgCreated,
-	EventType_OrgUpdated:               Display_EventType_OrgUpdated,
-	EventType_OrgDeleted:               Display_EventType_OrgDeleted,
-	EventType_OrgMemberAdded:           Display_EventType_OrgMemberAdded,
-	EventType_OrgMemberRemoved:         Display_EventType_OrgMemberRemoved,
-	EventType_OrgMemberRoleChanged:     Display_EventType_OrgMemberRoleChanged,
-	EventType_OrgMemberInvited:         Display_EventType_OrgMemberInvited,
-	EventType_OrgMemberAccepted:        Display_EventType_OrgMemberAccepted,
-	EventType_ProjectCreated:           Display_EventType_ProjectCreated,
-	EventType_ProjectUpdated:           Display_EventType_ProjectUpdated,
-	EventType_ProjectDeleted:           Display_EventType_ProjectDeleted,
-	EventType_ProjectMemberAdded:       Display_EventType_ProjectMemberAdded,
-	EventType_ProjectMemberRemoved:     Display_EventType_ProjectMemberRemoved,
-	EventType_ProjectMemberRoleChanged: Display_EventType_ProjectMemberRoleChanged,
-	EventType_ProjectMemberInvited:     Display_EventType_ProjectMemberInvited,
-	EventType_ProjectMemberAccepted:    Display_EventType_ProjectMemberAccepted,
-	EventType_UserSignup:               Display_EventType_UserSignup,
-	EventType_UserSignedOut:            Display_EventType_UserSignedOut,
-	EventType_UserSignedIn:             Display_EventType_UserSignedIn,
-	EventType_UserDisabled:             Display_EventType_UserDisabled,
-	EventType_UserEnabled:              Display_EventType_UserEnabled,
-	EventType_TokenRevoked:             Display_EventType_TokenRevoked,
-	EventType_APIKeyCreated:            Display_EventType_APIKeyCreated,
-	EventType_APIKeyDeleted:            Display_EventType_APIKeyDeleted,
-	EventType_APIKeyLogin:              Display_EventType_APIKeyLogin,
-	EventType_OrganizationDisabled:     Display_EventType_OrganizationDisabled,
-	EventType_OrganizationEnabled:      Display_EventType_OrganizationEnabled,
-	EventType_IssuerRegistered:         Display_EventType_IssuerRegistered,
-	EventType_IssuerActivated:          Display_EventType_IssuerActivated,
-	EventType_IssuerUpdated:            Display_EventType_IssuerUpdated,
-	EventType_ProfileRegistered:        Display_EventType_ProfileRegistered,
-	EventType_ProfileDeleted:           Display_EventType_ProfileDeleted,
-	EventType_CertificateIssued:        Display_EventType_CertificateIssued,
-	EventType_CertificateRevoked:       Display_EventType_CertificateRevoked,
-	EventType_CrlPublished:             Display_EventType_CrlPublished,
-	EventType_RootRegistered:           Display_EventType_RootRegistered,
-	EventType_IssuerDeleted:            Display_EventType_IssuerDeleted,
-	EventType_CeremonyCreated:          Display_EventType_CeremonyCreated,
-	EventType_CeremonyApproved:         Display_EventType_CeremonyApproved,
-	EventType_CeremonyRejected:         Display_EventType_CeremonyRejected,
-	EventType_CeremonyExecuted:         Display_EventType_CeremonyExecuted,
-	EventType_CeremonyCanceled:         Display_EventType_CeremonyCanceled,
-	EventType_PolicyChanged:            Display_EventType_PolicyChanged,
-	EventType_CrlImported:              Display_EventType_CrlImported,
-	EventType_KeyProviderRegistered:    Display_EventType_KeyProviderRegistered,
-	EventType_KeyProviderVerified:      Display_EventType_KeyProviderVerified,
-	EventType_KeyProviderUpdated:       Display_EventType_KeyProviderUpdated,
-	EventType_KeyProviderDeleted:       Display_EventType_KeyProviderDeleted,
-	EventType_KeyProviderCheckFailed:   Display_EventType_KeyProviderCheckFailed,
-	EventType_KeyProviderCheckPassed:   Display_EventType_KeyProviderCheckPassed,
+	EventType_Unknown:                    Display_EventType_Unknown,
+	EventType_OrgCreated:                 Display_EventType_OrgCreated,
+	EventType_OrgUpdated:                 Display_EventType_OrgUpdated,
+	EventType_OrgDeleted:                 Display_EventType_OrgDeleted,
+	EventType_OrgMemberAdded:             Display_EventType_OrgMemberAdded,
+	EventType_OrgMemberRemoved:           Display_EventType_OrgMemberRemoved,
+	EventType_OrgMemberRoleChanged:       Display_EventType_OrgMemberRoleChanged,
+	EventType_OrgMemberInvited:           Display_EventType_OrgMemberInvited,
+	EventType_OrgMemberAccepted:          Display_EventType_OrgMemberAccepted,
+	EventType_ProjectCreated:             Display_EventType_ProjectCreated,
+	EventType_ProjectUpdated:             Display_EventType_ProjectUpdated,
+	EventType_ProjectDeleted:             Display_EventType_ProjectDeleted,
+	EventType_ProjectMemberAdded:         Display_EventType_ProjectMemberAdded,
+	EventType_ProjectMemberRemoved:       Display_EventType_ProjectMemberRemoved,
+	EventType_ProjectMemberRoleChanged:   Display_EventType_ProjectMemberRoleChanged,
+	EventType_ProjectMemberInvited:       Display_EventType_ProjectMemberInvited,
+	EventType_ProjectMemberAccepted:      Display_EventType_ProjectMemberAccepted,
+	EventType_OrgMemberInviteDeleted:     Display_EventType_OrgMemberInviteDeleted,
+	EventType_ProjectMemberInviteDeleted: Display_EventType_ProjectMemberInviteDeleted,
+	EventType_UserSignup:                 Display_EventType_UserSignup,
+	EventType_UserSignedOut:              Display_EventType_UserSignedOut,
+	EventType_UserSignedIn:               Display_EventType_UserSignedIn,
+	EventType_UserDisabled:               Display_EventType_UserDisabled,
+	EventType_UserEnabled:                Display_EventType_UserEnabled,
+	EventType_TokenRevoked:               Display_EventType_TokenRevoked,
+	EventType_APIKeyCreated:              Display_EventType_APIKeyCreated,
+	EventType_APIKeyDeleted:              Display_EventType_APIKeyDeleted,
+	EventType_APIKeyLogin:                Display_EventType_APIKeyLogin,
+	EventType_OrganizationDisabled:       Display_EventType_OrganizationDisabled,
+	EventType_OrganizationEnabled:        Display_EventType_OrganizationEnabled,
+	EventType_IssuerRegistered:           Display_EventType_IssuerRegistered,
+	EventType_IssuerActivated:            Display_EventType_IssuerActivated,
+	EventType_IssuerUpdated:              Display_EventType_IssuerUpdated,
+	EventType_ProfileRegistered:          Display_EventType_ProfileRegistered,
+	EventType_ProfileDeleted:             Display_EventType_ProfileDeleted,
+	EventType_CertificateIssued:          Display_EventType_CertificateIssued,
+	EventType_CertificateRevoked:         Display_EventType_CertificateRevoked,
+	EventType_CrlPublished:               Display_EventType_CrlPublished,
+	EventType_RootRegistered:             Display_EventType_RootRegistered,
+	EventType_IssuerDeleted:              Display_EventType_IssuerDeleted,
+	EventType_CeremonyCreated:            Display_EventType_CeremonyCreated,
+	EventType_CeremonyApproved:           Display_EventType_CeremonyApproved,
+	EventType_CeremonyRejected:           Display_EventType_CeremonyRejected,
+	EventType_CeremonyExecuted:           Display_EventType_CeremonyExecuted,
+	EventType_CeremonyCanceled:           Display_EventType_CeremonyCanceled,
+	EventType_PolicyChanged:              Display_EventType_PolicyChanged,
+	EventType_CrlImported:                Display_EventType_CrlImported,
+	EventType_KeyProviderRegistered:      Display_EventType_KeyProviderRegistered,
+	EventType_KeyProviderVerified:        Display_EventType_KeyProviderVerified,
+	EventType_KeyProviderUpdated:         Display_EventType_KeyProviderUpdated,
+	EventType_KeyProviderDeleted:         Display_EventType_KeyProviderDeleted,
+	EventType_KeyProviderCheckFailed:     Display_EventType_KeyProviderCheckFailed,
+	EventType_KeyProviderCheckPassed:     Display_EventType_KeyProviderCheckPassed,
 }
 
 var EventType_Enum_displayName = map[int32]string{
@@ -1760,6 +1768,8 @@ var EventType_Enum_displayName = map[int32]string{
 	14:  Display_EventType_ProjectMemberRoleChanged,
 	15:  Display_EventType_ProjectMemberInvited,
 	16:  Display_EventType_ProjectMemberAccepted,
+	17:  Display_EventType_OrgMemberInviteDeleted,
+	18:  Display_EventType_ProjectMemberInviteDeleted,
 	20:  Display_EventType_UserSignup,
 	21:  Display_EventType_UserSignedOut,
 	22:  Display_EventType_UserSignedIn,
@@ -1923,6 +1933,22 @@ changed`,
 			Display:  Display_EventType_ProjectMemberAccepted,
 			Documentation: `ProjectMemberAccepted indicates that a project member accepted an
 invitation`,
+		},
+		{
+			Value:    17,
+			Name:     "OrgMemberInviteDeleted",
+			FullName: "pb.EventType.OrgMemberInviteDeleted",
+			Display:  Display_EventType_OrgMemberInviteDeleted,
+			Documentation: `OrgMemberInviteDeleted indicates that an invitation to an org was
+withdrawn before it was accepted`,
+		},
+		{
+			Value:    18,
+			Name:     "ProjectMemberInviteDeleted",
+			FullName: "pb.EventType.ProjectMemberInviteDeleted",
+			Display:  Display_EventType_ProjectMemberInviteDeleted,
+			Documentation: `ProjectMemberInviteDeleted indicates that an invitation to a
+project was withdrawn before it was accepted`,
 		},
 		{
 			Value:         20,
@@ -2187,57 +2213,59 @@ an org passes the check that it failed before`,
 }
 
 var EventType_Enum_Meta = map[EventType_Enum]*api.EnumMeta{
-	EventType_Unknown:                  EventType_Enum_EnumDescription.Enums[0],
-	EventType_OrgCreated:               EventType_Enum_EnumDescription.Enums[1],
-	EventType_OrgUpdated:               EventType_Enum_EnumDescription.Enums[2],
-	EventType_OrgDeleted:               EventType_Enum_EnumDescription.Enums[3],
-	EventType_OrgMemberAdded:           EventType_Enum_EnumDescription.Enums[4],
-	EventType_OrgMemberRemoved:         EventType_Enum_EnumDescription.Enums[5],
-	EventType_OrgMemberRoleChanged:     EventType_Enum_EnumDescription.Enums[6],
-	EventType_OrgMemberInvited:         EventType_Enum_EnumDescription.Enums[7],
-	EventType_OrgMemberAccepted:        EventType_Enum_EnumDescription.Enums[8],
-	EventType_ProjectCreated:           EventType_Enum_EnumDescription.Enums[9],
-	EventType_ProjectUpdated:           EventType_Enum_EnumDescription.Enums[10],
-	EventType_ProjectDeleted:           EventType_Enum_EnumDescription.Enums[11],
-	EventType_ProjectMemberAdded:       EventType_Enum_EnumDescription.Enums[12],
-	EventType_ProjectMemberRemoved:     EventType_Enum_EnumDescription.Enums[13],
-	EventType_ProjectMemberRoleChanged: EventType_Enum_EnumDescription.Enums[14],
-	EventType_ProjectMemberInvited:     EventType_Enum_EnumDescription.Enums[15],
-	EventType_ProjectMemberAccepted:    EventType_Enum_EnumDescription.Enums[16],
-	EventType_UserSignup:               EventType_Enum_EnumDescription.Enums[17],
-	EventType_UserSignedOut:            EventType_Enum_EnumDescription.Enums[18],
-	EventType_UserSignedIn:             EventType_Enum_EnumDescription.Enums[19],
-	EventType_UserDisabled:             EventType_Enum_EnumDescription.Enums[20],
-	EventType_UserEnabled:              EventType_Enum_EnumDescription.Enums[21],
-	EventType_TokenRevoked:             EventType_Enum_EnumDescription.Enums[22],
-	EventType_APIKeyCreated:            EventType_Enum_EnumDescription.Enums[23],
-	EventType_APIKeyDeleted:            EventType_Enum_EnumDescription.Enums[24],
-	EventType_APIKeyLogin:              EventType_Enum_EnumDescription.Enums[25],
-	EventType_OrganizationDisabled:     EventType_Enum_EnumDescription.Enums[26],
-	EventType_OrganizationEnabled:      EventType_Enum_EnumDescription.Enums[27],
-	EventType_IssuerRegistered:         EventType_Enum_EnumDescription.Enums[28],
-	EventType_IssuerActivated:          EventType_Enum_EnumDescription.Enums[29],
-	EventType_IssuerUpdated:            EventType_Enum_EnumDescription.Enums[30],
-	EventType_ProfileRegistered:        EventType_Enum_EnumDescription.Enums[31],
-	EventType_ProfileDeleted:           EventType_Enum_EnumDescription.Enums[32],
-	EventType_CertificateIssued:        EventType_Enum_EnumDescription.Enums[33],
-	EventType_CertificateRevoked:       EventType_Enum_EnumDescription.Enums[34],
-	EventType_CrlPublished:             EventType_Enum_EnumDescription.Enums[35],
-	EventType_RootRegistered:           EventType_Enum_EnumDescription.Enums[36],
-	EventType_IssuerDeleted:            EventType_Enum_EnumDescription.Enums[37],
-	EventType_CeremonyCreated:          EventType_Enum_EnumDescription.Enums[38],
-	EventType_CeremonyApproved:         EventType_Enum_EnumDescription.Enums[39],
-	EventType_CeremonyRejected:         EventType_Enum_EnumDescription.Enums[40],
-	EventType_CeremonyExecuted:         EventType_Enum_EnumDescription.Enums[41],
-	EventType_CeremonyCanceled:         EventType_Enum_EnumDescription.Enums[42],
-	EventType_PolicyChanged:            EventType_Enum_EnumDescription.Enums[43],
-	EventType_CrlImported:              EventType_Enum_EnumDescription.Enums[44],
-	EventType_KeyProviderRegistered:    EventType_Enum_EnumDescription.Enums[45],
-	EventType_KeyProviderVerified:      EventType_Enum_EnumDescription.Enums[46],
-	EventType_KeyProviderUpdated:       EventType_Enum_EnumDescription.Enums[47],
-	EventType_KeyProviderDeleted:       EventType_Enum_EnumDescription.Enums[48],
-	EventType_KeyProviderCheckFailed:   EventType_Enum_EnumDescription.Enums[49],
-	EventType_KeyProviderCheckPassed:   EventType_Enum_EnumDescription.Enums[50],
+	EventType_Unknown:                    EventType_Enum_EnumDescription.Enums[0],
+	EventType_OrgCreated:                 EventType_Enum_EnumDescription.Enums[1],
+	EventType_OrgUpdated:                 EventType_Enum_EnumDescription.Enums[2],
+	EventType_OrgDeleted:                 EventType_Enum_EnumDescription.Enums[3],
+	EventType_OrgMemberAdded:             EventType_Enum_EnumDescription.Enums[4],
+	EventType_OrgMemberRemoved:           EventType_Enum_EnumDescription.Enums[5],
+	EventType_OrgMemberRoleChanged:       EventType_Enum_EnumDescription.Enums[6],
+	EventType_OrgMemberInvited:           EventType_Enum_EnumDescription.Enums[7],
+	EventType_OrgMemberAccepted:          EventType_Enum_EnumDescription.Enums[8],
+	EventType_ProjectCreated:             EventType_Enum_EnumDescription.Enums[9],
+	EventType_ProjectUpdated:             EventType_Enum_EnumDescription.Enums[10],
+	EventType_ProjectDeleted:             EventType_Enum_EnumDescription.Enums[11],
+	EventType_ProjectMemberAdded:         EventType_Enum_EnumDescription.Enums[12],
+	EventType_ProjectMemberRemoved:       EventType_Enum_EnumDescription.Enums[13],
+	EventType_ProjectMemberRoleChanged:   EventType_Enum_EnumDescription.Enums[14],
+	EventType_ProjectMemberInvited:       EventType_Enum_EnumDescription.Enums[15],
+	EventType_ProjectMemberAccepted:      EventType_Enum_EnumDescription.Enums[16],
+	EventType_OrgMemberInviteDeleted:     EventType_Enum_EnumDescription.Enums[17],
+	EventType_ProjectMemberInviteDeleted: EventType_Enum_EnumDescription.Enums[18],
+	EventType_UserSignup:                 EventType_Enum_EnumDescription.Enums[19],
+	EventType_UserSignedOut:              EventType_Enum_EnumDescription.Enums[20],
+	EventType_UserSignedIn:               EventType_Enum_EnumDescription.Enums[21],
+	EventType_UserDisabled:               EventType_Enum_EnumDescription.Enums[22],
+	EventType_UserEnabled:                EventType_Enum_EnumDescription.Enums[23],
+	EventType_TokenRevoked:               EventType_Enum_EnumDescription.Enums[24],
+	EventType_APIKeyCreated:              EventType_Enum_EnumDescription.Enums[25],
+	EventType_APIKeyDeleted:              EventType_Enum_EnumDescription.Enums[26],
+	EventType_APIKeyLogin:                EventType_Enum_EnumDescription.Enums[27],
+	EventType_OrganizationDisabled:       EventType_Enum_EnumDescription.Enums[28],
+	EventType_OrganizationEnabled:        EventType_Enum_EnumDescription.Enums[29],
+	EventType_IssuerRegistered:           EventType_Enum_EnumDescription.Enums[30],
+	EventType_IssuerActivated:            EventType_Enum_EnumDescription.Enums[31],
+	EventType_IssuerUpdated:              EventType_Enum_EnumDescription.Enums[32],
+	EventType_ProfileRegistered:          EventType_Enum_EnumDescription.Enums[33],
+	EventType_ProfileDeleted:             EventType_Enum_EnumDescription.Enums[34],
+	EventType_CertificateIssued:          EventType_Enum_EnumDescription.Enums[35],
+	EventType_CertificateRevoked:         EventType_Enum_EnumDescription.Enums[36],
+	EventType_CrlPublished:               EventType_Enum_EnumDescription.Enums[37],
+	EventType_RootRegistered:             EventType_Enum_EnumDescription.Enums[38],
+	EventType_IssuerDeleted:              EventType_Enum_EnumDescription.Enums[39],
+	EventType_CeremonyCreated:            EventType_Enum_EnumDescription.Enums[40],
+	EventType_CeremonyApproved:           EventType_Enum_EnumDescription.Enums[41],
+	EventType_CeremonyRejected:           EventType_Enum_EnumDescription.Enums[42],
+	EventType_CeremonyExecuted:           EventType_Enum_EnumDescription.Enums[43],
+	EventType_CeremonyCanceled:           EventType_Enum_EnumDescription.Enums[44],
+	EventType_PolicyChanged:              EventType_Enum_EnumDescription.Enums[45],
+	EventType_CrlImported:                EventType_Enum_EnumDescription.Enums[46],
+	EventType_KeyProviderRegistered:      EventType_Enum_EnumDescription.Enums[47],
+	EventType_KeyProviderVerified:        EventType_Enum_EnumDescription.Enums[48],
+	EventType_KeyProviderUpdated:         EventType_Enum_EnumDescription.Enums[49],
+	EventType_KeyProviderDeleted:         EventType_Enum_EnumDescription.Enums[50],
+	EventType_KeyProviderCheckFailed:     EventType_Enum_EnumDescription.Enums[51],
+	EventType_KeyProviderCheckPassed:     EventType_Enum_EnumDescription.Enums[52],
 }
 
 //

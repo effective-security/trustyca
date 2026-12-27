@@ -130,13 +130,13 @@ func (s *Service) DeleteAPIKey(ctx context.Context, req *pb.APIKeyRequest) (*pb.
 DeleteAPIKey deletes an API key of the org selected in the token. When ProjectID is set it must match the project of the key.
 
 <a name="Service.DeleteInvite"></a>
-### func \(\*Service\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L426>)
+### func \(\*Service\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L427>)
 
 ```go
 func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest) (*emptypb.Empty, error)
 ```
 
-DeleteInvite deletes the invite at the requested scope
+DeleteInvite deletes the invite at the requested scope and records its withdrawal. It succeeds when there is no such invite, and records nothing.
 
 <a name="Service.DeleteMember"></a>
 ### func \(\*Service\) [DeleteMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L378>)

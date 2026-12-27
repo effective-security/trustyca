@@ -920,7 +920,7 @@ func TestAuthProviderForEmail_AdmissionEnded(t *testing.T) {
 			Scope: pb.Scope_Org,
 		})
 		require.NoError(t, err)
-		require.EqualValues(t, 1, deleted)
+		require.Len(t, deleted, 1)
 	}
 	deleteUser := func(t *testing.T, email string) {
 		t.Helper()

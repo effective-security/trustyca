@@ -30,7 +30,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-072 | internal/ca: OrgKeyProviders.byID, load, Forget; server/service/backend: verifyKeyProvider, checkKeyProvider | A read that predates `Forget` loads the former version of a key provider again | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
-| F-080 | server/service/orgs: DeleteInvite | The withdrawal of an invitation leaves no event and no log | correctness | LOW      | Open           |
 | F-083 | server/app: App.dryRun; server/appcontainer: the constructors | The dry run accepts settings that the start refuses: unknown services and tasks, and what most constructors load | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb | The extensions of a registration are not limited to a list | security    | MEDIUM   | Open           |
@@ -261,15 +260,6 @@ invitations, and `GetUserInvites` and `IsEmailAdmitted` do not look at that
 status. Such an invitation should end with its org or project. Fix: delete the
 invitations with the org or the project, or leave those of an Inactive one out
 of `GetUserInvites` and `IsEmailAdmitted`.
-
-### F-080: The withdrawal of an invitation is not recorded
-
-`AddMember` records `Member invited` and logs the invitation, and
-`DeleteMember` records `Member removed`. `DeleteInvite` deletes the invitation
-and records nothing: `pb.EventType` has no value for it, and the service logs
-no line. The events of an org so show an invitation and never its end, unless it
-was accepted. Fix: an event type for the org and for the project scope, recorded
-with a NOTICE line when an invitation was deleted, and not when none matched.
 
 ### F-083: The dry run accepts settings that the start refuses
 

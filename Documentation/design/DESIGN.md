@@ -1477,8 +1477,11 @@ Every mutating RPC writes an `event` row with `org_id`, `project_id`, `type`,
 profile, certificate or CRL, `email` of the actor and `source` = the emitting
 service (`auth`, `orgs`). Services build events with `internal/events` and
 emit them after the action succeeds; the row is written in the background
-and a failed write is logged, not returned to the caller. `DeleteInvite` has
-no event type and records nothing.
+and a failed write is logged, not returned to the caller. An invitation that
+is accepted records `OrgMemberAccepted`/`ProjectMemberAccepted`, and one that
+`DeleteInvite` withdraws `OrgMemberInviteDeleted`/`ProjectMemberInviteDeleted`;
+a request that matches no invitation succeeds and records nothing. An
+invitation that expires records no event.
 
 `Orgs.ListEvents` returns the events of the org selected in the token to its
 members (`Viewer,APIKey` with `org:read`), newest first and paged by cursor

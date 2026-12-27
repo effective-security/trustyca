@@ -52,7 +52,7 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
   - [func \(p \*Provider\) DeleteCertificate\(ctx context.Context, orgID, id uint64\) \(int64, error\)](<#Provider.DeleteCertificate>)
   - [func \(p \*Provider\) DeleteCrl\(ctx context.Context, orgID uint64, ikid string\) \(int64, error\)](<#Provider.DeleteCrl>)
   - [func \(p \*Provider\) DeleteExpiredCertificates\(ctx context.Context, req \*query.DeleteExpiredCertificatesRequest\) \(int64, error\)](<#Provider.DeleteExpiredCertificates>)
-  - [func \(p \*Provider\) DeleteInvite\(ctx context.Context, r \*query.DeleteInviteRequest\) \(int64, error\)](<#Provider.DeleteInvite>)
+  - [func \(p \*Provider\) DeleteInvite\(ctx context.Context, r \*query.DeleteInviteRequest\) \(model.InviteSlice, error\)](<#Provider.DeleteInvite>)
   - [func \(p \*Provider\) DeleteInviteByID\(ctx context.Context, id uint64\) \(int64, error\)](<#Provider.DeleteInviteByID>)
   - [func \(p \*Provider\) DeleteIssuer\(ctx context.Context, orgID, id uint64\) \(int64, error\)](<#Provider.DeleteIssuer>)
   - [func \(p \*Provider\) DeleteKeyProvider\(ctx context.Context, orgID, id uint64\) \(\*model.KeyProvider, error\)](<#Provider.DeleteKeyProvider>)
@@ -372,7 +372,7 @@ func New(p xdb.Provider) (*Provider, error)
 New creates a Provider instance
 
 <a name="Provider.AcceptInvite"></a>
-### func \(\*Provider\) [AcceptInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L150>)
+### func \(\*Provider\) [AcceptInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L152>)
 
 ```go
 func (p *Provider) AcceptInvite(ctx context.Context, inviteID, userID uint64) (*model.Membership, error)
@@ -381,7 +381,7 @@ func (p *Provider) AcceptInvite(ctx context.Context, inviteID, userID uint64) (*
 AcceptInvite accepts an invite for a user, adds the user as a member at the invite's scope with the invited role, and removes the invite.
 
 <a name="Provider.AcceptInvites"></a>
-### func \(\*Provider\) [AcceptInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L224>)
+### func \(\*Provider\) [AcceptInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L226>)
 
 ```go
 func (p *Provider) AcceptInvites(ctx context.Context, user *model.User) (model.MembershipSlice, error)
@@ -594,13 +594,13 @@ func (p *Provider) DeleteExpiredCertificates(ctx context.Context, req *query.Del
 DeleteExpiredCertificates deletes a batch of certificates of any status whose validity ended before the time, with their revocations, lowest IDs first, and returns the number of deleted certificates. The caller repeats the call until a batch is smaller than the limit. Retention is the only deletion of certificates the service performs itself.
 
 <a name="Provider.DeleteInvite"></a>
-### func \(\*Provider\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L131>)
+### func \(\*Provider\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L132>)
 
 ```go
-func (p *Provider) DeleteInvite(ctx context.Context, r *query.DeleteInviteRequest) (int64, error)
+func (p *Provider) DeleteInvite(ctx context.Context, r *query.DeleteInviteRequest) (model.InviteSlice, error)
 ```
 
-DeleteInvite deletes invites at the requested scope
+DeleteInvite deletes invites at the requested scope and returns the deleted rows; the result is empty, without an error, when none matched
 
 <a name="Provider.DeleteInviteByID"></a>
 ### func \(\*Provider\) [DeleteInviteByID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L119>)

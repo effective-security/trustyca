@@ -330,7 +330,7 @@ func Test_ProjectMembership(t *testing.T) {
 	// invites are consumed by acceptance
 	deleted, err := provider.DeleteInvite(ctx, &query.DeleteInviteRequest{OrgID: org.ID.UInt64(), Email: inviteeEmail, Scope: pb.Scope_Org})
 	require.NoError(t, err)
-	assert.EqualValues(t, 0, deleted)
+	assert.Empty(t, deleted)
 
 	// delete the project grant only; the org-wide grant stays
 	count, err := provider.DeleteMember(ctx, &query.DeleteMemberRequest{

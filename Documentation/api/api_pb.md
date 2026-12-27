@@ -2891,153 +2891,155 @@ const (
 
 ```go
 const (
-    Display_ApprovalDecision_Unknown           = "Unknown"
-    Display_ApprovalDecision_Approved          = "Approved"
-    Display_ApprovalDecision_Rejected          = "Rejected"
-    Display_AuthorityType_Unknown              = "Unknown"
-    Display_AuthorityType_Root                 = "Root"
-    Display_AuthorityType_Intermediate         = "Intermediate"
-    Display_AuthorityType_Issuing              = "Issuing"
-    Display_AuthorityType_Shaken               = "Shaken"
-    Display_AuthorityType_ShakenDelegated      = "Shaken Delegated"
-    Display_CeremonyStatus_Unknown             = "Unknown"
-    Display_CeremonyStatus_Pending             = "Pending"
-    Display_CeremonyStatus_Approved            = "Approved"
-    Display_CeremonyStatus_Rejected            = "Rejected"
-    Display_CeremonyStatus_Canceled            = "Canceled"
-    Display_CeremonyStatus_Expired             = "Expired"
-    Display_CeremonyStatus_Executed            = "Executed"
-    Display_CeremonyStatus_Failed              = "Failed"
-    Display_CeremonyType_Unknown               = "Unknown"
-    Display_CeremonyType_IssuerKey             = "Issuer Key"
-    Display_CeremonyType_IssuerCertificate     = "Issuer Certificate"
-    Display_CeremonyType_IssuerActivation      = "Issuer Activation"
-    Display_CeremonyType_IssuerImport          = "Issuer Import"
-    Display_CeremonyType_IssuerDestruction     = "Issuer Destruction"
-    Display_CeremonyType_PolicyChange          = "Policy Change"
-    Display_CertificateStatus_Unknown          = "Unknown"
-    Display_CertificateStatus_Active           = "Active"
-    Display_CertificateStatus_Expired          = "Expired"
-    Display_CertificateStatus_Revoked          = "Revoked"
-    Display_EncodingFormat_PEM                 = "PEM"
-    Display_EncodingFormat_DER                 = "DER"
-    Display_EncodingFormat_PKCS7               = "PKCS7"
-    Display_EventType_Unknown                  = "Unknown"
-    Display_EventType_OrgCreated               = "Org Created"
-    Display_EventType_OrgUpdated               = "Org Updated"
-    Display_EventType_OrgDeleted               = "Org Deleted"
-    Display_EventType_OrgMemberAdded           = "Org Member Added"
-    Display_EventType_OrgMemberRemoved         = "Org Member Removed"
-    Display_EventType_OrgMemberRoleChanged     = "Org Member Role Changed"
-    Display_EventType_OrgMemberInvited         = "Org Member Invited"
-    Display_EventType_OrgMemberAccepted        = "Org Member Accepted"
-    Display_EventType_ProjectCreated           = "Project Created"
-    Display_EventType_ProjectUpdated           = "Project Updated"
-    Display_EventType_ProjectDeleted           = "Project Deleted"
-    Display_EventType_ProjectMemberAdded       = "Project Member Added"
-    Display_EventType_ProjectMemberRemoved     = "Project Member Removed"
-    Display_EventType_ProjectMemberRoleChanged = "Project Member Role Changed"
-    Display_EventType_ProjectMemberInvited     = "Project Member Invited"
-    Display_EventType_ProjectMemberAccepted    = "Project Member Accepted"
-    Display_EventType_UserSignup               = "User Signup"
-    Display_EventType_UserSignedOut            = "User Signed Out"
-    Display_EventType_UserSignedIn             = "User Signed In"
-    Display_EventType_UserDisabled             = "User Disabled"
-    Display_EventType_UserEnabled              = "User Enabled"
-    Display_EventType_TokenRevoked             = "Token Revoked"
-    Display_EventType_APIKeyCreated            = "API Key Created"
-    Display_EventType_APIKeyDeleted            = "API Key Deleted"
-    Display_EventType_APIKeyLogin              = "API Key Login"
-    Display_EventType_OrganizationDisabled     = "Organization Disabled"
-    Display_EventType_OrganizationEnabled      = "Organization Enabled"
-    Display_EventType_IssuerRegistered         = "Issuer Registered"
-    Display_EventType_IssuerActivated          = "Issuer Activated"
-    Display_EventType_IssuerUpdated            = "Issuer Updated"
-    Display_EventType_ProfileRegistered        = "Profile Registered"
-    Display_EventType_ProfileDeleted           = "Profile Deleted"
-    Display_EventType_CertificateIssued        = "Certificate Issued"
-    Display_EventType_CertificateRevoked       = "Certificate Revoked"
-    Display_EventType_CrlPublished             = "Crl Published"
-    Display_EventType_RootRegistered           = "Root Registered"
-    Display_EventType_IssuerDeleted            = "Issuer Deleted"
-    Display_EventType_CeremonyCreated          = "Ceremony Created"
-    Display_EventType_CeremonyApproved         = "Ceremony Approved"
-    Display_EventType_CeremonyRejected         = "Ceremony Rejected"
-    Display_EventType_CeremonyExecuted         = "Ceremony Executed"
-    Display_EventType_CeremonyCanceled         = "Ceremony Canceled"
-    Display_EventType_PolicyChanged            = "Policy Changed"
-    Display_EventType_CrlImported              = "Crl Imported"
-    Display_EventType_KeyProviderRegistered    = "Key Provider Registered"
-    Display_EventType_KeyProviderVerified      = "Key Provider Verified"
-    Display_EventType_KeyProviderUpdated       = "Key Provider Updated"
-    Display_EventType_KeyProviderDeleted       = "Key Provider Deleted"
-    Display_EventType_KeyProviderCheckFailed   = "Key Provider Check Failed"
-    Display_EventType_KeyProviderCheckPassed   = "Key Provider Check Passed"
-    Display_IDP_Undefined                      = "undefined"
-    Display_IDP_Google                         = "google"
-    Display_IDP_Github                         = "github"
-    Display_IDP_Gitlab                         = "gitlab"
-    Display_IDP_Local                          = "local"
-    Display_IssuerStatus_Unknown               = "Unknown"
-    Display_IssuerStatus_Pending               = "Pending"
-    Display_IssuerStatus_Active                = "Active"
-    Display_IssuerStatus_Archived              = "Archived"
-    Display_IssuerStatus_Destroyed             = "Destroyed"
-    Display_IssuerStatus_External              = "External"
-    Display_IssuerURLField_Unknown             = "Unknown"
-    Display_IssuerURLField_AiaURL              = "Aia URL"
-    Display_IssuerURLField_OcspURL             = "Ocsp URL"
-    Display_IssuerURLField_CrlURL              = "Crl URL"
-    Display_IssuerURLMode_Unknown              = "Unknown"
-    Display_IssuerURLMode_Unconfigured         = "Unconfigured"
-    Display_IssuerURLMode_Suggested            = "Suggested"
-    Display_IssuerURLMode_Restricted           = "Restricted"
-    Display_ItemStatus_Unknown                 = "Unknown"
-    Display_ItemStatus_Inactive                = "Inactive"
-    Display_ItemStatus_Active                  = "Active"
-    Display_ItemStatus_Invalid                 = "Invalid"
-    Display_KeyProviderCheck_Unknown           = "Unknown"
-    Display_KeyProviderCheck_Passed            = "Passed"
-    Display_KeyProviderCheck_Open              = "Open"
-    Display_KeyProviderCheck_Denied            = "Denied"
-    Display_KeyProviderCloud_Unknown           = "Unknown"
-    Display_KeyProviderCloud_AWS               = "AWS"
-    Display_KeyProviderCloud_GCP               = "GCP"
-    Display_KeyProviderKind_Unknown            = "Unknown"
-    Display_KeyProviderKind_KMS                = "KMS"
-    Display_KeyProviderKind_PKCS11             = "PKCS#11"
-    Display_KeyProviderKind_Software           = "Software"
-    Display_KeyProviderStatus_Unknown          = "Unknown"
-    Display_KeyProviderStatus_Pending          = "Pending"
-    Display_KeyProviderStatus_Active           = "Active"
-    Display_ReasonCode_Unspecified             = "Unspecified"
-    Display_ReasonCode_KeyCompromise           = "Key Compromise"
-    Display_ReasonCode_CACompromise            = "CA Compromise"
-    Display_ReasonCode_AffiliationChanged      = "Affiliation Changed"
-    Display_ReasonCode_Superseded              = "Superseded"
-    Display_ReasonCode_CessationOfOperation    = "Cessation of Operation"
-    Display_ReasonCode_CertificateHold         = "Certificate Hold"
-    Display_ReasonCode_RemoveFromCRL           = "Remove From CRL"
-    Display_ReasonCode_PrivilegeWithdrawn      = "Privilege Withdrawn"
-    Display_ReasonCode_AACompromise            = "AA Compromise"
-    Display_Role_None                          = "None"
-    Display_Role_APIKey                        = "API Key"
-    Display_Role_Viewer                        = "Viewer"
-    Display_Role_User                          = "User"
-    Display_Role_Support                       = "Support"
-    Display_Role_Billing                       = "Billing"
-    Display_Role_Security                      = "Security"
-    Display_Role_Admin                         = "Admin"
-    Display_Role_Owner                         = "Owner"
-    Display_RoleSource_Unknown                 = "Unknown"
-    Display_RoleSource_Direct                  = "Direct"
-    Display_RoleSource_Project                 = "Project"
-    Display_Scope_Undefined                    = "Undefined"
-    Display_Scope_Org                          = "Org"
-    Display_Scope_Project                      = "Project"
-    Display_Trust_Any                          = "Any"
-    Display_Trust_Public                       = "Public"
-    Display_Trust_Private                      = "Private"
+    Display_ApprovalDecision_Unknown             = "Unknown"
+    Display_ApprovalDecision_Approved            = "Approved"
+    Display_ApprovalDecision_Rejected            = "Rejected"
+    Display_AuthorityType_Unknown                = "Unknown"
+    Display_AuthorityType_Root                   = "Root"
+    Display_AuthorityType_Intermediate           = "Intermediate"
+    Display_AuthorityType_Issuing                = "Issuing"
+    Display_AuthorityType_Shaken                 = "Shaken"
+    Display_AuthorityType_ShakenDelegated        = "Shaken Delegated"
+    Display_CeremonyStatus_Unknown               = "Unknown"
+    Display_CeremonyStatus_Pending               = "Pending"
+    Display_CeremonyStatus_Approved              = "Approved"
+    Display_CeremonyStatus_Rejected              = "Rejected"
+    Display_CeremonyStatus_Canceled              = "Canceled"
+    Display_CeremonyStatus_Expired               = "Expired"
+    Display_CeremonyStatus_Executed              = "Executed"
+    Display_CeremonyStatus_Failed                = "Failed"
+    Display_CeremonyType_Unknown                 = "Unknown"
+    Display_CeremonyType_IssuerKey               = "Issuer Key"
+    Display_CeremonyType_IssuerCertificate       = "Issuer Certificate"
+    Display_CeremonyType_IssuerActivation        = "Issuer Activation"
+    Display_CeremonyType_IssuerImport            = "Issuer Import"
+    Display_CeremonyType_IssuerDestruction       = "Issuer Destruction"
+    Display_CeremonyType_PolicyChange            = "Policy Change"
+    Display_CertificateStatus_Unknown            = "Unknown"
+    Display_CertificateStatus_Active             = "Active"
+    Display_CertificateStatus_Expired            = "Expired"
+    Display_CertificateStatus_Revoked            = "Revoked"
+    Display_EncodingFormat_PEM                   = "PEM"
+    Display_EncodingFormat_DER                   = "DER"
+    Display_EncodingFormat_PKCS7                 = "PKCS7"
+    Display_EventType_Unknown                    = "Unknown"
+    Display_EventType_OrgCreated                 = "Org Created"
+    Display_EventType_OrgUpdated                 = "Org Updated"
+    Display_EventType_OrgDeleted                 = "Org Deleted"
+    Display_EventType_OrgMemberAdded             = "Org Member Added"
+    Display_EventType_OrgMemberRemoved           = "Org Member Removed"
+    Display_EventType_OrgMemberRoleChanged       = "Org Member Role Changed"
+    Display_EventType_OrgMemberInvited           = "Org Member Invited"
+    Display_EventType_OrgMemberAccepted          = "Org Member Accepted"
+    Display_EventType_ProjectCreated             = "Project Created"
+    Display_EventType_ProjectUpdated             = "Project Updated"
+    Display_EventType_ProjectDeleted             = "Project Deleted"
+    Display_EventType_ProjectMemberAdded         = "Project Member Added"
+    Display_EventType_ProjectMemberRemoved       = "Project Member Removed"
+    Display_EventType_ProjectMemberRoleChanged   = "Project Member Role Changed"
+    Display_EventType_ProjectMemberInvited       = "Project Member Invited"
+    Display_EventType_ProjectMemberAccepted      = "Project Member Accepted"
+    Display_EventType_OrgMemberInviteDeleted     = "Org Member Invite Deleted"
+    Display_EventType_ProjectMemberInviteDeleted = "Project Member Invite Deleted"
+    Display_EventType_UserSignup                 = "User Signup"
+    Display_EventType_UserSignedOut              = "User Signed Out"
+    Display_EventType_UserSignedIn               = "User Signed In"
+    Display_EventType_UserDisabled               = "User Disabled"
+    Display_EventType_UserEnabled                = "User Enabled"
+    Display_EventType_TokenRevoked               = "Token Revoked"
+    Display_EventType_APIKeyCreated              = "API Key Created"
+    Display_EventType_APIKeyDeleted              = "API Key Deleted"
+    Display_EventType_APIKeyLogin                = "API Key Login"
+    Display_EventType_OrganizationDisabled       = "Organization Disabled"
+    Display_EventType_OrganizationEnabled        = "Organization Enabled"
+    Display_EventType_IssuerRegistered           = "Issuer Registered"
+    Display_EventType_IssuerActivated            = "Issuer Activated"
+    Display_EventType_IssuerUpdated              = "Issuer Updated"
+    Display_EventType_ProfileRegistered          = "Profile Registered"
+    Display_EventType_ProfileDeleted             = "Profile Deleted"
+    Display_EventType_CertificateIssued          = "Certificate Issued"
+    Display_EventType_CertificateRevoked         = "Certificate Revoked"
+    Display_EventType_CrlPublished               = "Crl Published"
+    Display_EventType_RootRegistered             = "Root Registered"
+    Display_EventType_IssuerDeleted              = "Issuer Deleted"
+    Display_EventType_CeremonyCreated            = "Ceremony Created"
+    Display_EventType_CeremonyApproved           = "Ceremony Approved"
+    Display_EventType_CeremonyRejected           = "Ceremony Rejected"
+    Display_EventType_CeremonyExecuted           = "Ceremony Executed"
+    Display_EventType_CeremonyCanceled           = "Ceremony Canceled"
+    Display_EventType_PolicyChanged              = "Policy Changed"
+    Display_EventType_CrlImported                = "Crl Imported"
+    Display_EventType_KeyProviderRegistered      = "Key Provider Registered"
+    Display_EventType_KeyProviderVerified        = "Key Provider Verified"
+    Display_EventType_KeyProviderUpdated         = "Key Provider Updated"
+    Display_EventType_KeyProviderDeleted         = "Key Provider Deleted"
+    Display_EventType_KeyProviderCheckFailed     = "Key Provider Check Failed"
+    Display_EventType_KeyProviderCheckPassed     = "Key Provider Check Passed"
+    Display_IDP_Undefined                        = "undefined"
+    Display_IDP_Google                           = "google"
+    Display_IDP_Github                           = "github"
+    Display_IDP_Gitlab                           = "gitlab"
+    Display_IDP_Local                            = "local"
+    Display_IssuerStatus_Unknown                 = "Unknown"
+    Display_IssuerStatus_Pending                 = "Pending"
+    Display_IssuerStatus_Active                  = "Active"
+    Display_IssuerStatus_Archived                = "Archived"
+    Display_IssuerStatus_Destroyed               = "Destroyed"
+    Display_IssuerStatus_External                = "External"
+    Display_IssuerURLField_Unknown               = "Unknown"
+    Display_IssuerURLField_AiaURL                = "Aia URL"
+    Display_IssuerURLField_OcspURL               = "Ocsp URL"
+    Display_IssuerURLField_CrlURL                = "Crl URL"
+    Display_IssuerURLMode_Unknown                = "Unknown"
+    Display_IssuerURLMode_Unconfigured           = "Unconfigured"
+    Display_IssuerURLMode_Suggested              = "Suggested"
+    Display_IssuerURLMode_Restricted             = "Restricted"
+    Display_ItemStatus_Unknown                   = "Unknown"
+    Display_ItemStatus_Inactive                  = "Inactive"
+    Display_ItemStatus_Active                    = "Active"
+    Display_ItemStatus_Invalid                   = "Invalid"
+    Display_KeyProviderCheck_Unknown             = "Unknown"
+    Display_KeyProviderCheck_Passed              = "Passed"
+    Display_KeyProviderCheck_Open                = "Open"
+    Display_KeyProviderCheck_Denied              = "Denied"
+    Display_KeyProviderCloud_Unknown             = "Unknown"
+    Display_KeyProviderCloud_AWS                 = "AWS"
+    Display_KeyProviderCloud_GCP                 = "GCP"
+    Display_KeyProviderKind_Unknown              = "Unknown"
+    Display_KeyProviderKind_KMS                  = "KMS"
+    Display_KeyProviderKind_PKCS11               = "PKCS#11"
+    Display_KeyProviderKind_Software             = "Software"
+    Display_KeyProviderStatus_Unknown            = "Unknown"
+    Display_KeyProviderStatus_Pending            = "Pending"
+    Display_KeyProviderStatus_Active             = "Active"
+    Display_ReasonCode_Unspecified               = "Unspecified"
+    Display_ReasonCode_KeyCompromise             = "Key Compromise"
+    Display_ReasonCode_CACompromise              = "CA Compromise"
+    Display_ReasonCode_AffiliationChanged        = "Affiliation Changed"
+    Display_ReasonCode_Superseded                = "Superseded"
+    Display_ReasonCode_CessationOfOperation      = "Cessation of Operation"
+    Display_ReasonCode_CertificateHold           = "Certificate Hold"
+    Display_ReasonCode_RemoveFromCRL             = "Remove From CRL"
+    Display_ReasonCode_PrivilegeWithdrawn        = "Privilege Withdrawn"
+    Display_ReasonCode_AACompromise              = "AA Compromise"
+    Display_Role_None                            = "None"
+    Display_Role_APIKey                          = "API Key"
+    Display_Role_Viewer                          = "Viewer"
+    Display_Role_User                            = "User"
+    Display_Role_Support                         = "Support"
+    Display_Role_Billing                         = "Billing"
+    Display_Role_Security                        = "Security"
+    Display_Role_Admin                           = "Admin"
+    Display_Role_Owner                           = "Owner"
+    Display_RoleSource_Unknown                   = "Unknown"
+    Display_RoleSource_Direct                    = "Direct"
+    Display_RoleSource_Project                   = "Project"
+    Display_Scope_Undefined                      = "Undefined"
+    Display_Scope_Org                            = "Org"
+    Display_Scope_Project                        = "Project"
+    Display_Trust_Any                            = "Any"
+    Display_Trust_Public                         = "Public"
+    Display_Trust_Private                        = "Private"
 )
 ```
 
@@ -3314,7 +3316,7 @@ const EncodingFormat_Enum_SupportedNamesHelp = "PEM,DER,PKCS7"
 <a name="EventType_Enum_SupportedNamesHelp"></a>
 
 ```go
-const EventType_Enum_SupportedNamesHelp = "Unknown,OrgCreated,OrgUpdated,OrgDeleted,OrgMemberAdded,OrgMemberRemoved,OrgMemberRoleChanged,OrgMemberInvited,OrgMemberAccepted,ProjectCreated,ProjectUpdated,ProjectDeleted,ProjectMemberAdded,ProjectMemberRemoved,ProjectMemberRoleChanged,ProjectMemberInvited,ProjectMemberAccepted,UserSignup,UserSignedOut,UserSignedIn,UserDisabled,UserEnabled,TokenRevoked,APIKeyCreated,APIKeyDeleted,APIKeyLogin,OrganizationDisabled,OrganizationEnabled,IssuerRegistered,IssuerActivated,IssuerUpdated,ProfileRegistered,ProfileDeleted,CertificateIssued,CertificateRevoked,CrlPublished,RootRegistered,IssuerDeleted,CeremonyCreated,CeremonyApproved,CeremonyRejected,CeremonyExecuted,CeremonyCanceled,PolicyChanged,CrlImported,KeyProviderRegistered,KeyProviderVerified,KeyProviderUpdated,KeyProviderDeleted,KeyProviderCheckFailed,KeyProviderCheckPassed"
+const EventType_Enum_SupportedNamesHelp = "Unknown,OrgCreated,OrgUpdated,OrgDeleted,OrgMemberAdded,OrgMemberRemoved,OrgMemberRoleChanged,OrgMemberInvited,OrgMemberAccepted,ProjectCreated,ProjectUpdated,ProjectDeleted,ProjectMemberAdded,ProjectMemberRemoved,ProjectMemberRoleChanged,ProjectMemberInvited,ProjectMemberAccepted,OrgMemberInviteDeleted,ProjectMemberInviteDeleted,UserSignup,UserSignedOut,UserSignedIn,UserDisabled,UserEnabled,TokenRevoked,APIKeyCreated,APIKeyDeleted,APIKeyLogin,OrganizationDisabled,OrganizationEnabled,IssuerRegistered,IssuerActivated,IssuerUpdated,ProfileRegistered,ProfileDeleted,CertificateIssued,CertificateRevoked,CrlPublished,RootRegistered,IssuerDeleted,CeremonyCreated,CeremonyApproved,CeremonyRejected,CeremonyExecuted,CeremonyCanceled,PolicyChanged,CrlImported,KeyProviderRegistered,KeyProviderVerified,KeyProviderUpdated,KeyProviderDeleted,KeyProviderCheckFailed,KeyProviderCheckPassed"
 ```
 
 <a name="IDP_Enum_SupportedNamesHelp"></a>
@@ -3857,6 +3859,8 @@ var (
         14:  "ProjectMemberRoleChanged",
         15:  "ProjectMemberInvited",
         16:  "ProjectMemberAccepted",
+        17:  "OrgMemberInviteDeleted",
+        18:  "ProjectMemberInviteDeleted",
         20:  "UserSignup",
         21:  "UserSignedOut",
         22:  "UserSignedIn",
@@ -3893,57 +3897,59 @@ var (
         122: "KeyProviderCheckPassed",
     }
     EventType_Enum_value = map[string]int32{
-        "Unknown":                  0,
-        "OrgCreated":               1,
-        "OrgUpdated":               2,
-        "OrgDeleted":               3,
-        "OrgMemberAdded":           4,
-        "OrgMemberRemoved":         5,
-        "OrgMemberRoleChanged":     6,
-        "OrgMemberInvited":         7,
-        "OrgMemberAccepted":        8,
-        "ProjectCreated":           9,
-        "ProjectUpdated":           10,
-        "ProjectDeleted":           11,
-        "ProjectMemberAdded":       12,
-        "ProjectMemberRemoved":     13,
-        "ProjectMemberRoleChanged": 14,
-        "ProjectMemberInvited":     15,
-        "ProjectMemberAccepted":    16,
-        "UserSignup":               20,
-        "UserSignedOut":            21,
-        "UserSignedIn":             22,
-        "UserDisabled":             23,
-        "UserEnabled":              24,
-        "TokenRevoked":             25,
-        "APIKeyCreated":            31,
-        "APIKeyDeleted":            32,
-        "APIKeyLogin":              33,
-        "OrganizationDisabled":     36,
-        "OrganizationEnabled":      37,
-        "IssuerRegistered":         100,
-        "IssuerActivated":          101,
-        "IssuerUpdated":            102,
-        "ProfileRegistered":        103,
-        "ProfileDeleted":           104,
-        "CertificateIssued":        105,
-        "CertificateRevoked":       106,
-        "CrlPublished":             107,
-        "RootRegistered":           108,
-        "IssuerDeleted":            109,
-        "CeremonyCreated":          110,
-        "CeremonyApproved":         111,
-        "CeremonyRejected":         112,
-        "CeremonyExecuted":         113,
-        "CeremonyCanceled":         114,
-        "PolicyChanged":            115,
-        "CrlImported":              116,
-        "KeyProviderRegistered":    117,
-        "KeyProviderVerified":      118,
-        "KeyProviderUpdated":       119,
-        "KeyProviderDeleted":       120,
-        "KeyProviderCheckFailed":   121,
-        "KeyProviderCheckPassed":   122,
+        "Unknown":                    0,
+        "OrgCreated":                 1,
+        "OrgUpdated":                 2,
+        "OrgDeleted":                 3,
+        "OrgMemberAdded":             4,
+        "OrgMemberRemoved":           5,
+        "OrgMemberRoleChanged":       6,
+        "OrgMemberInvited":           7,
+        "OrgMemberAccepted":          8,
+        "ProjectCreated":             9,
+        "ProjectUpdated":             10,
+        "ProjectDeleted":             11,
+        "ProjectMemberAdded":         12,
+        "ProjectMemberRemoved":       13,
+        "ProjectMemberRoleChanged":   14,
+        "ProjectMemberInvited":       15,
+        "ProjectMemberAccepted":      16,
+        "OrgMemberInviteDeleted":     17,
+        "ProjectMemberInviteDeleted": 18,
+        "UserSignup":                 20,
+        "UserSignedOut":              21,
+        "UserSignedIn":               22,
+        "UserDisabled":               23,
+        "UserEnabled":                24,
+        "TokenRevoked":               25,
+        "APIKeyCreated":              31,
+        "APIKeyDeleted":              32,
+        "APIKeyLogin":                33,
+        "OrganizationDisabled":       36,
+        "OrganizationEnabled":        37,
+        "IssuerRegistered":           100,
+        "IssuerActivated":            101,
+        "IssuerUpdated":              102,
+        "ProfileRegistered":          103,
+        "ProfileDeleted":             104,
+        "CertificateIssued":          105,
+        "CertificateRevoked":         106,
+        "CrlPublished":               107,
+        "RootRegistered":             108,
+        "IssuerDeleted":              109,
+        "CeremonyCreated":            110,
+        "CeremonyApproved":           111,
+        "CeremonyRejected":           112,
+        "CeremonyExecuted":           113,
+        "CeremonyCanceled":           114,
+        "PolicyChanged":              115,
+        "CrlImported":                116,
+        "KeyProviderRegistered":      117,
+        "KeyProviderVerified":        118,
+        "KeyProviderUpdated":         119,
+        "KeyProviderDeleted":         120,
+        "KeyProviderCheckFailed":     121,
+        "KeyProviderCheckPassed":     122,
     }
 )
 ```
@@ -7511,57 +7517,59 @@ var EnumNameTypes = map[string]reflect.Type{
 
 ```go
 var EventType_Enum_DisplayName = map[EventType_Enum]string{
-    EventType_Unknown:                  Display_EventType_Unknown,
-    EventType_OrgCreated:               Display_EventType_OrgCreated,
-    EventType_OrgUpdated:               Display_EventType_OrgUpdated,
-    EventType_OrgDeleted:               Display_EventType_OrgDeleted,
-    EventType_OrgMemberAdded:           Display_EventType_OrgMemberAdded,
-    EventType_OrgMemberRemoved:         Display_EventType_OrgMemberRemoved,
-    EventType_OrgMemberRoleChanged:     Display_EventType_OrgMemberRoleChanged,
-    EventType_OrgMemberInvited:         Display_EventType_OrgMemberInvited,
-    EventType_OrgMemberAccepted:        Display_EventType_OrgMemberAccepted,
-    EventType_ProjectCreated:           Display_EventType_ProjectCreated,
-    EventType_ProjectUpdated:           Display_EventType_ProjectUpdated,
-    EventType_ProjectDeleted:           Display_EventType_ProjectDeleted,
-    EventType_ProjectMemberAdded:       Display_EventType_ProjectMemberAdded,
-    EventType_ProjectMemberRemoved:     Display_EventType_ProjectMemberRemoved,
-    EventType_ProjectMemberRoleChanged: Display_EventType_ProjectMemberRoleChanged,
-    EventType_ProjectMemberInvited:     Display_EventType_ProjectMemberInvited,
-    EventType_ProjectMemberAccepted:    Display_EventType_ProjectMemberAccepted,
-    EventType_UserSignup:               Display_EventType_UserSignup,
-    EventType_UserSignedOut:            Display_EventType_UserSignedOut,
-    EventType_UserSignedIn:             Display_EventType_UserSignedIn,
-    EventType_UserDisabled:             Display_EventType_UserDisabled,
-    EventType_UserEnabled:              Display_EventType_UserEnabled,
-    EventType_TokenRevoked:             Display_EventType_TokenRevoked,
-    EventType_APIKeyCreated:            Display_EventType_APIKeyCreated,
-    EventType_APIKeyDeleted:            Display_EventType_APIKeyDeleted,
-    EventType_APIKeyLogin:              Display_EventType_APIKeyLogin,
-    EventType_OrganizationDisabled:     Display_EventType_OrganizationDisabled,
-    EventType_OrganizationEnabled:      Display_EventType_OrganizationEnabled,
-    EventType_IssuerRegistered:         Display_EventType_IssuerRegistered,
-    EventType_IssuerActivated:          Display_EventType_IssuerActivated,
-    EventType_IssuerUpdated:            Display_EventType_IssuerUpdated,
-    EventType_ProfileRegistered:        Display_EventType_ProfileRegistered,
-    EventType_ProfileDeleted:           Display_EventType_ProfileDeleted,
-    EventType_CertificateIssued:        Display_EventType_CertificateIssued,
-    EventType_CertificateRevoked:       Display_EventType_CertificateRevoked,
-    EventType_CrlPublished:             Display_EventType_CrlPublished,
-    EventType_RootRegistered:           Display_EventType_RootRegistered,
-    EventType_IssuerDeleted:            Display_EventType_IssuerDeleted,
-    EventType_CeremonyCreated:          Display_EventType_CeremonyCreated,
-    EventType_CeremonyApproved:         Display_EventType_CeremonyApproved,
-    EventType_CeremonyRejected:         Display_EventType_CeremonyRejected,
-    EventType_CeremonyExecuted:         Display_EventType_CeremonyExecuted,
-    EventType_CeremonyCanceled:         Display_EventType_CeremonyCanceled,
-    EventType_PolicyChanged:            Display_EventType_PolicyChanged,
-    EventType_CrlImported:              Display_EventType_CrlImported,
-    EventType_KeyProviderRegistered:    Display_EventType_KeyProviderRegistered,
-    EventType_KeyProviderVerified:      Display_EventType_KeyProviderVerified,
-    EventType_KeyProviderUpdated:       Display_EventType_KeyProviderUpdated,
-    EventType_KeyProviderDeleted:       Display_EventType_KeyProviderDeleted,
-    EventType_KeyProviderCheckFailed:   Display_EventType_KeyProviderCheckFailed,
-    EventType_KeyProviderCheckPassed:   Display_EventType_KeyProviderCheckPassed,
+    EventType_Unknown:                    Display_EventType_Unknown,
+    EventType_OrgCreated:                 Display_EventType_OrgCreated,
+    EventType_OrgUpdated:                 Display_EventType_OrgUpdated,
+    EventType_OrgDeleted:                 Display_EventType_OrgDeleted,
+    EventType_OrgMemberAdded:             Display_EventType_OrgMemberAdded,
+    EventType_OrgMemberRemoved:           Display_EventType_OrgMemberRemoved,
+    EventType_OrgMemberRoleChanged:       Display_EventType_OrgMemberRoleChanged,
+    EventType_OrgMemberInvited:           Display_EventType_OrgMemberInvited,
+    EventType_OrgMemberAccepted:          Display_EventType_OrgMemberAccepted,
+    EventType_ProjectCreated:             Display_EventType_ProjectCreated,
+    EventType_ProjectUpdated:             Display_EventType_ProjectUpdated,
+    EventType_ProjectDeleted:             Display_EventType_ProjectDeleted,
+    EventType_ProjectMemberAdded:         Display_EventType_ProjectMemberAdded,
+    EventType_ProjectMemberRemoved:       Display_EventType_ProjectMemberRemoved,
+    EventType_ProjectMemberRoleChanged:   Display_EventType_ProjectMemberRoleChanged,
+    EventType_ProjectMemberInvited:       Display_EventType_ProjectMemberInvited,
+    EventType_ProjectMemberAccepted:      Display_EventType_ProjectMemberAccepted,
+    EventType_OrgMemberInviteDeleted:     Display_EventType_OrgMemberInviteDeleted,
+    EventType_ProjectMemberInviteDeleted: Display_EventType_ProjectMemberInviteDeleted,
+    EventType_UserSignup:                 Display_EventType_UserSignup,
+    EventType_UserSignedOut:              Display_EventType_UserSignedOut,
+    EventType_UserSignedIn:               Display_EventType_UserSignedIn,
+    EventType_UserDisabled:               Display_EventType_UserDisabled,
+    EventType_UserEnabled:                Display_EventType_UserEnabled,
+    EventType_TokenRevoked:               Display_EventType_TokenRevoked,
+    EventType_APIKeyCreated:              Display_EventType_APIKeyCreated,
+    EventType_APIKeyDeleted:              Display_EventType_APIKeyDeleted,
+    EventType_APIKeyLogin:                Display_EventType_APIKeyLogin,
+    EventType_OrganizationDisabled:       Display_EventType_OrganizationDisabled,
+    EventType_OrganizationEnabled:        Display_EventType_OrganizationEnabled,
+    EventType_IssuerRegistered:           Display_EventType_IssuerRegistered,
+    EventType_IssuerActivated:            Display_EventType_IssuerActivated,
+    EventType_IssuerUpdated:              Display_EventType_IssuerUpdated,
+    EventType_ProfileRegistered:          Display_EventType_ProfileRegistered,
+    EventType_ProfileDeleted:             Display_EventType_ProfileDeleted,
+    EventType_CertificateIssued:          Display_EventType_CertificateIssued,
+    EventType_CertificateRevoked:         Display_EventType_CertificateRevoked,
+    EventType_CrlPublished:               Display_EventType_CrlPublished,
+    EventType_RootRegistered:             Display_EventType_RootRegistered,
+    EventType_IssuerDeleted:              Display_EventType_IssuerDeleted,
+    EventType_CeremonyCreated:            Display_EventType_CeremonyCreated,
+    EventType_CeremonyApproved:           Display_EventType_CeremonyApproved,
+    EventType_CeremonyRejected:           Display_EventType_CeremonyRejected,
+    EventType_CeremonyExecuted:           Display_EventType_CeremonyExecuted,
+    EventType_CeremonyCanceled:           Display_EventType_CeremonyCanceled,
+    EventType_PolicyChanged:              Display_EventType_PolicyChanged,
+    EventType_CrlImported:                Display_EventType_CrlImported,
+    EventType_KeyProviderRegistered:      Display_EventType_KeyProviderRegistered,
+    EventType_KeyProviderVerified:        Display_EventType_KeyProviderVerified,
+    EventType_KeyProviderUpdated:         Display_EventType_KeyProviderUpdated,
+    EventType_KeyProviderDeleted:         Display_EventType_KeyProviderDeleted,
+    EventType_KeyProviderCheckFailed:     Display_EventType_KeyProviderCheckFailed,
+    EventType_KeyProviderCheckPassed:     Display_EventType_KeyProviderCheckPassed,
 }
 ```
 
@@ -7695,6 +7703,22 @@ changed`,
             Display:  Display_EventType_ProjectMemberAccepted,
             Documentation: `ProjectMemberAccepted indicates that a project member accepted an
 invitation`,
+        },
+        {
+            Value:    17,
+            Name:     "OrgMemberInviteDeleted",
+            FullName: "pb.EventType.OrgMemberInviteDeleted",
+            Display:  Display_EventType_OrgMemberInviteDeleted,
+            Documentation: `OrgMemberInviteDeleted indicates that an invitation to an org was
+withdrawn before it was accepted`,
+        },
+        {
+            Value:    18,
+            Name:     "ProjectMemberInviteDeleted",
+            FullName: "pb.EventType.ProjectMemberInviteDeleted",
+            Display:  Display_EventType_ProjectMemberInviteDeleted,
+            Documentation: `ProjectMemberInviteDeleted indicates that an invitation to a
+project was withdrawn before it was accepted`,
         },
         {
             Value:         20,
@@ -7963,57 +7987,59 @@ an org passes the check that it failed before`,
 
 ```go
 var EventType_Enum_Meta = map[EventType_Enum]*api.EnumMeta{
-    EventType_Unknown:                  EventType_Enum_EnumDescription.Enums[0],
-    EventType_OrgCreated:               EventType_Enum_EnumDescription.Enums[1],
-    EventType_OrgUpdated:               EventType_Enum_EnumDescription.Enums[2],
-    EventType_OrgDeleted:               EventType_Enum_EnumDescription.Enums[3],
-    EventType_OrgMemberAdded:           EventType_Enum_EnumDescription.Enums[4],
-    EventType_OrgMemberRemoved:         EventType_Enum_EnumDescription.Enums[5],
-    EventType_OrgMemberRoleChanged:     EventType_Enum_EnumDescription.Enums[6],
-    EventType_OrgMemberInvited:         EventType_Enum_EnumDescription.Enums[7],
-    EventType_OrgMemberAccepted:        EventType_Enum_EnumDescription.Enums[8],
-    EventType_ProjectCreated:           EventType_Enum_EnumDescription.Enums[9],
-    EventType_ProjectUpdated:           EventType_Enum_EnumDescription.Enums[10],
-    EventType_ProjectDeleted:           EventType_Enum_EnumDescription.Enums[11],
-    EventType_ProjectMemberAdded:       EventType_Enum_EnumDescription.Enums[12],
-    EventType_ProjectMemberRemoved:     EventType_Enum_EnumDescription.Enums[13],
-    EventType_ProjectMemberRoleChanged: EventType_Enum_EnumDescription.Enums[14],
-    EventType_ProjectMemberInvited:     EventType_Enum_EnumDescription.Enums[15],
-    EventType_ProjectMemberAccepted:    EventType_Enum_EnumDescription.Enums[16],
-    EventType_UserSignup:               EventType_Enum_EnumDescription.Enums[17],
-    EventType_UserSignedOut:            EventType_Enum_EnumDescription.Enums[18],
-    EventType_UserSignedIn:             EventType_Enum_EnumDescription.Enums[19],
-    EventType_UserDisabled:             EventType_Enum_EnumDescription.Enums[20],
-    EventType_UserEnabled:              EventType_Enum_EnumDescription.Enums[21],
-    EventType_TokenRevoked:             EventType_Enum_EnumDescription.Enums[22],
-    EventType_APIKeyCreated:            EventType_Enum_EnumDescription.Enums[23],
-    EventType_APIKeyDeleted:            EventType_Enum_EnumDescription.Enums[24],
-    EventType_APIKeyLogin:              EventType_Enum_EnumDescription.Enums[25],
-    EventType_OrganizationDisabled:     EventType_Enum_EnumDescription.Enums[26],
-    EventType_OrganizationEnabled:      EventType_Enum_EnumDescription.Enums[27],
-    EventType_IssuerRegistered:         EventType_Enum_EnumDescription.Enums[28],
-    EventType_IssuerActivated:          EventType_Enum_EnumDescription.Enums[29],
-    EventType_IssuerUpdated:            EventType_Enum_EnumDescription.Enums[30],
-    EventType_ProfileRegistered:        EventType_Enum_EnumDescription.Enums[31],
-    EventType_ProfileDeleted:           EventType_Enum_EnumDescription.Enums[32],
-    EventType_CertificateIssued:        EventType_Enum_EnumDescription.Enums[33],
-    EventType_CertificateRevoked:       EventType_Enum_EnumDescription.Enums[34],
-    EventType_CrlPublished:             EventType_Enum_EnumDescription.Enums[35],
-    EventType_RootRegistered:           EventType_Enum_EnumDescription.Enums[36],
-    EventType_IssuerDeleted:            EventType_Enum_EnumDescription.Enums[37],
-    EventType_CeremonyCreated:          EventType_Enum_EnumDescription.Enums[38],
-    EventType_CeremonyApproved:         EventType_Enum_EnumDescription.Enums[39],
-    EventType_CeremonyRejected:         EventType_Enum_EnumDescription.Enums[40],
-    EventType_CeremonyExecuted:         EventType_Enum_EnumDescription.Enums[41],
-    EventType_CeremonyCanceled:         EventType_Enum_EnumDescription.Enums[42],
-    EventType_PolicyChanged:            EventType_Enum_EnumDescription.Enums[43],
-    EventType_CrlImported:              EventType_Enum_EnumDescription.Enums[44],
-    EventType_KeyProviderRegistered:    EventType_Enum_EnumDescription.Enums[45],
-    EventType_KeyProviderVerified:      EventType_Enum_EnumDescription.Enums[46],
-    EventType_KeyProviderUpdated:       EventType_Enum_EnumDescription.Enums[47],
-    EventType_KeyProviderDeleted:       EventType_Enum_EnumDescription.Enums[48],
-    EventType_KeyProviderCheckFailed:   EventType_Enum_EnumDescription.Enums[49],
-    EventType_KeyProviderCheckPassed:   EventType_Enum_EnumDescription.Enums[50],
+    EventType_Unknown:                    EventType_Enum_EnumDescription.Enums[0],
+    EventType_OrgCreated:                 EventType_Enum_EnumDescription.Enums[1],
+    EventType_OrgUpdated:                 EventType_Enum_EnumDescription.Enums[2],
+    EventType_OrgDeleted:                 EventType_Enum_EnumDescription.Enums[3],
+    EventType_OrgMemberAdded:             EventType_Enum_EnumDescription.Enums[4],
+    EventType_OrgMemberRemoved:           EventType_Enum_EnumDescription.Enums[5],
+    EventType_OrgMemberRoleChanged:       EventType_Enum_EnumDescription.Enums[6],
+    EventType_OrgMemberInvited:           EventType_Enum_EnumDescription.Enums[7],
+    EventType_OrgMemberAccepted:          EventType_Enum_EnumDescription.Enums[8],
+    EventType_ProjectCreated:             EventType_Enum_EnumDescription.Enums[9],
+    EventType_ProjectUpdated:             EventType_Enum_EnumDescription.Enums[10],
+    EventType_ProjectDeleted:             EventType_Enum_EnumDescription.Enums[11],
+    EventType_ProjectMemberAdded:         EventType_Enum_EnumDescription.Enums[12],
+    EventType_ProjectMemberRemoved:       EventType_Enum_EnumDescription.Enums[13],
+    EventType_ProjectMemberRoleChanged:   EventType_Enum_EnumDescription.Enums[14],
+    EventType_ProjectMemberInvited:       EventType_Enum_EnumDescription.Enums[15],
+    EventType_ProjectMemberAccepted:      EventType_Enum_EnumDescription.Enums[16],
+    EventType_OrgMemberInviteDeleted:     EventType_Enum_EnumDescription.Enums[17],
+    EventType_ProjectMemberInviteDeleted: EventType_Enum_EnumDescription.Enums[18],
+    EventType_UserSignup:                 EventType_Enum_EnumDescription.Enums[19],
+    EventType_UserSignedOut:              EventType_Enum_EnumDescription.Enums[20],
+    EventType_UserSignedIn:               EventType_Enum_EnumDescription.Enums[21],
+    EventType_UserDisabled:               EventType_Enum_EnumDescription.Enums[22],
+    EventType_UserEnabled:                EventType_Enum_EnumDescription.Enums[23],
+    EventType_TokenRevoked:               EventType_Enum_EnumDescription.Enums[24],
+    EventType_APIKeyCreated:              EventType_Enum_EnumDescription.Enums[25],
+    EventType_APIKeyDeleted:              EventType_Enum_EnumDescription.Enums[26],
+    EventType_APIKeyLogin:                EventType_Enum_EnumDescription.Enums[27],
+    EventType_OrganizationDisabled:       EventType_Enum_EnumDescription.Enums[28],
+    EventType_OrganizationEnabled:        EventType_Enum_EnumDescription.Enums[29],
+    EventType_IssuerRegistered:           EventType_Enum_EnumDescription.Enums[30],
+    EventType_IssuerActivated:            EventType_Enum_EnumDescription.Enums[31],
+    EventType_IssuerUpdated:              EventType_Enum_EnumDescription.Enums[32],
+    EventType_ProfileRegistered:          EventType_Enum_EnumDescription.Enums[33],
+    EventType_ProfileDeleted:             EventType_Enum_EnumDescription.Enums[34],
+    EventType_CertificateIssued:          EventType_Enum_EnumDescription.Enums[35],
+    EventType_CertificateRevoked:         EventType_Enum_EnumDescription.Enums[36],
+    EventType_CrlPublished:               EventType_Enum_EnumDescription.Enums[37],
+    EventType_RootRegistered:             EventType_Enum_EnumDescription.Enums[38],
+    EventType_IssuerDeleted:              EventType_Enum_EnumDescription.Enums[39],
+    EventType_CeremonyCreated:            EventType_Enum_EnumDescription.Enums[40],
+    EventType_CeremonyApproved:           EventType_Enum_EnumDescription.Enums[41],
+    EventType_CeremonyRejected:           EventType_Enum_EnumDescription.Enums[42],
+    EventType_CeremonyExecuted:           EventType_Enum_EnumDescription.Enums[43],
+    EventType_CeremonyCanceled:           EventType_Enum_EnumDescription.Enums[44],
+    EventType_PolicyChanged:              EventType_Enum_EnumDescription.Enums[45],
+    EventType_CrlImported:                EventType_Enum_EnumDescription.Enums[46],
+    EventType_KeyProviderRegistered:      EventType_Enum_EnumDescription.Enums[47],
+    EventType_KeyProviderVerified:        EventType_Enum_EnumDescription.Enums[48],
+    EventType_KeyProviderUpdated:         EventType_Enum_EnumDescription.Enums[49],
+    EventType_KeyProviderDeleted:         EventType_Enum_EnumDescription.Enums[50],
+    EventType_KeyProviderCheckFailed:     EventType_Enum_EnumDescription.Enums[51],
+    EventType_KeyProviderCheckPassed:     EventType_Enum_EnumDescription.Enums[52],
 }
 ```
 
@@ -8021,57 +8047,59 @@ var EventType_Enum_Meta = map[EventType_Enum]*api.EnumMeta{
 
 ```go
 var EventType_Enum_Name = map[EventType_Enum]string{
-    EventType_Unknown:                  "Unknown",
-    EventType_OrgCreated:               "OrgCreated",
-    EventType_OrgUpdated:               "OrgUpdated",
-    EventType_OrgDeleted:               "OrgDeleted",
-    EventType_OrgMemberAdded:           "OrgMemberAdded",
-    EventType_OrgMemberRemoved:         "OrgMemberRemoved",
-    EventType_OrgMemberRoleChanged:     "OrgMemberRoleChanged",
-    EventType_OrgMemberInvited:         "OrgMemberInvited",
-    EventType_OrgMemberAccepted:        "OrgMemberAccepted",
-    EventType_ProjectCreated:           "ProjectCreated",
-    EventType_ProjectUpdated:           "ProjectUpdated",
-    EventType_ProjectDeleted:           "ProjectDeleted",
-    EventType_ProjectMemberAdded:       "ProjectMemberAdded",
-    EventType_ProjectMemberRemoved:     "ProjectMemberRemoved",
-    EventType_ProjectMemberRoleChanged: "ProjectMemberRoleChanged",
-    EventType_ProjectMemberInvited:     "ProjectMemberInvited",
-    EventType_ProjectMemberAccepted:    "ProjectMemberAccepted",
-    EventType_UserSignup:               "UserSignup",
-    EventType_UserSignedOut:            "UserSignedOut",
-    EventType_UserSignedIn:             "UserSignedIn",
-    EventType_UserDisabled:             "UserDisabled",
-    EventType_UserEnabled:              "UserEnabled",
-    EventType_TokenRevoked:             "TokenRevoked",
-    EventType_APIKeyCreated:            "APIKeyCreated",
-    EventType_APIKeyDeleted:            "APIKeyDeleted",
-    EventType_APIKeyLogin:              "APIKeyLogin",
-    EventType_OrganizationDisabled:     "OrganizationDisabled",
-    EventType_OrganizationEnabled:      "OrganizationEnabled",
-    EventType_IssuerRegistered:         "IssuerRegistered",
-    EventType_IssuerActivated:          "IssuerActivated",
-    EventType_IssuerUpdated:            "IssuerUpdated",
-    EventType_ProfileRegistered:        "ProfileRegistered",
-    EventType_ProfileDeleted:           "ProfileDeleted",
-    EventType_CertificateIssued:        "CertificateIssued",
-    EventType_CertificateRevoked:       "CertificateRevoked",
-    EventType_CrlPublished:             "CrlPublished",
-    EventType_RootRegistered:           "RootRegistered",
-    EventType_IssuerDeleted:            "IssuerDeleted",
-    EventType_CeremonyCreated:          "CeremonyCreated",
-    EventType_CeremonyApproved:         "CeremonyApproved",
-    EventType_CeremonyRejected:         "CeremonyRejected",
-    EventType_CeremonyExecuted:         "CeremonyExecuted",
-    EventType_CeremonyCanceled:         "CeremonyCanceled",
-    EventType_PolicyChanged:            "PolicyChanged",
-    EventType_CrlImported:              "CrlImported",
-    EventType_KeyProviderRegistered:    "KeyProviderRegistered",
-    EventType_KeyProviderVerified:      "KeyProviderVerified",
-    EventType_KeyProviderUpdated:       "KeyProviderUpdated",
-    EventType_KeyProviderDeleted:       "KeyProviderDeleted",
-    EventType_KeyProviderCheckFailed:   "KeyProviderCheckFailed",
-    EventType_KeyProviderCheckPassed:   "KeyProviderCheckPassed",
+    EventType_Unknown:                    "Unknown",
+    EventType_OrgCreated:                 "OrgCreated",
+    EventType_OrgUpdated:                 "OrgUpdated",
+    EventType_OrgDeleted:                 "OrgDeleted",
+    EventType_OrgMemberAdded:             "OrgMemberAdded",
+    EventType_OrgMemberRemoved:           "OrgMemberRemoved",
+    EventType_OrgMemberRoleChanged:       "OrgMemberRoleChanged",
+    EventType_OrgMemberInvited:           "OrgMemberInvited",
+    EventType_OrgMemberAccepted:          "OrgMemberAccepted",
+    EventType_ProjectCreated:             "ProjectCreated",
+    EventType_ProjectUpdated:             "ProjectUpdated",
+    EventType_ProjectDeleted:             "ProjectDeleted",
+    EventType_ProjectMemberAdded:         "ProjectMemberAdded",
+    EventType_ProjectMemberRemoved:       "ProjectMemberRemoved",
+    EventType_ProjectMemberRoleChanged:   "ProjectMemberRoleChanged",
+    EventType_ProjectMemberInvited:       "ProjectMemberInvited",
+    EventType_ProjectMemberAccepted:      "ProjectMemberAccepted",
+    EventType_OrgMemberInviteDeleted:     "OrgMemberInviteDeleted",
+    EventType_ProjectMemberInviteDeleted: "ProjectMemberInviteDeleted",
+    EventType_UserSignup:                 "UserSignup",
+    EventType_UserSignedOut:              "UserSignedOut",
+    EventType_UserSignedIn:               "UserSignedIn",
+    EventType_UserDisabled:               "UserDisabled",
+    EventType_UserEnabled:                "UserEnabled",
+    EventType_TokenRevoked:               "TokenRevoked",
+    EventType_APIKeyCreated:              "APIKeyCreated",
+    EventType_APIKeyDeleted:              "APIKeyDeleted",
+    EventType_APIKeyLogin:                "APIKeyLogin",
+    EventType_OrganizationDisabled:       "OrganizationDisabled",
+    EventType_OrganizationEnabled:        "OrganizationEnabled",
+    EventType_IssuerRegistered:           "IssuerRegistered",
+    EventType_IssuerActivated:            "IssuerActivated",
+    EventType_IssuerUpdated:              "IssuerUpdated",
+    EventType_ProfileRegistered:          "ProfileRegistered",
+    EventType_ProfileDeleted:             "ProfileDeleted",
+    EventType_CertificateIssued:          "CertificateIssued",
+    EventType_CertificateRevoked:         "CertificateRevoked",
+    EventType_CrlPublished:               "CrlPublished",
+    EventType_RootRegistered:             "RootRegistered",
+    EventType_IssuerDeleted:              "IssuerDeleted",
+    EventType_CeremonyCreated:            "CeremonyCreated",
+    EventType_CeremonyApproved:           "CeremonyApproved",
+    EventType_CeremonyRejected:           "CeremonyRejected",
+    EventType_CeremonyExecuted:           "CeremonyExecuted",
+    EventType_CeremonyCanceled:           "CeremonyCanceled",
+    EventType_PolicyChanged:              "PolicyChanged",
+    EventType_CrlImported:                "CrlImported",
+    EventType_KeyProviderRegistered:      "KeyProviderRegistered",
+    EventType_KeyProviderVerified:        "KeyProviderVerified",
+    EventType_KeyProviderUpdated:         "KeyProviderUpdated",
+    EventType_KeyProviderDeleted:         "KeyProviderDeleted",
+    EventType_KeyProviderCheckFailed:     "KeyProviderCheckFailed",
+    EventType_KeyProviderCheckPassed:     "KeyProviderCheckPassed",
 }
 ```
 
@@ -8079,57 +8107,59 @@ var EventType_Enum_Name = map[EventType_Enum]string{
 
 ```go
 var EventType_Enum_Value = map[string]EventType_Enum{
-    "Unknown":                  EventType_Unknown,
-    "OrgCreated":               EventType_OrgCreated,
-    "OrgUpdated":               EventType_OrgUpdated,
-    "OrgDeleted":               EventType_OrgDeleted,
-    "OrgMemberAdded":           EventType_OrgMemberAdded,
-    "OrgMemberRemoved":         EventType_OrgMemberRemoved,
-    "OrgMemberRoleChanged":     EventType_OrgMemberRoleChanged,
-    "OrgMemberInvited":         EventType_OrgMemberInvited,
-    "OrgMemberAccepted":        EventType_OrgMemberAccepted,
-    "ProjectCreated":           EventType_ProjectCreated,
-    "ProjectUpdated":           EventType_ProjectUpdated,
-    "ProjectDeleted":           EventType_ProjectDeleted,
-    "ProjectMemberAdded":       EventType_ProjectMemberAdded,
-    "ProjectMemberRemoved":     EventType_ProjectMemberRemoved,
-    "ProjectMemberRoleChanged": EventType_ProjectMemberRoleChanged,
-    "ProjectMemberInvited":     EventType_ProjectMemberInvited,
-    "ProjectMemberAccepted":    EventType_ProjectMemberAccepted,
-    "UserSignup":               EventType_UserSignup,
-    "UserSignedOut":            EventType_UserSignedOut,
-    "UserSignedIn":             EventType_UserSignedIn,
-    "UserDisabled":             EventType_UserDisabled,
-    "UserEnabled":              EventType_UserEnabled,
-    "TokenRevoked":             EventType_TokenRevoked,
-    "APIKeyCreated":            EventType_APIKeyCreated,
-    "APIKeyDeleted":            EventType_APIKeyDeleted,
-    "APIKeyLogin":              EventType_APIKeyLogin,
-    "OrganizationDisabled":     EventType_OrganizationDisabled,
-    "OrganizationEnabled":      EventType_OrganizationEnabled,
-    "IssuerRegistered":         EventType_IssuerRegistered,
-    "IssuerActivated":          EventType_IssuerActivated,
-    "IssuerUpdated":            EventType_IssuerUpdated,
-    "ProfileRegistered":        EventType_ProfileRegistered,
-    "ProfileDeleted":           EventType_ProfileDeleted,
-    "CertificateIssued":        EventType_CertificateIssued,
-    "CertificateRevoked":       EventType_CertificateRevoked,
-    "CrlPublished":             EventType_CrlPublished,
-    "RootRegistered":           EventType_RootRegistered,
-    "IssuerDeleted":            EventType_IssuerDeleted,
-    "CeremonyCreated":          EventType_CeremonyCreated,
-    "CeremonyApproved":         EventType_CeremonyApproved,
-    "CeremonyRejected":         EventType_CeremonyRejected,
-    "CeremonyExecuted":         EventType_CeremonyExecuted,
-    "CeremonyCanceled":         EventType_CeremonyCanceled,
-    "PolicyChanged":            EventType_PolicyChanged,
-    "CrlImported":              EventType_CrlImported,
-    "KeyProviderRegistered":    EventType_KeyProviderRegistered,
-    "KeyProviderVerified":      EventType_KeyProviderVerified,
-    "KeyProviderUpdated":       EventType_KeyProviderUpdated,
-    "KeyProviderDeleted":       EventType_KeyProviderDeleted,
-    "KeyProviderCheckFailed":   EventType_KeyProviderCheckFailed,
-    "KeyProviderCheckPassed":   EventType_KeyProviderCheckPassed,
+    "Unknown":                    EventType_Unknown,
+    "OrgCreated":                 EventType_OrgCreated,
+    "OrgUpdated":                 EventType_OrgUpdated,
+    "OrgDeleted":                 EventType_OrgDeleted,
+    "OrgMemberAdded":             EventType_OrgMemberAdded,
+    "OrgMemberRemoved":           EventType_OrgMemberRemoved,
+    "OrgMemberRoleChanged":       EventType_OrgMemberRoleChanged,
+    "OrgMemberInvited":           EventType_OrgMemberInvited,
+    "OrgMemberAccepted":          EventType_OrgMemberAccepted,
+    "ProjectCreated":             EventType_ProjectCreated,
+    "ProjectUpdated":             EventType_ProjectUpdated,
+    "ProjectDeleted":             EventType_ProjectDeleted,
+    "ProjectMemberAdded":         EventType_ProjectMemberAdded,
+    "ProjectMemberRemoved":       EventType_ProjectMemberRemoved,
+    "ProjectMemberRoleChanged":   EventType_ProjectMemberRoleChanged,
+    "ProjectMemberInvited":       EventType_ProjectMemberInvited,
+    "ProjectMemberAccepted":      EventType_ProjectMemberAccepted,
+    "OrgMemberInviteDeleted":     EventType_OrgMemberInviteDeleted,
+    "ProjectMemberInviteDeleted": EventType_ProjectMemberInviteDeleted,
+    "UserSignup":                 EventType_UserSignup,
+    "UserSignedOut":              EventType_UserSignedOut,
+    "UserSignedIn":               EventType_UserSignedIn,
+    "UserDisabled":               EventType_UserDisabled,
+    "UserEnabled":                EventType_UserEnabled,
+    "TokenRevoked":               EventType_TokenRevoked,
+    "APIKeyCreated":              EventType_APIKeyCreated,
+    "APIKeyDeleted":              EventType_APIKeyDeleted,
+    "APIKeyLogin":                EventType_APIKeyLogin,
+    "OrganizationDisabled":       EventType_OrganizationDisabled,
+    "OrganizationEnabled":        EventType_OrganizationEnabled,
+    "IssuerRegistered":           EventType_IssuerRegistered,
+    "IssuerActivated":            EventType_IssuerActivated,
+    "IssuerUpdated":              EventType_IssuerUpdated,
+    "ProfileRegistered":          EventType_ProfileRegistered,
+    "ProfileDeleted":             EventType_ProfileDeleted,
+    "CertificateIssued":          EventType_CertificateIssued,
+    "CertificateRevoked":         EventType_CertificateRevoked,
+    "CrlPublished":               EventType_CrlPublished,
+    "RootRegistered":             EventType_RootRegistered,
+    "IssuerDeleted":              EventType_IssuerDeleted,
+    "CeremonyCreated":            EventType_CeremonyCreated,
+    "CeremonyApproved":           EventType_CeremonyApproved,
+    "CeremonyRejected":           EventType_CeremonyRejected,
+    "CeremonyExecuted":           EventType_CeremonyExecuted,
+    "CeremonyCanceled":           EventType_CeremonyCanceled,
+    "PolicyChanged":              EventType_PolicyChanged,
+    "CrlImported":                EventType_CrlImported,
+    "KeyProviderRegistered":      EventType_KeyProviderRegistered,
+    "KeyProviderVerified":        EventType_KeyProviderVerified,
+    "KeyProviderUpdated":         EventType_KeyProviderUpdated,
+    "KeyProviderDeleted":         EventType_KeyProviderDeleted,
+    "KeyProviderCheckFailed":     EventType_KeyProviderCheckFailed,
+    "KeyProviderCheckPassed":     EventType_KeyProviderCheckPassed,
 }
 ```
 
@@ -8154,6 +8184,8 @@ var EventType_Enum_displayName = map[int32]string{
     14:  Display_EventType_ProjectMemberRoleChanged,
     15:  Display_EventType_ProjectMemberInvited,
     16:  Display_EventType_ProjectMemberAccepted,
+    17:  Display_EventType_OrgMemberInviteDeleted,
+    18:  Display_EventType_ProjectMemberInviteDeleted,
     20:  Display_EventType_UserSignup,
     21:  Display_EventType_UserSignedOut,
     22:  Display_EventType_UserSignedIn,
@@ -16408,7 +16440,7 @@ const (
 ```
 
 <a name="ApprovalDecision_Enum.Describe"></a>
-### func \(ApprovalDecision\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L298>)
+### func \(ApprovalDecision\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L300>)
 
 ```go
 func (s ApprovalDecision_Enum) Describe() map[ApprovalDecision_Enum]*api.EnumMeta
@@ -16426,7 +16458,7 @@ func (ApprovalDecision_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="ApprovalDecision_Enum.DisplayName"></a>
-### func \(ApprovalDecision\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L285>)
+### func \(ApprovalDecision\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L287>)
 
 ```go
 func (s ApprovalDecision_Enum) DisplayName() string
@@ -16435,7 +16467,7 @@ func (s ApprovalDecision_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="ApprovalDecision_Enum.DisplayNames"></a>
-### func \(ApprovalDecision\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L268>)
+### func \(ApprovalDecision\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L270>)
 
 ```go
 func (s ApprovalDecision_Enum) DisplayNames() []string
@@ -16444,7 +16476,7 @@ func (s ApprovalDecision_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="ApprovalDecision_Enum.DisplayNamesMap"></a>
-### func \(ApprovalDecision\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L207>)
+### func \(ApprovalDecision\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L209>)
 
 ```go
 func (s ApprovalDecision_Enum) DisplayNamesMap() map[int32]string
@@ -16471,7 +16503,7 @@ func (ApprovalDecision_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use ApprovalDecision\_Enum.Descriptor instead.
 
 <a name="ApprovalDecision_Enum.Flags"></a>
-### func \(ApprovalDecision\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L227>)
+### func \(ApprovalDecision\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L229>)
 
 ```go
 func (s ApprovalDecision_Enum) Flags() []ApprovalDecision_Enum
@@ -16480,7 +16512,7 @@ func (s ApprovalDecision_Enum) Flags() []ApprovalDecision_Enum
 Flags returns list of Enum values
 
 <a name="ApprovalDecision_Enum.FlagsInt"></a>
-### func \(ApprovalDecision\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L232>)
+### func \(ApprovalDecision\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L234>)
 
 ```go
 func (s ApprovalDecision_Enum) FlagsInt() []int32
@@ -16489,7 +16521,7 @@ func (s ApprovalDecision_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="ApprovalDecision_Enum.GetDescription"></a>
-### func \(ApprovalDecision\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L303>)
+### func \(ApprovalDecision\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L305>)
 
 ```go
 func (s ApprovalDecision_Enum) GetDescription() *api.EnumDescription
@@ -16498,7 +16530,7 @@ func (s ApprovalDecision_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="ApprovalDecision_Enum.Meta"></a>
-### func \(ApprovalDecision\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L293>)
+### func \(ApprovalDecision\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L295>)
 
 ```go
 func (s ApprovalDecision_Enum) Meta() *api.EnumMeta
@@ -16507,7 +16539,7 @@ func (s ApprovalDecision_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="ApprovalDecision_Enum.NamesMap"></a>
-### func \(ApprovalDecision\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L202>)
+### func \(ApprovalDecision\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L204>)
 
 ```go
 func (s ApprovalDecision_Enum) NamesMap() map[int32]string
@@ -16525,7 +16557,7 @@ func (x ApprovalDecision_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="ApprovalDecision_Enum.Parse"></a>
-### func \(ApprovalDecision\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L308>)
+### func \(ApprovalDecision\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L310>)
 
 ```go
 func (_ ApprovalDecision_Enum) Parse(val any) ApprovalDecision_Enum
@@ -16543,7 +16575,7 @@ func (x ApprovalDecision_Enum) String() string
 
 
 <a name="ApprovalDecision_Enum.SupportedNames"></a>
-### func \(ApprovalDecision\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L212>)
+### func \(ApprovalDecision\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L214>)
 
 ```go
 func (s ApprovalDecision_Enum) SupportedNames() string
@@ -16561,7 +16593,7 @@ func (ApprovalDecision_Enum) Type() protoreflect.EnumType
 
 
 <a name="ApprovalDecision_Enum.UnmarshalJSON"></a>
-### func \(\*ApprovalDecision\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L258>)
+### func \(\*ApprovalDecision\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L260>)
 
 ```go
 func (s *ApprovalDecision_Enum) UnmarshalJSON(b []byte) error
@@ -16570,7 +16602,7 @@ func (s *ApprovalDecision_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="ApprovalDecision_Enum.UnmarshalYAML"></a>
-### func \(\*ApprovalDecision\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L237>)
+### func \(\*ApprovalDecision\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L239>)
 
 ```go
 func (s *ApprovalDecision_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -16579,7 +16611,7 @@ func (s *ApprovalDecision_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="ApprovalDecision_Enum.ValueNames"></a>
-### func \(ApprovalDecision\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L217>)
+### func \(ApprovalDecision\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L219>)
 
 ```go
 func (s ApprovalDecision_Enum) ValueNames() []string
@@ -16588,7 +16620,7 @@ func (s ApprovalDecision_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="ApprovalDecision_Enum.ValueString"></a>
-### func \(ApprovalDecision\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L222>)
+### func \(ApprovalDecision\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L224>)
 
 ```go
 func (s ApprovalDecision_Enum) ValueString() string
@@ -16597,7 +16629,7 @@ func (s ApprovalDecision_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="ApprovalDecision_Enum.ValuesMap"></a>
-### func \(ApprovalDecision\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L197>)
+### func \(ApprovalDecision\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L199>)
 
 ```go
 func (s ApprovalDecision_Enum) ValuesMap() map[string]int32
@@ -16606,7 +16638,7 @@ func (s ApprovalDecision_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="ApprovalDecision_EnumSlice"></a>
-## type [ApprovalDecision\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L192>)
+## type [ApprovalDecision\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L194>)
 
 
 
@@ -17305,7 +17337,7 @@ const (
 ```
 
 <a name="AuthorityType_Enum.Describe"></a>
-### func \(AuthorityType\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L482>)
+### func \(AuthorityType\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L484>)
 
 ```go
 func (s AuthorityType_Enum) Describe() map[AuthorityType_Enum]*api.EnumMeta
@@ -17323,7 +17355,7 @@ func (AuthorityType_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="AuthorityType_Enum.DisplayName"></a>
-### func \(AuthorityType\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L469>)
+### func \(AuthorityType\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L471>)
 
 ```go
 func (s AuthorityType_Enum) DisplayName() string
@@ -17332,7 +17364,7 @@ func (s AuthorityType_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="AuthorityType_Enum.DisplayNames"></a>
-### func \(AuthorityType\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L452>)
+### func \(AuthorityType\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L454>)
 
 ```go
 func (s AuthorityType_Enum) DisplayNames() []string
@@ -17341,7 +17373,7 @@ func (s AuthorityType_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="AuthorityType_Enum.DisplayNamesMap"></a>
-### func \(AuthorityType\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L391>)
+### func \(AuthorityType\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L393>)
 
 ```go
 func (s AuthorityType_Enum) DisplayNamesMap() map[int32]string
@@ -17368,7 +17400,7 @@ func (AuthorityType_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use AuthorityType\_Enum.Descriptor instead.
 
 <a name="AuthorityType_Enum.Flags"></a>
-### func \(AuthorityType\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L411>)
+### func \(AuthorityType\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L413>)
 
 ```go
 func (s AuthorityType_Enum) Flags() []AuthorityType_Enum
@@ -17377,7 +17409,7 @@ func (s AuthorityType_Enum) Flags() []AuthorityType_Enum
 Flags returns list of Enum values
 
 <a name="AuthorityType_Enum.FlagsInt"></a>
-### func \(AuthorityType\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L416>)
+### func \(AuthorityType\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L418>)
 
 ```go
 func (s AuthorityType_Enum) FlagsInt() []int32
@@ -17386,7 +17418,7 @@ func (s AuthorityType_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="AuthorityType_Enum.GetDescription"></a>
-### func \(AuthorityType\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L487>)
+### func \(AuthorityType\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L489>)
 
 ```go
 func (s AuthorityType_Enum) GetDescription() *api.EnumDescription
@@ -17395,7 +17427,7 @@ func (s AuthorityType_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="AuthorityType_Enum.Meta"></a>
-### func \(AuthorityType\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L477>)
+### func \(AuthorityType\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L479>)
 
 ```go
 func (s AuthorityType_Enum) Meta() *api.EnumMeta
@@ -17404,7 +17436,7 @@ func (s AuthorityType_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="AuthorityType_Enum.NamesMap"></a>
-### func \(AuthorityType\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L386>)
+### func \(AuthorityType\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L388>)
 
 ```go
 func (s AuthorityType_Enum) NamesMap() map[int32]string
@@ -17422,7 +17454,7 @@ func (x AuthorityType_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="AuthorityType_Enum.Parse"></a>
-### func \(AuthorityType\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L492>)
+### func \(AuthorityType\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L494>)
 
 ```go
 func (_ AuthorityType_Enum) Parse(val any) AuthorityType_Enum
@@ -17440,7 +17472,7 @@ func (x AuthorityType_Enum) String() string
 
 
 <a name="AuthorityType_Enum.SupportedNames"></a>
-### func \(AuthorityType\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L396>)
+### func \(AuthorityType\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L398>)
 
 ```go
 func (s AuthorityType_Enum) SupportedNames() string
@@ -17458,7 +17490,7 @@ func (AuthorityType_Enum) Type() protoreflect.EnumType
 
 
 <a name="AuthorityType_Enum.UnmarshalJSON"></a>
-### func \(\*AuthorityType\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L442>)
+### func \(\*AuthorityType\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L444>)
 
 ```go
 func (s *AuthorityType_Enum) UnmarshalJSON(b []byte) error
@@ -17467,7 +17499,7 @@ func (s *AuthorityType_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="AuthorityType_Enum.UnmarshalYAML"></a>
-### func \(\*AuthorityType\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L421>)
+### func \(\*AuthorityType\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L423>)
 
 ```go
 func (s *AuthorityType_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -17476,7 +17508,7 @@ func (s *AuthorityType_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="AuthorityType_Enum.ValueNames"></a>
-### func \(AuthorityType\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L401>)
+### func \(AuthorityType\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L403>)
 
 ```go
 func (s AuthorityType_Enum) ValueNames() []string
@@ -17485,7 +17517,7 @@ func (s AuthorityType_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="AuthorityType_Enum.ValueString"></a>
-### func \(AuthorityType\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L406>)
+### func \(AuthorityType\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L408>)
 
 ```go
 func (s AuthorityType_Enum) ValueString() string
@@ -17494,7 +17526,7 @@ func (s AuthorityType_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="AuthorityType_Enum.ValuesMap"></a>
-### func \(AuthorityType\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L381>)
+### func \(AuthorityType\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L383>)
 
 ```go
 func (s AuthorityType_Enum) ValuesMap() map[string]int32
@@ -17503,7 +17535,7 @@ func (s AuthorityType_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="AuthorityType_EnumSlice"></a>
-## type [AuthorityType\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L376>)
+## type [AuthorityType\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L378>)
 
 
 
@@ -19714,7 +19746,7 @@ const (
 ```
 
 <a name="CeremonyStatus_Enum.Describe"></a>
-### func \(CeremonyStatus\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L703>)
+### func \(CeremonyStatus\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L705>)
 
 ```go
 func (s CeremonyStatus_Enum) Describe() map[CeremonyStatus_Enum]*api.EnumMeta
@@ -19732,7 +19764,7 @@ func (CeremonyStatus_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="CeremonyStatus_Enum.DisplayName"></a>
-### func \(CeremonyStatus\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L690>)
+### func \(CeremonyStatus\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L692>)
 
 ```go
 func (s CeremonyStatus_Enum) DisplayName() string
@@ -19741,7 +19773,7 @@ func (s CeremonyStatus_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="CeremonyStatus_Enum.DisplayNames"></a>
-### func \(CeremonyStatus\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L673>)
+### func \(CeremonyStatus\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L675>)
 
 ```go
 func (s CeremonyStatus_Enum) DisplayNames() []string
@@ -19750,7 +19782,7 @@ func (s CeremonyStatus_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="CeremonyStatus_Enum.DisplayNamesMap"></a>
-### func \(CeremonyStatus\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L612>)
+### func \(CeremonyStatus\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L614>)
 
 ```go
 func (s CeremonyStatus_Enum) DisplayNamesMap() map[int32]string
@@ -19777,7 +19809,7 @@ func (CeremonyStatus_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use CeremonyStatus\_Enum.Descriptor instead.
 
 <a name="CeremonyStatus_Enum.Flags"></a>
-### func \(CeremonyStatus\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L632>)
+### func \(CeremonyStatus\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L634>)
 
 ```go
 func (s CeremonyStatus_Enum) Flags() []CeremonyStatus_Enum
@@ -19786,7 +19818,7 @@ func (s CeremonyStatus_Enum) Flags() []CeremonyStatus_Enum
 Flags returns list of Enum values
 
 <a name="CeremonyStatus_Enum.FlagsInt"></a>
-### func \(CeremonyStatus\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L637>)
+### func \(CeremonyStatus\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L639>)
 
 ```go
 func (s CeremonyStatus_Enum) FlagsInt() []int32
@@ -19795,7 +19827,7 @@ func (s CeremonyStatus_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="CeremonyStatus_Enum.GetDescription"></a>
-### func \(CeremonyStatus\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L708>)
+### func \(CeremonyStatus\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L710>)
 
 ```go
 func (s CeremonyStatus_Enum) GetDescription() *api.EnumDescription
@@ -19804,7 +19836,7 @@ func (s CeremonyStatus_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="CeremonyStatus_Enum.Meta"></a>
-### func \(CeremonyStatus\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L698>)
+### func \(CeremonyStatus\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L700>)
 
 ```go
 func (s CeremonyStatus_Enum) Meta() *api.EnumMeta
@@ -19813,7 +19845,7 @@ func (s CeremonyStatus_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="CeremonyStatus_Enum.NamesMap"></a>
-### func \(CeremonyStatus\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L607>)
+### func \(CeremonyStatus\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L609>)
 
 ```go
 func (s CeremonyStatus_Enum) NamesMap() map[int32]string
@@ -19831,7 +19863,7 @@ func (x CeremonyStatus_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="CeremonyStatus_Enum.Parse"></a>
-### func \(CeremonyStatus\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L713>)
+### func \(CeremonyStatus\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L715>)
 
 ```go
 func (_ CeremonyStatus_Enum) Parse(val any) CeremonyStatus_Enum
@@ -19849,7 +19881,7 @@ func (x CeremonyStatus_Enum) String() string
 
 
 <a name="CeremonyStatus_Enum.SupportedNames"></a>
-### func \(CeremonyStatus\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L617>)
+### func \(CeremonyStatus\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L619>)
 
 ```go
 func (s CeremonyStatus_Enum) SupportedNames() string
@@ -19867,7 +19899,7 @@ func (CeremonyStatus_Enum) Type() protoreflect.EnumType
 
 
 <a name="CeremonyStatus_Enum.UnmarshalJSON"></a>
-### func \(\*CeremonyStatus\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L663>)
+### func \(\*CeremonyStatus\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L665>)
 
 ```go
 func (s *CeremonyStatus_Enum) UnmarshalJSON(b []byte) error
@@ -19876,7 +19908,7 @@ func (s *CeremonyStatus_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="CeremonyStatus_Enum.UnmarshalYAML"></a>
-### func \(\*CeremonyStatus\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L642>)
+### func \(\*CeremonyStatus\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L644>)
 
 ```go
 func (s *CeremonyStatus_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -19885,7 +19917,7 @@ func (s *CeremonyStatus_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="CeremonyStatus_Enum.ValueNames"></a>
-### func \(CeremonyStatus\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L622>)
+### func \(CeremonyStatus\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L624>)
 
 ```go
 func (s CeremonyStatus_Enum) ValueNames() []string
@@ -19894,7 +19926,7 @@ func (s CeremonyStatus_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="CeremonyStatus_Enum.ValueString"></a>
-### func \(CeremonyStatus\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L627>)
+### func \(CeremonyStatus\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L629>)
 
 ```go
 func (s CeremonyStatus_Enum) ValueString() string
@@ -19903,7 +19935,7 @@ func (s CeremonyStatus_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="CeremonyStatus_Enum.ValuesMap"></a>
-### func \(CeremonyStatus\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L602>)
+### func \(CeremonyStatus\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L604>)
 
 ```go
 func (s CeremonyStatus_Enum) ValuesMap() map[string]int32
@@ -19912,7 +19944,7 @@ func (s CeremonyStatus_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="CeremonyStatus_EnumSlice"></a>
-## type [CeremonyStatus\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L597>)
+## type [CeremonyStatus\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L599>)
 
 
 
@@ -20031,7 +20063,7 @@ const (
 ```
 
 <a name="CeremonyType_Enum.Describe"></a>
-### func \(CeremonyType\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L951>)
+### func \(CeremonyType\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L953>)
 
 ```go
 func (s CeremonyType_Enum) Describe() map[CeremonyType_Enum]*api.EnumMeta
@@ -20049,7 +20081,7 @@ func (CeremonyType_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="CeremonyType_Enum.DisplayName"></a>
-### func \(CeremonyType\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L938>)
+### func \(CeremonyType\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L940>)
 
 ```go
 func (s CeremonyType_Enum) DisplayName() string
@@ -20058,7 +20090,7 @@ func (s CeremonyType_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="CeremonyType_Enum.DisplayNames"></a>
-### func \(CeremonyType\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L921>)
+### func \(CeremonyType\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L923>)
 
 ```go
 func (s CeremonyType_Enum) DisplayNames() []string
@@ -20067,7 +20099,7 @@ func (s CeremonyType_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="CeremonyType_Enum.DisplayNamesMap"></a>
-### func \(CeremonyType\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L860>)
+### func \(CeremonyType\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L862>)
 
 ```go
 func (s CeremonyType_Enum) DisplayNamesMap() map[int32]string
@@ -20094,7 +20126,7 @@ func (CeremonyType_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use CeremonyType\_Enum.Descriptor instead.
 
 <a name="CeremonyType_Enum.Flags"></a>
-### func \(CeremonyType\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L880>)
+### func \(CeremonyType\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L882>)
 
 ```go
 func (s CeremonyType_Enum) Flags() []CeremonyType_Enum
@@ -20103,7 +20135,7 @@ func (s CeremonyType_Enum) Flags() []CeremonyType_Enum
 Flags returns list of Enum values
 
 <a name="CeremonyType_Enum.FlagsInt"></a>
-### func \(CeremonyType\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L885>)
+### func \(CeremonyType\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L887>)
 
 ```go
 func (s CeremonyType_Enum) FlagsInt() []int32
@@ -20112,7 +20144,7 @@ func (s CeremonyType_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="CeremonyType_Enum.GetDescription"></a>
-### func \(CeremonyType\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L956>)
+### func \(CeremonyType\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L958>)
 
 ```go
 func (s CeremonyType_Enum) GetDescription() *api.EnumDescription
@@ -20121,7 +20153,7 @@ func (s CeremonyType_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="CeremonyType_Enum.Meta"></a>
-### func \(CeremonyType\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L946>)
+### func \(CeremonyType\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L948>)
 
 ```go
 func (s CeremonyType_Enum) Meta() *api.EnumMeta
@@ -20130,7 +20162,7 @@ func (s CeremonyType_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="CeremonyType_Enum.NamesMap"></a>
-### func \(CeremonyType\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L855>)
+### func \(CeremonyType\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L857>)
 
 ```go
 func (s CeremonyType_Enum) NamesMap() map[int32]string
@@ -20148,7 +20180,7 @@ func (x CeremonyType_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="CeremonyType_Enum.Parse"></a>
-### func \(CeremonyType\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L961>)
+### func \(CeremonyType\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L963>)
 
 ```go
 func (_ CeremonyType_Enum) Parse(val any) CeremonyType_Enum
@@ -20166,7 +20198,7 @@ func (x CeremonyType_Enum) String() string
 
 
 <a name="CeremonyType_Enum.SupportedNames"></a>
-### func \(CeremonyType\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L865>)
+### func \(CeremonyType\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L867>)
 
 ```go
 func (s CeremonyType_Enum) SupportedNames() string
@@ -20184,7 +20216,7 @@ func (CeremonyType_Enum) Type() protoreflect.EnumType
 
 
 <a name="CeremonyType_Enum.UnmarshalJSON"></a>
-### func \(\*CeremonyType\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L911>)
+### func \(\*CeremonyType\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L913>)
 
 ```go
 func (s *CeremonyType_Enum) UnmarshalJSON(b []byte) error
@@ -20193,7 +20225,7 @@ func (s *CeremonyType_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="CeremonyType_Enum.UnmarshalYAML"></a>
-### func \(\*CeremonyType\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L890>)
+### func \(\*CeremonyType\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L892>)
 
 ```go
 func (s *CeremonyType_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -20202,7 +20234,7 @@ func (s *CeremonyType_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="CeremonyType_Enum.ValueNames"></a>
-### func \(CeremonyType\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L870>)
+### func \(CeremonyType\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L872>)
 
 ```go
 func (s CeremonyType_Enum) ValueNames() []string
@@ -20211,7 +20243,7 @@ func (s CeremonyType_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="CeremonyType_Enum.ValueString"></a>
-### func \(CeremonyType\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L875>)
+### func \(CeremonyType\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L877>)
 
 ```go
 func (s CeremonyType_Enum) ValueString() string
@@ -20220,7 +20252,7 @@ func (s CeremonyType_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="CeremonyType_Enum.ValuesMap"></a>
-### func \(CeremonyType\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L850>)
+### func \(CeremonyType\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L852>)
 
 ```go
 func (s CeremonyType_Enum) ValuesMap() map[string]int32
@@ -20229,7 +20261,7 @@ func (s CeremonyType_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="CeremonyType_EnumSlice"></a>
-## type [CeremonyType\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L845>)
+## type [CeremonyType\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L847>)
 
 
 
@@ -21588,7 +21620,7 @@ const (
 ```
 
 <a name="CertificateStatus_Enum.Describe"></a>
-### func \(CertificateStatus\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1190>)
+### func \(CertificateStatus\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1192>)
 
 ```go
 func (s CertificateStatus_Enum) Describe() map[CertificateStatus_Enum]*api.EnumMeta
@@ -21606,7 +21638,7 @@ func (CertificateStatus_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="CertificateStatus_Enum.DisplayName"></a>
-### func \(CertificateStatus\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1177>)
+### func \(CertificateStatus\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1179>)
 
 ```go
 func (s CertificateStatus_Enum) DisplayName() string
@@ -21615,7 +21647,7 @@ func (s CertificateStatus_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="CertificateStatus_Enum.DisplayNames"></a>
-### func \(CertificateStatus\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1160>)
+### func \(CertificateStatus\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1162>)
 
 ```go
 func (s CertificateStatus_Enum) DisplayNames() []string
@@ -21624,7 +21656,7 @@ func (s CertificateStatus_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="CertificateStatus_Enum.DisplayNamesMap"></a>
-### func \(CertificateStatus\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1099>)
+### func \(CertificateStatus\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1101>)
 
 ```go
 func (s CertificateStatus_Enum) DisplayNamesMap() map[int32]string
@@ -21651,7 +21683,7 @@ func (CertificateStatus_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use CertificateStatus\_Enum.Descriptor instead.
 
 <a name="CertificateStatus_Enum.Flags"></a>
-### func \(CertificateStatus\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1119>)
+### func \(CertificateStatus\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1121>)
 
 ```go
 func (s CertificateStatus_Enum) Flags() []CertificateStatus_Enum
@@ -21660,7 +21692,7 @@ func (s CertificateStatus_Enum) Flags() []CertificateStatus_Enum
 Flags returns list of Enum values
 
 <a name="CertificateStatus_Enum.FlagsInt"></a>
-### func \(CertificateStatus\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1124>)
+### func \(CertificateStatus\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1126>)
 
 ```go
 func (s CertificateStatus_Enum) FlagsInt() []int32
@@ -21669,7 +21701,7 @@ func (s CertificateStatus_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="CertificateStatus_Enum.GetDescription"></a>
-### func \(CertificateStatus\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1195>)
+### func \(CertificateStatus\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1197>)
 
 ```go
 func (s CertificateStatus_Enum) GetDescription() *api.EnumDescription
@@ -21678,7 +21710,7 @@ func (s CertificateStatus_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="CertificateStatus_Enum.Meta"></a>
-### func \(CertificateStatus\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1185>)
+### func \(CertificateStatus\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1187>)
 
 ```go
 func (s CertificateStatus_Enum) Meta() *api.EnumMeta
@@ -21687,7 +21719,7 @@ func (s CertificateStatus_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="CertificateStatus_Enum.NamesMap"></a>
-### func \(CertificateStatus\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1094>)
+### func \(CertificateStatus\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1096>)
 
 ```go
 func (s CertificateStatus_Enum) NamesMap() map[int32]string
@@ -21705,7 +21737,7 @@ func (x CertificateStatus_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="CertificateStatus_Enum.Parse"></a>
-### func \(CertificateStatus\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1200>)
+### func \(CertificateStatus\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1202>)
 
 ```go
 func (_ CertificateStatus_Enum) Parse(val any) CertificateStatus_Enum
@@ -21723,7 +21755,7 @@ func (x CertificateStatus_Enum) String() string
 
 
 <a name="CertificateStatus_Enum.SupportedNames"></a>
-### func \(CertificateStatus\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1104>)
+### func \(CertificateStatus\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1106>)
 
 ```go
 func (s CertificateStatus_Enum) SupportedNames() string
@@ -21741,7 +21773,7 @@ func (CertificateStatus_Enum) Type() protoreflect.EnumType
 
 
 <a name="CertificateStatus_Enum.UnmarshalJSON"></a>
-### func \(\*CertificateStatus\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1150>)
+### func \(\*CertificateStatus\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1152>)
 
 ```go
 func (s *CertificateStatus_Enum) UnmarshalJSON(b []byte) error
@@ -21750,7 +21782,7 @@ func (s *CertificateStatus_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="CertificateStatus_Enum.UnmarshalYAML"></a>
-### func \(\*CertificateStatus\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1129>)
+### func \(\*CertificateStatus\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1131>)
 
 ```go
 func (s *CertificateStatus_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -21759,7 +21791,7 @@ func (s *CertificateStatus_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="CertificateStatus_Enum.ValueNames"></a>
-### func \(CertificateStatus\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1109>)
+### func \(CertificateStatus\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1111>)
 
 ```go
 func (s CertificateStatus_Enum) ValueNames() []string
@@ -21768,7 +21800,7 @@ func (s CertificateStatus_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="CertificateStatus_Enum.ValueString"></a>
-### func \(CertificateStatus\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1114>)
+### func \(CertificateStatus\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1116>)
 
 ```go
 func (s CertificateStatus_Enum) ValueString() string
@@ -21777,7 +21809,7 @@ func (s CertificateStatus_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="CertificateStatus_Enum.ValuesMap"></a>
-### func \(CertificateStatus\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1089>)
+### func \(CertificateStatus\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1091>)
 
 ```go
 func (s CertificateStatus_Enum) ValuesMap() map[string]int32
@@ -21786,7 +21818,7 @@ func (s CertificateStatus_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="CertificateStatus_EnumSlice"></a>
-## type [CertificateStatus\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1084>)
+## type [CertificateStatus\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1086>)
 
 
 
@@ -23604,7 +23636,7 @@ const (
 ```
 
 <a name="EncodingFormat_Enum.Describe"></a>
-### func \(EncodingFormat\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1386>)
+### func \(EncodingFormat\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1388>)
 
 ```go
 func (s EncodingFormat_Enum) Describe() map[EncodingFormat_Enum]*api.EnumMeta
@@ -23622,7 +23654,7 @@ func (EncodingFormat_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="EncodingFormat_Enum.DisplayName"></a>
-### func \(EncodingFormat\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1373>)
+### func \(EncodingFormat\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1375>)
 
 ```go
 func (s EncodingFormat_Enum) DisplayName() string
@@ -23631,7 +23663,7 @@ func (s EncodingFormat_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="EncodingFormat_Enum.DisplayNames"></a>
-### func \(EncodingFormat\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1356>)
+### func \(EncodingFormat\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1358>)
 
 ```go
 func (s EncodingFormat_Enum) DisplayNames() []string
@@ -23640,7 +23672,7 @@ func (s EncodingFormat_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="EncodingFormat_Enum.DisplayNamesMap"></a>
-### func \(EncodingFormat\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1295>)
+### func \(EncodingFormat\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1297>)
 
 ```go
 func (s EncodingFormat_Enum) DisplayNamesMap() map[int32]string
@@ -23667,7 +23699,7 @@ func (EncodingFormat_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use EncodingFormat\_Enum.Descriptor instead.
 
 <a name="EncodingFormat_Enum.Flags"></a>
-### func \(EncodingFormat\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1315>)
+### func \(EncodingFormat\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1317>)
 
 ```go
 func (s EncodingFormat_Enum) Flags() []EncodingFormat_Enum
@@ -23676,7 +23708,7 @@ func (s EncodingFormat_Enum) Flags() []EncodingFormat_Enum
 Flags returns list of Enum values
 
 <a name="EncodingFormat_Enum.FlagsInt"></a>
-### func \(EncodingFormat\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1320>)
+### func \(EncodingFormat\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1322>)
 
 ```go
 func (s EncodingFormat_Enum) FlagsInt() []int32
@@ -23685,7 +23717,7 @@ func (s EncodingFormat_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="EncodingFormat_Enum.GetDescription"></a>
-### func \(EncodingFormat\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1391>)
+### func \(EncodingFormat\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1393>)
 
 ```go
 func (s EncodingFormat_Enum) GetDescription() *api.EnumDescription
@@ -23694,7 +23726,7 @@ func (s EncodingFormat_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="EncodingFormat_Enum.Meta"></a>
-### func \(EncodingFormat\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1381>)
+### func \(EncodingFormat\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1383>)
 
 ```go
 func (s EncodingFormat_Enum) Meta() *api.EnumMeta
@@ -23703,7 +23735,7 @@ func (s EncodingFormat_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="EncodingFormat_Enum.NamesMap"></a>
-### func \(EncodingFormat\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1290>)
+### func \(EncodingFormat\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1292>)
 
 ```go
 func (s EncodingFormat_Enum) NamesMap() map[int32]string
@@ -23721,7 +23753,7 @@ func (x EncodingFormat_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="EncodingFormat_Enum.Parse"></a>
-### func \(EncodingFormat\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1396>)
+### func \(EncodingFormat\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1398>)
 
 ```go
 func (_ EncodingFormat_Enum) Parse(val any) EncodingFormat_Enum
@@ -23739,7 +23771,7 @@ func (x EncodingFormat_Enum) String() string
 
 
 <a name="EncodingFormat_Enum.SupportedNames"></a>
-### func \(EncodingFormat\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1300>)
+### func \(EncodingFormat\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1302>)
 
 ```go
 func (s EncodingFormat_Enum) SupportedNames() string
@@ -23757,7 +23789,7 @@ func (EncodingFormat_Enum) Type() protoreflect.EnumType
 
 
 <a name="EncodingFormat_Enum.UnmarshalJSON"></a>
-### func \(\*EncodingFormat\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1346>)
+### func \(\*EncodingFormat\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1348>)
 
 ```go
 func (s *EncodingFormat_Enum) UnmarshalJSON(b []byte) error
@@ -23766,7 +23798,7 @@ func (s *EncodingFormat_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="EncodingFormat_Enum.UnmarshalYAML"></a>
-### func \(\*EncodingFormat\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1325>)
+### func \(\*EncodingFormat\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1327>)
 
 ```go
 func (s *EncodingFormat_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -23775,7 +23807,7 @@ func (s *EncodingFormat_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="EncodingFormat_Enum.ValueNames"></a>
-### func \(EncodingFormat\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1305>)
+### func \(EncodingFormat\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1307>)
 
 ```go
 func (s EncodingFormat_Enum) ValueNames() []string
@@ -23784,7 +23816,7 @@ func (s EncodingFormat_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="EncodingFormat_Enum.ValueString"></a>
-### func \(EncodingFormat\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1310>)
+### func \(EncodingFormat\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1312>)
 
 ```go
 func (s EncodingFormat_Enum) ValueString() string
@@ -23793,7 +23825,7 @@ func (s EncodingFormat_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="EncodingFormat_Enum.ValuesMap"></a>
-### func \(EncodingFormat\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1285>)
+### func \(EncodingFormat\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1287>)
 
 ```go
 func (s EncodingFormat_Enum) ValuesMap() map[string]int32
@@ -23802,7 +23834,7 @@ func (s EncodingFormat_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="EncodingFormat_EnumSlice"></a>
-## type [EncodingFormat\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1280>)
+## type [EncodingFormat\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1282>)
 
 
 
@@ -23811,7 +23843,7 @@ type EncodingFormat_EnumSlice []EncodingFormat_Enum
 ```
 
 <a name="Event"></a>
-## type [Event](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L736-L761>)
+## type [Event](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L746-L771>)
 
 Event describes event
 
@@ -23844,7 +23876,7 @@ type Event struct {
 ```
 
 <a name="Event.Descriptor"></a>
-### func \(\*Event\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L789>)
+### func \(\*Event\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L799>)
 
 ```go
 func (*Event) Descriptor() ([]byte, []int)
@@ -23853,7 +23885,7 @@ func (*Event) Descriptor() ([]byte, []int)
 Deprecated: Use Event.ProtoReflect.Descriptor instead.
 
 <a name="Event.GetCreatedAt"></a>
-### func \(\*Event\) [GetCreatedAt](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L856>)
+### func \(\*Event\) [GetCreatedAt](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L866>)
 
 ```go
 func (x *Event) GetCreatedAt() string
@@ -23862,7 +23894,7 @@ func (x *Event) GetCreatedAt() string
 
 
 <a name="Event.GetDescription"></a>
-### func \(\*Event\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L821>)
+### func \(\*Event\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L831>)
 
 ```go
 func (x *Event) GetDescription() string
@@ -23871,7 +23903,7 @@ func (x *Event) GetDescription() string
 
 
 <a name="Event.GetEmail"></a>
-### func \(\*Event\) [GetEmail](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L835>)
+### func \(\*Event\) [GetEmail](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L845>)
 
 ```go
 func (x *Event) GetEmail() string
@@ -23880,7 +23912,7 @@ func (x *Event) GetEmail() string
 
 
 <a name="Event.GetID"></a>
-### func \(\*Event\) [GetID](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L793>)
+### func \(\*Event\) [GetID](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L803>)
 
 ```go
 func (x *Event) GetID() string
@@ -23889,7 +23921,7 @@ func (x *Event) GetID() string
 
 
 <a name="Event.GetMetadata"></a>
-### func \(\*Event\) [GetMetadata](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L849>)
+### func \(\*Event\) [GetMetadata](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L859>)
 
 ```go
 func (x *Event) GetMetadata() []*KVPair
@@ -23898,7 +23930,7 @@ func (x *Event) GetMetadata() []*KVPair
 
 
 <a name="Event.GetOrgID"></a>
-### func \(\*Event\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L800>)
+### func \(\*Event\) [GetOrgID](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L810>)
 
 ```go
 func (x *Event) GetOrgID() string
@@ -23907,7 +23939,7 @@ func (x *Event) GetOrgID() string
 
 
 <a name="Event.GetProjectID"></a>
-### func \(\*Event\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L863>)
+### func \(\*Event\) [GetProjectID](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L873>)
 
 ```go
 func (x *Event) GetProjectID() string
@@ -23916,7 +23948,7 @@ func (x *Event) GetProjectID() string
 
 
 <a name="Event.GetReferenceID"></a>
-### func \(\*Event\) [GetReferenceID](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L828>)
+### func \(\*Event\) [GetReferenceID](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L838>)
 
 ```go
 func (x *Event) GetReferenceID() string
@@ -23925,7 +23957,7 @@ func (x *Event) GetReferenceID() string
 
 
 <a name="Event.GetSource"></a>
-### func \(\*Event\) [GetSource](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L842>)
+### func \(\*Event\) [GetSource](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L852>)
 
 ```go
 func (x *Event) GetSource() string
@@ -23934,7 +23966,7 @@ func (x *Event) GetSource() string
 
 
 <a name="Event.GetTitle"></a>
-### func \(\*Event\) [GetTitle](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L814>)
+### func \(\*Event\) [GetTitle](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L824>)
 
 ```go
 func (x *Event) GetTitle() string
@@ -23943,7 +23975,7 @@ func (x *Event) GetTitle() string
 
 
 <a name="Event.GetType"></a>
-### func \(\*Event\) [GetType](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L807>)
+### func \(\*Event\) [GetType](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L817>)
 
 ```go
 func (x *Event) GetType() EventType_Enum
@@ -23961,7 +23993,7 @@ func (msg *Event) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="Event.ProtoMessage"></a>
-### func \(\*Event\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L774>)
+### func \(\*Event\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L784>)
 
 ```go
 func (*Event) ProtoMessage()
@@ -23970,7 +24002,7 @@ func (*Event) ProtoMessage()
 
 
 <a name="Event.ProtoReflect"></a>
-### func \(\*Event\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L776>)
+### func \(\*Event\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L786>)
 
 ```go
 func (x *Event) ProtoReflect() protoreflect.Message
@@ -23979,7 +24011,7 @@ func (x *Event) ProtoReflect() protoreflect.Message
 
 
 <a name="Event.Reset"></a>
-### func \(\*Event\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L763>)
+### func \(\*Event\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L773>)
 
 ```go
 func (x *Event) Reset()
@@ -23988,7 +24020,7 @@ func (x *Event) Reset()
 
 
 <a name="Event.String"></a>
-### func \(\*Event\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L770>)
+### func \(\*Event\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L780>)
 
 ```go
 func (x *Event) String() string
@@ -24006,7 +24038,7 @@ func (msg *Event) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="EventType"></a>
-## type [EventType](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L699-L703>)
+## type [EventType](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L709-L713>)
 
 
 
@@ -24017,7 +24049,7 @@ type EventType struct {
 ```
 
 <a name="EventType.Descriptor"></a>
-### func \(\*EventType\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L731>)
+### func \(\*EventType\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L741>)
 
 ```go
 func (*EventType) Descriptor() ([]byte, []int)
@@ -24035,7 +24067,7 @@ func (msg *EventType) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="EventType.ProtoMessage"></a>
-### func \(\*EventType\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L716>)
+### func \(\*EventType\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L726>)
 
 ```go
 func (*EventType) ProtoMessage()
@@ -24044,7 +24076,7 @@ func (*EventType) ProtoMessage()
 
 
 <a name="EventType.ProtoReflect"></a>
-### func \(\*EventType\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L718>)
+### func \(\*EventType\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L728>)
 
 ```go
 func (x *EventType) ProtoReflect() protoreflect.Message
@@ -24053,7 +24085,7 @@ func (x *EventType) ProtoReflect() protoreflect.Message
 
 
 <a name="EventType.Reset"></a>
-### func \(\*EventType\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L705>)
+### func \(\*EventType\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L715>)
 
 ```go
 func (x *EventType) Reset()
@@ -24062,7 +24094,7 @@ func (x *EventType) Reset()
 
 
 <a name="EventType.String"></a>
-### func \(\*EventType\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L712>)
+### func \(\*EventType\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L722>)
 
 ```go
 func (x *EventType) String() string
@@ -24130,6 +24162,12 @@ const (
     // ProjectMemberAccepted indicates that a project member accepted an
     // invitation
     EventType_ProjectMemberAccepted EventType_Enum = 16
+    // OrgMemberInviteDeleted indicates that an invitation to an org was
+    // withdrawn before it was accepted
+    EventType_OrgMemberInviteDeleted EventType_Enum = 17
+    // ProjectMemberInviteDeleted indicates that an invitation to a
+    // project was withdrawn before it was accepted
+    EventType_ProjectMemberInviteDeleted EventType_Enum = 18
     // UserSignup indicates that a user signed up on the platform
     EventType_UserSignup EventType_Enum = 20
     // UserSignedOut indicates that a user signed out of the platform and
@@ -24222,7 +24260,7 @@ const (
 ```
 
 <a name="EventType_Enum.Describe"></a>
-### func \(EventType\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1569>)
+### func \(EventType\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1571>)
 
 ```go
 func (s EventType_Enum) Describe() map[EventType_Enum]*api.EnumMeta
@@ -24231,7 +24269,7 @@ func (s EventType_Enum) Describe() map[EventType_Enum]*api.EnumMeta
 Describe returns Enum meta information for all values
 
 <a name="EventType_Enum.Descriptor"></a>
-### func \(EventType\_Enum\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L390>)
+### func \(EventType\_Enum\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L400>)
 
 ```go
 func (EventType_Enum) Descriptor() protoreflect.EnumDescriptor
@@ -24240,7 +24278,7 @@ func (EventType_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="EventType_Enum.DisplayName"></a>
-### func \(EventType\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1556>)
+### func \(EventType\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1558>)
 
 ```go
 func (s EventType_Enum) DisplayName() string
@@ -24249,7 +24287,7 @@ func (s EventType_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="EventType_Enum.DisplayNames"></a>
-### func \(EventType\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1539>)
+### func \(EventType\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1541>)
 
 ```go
 func (s EventType_Enum) DisplayNames() []string
@@ -24258,7 +24296,7 @@ func (s EventType_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="EventType_Enum.DisplayNamesMap"></a>
-### func \(EventType\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1478>)
+### func \(EventType\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1480>)
 
 ```go
 func (s EventType_Enum) DisplayNamesMap() map[int32]string
@@ -24267,7 +24305,7 @@ func (s EventType_Enum) DisplayNamesMap() map[int32]string
 DisplayNamesMap returns a map of enum display names
 
 <a name="EventType_Enum.Enum"></a>
-### func \(EventType\_Enum\) [Enum](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L380>)
+### func \(EventType\_Enum\) [Enum](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L390>)
 
 ```go
 func (x EventType_Enum) Enum() *EventType_Enum
@@ -24276,7 +24314,7 @@ func (x EventType_Enum) Enum() *EventType_Enum
 
 
 <a name="EventType_Enum.EnumDescriptor"></a>
-### func \(EventType\_Enum\) [EnumDescriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L403>)
+### func \(EventType\_Enum\) [EnumDescriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L413>)
 
 ```go
 func (EventType_Enum) EnumDescriptor() ([]byte, []int)
@@ -24285,7 +24323,7 @@ func (EventType_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use EventType\_Enum.Descriptor instead.
 
 <a name="EventType_Enum.Flags"></a>
-### func \(EventType\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1498>)
+### func \(EventType\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1500>)
 
 ```go
 func (s EventType_Enum) Flags() []EventType_Enum
@@ -24294,7 +24332,7 @@ func (s EventType_Enum) Flags() []EventType_Enum
 Flags returns list of Enum values
 
 <a name="EventType_Enum.FlagsInt"></a>
-### func \(EventType\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1503>)
+### func \(EventType\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1505>)
 
 ```go
 func (s EventType_Enum) FlagsInt() []int32
@@ -24303,7 +24341,7 @@ func (s EventType_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="EventType_Enum.GetDescription"></a>
-### func \(EventType\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1574>)
+### func \(EventType\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1576>)
 
 ```go
 func (s EventType_Enum) GetDescription() *api.EnumDescription
@@ -24312,7 +24350,7 @@ func (s EventType_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="EventType_Enum.Meta"></a>
-### func \(EventType\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1564>)
+### func \(EventType\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1566>)
 
 ```go
 func (s EventType_Enum) Meta() *api.EnumMeta
@@ -24321,7 +24359,7 @@ func (s EventType_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="EventType_Enum.NamesMap"></a>
-### func \(EventType\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1473>)
+### func \(EventType\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1475>)
 
 ```go
 func (s EventType_Enum) NamesMap() map[int32]string
@@ -24330,7 +24368,7 @@ func (s EventType_Enum) NamesMap() map[int32]string
 NamesMap returns map of enum names
 
 <a name="EventType_Enum.Number"></a>
-### func \(EventType\_Enum\) [Number](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L398>)
+### func \(EventType\_Enum\) [Number](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L408>)
 
 ```go
 func (x EventType_Enum) Number() protoreflect.EnumNumber
@@ -24339,7 +24377,7 @@ func (x EventType_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="EventType_Enum.Parse"></a>
-### func \(EventType\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1579>)
+### func \(EventType\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1581>)
 
 ```go
 func (_ EventType_Enum) Parse(val any) EventType_Enum
@@ -24348,7 +24386,7 @@ func (_ EventType_Enum) Parse(val any) EventType_Enum
 Parse returns Enum value parsed from val
 
 <a name="EventType_Enum.String"></a>
-### func \(EventType\_Enum\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L386>)
+### func \(EventType\_Enum\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L396>)
 
 ```go
 func (x EventType_Enum) String() string
@@ -24357,7 +24395,7 @@ func (x EventType_Enum) String() string
 
 
 <a name="EventType_Enum.SupportedNames"></a>
-### func \(EventType\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1483>)
+### func \(EventType\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1485>)
 
 ```go
 func (s EventType_Enum) SupportedNames() string
@@ -24366,7 +24404,7 @@ func (s EventType_Enum) SupportedNames() string
 SupportedNames returns string of supported Enum name concatenated by ","
 
 <a name="EventType_Enum.Type"></a>
-### func \(EventType\_Enum\) [Type](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L394>)
+### func \(EventType\_Enum\) [Type](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L404>)
 
 ```go
 func (EventType_Enum) Type() protoreflect.EnumType
@@ -24375,7 +24413,7 @@ func (EventType_Enum) Type() protoreflect.EnumType
 
 
 <a name="EventType_Enum.UnmarshalJSON"></a>
-### func \(\*EventType\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1529>)
+### func \(\*EventType\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1531>)
 
 ```go
 func (s *EventType_Enum) UnmarshalJSON(b []byte) error
@@ -24384,7 +24422,7 @@ func (s *EventType_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="EventType_Enum.UnmarshalYAML"></a>
-### func \(\*EventType\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1508>)
+### func \(\*EventType\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1510>)
 
 ```go
 func (s *EventType_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -24393,7 +24431,7 @@ func (s *EventType_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="EventType_Enum.ValueNames"></a>
-### func \(EventType\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1488>)
+### func \(EventType\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1490>)
 
 ```go
 func (s EventType_Enum) ValueNames() []string
@@ -24402,7 +24440,7 @@ func (s EventType_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="EventType_Enum.ValueString"></a>
-### func \(EventType\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1493>)
+### func \(EventType\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1495>)
 
 ```go
 func (s EventType_Enum) ValueString() string
@@ -24411,7 +24449,7 @@ func (s EventType_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="EventType_Enum.ValuesMap"></a>
-### func \(EventType\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1468>)
+### func \(EventType\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1470>)
 
 ```go
 func (s EventType_Enum) ValuesMap() map[string]int32
@@ -24420,7 +24458,7 @@ func (s EventType_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="EventType_EnumSlice"></a>
-## type [EventType\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1463>)
+## type [EventType\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L1465>)
 
 
 
@@ -26786,7 +26824,7 @@ func IDPFromString(s string) IDP_Enum
 IDPFromString converts a string to an IDP\_Enum.
 
 <a name="IDP_Enum.Describe"></a>
-### func \(IDP\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2353>)
+### func \(IDP\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2381>)
 
 ```go
 func (s IDP_Enum) Describe() map[IDP_Enum]*api.EnumMeta
@@ -26804,7 +26842,7 @@ func (IDP_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="IDP_Enum.DisplayName"></a>
-### func \(IDP\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2340>)
+### func \(IDP\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2368>)
 
 ```go
 func (s IDP_Enum) DisplayName() string
@@ -26813,7 +26851,7 @@ func (s IDP_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="IDP_Enum.DisplayNames"></a>
-### func \(IDP\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2323>)
+### func \(IDP\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2351>)
 
 ```go
 func (s IDP_Enum) DisplayNames() []string
@@ -26822,7 +26860,7 @@ func (s IDP_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="IDP_Enum.DisplayNamesMap"></a>
-### func \(IDP\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2262>)
+### func \(IDP\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2290>)
 
 ```go
 func (s IDP_Enum) DisplayNamesMap() map[int32]string
@@ -26849,7 +26887,7 @@ func (IDP_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use IDP\_Enum.Descriptor instead.
 
 <a name="IDP_Enum.Flags"></a>
-### func \(IDP\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2282>)
+### func \(IDP\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2310>)
 
 ```go
 func (s IDP_Enum) Flags() []IDP_Enum
@@ -26858,7 +26896,7 @@ func (s IDP_Enum) Flags() []IDP_Enum
 Flags returns list of Enum values
 
 <a name="IDP_Enum.FlagsInt"></a>
-### func \(IDP\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2287>)
+### func \(IDP\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2315>)
 
 ```go
 func (s IDP_Enum) FlagsInt() []int32
@@ -26867,7 +26905,7 @@ func (s IDP_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="IDP_Enum.GetDescription"></a>
-### func \(IDP\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2358>)
+### func \(IDP\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2386>)
 
 ```go
 func (s IDP_Enum) GetDescription() *api.EnumDescription
@@ -26876,7 +26914,7 @@ func (s IDP_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="IDP_Enum.Meta"></a>
-### func \(IDP\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2348>)
+### func \(IDP\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2376>)
 
 ```go
 func (s IDP_Enum) Meta() *api.EnumMeta
@@ -26885,7 +26923,7 @@ func (s IDP_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="IDP_Enum.NamesMap"></a>
-### func \(IDP\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2257>)
+### func \(IDP\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2285>)
 
 ```go
 func (s IDP_Enum) NamesMap() map[int32]string
@@ -26903,7 +26941,7 @@ func (x IDP_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="IDP_Enum.Parse"></a>
-### func \(IDP\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2363>)
+### func \(IDP\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2391>)
 
 ```go
 func (_ IDP_Enum) Parse(val any) IDP_Enum
@@ -26921,7 +26959,7 @@ func (x IDP_Enum) String() string
 
 
 <a name="IDP_Enum.SupportedNames"></a>
-### func \(IDP\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2267>)
+### func \(IDP\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2295>)
 
 ```go
 func (s IDP_Enum) SupportedNames() string
@@ -26939,7 +26977,7 @@ func (IDP_Enum) Type() protoreflect.EnumType
 
 
 <a name="IDP_Enum.UnmarshalJSON"></a>
-### func \(\*IDP\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2313>)
+### func \(\*IDP\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2341>)
 
 ```go
 func (s *IDP_Enum) UnmarshalJSON(b []byte) error
@@ -26948,7 +26986,7 @@ func (s *IDP_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="IDP_Enum.UnmarshalYAML"></a>
-### func \(\*IDP\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2292>)
+### func \(\*IDP\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2320>)
 
 ```go
 func (s *IDP_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -26957,7 +26995,7 @@ func (s *IDP_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="IDP_Enum.ValueNames"></a>
-### func \(IDP\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2272>)
+### func \(IDP\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2300>)
 
 ```go
 func (s IDP_Enum) ValueNames() []string
@@ -26966,7 +27004,7 @@ func (s IDP_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="IDP_Enum.ValueString"></a>
-### func \(IDP\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2277>)
+### func \(IDP\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2305>)
 
 ```go
 func (s IDP_Enum) ValueString() string
@@ -26975,7 +27013,7 @@ func (s IDP_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="IDP_Enum.ValuesMap"></a>
-### func \(IDP\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2252>)
+### func \(IDP\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2280>)
 
 ```go
 func (s IDP_Enum) ValuesMap() map[string]int32
@@ -26984,7 +27022,7 @@ func (s IDP_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="IDP_EnumSlice"></a>
-## type [IDP\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2247>)
+## type [IDP\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2275>)
 
 
 
@@ -28832,7 +28870,7 @@ const (
 ```
 
 <a name="IssuerStatus_Enum.Describe"></a>
-### func \(IssuerStatus\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2560>)
+### func \(IssuerStatus\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2588>)
 
 ```go
 func (s IssuerStatus_Enum) Describe() map[IssuerStatus_Enum]*api.EnumMeta
@@ -28850,7 +28888,7 @@ func (IssuerStatus_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="IssuerStatus_Enum.DisplayName"></a>
-### func \(IssuerStatus\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2547>)
+### func \(IssuerStatus\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2575>)
 
 ```go
 func (s IssuerStatus_Enum) DisplayName() string
@@ -28859,7 +28897,7 @@ func (s IssuerStatus_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="IssuerStatus_Enum.DisplayNames"></a>
-### func \(IssuerStatus\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2530>)
+### func \(IssuerStatus\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2558>)
 
 ```go
 func (s IssuerStatus_Enum) DisplayNames() []string
@@ -28868,7 +28906,7 @@ func (s IssuerStatus_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="IssuerStatus_Enum.DisplayNamesMap"></a>
-### func \(IssuerStatus\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2469>)
+### func \(IssuerStatus\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2497>)
 
 ```go
 func (s IssuerStatus_Enum) DisplayNamesMap() map[int32]string
@@ -28895,7 +28933,7 @@ func (IssuerStatus_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use IssuerStatus\_Enum.Descriptor instead.
 
 <a name="IssuerStatus_Enum.Flags"></a>
-### func \(IssuerStatus\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2489>)
+### func \(IssuerStatus\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2517>)
 
 ```go
 func (s IssuerStatus_Enum) Flags() []IssuerStatus_Enum
@@ -28904,7 +28942,7 @@ func (s IssuerStatus_Enum) Flags() []IssuerStatus_Enum
 Flags returns list of Enum values
 
 <a name="IssuerStatus_Enum.FlagsInt"></a>
-### func \(IssuerStatus\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2494>)
+### func \(IssuerStatus\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2522>)
 
 ```go
 func (s IssuerStatus_Enum) FlagsInt() []int32
@@ -28913,7 +28951,7 @@ func (s IssuerStatus_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="IssuerStatus_Enum.GetDescription"></a>
-### func \(IssuerStatus\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2565>)
+### func \(IssuerStatus\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2593>)
 
 ```go
 func (s IssuerStatus_Enum) GetDescription() *api.EnumDescription
@@ -28922,7 +28960,7 @@ func (s IssuerStatus_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="IssuerStatus_Enum.Meta"></a>
-### func \(IssuerStatus\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2555>)
+### func \(IssuerStatus\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2583>)
 
 ```go
 func (s IssuerStatus_Enum) Meta() *api.EnumMeta
@@ -28931,7 +28969,7 @@ func (s IssuerStatus_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="IssuerStatus_Enum.NamesMap"></a>
-### func \(IssuerStatus\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2464>)
+### func \(IssuerStatus\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2492>)
 
 ```go
 func (s IssuerStatus_Enum) NamesMap() map[int32]string
@@ -28949,7 +28987,7 @@ func (x IssuerStatus_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="IssuerStatus_Enum.Parse"></a>
-### func \(IssuerStatus\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2570>)
+### func \(IssuerStatus\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2598>)
 
 ```go
 func (_ IssuerStatus_Enum) Parse(val any) IssuerStatus_Enum
@@ -28967,7 +29005,7 @@ func (x IssuerStatus_Enum) String() string
 
 
 <a name="IssuerStatus_Enum.SupportedNames"></a>
-### func \(IssuerStatus\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2474>)
+### func \(IssuerStatus\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2502>)
 
 ```go
 func (s IssuerStatus_Enum) SupportedNames() string
@@ -28985,7 +29023,7 @@ func (IssuerStatus_Enum) Type() protoreflect.EnumType
 
 
 <a name="IssuerStatus_Enum.UnmarshalJSON"></a>
-### func \(\*IssuerStatus\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2520>)
+### func \(\*IssuerStatus\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2548>)
 
 ```go
 func (s *IssuerStatus_Enum) UnmarshalJSON(b []byte) error
@@ -28994,7 +29032,7 @@ func (s *IssuerStatus_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="IssuerStatus_Enum.UnmarshalYAML"></a>
-### func \(\*IssuerStatus\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2499>)
+### func \(\*IssuerStatus\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2527>)
 
 ```go
 func (s *IssuerStatus_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -29003,7 +29041,7 @@ func (s *IssuerStatus_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="IssuerStatus_Enum.ValueNames"></a>
-### func \(IssuerStatus\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2479>)
+### func \(IssuerStatus\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2507>)
 
 ```go
 func (s IssuerStatus_Enum) ValueNames() []string
@@ -29012,7 +29050,7 @@ func (s IssuerStatus_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="IssuerStatus_Enum.ValueString"></a>
-### func \(IssuerStatus\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2484>)
+### func \(IssuerStatus\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2512>)
 
 ```go
 func (s IssuerStatus_Enum) ValueString() string
@@ -29021,7 +29059,7 @@ func (s IssuerStatus_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="IssuerStatus_Enum.ValuesMap"></a>
-### func \(IssuerStatus\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2459>)
+### func \(IssuerStatus\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2487>)
 
 ```go
 func (s IssuerStatus_Enum) ValuesMap() map[string]int32
@@ -29030,7 +29068,7 @@ func (s IssuerStatus_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="IssuerStatus_EnumSlice"></a>
-## type [IssuerStatus\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2454>)
+## type [IssuerStatus\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2482>)
 
 
 
@@ -29138,7 +29176,7 @@ const (
 ```
 
 <a name="IssuerURLField_Enum.Describe"></a>
-### func \(IssuerURLField\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2787>)
+### func \(IssuerURLField\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2815>)
 
 ```go
 func (s IssuerURLField_Enum) Describe() map[IssuerURLField_Enum]*api.EnumMeta
@@ -29156,7 +29194,7 @@ func (IssuerURLField_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="IssuerURLField_Enum.DisplayName"></a>
-### func \(IssuerURLField\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2774>)
+### func \(IssuerURLField\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2802>)
 
 ```go
 func (s IssuerURLField_Enum) DisplayName() string
@@ -29165,7 +29203,7 @@ func (s IssuerURLField_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="IssuerURLField_Enum.DisplayNames"></a>
-### func \(IssuerURLField\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2757>)
+### func \(IssuerURLField\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2785>)
 
 ```go
 func (s IssuerURLField_Enum) DisplayNames() []string
@@ -29174,7 +29212,7 @@ func (s IssuerURLField_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="IssuerURLField_Enum.DisplayNamesMap"></a>
-### func \(IssuerURLField\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2696>)
+### func \(IssuerURLField\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2724>)
 
 ```go
 func (s IssuerURLField_Enum) DisplayNamesMap() map[int32]string
@@ -29201,7 +29239,7 @@ func (IssuerURLField_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use IssuerURLField\_Enum.Descriptor instead.
 
 <a name="IssuerURLField_Enum.Flags"></a>
-### func \(IssuerURLField\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2716>)
+### func \(IssuerURLField\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2744>)
 
 ```go
 func (s IssuerURLField_Enum) Flags() []IssuerURLField_Enum
@@ -29210,7 +29248,7 @@ func (s IssuerURLField_Enum) Flags() []IssuerURLField_Enum
 Flags returns list of Enum values
 
 <a name="IssuerURLField_Enum.FlagsInt"></a>
-### func \(IssuerURLField\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2721>)
+### func \(IssuerURLField\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2749>)
 
 ```go
 func (s IssuerURLField_Enum) FlagsInt() []int32
@@ -29219,7 +29257,7 @@ func (s IssuerURLField_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="IssuerURLField_Enum.GetDescription"></a>
-### func \(IssuerURLField\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2792>)
+### func \(IssuerURLField\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2820>)
 
 ```go
 func (s IssuerURLField_Enum) GetDescription() *api.EnumDescription
@@ -29228,7 +29266,7 @@ func (s IssuerURLField_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="IssuerURLField_Enum.Meta"></a>
-### func \(IssuerURLField\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2782>)
+### func \(IssuerURLField\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2810>)
 
 ```go
 func (s IssuerURLField_Enum) Meta() *api.EnumMeta
@@ -29237,7 +29275,7 @@ func (s IssuerURLField_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="IssuerURLField_Enum.NamesMap"></a>
-### func \(IssuerURLField\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2691>)
+### func \(IssuerURLField\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2719>)
 
 ```go
 func (s IssuerURLField_Enum) NamesMap() map[int32]string
@@ -29255,7 +29293,7 @@ func (x IssuerURLField_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="IssuerURLField_Enum.Parse"></a>
-### func \(IssuerURLField\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2797>)
+### func \(IssuerURLField\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2825>)
 
 ```go
 func (_ IssuerURLField_Enum) Parse(val any) IssuerURLField_Enum
@@ -29273,7 +29311,7 @@ func (x IssuerURLField_Enum) String() string
 
 
 <a name="IssuerURLField_Enum.SupportedNames"></a>
-### func \(IssuerURLField\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2701>)
+### func \(IssuerURLField\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2729>)
 
 ```go
 func (s IssuerURLField_Enum) SupportedNames() string
@@ -29291,7 +29329,7 @@ func (IssuerURLField_Enum) Type() protoreflect.EnumType
 
 
 <a name="IssuerURLField_Enum.UnmarshalJSON"></a>
-### func \(\*IssuerURLField\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2747>)
+### func \(\*IssuerURLField\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2775>)
 
 ```go
 func (s *IssuerURLField_Enum) UnmarshalJSON(b []byte) error
@@ -29300,7 +29338,7 @@ func (s *IssuerURLField_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="IssuerURLField_Enum.UnmarshalYAML"></a>
-### func \(\*IssuerURLField\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2726>)
+### func \(\*IssuerURLField\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2754>)
 
 ```go
 func (s *IssuerURLField_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -29309,7 +29347,7 @@ func (s *IssuerURLField_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="IssuerURLField_Enum.ValueNames"></a>
-### func \(IssuerURLField\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2706>)
+### func \(IssuerURLField\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2734>)
 
 ```go
 func (s IssuerURLField_Enum) ValueNames() []string
@@ -29318,7 +29356,7 @@ func (s IssuerURLField_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="IssuerURLField_Enum.ValueString"></a>
-### func \(IssuerURLField\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2711>)
+### func \(IssuerURLField\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2739>)
 
 ```go
 func (s IssuerURLField_Enum) ValueString() string
@@ -29327,7 +29365,7 @@ func (s IssuerURLField_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="IssuerURLField_Enum.ValuesMap"></a>
-### func \(IssuerURLField\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2686>)
+### func \(IssuerURLField\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2714>)
 
 ```go
 func (s IssuerURLField_Enum) ValuesMap() map[string]int32
@@ -29336,7 +29374,7 @@ func (s IssuerURLField_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="IssuerURLField_EnumSlice"></a>
-## type [IssuerURLField\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2681>)
+## type [IssuerURLField\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2709>)
 
 
 
@@ -29446,7 +29484,7 @@ const (
 ```
 
 <a name="IssuerURLMode_Enum.Describe"></a>
-### func \(IssuerURLMode\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2984>)
+### func \(IssuerURLMode\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3012>)
 
 ```go
 func (s IssuerURLMode_Enum) Describe() map[IssuerURLMode_Enum]*api.EnumMeta
@@ -29464,7 +29502,7 @@ func (IssuerURLMode_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="IssuerURLMode_Enum.DisplayName"></a>
-### func \(IssuerURLMode\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2971>)
+### func \(IssuerURLMode\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2999>)
 
 ```go
 func (s IssuerURLMode_Enum) DisplayName() string
@@ -29473,7 +29511,7 @@ func (s IssuerURLMode_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="IssuerURLMode_Enum.DisplayNames"></a>
-### func \(IssuerURLMode\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2954>)
+### func \(IssuerURLMode\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2982>)
 
 ```go
 func (s IssuerURLMode_Enum) DisplayNames() []string
@@ -29482,7 +29520,7 @@ func (s IssuerURLMode_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="IssuerURLMode_Enum.DisplayNamesMap"></a>
-### func \(IssuerURLMode\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2893>)
+### func \(IssuerURLMode\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2921>)
 
 ```go
 func (s IssuerURLMode_Enum) DisplayNamesMap() map[int32]string
@@ -29509,7 +29547,7 @@ func (IssuerURLMode_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use IssuerURLMode\_Enum.Descriptor instead.
 
 <a name="IssuerURLMode_Enum.Flags"></a>
-### func \(IssuerURLMode\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2913>)
+### func \(IssuerURLMode\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2941>)
 
 ```go
 func (s IssuerURLMode_Enum) Flags() []IssuerURLMode_Enum
@@ -29518,7 +29556,7 @@ func (s IssuerURLMode_Enum) Flags() []IssuerURLMode_Enum
 Flags returns list of Enum values
 
 <a name="IssuerURLMode_Enum.FlagsInt"></a>
-### func \(IssuerURLMode\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2918>)
+### func \(IssuerURLMode\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2946>)
 
 ```go
 func (s IssuerURLMode_Enum) FlagsInt() []int32
@@ -29527,7 +29565,7 @@ func (s IssuerURLMode_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="IssuerURLMode_Enum.GetDescription"></a>
-### func \(IssuerURLMode\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2989>)
+### func \(IssuerURLMode\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3017>)
 
 ```go
 func (s IssuerURLMode_Enum) GetDescription() *api.EnumDescription
@@ -29536,7 +29574,7 @@ func (s IssuerURLMode_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="IssuerURLMode_Enum.Meta"></a>
-### func \(IssuerURLMode\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2979>)
+### func \(IssuerURLMode\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3007>)
 
 ```go
 func (s IssuerURLMode_Enum) Meta() *api.EnumMeta
@@ -29545,7 +29583,7 @@ func (s IssuerURLMode_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="IssuerURLMode_Enum.NamesMap"></a>
-### func \(IssuerURLMode\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2888>)
+### func \(IssuerURLMode\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2916>)
 
 ```go
 func (s IssuerURLMode_Enum) NamesMap() map[int32]string
@@ -29563,7 +29601,7 @@ func (x IssuerURLMode_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="IssuerURLMode_Enum.Parse"></a>
-### func \(IssuerURLMode\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2994>)
+### func \(IssuerURLMode\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3022>)
 
 ```go
 func (_ IssuerURLMode_Enum) Parse(val any) IssuerURLMode_Enum
@@ -29581,7 +29619,7 @@ func (x IssuerURLMode_Enum) String() string
 
 
 <a name="IssuerURLMode_Enum.SupportedNames"></a>
-### func \(IssuerURLMode\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2898>)
+### func \(IssuerURLMode\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2926>)
 
 ```go
 func (s IssuerURLMode_Enum) SupportedNames() string
@@ -29599,7 +29637,7 @@ func (IssuerURLMode_Enum) Type() protoreflect.EnumType
 
 
 <a name="IssuerURLMode_Enum.UnmarshalJSON"></a>
-### func \(\*IssuerURLMode\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2944>)
+### func \(\*IssuerURLMode\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2972>)
 
 ```go
 func (s *IssuerURLMode_Enum) UnmarshalJSON(b []byte) error
@@ -29608,7 +29646,7 @@ func (s *IssuerURLMode_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="IssuerURLMode_Enum.UnmarshalYAML"></a>
-### func \(\*IssuerURLMode\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2923>)
+### func \(\*IssuerURLMode\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2951>)
 
 ```go
 func (s *IssuerURLMode_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -29617,7 +29655,7 @@ func (s *IssuerURLMode_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="IssuerURLMode_Enum.ValueNames"></a>
-### func \(IssuerURLMode\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2903>)
+### func \(IssuerURLMode\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2931>)
 
 ```go
 func (s IssuerURLMode_Enum) ValueNames() []string
@@ -29626,7 +29664,7 @@ func (s IssuerURLMode_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="IssuerURLMode_Enum.ValueString"></a>
-### func \(IssuerURLMode\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2908>)
+### func \(IssuerURLMode\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2936>)
 
 ```go
 func (s IssuerURLMode_Enum) ValueString() string
@@ -29635,7 +29673,7 @@ func (s IssuerURLMode_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="IssuerURLMode_Enum.ValuesMap"></a>
-### func \(IssuerURLMode\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2883>)
+### func \(IssuerURLMode\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2911>)
 
 ```go
 func (s IssuerURLMode_Enum) ValuesMap() map[string]int32
@@ -29644,7 +29682,7 @@ func (s IssuerURLMode_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="IssuerURLMode_EnumSlice"></a>
-## type [IssuerURLMode\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2878>)
+## type [IssuerURLMode\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L2906>)
 
 
 
@@ -30003,7 +30041,7 @@ func (msg *IssuersResponse) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ItemStatus"></a>
-## type [ItemStatus](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L627-L631>)
+## type [ItemStatus](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L637-L641>)
 
 
 
@@ -30014,7 +30052,7 @@ type ItemStatus struct {
 ```
 
 <a name="ItemStatus.Descriptor"></a>
-### func \(\*ItemStatus\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L659>)
+### func \(\*ItemStatus\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L669>)
 
 ```go
 func (*ItemStatus) Descriptor() ([]byte, []int)
@@ -30032,7 +30070,7 @@ func (msg *ItemStatus) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="ItemStatus.ProtoMessage"></a>
-### func \(\*ItemStatus\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L644>)
+### func \(\*ItemStatus\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L654>)
 
 ```go
 func (*ItemStatus) ProtoMessage()
@@ -30041,7 +30079,7 @@ func (*ItemStatus) ProtoMessage()
 
 
 <a name="ItemStatus.ProtoReflect"></a>
-### func \(\*ItemStatus\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L646>)
+### func \(\*ItemStatus\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L656>)
 
 ```go
 func (x *ItemStatus) ProtoReflect() protoreflect.Message
@@ -30050,7 +30088,7 @@ func (x *ItemStatus) ProtoReflect() protoreflect.Message
 
 
 <a name="ItemStatus.Reset"></a>
-### func \(\*ItemStatus\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L633>)
+### func \(\*ItemStatus\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L643>)
 
 ```go
 func (x *ItemStatus) Reset()
@@ -30059,7 +30097,7 @@ func (x *ItemStatus) Reset()
 
 
 <a name="ItemStatus.String"></a>
-### func \(\*ItemStatus\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L640>)
+### func \(\*ItemStatus\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L650>)
 
 ```go
 func (x *ItemStatus) String() string
@@ -30102,7 +30140,7 @@ const (
 ```
 
 <a name="ItemStatus_Enum.Describe"></a>
-### func \(ItemStatus\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3184>)
+### func \(ItemStatus\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3212>)
 
 ```go
 func (s ItemStatus_Enum) Describe() map[ItemStatus_Enum]*api.EnumMeta
@@ -30120,7 +30158,7 @@ func (ItemStatus_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="ItemStatus_Enum.DisplayName"></a>
-### func \(ItemStatus\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3171>)
+### func \(ItemStatus\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3199>)
 
 ```go
 func (s ItemStatus_Enum) DisplayName() string
@@ -30129,7 +30167,7 @@ func (s ItemStatus_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="ItemStatus_Enum.DisplayNames"></a>
-### func \(ItemStatus\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3154>)
+### func \(ItemStatus\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3182>)
 
 ```go
 func (s ItemStatus_Enum) DisplayNames() []string
@@ -30138,7 +30176,7 @@ func (s ItemStatus_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="ItemStatus_Enum.DisplayNamesMap"></a>
-### func \(ItemStatus\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3093>)
+### func \(ItemStatus\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3121>)
 
 ```go
 func (s ItemStatus_Enum) DisplayNamesMap() map[int32]string
@@ -30165,7 +30203,7 @@ func (ItemStatus_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use ItemStatus\_Enum.Descriptor instead.
 
 <a name="ItemStatus_Enum.Flags"></a>
-### func \(ItemStatus\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3113>)
+### func \(ItemStatus\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3141>)
 
 ```go
 func (s ItemStatus_Enum) Flags() []ItemStatus_Enum
@@ -30174,7 +30212,7 @@ func (s ItemStatus_Enum) Flags() []ItemStatus_Enum
 Flags returns list of Enum values
 
 <a name="ItemStatus_Enum.FlagsInt"></a>
-### func \(ItemStatus\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3118>)
+### func \(ItemStatus\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3146>)
 
 ```go
 func (s ItemStatus_Enum) FlagsInt() []int32
@@ -30183,7 +30221,7 @@ func (s ItemStatus_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="ItemStatus_Enum.GetDescription"></a>
-### func \(ItemStatus\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3189>)
+### func \(ItemStatus\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3217>)
 
 ```go
 func (s ItemStatus_Enum) GetDescription() *api.EnumDescription
@@ -30192,7 +30230,7 @@ func (s ItemStatus_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="ItemStatus_Enum.Meta"></a>
-### func \(ItemStatus\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3179>)
+### func \(ItemStatus\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3207>)
 
 ```go
 func (s ItemStatus_Enum) Meta() *api.EnumMeta
@@ -30201,7 +30239,7 @@ func (s ItemStatus_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="ItemStatus_Enum.NamesMap"></a>
-### func \(ItemStatus\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3088>)
+### func \(ItemStatus\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3116>)
 
 ```go
 func (s ItemStatus_Enum) NamesMap() map[int32]string
@@ -30219,7 +30257,7 @@ func (x ItemStatus_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="ItemStatus_Enum.Parse"></a>
-### func \(ItemStatus\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3194>)
+### func \(ItemStatus\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3222>)
 
 ```go
 func (_ ItemStatus_Enum) Parse(val any) ItemStatus_Enum
@@ -30237,7 +30275,7 @@ func (x ItemStatus_Enum) String() string
 
 
 <a name="ItemStatus_Enum.SupportedNames"></a>
-### func \(ItemStatus\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3098>)
+### func \(ItemStatus\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3126>)
 
 ```go
 func (s ItemStatus_Enum) SupportedNames() string
@@ -30255,7 +30293,7 @@ func (ItemStatus_Enum) Type() protoreflect.EnumType
 
 
 <a name="ItemStatus_Enum.UnmarshalJSON"></a>
-### func \(\*ItemStatus\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3144>)
+### func \(\*ItemStatus\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3172>)
 
 ```go
 func (s *ItemStatus_Enum) UnmarshalJSON(b []byte) error
@@ -30264,7 +30302,7 @@ func (s *ItemStatus_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="ItemStatus_Enum.UnmarshalYAML"></a>
-### func \(\*ItemStatus\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3123>)
+### func \(\*ItemStatus\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3151>)
 
 ```go
 func (s *ItemStatus_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -30273,7 +30311,7 @@ func (s *ItemStatus_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="ItemStatus_Enum.ValueNames"></a>
-### func \(ItemStatus\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3103>)
+### func \(ItemStatus\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3131>)
 
 ```go
 func (s ItemStatus_Enum) ValueNames() []string
@@ -30282,7 +30320,7 @@ func (s ItemStatus_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="ItemStatus_Enum.ValueString"></a>
-### func \(ItemStatus\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3108>)
+### func \(ItemStatus\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3136>)
 
 ```go
 func (s ItemStatus_Enum) ValueString() string
@@ -30291,7 +30329,7 @@ func (s ItemStatus_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="ItemStatus_Enum.ValuesMap"></a>
-### func \(ItemStatus\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3083>)
+### func \(ItemStatus\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3111>)
 
 ```go
 func (s ItemStatus_Enum) ValuesMap() map[string]int32
@@ -30300,7 +30338,7 @@ func (s ItemStatus_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="ItemStatus_EnumSlice"></a>
-## type [ItemStatus\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3078>)
+## type [ItemStatus\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3106>)
 
 
 
@@ -30309,7 +30347,7 @@ type ItemStatus_EnumSlice []ItemStatus_Enum
 ```
 
 <a name="KVPair"></a>
-## type [KVPair](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L408-L416>)
+## type [KVPair](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L418-L426>)
 
 KVPair provides generic key\-value pair
 
@@ -30334,7 +30372,7 @@ func FlatMap(meta map[string]string) []*KVPair
 
 
 <a name="KVPair.Descriptor"></a>
-### func \(\*KVPair\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L444>)
+### func \(\*KVPair\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L454>)
 
 ```go
 func (*KVPair) Descriptor() ([]byte, []int)
@@ -30343,7 +30381,7 @@ func (*KVPair) Descriptor() ([]byte, []int)
 Deprecated: Use KVPair.ProtoReflect.Descriptor instead.
 
 <a name="KVPair.GetKey"></a>
-### func \(\*KVPair\) [GetKey](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L448>)
+### func \(\*KVPair\) [GetKey](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L458>)
 
 ```go
 func (x *KVPair) GetKey() string
@@ -30352,7 +30390,7 @@ func (x *KVPair) GetKey() string
 
 
 <a name="KVPair.GetValue"></a>
-### func \(\*KVPair\) [GetValue](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L455>)
+### func \(\*KVPair\) [GetValue](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L465>)
 
 ```go
 func (x *KVPair) GetValue() string
@@ -30370,7 +30408,7 @@ func (msg *KVPair) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="KVPair.ProtoMessage"></a>
-### func \(\*KVPair\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L429>)
+### func \(\*KVPair\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L439>)
 
 ```go
 func (*KVPair) ProtoMessage()
@@ -30379,7 +30417,7 @@ func (*KVPair) ProtoMessage()
 
 
 <a name="KVPair.ProtoReflect"></a>
-### func \(\*KVPair\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L431>)
+### func \(\*KVPair\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L441>)
 
 ```go
 func (x *KVPair) ProtoReflect() protoreflect.Message
@@ -30388,7 +30426,7 @@ func (x *KVPair) ProtoReflect() protoreflect.Message
 
 
 <a name="KVPair.Reset"></a>
-### func \(\*KVPair\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L418>)
+### func \(\*KVPair\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L428>)
 
 ```go
 func (x *KVPair) Reset()
@@ -30397,7 +30435,7 @@ func (x *KVPair) Reset()
 
 
 <a name="KVPair.String"></a>
-### func \(\*KVPair\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L425>)
+### func \(\*KVPair\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L435>)
 
 ```go
 func (x *KVPair) String() string
@@ -30415,7 +30453,7 @@ func (msg *KVPair) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="KVSet"></a>
-## type [KVSet](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L463-L471>)
+## type [KVSet](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L473-L481>)
 
 KVSet provides groupped values under a common key
 
@@ -30440,7 +30478,7 @@ func FlatKVSet(meta map[string][]string) []*KVSet
 
 
 <a name="KVSet.Descriptor"></a>
-### func \(\*KVSet\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L499>)
+### func \(\*KVSet\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L509>)
 
 ```go
 func (*KVSet) Descriptor() ([]byte, []int)
@@ -30449,7 +30487,7 @@ func (*KVSet) Descriptor() ([]byte, []int)
 Deprecated: Use KVSet.ProtoReflect.Descriptor instead.
 
 <a name="KVSet.GetKey"></a>
-### func \(\*KVSet\) [GetKey](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L503>)
+### func \(\*KVSet\) [GetKey](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L513>)
 
 ```go
 func (x *KVSet) GetKey() string
@@ -30458,7 +30496,7 @@ func (x *KVSet) GetKey() string
 
 
 <a name="KVSet.GetValues"></a>
-### func \(\*KVSet\) [GetValues](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L510>)
+### func \(\*KVSet\) [GetValues](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L520>)
 
 ```go
 func (x *KVSet) GetValues() []string
@@ -30476,7 +30514,7 @@ func (msg *KVSet) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="KVSet.ProtoMessage"></a>
-### func \(\*KVSet\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L484>)
+### func \(\*KVSet\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L494>)
 
 ```go
 func (*KVSet) ProtoMessage()
@@ -30485,7 +30523,7 @@ func (*KVSet) ProtoMessage()
 
 
 <a name="KVSet.ProtoReflect"></a>
-### func \(\*KVSet\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L486>)
+### func \(\*KVSet\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L496>)
 
 ```go
 func (x *KVSet) ProtoReflect() protoreflect.Message
@@ -30494,7 +30532,7 @@ func (x *KVSet) ProtoReflect() protoreflect.Message
 
 
 <a name="KVSet.Reset"></a>
-### func \(\*KVSet\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L473>)
+### func \(\*KVSet\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L483>)
 
 ```go
 func (x *KVSet) Reset()
@@ -30503,7 +30541,7 @@ func (x *KVSet) Reset()
 
 
 <a name="KVSet.String"></a>
-### func \(\*KVSet\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L480>)
+### func \(\*KVSet\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L490>)
 
 ```go
 func (x *KVSet) String() string
@@ -30760,7 +30798,7 @@ const (
 ```
 
 <a name="KeyProviderCheck_Enum.Describe"></a>
-### func \(KeyProviderCheck\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3381>)
+### func \(KeyProviderCheck\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3409>)
 
 ```go
 func (s KeyProviderCheck_Enum) Describe() map[KeyProviderCheck_Enum]*api.EnumMeta
@@ -30778,7 +30816,7 @@ func (KeyProviderCheck_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="KeyProviderCheck_Enum.DisplayName"></a>
-### func \(KeyProviderCheck\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3368>)
+### func \(KeyProviderCheck\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3396>)
 
 ```go
 func (s KeyProviderCheck_Enum) DisplayName() string
@@ -30787,7 +30825,7 @@ func (s KeyProviderCheck_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="KeyProviderCheck_Enum.DisplayNames"></a>
-### func \(KeyProviderCheck\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3351>)
+### func \(KeyProviderCheck\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3379>)
 
 ```go
 func (s KeyProviderCheck_Enum) DisplayNames() []string
@@ -30796,7 +30834,7 @@ func (s KeyProviderCheck_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="KeyProviderCheck_Enum.DisplayNamesMap"></a>
-### func \(KeyProviderCheck\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3290>)
+### func \(KeyProviderCheck\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3318>)
 
 ```go
 func (s KeyProviderCheck_Enum) DisplayNamesMap() map[int32]string
@@ -30823,7 +30861,7 @@ func (KeyProviderCheck_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use KeyProviderCheck\_Enum.Descriptor instead.
 
 <a name="KeyProviderCheck_Enum.Flags"></a>
-### func \(KeyProviderCheck\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3310>)
+### func \(KeyProviderCheck\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3338>)
 
 ```go
 func (s KeyProviderCheck_Enum) Flags() []KeyProviderCheck_Enum
@@ -30832,7 +30870,7 @@ func (s KeyProviderCheck_Enum) Flags() []KeyProviderCheck_Enum
 Flags returns list of Enum values
 
 <a name="KeyProviderCheck_Enum.FlagsInt"></a>
-### func \(KeyProviderCheck\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3315>)
+### func \(KeyProviderCheck\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3343>)
 
 ```go
 func (s KeyProviderCheck_Enum) FlagsInt() []int32
@@ -30841,7 +30879,7 @@ func (s KeyProviderCheck_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="KeyProviderCheck_Enum.GetDescription"></a>
-### func \(KeyProviderCheck\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3386>)
+### func \(KeyProviderCheck\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3414>)
 
 ```go
 func (s KeyProviderCheck_Enum) GetDescription() *api.EnumDescription
@@ -30850,7 +30888,7 @@ func (s KeyProviderCheck_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="KeyProviderCheck_Enum.Meta"></a>
-### func \(KeyProviderCheck\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3376>)
+### func \(KeyProviderCheck\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3404>)
 
 ```go
 func (s KeyProviderCheck_Enum) Meta() *api.EnumMeta
@@ -30859,7 +30897,7 @@ func (s KeyProviderCheck_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="KeyProviderCheck_Enum.NamesMap"></a>
-### func \(KeyProviderCheck\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3285>)
+### func \(KeyProviderCheck\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3313>)
 
 ```go
 func (s KeyProviderCheck_Enum) NamesMap() map[int32]string
@@ -30877,7 +30915,7 @@ func (x KeyProviderCheck_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="KeyProviderCheck_Enum.Parse"></a>
-### func \(KeyProviderCheck\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3391>)
+### func \(KeyProviderCheck\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3419>)
 
 ```go
 func (_ KeyProviderCheck_Enum) Parse(val any) KeyProviderCheck_Enum
@@ -30895,7 +30933,7 @@ func (x KeyProviderCheck_Enum) String() string
 
 
 <a name="KeyProviderCheck_Enum.SupportedNames"></a>
-### func \(KeyProviderCheck\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3295>)
+### func \(KeyProviderCheck\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3323>)
 
 ```go
 func (s KeyProviderCheck_Enum) SupportedNames() string
@@ -30913,7 +30951,7 @@ func (KeyProviderCheck_Enum) Type() protoreflect.EnumType
 
 
 <a name="KeyProviderCheck_Enum.UnmarshalJSON"></a>
-### func \(\*KeyProviderCheck\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3341>)
+### func \(\*KeyProviderCheck\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3369>)
 
 ```go
 func (s *KeyProviderCheck_Enum) UnmarshalJSON(b []byte) error
@@ -30922,7 +30960,7 @@ func (s *KeyProviderCheck_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="KeyProviderCheck_Enum.UnmarshalYAML"></a>
-### func \(\*KeyProviderCheck\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3320>)
+### func \(\*KeyProviderCheck\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3348>)
 
 ```go
 func (s *KeyProviderCheck_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -30931,7 +30969,7 @@ func (s *KeyProviderCheck_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="KeyProviderCheck_Enum.ValueNames"></a>
-### func \(KeyProviderCheck\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3300>)
+### func \(KeyProviderCheck\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3328>)
 
 ```go
 func (s KeyProviderCheck_Enum) ValueNames() []string
@@ -30940,7 +30978,7 @@ func (s KeyProviderCheck_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="KeyProviderCheck_Enum.ValueString"></a>
-### func \(KeyProviderCheck\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3305>)
+### func \(KeyProviderCheck\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3333>)
 
 ```go
 func (s KeyProviderCheck_Enum) ValueString() string
@@ -30949,7 +30987,7 @@ func (s KeyProviderCheck_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="KeyProviderCheck_Enum.ValuesMap"></a>
-### func \(KeyProviderCheck\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3280>)
+### func \(KeyProviderCheck\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3308>)
 
 ```go
 func (s KeyProviderCheck_Enum) ValuesMap() map[string]int32
@@ -30958,7 +30996,7 @@ func (s KeyProviderCheck_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="KeyProviderCheck_EnumSlice"></a>
-## type [KeyProviderCheck\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3275>)
+## type [KeyProviderCheck\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3303>)
 
 
 
@@ -31063,7 +31101,7 @@ const (
 ```
 
 <a name="KeyProviderCloud_Enum.Describe"></a>
-### func \(KeyProviderCloud\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3587>)
+### func \(KeyProviderCloud\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3615>)
 
 ```go
 func (s KeyProviderCloud_Enum) Describe() map[KeyProviderCloud_Enum]*api.EnumMeta
@@ -31081,7 +31119,7 @@ func (KeyProviderCloud_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="KeyProviderCloud_Enum.DisplayName"></a>
-### func \(KeyProviderCloud\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3574>)
+### func \(KeyProviderCloud\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3602>)
 
 ```go
 func (s KeyProviderCloud_Enum) DisplayName() string
@@ -31090,7 +31128,7 @@ func (s KeyProviderCloud_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="KeyProviderCloud_Enum.DisplayNames"></a>
-### func \(KeyProviderCloud\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3557>)
+### func \(KeyProviderCloud\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3585>)
 
 ```go
 func (s KeyProviderCloud_Enum) DisplayNames() []string
@@ -31099,7 +31137,7 @@ func (s KeyProviderCloud_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="KeyProviderCloud_Enum.DisplayNamesMap"></a>
-### func \(KeyProviderCloud\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3496>)
+### func \(KeyProviderCloud\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3524>)
 
 ```go
 func (s KeyProviderCloud_Enum) DisplayNamesMap() map[int32]string
@@ -31126,7 +31164,7 @@ func (KeyProviderCloud_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use KeyProviderCloud\_Enum.Descriptor instead.
 
 <a name="KeyProviderCloud_Enum.Flags"></a>
-### func \(KeyProviderCloud\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3516>)
+### func \(KeyProviderCloud\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3544>)
 
 ```go
 func (s KeyProviderCloud_Enum) Flags() []KeyProviderCloud_Enum
@@ -31135,7 +31173,7 @@ func (s KeyProviderCloud_Enum) Flags() []KeyProviderCloud_Enum
 Flags returns list of Enum values
 
 <a name="KeyProviderCloud_Enum.FlagsInt"></a>
-### func \(KeyProviderCloud\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3521>)
+### func \(KeyProviderCloud\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3549>)
 
 ```go
 func (s KeyProviderCloud_Enum) FlagsInt() []int32
@@ -31144,7 +31182,7 @@ func (s KeyProviderCloud_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="KeyProviderCloud_Enum.GetDescription"></a>
-### func \(KeyProviderCloud\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3592>)
+### func \(KeyProviderCloud\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3620>)
 
 ```go
 func (s KeyProviderCloud_Enum) GetDescription() *api.EnumDescription
@@ -31153,7 +31191,7 @@ func (s KeyProviderCloud_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="KeyProviderCloud_Enum.Meta"></a>
-### func \(KeyProviderCloud\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3582>)
+### func \(KeyProviderCloud\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3610>)
 
 ```go
 func (s KeyProviderCloud_Enum) Meta() *api.EnumMeta
@@ -31162,7 +31200,7 @@ func (s KeyProviderCloud_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="KeyProviderCloud_Enum.NamesMap"></a>
-### func \(KeyProviderCloud\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3491>)
+### func \(KeyProviderCloud\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3519>)
 
 ```go
 func (s KeyProviderCloud_Enum) NamesMap() map[int32]string
@@ -31180,7 +31218,7 @@ func (x KeyProviderCloud_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="KeyProviderCloud_Enum.Parse"></a>
-### func \(KeyProviderCloud\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3597>)
+### func \(KeyProviderCloud\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3625>)
 
 ```go
 func (_ KeyProviderCloud_Enum) Parse(val any) KeyProviderCloud_Enum
@@ -31198,7 +31236,7 @@ func (x KeyProviderCloud_Enum) String() string
 
 
 <a name="KeyProviderCloud_Enum.SupportedNames"></a>
-### func \(KeyProviderCloud\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3501>)
+### func \(KeyProviderCloud\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3529>)
 
 ```go
 func (s KeyProviderCloud_Enum) SupportedNames() string
@@ -31216,7 +31254,7 @@ func (KeyProviderCloud_Enum) Type() protoreflect.EnumType
 
 
 <a name="KeyProviderCloud_Enum.UnmarshalJSON"></a>
-### func \(\*KeyProviderCloud\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3547>)
+### func \(\*KeyProviderCloud\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3575>)
 
 ```go
 func (s *KeyProviderCloud_Enum) UnmarshalJSON(b []byte) error
@@ -31225,7 +31263,7 @@ func (s *KeyProviderCloud_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="KeyProviderCloud_Enum.UnmarshalYAML"></a>
-### func \(\*KeyProviderCloud\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3526>)
+### func \(\*KeyProviderCloud\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3554>)
 
 ```go
 func (s *KeyProviderCloud_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -31234,7 +31272,7 @@ func (s *KeyProviderCloud_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="KeyProviderCloud_Enum.ValueNames"></a>
-### func \(KeyProviderCloud\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3506>)
+### func \(KeyProviderCloud\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3534>)
 
 ```go
 func (s KeyProviderCloud_Enum) ValueNames() []string
@@ -31243,7 +31281,7 @@ func (s KeyProviderCloud_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="KeyProviderCloud_Enum.ValueString"></a>
-### func \(KeyProviderCloud\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3511>)
+### func \(KeyProviderCloud\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3539>)
 
 ```go
 func (s KeyProviderCloud_Enum) ValueString() string
@@ -31252,7 +31290,7 @@ func (s KeyProviderCloud_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="KeyProviderCloud_Enum.ValuesMap"></a>
-### func \(KeyProviderCloud\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3486>)
+### func \(KeyProviderCloud\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3514>)
 
 ```go
 func (s KeyProviderCloud_Enum) ValuesMap() map[string]int32
@@ -31261,7 +31299,7 @@ func (s KeyProviderCloud_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="KeyProviderCloud_EnumSlice"></a>
-## type [KeyProviderCloud\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3481>)
+## type [KeyProviderCloud\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3509>)
 
 
 
@@ -31493,7 +31531,7 @@ const (
 ```
 
 <a name="KeyProviderKind_Enum.Describe"></a>
-### func \(KeyProviderKind\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3772>)
+### func \(KeyProviderKind\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3800>)
 
 ```go
 func (s KeyProviderKind_Enum) Describe() map[KeyProviderKind_Enum]*api.EnumMeta
@@ -31511,7 +31549,7 @@ func (KeyProviderKind_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="KeyProviderKind_Enum.DisplayName"></a>
-### func \(KeyProviderKind\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3759>)
+### func \(KeyProviderKind\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3787>)
 
 ```go
 func (s KeyProviderKind_Enum) DisplayName() string
@@ -31520,7 +31558,7 @@ func (s KeyProviderKind_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="KeyProviderKind_Enum.DisplayNames"></a>
-### func \(KeyProviderKind\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3742>)
+### func \(KeyProviderKind\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3770>)
 
 ```go
 func (s KeyProviderKind_Enum) DisplayNames() []string
@@ -31529,7 +31567,7 @@ func (s KeyProviderKind_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="KeyProviderKind_Enum.DisplayNamesMap"></a>
-### func \(KeyProviderKind\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3681>)
+### func \(KeyProviderKind\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3709>)
 
 ```go
 func (s KeyProviderKind_Enum) DisplayNamesMap() map[int32]string
@@ -31556,7 +31594,7 @@ func (KeyProviderKind_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use KeyProviderKind\_Enum.Descriptor instead.
 
 <a name="KeyProviderKind_Enum.Flags"></a>
-### func \(KeyProviderKind\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3701>)
+### func \(KeyProviderKind\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3729>)
 
 ```go
 func (s KeyProviderKind_Enum) Flags() []KeyProviderKind_Enum
@@ -31565,7 +31603,7 @@ func (s KeyProviderKind_Enum) Flags() []KeyProviderKind_Enum
 Flags returns list of Enum values
 
 <a name="KeyProviderKind_Enum.FlagsInt"></a>
-### func \(KeyProviderKind\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3706>)
+### func \(KeyProviderKind\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3734>)
 
 ```go
 func (s KeyProviderKind_Enum) FlagsInt() []int32
@@ -31574,7 +31612,7 @@ func (s KeyProviderKind_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="KeyProviderKind_Enum.GetDescription"></a>
-### func \(KeyProviderKind\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3777>)
+### func \(KeyProviderKind\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3805>)
 
 ```go
 func (s KeyProviderKind_Enum) GetDescription() *api.EnumDescription
@@ -31583,7 +31621,7 @@ func (s KeyProviderKind_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="KeyProviderKind_Enum.Meta"></a>
-### func \(KeyProviderKind\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3767>)
+### func \(KeyProviderKind\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3795>)
 
 ```go
 func (s KeyProviderKind_Enum) Meta() *api.EnumMeta
@@ -31592,7 +31630,7 @@ func (s KeyProviderKind_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="KeyProviderKind_Enum.NamesMap"></a>
-### func \(KeyProviderKind\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3676>)
+### func \(KeyProviderKind\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3704>)
 
 ```go
 func (s KeyProviderKind_Enum) NamesMap() map[int32]string
@@ -31610,7 +31648,7 @@ func (x KeyProviderKind_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="KeyProviderKind_Enum.Parse"></a>
-### func \(KeyProviderKind\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3782>)
+### func \(KeyProviderKind\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3810>)
 
 ```go
 func (_ KeyProviderKind_Enum) Parse(val any) KeyProviderKind_Enum
@@ -31628,7 +31666,7 @@ func (x KeyProviderKind_Enum) String() string
 
 
 <a name="KeyProviderKind_Enum.SupportedNames"></a>
-### func \(KeyProviderKind\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3686>)
+### func \(KeyProviderKind\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3714>)
 
 ```go
 func (s KeyProviderKind_Enum) SupportedNames() string
@@ -31646,7 +31684,7 @@ func (KeyProviderKind_Enum) Type() protoreflect.EnumType
 
 
 <a name="KeyProviderKind_Enum.UnmarshalJSON"></a>
-### func \(\*KeyProviderKind\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3732>)
+### func \(\*KeyProviderKind\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3760>)
 
 ```go
 func (s *KeyProviderKind_Enum) UnmarshalJSON(b []byte) error
@@ -31655,7 +31693,7 @@ func (s *KeyProviderKind_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="KeyProviderKind_Enum.UnmarshalYAML"></a>
-### func \(\*KeyProviderKind\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3711>)
+### func \(\*KeyProviderKind\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3739>)
 
 ```go
 func (s *KeyProviderKind_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -31664,7 +31702,7 @@ func (s *KeyProviderKind_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="KeyProviderKind_Enum.ValueNames"></a>
-### func \(KeyProviderKind\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3691>)
+### func \(KeyProviderKind\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3719>)
 
 ```go
 func (s KeyProviderKind_Enum) ValueNames() []string
@@ -31673,7 +31711,7 @@ func (s KeyProviderKind_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="KeyProviderKind_Enum.ValueString"></a>
-### func \(KeyProviderKind\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3696>)
+### func \(KeyProviderKind\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3724>)
 
 ```go
 func (s KeyProviderKind_Enum) ValueString() string
@@ -31682,7 +31720,7 @@ func (s KeyProviderKind_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="KeyProviderKind_Enum.ValuesMap"></a>
-### func \(KeyProviderKind\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3671>)
+### func \(KeyProviderKind\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3699>)
 
 ```go
 func (s KeyProviderKind_Enum) ValuesMap() map[string]int32
@@ -31691,7 +31729,7 @@ func (s KeyProviderKind_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="KeyProviderKind_EnumSlice"></a>
-## type [KeyProviderKind\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3666>)
+## type [KeyProviderKind\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3694>)
 
 
 
@@ -31798,7 +31836,7 @@ const (
 ```
 
 <a name="KeyProviderStatus_Enum.Describe"></a>
-### func \(KeyProviderStatus\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3969>)
+### func \(KeyProviderStatus\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3997>)
 
 ```go
 func (s KeyProviderStatus_Enum) Describe() map[KeyProviderStatus_Enum]*api.EnumMeta
@@ -31816,7 +31854,7 @@ func (KeyProviderStatus_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="KeyProviderStatus_Enum.DisplayName"></a>
-### func \(KeyProviderStatus\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3956>)
+### func \(KeyProviderStatus\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3984>)
 
 ```go
 func (s KeyProviderStatus_Enum) DisplayName() string
@@ -31825,7 +31863,7 @@ func (s KeyProviderStatus_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="KeyProviderStatus_Enum.DisplayNames"></a>
-### func \(KeyProviderStatus\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3939>)
+### func \(KeyProviderStatus\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3967>)
 
 ```go
 func (s KeyProviderStatus_Enum) DisplayNames() []string
@@ -31834,7 +31872,7 @@ func (s KeyProviderStatus_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="KeyProviderStatus_Enum.DisplayNamesMap"></a>
-### func \(KeyProviderStatus\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3878>)
+### func \(KeyProviderStatus\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3906>)
 
 ```go
 func (s KeyProviderStatus_Enum) DisplayNamesMap() map[int32]string
@@ -31861,7 +31899,7 @@ func (KeyProviderStatus_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use KeyProviderStatus\_Enum.Descriptor instead.
 
 <a name="KeyProviderStatus_Enum.Flags"></a>
-### func \(KeyProviderStatus\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3898>)
+### func \(KeyProviderStatus\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3926>)
 
 ```go
 func (s KeyProviderStatus_Enum) Flags() []KeyProviderStatus_Enum
@@ -31870,7 +31908,7 @@ func (s KeyProviderStatus_Enum) Flags() []KeyProviderStatus_Enum
 Flags returns list of Enum values
 
 <a name="KeyProviderStatus_Enum.FlagsInt"></a>
-### func \(KeyProviderStatus\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3903>)
+### func \(KeyProviderStatus\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3931>)
 
 ```go
 func (s KeyProviderStatus_Enum) FlagsInt() []int32
@@ -31879,7 +31917,7 @@ func (s KeyProviderStatus_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="KeyProviderStatus_Enum.GetDescription"></a>
-### func \(KeyProviderStatus\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3974>)
+### func \(KeyProviderStatus\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4002>)
 
 ```go
 func (s KeyProviderStatus_Enum) GetDescription() *api.EnumDescription
@@ -31888,7 +31926,7 @@ func (s KeyProviderStatus_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="KeyProviderStatus_Enum.Meta"></a>
-### func \(KeyProviderStatus\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3964>)
+### func \(KeyProviderStatus\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3992>)
 
 ```go
 func (s KeyProviderStatus_Enum) Meta() *api.EnumMeta
@@ -31897,7 +31935,7 @@ func (s KeyProviderStatus_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="KeyProviderStatus_Enum.NamesMap"></a>
-### func \(KeyProviderStatus\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3873>)
+### func \(KeyProviderStatus\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3901>)
 
 ```go
 func (s KeyProviderStatus_Enum) NamesMap() map[int32]string
@@ -31915,7 +31953,7 @@ func (x KeyProviderStatus_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="KeyProviderStatus_Enum.Parse"></a>
-### func \(KeyProviderStatus\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3979>)
+### func \(KeyProviderStatus\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4007>)
 
 ```go
 func (_ KeyProviderStatus_Enum) Parse(val any) KeyProviderStatus_Enum
@@ -31933,7 +31971,7 @@ func (x KeyProviderStatus_Enum) String() string
 
 
 <a name="KeyProviderStatus_Enum.SupportedNames"></a>
-### func \(KeyProviderStatus\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3883>)
+### func \(KeyProviderStatus\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3911>)
 
 ```go
 func (s KeyProviderStatus_Enum) SupportedNames() string
@@ -31951,7 +31989,7 @@ func (KeyProviderStatus_Enum) Type() protoreflect.EnumType
 
 
 <a name="KeyProviderStatus_Enum.UnmarshalJSON"></a>
-### func \(\*KeyProviderStatus\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3929>)
+### func \(\*KeyProviderStatus\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3957>)
 
 ```go
 func (s *KeyProviderStatus_Enum) UnmarshalJSON(b []byte) error
@@ -31960,7 +31998,7 @@ func (s *KeyProviderStatus_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="KeyProviderStatus_Enum.UnmarshalYAML"></a>
-### func \(\*KeyProviderStatus\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3908>)
+### func \(\*KeyProviderStatus\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3936>)
 
 ```go
 func (s *KeyProviderStatus_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -31969,7 +32007,7 @@ func (s *KeyProviderStatus_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="KeyProviderStatus_Enum.ValueNames"></a>
-### func \(KeyProviderStatus\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3888>)
+### func \(KeyProviderStatus\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3916>)
 
 ```go
 func (s KeyProviderStatus_Enum) ValueNames() []string
@@ -31978,7 +32016,7 @@ func (s KeyProviderStatus_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="KeyProviderStatus_Enum.ValueString"></a>
-### func \(KeyProviderStatus\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3893>)
+### func \(KeyProviderStatus\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3921>)
 
 ```go
 func (s KeyProviderStatus_Enum) ValueString() string
@@ -31987,7 +32025,7 @@ func (s KeyProviderStatus_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="KeyProviderStatus_Enum.ValuesMap"></a>
-### func \(KeyProviderStatus\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3868>)
+### func \(KeyProviderStatus\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3896>)
 
 ```go
 func (s KeyProviderStatus_Enum) ValuesMap() map[string]int32
@@ -31996,7 +32034,7 @@ func (s KeyProviderStatus_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="KeyProviderStatus_EnumSlice"></a>
-## type [KeyProviderStatus\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3863>)
+## type [KeyProviderStatus\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L3891>)
 
 
 
@@ -34139,7 +34177,7 @@ func UnmarshalRequest(w http.ResponseWriter, r *http.Request) (any, *MethodInfo,
 UnmarshalRequest unmarshals JSON body of HTTP request to protobuf request
 
 <a name="NextPage"></a>
-## type [NextPage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L518-L527>)
+## type [NextPage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L528-L537>)
 
 NextPage specifies pagination information, if there are more pages to fetch.
 
@@ -34156,7 +34194,7 @@ type NextPage struct {
 ```
 
 <a name="NextPage.Descriptor"></a>
-### func \(\*NextPage\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L555>)
+### func \(\*NextPage\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L565>)
 
 ```go
 func (*NextPage) Descriptor() ([]byte, []int)
@@ -34165,7 +34203,7 @@ func (*NextPage) Descriptor() ([]byte, []int)
 Deprecated: Use NextPage.ProtoReflect.Descriptor instead.
 
 <a name="NextPage.GetCursor"></a>
-### func \(\*NextPage\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L559>)
+### func \(\*NextPage\) [GetCursor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L569>)
 
 ```go
 func (x *NextPage) GetCursor() string
@@ -34183,7 +34221,7 @@ func (msg *NextPage) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="NextPage.ProtoMessage"></a>
-### func \(\*NextPage\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L540>)
+### func \(\*NextPage\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L550>)
 
 ```go
 func (*NextPage) ProtoMessage()
@@ -34192,7 +34230,7 @@ func (*NextPage) ProtoMessage()
 
 
 <a name="NextPage.ProtoReflect"></a>
-### func \(\*NextPage\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L542>)
+### func \(\*NextPage\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L552>)
 
 ```go
 func (x *NextPage) ProtoReflect() protoreflect.Message
@@ -34201,7 +34239,7 @@ func (x *NextPage) ProtoReflect() protoreflect.Message
 
 
 <a name="NextPage.Reset"></a>
-### func \(\*NextPage\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L529>)
+### func \(\*NextPage\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L539>)
 
 ```go
 func (x *NextPage) Reset()
@@ -34210,7 +34248,7 @@ func (x *NextPage) Reset()
 
 
 <a name="NextPage.String"></a>
-### func \(\*NextPage\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L536>)
+### func \(\*NextPage\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L546>)
 
 ```go
 func (x *NextPage) String() string
@@ -36250,7 +36288,7 @@ const (
 ```
 
 <a name="ReasonCode_Enum.Describe"></a>
-### func \(ReasonCode\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4155>)
+### func \(ReasonCode\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4183>)
 
 ```go
 func (s ReasonCode_Enum) Describe() map[ReasonCode_Enum]*api.EnumMeta
@@ -36268,7 +36306,7 @@ func (ReasonCode_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="ReasonCode_Enum.DisplayName"></a>
-### func \(ReasonCode\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4142>)
+### func \(ReasonCode\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4170>)
 
 ```go
 func (s ReasonCode_Enum) DisplayName() string
@@ -36277,7 +36315,7 @@ func (s ReasonCode_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="ReasonCode_Enum.DisplayNames"></a>
-### func \(ReasonCode\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4125>)
+### func \(ReasonCode\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4153>)
 
 ```go
 func (s ReasonCode_Enum) DisplayNames() []string
@@ -36286,7 +36324,7 @@ func (s ReasonCode_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="ReasonCode_Enum.DisplayNamesMap"></a>
-### func \(ReasonCode\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4064>)
+### func \(ReasonCode\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4092>)
 
 ```go
 func (s ReasonCode_Enum) DisplayNamesMap() map[int32]string
@@ -36313,7 +36351,7 @@ func (ReasonCode_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use ReasonCode\_Enum.Descriptor instead.
 
 <a name="ReasonCode_Enum.Flags"></a>
-### func \(ReasonCode\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4084>)
+### func \(ReasonCode\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4112>)
 
 ```go
 func (s ReasonCode_Enum) Flags() []ReasonCode_Enum
@@ -36322,7 +36360,7 @@ func (s ReasonCode_Enum) Flags() []ReasonCode_Enum
 Flags returns list of Enum values
 
 <a name="ReasonCode_Enum.FlagsInt"></a>
-### func \(ReasonCode\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4089>)
+### func \(ReasonCode\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4117>)
 
 ```go
 func (s ReasonCode_Enum) FlagsInt() []int32
@@ -36331,7 +36369,7 @@ func (s ReasonCode_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="ReasonCode_Enum.GetDescription"></a>
-### func \(ReasonCode\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4160>)
+### func \(ReasonCode\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4188>)
 
 ```go
 func (s ReasonCode_Enum) GetDescription() *api.EnumDescription
@@ -36340,7 +36378,7 @@ func (s ReasonCode_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="ReasonCode_Enum.Meta"></a>
-### func \(ReasonCode\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4150>)
+### func \(ReasonCode\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4178>)
 
 ```go
 func (s ReasonCode_Enum) Meta() *api.EnumMeta
@@ -36349,7 +36387,7 @@ func (s ReasonCode_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="ReasonCode_Enum.NamesMap"></a>
-### func \(ReasonCode\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4059>)
+### func \(ReasonCode\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4087>)
 
 ```go
 func (s ReasonCode_Enum) NamesMap() map[int32]string
@@ -36367,7 +36405,7 @@ func (x ReasonCode_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="ReasonCode_Enum.Parse"></a>
-### func \(ReasonCode\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4165>)
+### func \(ReasonCode\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4193>)
 
 ```go
 func (_ ReasonCode_Enum) Parse(val any) ReasonCode_Enum
@@ -36385,7 +36423,7 @@ func (x ReasonCode_Enum) String() string
 
 
 <a name="ReasonCode_Enum.SupportedNames"></a>
-### func \(ReasonCode\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4069>)
+### func \(ReasonCode\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4097>)
 
 ```go
 func (s ReasonCode_Enum) SupportedNames() string
@@ -36403,7 +36441,7 @@ func (ReasonCode_Enum) Type() protoreflect.EnumType
 
 
 <a name="ReasonCode_Enum.UnmarshalJSON"></a>
-### func \(\*ReasonCode\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4115>)
+### func \(\*ReasonCode\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4143>)
 
 ```go
 func (s *ReasonCode_Enum) UnmarshalJSON(b []byte) error
@@ -36412,7 +36450,7 @@ func (s *ReasonCode_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="ReasonCode_Enum.UnmarshalYAML"></a>
-### func \(\*ReasonCode\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4094>)
+### func \(\*ReasonCode\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4122>)
 
 ```go
 func (s *ReasonCode_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -36421,7 +36459,7 @@ func (s *ReasonCode_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="ReasonCode_Enum.ValueNames"></a>
-### func \(ReasonCode\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4074>)
+### func \(ReasonCode\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4102>)
 
 ```go
 func (s ReasonCode_Enum) ValueNames() []string
@@ -36430,7 +36468,7 @@ func (s ReasonCode_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="ReasonCode_Enum.ValueString"></a>
-### func \(ReasonCode\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4079>)
+### func \(ReasonCode\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4107>)
 
 ```go
 func (s ReasonCode_Enum) ValueString() string
@@ -36439,7 +36477,7 @@ func (s ReasonCode_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="ReasonCode_Enum.ValuesMap"></a>
-### func \(ReasonCode\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4054>)
+### func \(ReasonCode\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4082>)
 
 ```go
 func (s ReasonCode_Enum) ValuesMap() map[string]int32
@@ -36448,7 +36486,7 @@ func (s ReasonCode_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="ReasonCode_EnumSlice"></a>
-## type [ReasonCode\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4049>)
+## type [ReasonCode\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4077>)
 
 
 
@@ -36457,7 +36495,7 @@ type ReasonCode_EnumSlice []ReasonCode_Enum
 ```
 
 <a name="RecordsResult"></a>
-## type [RecordsResult](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L567-L574>)
+## type [RecordsResult](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L577-L584>)
 
 RecordsResult provides the number of created, updated and deleted records
 
@@ -36471,7 +36509,7 @@ type RecordsResult struct {
 ```
 
 <a name="RecordsResult.Descriptor"></a>
-### func \(\*RecordsResult\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L602>)
+### func \(\*RecordsResult\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L612>)
 
 ```go
 func (*RecordsResult) Descriptor() ([]byte, []int)
@@ -36480,7 +36518,7 @@ func (*RecordsResult) Descriptor() ([]byte, []int)
 Deprecated: Use RecordsResult.ProtoReflect.Descriptor instead.
 
 <a name="RecordsResult.GetCreated"></a>
-### func \(\*RecordsResult\) [GetCreated](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L606>)
+### func \(\*RecordsResult\) [GetCreated](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L616>)
 
 ```go
 func (x *RecordsResult) GetCreated() int64
@@ -36489,7 +36527,7 @@ func (x *RecordsResult) GetCreated() int64
 
 
 <a name="RecordsResult.GetDeleted"></a>
-### func \(\*RecordsResult\) [GetDeleted](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L620>)
+### func \(\*RecordsResult\) [GetDeleted](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L630>)
 
 ```go
 func (x *RecordsResult) GetDeleted() int64
@@ -36507,7 +36545,7 @@ func (m *RecordsResult) GetMessageDescription() *api.MessageDescription
 
 
 <a name="RecordsResult.GetUpdated"></a>
-### func \(\*RecordsResult\) [GetUpdated](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L613>)
+### func \(\*RecordsResult\) [GetUpdated](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L623>)
 
 ```go
 func (x *RecordsResult) GetUpdated() int64
@@ -36525,7 +36563,7 @@ func (msg *RecordsResult) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="RecordsResult.ProtoMessage"></a>
-### func \(\*RecordsResult\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L587>)
+### func \(\*RecordsResult\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L597>)
 
 ```go
 func (*RecordsResult) ProtoMessage()
@@ -36534,7 +36572,7 @@ func (*RecordsResult) ProtoMessage()
 
 
 <a name="RecordsResult.ProtoReflect"></a>
-### func \(\*RecordsResult\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L589>)
+### func \(\*RecordsResult\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L599>)
 
 ```go
 func (x *RecordsResult) ProtoReflect() protoreflect.Message
@@ -36543,7 +36581,7 @@ func (x *RecordsResult) ProtoReflect() protoreflect.Message
 
 
 <a name="RecordsResult.Reset"></a>
-### func \(\*RecordsResult\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L576>)
+### func \(\*RecordsResult\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L586>)
 
 ```go
 func (x *RecordsResult) Reset()
@@ -36552,7 +36590,7 @@ func (x *RecordsResult) Reset()
 
 
 <a name="RecordsResult.String"></a>
-### func \(\*RecordsResult\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L583>)
+### func \(\*RecordsResult\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L593>)
 
 ```go
 func (x *RecordsResult) String() string
@@ -38206,7 +38244,7 @@ const (
 ```
 
 <a name="RoleSource_Enum.Describe"></a>
-### func \(RoleSource\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4680>)
+### func \(RoleSource\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4708>)
 
 ```go
 func (s RoleSource_Enum) Describe() map[RoleSource_Enum]*api.EnumMeta
@@ -38224,7 +38262,7 @@ func (RoleSource_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="RoleSource_Enum.DisplayName"></a>
-### func \(RoleSource\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4667>)
+### func \(RoleSource\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4695>)
 
 ```go
 func (s RoleSource_Enum) DisplayName() string
@@ -38233,7 +38271,7 @@ func (s RoleSource_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="RoleSource_Enum.DisplayNames"></a>
-### func \(RoleSource\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4650>)
+### func \(RoleSource\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4678>)
 
 ```go
 func (s RoleSource_Enum) DisplayNames() []string
@@ -38242,7 +38280,7 @@ func (s RoleSource_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="RoleSource_Enum.DisplayNamesMap"></a>
-### func \(RoleSource\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4589>)
+### func \(RoleSource\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4617>)
 
 ```go
 func (s RoleSource_Enum) DisplayNamesMap() map[int32]string
@@ -38269,7 +38307,7 @@ func (RoleSource_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use RoleSource\_Enum.Descriptor instead.
 
 <a name="RoleSource_Enum.Flags"></a>
-### func \(RoleSource\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4609>)
+### func \(RoleSource\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4637>)
 
 ```go
 func (s RoleSource_Enum) Flags() []RoleSource_Enum
@@ -38278,7 +38316,7 @@ func (s RoleSource_Enum) Flags() []RoleSource_Enum
 Flags returns list of Enum values
 
 <a name="RoleSource_Enum.FlagsInt"></a>
-### func \(RoleSource\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4614>)
+### func \(RoleSource\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4642>)
 
 ```go
 func (s RoleSource_Enum) FlagsInt() []int32
@@ -38287,7 +38325,7 @@ func (s RoleSource_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="RoleSource_Enum.GetDescription"></a>
-### func \(RoleSource\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4685>)
+### func \(RoleSource\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4713>)
 
 ```go
 func (s RoleSource_Enum) GetDescription() *api.EnumDescription
@@ -38296,7 +38334,7 @@ func (s RoleSource_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="RoleSource_Enum.Meta"></a>
-### func \(RoleSource\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4675>)
+### func \(RoleSource\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4703>)
 
 ```go
 func (s RoleSource_Enum) Meta() *api.EnumMeta
@@ -38305,7 +38343,7 @@ func (s RoleSource_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="RoleSource_Enum.NamesMap"></a>
-### func \(RoleSource\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4584>)
+### func \(RoleSource\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4612>)
 
 ```go
 func (s RoleSource_Enum) NamesMap() map[int32]string
@@ -38323,7 +38361,7 @@ func (x RoleSource_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="RoleSource_Enum.Parse"></a>
-### func \(RoleSource\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4690>)
+### func \(RoleSource\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4718>)
 
 ```go
 func (_ RoleSource_Enum) Parse(val any) RoleSource_Enum
@@ -38341,7 +38379,7 @@ func (x RoleSource_Enum) String() string
 
 
 <a name="RoleSource_Enum.SupportedNames"></a>
-### func \(RoleSource\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4594>)
+### func \(RoleSource\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4622>)
 
 ```go
 func (s RoleSource_Enum) SupportedNames() string
@@ -38359,7 +38397,7 @@ func (RoleSource_Enum) Type() protoreflect.EnumType
 
 
 <a name="RoleSource_Enum.UnmarshalJSON"></a>
-### func \(\*RoleSource\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4640>)
+### func \(\*RoleSource\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4668>)
 
 ```go
 func (s *RoleSource_Enum) UnmarshalJSON(b []byte) error
@@ -38368,7 +38406,7 @@ func (s *RoleSource_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="RoleSource_Enum.UnmarshalYAML"></a>
-### func \(\*RoleSource\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4619>)
+### func \(\*RoleSource\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4647>)
 
 ```go
 func (s *RoleSource_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -38377,7 +38415,7 @@ func (s *RoleSource_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="RoleSource_Enum.ValueNames"></a>
-### func \(RoleSource\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4599>)
+### func \(RoleSource\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4627>)
 
 ```go
 func (s RoleSource_Enum) ValueNames() []string
@@ -38386,7 +38424,7 @@ func (s RoleSource_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="RoleSource_Enum.ValueString"></a>
-### func \(RoleSource\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4604>)
+### func \(RoleSource\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4632>)
 
 ```go
 func (s RoleSource_Enum) ValueString() string
@@ -38395,7 +38433,7 @@ func (s RoleSource_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="RoleSource_Enum.ValuesMap"></a>
-### func \(RoleSource\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4579>)
+### func \(RoleSource\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4607>)
 
 ```go
 func (s RoleSource_Enum) ValuesMap() map[string]int32
@@ -38404,7 +38442,7 @@ func (s RoleSource_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="RoleSource_EnumSlice"></a>
-## type [RoleSource\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4574>)
+## type [RoleSource\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4602>)
 
 
 
@@ -38446,7 +38484,7 @@ const (
 ```
 
 <a name="Role_Enum.Describe"></a>
-### func \(Role\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4423>)
+### func \(Role\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4451>)
 
 ```go
 func (s Role_Enum) Describe() map[Role_Enum]*api.EnumMeta
@@ -38464,7 +38502,7 @@ func (Role_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="Role_Enum.DisplayName"></a>
-### func \(Role\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4410>)
+### func \(Role\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4438>)
 
 ```go
 func (s Role_Enum) DisplayName() string
@@ -38473,7 +38511,7 @@ func (s Role_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="Role_Enum.DisplayNames"></a>
-### func \(Role\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4393>)
+### func \(Role\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4421>)
 
 ```go
 func (s Role_Enum) DisplayNames() []string
@@ -38482,7 +38520,7 @@ func (s Role_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="Role_Enum.DisplayNamesMap"></a>
-### func \(Role\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4332>)
+### func \(Role\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4360>)
 
 ```go
 func (s Role_Enum) DisplayNamesMap() map[int32]string
@@ -38509,7 +38547,7 @@ func (Role_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use Role\_Enum.Descriptor instead.
 
 <a name="Role_Enum.Flags"></a>
-### func \(Role\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4352>)
+### func \(Role\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4380>)
 
 ```go
 func (s Role_Enum) Flags() []Role_Enum
@@ -38518,7 +38556,7 @@ func (s Role_Enum) Flags() []Role_Enum
 Flags returns list of Enum values
 
 <a name="Role_Enum.FlagsInt"></a>
-### func \(Role\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4357>)
+### func \(Role\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4385>)
 
 ```go
 func (s Role_Enum) FlagsInt() []int32
@@ -38527,7 +38565,7 @@ func (s Role_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="Role_Enum.GetDescription"></a>
-### func \(Role\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4428>)
+### func \(Role\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4456>)
 
 ```go
 func (s Role_Enum) GetDescription() *api.EnumDescription
@@ -38536,7 +38574,7 @@ func (s Role_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="Role_Enum.Meta"></a>
-### func \(Role\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4418>)
+### func \(Role\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4446>)
 
 ```go
 func (s Role_Enum) Meta() *api.EnumMeta
@@ -38545,7 +38583,7 @@ func (s Role_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="Role_Enum.NamesMap"></a>
-### func \(Role\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4327>)
+### func \(Role\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4355>)
 
 ```go
 func (s Role_Enum) NamesMap() map[int32]string
@@ -38563,7 +38601,7 @@ func (x Role_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="Role_Enum.Parse"></a>
-### func \(Role\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4433>)
+### func \(Role\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4461>)
 
 ```go
 func (_ Role_Enum) Parse(val any) Role_Enum
@@ -38581,7 +38619,7 @@ func (x Role_Enum) String() string
 
 
 <a name="Role_Enum.SupportedNames"></a>
-### func \(Role\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4337>)
+### func \(Role\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4365>)
 
 ```go
 func (s Role_Enum) SupportedNames() string
@@ -38599,7 +38637,7 @@ func (Role_Enum) Type() protoreflect.EnumType
 
 
 <a name="Role_Enum.UnmarshalJSON"></a>
-### func \(\*Role\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4383>)
+### func \(\*Role\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4411>)
 
 ```go
 func (s *Role_Enum) UnmarshalJSON(b []byte) error
@@ -38608,7 +38646,7 @@ func (s *Role_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="Role_Enum.UnmarshalYAML"></a>
-### func \(\*Role\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4362>)
+### func \(\*Role\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4390>)
 
 ```go
 func (s *Role_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -38617,7 +38655,7 @@ func (s *Role_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="Role_Enum.ValueNames"></a>
-### func \(Role\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4342>)
+### func \(Role\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4370>)
 
 ```go
 func (s Role_Enum) ValueNames() []string
@@ -38626,7 +38664,7 @@ func (s Role_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="Role_Enum.ValueString"></a>
-### func \(Role\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4347>)
+### func \(Role\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4375>)
 
 ```go
 func (s Role_Enum) ValueString() string
@@ -38635,7 +38673,7 @@ func (s Role_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="Role_Enum.ValuesMap"></a>
-### func \(Role\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4322>)
+### func \(Role\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4350>)
 
 ```go
 func (s Role_Enum) ValuesMap() map[string]int32
@@ -38644,7 +38682,7 @@ func (s Role_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="Role_EnumSlice"></a>
-## type [Role\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4317>)
+## type [Role\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4345>)
 
 
 
@@ -38970,7 +39008,7 @@ func (msg *RootsResponse) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="Scope"></a>
-## type [Scope](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L663-L667>)
+## type [Scope](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L673-L677>)
 
 
 
@@ -38981,7 +39019,7 @@ type Scope struct {
 ```
 
 <a name="Scope.Descriptor"></a>
-### func \(\*Scope\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L695>)
+### func \(\*Scope\) [Descriptor](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L705>)
 
 ```go
 func (*Scope) Descriptor() ([]byte, []int)
@@ -38999,7 +39037,7 @@ func (msg *Scope) MarshalJSON() ([]byte, error)
 MarshalJSON implements json.Marshaler
 
 <a name="Scope.ProtoMessage"></a>
-### func \(\*Scope\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L680>)
+### func \(\*Scope\) [ProtoMessage](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L690>)
 
 ```go
 func (*Scope) ProtoMessage()
@@ -39008,7 +39046,7 @@ func (*Scope) ProtoMessage()
 
 
 <a name="Scope.ProtoReflect"></a>
-### func \(\*Scope\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L682>)
+### func \(\*Scope\) [ProtoReflect](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L692>)
 
 ```go
 func (x *Scope) ProtoReflect() protoreflect.Message
@@ -39017,7 +39055,7 @@ func (x *Scope) ProtoReflect() protoreflect.Message
 
 
 <a name="Scope.Reset"></a>
-### func \(\*Scope\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L669>)
+### func \(\*Scope\) [Reset](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L679>)
 
 ```go
 func (x *Scope) Reset()
@@ -39026,7 +39064,7 @@ func (x *Scope) Reset()
 
 
 <a name="Scope.String"></a>
-### func \(\*Scope\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L676>)
+### func \(\*Scope\) [String](<https://github.com/effective-security/trustyca/blob/main/api/pb/types.pb.go#L686>)
 
 ```go
 func (x *Scope) String() string
@@ -39066,7 +39104,7 @@ const (
 ```
 
 <a name="Scope_Enum.Describe"></a>
-### func \(Scope\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4874>)
+### func \(Scope\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4902>)
 
 ```go
 func (s Scope_Enum) Describe() map[Scope_Enum]*api.EnumMeta
@@ -39084,7 +39122,7 @@ func (Scope_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="Scope_Enum.DisplayName"></a>
-### func \(Scope\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4852>)
+### func \(Scope\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4880>)
 
 ```go
 func (s Scope_Enum) DisplayName() string
@@ -39093,7 +39131,7 @@ func (s Scope_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="Scope_Enum.DisplayNames"></a>
-### func \(Scope\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4835>)
+### func \(Scope\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4863>)
 
 ```go
 func (s Scope_Enum) DisplayNames() []string
@@ -39102,7 +39140,7 @@ func (s Scope_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="Scope_Enum.DisplayNamesMap"></a>
-### func \(Scope\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4774>)
+### func \(Scope\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4802>)
 
 ```go
 func (s Scope_Enum) DisplayNamesMap() map[int32]string
@@ -39129,7 +39167,7 @@ func (Scope_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use Scope\_Enum.Descriptor instead.
 
 <a name="Scope_Enum.Flags"></a>
-### func \(Scope\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4794>)
+### func \(Scope\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4822>)
 
 ```go
 func (s Scope_Enum) Flags() []Scope_Enum
@@ -39138,7 +39176,7 @@ func (s Scope_Enum) Flags() []Scope_Enum
 Flags returns list of Enum values
 
 <a name="Scope_Enum.FlagsInt"></a>
-### func \(Scope\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4799>)
+### func \(Scope\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4827>)
 
 ```go
 func (s Scope_Enum) FlagsInt() []int32
@@ -39147,7 +39185,7 @@ func (s Scope_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="Scope_Enum.GetDescription"></a>
-### func \(Scope\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4879>)
+### func \(Scope\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4907>)
 
 ```go
 func (s Scope_Enum) GetDescription() *api.EnumDescription
@@ -39156,7 +39194,7 @@ func (s Scope_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="Scope_Enum.Meta"></a>
-### func \(Scope\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4869>)
+### func \(Scope\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4897>)
 
 ```go
 func (s Scope_Enum) Meta() *api.EnumMeta
@@ -39165,7 +39203,7 @@ func (s Scope_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="Scope_Enum.NamesMap"></a>
-### func \(Scope\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4769>)
+### func \(Scope\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4797>)
 
 ```go
 func (s Scope_Enum) NamesMap() map[int32]string
@@ -39183,7 +39221,7 @@ func (x Scope_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="Scope_Enum.Parse"></a>
-### func \(Scope\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4884>)
+### func \(Scope\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4912>)
 
 ```go
 func (_ Scope_Enum) Parse(val any) Scope_Enum
@@ -39201,7 +39239,7 @@ func (x Scope_Enum) String() string
 
 
 <a name="Scope_Enum.SupportedNames"></a>
-### func \(Scope\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4779>)
+### func \(Scope\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4807>)
 
 ```go
 func (s Scope_Enum) SupportedNames() string
@@ -39219,7 +39257,7 @@ func (Scope_Enum) Type() protoreflect.EnumType
 
 
 <a name="Scope_Enum.UnmarshalJSON"></a>
-### func \(\*Scope\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4825>)
+### func \(\*Scope\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4853>)
 
 ```go
 func (s *Scope_Enum) UnmarshalJSON(b []byte) error
@@ -39228,7 +39266,7 @@ func (s *Scope_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="Scope_Enum.UnmarshalYAML"></a>
-### func \(\*Scope\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4804>)
+### func \(\*Scope\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4832>)
 
 ```go
 func (s *Scope_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -39237,7 +39275,7 @@ func (s *Scope_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="Scope_Enum.ValueNames"></a>
-### func \(Scope\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4784>)
+### func \(Scope\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4812>)
 
 ```go
 func (s Scope_Enum) ValueNames() []string
@@ -39246,7 +39284,7 @@ func (s Scope_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="Scope_Enum.ValueString"></a>
-### func \(Scope\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4789>)
+### func \(Scope\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4817>)
 
 ```go
 func (s Scope_Enum) ValueString() string
@@ -39255,7 +39293,7 @@ func (s Scope_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="Scope_Enum.ValuesMap"></a>
-### func \(Scope\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4764>)
+### func \(Scope\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4792>)
 
 ```go
 func (s Scope_Enum) ValuesMap() map[string]int32
@@ -39264,7 +39302,7 @@ func (s Scope_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="Scope_EnumSlice"></a>
-## type [Scope\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4759>)
+## type [Scope\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4787>)
 
 
 
@@ -40946,7 +40984,7 @@ const (
 ```
 
 <a name="Trust_Enum.Describe"></a>
-### func \(Trust\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5058>)
+### func \(Trust\_Enum\) [Describe](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5086>)
 
 ```go
 func (s Trust_Enum) Describe() map[Trust_Enum]*api.EnumMeta
@@ -40964,7 +41002,7 @@ func (Trust_Enum) Descriptor() protoreflect.EnumDescriptor
 
 
 <a name="Trust_Enum.DisplayName"></a>
-### func \(Trust\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5045>)
+### func \(Trust\_Enum\) [DisplayName](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5073>)
 
 ```go
 func (s Trust_Enum) DisplayName() string
@@ -40973,7 +41011,7 @@ func (s Trust_Enum) DisplayName() string
 DisplayName returns display name of Enum value
 
 <a name="Trust_Enum.DisplayNames"></a>
-### func \(Trust\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5028>)
+### func \(Trust\_Enum\) [DisplayNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5056>)
 
 ```go
 func (s Trust_Enum) DisplayNames() []string
@@ -40982,7 +41020,7 @@ func (s Trust_Enum) DisplayNames() []string
 DisplayNames returns display names of Enum bitflag value
 
 <a name="Trust_Enum.DisplayNamesMap"></a>
-### func \(Trust\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4967>)
+### func \(Trust\_Enum\) [DisplayNamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4995>)
 
 ```go
 func (s Trust_Enum) DisplayNamesMap() map[int32]string
@@ -41009,7 +41047,7 @@ func (Trust_Enum) EnumDescriptor() ([]byte, []int)
 Deprecated: Use Trust\_Enum.Descriptor instead.
 
 <a name="Trust_Enum.Flags"></a>
-### func \(Trust\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4987>)
+### func \(Trust\_Enum\) [Flags](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5015>)
 
 ```go
 func (s Trust_Enum) Flags() []Trust_Enum
@@ -41018,7 +41056,7 @@ func (s Trust_Enum) Flags() []Trust_Enum
 Flags returns list of Enum values
 
 <a name="Trust_Enum.FlagsInt"></a>
-### func \(Trust\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4992>)
+### func \(Trust\_Enum\) [FlagsInt](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5020>)
 
 ```go
 func (s Trust_Enum) FlagsInt() []int32
@@ -41027,7 +41065,7 @@ func (s Trust_Enum) FlagsInt() []int32
 FlagsInt returns list of Enum values as int32
 
 <a name="Trust_Enum.GetDescription"></a>
-### func \(Trust\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5063>)
+### func \(Trust\_Enum\) [GetDescription](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5091>)
 
 ```go
 func (s Trust_Enum) GetDescription() *api.EnumDescription
@@ -41036,7 +41074,7 @@ func (s Trust_Enum) GetDescription() *api.EnumDescription
 GetDescription returns Enum description
 
 <a name="Trust_Enum.Meta"></a>
-### func \(Trust\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5053>)
+### func \(Trust\_Enum\) [Meta](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5081>)
 
 ```go
 func (s Trust_Enum) Meta() *api.EnumMeta
@@ -41045,7 +41083,7 @@ func (s Trust_Enum) Meta() *api.EnumMeta
 Meta returns Enum meta information
 
 <a name="Trust_Enum.NamesMap"></a>
-### func \(Trust\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4962>)
+### func \(Trust\_Enum\) [NamesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4990>)
 
 ```go
 func (s Trust_Enum) NamesMap() map[int32]string
@@ -41063,7 +41101,7 @@ func (x Trust_Enum) Number() protoreflect.EnumNumber
 
 
 <a name="Trust_Enum.Parse"></a>
-### func \(Trust\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5068>)
+### func \(Trust\_Enum\) [Parse](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5096>)
 
 ```go
 func (_ Trust_Enum) Parse(val any) Trust_Enum
@@ -41081,7 +41119,7 @@ func (x Trust_Enum) String() string
 
 
 <a name="Trust_Enum.SupportedNames"></a>
-### func \(Trust\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4972>)
+### func \(Trust\_Enum\) [SupportedNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5000>)
 
 ```go
 func (s Trust_Enum) SupportedNames() string
@@ -41099,7 +41137,7 @@ func (Trust_Enum) Type() protoreflect.EnumType
 
 
 <a name="Trust_Enum.UnmarshalJSON"></a>
-### func \(\*Trust\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5018>)
+### func \(\*Trust\_Enum\) [UnmarshalJSON](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5046>)
 
 ```go
 func (s *Trust_Enum) UnmarshalJSON(b []byte) error
@@ -41108,7 +41146,7 @@ func (s *Trust_Enum) UnmarshalJSON(b []byte) error
 UnmarshalJSON unmarshals Enum from JSON
 
 <a name="Trust_Enum.UnmarshalYAML"></a>
-### func \(\*Trust\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4997>)
+### func \(\*Trust\_Enum\) [UnmarshalYAML](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5025>)
 
 ```go
 func (s *Trust_Enum) UnmarshalYAML(unmarshal func(any) error) error
@@ -41117,7 +41155,7 @@ func (s *Trust_Enum) UnmarshalYAML(unmarshal func(any) error) error
 UnmarshalYAML unmarshals Enum from YAML
 
 <a name="Trust_Enum.ValueNames"></a>
-### func \(Trust\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4977>)
+### func \(Trust\_Enum\) [ValueNames](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5005>)
 
 ```go
 func (s Trust_Enum) ValueNames() []string
@@ -41126,7 +41164,7 @@ func (s Trust_Enum) ValueNames() []string
 ValueNames returns list of Enum value names
 
 <a name="Trust_Enum.ValueString"></a>
-### func \(Trust\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4982>)
+### func \(Trust\_Enum\) [ValueString](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L5010>)
 
 ```go
 func (s Trust_Enum) ValueString() string
@@ -41135,7 +41173,7 @@ func (s Trust_Enum) ValueString() string
 ValueString returns string of Enum value names concatenated by ","
 
 <a name="Trust_Enum.ValuesMap"></a>
-### func \(Trust\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4957>)
+### func \(Trust\_Enum\) [ValuesMap](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4985>)
 
 ```go
 func (s Trust_Enum) ValuesMap() map[string]int32
@@ -41144,7 +41182,7 @@ func (s Trust_Enum) ValuesMap() map[string]int32
 ValuesMap returns a map of enum values
 
 <a name="Trust_EnumSlice"></a>
-## type [Trust\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4952>)
+## type [Trust\\\_EnumSlice](<https://github.com/effective-security/trustyca/blob/main/api/pb/enums.pb.go#L4980>)
 
 
 

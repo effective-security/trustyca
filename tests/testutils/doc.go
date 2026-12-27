@@ -6,6 +6,9 @@
 //
 // CreateURL, CreateURLs and CreateBindAddr return free ports, none twice in
 // one process; another process may still bind one after the probe.
+// ClosedAddr returns the address of a server that does not answer. On unix a
+// connection to it is refused and no other socket can be bound to it until the
+// test ends; on other systems it is a free port of CreateBindAddr.
 //
 // NewTestCA builds an in-memory CA with real ECDSA keys for the DB and CA
 // tests; the certificates it issues carry the key identifiers the service
