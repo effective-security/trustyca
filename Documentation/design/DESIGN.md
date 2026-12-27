@@ -442,10 +442,11 @@ status, expires_at, used_at, used_count)`, composite FK
   `CreateAPIKey` and `DeleteAPIKey` record `APIKeyCreated` and
   `APIKeyDeleted` events.
 - `Auth.AuthenticateAPIKey` accepts the key and an HMAC-SHA256 signature of
-  the method and timestamp under the secret, checks expiry and status, bumps
-  usage and issues a one hour token with `org`, `org_role = APIKey`, `scope`
-  and `project` claims (`APIKeyLogin` event). From there the key is an
-  ordinary bearer token and section 3.5 applies.
+  the method and timestamp under the secret, checks expiry and status and
+  issues a one hour token with `org`, `org_role = APIKey`, `scope` and
+  `project` claims (`APIKeyLogin` event). Usage (`used_at`, `used_count`) is
+  bumped for a login that is accepted, never for a key that is refused. From
+  there the key is an ordinary bearer token and section 3.5 applies.
 - CLI: `api-key create|list|delete`.
 
 ## 4. Domain model

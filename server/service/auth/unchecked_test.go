@@ -66,7 +66,7 @@ type failingKeyDb struct {
 	err error
 }
 
-func (d *failingKeyDb) UseAPIKey(context.Context, uint64, uint64) (*model.APIKey, error) {
+func (d *failingKeyDb) GetAPIKey(context.Context, uint64, uint64) (*model.APIKey, error) {
 	return nil, d.err
 }
 
@@ -176,7 +176,7 @@ func Test_AuthenticateAPIKey_Unchecked(t *testing.T) {
 	assert.Equal(t, codes.Internal, status.Code(err))
 
 	// the DB has no such key
-	_, missing := testDb.UseAPIKey(t.Context(), org.ID.UInt64(), testDb.NextID().UInt64())
+	_, missing := testDb.GetAPIKey(t.Context(), org.ID.UInt64(), testDb.NextID().UInt64())
 	require.True(t, db.IsNotFound(missing), "%v", missing)
 	res, err = authenticateKey(t.Context(), shared.WithDb(&failingKeyDb{OrgsDb: testDb, err: missing}), key)
 	assert.Nil(t, res)
@@ -185,7 +185,7 @@ func Test_AuthenticateAPIKey_Unchecked(t *testing.T) {
 
 	// a stored secret that cannot be read is no fault of the client
 	broken := registerAPIKey(t, org.ID, xdb.ID(0), time.Now().Add(time.Hour))
-	row, err := testDb.UseAPIKey(t.Context(), org.ID.UInt64(), broken.ID.UInt64())
+	row, err := testDb.GetAPIKey(t.Context(), org.ID.UInt64(), broken.ID.UInt64())
 	require.NoError(t, err)
 	row.Secret = "not-protected"
 	res, err = authenticateKey(t.Context(), shared.WithDb(&storedKeyDb{OrgsDb: testDb, key: row}), broken)
@@ -197,7 +197,7 @@ func Test_AuthenticateAPIKey_Unchecked(t *testing.T) {
 
 	// a key that is not active is refused as any other
 	inactive := registerAPIKey(t, org.ID, xdb.ID(0), time.Now().Add(time.Hour))
-	row, err = testDb.UseAPIKey(t.Context(), org.ID.UInt64(), inactive.ID.UInt64())
+	row, err = testDb.GetAPIKey(t.Context(), org.ID.UInt64(), inactive.ID.UInt64())
 	require.NoError(t, err)
 	for _, state := range []pb.ItemStatus_Enum{pb.ItemStatus_Unknown, pb.ItemStatus_Inactive, pb.ItemStatus_Invalid} {
 		row.Status = state
@@ -240,7 +240,7 @@ type storedKeyDb struct {
 	key *model.APIKey
 }
 
-func (d *storedKeyDb) UseAPIKey(context.Context, uint64, uint64) (*model.APIKey, error) {
+func (d *storedKeyDb) GetAPIKey(context.Context, uint64, uint64) (*model.APIKey, error) {
 	return d.key, nil
 }
 
@@ -380,7 +380,7 @@ func Test_AuthenticateAPIKey_Listener(t *testing.T) {
 				return len(capture.lines(cause)) > 0
 			}, eventWait, eventTick)
 			assert.Len(t, capture.lines(levelError), 1)
-			assert.NotEmpty(t, capture.lines("unable to use API key "+good.ID.String()+" of org "+org.ID.String()))
+			assert.NotEmpty(t, capture.lines("unable to read API key "+good.ID.String()+" of org "+org.ID.String()))
 			assert.Empty(t, capture.lines(good.Secret))
 			assert.Empty(t, capture.lines("sk_"))
 		})

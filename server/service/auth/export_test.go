@@ -59,6 +59,14 @@ func (s *Service) WithOAuthProvider(p *oauth2client.Provider) *Service {
 	return &svc
 }
 
+// WithIdpTimeout returns a copy of the service that ends a call to an
+// identity provider after the given time, in place of idpAPITimeout
+func (s *Service) WithIdpTimeout(limit time.Duration) *Service {
+	svc := *s
+	svc.idpTimeout = limit
+	return &svc
+}
+
 // RefusalTTL is how long the service remembers that an address is not
 // admitted to the login by email
 const RefusalTTL = refusalTTL

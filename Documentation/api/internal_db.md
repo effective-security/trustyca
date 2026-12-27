@@ -116,7 +116,7 @@ var (
 ```
 
 <a name="InvalidValue"></a>
-## func [InvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L480>)
+## func [InvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L486>)
 
 ```go
 func InvalidValue(err error) error
@@ -125,7 +125,7 @@ func InvalidValue(err error) error
 InvalidValue marks the error of a write as a value of the caller that the DB does not store; nil stays nil. The DB marks what it refuses: only a fake of the DB calls it.
 
 <a name="IsCanceled"></a>
-## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L508>)
+## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L514>)
 
 ```go
 func IsCanceled(ctx context.Context, err error) bool
@@ -134,7 +134,7 @@ func IsCanceled(ctx context.Context, err error) bool
 IsCanceled reports whether the call of the DB failed because its context ended, canceled or past its deadline; ctx is the one of the call. A failure of the DB after the context ended is not, nor is a statement that the DB canceled on its own.
 
 <a name="IsInvalidValue"></a>
-## func [IsInvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L486>)
+## func [IsInvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L492>)
 
 ```go
 func IsInvalidValue(err error) bool
@@ -143,7 +143,7 @@ func IsInvalidValue(err error) bool
 IsInvalidValue reports whether the DB refused a value of the caller: the model does not take it, or it is a text the encoding of the DB does not have
 
 <a name="IsNotFound"></a>
-## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L500>)
+## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L506>)
 
 ```go
 func IsNotFound(err error) bool
@@ -152,7 +152,7 @@ func IsNotFound(err error) bool
 IsNotFound reports whether the DB has no such row, by the type of its error and never by its text, as xdb.IsNotFoundError does
 
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L473>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L479>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
@@ -161,7 +161,7 @@ func IsUniqueViolation(err error, prefix string) bool
 IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix \(empty for any\), so that a caller maps a conflict without parsing the message
 
 <a name="NotFound"></a>
-## func [NotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L494>)
+## func [NotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L500>)
 
 ```go
 func NotFound(err error, table string, id any) error
@@ -170,7 +170,7 @@ func NotFound(err error, table string, id any) error
 NotFound returns the error of a read of one row as the provider returns it: the not\-found error of the table and the ID for sql.ErrNoRows, and any other error as it is, whatever its text says; nil stays nil. A service that reads a list for one row makes the error of a row that is not there with it.
 
 <a name="AuthorityTx"></a>
-## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L287>)
+## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L293>)
 
 AuthorityTx exposes the writes that can commit with a ceremony result.
 
@@ -179,7 +179,7 @@ type AuthorityTx = pgsql.AuthorityTx
 ```
 
 <a name="CaDb"></a>
-## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L298-L453>)
+## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L304-L459>)
 
 CaDb defines an interface for CRUD operations on the CA tables. Every mutation of an existing row names the org of the row, so a row of another org is not found or not deleted. State changes that must agree are one transaction: a certificate and its issue event, a root issuer and its trust anchor, a revocation and the certificate status, a CRL and the issuer's CRL number.
 
@@ -343,7 +343,7 @@ type CaDb interface {
 ```
 
 <a name="CaReadonlyDb"></a>
-## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L155-L284>)
+## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L161-L290>)
 
 CaReadonlyDb defines an interface for Read operations on the CA tables: issuers, trust anchors, profiles, certificates, revocations and CRLs. Every row belongs to an org \(org\_id is NOT NULL\). A Get by ID returns the row of any scope and the caller verifies its org and project; a Find by label requires the org \(ErrOrgRequired\); a List names its org scope \(OrgID or AllOrgs\) or fails with ErrOrgScopeRequired.
 
@@ -481,7 +481,7 @@ type CaReadonlyDb interface {
 ```
 
 <a name="OrgsDb"></a>
-## type [OrgsDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L83-L147>)
+## type [OrgsDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L84-L153>)
 
 OrgsDb defines an interface for CRUD operations on Orgs
 
@@ -540,7 +540,12 @@ type OrgsDb interface {
     // TryCreateEvent creates the event asynchronously and logs failures
     TryCreateEvent(evt *model.Event)
 
-    // UseAPIKey increments the used count and sets the used at time
+    // UseAPIKey counts a use of an API key of the org that is active and has
+    // not expired: it increments the used count, sets the used at time and
+    // returns the row. A key that is not there, is not active or has expired,
+    // by the clock of the DB once the row is locked, is not found, and
+    // nothing is counted. The caller verifies the key that GetAPIKey returns
+    // before it counts.
     UseAPIKey(ctx context.Context, orgID, id uint64) (*model.APIKey, error)
     // RegisterAPIKey inserts a new API key into the database
     RegisterAPIKey(ctx context.Context, m *model.APIKey) (*model.APIKey, error)
@@ -551,7 +556,7 @@ type OrgsDb interface {
 ```
 
 <a name="OrgsReadonlyDb"></a>
-## type [OrgsReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L21-L80>)
+## type [OrgsReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L21-L81>)
 
 OrgsReadonlyDb defines an interface for Read operations on Orgs
 
@@ -613,13 +618,14 @@ type OrgsReadonlyDb interface {
 
     // ListAPIKeys lists API keys
     ListAPIKeys(ctx context.Context, req *query.ListAPIKeysRequest) (*model.APIKeyResult, error)
-    // GetAPIKey returns API key by ID
+    // GetAPIKey returns an API key of the org by ID, whatever its status and
+    // expiry are, and counts nothing
     GetAPIKey(ctx context.Context, orgID, id uint64) (*model.APIKey, error)
 }
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L558-L563>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L564-L569>)
 
 Provider provides complete DB access
 
@@ -633,7 +639,7 @@ type Provider interface {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L566>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L572>)
 
 ```go
 func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)
@@ -642,7 +648,7 @@ func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int,
 New creates a Provider instance
 
 <a name="StaleCrlError"></a>
-## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L291>)
+## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L297>)
 
 StaleCrlError is the ErrStaleCrlNumber of ImportCrl, with the number and the time of the last CRL that was imported for the upstream CA
 

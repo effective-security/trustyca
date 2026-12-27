@@ -75,6 +75,8 @@ func Test_oauthErrorCode(t *testing.T) {
 		{"unauthorized", httperror.Unauthorized("x"), pb.OAuthErrorAccessDenied},
 		{"unexpected", httperror.Unexpected("x"), pb.OAuthErrorServerError},
 		{"unavailable", httperror.NewGrpcFromCtx(t.Context(), codes.Unavailable, "x"), pb.OAuthErrorTemporarilyUnavailable},
+		// a request that ended is not an invalid one
+		{"request_ended", httperror.Timeout("x"), pb.OAuthErrorTemporarilyUnavailable},
 	}
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
@@ -160,6 +162,12 @@ func Test_writeOauthError(t *testing.T) {
 		pb.OAuthParamError:            {pb.OAuthErrorTemporarilyUnavailable},
 		pb.OAuthParamErrorDescription: {http.StatusText(http.StatusServiceUnavailable)},
 	}, location(t, httperror.NewGrpcFromCtx(t.Context(), codes.Unavailable, "unable to get user info")))
+
+	// a request that ended keeps the message of the service
+	assert.Equal(t, url.Values{
+		pb.OAuthParamError:            {pb.OAuthErrorTemporarilyUnavailable},
+		pb.OAuthParamErrorDescription: {exchangeUnavailable},
+	}, location(t, httperror.Timeout("%s", exchangeUnavailable).WithCause(errors.New("context canceled"))))
 
 	// an error of another kind is a server-side failure
 	assert.Equal(t, url.Values{
