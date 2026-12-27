@@ -840,13 +840,13 @@ func IsEmailAdmitted() string
 IsEmailAdmitted returns SQL query to tell whether an address is the one of a user or of an invite that is not expired \(inviteNotExpired\). It is one statement, so that one snapshot of the DB answers for both tables, and it returns one boolean, however many invites the address has. The argument is the address in lower case.
 
 <a name="IsNotFound"></a>
-## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/notfound.go#L15>)
+## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/notfound.go#L18>)
 
 ```go
 func IsNotFound(err error) bool
 ```
 
-IsNotFound reports whether the DB has no such row, by the type of its error: the one of the provider \(xdb.ErrorNotFound\), or sql.ErrNoRows. Use it, and not xdb.IsNotFoundError, which also takes any error whose text has the words of sql.ErrNoRows: a failure of the DB would be answered as a row that is not there.
+IsNotFound reports whether the DB has no such row, by the type of its error: the one of the provider \(xdb.ErrorNotFound\), or sql.ErrNoRows. Use it, and not xdb.IsNotFoundError, which also takes any error whose text has the words of sql.ErrNoRows: a failure of the DB would be answered as a row that is not there. sql.ErrNoRows is compared with errors.Is of the standard library, by identity: the one of cockroachdb also takes another error of the same type and text.
 
 <a name="Limit"></a>
 ## func [Limit](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/cursor.go#L242>)

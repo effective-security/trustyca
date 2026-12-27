@@ -3,6 +3,7 @@ package pgsql
 import (
 	"context"
 	"database/sql"
+	stderrors "errors"
 	"net"
 	"strings"
 
@@ -94,16 +95,19 @@ func IsInvalidValue(err error) bool {
 // the DB and an administrator do, a transaction that is over, which database/sql
 // rolls back when its context ends, and a connection that was not established,
 // which has a time limit of its own. Any other failure is one of the DB, also
-// after ctx ended.
+// after ctx ended. The errors of the context and of database/sql are compared
+// with errors.Is of the standard library, by identity: the one of cockroachdb
+// also takes another error of the same type and text.
 func IsCanceled(ctx context.Context, err error) bool {
 	var dial *net.OpError
 	switch {
 	case errors.As(err, &dial):
-		return ctx.Err() != nil && errors.Is(err, ctx.Err())
-	case hasCode(err, queryCanceledCode), errors.Is(err, sql.ErrTxDone):
+		ended := ctx.Err()
+		return ended != nil && stderrors.Is(err, ended)
+	case hasCode(err, queryCanceledCode), stderrors.Is(err, sql.ErrTxDone):
 		return ctx.Err() != nil
 	}
-	return errors.IsAny(err, context.Canceled, context.DeadlineExceeded)
+	return stderrors.Is(err, context.Canceled) || stderrors.Is(err, context.DeadlineExceeded)
 }
 
 // hasCode reports whether the error is the one of the driver with the SQLSTATE

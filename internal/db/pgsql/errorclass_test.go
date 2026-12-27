@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	stderrors "errors"
 	"net"
 	"strings"
 	"testing"
@@ -49,6 +50,9 @@ func TestErrorClass(t *testing.T) {
 		{name: "canceled", err: context.Canceled, canceled: true, ended: true},
 		{name: "deadline", err: context.DeadlineExceeded, canceled: true, ended: true},
 		{name: "transaction over", err: sql.ErrTxDone, ended: true},
+		// another error with the type and the text of one that says so
+		{name: "text of canceled", err: stderrors.New(context.Canceled.Error())},
+		{name: "text of transaction over", err: stderrors.New(sql.ErrTxDone.Error())},
 		{name: "bad connection", err: driver.ErrBadConn},
 		{name: "dial timeout", err: &net.OpError{Op: "dial", Err: context.DeadlineExceeded}},
 		{name: "dial canceled", err: &net.OpError{Op: "dial", Err: context.Canceled}, ended: true},
