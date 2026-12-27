@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -51,6 +52,9 @@ const (
 
 	// callTimeout bounds a call of the listener of the tests
 	callTimeout = 30 * time.Second
+	// loopbackHost is the host on which the tests ask their listener: a
+	// request with a signed key stays on this host
+	loopbackHost = "127.0.0.1"
 
 	levelWarning = "level=W"
 	otcVerifier  = "a-verifier-that-only-the-client-knows"
@@ -259,12 +263,24 @@ func Test_AuthenticateAPIKey_Listener(t *testing.T) {
 	unknownID, err := dataprotection.ProtectObject(t.Context(), testDp, testDb.NextID().String())
 	require.NoError(t, err)
 
-	conn, err := grpc.NewClient(strings.TrimPrefix(httpAddr, "http://"),
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	// the listener is asked on the loopback address, and no client takes a
+	// proxy from the environment
+	listen, err := url.Parse(httpAddr)
+	require.NoError(t, err)
+	localAddr := net.JoinHostPort(loopbackHost, listen.Port())
+	localURL := "http://" + localAddr
+	conn, err := grpc.NewClient(localAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithNoProxy())
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 	client := pb.NewAuthClient(conn)
-	httpClient := &http.Client{Timeout: callTimeout}
+	transport := &http.Transport{}
+	t.Cleanup(transport.CloseIdleConnections)
+	httpClient := &http.Client{
+		Timeout:   callTimeout,
+		Transport: transport,
+	}
 
 	// call returns the status and the answer without the ID of the request
 	type answer struct {
@@ -275,7 +291,7 @@ func Test_AuthenticateAPIKey_Listener(t *testing.T) {
 		return func(t *testing.T, key *testAPIKey) answer {
 			t.Helper()
 			authorization, timestamp := signedKey(key)
-			r, err := http.NewRequestWithContext(t.Context(), method, httpAddr+pb.Auth_AuthenticateAPIKey_FullMethodName, strings.NewReader("{}"))
+			r, err := http.NewRequestWithContext(t.Context(), method, localURL+pb.Auth_AuthenticateAPIKey_FullMethodName, strings.NewReader("{}"))
 			require.NoError(t, err)
 			r.Header.Set(header.Authorization, authorization)
 			r.Header.Set(dateHeader, timestamp)
