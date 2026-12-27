@@ -1,6 +1,8 @@
 package appcontainer
 
 import (
+	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -21,6 +23,7 @@ import (
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/guid"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/effective-security/xpki/v2/dataprotection"
@@ -47,6 +50,9 @@ const (
 	tokenSecret = "pin-0123456789"
 	// closePanic is what the Close of a crypto provider of a test panics with
 	closePanic = "the token panics"
+	// panicText is the error of a provider whose Close panicked, before the
+	// Go type of the value of the panic
+	panicText = "the close of the provider panicked with a value of type "
 	// waitLimit and waitStep are how long and how often a test waits for
 	// what another goroutine does
 	waitLimit = 10 * time.Second
@@ -98,6 +104,26 @@ type closeLog struct {
 	failing   []string
 	panicking []string
 	blocked   map[string]*blockedClose
+	// panicValue is what the Close of a provider panics with; closePanic
+	// without one
+	panicValue any
+}
+
+// closing returns the Close of the providers of the model that waits for
+// the test, when it has begun
+func (l *closeLog) closing(model string) *blockedClose {
+	l.mu.Lock()
+	blocked := l.blocked[model]
+	l.mu.Unlock()
+	if blocked == nil {
+		return nil
+	}
+	select {
+	case <-blocked.entered:
+		return blocked
+	default:
+		return nil
+	}
 }
 
 // block makes the Close of the providers of the model wait for the test
@@ -170,13 +196,14 @@ func (p *recordedProvider) Close() error {
 	blocked := p.log.blocked[model]
 	fails := slices.Contains(p.log.failing, model)
 	panics := slices.Contains(p.log.panicking, model)
+	value := cmp.Or(p.log.panicValue, any(closePanic))
 	p.log.mu.Unlock()
 	if blocked != nil {
 		blocked.enter.Do(func() { close(blocked.entered) })
 		<-blocked.release
 	}
 	if panics {
-		panic(closePanic)
+		panic(value)
 	}
 	p.log.mu.Lock()
 	p.log.ended = append(p.log.ended, model)
@@ -503,7 +530,7 @@ func TestCryptoProviders_Close_Errors(t *testing.T) {
 	// the last of the setting first
 	assert.EqualError(t, err, strings.Join([]string{
 		f.closeError(settingKeyProviders, "fourth", notClosing),
-		f.closeError(settingKeyProviders, "third", "the close of the provider panicked: "+closePanic),
+		f.closeError(settingKeyProviders, "third", panicText+"string"),
 		f.closeError(settingKeyProviders, "first", notClosing),
 	}, "\n"))
 	assert.NotErrorIs(t, err, ca.ErrCloseTimeout)
@@ -577,6 +604,185 @@ func TestCryptoProviders_Close_Blocked(t *testing.T) {
 	close(stuck.release)
 	for _, limit := range []time.Duration{0, -time.Second} {
 		assert.Equal(t, ca.DefaultCloseTimeout, newCryptoProviders(settingCrypto, nil, limit).limit)
+	}
+}
+
+// guardedProvider is a crypto provider that answers nothing while it
+// closes: its manufacturer and its model wait for the Close that the test
+// holds, as those of a provider that guards them with the lock of its Close
+type guardedProvider struct {
+	*recordedProvider
+}
+
+func (p guardedProvider) Manufacturer() string {
+	p.wait()
+	return p.recordedProvider.Manufacturer()
+}
+
+func (p guardedProvider) Model() string {
+	p.wait()
+	return p.recordedProvider.Model()
+}
+
+// wait returns when the provider is not closing
+func (p guardedProvider) wait() {
+	if closing := p.log.closing(p.cfg.Model()); closing != nil {
+		<-closing.release
+	}
+}
+
+// namelessProvider is a crypto provider that panics when it is asked for its
+// manufacturer, with a value that holds a secret
+type namelessProvider struct {
+	*recordedProvider
+}
+
+func (p namelessProvider) Manufacturer() string {
+	panic(tokenPanic{pin: tokenSecret})
+}
+
+// TestCryptoProviders_Close_Guarded covers a provider that answers nothing
+// while its Close runs: the closer has its name from before, so the error of
+// a Close that does not return in time names it, and the closer does not
+// wait for the provider beyond its limit. A provider that panics when it is
+// asked for its name is closed all the same, and has no name in the error.
+func TestCryptoProviders_Close_Guarded(t *testing.T) {
+	f := newCloseFixture(t)
+	guarded := guardedProvider{recordedProvider: f.load(t, "guarded").(*recordedProvider)}
+	other := f.load(t, "other")
+	held := f.log.block("guarded")
+	closer := newCryptoProviders(settingCrypto, []cryptoprov.Provider{guarded, other}, time.Hour)
+	limit := make(chan time.Time)
+	closer.after = func(time.Duration) <-chan time.Time {
+		return limit
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- closer.Close()
+	}()
+	<-held.entered
+	require.Eventually(t, func() bool {
+		return closer.open.Load() == 1
+	}, waitLimit, waitStep)
+	close(limit)
+	select {
+	case err := <-done:
+		// the name of the fixture: the provider itself does not answer
+		assert.EqualError(t, err, settingCrypto+": unable to close "+f.manufacturer+"/guarded: "+ca.ErrCloseTimeout.Error())
+	case <-time.After(waitLimit):
+		require.Fail(t, "the closer asks a provider that is closing for its name")
+	}
+	close(held.release)
+	require.Eventually(t, func() bool {
+		return closer.open.Load() == 0
+	}, waitLimit, waitStep)
+
+	nameless := namelessProvider{recordedProvider: f.load(t, "nameless").(*recordedProvider)}
+	f.log.failing = []string{"nameless"}
+	require.NotPanics(t, func() {
+		closer = newCryptoProviders(settingKeyProviders, []cryptoprov.Provider{nameless}, 0)
+	})
+	err := closer.Close()
+	assert.EqualError(t, err, settingKeyProviders+": unable to close a provider without a name: "+notClosing)
+	assert.NotContains(t, fmt.Sprintf("%+v", err), tokenSecret)
+}
+
+// tokenPanic is the value of a panic that holds a secret
+type tokenPanic struct {
+	pin string
+}
+
+// logBuffer is the log output of a test, written by every goroutine
+type logBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *logBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *logBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// TestCryptoProviders_Close_PanicValue covers a provider that panics in its
+// Close with a value that holds a secret, as the configuration of its token:
+// the error says that it panicked and with a value of which type, and
+// neither the error, in the forms that the closers log, nor the log of the
+// closer of a container and of a constructor that fails has the value. The
+// log formatter is process-wide, as the tests of this package are not
+// parallel.
+func TestCryptoProviders_Close_PanicValue(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value any
+		kind  string
+	}{
+		{
+			name:  "a string",
+			value: "pin=" + tokenSecret,
+			kind:  "string",
+		},
+		{
+			name:  "a struct",
+			value: tokenPanic{pin: tokenSecret},
+			kind:  "appcontainer.tokenPanic",
+		},
+		{
+			name:  "an error",
+			value: errors.Newf("unable to log in with %s", tokenSecret),
+			kind:  "*withstack.withStack",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			capture := new(logBuffer)
+			prev := xlog.GetFormatter()
+			xlog.SetFormatter(xlog.NewStringFormatter(capture))
+			t.Cleanup(func() { xlog.SetFormatter(prev) })
+			f := newCloseFixture(t)
+			f.log.panicking = []string{"service", "authority", "unused"}
+			f.log.panicValue = tc.value
+			text := panicText + tc.kind
+
+			// the closer of a container, which logs the error of each closer
+			// and returns the last
+			closer := NewCloser(2)
+			closer.OnClose(newCryptoProviders(settingCrypto, []cryptoprov.Provider{f.load(t, "service")}, 0))
+			closer.OnClose(newCryptoProviders(settingKeyProviders, []cryptoprov.Provider{f.load(t, "authority")}, 0))
+			var err error
+			require.NotPanics(t, func() {
+				err = closer.Close()
+			})
+			assert.EqualError(t, err, f.closeError(settingCrypto, "service", text))
+			// the form in which App.Close logs the error of a closer
+			verbose := fmt.Sprintf("%+v", err)
+			assert.NotContains(t, verbose, tokenSecret)
+			// the stack is the one of the closer, where it wraps the error,
+			// and not the one of the panic
+			assert.NotContains(t, verbose, "recordedProvider", "no stack of the panic")
+
+			// a constructor that fails after it loaded a provider
+			require.NotPanics(t, func() {
+				closeUnused(newCryptoProviders(settingKeyProviders, []cryptoprov.Provider{f.load(t, "unused")}, 0))
+			})
+
+			logged := capture.String()
+			assert.NotContains(t, logged, tokenSecret)
+			for _, exp := range []string{
+				f.closeError(settingCrypto, "service", text),
+				f.closeError(settingKeyProviders, "authority", text),
+				f.closeError(settingKeyProviders, "unused", text),
+				"reason=" + reasonCloseUnused,
+			} {
+				assert.Contains(t, logged, exp)
+			}
+			assert.ElementsMatch(t, []string{"service", "authority", "unused"}, f.log.list(), "each provider was closed")
+		})
 	}
 }
 
@@ -877,6 +1083,18 @@ func TestCloseTimeout(t *testing.T) {
 	assert.Zero(t, closeTimeout(cfg), "no listener sets a limit")
 	cfg.HTTPServers["wfe"].Timeout.Shutdown = 3 * time.Second
 	cfg.HTTPServers["backend"].Timeout.Shutdown = 15 * time.Second
+	cfg.HTTPServers["aia"].Timeout.Shutdown = time.Minute
+	assert.Equal(t, time.Minute, closeTimeout(cfg))
+	// a listener that the process does not run does not count: disabled in
+	// the configuration, or by an argument that server/app applies to it
+	cfg.HTTPServers["aia"].Disabled = true
+	assert.Equal(t, 15*time.Second, closeTimeout(cfg))
+	cfg.HTTPServers["backend"].Disabled = true
+	assert.Equal(t, 3*time.Second, closeTimeout(cfg))
+	cfg.HTTPServers["wfe"].Disabled = true
+	assert.Zero(t, closeTimeout(cfg), "no listener runs: the default")
+	cfg.HTTPServers["wfe"].Disabled = false
+	cfg.HTTPServers["backend"].Disabled = false
 	assert.Equal(t, 15*time.Second, closeTimeout(cfg))
 
 	settings, err := checkCA(cfg, nil, nil)

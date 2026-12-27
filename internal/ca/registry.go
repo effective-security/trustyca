@@ -275,9 +275,11 @@ func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry {
 // key is closed, which answers with its own error then.
 //
 // Close does wait for the key providers of the orgs to close, each of which
-// waits for its own operations in flight, and for a limit only
-// (OrgKeyProvidersConfig.CloseTimeout): a provider that has not closed by
-// then is left behind, still closing, and is in the error (ErrCloseTimeout).
+// waits for its own operations in flight, and for those that a lookup is
+// loading, and for a limit only (OrgKeyProvidersConfig.CloseTimeout): a
+// provider that has not closed or is not loaded by then is left behind, and
+// is in the error (ErrCloseTimeout). It takes no lock that a build of an
+// issuer or a load of a key provider holds.
 //
 // It returns the errors of the key providers of the orgs that did not close.
 // Later and concurrent calls wait for the first one and return what it
