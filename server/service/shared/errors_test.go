@@ -13,7 +13,6 @@ import (
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/server/service/shared"
-	"github.com/effective-security/xdb"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -58,7 +57,8 @@ func TestCallError(t *testing.T) {
 		{name: "org scope", err: db.ErrOrgScopeRequired, exp: server},
 
 		{name: "no rows", err: sql.ErrNoRows, exp: notFound},
-		{name: "not found", err: xdb.CheckNotFoundError(sql.ErrNoRows, "org", 1), exp: notFound},
+		{name: "not found", err: db.NotFound(sql.ErrNoRows, "org", 1), exp: notFound},
+		{name: "no rows text from the provider", err: db.NotFound(errors.New("pq: unexpected state: no rows in result set"), "org", 1), exp: server},
 
 		{name: "invalid value", err: db.InvalidValue(errors.New("name is required")), exp: invalid},
 		{name: "encoding", err: &pq.Error{Code: "22021", Message: "invalid byte sequence for encoding"}, exp: invalid},

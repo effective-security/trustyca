@@ -18,6 +18,7 @@ import (
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/flake"
 	"github.com/effective-security/xlog"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -98,9 +99,17 @@ func TestCheckErrIDConflict(t *testing.T) {
 	writer := bufio.NewWriter(&tw)
 	xlog.SetFormatter(xlog.NewStringFormatter(writer))
 
+	const duplicate = "duplicate key value violates unique constraint \"users_pkey\""
 	p := provider.(*pgsql.Provider)
 	id := p.NextID()
-	p.CheckErrIDConflict(context.Background(), errors.New("duplicate key value violates unique constraint \"users_pkey\""), id.UInt64())
+
+	// the text of the driver alone, as an error that quotes a value has it
+	p.CheckErrIDConflict(context.Background(), errors.New(duplicate), id.UInt64())
+	writer.Flush()
+	assert.Empty(t, tw.String())
+
+	conflict := &pq.Error{Code: "23505", Constraint: "users_pkey", Message: duplicate}
+	p.CheckErrIDConflict(context.Background(), errors.WithStack(conflict), id.UInt64())
 
 	writer.Flush()
 	log := tw.String()

@@ -91,7 +91,7 @@ func (p *Provider) GetEvent(ctx context.Context, id uint64) (*model.Event, error
 
 	res, err := xdb.QueryRow[model.Event](ctx, p, q, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.EventTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.EventTableInfo.Name, id)
 	}
 
 	return res, nil

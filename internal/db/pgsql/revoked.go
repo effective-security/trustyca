@@ -135,7 +135,7 @@ func (p *Provider) GetRevoked(ctx context.Context, req *query.GetRevokedRequest)
 		if req.CertificateID != 0 {
 			id = fmt.Sprintf("%d", req.CertificateID)
 		}
-		return nil, xdb.CheckNotFoundError(err, schema.RevokedTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.RevokedTableInfo.Name, id)
 	}
 	return res, nil
 }

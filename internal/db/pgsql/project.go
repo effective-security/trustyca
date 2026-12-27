@@ -61,7 +61,7 @@ func (p *Provider) UpdateProject(ctx context.Context, req *query.UpdateProjectRe
 
 	res, err := xdb.QueryRow[model.Project](ctx, p, q, qp.Args()...)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.ProjectTableInfo.Name, req.ID)
+		return nil, query.NotFound(err, schema.ProjectTableInfo.Name, req.ID)
 	}
 	return res, nil
 }
@@ -73,7 +73,7 @@ func (p *Provider) GetProject(ctx context.Context, id uint64) (*model.Project, e
 
 	res, err := xdb.QueryRow[model.Project](ctx, p, q, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.ProjectTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.ProjectTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -85,7 +85,7 @@ func (p *Provider) FindProject(ctx context.Context, orgID uint64, alias string) 
 
 	res, err := xdb.QueryRow[model.Project](ctx, p, q, orgID, alias)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.ProjectTableInfo.Name, fmt.Sprintf("%d/%s", orgID, alias))
+		return nil, query.NotFound(err, schema.ProjectTableInfo.Name, fmt.Sprintf("%d/%s", orgID, alias))
 	}
 	return res, nil
 }

@@ -487,6 +487,14 @@ func IsInvalidValue(err error) bool {
 	return pgsql.IsInvalidValue(err)
 }
 
+// NotFound returns the error of a read of one row as the provider returns it:
+// the not-found error of the table and the ID for sql.ErrNoRows, and any other
+// error as it is, whatever its text says; nil stays nil. A service that reads
+// a list for one row makes the error of a row that is not there with it.
+func NotFound(err error, table string, id any) error {
+	return query.NotFound(err, table, id)
+}
+
 // IsNotFound reports whether the DB has no such row, by the type of its error
 // and never by its text, as xdb.IsNotFoundError does
 func IsNotFound(err error) bool {

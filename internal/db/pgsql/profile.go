@@ -58,7 +58,7 @@ func (p *Provider) GetProfile(ctx context.Context, id uint64) (*model.Certificat
 
 	res, err := xdb.QueryRow[model.CertificateProfile](ctx, p, q, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.CertificateProfileTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.CertificateProfileTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -82,7 +82,7 @@ func (p *Provider) FindProfile(ctx context.Context, orgID, projectID uint64, lab
 
 	res, err := xdb.QueryRow[model.CertificateProfile](ctx, p, q, qp.Args()...)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.CertificateProfileTableInfo.Name, fmt.Sprintf("%d/%d/%s", orgID, projectID, label))
+		return nil, query.NotFound(err, schema.CertificateProfileTableInfo.Name, fmt.Sprintf("%d/%d/%s", orgID, projectID, label))
 	}
 	return res, nil
 }

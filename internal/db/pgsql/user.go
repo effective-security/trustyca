@@ -68,7 +68,7 @@ func (p *Provider) LoginUser(ctx context.Context, m *model.Login) (*model.Login,
 	)
 	if err != nil {
 		p.CheckErrIDConflict(ctx, err, id.UInt64())
-		return nil, nil, xdb.CheckNotFoundError(err, schema.LoginTableInfo.Name, id.UInt64())
+		return nil, nil, err
 	}
 
 	return l, user, nil
@@ -119,7 +119,7 @@ func (p *Provider) UpdateUser(ctx context.Context, id uint64, name string, email
 
 	res, err := xdb.QueryRow[model.User](ctx, p, q, name, emailVerified, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.UserTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.UserTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -131,7 +131,7 @@ func (p *Provider) GetLogin(ctx context.Context, id uint64) (*model.Login, error
 
 	res, err := xdb.QueryRow[model.Login](ctx, p, q, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.LoginTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.LoginTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -155,7 +155,7 @@ func (p *Provider) GetUser(ctx context.Context, id uint64) (*model.User, error) 
 
 	res, err := xdb.QueryRow[model.User](ctx, p, q, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, "user", id)
+		return nil, query.NotFound(err, schema.UserTableInfo.Name, id)
 	}
 
 	return res, nil
@@ -169,7 +169,7 @@ func (p *Provider) GetUserByEmail(ctx context.Context, email string) (*model.Use
 	email = strings.ToLower(email)
 	res, err := xdb.QueryRow[model.User](ctx, p, q, email)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, "user", email)
+		return nil, query.NotFound(err, schema.UserTableInfo.Name, email)
 	}
 
 	return res, nil

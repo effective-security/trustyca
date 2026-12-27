@@ -64,7 +64,7 @@ func (p *Provider) GetInvite(ctx context.Context, id uint64) (*model.Invite, err
 
 	res, err := xdb.QueryRow[model.Invite](ctx, p, q, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.InviteTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.InviteTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -83,7 +83,7 @@ func (p *Provider) GetInviteByOrgAndEmail(ctx context.Context, orgID, projectID 
 
 	res, err := xdb.QueryRow[model.Invite](ctx, p, q, qp.Args()...)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.InviteTableInfo.Name, fmt.Sprintf("%d/%d/%s", orgID, projectID, req.Email))
+		return nil, query.NotFound(err, schema.InviteTableInfo.Name, fmt.Sprintf("%d/%d/%s", orgID, projectID, req.Email))
 	}
 	return res, nil
 }
@@ -213,7 +213,7 @@ func (p *Provider) takeInvite(ctx context.Context, id uint64) (*model.Invite, er
 
 	res, err := xdb.QueryRow[model.Invite](ctx, p, q, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.InviteTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.InviteTableInfo.Name, id)
 	}
 	return res, nil
 }

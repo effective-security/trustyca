@@ -2,7 +2,6 @@ package pgsql
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -73,7 +72,7 @@ func (p *Provider) GetPolicy(ctx context.Context, orgID, projectID uint64) (*mod
 
 	res, err := xdb.QueryRow[model.CaPolicy](ctx, p, q, qp.Args()...)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.CaPolicyTableInfo.Name, fmt.Sprintf("%d/%d", orgID, projectID))
+		return nil, query.NotFound(err, schema.CaPolicyTableInfo.Name, fmt.Sprintf("%d/%d", orgID, projectID))
 	}
 	return res, nil
 }
@@ -179,7 +178,7 @@ func (p *Provider) GetCeremony(ctx context.Context, id uint64) (*model.Ceremony,
 
 	res, err := xdb.QueryRow[model.Ceremony](ctx, p, q, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.CeremonyTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.CeremonyTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -273,7 +272,7 @@ func (p *Provider) DecideCeremony(ctx context.Context, m *model.CeremonyApproval
 		im.Digest,
 	)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if query.IsNoRows(err) {
 			return nil, errors.WithStack(ErrCeremonyState)
 		}
 		return nil, err
@@ -373,7 +372,7 @@ func (p *Provider) CompleteCeremony(ctx context.Context, req *query.CompleteCere
 func (p *Provider) moveCeremony(ctx context.Context, q string, args ...any) (*model.Ceremony, error) {
 	res, err := xdb.QueryRow[model.Ceremony](ctx, p, q, args...)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if query.IsNoRows(err) {
 			return nil, errors.WithStack(ErrCeremonyState)
 		}
 		return nil, err
