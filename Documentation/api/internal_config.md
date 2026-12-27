@@ -11,6 +11,7 @@ Package config loads listener, service client and application settings.
 ## Index
 
 - [Constants](<#constants>)
+- [func CheckPath\(setting, value string\) error](<#CheckPath>)
 - [func CheckRedirectDomains\(domains \[\]string\) error](<#CheckRedirectDomains>)
 - [func CheckRoles\(m \*roles.IdentityMap\) error](<#CheckRoles>)
 - [func DefaultFactory\(\) \(\*configloader.Factory, error\)](<#DefaultFactory>)
@@ -83,6 +84,23 @@ const (
 )
 ```
 
+<a name="MaxPathLen"></a>MaxPathLen is the longest value of a setting that names a file or a folder, in bytes: the usual limit of a path of a file system
+
+```go
+const MaxPathLen = 4096
+```
+
+<a name="CheckPath"></a>
+## func [CheckPath](<https://github.com/effective-security/trustyca/blob/main/internal/config/path.go#L35>)
+
+```go
+func CheckPath(setting, value string) error
+```
+
+CheckPath refuses the value of a setting that names a file or a folder when the value cannot be the path that the operator meant: it has a line break or another control character, or it is longer than MaxPathLen. Such a value is the content of a file and not its name: the configuration loader replaces a value that is a file://, env:// or secret:// reference by what the reference gives, and what reads the setting as a path would then put the content, a key or a credential, into the error of the operating system.
+
+The error has the name of the setting and never its value. An empty value passes: whether a setting is required is not checked here. It is a check of the form of the value, not of the existence of the file, so it is made before the value is used, and what passes it is one line that an error may show as a path.
+
 <a name="CheckRedirectDomains"></a>
 ## func [CheckRedirectDomains](<https://github.com/effective-security/trustyca/blob/main/internal/config/redirect.go#L70>)
 
@@ -128,13 +146,13 @@ func LoadForHostName(configFile, hostnameOverride string, config any) error
 LoadForHostName will load the configuration from the named config file for specified host name, apply any overrides, and resolve relative directory locations.
 
 <a name="LoadOAuth2Clients"></a>
-## func [LoadOAuth2Clients](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L24>)
+## func [LoadOAuth2Clients](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L28>)
 
 ```go
 func LoadOAuth2Clients(file string) (*oauth2client.Config, error)
 ```
 
-LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients, with their emails and domains in the form of NormalEmail, however the file writes them: oauth2client.Provider compares them exactly with the address of a login. Two enabled clients that list one entry, in whatever spelling, are an error. An empty file name has no clients.
+LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients, with their emails and domains in the form of NormalEmail, however the file writes them: oauth2client.Provider compares them exactly with the address of a login. Two enabled clients that list one entry, in whatever spelling, are an error. An empty file name has no clients, and a name that cannot be a path is refused before it is read \(CheckPath\).
 
 <a name="LoadWithOverride"></a>
 ## func [LoadWithOverride](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L72>)
@@ -164,7 +182,7 @@ func MapsEmails(m *roles.JWTIdentityMap) bool
 MapsEmails reports whether a login method gives roles by the email of a token: it is enabled, and its role claim is the email, which is the default of the listener \(roles.New\) too.
 
 <a name="NormalEmail"></a>
-## func [NormalEmail](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L15>)
+## func [NormalEmail](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L18>)
 
 ```go
 func NormalEmail(email string) string
