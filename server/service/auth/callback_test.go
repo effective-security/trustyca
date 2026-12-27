@@ -83,6 +83,15 @@ func TestGetUserInfo(t *testing.T) {
 		assert.Equal(t, "test.user@example.com", userInfo.Email)
 	})
 
+	t.Run("local", func(t *testing.T) {
+		// the default user of the local provider, who has no IdP
+		userInfo, claims, err := service.GetUserInfo(context.Background(), pb.IDP_Local, clientConfig, nil, token)
+		require.NoError(t, err)
+		assert.Nil(t, claims)
+		assert.Equal(t, "testuser", userInfo.ID)
+		assert.Equal(t, "test@trustyca.io", userInfo.Email)
+	})
+
 	t.Run("no email", func(t *testing.T) {
 		response = `{"name": "Test User"}`
 		_, _, err := service.GetUserInfo(context.Background(), pb.IDP_Google, clientConfig, nil, token)

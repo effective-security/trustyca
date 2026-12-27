@@ -36,6 +36,30 @@ func TestLoginAdmin(t *testing.T) {
 	assert.False(t, loginAdmin(nil, email, true))
 }
 
+// Test_isOTC checks that the form of a code is the one that newOTC makes: its
+// length, and every letter that a code can have and no other
+func Test_isOTC(t *testing.T) {
+	t.Parallel()
+	used := map[byte]bool{}
+	for range 1000 {
+		code := newOTC()
+		require.True(t, isOTC(code), code)
+		for i := range len(code) {
+			used[code[i]] = true
+		}
+	}
+	// a letter that no code of so many has is not of the alphabet
+	rest := newOTC()[1:]
+	for c := range 256 {
+		letter := string([]byte{byte(c)})
+		assert.Equal(t, used[byte(c)], isOTC(letter+rest), "%q first", letter)
+		assert.Equal(t, used[byte(c)], isOTC(rest+letter), "%q last", letter)
+	}
+	assert.False(t, isOTC(rest))
+	assert.False(t, isOTC(rest+"ab"))
+	assert.False(t, isOTC(""))
+}
+
 func Test_oauthErrorCode(t *testing.T) {
 	t.Parallel()
 	tcs := []struct {

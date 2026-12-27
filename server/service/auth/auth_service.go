@@ -25,7 +25,6 @@ import (
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
-	"github.com/hashicorp/golang-lru/v2/expirable"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -34,20 +33,9 @@ import (
 // ServiceName provides the Service Name for this package
 const ServiceName = "auth"
 
-const (
-	// maxEmailProviders is the number of addresses whose provider an
-	// instance remembers
-	maxEmailProviders = 100
-	// emailProviderTTL is how long an instance remembers the provider it
-	// selected for an address: the longest a change of the mail exchangers
-	// of a domain takes to select another provider. It bounds nothing about
-	// who is admitted, which is asked for every login.
-	emailProviderTTL = 5 * time.Minute
-
-	// reasonRequestEnded is the log reason of a login that is unavailable
-	// because its request ended before the DB answered
-	reasonRequestEnded = "request_ended"
-)
+// reasonRequestEnded is the log reason of a login that is unavailable because
+// its request ended before the DB answered
+const reasonRequestEnded = "request_ended"
 
 var logger = xlog.NewPackageLogger("github.com/effective-security/trustyca/server/service", ServiceName)
 
@@ -78,7 +66,7 @@ type Service struct {
 	// an entry of emailProviders is read only after the admission of its
 	// address was asked again (providerForEmail), so it may outlive the
 	// invitation or the user of the address.
-	emailProviders *expirable.LRU[string, *oauth2client.Client]
+	emailProviders *emailProviders
 	refusedEmails  *emailRefusals
 
 	// lookupMX resolves the mail exchangers of the domain of a login by
@@ -112,6 +100,10 @@ func Factory(server gserver.GServer) any {
 		if err != nil {
 			return err
 		}
+		providers, err := newEmailProviders(maxEmailProviders, emailProviderTTL, time.Now)
+		if err != nil {
+			return err
+		}
 		svc := &Service{
 			server:         server,
 			cfg:            cfg,
@@ -124,7 +116,7 @@ func Factory(server gserver.GServer) any {
 			dpopReplay:     replay,
 			authorizer:     authorizer,
 
-			emailProviders: expirable.NewLRU[string, *oauth2client.Client](maxEmailProviders, nil, emailProviderTTL),
+			emailProviders: providers,
 			refusedEmails:  refused,
 			lookupMX:       resolveMX,
 		}
@@ -150,7 +142,9 @@ func (s *Service) OnStarted() error {
 	return nil
 }
 
-// Close the subservices and its resources
+// Close is called when the server stops. The service runs nothing on its own,
+// so there is nothing to stop: a request that is still being answered, or that
+// comes later, finds what the service remembers as before.
 func (s *Service) Close() {
 	logger.KV(xlog.INFO, "closed", ServiceName)
 }
@@ -318,7 +312,7 @@ func (s *Service) providerForEmail(ctx context.Context, email string) (*oauth2cl
 		}
 		return nil, err
 	}
-	if cl, found := s.emailProviders.Get(email); found {
+	if cl, found := s.emailProviders.lookup(email); found {
 		return cl, nil
 	}
 	cl := s.oauthProvider.ClientForEmail(email)
@@ -329,9 +323,7 @@ func (s *Service) providerForEmail(ctx context.Context, email string) (*oauth2cl
 	if cl == nil {
 		return nil, httperror.Forbidden("no provider for email: %s", email)
 	}
-	// a copy, as emailRefusals keeps one: the address can be a part of a much
-	// longer text of the request, which the cache would keep in memory
-	s.emailProviders.Add(strings.Clone(email), cl)
+	s.emailProviders.add(email, cl)
 	return cl, nil
 }
 

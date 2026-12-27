@@ -205,3 +205,69 @@ func Test_OrgGuard(t *testing.T) {
 	assert.Equal(t, 2, guard.Check(2))
 	assert.Empty(t, report.String())
 }
+
+// Test_OrgGuard_User checks that the guard of the run of a package reports the
+// user and the login that a test leaves, which have no org, and not the ones of
+// another process
+func Test_OrgGuard_User(t *testing.T) {
+	var report strings.Builder
+	guard := &testutils.OrgGuard{Output: &report}
+	cfg, err := testutils.LoadConfig("UNIT_TEST")
+	require.NoError(t, err)
+	guarded, err := db.New(cfg.SQL.DataSource, "", 0, 0, guard.Record(flake.DefaultIDGenerator))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, guarded.Close()) })
+
+	login := func(p db.Provider, email string, idp pb.IDP_Enum) {
+		_, _, err := p.LoginUser(ctx, &model.Login{
+			ExternalID: email,
+			Name:       "Test_OrgGuard_User",
+			Email:      email,
+			Provider:   idp,
+		})
+		require.NoError(t, err)
+	}
+	newEmail := func() string {
+		email := provider.NextID().String() + "@example.com"
+		t.Cleanup(func() {
+			_, err := provider.DeleteUserByEmail(ctx, email)
+			assert.NoError(t, err)
+		})
+		return email
+	}
+	left := func() map[uint64]map[string]int64 {
+		rows, err := guard.Left(ctx, provider)
+		require.NoError(t, err)
+		return rows
+	}
+
+	// the user of another process, and a login of this one for it
+	other := newEmail()
+	login(provider, other, pb.IDP_Github)
+	assert.Empty(t, left())
+	login(guarded, other, pb.IDP_Google)
+	assert.Equal(t, map[uint64]map[string]int64{
+		0: {
+			schema.LoginTableInfo.Name: 1,
+		},
+	}, left())
+
+	email := newEmail()
+	login(guarded, email, pb.IDP_Github)
+	assert.Equal(t, map[uint64]map[string]int64{
+		0: {
+			schema.LoginTableInfo.Name: 2,
+			schema.UserTableInfo.Name:  1,
+		},
+	}, left())
+	assert.Equal(t, 1, guard.Check(0))
+	assert.Contains(t, report.String(), "0:map[login:2 user:1]")
+
+	for _, address := range []string{other, email} {
+		_, err = provider.DeleteUserByEmail(ctx, address)
+		require.NoError(t, err)
+	}
+	report.Reset()
+	assert.Equal(t, 0, guard.Check(0))
+	assert.Empty(t, report.String())
+}

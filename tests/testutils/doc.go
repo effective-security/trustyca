@@ -46,7 +46,8 @@
 //	sqlDB := testutils.FailingStatement(t, connector, statement, failure)
 //
 // RunTests is the TestMain of a package with such tests: it fails the run that
-// leaves an org, also of a test that did not call CleanupOrg:
+// leaves an org, also of a test that did not call CleanupOrg, or a user or a
+// login:
 //
 //	func TestMain(m *testing.M) {
 //		os.Exit(testutils.RunTests(m))

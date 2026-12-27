@@ -49,8 +49,7 @@ const (
 
 // eventsDb is the DB of the tests and of their service. It remembers the events
 // that have no org, such as the sign-in of a user without one: nothing deletes
-// them with an org or a user. The users of testdata have the same address in
-// every run, so only the IDs of the events tell whose they are.
+// them with an org or a user, and only their IDs tell whose they are.
 type eventsDb struct {
 	db.Provider
 
@@ -333,9 +332,57 @@ func Test_AuthenticateAPIKey_Event(t *testing.T) {
 	}, waitEvent(t, pb.EventType_APIKeyLogin, keyID))
 }
 
-// oauthServer is a GitLab stand-in that signs in the email sent as the
-// authorization code: the code becomes the access token, and the access
-// token the email of the user info
+// requireUser checks that the address signed in: it is a user
+func requireUser(t *testing.T, email string) {
+	t.Helper()
+	user, err := testDb.GetUserByEmail(t.Context(), email)
+	require.NoError(t, err)
+	assert.Equal(t, email, user.Email)
+}
+
+// useOAuthServer replaces the client of the provider in the shared service
+// with one of an oauthServer, until the test ends: a test that calls it is not
+// parallel, its subtests can be. The code of a login is the address it signs
+// in: one of newEmail, with deleteUserOnCleanup.
+func useOAuthServer(t *testing.T, service *auth.Service, provider pb.IDP_Enum) {
+	t.Helper()
+	srv := oauthServer(t)
+	baseURL, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+	// the user info request is sent to BaseURL
+	oldURL := service.BaseURL
+	service.BaseURL = baseURL
+	t.Cleanup(func() { service.BaseURL = oldURL })
+
+	name := strings.ToLower(provider.String())
+	if configured := service.OAuthProvider().ClientForProvider(name); configured != nil {
+		old := configured.Config()
+		t.Cleanup(func() {
+			assert.NoError(t, service.SetAuthProvider(context.Background(), old))
+		})
+	}
+	userinfo := "/userinfo"
+	if provider == pb.IDP_Github {
+		userinfo = "/user"
+	}
+	err = service.SetAuthProvider(t.Context(), &oauth2client.ClientConfig{
+		ProviderID:   name,
+		ClientID:     "1234",
+		ClientSecret: "1234",
+		Scopes:       []string{"email"},
+		RedirectURL:  "http://localhost:38989",
+		ResponseType: pb.OAuthResponseTypeCode,
+		AuthURL:      srv.URL + "/authorize",
+		TokenURL:     srv.URL + "/token",
+		UserinfoURL:  srv.URL + userinfo,
+	})
+	require.NoError(t, err)
+}
+
+// oauthServer is a stand-in of an identity provider that signs in the email
+// sent as the authorization code: the code becomes the access token, and the
+// access token the email of the user info, which has the form of GitHub under
+// /user and of the others under /userinfo
 func oauthServer(t *testing.T) *httptest.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
@@ -344,6 +391,17 @@ func oauthServer(t *testing.T) *httptest.Server {
 			"access_token": r.FormValue("code"),
 			"token_type":   "bearer",
 			"expires_in":   3600,
+		})
+	})
+	mux.HandleFunc("/user", func(w http.ResponseWriter, r *http.Request) {
+		email := strings.TrimPrefix(r.Header.Get(header.Authorization), "Bearer ")
+		login, _, _ := strings.Cut(email, "@")
+		w.Header().Set(header.ContentType, header.ApplicationJSON)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id":    int64(35234523453),
+			"login": "github-" + login,
+			"email": email,
+			"name":  "Events User",
 		})
 	})
 	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, r *http.Request) {
@@ -362,30 +420,10 @@ func oauthServer(t *testing.T) *httptest.Server {
 }
 
 func Test_CallbackHandler_Events(t *testing.T) {
-	// registers a provider and sets BaseURL on the shared service: not
-	// parallel. GetUserInfo sends the user info request to BaseURL, which
-	// earlier tests leave pointing at their own fixtures.
+	// not parallel: useOAuthServer
 	service := testServer.Service(auth.ServiceName).(*auth.Service)
 	ctx := t.Context()
-	srv := oauthServer(t)
-	baseURL, err := url.Parse(srv.URL)
-	require.NoError(t, err)
-	oldURL := service.BaseURL
-	service.BaseURL = baseURL
-	t.Cleanup(func() { service.BaseURL = oldURL })
-
-	err = service.SetAuthProvider(ctx, &oauth2client.ClientConfig{
-		ProviderID:   strings.ToLower(pb.IDP_Gitlab.String()),
-		ClientID:     "1234",
-		ClientSecret: "1234",
-		Scopes:       []string{"email"},
-		RedirectURL:  "http://localhost:38989",
-		ResponseType: pb.OAuthResponseTypeCode,
-		AuthURL:      srv.URL + "/authorize",
-		TokenURL:     srv.URL + "/token",
-		UserinfoURL:  srv.URL + "/userinfo",
-	})
-	require.NoError(t, err)
+	useOAuthServer(t, service, pb.IDP_Gitlab)
 
 	// login signs in the email and returns the claims of the issued token
 	// and the user ID
