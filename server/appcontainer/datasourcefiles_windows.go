@@ -29,3 +29,19 @@ func driverHome() string {
 	}
 	return filepath.Join(data, "postgresql")
 }
+
+// driverPassfileName is the path of driverPassfile as the messages have it
+const driverPassfileName = driverFolder + passfileName
+
+// passfileName is the name of the default file of the passwords
+const passfileName = ".pgpass"
+
+// driverPassfile returns the path of the default file of the passwords of the
+// driver, or an empty string when it finds none
+func driverPassfile() string {
+	home := driverHome()
+	if home == "" {
+		return ""
+	}
+	return filepath.Join(home, passfileName)
+}

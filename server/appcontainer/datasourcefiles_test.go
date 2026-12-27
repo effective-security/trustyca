@@ -30,6 +30,7 @@ const (
 	linkFile       = "link"
 	linkToPipeFile = "link_to_pipe"
 	pipeFile       = "pipe"
+	widePipeFile   = "wide_pipe"
 	socketFile     = "socket"
 )
 
@@ -136,9 +137,12 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 		keyMode   = key + ": the mode of the file is wider than 0600, or than 0640 for a file of root"
 		passMode  = pass + ": the mode of the file is refused: 0600 is expected, and the group can read or write the file, others have a right to it, or its owner can execute it"
 		noRegular = ": the file is not a regular file"
+		waits     = ": the file is a pipe or a device: the open of the DB can wait for it without end"
 		noCert    = key + ": there is no certificate for the key: sslcert is not set, and the default file of the driver is not there"
 		homeCert  = cert + " (not set, the default is ~/.postgresql/postgresql.crt)"
 		homeKey   = key + " (not set, the default is ~/.postgresql/postgresql.key)"
+		homeRoot  = root + " (not set, the default is ~/.postgresql/root.crt)"
+		homePass  = pass + " (not set, the default is ~/.pgpass)"
 
 		password = "t0ken-s3cret"
 	)
@@ -148,6 +152,8 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 	// with a mode that the driver takes
 	require.NoError(t, syscall.Mkfifo(filepath.Join(dir, pipeFile), 0o600))
 	require.NoError(t, os.Symlink(filepath.Join(dir, pipeFile), filepath.Join(dir, linkToPipeFile)))
+	require.NoError(t, syscall.Mkfifo(filepath.Join(dir, widePipeFile), 0o600))
+	require.NoError(t, os.Chmod(filepath.Join(dir, widePipeFile), 0o644))
 	socket := filepath.Join(dir, socketFile)
 	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
 	require.NoError(t, err)
@@ -176,6 +182,8 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 		env map[string]string
 		// home are the default files of the driver that are there
 		home []string
+		// pipes are default files of the driver that are pipes
+		pipes []string
 		// sealed is a file or a folder of the home that has no right
 		sealed string
 		// anonymous is set for an address without a password
@@ -188,8 +196,9 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 		// starts is what the driver does (driverStarts); it is not compared
 		// for an error of the root file
 		starts string
-		// noDriver is set for what the driver is not asked: it waits for the
-		// writer of a pipe, and it parses inline values, which are no PEM
+		// noDriver is set for what the driver is not asked: it waits without end
+		// for the writer of a pipe that it opens, and it parses inline values,
+		// which are no PEM
 		noDriver bool
 	}{
 		{
@@ -381,8 +390,45 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 		{
 			name:     "key_pipe",
 			params:   map[string]string{"sslcert": certFile, "sslkey": pipeFile},
-			err:      key + noRegular,
+			err:      key + waits,
 			noDriver: true,
+		},
+		{
+			name:     "key_pipe_allow",
+			params:   map[string]string{"sslmode": "allow", "sslcert": certFile, "sslkey": pipeFile},
+			err:      key + waits,
+			noDriver: true,
+		},
+		{
+			name:     "key_pipe_prefer",
+			params:   map[string]string{"sslmode": "prefer", "sslcert": certFile, "sslkey": pipeFile},
+			err:      key + waits,
+			noDriver: true,
+		},
+		{
+			// the driver does not come to open it, here and below
+			name:   "key_pipe_without_cert",
+			params: map[string]string{"sslkey": pipeFile},
+			logged: []string{noCert},
+			starts: withTLS,
+		},
+		{
+			name:   "key_pipe_cert_missing",
+			params: map[string]string{"sslcert": missingFile, "sslkey": pipeFile},
+			logged: []string{cert + noFile},
+			starts: withTLS,
+		},
+		{
+			name:   "key_pipe_cert_folder_prefer",
+			params: map[string]string{"sslmode": "prefer", "sslcert": folderFile, "sslkey": pipeFile},
+			logged: []string{cert + isFolder},
+			starts: withoutTLS,
+		},
+		{
+			name:   "key_pipe_mode_prefer",
+			params: map[string]string{"sslmode": "prefer", "sslcert": certFile, "sslkey": widePipeFile},
+			logged: []string{key + noRegular},
+			starts: withoutTLS,
 		},
 		{
 			name:   "cert_socket",
@@ -398,7 +444,66 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 		{
 			name:     "cert_pipe",
 			params:   map[string]string{"sslcert": pipeFile, "sslkey": keyFile},
-			err:      cert + noRegular,
+			err:      cert + waits,
+			noDriver: true,
+		},
+		{
+			name:     "cert_pipe_allow",
+			params:   map[string]string{"sslmode": "allow", "sslcert": pipeFile, "sslkey": keyFile},
+			err:      cert + waits,
+			noDriver: true,
+		},
+		{
+			name:     "cert_pipe_prefer",
+			params:   map[string]string{"sslmode": "prefer", "sslcert": pipeFile, "sslkey": keyFile},
+			err:      cert + waits,
+			noDriver: true,
+		},
+		{
+			// the driver looks at the key before it opens the certificate
+			name:   "cert_pipe_key_mode_prefer",
+			params: map[string]string{"sslmode": "prefer", "sslcert": pipeFile, "sslkey": wideFile},
+			logged: []string{keyMode},
+			starts: withoutTLS,
+		},
+		{
+			name:   "cert_pipe_key_missing",
+			params: map[string]string{"sslcert": pipeFile, "sslkey": missingFile},
+			err:    key + noFile,
+		},
+		{
+			name:     "cert_device_prefer",
+			params:   map[string]string{"sslmode": "prefer", "sslcert": "/dev/zero", "sslkey": keyFile},
+			err:      cert + waits,
+			noDriver: true,
+		},
+		{
+			// it is empty at once
+			name:   "cert_null_device_prefer",
+			params: map[string]string{"sslmode": "prefer", "sslcert": os.DevNull, "sslkey": keyFile},
+			logged: []string{cert + noRegular},
+			starts: withoutTLS,
+		},
+		{
+			// nothing is named, and the driver opens it
+			name:     "default_cert_pipe",
+			home:     []string{keyFile},
+			pipes:    []string{certFile},
+			err:      homeCert + waits,
+			noDriver: true,
+		},
+		{
+			name:     "default_pipe_named_key_prefer",
+			params:   map[string]string{"sslmode": "prefer", "sslkey": keyFile},
+			pipes:    []string{certFile},
+			err:      homeCert + waits,
+			noDriver: true,
+		},
+		{
+			name:     "default_key_pipe",
+			home:     []string{certFile},
+			pipes:    []string{keyFile},
+			err:      homeKey + waits,
 			noDriver: true,
 		},
 		{
@@ -462,12 +567,22 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 		{
 			name:   "root_pipe",
 			params: map[string]string{"sslrootcert": pipeFile},
-			err:    root + noRegular,
+			err:    root + waits,
+		},
+		{
+			name:   "root_pipe_prefer",
+			params: map[string]string{"sslmode": "prefer", "sslrootcert": pipeFile},
+			err:    root + waits,
+		},
+		{
+			name:  "default_root_pipe",
+			pipes: []string{rootFile},
+			err:   homeRoot + waits,
 		},
 		{
 			name:   "root_link_to_a_pipe",
 			params: map[string]string{"sslrootcert": linkToPipeFile},
-			err:    root + noRegular,
+			err:    root + waits,
 		},
 		{
 			name:   "root_device",
@@ -530,8 +645,48 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 			name:      "passfile_pipe",
 			params:    map[string]string{"passfile": pipeFile},
 			anonymous: true,
-			logged:    []string{pass + noRegular},
+			err:       pass + waits,
 			noDriver:  true,
+		},
+		{
+			name:      "passfile_pipe_disable",
+			params:    map[string]string{"sslmode": "disable", "passfile": pipeFile},
+			anonymous: true,
+			err:       pass + waits,
+			noDriver:  true,
+		},
+		{
+			// nothing is logged for a start that is refused
+			name:      "passfile_pipe_and_cert_missing",
+			params:    map[string]string{"sslcert": missingFile, "passfile": pipeFile},
+			anonymous: true,
+			err:       pass + waits,
+			noDriver:  true,
+		},
+		{
+			// the driver does not open it, here and below
+			name:      "passfile_pipe_mode",
+			params:    map[string]string{"passfile": widePipeFile},
+			anonymous: true,
+			logged:    []string{pass + noRegular},
+			starts:    withTLS,
+		},
+		{
+			name:   "passfile_pipe_with_a_password",
+			params: map[string]string{"passfile": pipeFile},
+			starts: withTLS,
+		},
+		{
+			name:      "default_passfile_pipe",
+			pipes:     []string{passFile},
+			anonymous: true,
+			err:       homePass + waits,
+			noDriver:  true,
+		},
+		{
+			name:   "default_passfile_pipe_with_a_password",
+			pipes:  []string{passFile},
+			starts: withTLS,
 		},
 		{
 			name:      "passfile_and_cert_missing",
@@ -590,6 +745,24 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 			env:    map[string]string{"PGHOST": "/run/postgresql"},
 			starts: withoutTLS,
 		},
+		{
+			name:   "unix_socket_pipes",
+			params: map[string]string{"sslcert": pipeFile, "sslkey": pipeFile, "sslrootcert": pipeFile},
+			env:    map[string]string{"PGHOST": "/run/postgresql"},
+			starts: withoutTLS,
+		},
+		{
+			name:   "disable_pipes",
+			params: map[string]string{"sslmode": "disable", "sslcert": pipeFile, "sslkey": pipeFile, "sslrootcert": pipeFile},
+			starts: withoutTLS,
+		},
+		{
+			name:   "disable_default_pipes",
+			params: map[string]string{"sslmode": "disable"},
+			home:   []string{keyFile},
+			pipes:  []string{certFile, rootFile},
+			starts: withoutTLS,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.closed && os.Geteuid() == 0 {
@@ -613,6 +786,11 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 				require.NoError(t, err)
 				require.NoError(t, os.MkdirAll(filepath.Dir(homeFiles[name]), 0o700))
 				writeMode(t, homeFiles[name], content, 0o600)
+				t.Cleanup(func() { _ = os.Remove(homeFiles[name]) })
+			}
+			for _, name := range tc.pipes {
+				require.NoError(t, os.MkdirAll(filepath.Dir(homeFiles[name]), 0o700))
+				require.NoError(t, syscall.Mkfifo(homeFiles[name], 0o600))
 				t.Cleanup(func() { _ = os.Remove(homeFiles[name]) })
 			}
 			if tc.sealed != "" {
@@ -645,7 +823,7 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 			}
 			assertNotUsed(t, lines, tc.logged)
 			for _, text := range append(lines, fmt.Sprintf("%+v", err)) {
-				assert.NotContains(t, text, dir, "the value of a parameter")
+				assert.NotContains(t, text, dir, "the check gives no value of a parameter")
 				assert.NotContains(t, text, home, "the home")
 			}
 
@@ -655,6 +833,75 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCheckClientCertificate_NoFolder covers a user without a home, for whom the
+// driver has no folder of default files: it goes on without the pair when only
+// the key is named, and it refuses the certificate when only that is named. The
+// system of the tests has an entry for the user, so the folder is given here.
+func TestCheckClientCertificate_NoFolder(t *testing.T) {
+	const (
+		noCert = "sql.data_source: sslkey: there is no certificate for the key: sslcert is not set, and no default folder of the driver is known"
+		noKey  = "sql.data_source: sslcert: there is no key for the certificate: sslkey is not set, and no default folder of the driver is known"
+	)
+	dir := connectionFiles(t)
+	cert, key := filepath.Join(dir, certFile), filepath.Join(dir, keyFile)
+	for _, tc := range []struct {
+		name     string
+		params   pq.Config
+		connects bool
+		err      string
+	}{
+		{
+			name:     "nothing_named",
+			params:   pq.Config{SSLMode: pq.SSLModeRequire},
+			connects: true,
+		},
+		{
+			name:     "key",
+			params:   pq.Config{SSLMode: pq.SSLModeRequire, SSLKey: key},
+			connects: true,
+			err:      noCert,
+		},
+		{
+			name:   "cert",
+			params: pq.Config{SSLCert: cert},
+			err:    noKey,
+		},
+		{
+			name:   "cert_verify_full",
+			params: pq.Config{SSLMode: pq.SSLModeVerifyFull, SSLCert: cert},
+			err:    noKey,
+		},
+		{
+			name:     "cert_prefer",
+			params:   pq.Config{SSLMode: pq.SSLModePrefer, SSLCert: cert},
+			connects: true,
+			err:      noKey,
+		},
+		{
+			name:     "cert_allow",
+			params:   pq.Config{SSLMode: pq.SSLModeAllow, SSLCert: cert},
+			connects: true,
+			err:      noKey,
+		},
+		{
+			name:     "both",
+			params:   pq.Config{SSLCert: cert, SSLKey: key},
+			connects: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			connects, err := checkClientCertificate(&tc.params, "")
+			assert.Equal(t, tc.connects, connects)
+			if tc.err == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.EqualError(t, err, tc.err)
+		})
+	}
+	require.NoError(t, checkRoot(&pq.Config{}, ""))
 }
 
 // TestDriverConfig_NoDefault covers what tells a file that is named from a
@@ -838,8 +1085,10 @@ func TestProvideDb_NamedRoot(t *testing.T) {
 }
 
 // TestProvideDb_FileNotUsed covers the open of the configured DB with a file
-// that is named and that the driver goes on without: it is logged once, before
-// the server answers, and the DB is opened when the server does not need it
+// that is named and that the driver goes on without: the check logs it once per
+// open, before the server answers, and the DB is opened when the server does not
+// need the file. For the mode of a file of the passwords the driver writes a line
+// of its own to stderr at each connection, which is not looked at here.
 func TestProvideDb_FileNotUsed(t *testing.T) {
 	const cause = ": unable to read file: no such file or directory"
 	loaded, err := testutils.LoadConfig("UNIT_TEST")

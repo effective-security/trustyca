@@ -40,6 +40,23 @@ const driverFolder = "~/.postgresql/"
 // driverHome returns the folder of the default files of the TLS of the driver,
 // or an empty string when it finds none
 func driverHome() string {
+	return inUserHome(".postgresql")
+}
+
+// driverPassfileName is the path of driverPassfile as the messages have it
+const driverPassfileName = "~/.pgpass"
+
+// driverPassfile returns the path of the default file of the passwords of the
+// driver, or an empty string when it finds none
+func driverPassfile() string {
+	return inUserHome(".pgpass")
+}
+
+// inUserHome returns the path of a file in the home of the user as the driver
+// finds it (Home of lib/pq): the one of the environment, or the one that the
+// system has for the user. It is empty when neither has one, as for a user
+// without an entry in the system.
+func inUserHome(name string) string {
 	home, _ := os.UserHomeDir()
 	if home == "" {
 		current, err := user.Current()
@@ -48,5 +65,5 @@ func driverHome() string {
 		}
 		home = current.HomeDir
 	}
-	return filepath.Join(home, ".postgresql")
+	return filepath.Join(home, name)
 }

@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-121.
+not, since an item is removed when it is fixed. The next free ID is F-122.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -42,6 +42,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-115 | server/service/auth: Test_CallbackHandler, the other tests that sign in a fixed address; server/service/auth/testdata | The auth tests keep the users of their fixed addresses in the DB | test gap    | LOW      | Open           |
 | F-116 | server/appcontainer: checkSQL, dataSourceParams; lib/pq: NewConfig, FindService | A service of the DB connection that is not found is not named | correctness | LOW      | Open           |
 | F-120 | server/appcontainer: provideDb; lib/pq: Connector.open | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open           |
+| F-121 | server/appcontainer: checkSQL; lib/pq: NewConfig, FindService | A service file of the DB connection that is a pipe stops the start without an error | correctness | LOW      | Open           |
 
 ## Details
 
@@ -431,3 +432,13 @@ login, and a pool that is open does the same when it needs a new connection. The
 setting works when a host accepts, so it is not refused. Fix: in the driver, one
 second round; then update the module. Do not reproduce it against a server that is
 in use: the attempts are as fast as the machine allows.
+
+### F-121: A service file of the DB connection that is a pipe stops the start
+
+When `service` or `PGSERVICE` names a service, `pq.NewConfig` opens its file
+(`PGSERVICEFILE`, or `~/.pg_service.conf`) without a look at what it is. The open
+of a pipe waits for a writer, so the start and the dry run stop in `checkSQL`
+without an error. The other files of the connection are refused in this case
+(`checkOpens`), but they are taken from the result of `pq.NewConfig`, which is
+too late for this one. Fix: with F-116, find the service and its file before
+`pq.NewConfig` and check the file with `checkOpens`.
