@@ -533,6 +533,20 @@ func Test_App_DryRun_Start(t *testing.T) {
 	// and with an entry that has no seed: a key needs one
 	noSeed := filepath.Join(dir, "no-seed.yaml")
 	require.NoError(t, os.WriteFile(noSeed, []byte("issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n"), 0600))
+	// a file of the token provider that loads, a file of one line and a
+	// private key, each with a text that no error has, for the settings that
+	// name them by a reference and so hold their content
+	provider := filepath.Join(dir, "provider.yaml")
+	require.NoError(t, os.WriteFile(provider, []byte("issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n    seed: t0ken-s3cret\n"), 0600))
+	oneLine := filepath.Join(dir, "one-line.txt")
+	require.NoError(t, os.WriteFile(oneLine, []byte("t0ken-s3cret\n"), 0600))
+	privateKey := filepath.Join(dir, "private-key.pem")
+	require.NoError(t, os.WriteFile(privateKey, []byte("-----BEGIN PRIVATE KEY-----\nt0ken-s3cret\n-----END PRIVATE KEY-----\n"), 0600))
+	certificate := filepath.Join(dir, "certificate.pem")
+	require.NoError(t, os.WriteFile(certificate, []byte("-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n"), 0600))
+	const notAPath = ": a path is expected, not the content of a file: the value has a line break or another control character"
+	// the error of the operating system for a file that is not there
+	notThere := syscall.ENOENT.Error()
 	// and with a seed that its loader refuses: no error has the seed
 	openVariable := filepath.Join(dir, "open-variable.yaml")
 	require.NoError(t, os.WriteFile(openVariable, []byte("issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n    seed: t0ken-s3cret$"+"{\n"), 0600))
@@ -612,11 +626,11 @@ func Test_App_DryRun_Start(t *testing.T) {
 			err:      noService,
 		},
 		{
-			name:      "jwt_provider_missing",
-			override:  "auth: {jwt_provider: '" + missing + "'}\n",
-			args:      wfe,
-			errPrefix: "unable to read file: open " + missing + ": ",
-			cause:     os.ErrNotExist,
+			name:     "jwt_provider_missing",
+			override: "auth: {jwt_provider: '" + missing + "'}\n",
+			args:     wfe,
+			err:      "auth.jwt_provider: unable to read file: " + notThere,
+			cause:    os.ErrNotExist,
 		},
 		{
 			// the aia listener has no service that signs a token
@@ -638,11 +652,11 @@ func Test_App_DryRun_Start(t *testing.T) {
 		},
 		{
 			// the cache of a process, which the dry run builds
-			name:      "jwt_provider_missing_memory_cache",
-			override:  "cache: {provider: memory}\nauth: {jwt_provider: '" + missing + "'}\n",
-			args:      wfe,
-			errPrefix: "unable to read file: open " + missing + ": ",
-			cause:     os.ErrNotExist,
+			name:     "jwt_provider_missing_memory_cache",
+			override: "cache: {provider: memory}\nauth: {jwt_provider: '" + missing + "'}\n",
+			args:     wfe,
+			err:      "auth.jwt_provider: unable to read file: " + notThere,
+			cause:    os.ErrNotExist,
 		},
 		{
 			// neither run panics on it
@@ -692,11 +706,55 @@ func Test_App_DryRun_Start(t *testing.T) {
 			errPrefix: "invalid redis address: ",
 		},
 		{
-			name:      "redis_client_tls_missing",
-			override:  "cache: {redis: {client_tls: {trusted_ca: '" + missing + "'}}}\n",
-			args:      wfe,
-			errPrefix: "client_tls: ",
-			cause:     os.ErrNotExist,
+			name:     "redis_client_tls_missing",
+			override: "cache: {redis: {client_tls: {trusted_ca: '" + missing + "'}}}\n",
+			args:     wfe,
+			err:      "cache.redis.client_tls.trusted_ca: unable to read file: " + notThere,
+			cause:    os.ErrNotExist,
+		},
+		{
+			// a setting that names a file, written as a reference to the
+			// file: the configuration loader puts the content of the file
+			// into the setting, which is not read as a name, and no error
+			// has it
+			name:     "jwt_provider_reference",
+			override: "auth: {jwt_provider: 'file://" + provider + "'}\n",
+			args:     wfe,
+			err:      "auth.jwt_provider" + notAPath,
+		},
+		{
+			// one line passes for a name: the error of the file that is not
+			// there has the setting and not its value
+			name:     "jwt_provider_reference_of_one_line",
+			override: "auth: {jwt_provider: 'file://" + oneLine + "'}\n",
+			args:     wfe,
+			err:      "auth.jwt_provider: unable to read file: " + notThere,
+			cause:    os.ErrNotExist,
+		},
+		{
+			// beside a certificate that is named by its path
+			name:     "redis_client_tls_key_reference",
+			override: "cache: {redis: {client_tls: {cert: '" + certificate + "', key: 'file://" + privateKey + "'}}}\n",
+			args:     wfe,
+			err:      "cache.redis.client_tls.key" + notAPath,
+		},
+		{
+			name:     "oauth2_clients_reference",
+			override: "auth: {oauth2_clients: 'file://" + provider + "'}\n",
+			args:     wfe,
+			err:      "auth.oauth2_clients" + notAPath,
+		},
+		{
+			name:     "profile_catalog_reference",
+			override: "ca: {profile_catalog: 'file://" + provider + "'}\n",
+			args:     backend,
+			err:      "ca.profile_catalog" + notAPath,
+		},
+		{
+			name:     "key_provider_config_reference",
+			override: "ca: {key_providers: [{name: issuing, config: 'file://" + provider + "'}]}\n",
+			args:     backend,
+			err:      "ca.key_providers[0].config" + notAPath,
 		},
 		{
 			// the registry of a signing pod takes the data protection

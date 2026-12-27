@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-101.
+not, since an item is removed when it is fixed. The next free ID is F-103.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -40,6 +40,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-096 | internal/ca: NewRegistry, NewOrgKeyProviders | The caches of the issuer registry run until the process ends | correctness | LOW      | Open           |
 | F-098 | server/service/backend: SignCertificate | A certificate whose row the database refuses is signed first | correctness | MEDIUM   | Open           |
 | F-099 | api/cli: TestParse | The test fails on a machine where a server listens on port 8880 | test gap    | LOW      | Open           |
+| F-102 | server/appcontainer: provideCrypto, provideDb; porto/gserver: the TLS files of a listener | The form of some settings that name a file is not checked before they are read | correctness | LOW      | Open           |
 
 ## Details
 
@@ -373,3 +374,18 @@ subject is stored.
 connect to `localhost:8880`, the address of the WFE in the dev configuration.
 On a machine where an instance listens there the connection succeeds and the
 test fails. Fix: use the address of a listener that the test opened and closed.
+
+### F-102: The form of some settings that name a file is not checked
+
+`config.CheckPath` refuses the value of a setting that names a file or a folder
+when the value cannot be a path, with an error that has the name of the setting
+and not its value. It is applied to `auth.jwt_provider`, `auth.oauth2_clients`,
+the files of `cache.redis.client_tls`, `ca.profile_catalog` and the `config` of
+`ca.key_providers`. The same check is missing for `crypto_provider.default` and
+`crypto_provider.providers` (`provideCrypto`), `sql.migrations_dir`
+(`provideDb`) and the files of `server_tls` of a listener (`cert`, `key`,
+`trusted_ca`, `client_ca`, which porto reads as the listener starts): the error
+of a file that cannot be read repeats the value of the setting as it is. Fix:
+run the check on these settings where the start and the dry run both pass
+(`checkCrypto`, a check before `provideDb`, `App.loadConfig` for the
+listeners).

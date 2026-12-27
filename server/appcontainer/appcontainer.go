@@ -17,6 +17,7 @@ import (
 	"github.com/effective-security/porto/pkg/discovery"
 	"github.com/effective-security/porto/pkg/revocation"
 	"github.com/effective-security/porto/pkg/tasks"
+	"github.com/effective-security/porto/pkg/tlsconfig"
 	"github.com/effective-security/trustyca/api/client"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/ca"
@@ -242,11 +243,17 @@ func provideDiscovery() (discovery.Discovery, error) {
 // An error names the file and has no value of it: the file holds the seeds
 // or the private key of the tokens, and the errors of the loader and of the
 // key parsers quote the values they refuse (tokenFileError,
-// tokenProviderError).
+// tokenProviderError). The name of the file is checked first: a value that
+// cannot be a path is refused before it is read (config.CheckPath), and the
+// error of a file that cannot be read has the setting and not its value.
 func loadTokenProvider(cfg *config.Configuration, crypto *cryptoprov.Crypto) (jwt.Provider, error) {
 	file := cfg.Auth.JWT
 	if file == "" {
 		return nil, nil
+	}
+	err := config.CheckPath(settingTokenProvider, file)
+	if err != nil {
+		return nil, err
 	}
 	pcfg, err := jwt.LoadProviderConfig(file)
 	if err != nil {
@@ -270,6 +277,22 @@ func loadTokenProvider(cfg *config.Configuration, crypto *cryptoprov.Crypto) (jw
 	return provider, nil
 }
 
+// The settings that name a file or a folder, by the names of the
+// configuration, for the errors that have the setting and not its value
+const (
+	settingTokenProvider     = "auth.jwt_provider"
+	settingRedisTLSCert      = "cache.redis.client_tls.cert"
+	settingRedisTLSKey       = "cache.redis.client_tls.key"
+	settingRedisTLSTrustedCA = "cache.redis.client_tls.trusted_ca"
+	settingProfileCatalog    = "ca.profile_catalog"
+	// with the index of the key provider
+	settingKeyProviderConfig = "ca.key_providers[%d].config"
+
+	// fileUnread is said of a file of a setting that cannot be read, before
+	// the error of the operating system without the path
+	fileUnread = "unable to read file"
+)
+
 // What the file of a token provider is refused for, with the file
 const (
 	tokenFileInvalid = "auth.jwt_provider: %s: cannot be loaded: its content is not valid"
@@ -277,7 +300,7 @@ const (
 	tokenFileInvalidLine = tokenFileInvalid + " (line %s)"
 	// when the decoder gives no line: the document, or what a value names
 	tokenFileUnresolved = tokenFileInvalid + ", or a variable, a file or a secret that a value of it names cannot be read"
-	tokenFileUnread     = "unable to read file"
+	tokenFileUnread     = settingTokenProvider + ": " + fileUnread
 	tokenKidNoKey       = "auth.jwt_provider: %s: kid names no entry of keys"
 	tokenPrivateKey     = "auth.jwt_provider: %s: private_key cannot be loaded"
 	tokenProviderFailed = "auth.jwt_provider: %s: the provider cannot be built"
@@ -302,14 +325,17 @@ var yamlErrorLine = regexp.MustCompile("^yaml: (?:unmarshal errors:\n  )?line ([
 // and its errors quote them: the value with a variable it cannot expand,
 // the name of what a value names, the text that a decoder refuses.
 //
-// Kept are the error of the operating system for the file itself, with its
-// path, which is the cause (os.ErrNotExist), and the errors of xpki that
-// have the file only. Any other error is answered by a fixed text, with the
-// line of the document when its YAML decoder gives one.
+// Kept are the error of the operating system for the file itself, which is
+// the cause (os.ErrNotExist), and the errors of xpki that have the file
+// only. The first is returned with the setting and without the path: the
+// path of a file that was not read is the value of the setting as it is, and
+// a seed written where the name of the file belongs is one line that passes
+// for a path. Any other error is answered by a fixed text, with the line of
+// the document when its YAML decoder gives one.
 func tokenFileError(file string, err error) error {
 	var perr *fs.PathError
 	if errors.As(err, &perr) && perr.Path == file {
-		return errors.WithMessage(perr, tokenFileUnread)
+		return errors.WithMessage(perr.Err, tokenFileUnread)
 	}
 	text := err.Error()
 	if text == fmt.Sprintf(xpkiMissingKid, file) || text == fmt.Sprintf(xpkiMissingKeys, file) {
@@ -526,15 +552,51 @@ const (
 	cacheRedis = "redis"
 )
 
-// checkCache checks the provider of the cache: its name, and that a Redis
-// has its settings. provideCache runs it before it builds, and a dry run in
-// the place of building a Redis (DryRun), so these refusals are the same in
-// both.
+// redisTLSFile is a file of the `client_tls` of a Redis: the name of its
+// setting and its value
+type redisTLSFile struct {
+	setting string
+	path    string
+}
+
+// redisTLSFiles returns the files of the `client_tls` of a Redis, in the
+// order in which porto reads them
+func redisTLSFiles(tls *tlsconfig.ClientTLS) []redisTLSFile {
+	return []redisTLSFile{
+		{
+			setting: settingRedisTLSTrustedCA,
+			path:    tls.TrustedCAFile,
+		},
+		{
+			setting: settingRedisTLSCert,
+			path:    tls.CertFile,
+		},
+		{
+			setting: settingRedisTLSKey,
+			path:    tls.KeyFile,
+		},
+	}
+}
+
+// checkCache checks the provider of the cache: its name, that a Redis has
+// its settings, and that the files of its `client_tls` are named by what
+// can be a path (config.CheckPath), before porto reads them. provideCache
+// runs it before it builds, and a dry run in the place of building a Redis
+// (DryRun), so these refusals are the same in both.
 func checkCache(cfg *config.Configuration) error {
 	switch cfg.Cache.Provider {
 	case cacheRedis:
-		if rcfg := cfg.Cache.Redis; rcfg == nil || rcfg.Server == "" {
+		rcfg := cfg.Cache.Redis
+		if rcfg == nil || rcfg.Server == "" {
 			return errors.New("invalid redis config")
+		}
+		if rcfg.ClientTLS != nil {
+			for _, file := range redisTLSFiles(rcfg.ClientTLS) {
+				err := config.CheckPath(file.setting, file.path)
+				if err != nil {
+					return err
+				}
+			}
 		}
 	case "memory", "default", "":
 	default:
@@ -564,7 +626,8 @@ var (
 
 	// redisOptions are the options of the address whose value go-redis
 	// checks as it parses the address (TestCheckCache tries each one): an
-	// error names an option only when it is one of these
+	// error names an option only when it is one of these. skip_verify is
+	// an option of an address with TLS only (rediss).
 	redisOptions = []string{
 		"auth_empty_password",
 		"conn_max_idle_time",
@@ -574,6 +637,7 @@ var (
 		"context_timeout_enabled",
 		"dial_timeout",
 		"dialer_retries",
+		"dialer_retry_timeout",
 		"disable_identity",
 		"idle_timeout",
 		"max_active_conns",
@@ -594,6 +658,7 @@ var (
 		"protocol",
 		"read_buffer_size",
 		"read_timeout",
+		"skip_verify",
 		"write_buffer_size",
 		"write_timeout",
 	}
@@ -652,8 +717,9 @@ func redisAddressProblem(server, text string) string {
 // so the files are read once. They are repeated here in the order of porto,
 // since porto has no function that runs them without building the client,
 // and TestCheckCache compares the two: both refuse the same settings, the
-// error of `client_tls` is the one of porto, and the error of an address is
-// the one of checkRedisAddress, which provideCache returns too.
+// error of `client_tls` is the one of porto or, for a file that cannot be
+// read, the one of redisTLSError, and the error of an address is the one of
+// checkRedisAddress; provideCache returns the same two.
 func checkRedis(rcfg *cache.RedisConfig) error {
 	err := checkRedisAddress(rcfg.Server)
 	if err != nil {
@@ -662,10 +728,29 @@ func checkRedis(rcfg *cache.RedisConfig) error {
 	if rcfg.ClientTLS != nil {
 		_, err = rcfg.ClientTLS.Config()
 		if err != nil {
-			return errors.WithMessage(err, "client_tls")
+			return redisTLSError(rcfg.ClientTLS, errors.WithMessage(err, "client_tls"))
 		}
 	}
 	return nil
+}
+
+// redisTLSError returns the error of the `client_tls` of a Redis for the
+// error of porto. For a file that cannot be read it is the error of the
+// operating system with the name of the setting and without the path: the
+// path of a file that was not read is the value of the setting as it is,
+// and the key is the setting of a secret. Any other error is the one of
+// porto, which has at most a path that was read.
+func redisTLSError(tls *tlsconfig.ClientTLS, err error) error {
+	var perr *fs.PathError
+	if tls == nil || !errors.As(err, &perr) {
+		return err
+	}
+	for _, file := range redisTLSFiles(tls) {
+		if file.path != "" && file.path == perr.Path {
+			return errors.WithMessagef(perr.Err, "%s: %s", file.setting, fileUnread)
+		}
+	}
+	return err
 }
 
 // provideCache returns the cache of the deployment: Redis, which its instances
@@ -674,7 +759,8 @@ func checkRedis(rcfg *cache.RedisConfig) error {
 // one that is evicted can be replayed. The provider is checked first
 // (checkCache); porto checks the settings of a Redis as it builds the client.
 // When porto refuses the address, the error is the one of checkRedisAddress,
-// which has nothing of the address.
+// which has nothing of the address, and the error of a file of `client_tls`
+// that cannot be read is the one of redisTLSError.
 func provideCache(cfg *config.Configuration, closer CloseRegistrator) (cache.Provider, error) {
 	err := checkCache(cfg)
 	if err != nil {
@@ -688,7 +774,7 @@ func provideCache(cfg *config.Configuration, closer CloseRegistrator) (cache.Pro
 			if aerr != nil {
 				return nil, aerr
 			}
-			return nil, err
+			return nil, redisTLSError(cfg.Cache.Redis.ClientTLS, err)
 		}
 	} else {
 		p = cache.NewMemoryProvider(cacheRootKey)
@@ -960,9 +1046,11 @@ type caSettings struct {
 
 // checkCA checks what provideCA refuses of the `ca` section before it loads a
 // key provider, and builds nothing that runs: what the prod environment does
-// not allow, the settings of the key providers of the orgs, the templates of
-// the profile catalog and the public addresses of the issuers. provideCA runs
-// it first, and a dry run runs it alone (DryRun).
+// not allow, the form of what names a folder or a file (the profile catalog
+// and the configuration of each key provider: config.CheckPath), the
+// settings of the key providers of the orgs, the templates of the profile
+// catalog and the public addresses of the issuers. provideCA runs it first,
+// and a dry run runs it alone (DryRun).
 func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) (*caSettings, error) {
 	if cfg.CA.AllowSoftwareKeys && cfg.Service.Environment == config.EnvironmentProd {
 		return nil, errors.New("ca.allow_software_keys is not allowed in the prod environment: issuer keys must live in a crypto provider")
@@ -970,6 +1058,18 @@ func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb
 	orgProviders := &cfg.CA.OrgKeyProviders
 	if orgProviders.AWSEndpoint != "" && cfg.Service.Environment == config.EnvironmentProd {
 		return nil, errors.New("ca.org_key_providers.aws_endpoint is not allowed in the prod environment: it is the address of an emulator")
+	}
+	// what the section names as a folder or a file is checked before it is
+	// read: the key providers are loaded after these checks
+	err := config.CheckPath(settingProfileCatalog, cfg.CA.ProfileCatalog)
+	if err != nil {
+		return nil, err
+	}
+	for i, kc := range cfg.CA.KeyProviders {
+		err = config.CheckPath(fmt.Sprintf(settingKeyProviderConfig, i), kc.Config)
+		if err != nil {
+			return nil, err
+		}
 	}
 	settings := new(caSettings)
 	// an instance that takes no new provider of an org still signs with the
@@ -982,16 +1082,15 @@ func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb
 			TTL:          cfg.CA.IssuerCacheTTL,
 			RetireDelay:  retireDelay(cfg),
 		}
-		err := settings.orgProviders.Validate()
+		err = settings.orgProviders.Validate()
 		if err != nil {
 			return nil, errors.WithMessage(err, "ca.org_key_providers")
 		}
 	}
-	var err error
 	if dir := cfg.CA.ProfileCatalog; dir != "" {
 		settings.catalog, err = ca.LoadCatalog(dir)
 		if err != nil {
-			return nil, errors.WithMessagef(err, "ca.profile_catalog: %s", dir)
+			return nil, errors.WithMessagef(err, settingProfileCatalog+": %s", dir)
 		}
 		logger.KV(xlog.NOTICE,
 			"status", "profile_catalog_loaded",

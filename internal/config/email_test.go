@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -22,6 +23,28 @@ func TestNormalEmail(t *testing.T) {
 	} {
 		assert.Equal(t, exp, NormalEmail(email), "%q", email)
 	}
+}
+
+// TestLoadOAuth2Clients_Path covers the name of the file: one that cannot be
+// a path is refused before it is read, with an error that has the setting
+// and not the value, and a file that is not there is the error of the
+// operating system
+func TestLoadOAuth2Clients_Path(t *testing.T) {
+	t.Parallel()
+	const token = "t0ken-s3cret"
+
+	_, err := LoadOAuth2Clients("clients:\n  - client_secret: " + token + "\n")
+	require.EqualError(t, err, "auth.oauth2_clients: a path is expected, not the content of a file: the value has a line break or another control character")
+	assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+
+	missing := filepath.Join(t.TempDir(), "missing.yaml")
+	_, err = LoadOAuth2Clients(missing)
+	require.ErrorIs(t, err, os.ErrNotExist)
+	assert.ErrorContains(t, err, "auth.oauth2_clients: unable to read file: open "+missing+": ")
+
+	cfg, err := LoadOAuth2Clients("")
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Clients)
 }
 
 // TestLoadOAuth2Clients_Duplicate covers two clients that list one entry,

@@ -4,13 +4,13 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -979,25 +979,60 @@ func TestLoadTokenProvider(t *testing.T) {
 		})
 	}
 
-	// a file that cannot be read keeps the error of the operating system,
-	// which has its path only
-	for name, file := range map[string]string{
-		"missing":   filepath.Join(dir, "missing.yaml"),
-		"directory": dir,
+	// the name of the file: a value that cannot be a path is refused before
+	// it is read, and a file that cannot be read is the error of the
+	// operating system with the setting and without the path, which is the
+	// value as it is: one line of content, a seed where the name belongs,
+	// would be in it
+	const (
+		unreadFile = "auth.jwt_provider: unable to read file: "
+		notAPath   = "auth.jwt_provider: a path is expected, not the content of a file: "
+	)
+	for _, tc := range []struct {
+		name  string
+		file  string
+		err   string
+		cause error
+	}{
+		{
+			name:  "missing",
+			file:  filepath.Join(dir, "missing.yaml"),
+			err:   unreadFile + syscall.ENOENT.Error(),
+			cause: os.ErrNotExist,
+		},
+		{
+			name: "directory",
+			file: dir,
+			err:  unreadFile + syscall.EISDIR.Error(),
+		},
+		{
+			name:  "content_of_one_line",
+			file:  token,
+			err:   unreadFile + syscall.ENOENT.Error(),
+			cause: os.ErrNotExist,
+		},
+		{
+			name: "content",
+			file: oneKey + token + "\n",
+			err:  notAPath + "the value has a line break or another control character",
+		},
+		{
+			name: "long_content",
+			file: token + strings.Repeat("a", config.MaxPathLen),
+			err:  notAPath + "the value is longer than 4096 bytes",
+		},
 	} {
-		cfg := &config.Configuration{Auth: config.Auth{JWT: file}}
+		cfg := &config.Configuration{Auth: config.Auth{JWT: tc.file}}
 		_, err = loadTokenProvider(cfg, nil)
-		require.Error(t, err, name)
 		_, _, built := provideJwt(cfg, nil, nil, nil)
-		require.Error(t, built, name)
-		assert.Equal(t, err.Error(), built.Error(), name)
-		var perr *fs.PathError
-		require.ErrorAs(t, err, &perr, name)
-		assert.Equal(t, file, perr.Path, name)
-		assert.EqualError(t, err, "unable to read file: "+perr.Error(), name)
-		if name == "missing" {
-			assert.ErrorIs(t, err, os.ErrNotExist)
-			assert.ErrorIs(t, built, os.ErrNotExist)
+		for _, e := range []error{err, built} {
+			require.EqualError(t, e, tc.err, tc.name)
+			if tc.cause != nil {
+				assert.ErrorIs(t, e, tc.cause, tc.name)
+			}
+			text := fmt.Sprintf("%+v", e)
+			assert.NotContains(t, text, tc.file, tc.name)
+			assert.NotContains(t, text, "t0ken", tc.name)
 		}
 	}
 }
@@ -1475,6 +1510,35 @@ func TestDryRun_Checks(t *testing.T) {
 	assert.NoError(t, registry(cfg, nil, nil))
 	_, err = provideCA(cfg, nil, nil)
 	assert.ErrorContains(t, err, "ca.key_providers: unable to load issuing")
+	// what names a file or a folder with a value that cannot be a path is
+	// refused before it is read, by the dry run and by the constructor
+	const (
+		token    = "t0ken-s3cret"
+		notAPath = ": a path is expected, not the content of a file: the value has a line break or another control character"
+	)
+	for _, tc := range []struct {
+		set func(value string)
+		err string
+	}{
+		{
+			set: func(value string) { cfg.CA.KeyProviders[0].Config = value },
+			err: "ca.key_providers[0].config" + notAPath,
+		},
+		{
+			set: func(value string) { cfg.CA.ProfileCatalog = value },
+			err: "ca.profile_catalog" + notAPath,
+		},
+	} {
+		tc.set("manufacturer: test\npin: " + token + "\n")
+		err = registry(cfg, nil, nil)
+		_, exp = provideCA(cfg, nil, nil)
+		for _, e := range []error{err, exp} {
+			require.EqualError(t, e, tc.err)
+			assert.NotContains(t, fmt.Sprintf("%+v", e), token)
+		}
+		tc.set("")
+	}
+	cfg.CA.KeyProviders[0].Config = missing
 	cfg.Service.Environment = config.EnvironmentProd
 	cfg.CA.AllowSoftwareKeys = true
 	err = registry(cfg, nil, nil)
@@ -1498,9 +1562,12 @@ func TestCheckCache(t *testing.T) {
 		path     = "p4thOfRedis"
 		option   = "opt10nOfRedis"
 		value    = "v4lueOfRedis"
+		// token is in the value of a file of client_tls that is not a path
+		token = "t0ken-s3cret"
 
 		credentials = user + ":" + password + "@"
 		address     = "redis://" + credentials + host + ":1"
+		tlsAddress  = "rediss://" + credentials + host + ":1"
 
 		notParsed     = "invalid redis address: cache.redis.server cannot be parsed"
 		notParsedTCP  = notParsed + " as an address of the scheme redis"
@@ -1509,8 +1576,18 @@ func TestCheckCache(t *testing.T) {
 		badOption     = "invalid redis address: an option of the address is not supported"
 		badMinIdle    = "invalid redis address: the value of the option min_idle_conns is not valid"
 		noRedisConfig = "invalid redis config"
+
+		local      = "redis://localhost:1"
+		tlsSetting = "cache.redis.client_tls."
+		unreadFile = ": unable to read file: "
+		notAPath   = ": a path is expected, not the content of a file: the value has a line break or another control character"
+		pem        = "-----BEGIN PRIVATE KEY-----\n" + token + "\n-----END PRIVATE KEY-----"
 	)
-	missing := filepath.Join(t.TempDir(), "missing.pem")
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing.pem")
+	// a file that is there, and has no certificate and no key
+	other := filepath.Join(dir, "other.pem")
+	require.NoError(t, os.WriteFile(other, []byte("other\n"), 0600))
 	redisCache := func(server string, clientTLS *tlsconfig.ClientTLS) config.Cache {
 		return config.Cache{
 			Provider: "redis",
@@ -1544,7 +1621,7 @@ func TestCheckCache(t *testing.T) {
 		require.EqualError(t, built, err.Error(), "the error of the constructor")
 		for _, e := range []error{err, built} {
 			text := fmt.Sprintf("%+v", e)
-			for _, part := range []string{user, password, host, path, option, value} {
+			for _, part := range []string{user, password, host, path, option, value, token} {
 				require.NotContains(t, text, part)
 			}
 		}
@@ -1673,13 +1750,87 @@ func TestCheckCache(t *testing.T) {
 			err:   "invalid redis address: the path of the unix socket is empty",
 		},
 		{
-			name: "redis_client_tls",
-			cache: redisCache("redis://localhost:1", &tlsconfig.ClientTLS{
+			name:  "redis_skip_verify",
+			cache: redisCache(tlsAddress+"?skip_verify="+value, nil),
+			redis: true,
+			err:   "invalid redis address: the value of the option skip_verify is not valid",
+		},
+		{
+			// it is no option of an address without TLS
+			name:  "redis_skip_verify_without_tls",
+			cache: redisCache(address+"?skip_verify=true", nil),
+			redis: true,
+			err:   badOption,
+		},
+		{
+			name:  "redis_dialer_retry_timeout",
+			cache: redisCache(address+"?dialer_retry_timeout=-1s", nil),
+			redis: true,
+			err:   "invalid redis address: the value of the option dialer_retry_timeout is not valid",
+		},
+		{
+			// a file that cannot be read: the setting, and not its value
+			name: "redis_client_tls_trusted_ca_missing",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
 				TrustedCAFile: missing,
+			}),
+			redis: true,
+			err:   tlsSetting + "trusted_ca" + unreadFile + syscall.ENOENT.Error(),
+			cause: os.ErrNotExist,
+		},
+		{
+			name: "redis_client_tls_cert_missing",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				CertFile: missing,
+				KeyFile:  other,
+			}),
+			redis: true,
+			err:   tlsSetting + "cert" + unreadFile + syscall.ENOENT.Error(),
+			cause: os.ErrNotExist,
+		},
+		{
+			// one line where the name of the key belongs is read as a name
+			name: "redis_client_tls_key_of_one_line",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				CertFile: other,
+				KeyFile:  token,
+			}),
+			redis: true,
+			err:   tlsSetting + "key" + unreadFile + syscall.ENOENT.Error(),
+			cause: os.ErrNotExist,
+		},
+		{
+			// the error of porto for a file that was read has its path
+			name: "redis_client_tls_without_certificates",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				TrustedCAFile: other,
 			}),
 			redis:     true,
 			errPrefix: "client_tls: ",
-			cause:     os.ErrNotExist,
+		},
+		{
+			// the content of a file where its name belongs is not read
+			name: "redis_client_tls_key_content",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				CertFile: other,
+				KeyFile:  pem,
+			}),
+			err: tlsSetting + "key" + notAPath,
+		},
+		{
+			name: "redis_client_tls_cert_content",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				CertFile: pem,
+				KeyFile:  other,
+			}),
+			err: tlsSetting + "cert" + notAPath,
+		},
+		{
+			name: "redis_client_tls_trusted_ca_content",
+			cache: redisCache(local, &tlsconfig.ClientTLS{
+				TrustedCAFile: pem,
+			}),
+			err: tlsSetting + "trusted_ca" + notAPath,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1690,8 +1841,7 @@ func TestCheckCache(t *testing.T) {
 			case tc.errPrefix != "":
 				require.Error(t, err)
 				assert.True(t, strings.HasPrefix(err.Error(), tc.errPrefix), "%v", err)
-				// the files of client_tls have nothing of the address: the
-				// error is the one of porto
+				// the error of porto
 				_, perr := cache.NewRedisProvider(*tc.cache.Redis, cacheRootKey)
 				assert.EqualError(t, perr, err.Error(), "the error of porto")
 			default:
@@ -1703,9 +1853,10 @@ func TestCheckCache(t *testing.T) {
 		})
 	}
 
-	// an error names an option when go-redis checks its value
+	// an error names an option when go-redis checks its value, which it
+	// does for each of them in an address with TLS
 	for _, name := range redisOptions {
-		err := check(t, redisCache(address+"?"+name+"="+value, nil), true)
+		err := check(t, redisCache(tlsAddress+"?"+name+"="+value, nil), true)
 		assert.EqualError(t, err, "invalid redis address: the value of the option "+name+" is not valid")
 	}
 	// and no other text of go-redis is taken for the name of an option
