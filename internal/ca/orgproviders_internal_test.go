@@ -39,6 +39,10 @@ const (
 	// log line may have
 	loadOrg    = 7
 	loadSecret = "do-not-show-this-external-id"
+	// logRepo and logPackage name the logger of the package, for a test
+	// that reads its DEBUG lines
+	logRepo    = "github.com/effective-security/trustyca/internal"
+	logPackage = "ca"
 )
 
 // noRows is a store that no test of this file reads
@@ -117,9 +121,11 @@ type retireFixture struct {
 	gate     chan struct{}
 	entering chan struct{}
 	// next is the client that the next load returns, a new one without it,
-	// and failNext the error that it fails with in the place of a client
-	next     *closedClient
-	failNext error
+	// failNext the error that it fails with in the place of a client, and
+	// panicNext what it panics with
+	next      *closedClient
+	failNext  error
+	panicNext any
 	// afters counts how many times Close asked for the end of its wait
 	afters atomic.Int32
 }
@@ -142,8 +148,14 @@ func newRetireFixture(t *testing.T, retireDelay time.Duration) *retireFixture {
 		f.afters.Add(1)
 		return f.limit
 	}
-	// every test closes the providers itself, with what it expects of it
-	t.Cleanup(func() { _ = o.Close() })
+	// every test closes the providers itself, with what it expects of it;
+	// after a test that failed, Close may wait for a load that it left
+	t.Cleanup(func() {
+		select {
+		case <-f.close():
+		case <-time.After(waitLimit):
+		}
+	})
 	return f
 }
 
@@ -152,12 +164,15 @@ func newRetireFixture(t *testing.T, retireDelay time.Duration) *retireFixture {
 func (f *retireFixture) open(cryptoprov.TokenConfig, *cryptoprov.Credentials) (cryptoprov.Provider, error) {
 	f.mu.Lock()
 	gate, entering := f.gate, f.entering
-	client, err := cmp.Or(f.next, new(closedClient)), f.failNext
-	f.gate, f.entering, f.next, f.failNext = nil, nil, nil, nil
+	client, err, panics := cmp.Or(f.next, new(closedClient)), f.failNext, f.panicNext
+	f.gate, f.entering, f.next, f.failNext, f.panicNext = nil, nil, nil, nil, nil
 	f.mu.Unlock()
 	if gate != nil {
 		close(entering)
 		<-gate
+	}
+	if panics != nil {
+		panic(panics)
 	}
 	if err != nil {
 		return nil, err
@@ -189,6 +204,67 @@ func (f *retireFixture) returns(name string, call func() error) error {
 		require.Fail(f.t, "the call waits", name)
 		return nil
 	}
+}
+
+// loadResult is what a load of a test returned: a lookup its provider, a
+// Refresh none
+type loadResult struct {
+	kp  *KeyProvider
+	err error
+}
+
+// loader returns the call that loads the provider of row 1: a lookup that
+// read the row, or a Refresh with a newer row over the provider of the row,
+// which the fixture loads first
+func (f *retireFixture) loader(refresh bool) func() (*KeyProvider, error) {
+	f.t.Helper()
+	o, ctx := f.o, f.t.Context()
+	started := time.Now().Add(-time.Hour)
+	row := f.row(1, started)
+	lookup := func() (*KeyProvider, error) {
+		return o.load(ctx, o.generation(loadOrg), row)
+	}
+	if !refresh {
+		return lookup
+	}
+	_, err := lookup()
+	require.NoError(f.t, err)
+	newer := f.row(1, started.Add(time.Second))
+	return func() (*KeyProvider, error) {
+		return nil, o.Refresh(ctx, newer)
+	}
+}
+
+// start runs a load on a goroutine of its own, and returns the channel of
+// what it returns
+func (f *retireFixture) start(call func() (*KeyProvider, error)) <-chan loadResult {
+	result := make(chan loadResult, 1)
+	go func() {
+		var res loadResult
+		res.kp, res.err = call()
+		result <- res
+	}()
+	return result
+}
+
+// holdEnd makes the next load wait when its provider is in memory or
+// retired, before the load ends: it returns the channel that is closed when
+// the load is there, and what lets it go on, which the end of the test calls
+// too. No load may be on its way when it is called.
+func (f *retireFixture) holdEnd() (entered <-chan struct{}, release func()) {
+	in, out := make(chan struct{}), make(chan struct{})
+	var hold, free sync.Once
+	f.o.held = func() {
+		hold.Do(func() {
+			close(in)
+			<-out
+		})
+	}
+	release = func() {
+		free.Do(func() { close(out) })
+	}
+	f.t.Cleanup(release)
+	return in, release
 }
 
 // hold makes the next load wait for its client: it returns the channel that
@@ -942,6 +1018,288 @@ func TestOrgKeyProviders_Close_LoadFails(t *testing.T) {
 			}
 			require.Len(t, clients, former)
 			requireEnded(t, clients...)
+		})
+	}
+}
+
+// TestOrgKeyProviders_Close_LoadHeld covers a load that has put its provider
+// in memory and has not ended when Close runs, to its end: Close closes the
+// provider with the memory, and waits for the load or names it in its error.
+// The load then returns the closed error and no provider, a Refresh the
+// closed error: the end of a load and what it returns are one step.
+func TestOrgKeyProviders_Close_LoadHeld(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		// refresh loads by Refresh, over a provider in memory
+		refresh bool
+		// late ends the load after the limit of Close
+		late bool
+	}{
+		{
+			name: "a lookup that ends in time",
+		},
+		{
+			name: "a lookup that ends late",
+			late: true,
+		},
+		{
+			name:    "a Refresh that ends in time",
+			refresh: true,
+		},
+		{
+			name:    "a Refresh that ends late",
+			refresh: true,
+			late:    true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newRetireFixture(t, time.Hour)
+			o := f.o
+			call := f.loader(tc.refresh)
+			entered, release := f.holdEnd()
+			result := f.start(call)
+			<-entered
+			// the provider is in memory, and the load has not ended
+			require.Equal(t, 1, o.loaded.Len())
+			require.Equal(t, 1, f.loads())
+			clients := f.clients()
+			for _, client := range clients {
+				require.Zero(t, client.closes.Load())
+			}
+
+			// Close closes what is in memory, the provider of the load
+			// among it, and waits for the load
+			done := f.closeWaiting()
+			requireEnded(t, clients...)
+			f.requireOpen(done, 0)
+			require.Zero(t, o.loaded.Len())
+			if tc.late {
+				close(f.limit)
+				assert.EqualError(t, <-done, "key provider "+xdb.IDString(1)+" is still being loaded: "+ErrCloseTimeout.Error())
+			}
+			release()
+			if !tc.late {
+				require.NoError(t, <-done)
+			}
+
+			res := <-result
+			require.ErrorIs(t, res.err, ErrOrgKeyProvidersClosed)
+			assert.Nil(t, res.kp, "a load that Close waited for or named returns no provider")
+			assert.Zero(t, o.loaded.Len())
+			assert.Zero(t, f.loads())
+			assert.Empty(t, f.waiting())
+			// the load retired nothing more: a second close would be counted
+			assert.Zero(t, o.unclosed.Load())
+			require.Len(t, f.clients(), len(clients))
+			for _, client := range clients {
+				assert.Equal(t, int32(1), client.closes.Load(), "closed once")
+				assert.Equal(t, int32(1), client.ended.Load())
+			}
+		})
+	}
+}
+
+// TestOrgKeyProviders_Close_LoadBeforeMemory covers a load that ends when
+// Close has begun and has not emptied the memory yet: the load returns the
+// closed error, and its provider has left the memory and is retired, so
+// Close closes it, once
+func TestOrgKeyProviders_Close_LoadBeforeMemory(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		refresh bool
+	}{
+		{
+			name: "a lookup",
+		},
+		{
+			name:    "a Refresh",
+			refresh: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newRetireFixture(t, time.Hour)
+			o := f.o
+			call := f.loader(tc.refresh)
+			entered, release := f.holdEnd()
+			result := f.start(call)
+			<-entered
+			require.Equal(t, 1, o.loaded.Len())
+			// Close as far as its first step
+			o.closed.Store(true)
+			release()
+
+			res := <-result
+			require.ErrorIs(t, res.err, ErrOrgKeyProvidersClosed)
+			assert.Nil(t, res.kp)
+			assert.Zero(t, o.loaded.Len(), "the provider of the load left the memory")
+			assert.Zero(t, f.loads())
+			clients := f.clients()
+			require.Len(t, f.waiting(), len(clients), "every provider is retired")
+			for _, client := range clients {
+				assert.Zero(t, client.closes.Load())
+			}
+
+			// and the rest of it
+			require.NoError(t, o.Close())
+			for _, client := range clients {
+				assert.Equal(t, int32(1), client.closes.Load(), "closed once")
+				assert.Equal(t, int32(1), client.ended.Load())
+			}
+			assert.Zero(t, o.unclosed.Load())
+		})
+	}
+}
+
+// heldLog is the log output of a test that holds the line with a text:
+// entered is closed when the line is written, which then waits for free
+type heldLog struct {
+	text    string
+	entered chan struct{}
+	release chan struct{}
+	hold    sync.Once
+	let     sync.Once
+}
+
+func (w *heldLog) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), w.text) {
+		w.hold.Do(func() {
+			close(w.entered)
+			<-w.release
+		})
+	}
+	return len(p), nil
+}
+
+// free lets the line go on
+func (w *heldLog) free() {
+	w.let.Do(func() { close(w.release) })
+}
+
+// logLevel returns the level of the logger of the package
+func logLevel() xlog.LogLevel {
+	for level := xlog.TRACE; level > xlog.CRITICAL; level-- {
+		if logger.LevelAt(level) {
+			return level
+		}
+	}
+	return xlog.CRITICAL
+}
+
+// TestOrgKeyProviders_Close_LoadInLog covers the opposite order: a load that
+// has ended, with its provider in memory, and is held in the log line of its
+// success when Close runs. Close does not wait for it and does not name it,
+// and closes the provider as it closes one that a caller holds; the lookup
+// returns that provider, and the Refresh no error. It is not parallel: the
+// log formatter and the level of the package are process-wide.
+func TestOrgKeyProviders_Close_LoadInLog(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		refresh bool
+		// status is the line of the load
+		status string
+	}{
+		{
+			name:   "a lookup",
+			status: "status=key_provider_loaded",
+		},
+		{
+			name:    "a Refresh",
+			refresh: true,
+			status:  "status=key_provider_replaced",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRetireFixture(t, time.Hour)
+			o := f.o
+			call := f.loader(tc.refresh)
+			held := &heldLog{
+				text:    tc.status,
+				entered: make(chan struct{}),
+				release: make(chan struct{}),
+			}
+			prev, level := xlog.GetFormatter(), logLevel()
+			xlog.SetFormatter(xlog.NewStringFormatter(held))
+			xlog.SetPackageLogLevel(logRepo, logPackage, xlog.DEBUG)
+			t.Cleanup(func() {
+				xlog.SetPackageLogLevel(logRepo, logPackage, level)
+				xlog.SetFormatter(prev)
+			})
+			// a held line holds every log of the process
+			t.Cleanup(held.free)
+
+			result := f.start(call)
+			select {
+			case <-held.entered:
+			case <-time.After(waitLimit):
+				require.Fail(t, "the load does not log its success")
+			}
+			// the load has ended, and its provider is in memory
+			require.Zero(t, f.loads())
+			require.Equal(t, 1, o.loaded.Len())
+			clients := f.clients()
+
+			// Close does not wait for the load: it needs no limit
+			require.NoError(t, f.returns("Close", o.Close))
+			for _, client := range clients {
+				assert.Equal(t, int32(1), client.closes.Load(), "closed once")
+				assert.Equal(t, int32(1), client.ended.Load())
+			}
+			assert.Zero(t, o.loaded.Len())
+
+			held.free()
+			res := <-result
+			require.NoError(t, res.err, "the load ended before Close began")
+			if !tc.refresh {
+				require.NotNil(t, res.kp)
+				assert.True(t, res.kp.Retired(), "what holds the provider builds again")
+			}
+			assert.Zero(t, o.unclosed.Load())
+			for _, client := range clients {
+				assert.Equal(t, int32(1), client.closes.Load())
+			}
+		})
+	}
+}
+
+// TestOrgKeyProviders_LoadPanics covers a Load of the configuration that
+// panics: the load ends all the same, and the lock of the loads is free, so
+// neither a later load nor Close waits for it
+func TestOrgKeyProviders_LoadPanics(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		refresh bool
+	}{
+		{
+			name: "a lookup",
+		},
+		{
+			name:    "a Refresh",
+			refresh: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newRetireFixture(t, time.Hour)
+			o := f.o
+			call := f.loader(tc.refresh)
+			f.panicNext = closePanic
+			require.PanicsWithValue(t, closePanic, func() {
+				_, _ = call()
+			})
+			require.Zero(t, f.loads(), "the load has ended")
+			require.True(t, o.mu.TryLock())
+			o.mu.Unlock()
+			// the next load of the row works
+			kp, err := o.load(t.Context(), o.generation(loadOrg), f.row(1, time.Now()))
+			require.NoError(t, err)
+			require.NotNil(t, kp)
+			require.NoError(t, f.returns("Close", o.Close))
+			requireEnded(t, f.clients()...)
 		})
 	}
 }
