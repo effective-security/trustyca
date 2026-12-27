@@ -84,6 +84,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func GetUserOrgs\(args ...any\) \(string, string\)](<#GetUserOrgs>)
 - [func IsCurrentCrl\(\) string](<#IsCurrentCrl>)
 - [func IsEmailAdmitted\(\) string](<#IsEmailAdmitted>)
+- [func IsNoRows\(err error\) bool](<#IsNoRows>)
 - [func IsNotFound\(err error\) bool](<#IsNotFound>)
 - [func Limit\(limit uint32\) uint32](<#Limit>)
 - [func ListAPIKeys\(args ...any\) \(string, string\)](<#ListAPIKeys>)
@@ -110,6 +111,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func LockPendingCeremony\(args ...any\) \(string, string\)](<#LockPendingCeremony>)
 - [func MetadataArg\(m xdb.Metadata\) any](<#MetadataArg>)
 - [func MoveCrl\(\) string](<#MoveCrl>)
+- [func NotFound\(err error, table string, id any\) error](<#NotFound>)
 - [func PublishCrl\(args ...any\) \(string, string\)](<#PublishCrl>)
 - [func RegisterAPIKey\(args ...any\) \(string, string\)](<#RegisterAPIKey>)
 - [func RegisterCeremony\(args ...any\) \(string, string\)](<#RegisterCeremony>)
@@ -839,8 +841,17 @@ func IsEmailAdmitted() string
 
 IsEmailAdmitted returns SQL query to tell whether an address is the one of a user or of an invite that is not expired \(inviteNotExpired\). It is one statement, so that one snapshot of the DB answers for both tables, and it returns one boolean, however many invites the address has. The argument is the address in lower case.
 
+<a name="IsNoRows"></a>
+## func [IsNoRows](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/notfound.go#L49>)
+
+```go
+func IsNoRows(err error) bool
+```
+
+IsNoRows reports whether the error is, or wraps, sql.ErrNoRows itself: the statement returned no row. A statement whose condition says more than that the row is not there, as a move of a ceremony, asks it; the reads of one row return their error through NotFound. It is the one comparison of sql.ErrNoRows, with errors.Is of the standard library, by identity: the one of cockroachdb also takes another error of the same type and text, and a failure with that text is not a statement that returned no row.
+
 <a name="IsNotFound"></a>
-## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/notfound.go#L18>)
+## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/notfound.go#L37>)
 
 ```go
 func IsNotFound(err error) bool
@@ -1072,6 +1083,17 @@ func MoveCrl() string
 ```
 
 MoveCrl returns SQL query to give the CRL of an upstream CA to the row of another org, when the row it belongs to is removed. The arguments are the new issuer ID, its org and project, the key identifier and the ID of the row that goes.
+
+<a name="NotFound"></a>
+## func [NotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/notfound.go#L23>)
+
+```go
+func NotFound(err error, table string, id any) error
+```
+
+NotFound returns the error of a read of one row as the provider returns it. sql.ErrNoRows, which database/sql gives when the statement returned no row, becomes the not\-found error of the provider \(xdb.ErrorNotFound\) of the table and the ID, which says "record not found: table: id" and keeps the error as its cause. Any other error is returned as it is, with its type and what it wraps, so that its class is still read from it; nil stays nil. Both get the stack of the caller.
+
+Use it, and not xdb.CheckNotFoundError, which also takes any error whose text has the words of sql.ErrNoRows: a failure of the DB would be a row that is not there, whatever IsNotFound asks after it. sql.ErrNoRows is compared as in IsNotFound.
 
 <a name="PublishCrl"></a>
 ## func [PublishCrl](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/crl.go#L18>)
