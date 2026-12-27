@@ -6,7 +6,7 @@
 import "github.com/effective-security/trustyca/server/appcontainer"
 ```
 
-Package appcontainer builds the dependency container of a process: the configuration, the DB, the cache, the token parser and signer, the authorizer, the clients of the other services and the issuer registry of the CA. A dependency is created when it is first asked for, and one that holds resources is registered with the closer, which closes them in the reverse order: the DB, the cache, the crypto providers of the service, and the issuer registry before the key providers of the authorities, which the container loads and so closes. The closer waits for the crypto providers of a setting to close for a limit only \(the longest timeout.shutdown of the listeners\): one that does not close in time is an error of the closer and is left behind, and what is closed after it is still closed. The owner of the closer stops what uses them first:
+Package appcontainer builds the dependency container of a process: the configuration, the DB, the cache, the token parser and signer, the authorizer, the clients of the other services and the issuer registry of the CA. A dependency is created when it is first asked for, and one that holds resources is registered with the closer, which closes them in the reverse order: the DB, the cache, the crypto providers of the service, and the issuer registry before the key providers of the authorities, which the container loads and so closes. The closer waits for the crypto providers of a setting to close for a limit only \(the longest timeout.shutdown of the listeners that are not disabled\): one that does not close in time is an error of the closer and is left behind, and what is closed after it is still closed. The owner of the closer stops what uses them first:
 
 ```
 closer := appcontainer.NewCloser(4)
@@ -75,7 +75,7 @@ type CloseRegistrator interface {
 ```
 
 <a name="Closer"></a>
-## type [Closer](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L38-L42>)
+## type [Closer](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L37-L41>)
 
 Closer provides a closer interface
 
@@ -86,7 +86,7 @@ type Closer struct {
 ```
 
 <a name="NewCloser"></a>
-### func [NewCloser](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L45>)
+### func [NewCloser](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L44>)
 
 ```go
 func NewCloser(capacity int) *Closer
@@ -95,7 +95,7 @@ func NewCloser(capacity int) *Closer
 NewCloser returns new instance of a closer
 
 <a name="Closer.Close"></a>
-### func \(\*Closer\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L64>)
+### func \(\*Closer\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L63>)
 
 ```go
 func (a *Closer) Close() error
@@ -104,7 +104,7 @@ func (a *Closer) Close() error
 Close implements Closer interface to clean up resources
 
 <a name="Closer.OnClose"></a>
-### func \(\*Closer\) [OnClose](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L52>)
+### func \(\*Closer\) [OnClose](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/closer.go#L51>)
 
 ```go
 func (a *Closer) OnClose(closer io.Closer)

@@ -6,10 +6,12 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/restserver"
 	"github.com/effective-security/porto/xhttp/correlation"
 	"github.com/effective-security/porto/xhttp/header"
@@ -28,6 +30,14 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/emptypb"
+)
+
+const (
+	// apiKeyUnavailable is the message of a login with an API key that the
+	// service could not check, whatever failed
+	apiKeyUnavailable = "failed to read API key"
+	// invalidAPIKey is the cause of the refusal of a text that names no key
+	invalidAPIKey = "invalid key"
 )
 
 // AuthenticateAPIKeyHandler is the handler for the AuthenticateAPIKey endpoint
@@ -58,7 +68,11 @@ func (s *Service) AuthenticateAPIKeyHandler() restserver.Handle {
 	}
 }
 
-// AuthenticateAPIKey authenticates an API key and returns a user token response
+// AuthenticateAPIKey authenticates an API key and returns a user token response.
+// Every key that is refused gets one answer, PermissionDenied, which does not
+// say why. A key that could not be checked, because the DB does not answer, is
+// a failure of the server (Internal, HTTP 500) that the client can retry, and
+// HTTP 408 when the request ended.
 func (s *Service) AuthenticateAPIKey(ctx context.Context, req *emptypb.Empty) (*pb.UserTokenResponse, error) {
 	md, ok := metadata.FromIncomingContext(ctx)
 	if !ok {
@@ -96,6 +110,9 @@ func (s *Service) authenticateAPIKey(ctx context.Context, authHeader, timestamp 
 	ctx = correlation.WithID(ctx)
 	key, err := s.validateHMAC(ctx, pb.Auth_AuthenticateAPIKey_FullMethodName, authHeader, timestamp)
 	if err != nil {
+		if answer := uncheckedAnswer(err); answer != nil {
+			return nil, answer
+		}
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "failed to authenticate API key").WithCause(err)
 	}
 
@@ -170,6 +187,10 @@ func (s *Service) authenticateAPIKey(ctx context.Context, authHeader, timestamp 
 	return res, nil
 }
 
+// validateHMAC returns the API key of the Authorization header when the
+// signature of the method and the timestamp is the one of its secret. The
+// error is a refusal, or the one of a key that could not be checked
+// (uncheckedAnswer).
 func (s *Service) validateHMAC(ctx context.Context, method, authHeader, timestamp string) (*pb.APIKey, error) {
 	// Prevent replay attacks (5 min tolerance)
 	reqTime, err := time.Parse(time.RFC3339, timestamp)
@@ -197,6 +218,9 @@ func (s *Service) validateHMAC(ctx context.Context, method, authHeader, timestam
 
 	key, err := s.findAPIKey(ctx, keyStr)
 	if err != nil {
+		if uncheckedAnswer(err) != nil {
+			return nil, err
+		}
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "invalid API key").WithCause(err)
 	}
 
@@ -211,37 +235,55 @@ func (s *Service) validateHMAC(ctx context.Context, method, authHeader, timestam
 	return key, nil
 }
 
+// parseKeyID returns the ID of a row that the text of an API key names. The DB
+// holds an ID as a bigint: a larger number is the ID of no row, and the DB is
+// not asked for it.
+func parseKeyID(text string) (xdb.ID, error) {
+	id, err := xdb.ParseID(text)
+	if err != nil {
+		return 0, err
+	}
+	if id.UInt64() > math.MaxInt64 {
+		return 0, errors.New("invalid ID: out of range")
+	}
+	return id, nil
+}
+
+// findAPIKey returns the API key of the text the client sent, with its secret.
+// A text that is not a key, a key that does not exist, one of another org, one
+// that is not active and one that has expired are refused. A DB that does not
+// answer refuses nothing, nor does a stored secret that cannot be read: the
+// error has the answer of failedCheck (uncheckedAnswer). What answers the
+// request logs its cause, which has the IDs of the key and of its org.
 func (s *Service) findAPIKey(ctx context.Context, keyStr string) (*pb.APIKey, error) {
 	// sk_<OrgID>_<encryptedKeyID>
 	parts := strings.SplitN(keyStr, "_", 3)
 	if len(parts) != 3 || parts[0] != "sk" {
 		logger.ContextKV(ctx, xlog.DEBUG,
 			"reason", "invalid_key_format",
-			"key_id", keyStr,
 			"parts", len(parts),
-			"prefix", parts[0],
 		)
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid key")
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, invalidAPIKey)
 	}
 
-	orgID, err := xdb.ParseID(parts[1])
+	orgID, err := parseKeyID(parts[1])
 	if err != nil {
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid key")
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, invalidAPIKey)
 	}
 
 	var decryptedKeyID string
 	err = dataprotection.UnprotectObject(ctx, s.dataprotection, parts[2], &decryptedKeyID)
 	if err != nil {
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "invalid key").WithCause(err)
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidAPIKey).WithCause(err)
 	}
 
-	keyID, err := xdb.ParseID(decryptedKeyID)
+	keyID, err := parseKeyID(decryptedKeyID)
 	if err != nil {
 		logger.ContextKV(ctx, xlog.DEBUG,
 			"reason", "unable_to_parse_api_key_id",
-			"key_id", keyStr,
+			"org_id", orgID.String(),
 		)
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "invalid key ID")
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, invalidAPIKey)
 	}
 
 	m, err := s.db.UseAPIKey(ctx, orgID.UInt64(), keyID.UInt64())
@@ -252,14 +294,11 @@ func (s *Service) findAPIKey(ctx context.Context, keyStr string) (*pb.APIKey, er
 				"org_id", orgID.String(),
 				"key_id", keyID.String(),
 				"err", err.Error())
-			return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "invalid key").WithCause(err)
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidAPIKey).WithCause(err)
 		}
-		logger.ContextKV(ctx, xlog.ERROR,
-			"reason", "UseAPIKey",
-			"org_id", orgID.String(),
-			"key_id", keyID.String(),
-			"err", err.Error())
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "invalid key").WithCause(err)
+		return nil, uncheckedKey(failedCheck(ctx,
+			errors.WithMessagef(err, "unable to use API key %s of org %s", keyID, orgID),
+			apiKeyUnavailable))
 	}
 
 	if m == nil || m.OrgID.UInt64() != orgID.UInt64() {
@@ -268,7 +307,11 @@ func (s *Service) findAPIKey(ctx context.Context, keyStr string) (*pb.APIKey, er
 			"org_id", orgID.String(),
 			"key_id", keyID.String(),
 		)
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "invalid key")
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidAPIKey)
+	}
+
+	if m.Status != pb.ItemStatus_Active {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "key not active")
 	}
 
 	if !m.ExpiresAt.IsZero() && m.ExpiresAt.UTC().Before(time.Now()) {
@@ -280,8 +323,9 @@ func (s *Service) findAPIKey(ctx context.Context, keyStr string) (*pb.APIKey, er
 	// return the secret
 	err = dataprotection.UnprotectObject(ctx, s.dataprotection, m.Secret, &res.Secret)
 	if err != nil {
-		logger.ContextKV(ctx, xlog.ERROR, "reason", "UnprotectOrgObject", "err", err.Error())
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.Internal, "unexpected error").WithCause(err)
+		return nil, uncheckedKey(failedCheck(ctx,
+			errors.WithMessagef(err, "unable to read the secret of API key %s of org %s", keyID, orgID),
+			apiKeyUnavailable))
 	}
 
 	return res, nil

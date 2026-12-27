@@ -38,10 +38,13 @@ const (
 	// blockedLimit is how long the listeners of Test_App_Close_BlockedProviders
 	// wait for their requests when they stop, which is how long the closers
 	// wait for the crypto providers, and blockedShutdown the override that
-	// sets it
+	// sets it. The aia listener, which the arguments of the test disable,
+	// would wait for unusedLimit: a listener that the process does not run
+	// does not count.
 	blockedLimit    = 200 * time.Millisecond
+	unusedLimit     = time.Hour
 	blockedShutdown = "servers:\n" +
-		"  aia: {timeout: {shutdown: 200ms}}\n" +
+		"  aia: {timeout: {shutdown: 1h}}\n" +
 		"  wfe: {timeout: {shutdown: 200ms}}\n" +
 		"  backend: {timeout: {shutdown: 200ms}}\n"
 )
@@ -216,8 +219,9 @@ func Test_App_Close_Providers(t *testing.T) {
 // request without an answer. Close of the app waits for the providers of each
 // setting for the time a listener waits for its requests, which is short
 // here, and no longer: it returns, the registry and the DB are closed, and
-// the two providers are left behind, still closing. The test is not
-// parallel: it counts the goroutines of the process.
+// the two providers are left behind, still closing. The aia listener, which
+// the arguments disable, would wait for an hour and does not count. The test
+// is not parallel: it counts the goroutines of the process.
 func Test_App_Close_BlockedProviders(t *testing.T) {
 	var (
 		mu      sync.Mutex
@@ -240,8 +244,13 @@ func Test_App_Close_BlockedProviders(t *testing.T) {
 		mu.Unlock()
 	})
 	for name, srv := range p.app.cfg.HTTPServers {
-		require.Equal(t, blockedLimit, srv.Timeout.Shutdown, name)
+		limit := blockedLimit
+		if srv.Disabled {
+			limit = unusedLimit
+		}
+		require.Equal(t, limit, srv.Timeout.Shutdown, name)
 	}
+	require.True(t, p.app.cfg.HTTPServers[config.AIAServerName].Disabled, "by --aia-listen-url none")
 	p.stop(t)
 	require.NoError(t, p.ping(t))
 

@@ -24,7 +24,6 @@ import (
 	"github.com/effective-security/porto/pkg/retriable"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/porto/xhttp/identity"
-	"github.com/effective-security/servefiles"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/api/pb/proxypb"
 	"github.com/effective-security/trustyca/internal/config"
@@ -37,7 +36,6 @@ import (
 	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
-	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -231,30 +229,7 @@ func Test_CallbackHandler(t *testing.T) {
 
 	h := service.CallbackHandler()
 
-	server := servefiles.New(t)
-	server.SetBaseDirs("testdata")
-	ctx := context.Background()
-
-	baseURL := server.URL()
-	o := &oauth2client.ClientConfig{
-		ProviderID:   strings.ToLower(pb.IDP_Github.String()),
-		ClientID:     "1234",
-		ClientSecret: "1234",
-		Scopes:       []string{"email"},
-		RedirectURL:  "http://localhost:38989",
-		ResponseType: pb.OAuthResponseTypeCode,
-		AuthURL:      baseURL + "/login/oauth/authorize",
-		TokenURL:     baseURL + "/login/oauth/access_token",
-		UserinfoURL:  baseURL + "/user",
-	}
-
-	err := service.SetAuthProvider(ctx, o)
-	require.NoError(t, err)
-
-	u, err := url.Parse(baseURL + "/")
-	require.NoError(t, err)
-
-	service.BaseURL = u
+	useOAuthServer(t, service, pb.IDP_Github)
 
 	t.Run("no_code", func(t *testing.T) {
 		t.Parallel()
@@ -307,15 +282,22 @@ func Test_CallbackHandler(t *testing.T) {
 		})
 		require.NoError(t, err)
 
+		email := newEmail()
+		deleteUserOnCleanup(t, email)
+		params := url.Values{
+			"code":  {email},
+			"state": {state},
+		}
+
 		w := httptest.NewRecorder()
-		// Value of code is not magic. Mock configured in requests.json will ignore code and give back a token.
-		r, err := http.NewRequest(http.MethodGet, pb.PathForAuthCallback+"?code=9298935ecf8777061ff2&state="+state, nil)
+		r, err := http.NewRequest(http.MethodGet, pb.PathForAuthCallback+"?"+params.Encode(), nil)
 		require.NoError(t, err)
 
 		h(w, r, nil)
 		require.Equal(t, http.StatusSeeOther, w.Code)
 		loc := w.Header().Get("Location")
 		assert.NotEmpty(t, loc)
+		requireUser(t, email)
 	})
 }
 
@@ -717,29 +699,7 @@ func Test_DPoPCallbackHandler(t *testing.T) {
 	ctx := context.Background()
 	h := service.CallbackHandler()
 
-	server := servefiles.New(t)
-	server.SetBaseDirs("testdata")
-
-	baseURL := server.URL()
-	o := &oauth2client.ClientConfig{
-		ProviderID:   strings.ToLower(pb.IDP_Google.String()),
-		ClientID:     "1234",
-		ClientSecret: "1234",
-		Scopes:       []string{"email"},
-		RedirectURL:  "http://localhost:38989",
-		ResponseType: pb.OAuthResponseTypeCode,
-		AuthURL:      baseURL + "/o/oauth2/v2/auth",
-		TokenURL:     baseURL + "/token",
-		UserinfoURL:  baseURL + "/v1/userinfo",
-	}
-
-	// override the existing client
-	err := service.SetAuthProvider(ctx, o)
-	require.NoError(t, err)
-
-	u, err := url.Parse(baseURL + "/")
-	require.NoError(t, err)
-	service.BaseURL = u
+	useOAuthServer(t, service, pb.IDP_Google)
 
 	t.Run("no_code_get", func(t *testing.T) {
 		t.Parallel()
@@ -820,8 +780,10 @@ func Test_DPoPCallbackHandler(t *testing.T) {
 		})
 		require.NoError(t, err)
 
+		email := newEmail()
+		deleteUserOnCleanup(t, email)
 		params := url.Values{
-			"code":     {"1123"},
+			"code":     {email},
 			"id_token": {idToken},
 			"state":    {st},
 		}
@@ -835,6 +797,7 @@ func Test_DPoPCallbackHandler(t *testing.T) {
 
 		h(w, r, nil)
 		assert.Equal(t, http.StatusSeeOther, w.Code)
+		requireUser(t, email)
 	})
 
 	t.Run("valid_state_post_idtoken_google", func(t *testing.T) {
@@ -891,8 +854,10 @@ func Test_DPoPCallbackHandler(t *testing.T) {
 		})
 		require.NoError(t, err)
 
+		email := newEmail()
+		deleteUserOnCleanup(t, email)
 		params := url.Values{
-			"code":     {"1123"},
+			"code":     {email},
 			"id_token": {idToken},
 			"state":    {st},
 		}
@@ -907,6 +872,7 @@ func Test_DPoPCallbackHandler(t *testing.T) {
 		h(w, r, nil)
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.Contains(t, w.Body.String(), "<title>Submit This Form</title>")
+		requireUser(t, email)
 	})
 
 	t.Run("valid_state_post_token_fagment", func(t *testing.T) {
@@ -925,8 +891,10 @@ func Test_DPoPCallbackHandler(t *testing.T) {
 		})
 		require.NoError(t, err)
 
+		email := newEmail()
+		deleteUserOnCleanup(t, email)
 		params := url.Values{
-			"code":     {"1123"},
+			"code":     {email},
 			"id_token": {idToken},
 			"state":    {st},
 		}
@@ -940,6 +908,7 @@ func Test_DPoPCallbackHandler(t *testing.T) {
 
 		h(w, r, nil)
 		assert.Equal(t, http.StatusSeeOther, w.Code)
+		requireUser(t, email)
 	})
 
 	t.Run("old_state_post_token_fagment", func(t *testing.T) {
@@ -991,23 +960,7 @@ func Test_DPoPCallbackHandlerGoogle(t *testing.T) {
 	ctx := context.Background()
 	h := service.CallbackHandler()
 
-	server := servefiles.New(t)
-	server.SetBaseDirs("testdata")
-
-	baseURL := server.URL()
-	o := &oauth2client.ClientConfig{
-		ProviderID:   strings.ToLower(pb.IDP_Google.String()),
-		ClientID:     "1234",
-		ClientSecret: "1234",
-		Scopes:       []string{"email"},
-		RedirectURL:  "http://localhost:38989",
-		ResponseType: pb.OAuthResponseTypeCode,
-		AuthURL:      baseURL + "/o/oauth2/v2/auth",
-		TokenURL:     baseURL + "/token",
-		UserinfoURL:  baseURL + "/v1/userinfo",
-	}
-	err := service.SetAuthProvider(ctx, o)
-	require.NoError(t, err)
+	useOAuthServer(t, service, pb.IDP_Google)
 
 	t.Run("valid_state_post_token_google", func(t *testing.T) {
 		t.Parallel()
@@ -1025,8 +978,10 @@ func Test_DPoPCallbackHandlerGoogle(t *testing.T) {
 		})
 		require.NoError(t, err)
 
+		email := newEmail()
+		deleteUserOnCleanup(t, email)
 		params := url.Values{
-			"code":  {"1123"},
+			"code":  {email},
 			"state": {st},
 		}
 
@@ -1040,6 +995,7 @@ func Test_DPoPCallbackHandlerGoogle(t *testing.T) {
 		h(w, r, nil)
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.Contains(t, w.Body.String(), "<title>Submit This Form</title>")
+		requireUser(t, email)
 	})
 }
 
@@ -1050,28 +1006,13 @@ func Test_DPoPCallbackHandlerLocal(t *testing.T) {
 	ctx := context.Background()
 	h := service.CallbackHandler()
 
-	server := servefiles.New(t)
-	server.SetBaseDirs("testdata")
-
-	baseURL := server.URL()
-	o := &oauth2client.ClientConfig{
-		ProviderID:   strings.ToLower(pb.IDP_Local.String()),
-		ClientID:     "1234",
-		ClientSecret: "1234",
-		Scopes:       []string{"email"},
-		RedirectURL:  "http://localhost:38989",
-		ResponseType: pb.OAuthResponseTypeCode,
-		AuthURL:      baseURL + "/login/oauth/authorize",
-		TokenURL:     baseURL + "/login/oauth/access_token",
-		UserinfoURL:  baseURL + "/user",
-	}
-	err := service.SetAuthProvider(ctx, o)
-	require.NoError(t, err)
-
 	t.Run("valid_state_post_tokenlocal", func(t *testing.T) {
 		t.Parallel()
+		email := newEmail()
+		deleteUserOnCleanup(t, email)
 		st, err := service.Protect(ctx, &auth.State{
 			Provider:     pb.IDP_Local,
+			Email:        email,
 			ClientID:     "1234",
 			Scope:        "email",
 			Nonce:        "8245027",
@@ -1100,6 +1041,7 @@ func Test_DPoPCallbackHandlerLocal(t *testing.T) {
 		assert.Equal(t, http.StatusSeeOther, w.Code)
 		assert.NotEmpty(t, w.Header().Get(header.Location))
 		assert.Empty(t, w.Body.String())
+		requireUser(t, email)
 	})
 }
 
@@ -1130,27 +1072,7 @@ func Test_DPoPCallbackHandlerGithub(t *testing.T) {
 	ctx := context.Background()
 	h := service.CallbackHandler()
 
-	server := servefiles.New(t)
-	server.SetBaseDirs("testdata")
-
-	baseURL := server.URL()
-	o := &oauth2client.ClientConfig{
-		ProviderID:   strings.ToLower(pb.IDP_Github.String()),
-		ClientID:     "1234",
-		ClientSecret: "1234",
-		Scopes:       []string{"email"},
-		RedirectURL:  "http://localhost:38989",
-		ResponseType: pb.OAuthResponseTypeCode,
-		AuthURL:      baseURL + "/login/oauth/authorize",
-		TokenURL:     baseURL + "/login/oauth/access_token",
-		UserinfoURL:  baseURL + "/user",
-	}
-	err := service.SetAuthProvider(ctx, o)
-	require.NoError(t, err)
-
-	u, err := url.Parse(baseURL + "/")
-	require.NoError(t, err)
-	service.BaseURL = u
+	useOAuthServer(t, service, pb.IDP_Github)
 
 	t.Run("valid_state_post_token_github", func(t *testing.T) {
 		st, err := service.Protect(ctx, &auth.State{
@@ -1205,8 +1127,10 @@ func Test_DPoPCallbackHandlerGithub(t *testing.T) {
 		})
 		require.NoError(t, err)
 
+		email := newEmail()
+		deleteUserOnCleanup(t, email)
 		params := url.Values{
-			"code":  {"1123"},
+			"code":  {email},
 			"state": {st},
 		}
 
@@ -1225,6 +1149,7 @@ func Test_DPoPCallbackHandlerGithub(t *testing.T) {
 		u, err := url.Parse(loc)
 		require.NoError(t, err)
 		token = urlutil.GetValue(u.Query(), "token")
+		requireUser(t, email)
 	}
 	require.NotEmpty(t, token)
 
@@ -1301,7 +1226,7 @@ func Test_DPoPCallbackHandlerGithub(t *testing.T) {
 		w, r, _ := testutils.CreateRequest(http.MethodPost, pb.Auth_Caller_FullMethodName, &emptypb.Empty{}, adminIdn)
 		r.Header.Add(header.Authorization, header.DPoP+" "+token)
 
-		_, err = dpop.ForRequest(dpopSigner, r, nil)
+		_, err := dpop.ForRequest(dpopSigner, r, nil)
 		require.NoError(t, err)
 
 		service.AuthHTTPHandler()(w, r, nil)
@@ -1356,22 +1281,7 @@ func Test_TenantHandler(t *testing.T) {
 	ctx := context.Background()
 	h := service.CallbackHandler()
 
-	server := servefiles.New(t)
-	server.SetBaseDirs("testdata")
-	baseURL := server.URL()
-	o := &oauth2client.ClientConfig{
-		ProviderID:   strings.ToLower(pb.IDP_Google.String()),
-		ClientID:     "1234",
-		ClientSecret: "1234",
-		Scopes:       []string{"email"},
-		RedirectURL:  "http://localhost:38989",
-		ResponseType: pb.OAuthResponseTypeCode,
-		AuthURL:      baseURL + "/o/oauth2/v2/auth",
-		TokenURL:     baseURL + "/token",
-		UserinfoURL:  baseURL + "/v1/userinfo",
-	}
-	err := service.SetAuthProvider(ctx, o)
-	require.NoError(t, err)
+	useOAuthServer(t, service, pb.IDP_Google)
 
 	idToken, err := service.JwtSigner.Sign(
 		ctx,
@@ -1405,8 +1315,10 @@ func Test_TenantHandler(t *testing.T) {
 		})
 		require.NoError(t, err)
 
+		email := newEmail()
+		deleteUserOnCleanup(t, email)
 		params := url.Values{
-			"code":     {"1123"},
+			"code":     {email},
 			"id_token": {idToken},
 			"state":    {st},
 		}
@@ -1427,6 +1339,7 @@ func Test_TenantHandler(t *testing.T) {
 		require.NoError(t, err)
 		accessToken = urlutil.GetQueryString(u, "token")
 		require.NotEmpty(t, accessToken)
+		requireUser(t, email)
 	})
 
 	require.NotEmpty(t, accessToken)

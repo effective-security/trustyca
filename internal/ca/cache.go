@@ -150,12 +150,14 @@ func (c *ttlCache[K, V]) sweep() {
 // Add keeps the value under the key for the TTL, as the most recently used
 // entry. It replaces the value of the key without telling onEvict, and
 // evicts the least recently used entry when the cache is over its size. A
-// closed cache drops the value.
-func (c *ttlCache[K, V]) Add(key K, value V) {
+// closed cache drops the value, and Add reports that: it returns whether the
+// cache keeps the value, so a caller that adds beside Close knows who holds
+// it.
+func (c *ttlCache[K, V]) Add(key K, value V) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
-		return
+		return false
 	}
 	var expires time.Time
 	if c.ttl > 0 {
@@ -166,7 +168,7 @@ func (c *ttlCache[K, V]) Add(key K, value V) {
 		e.expires = expires
 		c.unlink(e)
 		c.link(e)
-		return
+		return true
 	}
 	e := &cacheEntry[K, V]{
 		key:     key,
@@ -178,6 +180,7 @@ func (c *ttlCache[K, V]) Add(key K, value V) {
 	if c.size > 0 && len(c.items) > c.size {
 		c.evict(c.root.next)
 	}
+	return true
 }
 
 // Get returns the value of the key and makes its entry the most recently
