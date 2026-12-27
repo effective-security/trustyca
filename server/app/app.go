@@ -270,7 +270,7 @@ func (a *App) Run(startedCh chan<- bool) error {
 	// 	return err
 	// }
 
-	for _, name := range a.serverNames() {
+	for _, name := range serverNames(a.cfg) {
 		svcCfg := a.cfg.HTTPServers[name]
 		if svcCfg.Disabled {
 			logger.KV(xlog.INFO, "reason", "skip_disabled", "server", name)
@@ -349,8 +349,8 @@ func (a *App) Run(startedCh chan<- bool) error {
 // serverNames returns the names of the listeners of the configuration in the
 // order the start and the dry run take them, so that both report the same one
 // of two that are refused
-func (a *App) serverNames() []string {
-	return slices.Sorted(maps.Keys(a.cfg.HTTPServers))
+func serverNames(cfg *config.Configuration) []string {
+	return slices.Sorted(maps.Keys(cfg.HTTPServers))
 }
 
 // invoke is the Invoke of the container: it calls fn with what the container
@@ -575,7 +575,8 @@ func (a *App) loadConfig() error {
 		}
 	}
 
-	for name, httpCfg := range cfg.HTTPServers {
+	for _, name := range serverNames(cfg) {
+		httpCfg := cfg.HTTPServers[name]
 		// a key of the configuration without a value
 		if httpCfg == nil {
 			return errors.Errorf("invalid configuration of the %s server: it has no settings", name)

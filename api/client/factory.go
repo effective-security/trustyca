@@ -66,6 +66,19 @@ type Config struct {
 	EnableCNA bool `json:"enable_cna,omitempty" yaml:"enable_cna,omitempty"`
 }
 
+// TLSFiles returns the files of ClientTLS that a client reads, its certificate,
+// the key and the trusted roots, by the names that it opens: a leading ~ and
+// the variables of the environment are expanded (resolve.ExpandPath). What
+// checks the names before a client is dialed checks these. The other settings
+// of ClientTLS are not used by a client, and are not returned.
+func (c *Config) TLSFiles() *gserver.TLSInfo {
+	return &gserver.TLSInfo{
+		CertFile:      resolve.ExpandPath(c.ClientTLS.CertFile),
+		KeyFile:       resolve.ExpandPath(c.ClientTLS.KeyFile),
+		TrustedCAFile: resolve.ExpandPath(c.ClientTLS.TrustedCAFile),
+	}
+}
+
 // Factory creates the gRPC clients of the services: every method dials the
 // listener named server with the TLS identity and settings of the named
 // client, and returns the closer of the connection
@@ -157,26 +170,29 @@ func NewFactory(cfgs []Config, ops ...Option) (Factory, error) {
 	return f, nil
 }
 
-// tlsFileError returns the error of the files of `client_tls`. For a file that
-// cannot be read it has the name of the setting and the cause, without the
-// path: the path of a file that was not read is the value of the setting as it
-// is, and a key written where the name of its file belongs passes for one. It
-// is config.UnreadPathError of the service, whose package imports this one.
-func tlsFileError(cert, key, trustedCA string, err error) error {
+// tlsFileError returns the error of the files of `client_tls`. For a file of
+// the section that cannot be read it has the name of the setting and the cause,
+// without the path: the path of a file that was not read is the value of the
+// setting as it is, and a key written where the name of its file belongs passes
+// for one. Any other error is returned as it is. It is config.UnreadPathError
+// of the service, whose package imports this one.
+func tlsFileError(files *gserver.TLSInfo, err error) error {
 	var perr *fs.PathError
-	if !errors.As(err, &perr) {
+	if !errors.As(err, &perr) || perr.Path == "" {
 		return err
 	}
-	setting := "client_tls"
+	var setting string
 	switch perr.Path {
-	case trustedCA:
-		setting += ".trusted_ca"
-	case cert:
-		setting += ".cert"
-	case key:
-		setting += ".key"
+	case files.TrustedCAFile:
+		setting = "trusted_ca"
+	case files.CertFile:
+		setting = "cert"
+	case files.KeyFile:
+		setting = "key"
+	default:
+		return err
 	}
-	return errors.WithMessagef(perr.Err, "%s: unable to read file", setting)
+	return errors.WithMessagef(perr.Err, "client_tls.%s: unable to read file", setting)
 }
 
 // NewClient dials the listener named server with the named client
@@ -202,19 +218,18 @@ func (f *factory) NewClient(clientName, server string, ops ...Option) (*rpcclien
 	// client TLS files for an https server
 	tlscfg := dops.tlsCfg
 	if tlscfg == nil && strings.HasPrefix(targetHost, "https://") {
-		var tlsCert, tlsKey string
-		tlsCA := resolve.ExpandPath(cfg.ClientTLS.TrustedCAFile)
-		if !cfg.ClientTLS.Empty() {
-			tlsCert = resolve.ExpandPath(cfg.ClientTLS.CertFile)
-			tlsKey = resolve.ExpandPath(cfg.ClientTLS.KeyFile)
+		files := cfg.TLSFiles()
+		if cfg.ClientTLS.Empty() {
+			// no certificate without its key
+			files.CertFile, files.KeyFile = "", ""
 		}
 
 		tlscfg, err = tlsconfig.NewClientTLSFromFiles(
-			tlsCert,
-			tlsKey,
-			tlsCA)
+			files.CertFile,
+			files.KeyFile,
+			files.TrustedCAFile)
 		if err != nil {
-			return nil, errors.WithMessage(tlsFileError(tlsCert, tlsKey, tlsCA, err), "unable to build TLS configuration")
+			return nil, errors.WithMessage(tlsFileError(files, err), "unable to build TLS configuration")
 		}
 	}
 

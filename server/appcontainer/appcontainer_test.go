@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -574,7 +573,7 @@ func TestLoadKeyProviders(t *testing.T) {
 		{
 			name:   "missing file",
 			change: func(c *config.CA) { c.KeyProviders[1].Config = "/nonexistent/kms.yaml" },
-			exp:    "ca.key_providers: unable to load root",
+			exp:    "ca.key_providers: unable to load root: ca.key_providers[1].config: unable to read file: " + syscall.ENOENT.Error(),
 		},
 		{
 			name:   "no name",
@@ -673,7 +672,8 @@ func TestCheckCrypto(t *testing.T) {
 
 // TestCheckCrypto_Paths covers the locations of the crypto providers that hold
 // the content of a file and not its name: the dry run and the constructor
-// refuse them with the setting, and neither the error nor the log, at any
+// refuse them with the setting, and the constructor refuses so one of a single
+// line, which has the form of a path; neither the error nor the log, at any
 // level, has the value. It replaces the log formatter of the process: not
 // parallel.
 func TestCheckCrypto_Paths(t *testing.T) {
@@ -682,10 +682,14 @@ func TestCheckCrypto_Paths(t *testing.T) {
 		content  = "manufacturer: test\npin: " + token
 		notAPath = ": a path is expected, not the content of a file: the value has a line break or another control character"
 
-		repo    = "github.com/effective-security/trustyca/internal"
-		pkg     = "appcontainer"
-		missing = "/nonexistent/kms.yaml"
+		repo = "github.com/effective-security/trustyca/internal"
+		pkg  = "appcontainer"
 	)
+	// the AWS SDK of the provider needs credentials to load
+	t.Setenv("AWS_ACCESS_KEY_ID", "notused")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "notused")
+	t.Setenv("AWS_DEFAULT_REGION", "us-west-2")
+	loaded := kmsConfig(t, "loaded")
 	var out strings.Builder
 	prev := xlog.GetFormatter()
 	xlog.SetFormatter(xlog.NewStringFormatter(&out))
@@ -709,7 +713,7 @@ func TestCheckCrypto_Paths(t *testing.T) {
 			name: "providers",
 			crypto: config.CryptoProv{
 				Default:   "inmem",
-				Providers: []string{missing, content},
+				Providers: []string{loaded, content},
 			},
 			err: "crypto_provider.providers[1]" + notAPath,
 		},
@@ -725,102 +729,37 @@ func TestCheckCrypto_Paths(t *testing.T) {
 		})
 	}
 
-	// what passes is logged, so the log above was captured
-	_, err := provideCrypto(&config.Configuration{
-		CryptoProv: config.CryptoProv{Default: missing},
-	})
-	require.ErrorIs(t, err, os.ErrNotExist)
-	assert.Contains(t, out.String(), missing)
-}
-
-// TestCheckSQL covers the settings of the DB that are refused before it is
-// opened, and the files that its address names
-func TestCheckSQL(t *testing.T) {
-	const (
-		token    = "t0ken-s3cret"
-		notAPath = ": a path is expected, not the content of a file: the value has a line break or another control character"
-		address  = "postgres://trustyca:" + token + "@localhost:1"
-	)
-	for _, tc := range []struct {
-		name string
-		sql  config.SQL
-		err  string
-	}{
-		{
-			name: "migrations_dir_content",
-			sql: config.SQL{
-				DataSource:    address,
-				MigrationsDir: "one\n" + token,
-			},
-			err: "sql.migrations_dir" + notAPath,
+	// a content of one line has the form of a path: the file that is not
+	// there is reported by the setting and the cause, and is not logged
+	for setting, crypto := range map[string]config.CryptoProv{
+		"crypto_provider.default": {
+			Default: token,
 		},
-		{
-			name: "data_source_line_break",
-			sql:  config.SQL{DataSource: address + "?sslkey=one\ntwo"},
-			err:  "sql.data_source cannot be parsed as the address of a DB",
-		},
-		{
-			name: "data_source_port",
-			sql:  config.SQL{DataSource: address + "x"},
-			err:  "sql.data_source cannot be parsed as the address of a DB",
+		"crypto_provider.providers[1]": {
+			Default:   inmemcrypto.ProviderName,
+			Providers: []string{loaded, token},
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg := &config.Configuration{SQL: tc.sql}
-			_, err := checkSQL(cfg)
-			_, _, _, _, _, built := provideDb(cfg, nil)
-			for _, e := range []error{err, built} {
-				require.EqualError(t, e, tc.err)
-				assert.NotContains(t, fmt.Sprintf("%+v", e), token)
-			}
+		t.Run("one_line_"+setting, func(t *testing.T) {
+			cfg := &config.Configuration{CryptoProv: crypto}
+			require.NoError(t, checkCrypto(cfg))
+			_, err := provideCrypto(cfg)
+			require.EqualError(t, err, setting+": unable to read file: "+syscall.ENOENT.Error())
+			assert.ErrorIs(t, err, os.ErrNotExist)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+			assert.NotContains(t, out.String(), token)
 		})
 	}
 
-	files, err := checkSQL(&config.Configuration{
-		SQL: config.SQL{
-			DataSource:    address + "?sslmode=verify-full&sslrootcert=/certs/root.pem&sslkey=/certs/client.key",
-			MigrationsDir: "../../sql/trustycadb/migrations",
+	// what is loaded is logged, so the log above was captured
+	_, err := provideCrypto(&config.Configuration{
+		CryptoProv: config.CryptoProv{
+			Default:   inmemcrypto.ProviderName,
+			Providers: []string{loaded},
 		},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, []config.PathSetting{
-		{
-			Name: "sql.data_source: sslcert",
-		},
-		{
-			Name: "sql.data_source: sslkey",
-			Path: "/certs/client.key",
-		},
-		{
-			Name: "sql.data_source: sslrootcert",
-			Path: "/certs/root.pem",
-		},
-	}, files)
-}
-
-// TestProvideDb_UnreadFile covers a file of the address of the DB that cannot
-// be read: the error has the parameter and the cause, and not its value
-func TestProvideDb_UnreadFile(t *testing.T) {
-	const token = "t0ken-s3cret"
-	loaded, err := testutils.LoadConfig("UNIT_TEST")
-	require.NoError(t, err)
-
-	for _, name := range []string{"sslkey", "sslrootcert"} {
-		t.Run(name, func(t *testing.T) {
-			address, err := url.Parse(loaded.SQL.DataSource)
-			require.NoError(t, err)
-			params := address.Query()
-			params.Set(name, token)
-			address.RawQuery = params.Encode()
-
-			_, _, _, _, _, err = provideDb(&config.Configuration{
-				SQL: config.SQL{DataSource: address.String()},
-			}, nil)
-			require.EqualError(t, err, "sql.data_source: "+name+": unable to read file: "+syscall.ENOENT.Error())
-			assert.ErrorIs(t, err, os.ErrNotExist)
-			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
-		})
-	}
+	assert.Contains(t, out.String(), loaded)
 }
 
 // TestProvideClientFactory covers the names of the files of the service
@@ -865,6 +804,52 @@ func TestProvideClientFactory(t *testing.T) {
 			factory, err := provideClientFactory(cfg)
 			require.NoError(t, err)
 			assert.NotNil(t, factory)
+		})
+	}
+
+	// the client expands a name before it opens the file, so the name that it
+	// opens is the one that is checked
+	const variable = "TRUSTYCA_TEST_CLIENT_KEY"
+	expanded := &config.Configuration{
+		Clients: []client.Config{
+			{
+				Name: client.ClientNameCA,
+				ClientTLS: gserver.TLSInfo{
+					CertFile: valid.CertFile,
+					KeyFile:  "$" + variable,
+				},
+			},
+		},
+	}
+	for _, tc := range []struct {
+		name  string
+		value string
+		err   string
+	}{
+		{
+			name:  "content",
+			value: content,
+			err:   "clients[0].client_tls.key" + notAPath,
+		},
+		{
+			name:  "too_long",
+			value: strings.Repeat(token, config.MaxPathLen),
+			err:   "clients[0].client_tls.key: a path is expected, not the content of a file: the value is longer than 4096 bytes",
+		},
+		{
+			name:  "path",
+			value: valid.KeyFile,
+		},
+	} {
+		t.Run("variable_"+tc.name, func(t *testing.T) {
+			t.Setenv(variable, tc.value)
+			_, err := provideClientFactory(expanded)
+			if tc.err == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.EqualError(t, err, tc.err)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
 		})
 	}
 }

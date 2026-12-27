@@ -53,7 +53,7 @@ func (a *App) dryRun() error {
 	if err != nil {
 		return err
 	}
-	for _, name := range a.serverNames() {
+	for _, name := range serverNames(a.cfg) {
 		svcCfg := a.cfg.HTTPServers[name]
 		if svcCfg.Disabled {
 			continue

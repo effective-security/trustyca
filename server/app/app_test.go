@@ -961,6 +961,61 @@ func Test_App_ServerTLS_Unread(t *testing.T) {
 	}
 }
 
+// Test_App_RefusedListeners covers two enabled listeners that are both
+// refused: the dry run and the start name the same one, the first by its
+// name, every time
+func Test_App_RefusedListeners(t *testing.T) {
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+	content := filepath.Join(t.TempDir(), "content.pem")
+	require.NoError(t, os.WriteFile(content, []byte("one\ntwo\n"), 0600))
+
+	// the order of a map is another one at each iteration
+	const runs = 20
+	refused := "server_tls: {key: 'file://" + content + "'}"
+	for _, tc := range []struct {
+		first  string
+		second string
+	}{
+		{
+			first:  config.AIAServerName,
+			second: config.BackendServerName,
+		},
+		{
+			first:  config.AIAServerName,
+			second: config.WFEServerName,
+		},
+		{
+			first:  config.BackendServerName,
+			second: config.WFEServerName,
+		},
+	} {
+		t.Run(tc.first+"_"+tc.second, func(t *testing.T) {
+			override := filepath.Join(t.TempDir(), "override.yaml")
+			require.NoError(t, os.WriteFile(override, []byte(noMigrations+
+				"servers: {"+tc.second+": {"+refused+"}, "+tc.first+": {"+refused+"}}\n"), 0600))
+			args := []string{
+				"--cfg", cfgFile,
+				"--cfg-override", override,
+				"--wfe-listen-url", "https://localhost:1",
+				"--backend-listen-url", "https://localhost:2",
+				"--aia-listen-url", "https://localhost:3",
+			}
+			for range runs {
+				for _, args := range [][]string{
+					args,
+					append([]string{"--dry-run"}, args...),
+				} {
+					app := NewApp(args)
+					err := app.Run(nil)
+					assert.NoError(t, app.Close())
+					require.EqualError(t, err, "servers."+tc.first+".server_tls.key: a path is expected, not the content of a file: the value has a line break or another control character")
+				}
+			}
+		})
+	}
+}
+
 // Test_App_DryRun_StartsNothing runs a dry run next to what a running
 // instance with the same arguments and configuration holds: the addresses of
 // its Prometheus metrics and of its listeners are in use, and the dry run
@@ -1964,8 +2019,8 @@ ca:
 	// a signing pod needs the key providers of its authorities
 	err = start(testutils.CreateURL("http", "localhost"))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "ca.key_providers: unable to load missing")
-	assert.Contains(t, err.Error(), "/nonexistent/trustyca/kms.yaml")
+	assert.Contains(t, err.Error(), "ca.key_providers: unable to load missing: ca.key_providers[0].config: unable to read file: "+syscall.ENOENT.Error())
+	assert.NotContains(t, err.Error(), "/nonexistent/trustyca/kms.yaml")
 }
 
 // Test_AppInstance_DPoPReplay calls the wfe of a running app with a DPoP token:

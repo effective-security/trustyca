@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
 	"reflect"
 	"regexp"
@@ -14,7 +13,6 @@ import (
 	"time"
 
 	"github.com/cockroachdb/errors"
-	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/pkg/discovery"
 	"github.com/effective-security/porto/pkg/revocation"
@@ -26,7 +24,6 @@ import (
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/x/configloader"
-	"github.com/effective-security/xdb"
 	"github.com/effective-security/xdb/pkg/flake"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/crypto11"
@@ -294,8 +291,9 @@ const (
 	// with the index of the location
 	settingCryptoProvider = "crypto_provider.providers[%d]"
 	settingMigrationsDir  = "sql.migrations_dir"
+	settingDataSource     = "sql.data_source"
 	// with the name of the parameter of the address
-	settingDataSourceFile = "sql.data_source: %s"
+	settingDataSourceFile = settingDataSource + ": %s"
 	// with the index of the client
 	settingClientTLS = "clients[%d].client_tls."
 )
@@ -493,62 +491,24 @@ func provideJwt(cfg *config.Configuration, dp dataprotection.Provider, cache cac
 	return at, at, nil
 }
 
-// dataSourceFiles are the parameters of `sql.data_source` that name a file,
-// which the driver of PostgreSQL reads as it connects
-var dataSourceFiles = []string{
-	"sslcert",
-	"sslkey",
-	"sslrootcert",
-}
-
-// checkSQL checks what the `sql` section names before the DB is opened: the
-// form of the name of the folder of the migrations (config.CheckPath), and
-// that the address of the DB can be parsed. It returns the files that the
-// address names, for the error of one that cannot be read.
-//
-// The address has a password, and the error of its parser repeats the whole
-// address, so it is not returned: it is answered by a fixed text.
-func checkSQL(cfg *config.Configuration) ([]config.PathSetting, error) {
-	err := config.CheckPath(settingMigrationsDir, cfg.SQL.MigrationsDir)
-	if err != nil {
-		return nil, err
-	}
-	source, err := xdb.ParseConnectionString(cfg.SQL.DataSource)
-	if err != nil {
-		var uerr *url.Error
-		if errors.As(err, &uerr) {
-			return nil, errors.New("sql.data_source cannot be parsed as the address of a DB")
-		}
-		return nil, errors.WithMessage(err, "sql.data_source")
-	}
-	files := make([]config.PathSetting, 0, len(dataSourceFiles))
-	for _, name := range dataSourceFiles {
-		files = append(files, config.PathSetting{
-			Name: fmt.Sprintf(settingDataSourceFile, name),
-			Path: source.Params[name],
-		})
-	}
-	return files, nil
-}
-
 // provideDb opens the DB of the process, which the closer closes. The closer
 // waits for no user of the DB: its owner stops them first, and what still runs
-// then fails. The settings are checked first (checkSQL), and the error of a
-// certificate or a key of the address that cannot be read has no path
-// (config.UnreadPathError). A dry run calls it too.
+// then fails. The settings are checked first (checkSQL), and the DB is opened
+// with the address that was checked. No error has a credential of the address
+// (dataSource.openError). A dry run calls it too.
 func provideDb(cfg *config.Configuration, closer CloseRegistrator) (db.Provider, db.OrgsDb, db.OrgsReadonlyDb, db.CaDb, db.CaReadonlyDb, error) {
-	files, err := checkSQL(cfg)
+	source, err := checkSQL(cfg)
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
 	d, err := db.New(
-		cfg.SQL.DataSource,
+		source.address,
 		cfg.SQL.MigrationsDir,
 		cfg.SQL.ForceVersion,
 		cfg.SQL.MigrateVersion,
 		flake.DefaultIDGenerator)
 	if err != nil {
-		return nil, nil, nil, nil, nil, config.UnreadPathError(files, err)
+		return nil, nil, nil, nil, nil, source.openError(err)
 	}
 	if closer != nil {
 		closer.OnClose(d)
@@ -557,10 +517,12 @@ func provideDb(cfg *config.Configuration, closer CloseRegistrator) (db.Provider,
 }
 
 // clientTLSFiles returns the files of the `client_tls` of the service client
-// at the index of `clients`, in the order in which the client reads them; it
-// does not read the other files of the section
-func clientTLSFiles(index int, tls *gserver.TLSInfo) []config.PathSetting {
+// at the index of `clients`, by the names that the client opens
+// (client.Config.TLSFiles) and in the order in which it reads them; it does not
+// read the other files of the section
+func clientTLSFiles(index int, cfg *client.Config) []config.PathSetting {
 	prefix := fmt.Sprintf(settingClientTLS, index)
+	tls := cfg.TLSFiles()
 	return []config.PathSetting{
 		{
 			Name: prefix + "trusted_ca",
@@ -580,10 +542,13 @@ func clientTLSFiles(index int, tls *gserver.TLSInfo) []config.PathSetting {
 // provideClientFactory returns the factory of the service clients of
 // `clients`. A client reads its files when a service dials with it, at the
 // first request that needs it, so only the form of their names is checked
-// here (config.CheckPath). A dry run calls it too.
+// here (config.CheckPath). It is checked for every client, also for one that
+// reads no file, since no service of the process dials with it or its servers
+// have no TLS: an entry that is not valid is refused where it is written. A
+// dry run calls it too.
 func provideClientFactory(cfg *config.Configuration) (client.Factory, error) {
 	for i := range cfg.Clients {
-		err := config.CheckPaths(clientTLSFiles(i, &cfg.Clients[i].ClientTLS))
+		err := config.CheckPaths(clientTLSFiles(i, &cfg.Clients[i]))
 		if err != nil {
 			return nil, err
 		}
@@ -886,6 +851,25 @@ func registerPKCS11(manufacturers []string) {
 	}
 }
 
+// cryptoFiles returns the files of the crypto providers of the service, in the
+// order in which they are loaded. A location that names a provider and no file,
+// such as inmem, is one of them: it has the form of a path, and nothing reads
+// it.
+func cryptoFiles(cfg *config.Configuration) []config.PathSetting {
+	files := make([]config.PathSetting, 0, len(cfg.CryptoProv.Providers)+1)
+	files = append(files, config.PathSetting{
+		Name: settingCryptoDefault,
+		Path: cfg.CryptoProv.Default,
+	})
+	for i, location := range cfg.CryptoProv.Providers {
+		files = append(files, config.PathSetting{
+			Name: fmt.Sprintf(settingCryptoProvider, i),
+			Path: location,
+		})
+	}
+	return files
+}
+
 // checkCrypto checks the list of the crypto providers of the service: it
 // needs a default one, and each entry is the name of a file, whose form is
 // checked (config.CheckPath). It loads and registers nothing; provideCrypto
@@ -894,17 +878,7 @@ func checkCrypto(cfg *config.Configuration) error {
 	if cfg.CryptoProv.Default == "" && len(cfg.CryptoProv.Providers) > 0 {
 		return errors.New("crypto_provider.default is required with crypto_provider.providers")
 	}
-	err := config.CheckPath(settingCryptoDefault, cfg.CryptoProv.Default)
-	if err != nil {
-		return err
-	}
-	for i, location := range cfg.CryptoProv.Providers {
-		err = config.CheckPath(fmt.Sprintf(settingCryptoProvider, i), location)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	return config.CheckPaths(cryptoFiles(cfg))
 }
 
 // provideCrypto returns the crypto providers of the service itself
@@ -919,11 +893,6 @@ func provideCrypto(cfg *config.Configuration) (*cryptoprov.Crypto, error) {
 	if err != nil {
 		return nil, err
 	}
-	// after the check: a value that it refused can be the content of a file
-	logger.KV(xlog.TRACE,
-		"default", cfg.CryptoProv.Default,
-		"providers", cfg.CryptoProv.Providers)
-
 	if cfg.CryptoProv.Default == "" {
 		return nil, nil
 	}
@@ -934,8 +903,12 @@ func provideCrypto(cfg *config.Configuration) (*cryptoprov.Crypto, error) {
 
 	crypto, err := cryptoprov.Load(cfg.CryptoProv.Default, cfg.CryptoProv.Providers)
 	if err != nil {
-		return nil, err
+		return nil, config.UnreadPathError(cryptoFiles(cfg), err)
 	}
+	// after the load: a value that names no file can be the content of one
+	logger.KV(xlog.TRACE,
+		"default", cfg.CryptoProv.Default,
+		"providers", cfg.CryptoProv.Providers)
 	return crypto, nil
 }
 
@@ -1065,13 +1038,19 @@ func DryRun(cfg *config.Configuration) []StandIn {
 func loadKeyProviders(cfg *config.Configuration) ([]*ca.KeyProvider, error) {
 	registerPKCS11(cfg.CA.PKCS11Manufacturers)
 	providers := make([]*ca.KeyProvider, 0, len(cfg.CA.KeyProviders)+1)
-	for _, kc := range cfg.CA.KeyProviders {
+	for i, kc := range cfg.CA.KeyProviders {
 		if kc.Config == "" {
 			return nil, errors.Errorf("ca.key_providers: %s has no config", kc.Name)
 		}
 		setDevKMSEnv(kc.Config)
 		prov, err := cryptoprov.LoadProvider(kc.Config)
 		if err != nil {
+			err = config.UnreadPathError([]config.PathSetting{
+				{
+					Name: fmt.Sprintf(settingKeyProviderConfig, i),
+					Path: kc.Config,
+				},
+			}, err)
 			return nil, errors.WithMessagef(err, "ca.key_providers: unable to load %s", kc.Name)
 		}
 		kp, err := ca.NewKeyProvider(kc.Name, kc.Description, prov, kc.Types, kc.Orgs)
