@@ -117,7 +117,10 @@ func NewApp(args []string) *App {
 //
 // The container keeps what it built from the configuration it resolved, so the
 // App drops it: Container builds another one from cfg. What the former one
-// opened stays open until Close. Call it before Run, not while the App runs.
+// opened stays open until Close, which runs the closers of every container
+// that was built, each with the limits of its own configuration: the waits
+// of the former one add to those of the next. Call it before Run, not while
+// the App runs.
 func (a *App) WithConfiguration(cfg *config.Configuration) *App {
 	a.customCfg = cfg
 	a.cfg = nil

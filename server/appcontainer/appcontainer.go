@@ -1126,14 +1126,18 @@ func retireDelay(cfg *config.Configuration) time.Duration {
 // closeTimeout returns how long the closer waits for the crypto providers of
 // a setting to close, and the registry for the key providers of the orgs: as
 // long as the listener that waits longest for its requests in flight
-// (`timeout.shutdown`). A provider waits in its Close for its operations in
-// flight, which had that long, or the time of the tasks, to end before the
-// closer runs. Zero, the default of the ca package (ca.DefaultCloseTimeout),
-// when no listener sets a limit.
+// (`timeout.shutdown`), of the listeners that the process runs. A listener
+// that is disabled is not one of them: in the configuration, or by an
+// argument of the process, which server/app applies to the configuration
+// before the container reads it (`--only-server`, a listen URL of `none`).
+// A provider waits in its Close for its operations in flight, which had that
+// long, or the time of the tasks, to end before the closer runs. Zero, the
+// default of the ca package (ca.DefaultCloseTimeout), when no listener that
+// runs sets a limit.
 func closeTimeout(cfg *config.Configuration) time.Duration {
 	var longest time.Duration
 	for _, srv := range cfg.HTTPServers {
-		if srv != nil {
+		if srv != nil && !srv.Disabled {
 			longest = max(longest, srv.Timeout.Shutdown)
 		}
 	}
