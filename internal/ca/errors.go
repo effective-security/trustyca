@@ -113,6 +113,19 @@ var (
 	// without a DelegatedOcspProfile: the key of an issuer signs no OCSP
 	// response (CheckOCSPSigner)
 	ErrOCSPSignerRequired = errors.New("an issuer with an OCSP URL needs a delegated responder: set DelegatedOcspProfile or remove OcspURL")
+	// ErrRegistryClosed is returned by the lookups of a Registry after its
+	// Close: the process is shutting down, or the owner of the registry
+	// replaced it
+	ErrRegistryClosed = errors.New("registry is closed")
+	// ErrOrgKeyProvidersClosed is returned by OrgKeyProviders after its
+	// Close, which the Close of its registry runs, for what would load a
+	// key provider of an org or find one in memory
+	ErrOrgKeyProvidersClosed = errors.New("the key providers of orgs are closed")
+	// ErrCloseTimeout is returned by OrgKeyProviders.Close, and so by
+	// Registry.Close, for a key provider whose Close did not return within
+	// the limit (OrgKeyProvidersConfig.CloseTimeout): it is left behind,
+	// still closing, so that the process ends
+	ErrCloseTimeout = errors.New("the close did not end in time")
 	// ErrURLNotAllowed is returned by IssuerURLs.Check when the settings of
 	// an issuer name an address that is not one of the URL templates the
 	// deployment allows for it (ca.issuer_urls); the error names the field
@@ -193,12 +206,14 @@ func (e *keyError) Is(target error) bool {
 }
 
 // IsProviderError reports whether the error is a failure of a key provider: a
-// key that did not load (ErrKeyUnavailable), or an answer of a cloud to a
-// request to make a key or to sign. The caller did not cause it, whatever its
-// message says, and does not get the message: it can name the account and the
-// identity of the service.
+// key that did not load (ErrKeyUnavailable), an answer of a cloud to a
+// request to make a key or to sign, or a registry or key providers of orgs
+// that are closed (ErrRegistryClosed, ErrOrgKeyProvidersClosed), which give
+// no key any more. The caller did not cause it, whatever its message says,
+// and does not get the message: it can name the account and the identity of
+// the service.
 func IsProviderError(err error) bool {
-	if errors.Is(err, ErrKeyUnavailable) || cloudCode(err) != noCloudCode {
+	if errors.IsAny(err, ErrKeyUnavailable, ErrRegistryClosed, ErrOrgKeyProvidersClosed) || cloudCode(err) != noCloudCode {
 		return true
 	}
 	// a request of the AWS SDK that got no answer

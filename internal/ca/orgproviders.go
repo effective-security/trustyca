@@ -26,7 +26,6 @@ import (
 	"github.com/effective-security/xpki/v2/cryptoprov/gcpkmscrypto"
 	"github.com/effective-security/xpki/v2/csr"
 	"github.com/effective-security/xpki/v2/dataprotection"
-	"github.com/hashicorp/golang-lru/v2/expirable"
 	"google.golang.org/grpc/status"
 )
 
@@ -44,6 +43,16 @@ const (
 	maxCredentialLen = 16 * 1024
 	// verifyTimeout bounds the requests that verify a key provider
 	verifyTimeout = 45 * time.Second
+	// DefaultCloseTimeout is how long Close waits for the key providers to
+	// close when the configuration gives no limit: as long as a listener
+	// waits for its requests in flight by default
+	DefaultCloseTimeout = 10 * time.Second
+	// closeProviderMsg is the error of a key provider of an org that did not
+	// close, with the ID of its row
+	closeProviderMsg = "unable to close key provider %s"
+	// closePanicMsg is the error of a crypto provider whose Close panicked,
+	// with what it panicked with
+	closePanicMsg = "the close of the provider panicked: %v"
 	// retireDelay is how long a replaced provider still works when the
 	// deployment sets no other time: longer than the request limit of the
 	// sample configuration (2 minutes)
@@ -108,6 +117,11 @@ type OrgKeyProvidersConfig struct {
 	// refuses to sign, so it is longer than a request runs, which can hold an
 	// issuer built with it. Zero is five minutes.
 	RetireDelay time.Duration
+	// CloseTimeout is how long Close waits for the providers to close: a
+	// provider of xpki waits in its Close for its operations in flight, and
+	// one that gets no answer would keep the process from ending. Zero or
+	// less is DefaultCloseTimeout.
+	CloseTimeout time.Duration
 }
 
 // OrgKeyProviders loads the key providers the orgs bring: an account of AWS
@@ -141,13 +155,23 @@ type OrgKeyProvidersConfig struct {
 // the TTL, and a request that already has an issuer or a signer of a retired
 // provider goes on with it until the provider is closed (RetireDelay).
 //
+// Close ends it: the providers in memory and the retired ones that are still
+// open are closed at once, and nothing is loaded afterwards
+// (ErrOrgKeyProvidersClosed). It waits for them for CloseTimeout at most. The
+// registry closes the key providers of its
+// Keys with itself (Registry.Close); one that serves no registry is closed by
+// what made it. What keeps nothing in memory still answers afterwards: the
+// settings (CheckEnabled, Metadata), the rows (NewRow, WithCredentials, Pb)
+// and Verify, which closes the client it opens.
+//
 // It is safe for concurrent use, and a nil value has no provider.
 type OrgKeyProviders struct {
 	store KeyProviderStore
 	dp    dataprotection.Provider
 	cfg   OrgKeyProvidersConfig
-	// loaded has the providers by the ID of the row
-	loaded *expirable.LRU[uint64, *KeyProvider]
+	// loaded has the providers by the ID of the row; its goroutine runs
+	// until Close
+	loaded *ttlCache[uint64, *KeyProvider]
 	// gens are the generations of the key providers of the orgs, each picked
 	// by genStripe: Forget and Refresh raise the one of the org of the
 	// provider, and a lookup that read the DB under another one does not keep
@@ -162,6 +186,55 @@ type OrgKeyProviders struct {
 	// row load one provider. It is not held over a read of the DB, and a
 	// lookup that is served from memory does not take it.
 	mu sync.Mutex
+
+	// closed is set by Close, under mu: a lookup then loads no provider
+	closed atomic.Bool
+	// closing runs Close once, and closeErr is what it returned
+	closing  sync.Once
+	closeErr error
+
+	// retiring has the retired providers that are not closed yet: those
+	// that wait for RetireDelay and those that their timer is closing. It is
+	// nil after Close, which closes them at once (drained). retiringMu guards
+	// both and is the last lock taken: retire runs under the lock of the
+	// cache, and under mu when a lookup or a change removes a provider.
+	retiringMu sync.Mutex
+	retiring   map[*KeyProvider]*retiredProvider
+	drained    bool
+	// unclosed is the number of the retired providers whose close has not
+	// ended: once Close has returned, those it left behind
+	unclosed atomic.Int32
+	// after returns the channel that ends the wait of Close for the
+	// providers: time.After, or the one of a test
+	after func(d time.Duration) <-chan time.Time
+}
+
+// retiredProvider is a retired provider on its way to being closed: by its
+// timer after RetireDelay, or by Close before. Whichever comes first closes
+// it, and the other one waits for that close.
+type retiredProvider struct {
+	kp *KeyProvider
+	// timer closes the provider after RetireDelay
+	timer *time.Timer
+	once  sync.Once
+	// done is closed when the close of the provider has ended, with its
+	// error in err
+	done chan struct{}
+	err  error
+}
+
+// closeOnce closes a retired provider unless a call before did or does,
+// which it then waits for. It reports whether this call closed it.
+func (o *OrgKeyProviders) closeOnce(r *retiredProvider) (closed bool) {
+	r.once.Do(func() {
+		closed = true
+		// counted down after done is closed: a provider that unclosed does
+		// not count is one that Close has found closed
+		defer o.unclosed.Add(-1)
+		defer close(r.done)
+		r.err = closeCrypto(r.kp.Provider)
+	})
+	return closed
 }
 
 // Validate checks the settings that NewOrgKeyProviders refuses, which runs it:
@@ -178,7 +251,8 @@ func (cfg *OrgKeyProvidersConfig) Validate() error {
 }
 
 // NewOrgKeyProviders returns the key providers of the orgs over their rows.
-// The data protection provider wraps their credentials.
+// The data protection provider wraps their credentials. Its memory runs a
+// goroutine until Close.
 func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg OrgKeyProvidersConfig) (*OrgKeyProviders, error) {
 	if store == nil {
 		return nil, errors.New("the store of the key providers is required")
@@ -203,13 +277,106 @@ func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg 
 		}
 	}
 	cfg.RetireDelay = cmp.Or(cfg.RetireDelay, retireDelay)
-	o := &OrgKeyProviders{
-		store: store,
-		dp:    dp,
-		cfg:   cfg,
+	if cfg.CloseTimeout <= 0 {
+		cfg.CloseTimeout = DefaultCloseTimeout
 	}
-	o.loaded = expirable.NewLRU(cmp.Or(cfg.Size, DefaultCacheSize), o.retire, cmp.Or(cfg.TTL, DefaultCacheTTL))
+	o := &OrgKeyProviders{
+		store:    store,
+		dp:       dp,
+		cfg:      cfg,
+		retiring: map[*KeyProvider]*retiredProvider{},
+		after:    time.After,
+	}
+	o.loaded = newTTLCache(cmp.Or(cfg.Size, DefaultCacheSize), o.retire, cmp.Or(cfg.TTL, DefaultCacheTTL))
 	return o, nil
+}
+
+// Close closes the key providers of the orgs: those in memory, the retired
+// ones whose time to close has not come, whose timers it stops, and it waits
+// for the ones that their timer is closing. It stops the memory, which then
+// keeps nothing, and raises every generation, as Purge of the registry does,
+// so a lookup that read a row before adds no provider afterwards: it fails
+// with ErrOrgKeyProvidersClosed, as every later lookup and Refresh do, and
+// opens no client.
+//
+// Close does not stop what uses a provider: a caller that still holds one, or
+// a signer or an issuer of one, gets the error of the closed provider at its
+// next request. The crypto providers of xpki wait in their own Close for the
+// requests they have in flight, and such a request may get no answer, so
+// Close closes the providers beside each other and waits for all of them for
+// CloseTimeout at most: the end of a process never waits for a provider
+// without a limit. One that has not closed by then is left behind, still
+// closing on a goroutine of its own, and is an error (ErrCloseTimeout).
+//
+// It returns the errors of the providers that did not close, each with the ID
+// of its row; the others are closed all the same, also when the Close of one
+// panics, which is its error. Later and concurrent calls wait for the first
+// one and return what it returned. A nil value has nothing to close.
+func (o *OrgKeyProviders) Close() error {
+	if o == nil {
+		return nil
+	}
+	o.closing.Do(func() {
+		o.closeErr = o.close()
+	})
+	return o.closeErr
+}
+
+// close is Close, once
+func (o *OrgKeyProviders) close() error {
+	o.mu.Lock()
+	o.closed.Store(true)
+	// every provider in memory leaves it, which retires it
+	o.loaded.Close()
+	for i := range o.gens {
+		o.gens[i].Add(1)
+	}
+	o.mu.Unlock()
+
+	o.retiringMu.Lock()
+	retiring := o.retiring
+	o.retiring = nil
+	o.drained = true
+	o.retiringMu.Unlock()
+
+	for _, r := range retiring {
+		// a timer that fired meanwhile closes the provider, or waits for
+		// this close
+		r.timer.Stop()
+		go o.closeOnce(r)
+	}
+	timeout := o.after(o.cfg.CloseTimeout)
+	var (
+		errs    error
+		expired bool
+	)
+	for _, r := range retiring {
+		if !expired {
+			select {
+			case <-r.done:
+			case <-timeout:
+				expired = true
+			}
+		}
+		// after the limit: what has closed meanwhile, without a wait
+		select {
+		case <-r.done:
+			if r.err != nil {
+				errs = errors.Join(errs, errors.WithMessagef(r.err, closeProviderMsg, xdb.IDString(r.kp.RowID)))
+			}
+		default:
+			errs = errors.Join(errs, errors.WithMessagef(ErrCloseTimeout, closeProviderMsg, xdb.IDString(r.kp.RowID)))
+		}
+	}
+	return errs
+}
+
+// check returns ErrOrgKeyProvidersClosed after Close
+func (o *OrgKeyProviders) check() error {
+	if o.closed.Load() {
+		return errors.WithStack(ErrOrgKeyProvidersClosed)
+	}
+	return nil
 }
 
 // Metadata returns what the deployment takes of the key providers of the
@@ -266,6 +433,10 @@ func (o *OrgKeyProviders) byID(ctx context.Context, orgID, id uint64) (*KeyProvi
 	if o == nil {
 		return nil, errors.WithStack(ErrOrgKeyProvidersDisabled)
 	}
+	err := o.check()
+	if err != nil {
+		return nil, err
+	}
 	if kp, ok := o.loaded.Get(id); ok && kp.AdmitsOrg(xdb.NewID(orgID)) {
 		return kp, nil
 	}
@@ -301,7 +472,8 @@ func (o *OrgKeyProviders) generation(orgID uint64) uint64 {
 // either, and the next lookup reads the row again. A provider in memory
 // that is not older than the row stays, and is the one returned: the rows of
 // a provider have versions, so what was added since the change is known not
-// to be superseded by this row.
+// to be superseded by this row. After Close nothing is loaded: the lookup
+// fails with ErrOrgKeyProvidersClosed.
 func (o *OrgKeyProviders) load(ctx context.Context, gen uint64, row *model.KeyProvider) (*KeyProvider, error) {
 	if row.Status != pb.KeyProviderStatus_Active {
 		return nil, errors.WithMessage(ErrKeyProviderNotActive, row.Name)
@@ -309,10 +481,15 @@ func (o *OrgKeyProviders) load(ctx context.Context, gen uint64, row *model.KeyPr
 	kp := describeOrgProvider(row)
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	// under mu: Close has closed every provider, or will close this one
+	err := o.check()
+	if err != nil {
+		return nil, err
+	}
 	if current, ok := o.loaded.Get(kp.RowID); ok && !kp.Version.After(current.Version) {
 		return current, nil
 	}
-	err := o.signIn(ctx, row, kp)
+	err = o.signIn(ctx, row, kp)
 	if err != nil {
 		return nil, err
 	}
@@ -361,7 +538,8 @@ func (o *OrgKeyProviders) signIn(ctx context.Context, row *model.KeyProvider, kp
 // the lookups of its org that are on their way load once more. A row that
 // is not Active or does not load is an error, and leaves no provider in
 // memory; a row of a provider that is not in memory is not loaded, so its
-// error is the one of the next lookup.
+// error is the one of the next lookup. After Close the memory has no
+// provider and gets none: Refresh returns ErrOrgKeyProvidersClosed.
 func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) error {
 	if o == nil {
 		return errors.WithStack(ErrOrgKeyProvidersDisabled)
@@ -369,6 +547,10 @@ func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) e
 	kp := describeOrgProvider(row)
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	err := o.check()
+	if err != nil {
+		return err
+	}
 	orgID := row.OrgID.UInt64()
 	current, ok := o.loaded.Peek(kp.RowID)
 	if ok && !kp.Version.After(current.Version) {
@@ -383,7 +565,7 @@ func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) e
 	if !ok {
 		return nil
 	}
-	err := o.signIn(ctx, row, kp)
+	err = o.signIn(ctx, row, kp)
 	if err != nil {
 		return err
 	}
@@ -425,21 +607,69 @@ func (o *OrgKeyProviders) drop(orgID, id uint64) {
 }
 
 // retire marks a provider that left the memory, or that a lookup does not
-// add to it, and closes it later. The cache calls it under its lock.
+// add to it, and closes it later: after RetireDelay, or when Close runs
+// before. The cache calls it under its lock, so it never waits for a close.
+// Nothing retires a provider after Close, which lets none be loaded; one
+// that were retired then is closed at once, on a goroutine of its own.
 func (o *OrgKeyProviders) retire(_ uint64, kp *KeyProvider) {
 	kp.retired.Store(true)
-	time.AfterFunc(o.cfg.RetireDelay, func() {
-		closeProvider(kp.Provider)
-	})
+	r := &retiredProvider{
+		kp:   kp,
+		done: make(chan struct{}),
+	}
+	o.unclosed.Add(1)
+	o.retiringMu.Lock()
+	drained := o.drained
+	if !drained {
+		r.timer = time.AfterFunc(o.cfg.RetireDelay, func() {
+			o.closeRetired(r)
+		})
+		o.retiring[kp] = r
+	}
+	o.retiringMu.Unlock()
+	if drained {
+		go o.closeRetired(r)
+	}
 }
 
-// closeProvider ends the client of a crypto provider, when it has one
-func closeProvider(prov cryptoprov.Provider) {
+// closeRetired closes a retired provider when its time has come, and logs
+// its error: the timer has nobody to return it to. The provider stays in
+// retiring until its close has ended, so a Close that runs meanwhile waits
+// for it and returns its error; a provider that Close is closing is waited
+// for here, and Close returns its error.
+func (o *OrgKeyProviders) closeRetired(r *retiredProvider) {
+	if o.closeOnce(r) {
+		logClose(r.kp.Provider, r.err)
+	}
+	o.retiringMu.Lock()
+	delete(o.retiring, r.kp)
+	o.retiringMu.Unlock()
+}
+
+// closeCrypto ends the client of a crypto provider, when it has one, and
+// returns its error. A Close that panics is an error too: the caller goes on
+// with the other providers.
+func closeCrypto(prov cryptoprov.Provider) (err error) {
 	c, ok := prov.(io.Closer)
 	if !ok {
-		return
+		return nil
 	}
-	err := c.Close()
+	defer func() {
+		if cause := recover(); cause != nil {
+			err = errors.Errorf(closePanicMsg, cause)
+		}
+	}()
+	return c.Close()
+}
+
+// closeProvider ends the client of a crypto provider, when it has one, and
+// logs its error: for a caller that has nobody to return it to
+func closeProvider(prov cryptoprov.Provider) {
+	logClose(prov, closeCrypto(prov))
+}
+
+// logClose logs the error of a crypto provider that did not close
+func logClose(prov cryptoprov.Provider, err error) {
 	if err != nil {
 		logger.KV(xlog.WARNING,
 			"reason", "close_key_provider",

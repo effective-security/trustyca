@@ -204,6 +204,7 @@ func TestKeyProviderChecker_Changed(t *testing.T) {
 		res, err = ca.NewKeyProviderChecker(off.rows, orgs, checkSource).CheckAll(off.ctx)
 		require.NoError(t, err)
 		assert.Equal(t, &ca.KeyProviderCheckResult{}, res, name)
+		assert.NoError(t, orgs.Close())
 	}
 	assert.Empty(t, off.cloud.roleCheck)
 }

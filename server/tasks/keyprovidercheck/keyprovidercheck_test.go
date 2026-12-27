@@ -45,7 +45,9 @@ func newRegistry(t *testing.T, caDb db.CaDb) *core.Registry {
 	keys, err := core.NewKeys(nil, dp)
 	require.NoError(t, err)
 	keys.SetOrgProviders(orgs)
-	return core.NewRegistry(caDb, keys, core.Options{})
+	registry := core.NewRegistry(caDb, keys, core.Options{})
+	t.Cleanup(func() { assert.NoError(t, registry.Close()) })
+	return registry
 }
 
 // roleRow returns the row of an Active key provider with a role
