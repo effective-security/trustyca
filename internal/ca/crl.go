@@ -33,10 +33,10 @@ const (
 	// publishAttempts is the number of times a CRL is signed when another
 	// publisher stores a CRL of the issuer first (db.ErrStaleCrlNumber)
 	publishAttempts = 2
-	// pageRestarts is the number of times that a run takes its page of
-	// issuers again from one issuer, because an invalidation of the registry
-	// ended since the page was listed; after that the registry reads the row
-	// of that issuer itself
+	// pageRestarts is the number of times that a run takes a page of
+	// issuers again, because an invalidation of the registry ended since
+	// the page was listed; after that the registry reads the row of an
+	// issuer whose page was superseded itself
 	pageRestarts = 3
 )
 
@@ -135,10 +135,11 @@ type PublishCrlsResult struct {
 // generations agree, and an issuer that left the status since is not in it.
 // That is one list and one read of the current CRLs for an invalidation,
 // whatever the number of the rows, and none while the rows that follow are
-// not due. A run restarts at one issuer pageRestarts times at most, so that
-// a steady stream of invalidations does not hold it there: the registry then
-// reads the row of that issuer by its ID, as the row of any caller
-// (Registry.Issuer), and the run goes on.
+// not due. A run restarts pageRestarts times at most, wherever in it, so
+// that a steady stream of invalidations costs it that number of listings
+// and no more: the registry then reads the row of an issuer whose page was
+// superseded by its ID, as the row of any caller (Registry.Issuer), one read
+// for an issuer that signs, and the run goes on.
 //
 // An issuer that stopped publishing or is gone when its row is read again is
 // skipped. An issuer that fails does not stop the run: the failure is logged
@@ -147,12 +148,12 @@ type PublishCrlsResult struct {
 // before it are in the result.
 func (p *CrlPublisher) PublishCrls(ctx context.Context, req *PublishCrlsRequest) (*PublishCrlsResult, error) {
 	res := &PublishCrlsResult{}
+	// restarts is the number of times that the run listed a page again
+	restarts := 0
 	for _, status := range CrlStatuses {
 		// last is the ID of the issuer that the run finished last, zero for
-		// none: the next page begins after it. restarts is the number of
-		// times that the run listed a page again from there.
+		// none: the next page begins after it
 		var last uint64
-		restarts := 0
 		for {
 			pg, err := p.listPage(ctx, req, status, last)
 			if err != nil {
@@ -165,7 +166,6 @@ func (p *CrlPublisher) PublishCrls(ctx context.Context, req *PublishCrlsRequest)
 					break
 				}
 				last = row.ID.UInt64()
-				restarts = 0
 			}
 			if !finished {
 				restarts++

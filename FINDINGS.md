@@ -383,8 +383,8 @@ in memory yet; an issuer in memory is not affected. For the resolutions of the
 labels the same sharing costs a row that is read again, and for the CRL
 publisher a page that is listed again from a due issuer of the other org, one
 list and one read of its current CRLs (`CrlPublisher.listPage`); the row of
-an issuer is read alone only after `pageRestarts` such listings at that
-issuer. Fix: a generation for each org, in a map under `mu`, or one for each
+an issuer is read alone only after `pageRestarts` such listings of a run.
+Fix: a generation for each org, in a map under `mu`, or one for each
 issuer for `InvalidateIssuer`.
 
 ### F-128: A request that waits for the build of an issuer does not end with its context

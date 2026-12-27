@@ -612,10 +612,10 @@ func (d *crlsDb) GetCrls(ctx context.Context, ikids []string) ([]*model.Crl, err
 // TestCrlPublisher_PublishCrls_InvalidatedAgain covers a run of the
 // publisher under a steady stream of invalidations of its org: every list of
 // the publisher is superseded by one when it returns. The run lists a page
-// again from one issuer a fixed number of times, not for ever: after that
-// the registry reads the row of that issuer by its ID, as the row of any
-// caller, and the run goes on with the next issuer, where it may restart
-// again. Every CRL is published by an issuer of a row that no invalidation
+// again a fixed number of times, not for ever and not for each issuer:
+// after that the registry reads the row of every issuer whose page was
+// superseded by its ID, as the row of any caller, with no further listing,
+// and the run goes on. Every CRL is published by an issuer of a row that no invalidation
 // superseded, and an issuer that was deleted when its row is read is
 // skipped.
 func TestCrlPublisher_PublishCrls_InvalidatedAgain(t *testing.T) {
@@ -630,16 +630,13 @@ func TestCrlPublisher_PublishCrls_InvalidatedAgain(t *testing.T) {
 	// deleted is the issuer that another instance deletes when the run has
 	// listed it for the last time: its row is read alone, and is not there
 	deleted := rows[1]
-	invalidations, beforeDeleted := 0, 0
+	invalidations := 0
 	pub := ca.NewCrlPublisher(&listingDb{
 		heldDb: f.held,
-		listed: func(req *query.ListIssuersRequest) {
+		listed: func(*query.ListIssuersRequest) {
 			invalidations++
-			if req.Cursor.LastID() == rows[0].ID.UInt64() {
-				beforeDeleted++
-				if beforeDeleted == ca.PageRestarts {
-					f.db.deleteIssuer(deleted.ID)
-				}
+			if invalidations == 1+ca.PageRestarts {
+				f.db.deleteIssuer(deleted.ID)
 			}
 			f.registry.InvalidateProfile(f.org, xdb.ID(0), otherLabel)
 		},
@@ -651,15 +648,12 @@ func TestCrlPublisher_PublishCrls_InvalidatedAgain(t *testing.T) {
 	assert.Zero(t, res.Failed)
 	assert.Len(t, res.Crls, len(rows)-1)
 	assert.Equal(t, 1, res.Skipped, "the issuer that was deleted")
-	// the first page and its restarts, then the restarts after each issuer
-	// but the last, which has none after it
+	// the first page and the restarts of the run, which are all at its
+	// first issuer: the issuers after it are read alone with no listing
 	pages := slices.Repeat([]listedPage{firstPage(active)}, 1+ca.PageRestarts)
-	for _, row := range rows[:len(rows)-1] {
-		pages = append(pages, slices.Repeat([]listedPage{pageAfter(active, row)}, ca.PageRestarts)...)
-	}
 	pages = append(pages, firstPage(archived))
 	listed := f.held.listed()
-	assert.Equal(t, pages, listed, "a page is listed again from one issuer a fixed number of times")
+	assert.Equal(t, pages, listed, "a run lists a page again a fixed number of times")
 	assert.Equal(t, len(listed), invalidations, "an invalidation for each list")
 	for _, row := range rows {
 		assert.Equal(t, 1, f.held.count(readGetIssuer, idArg(row.ID.UInt64())), "then its row is read once: %s", row.Label)
