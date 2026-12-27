@@ -1,6 +1,7 @@
 package config
 
 import (
+	"io/fs"
 	"strings"
 
 	"github.com/cockroachdb/errors"
@@ -24,7 +25,10 @@ func NormalEmail(email string) string {
 // writes them: oauth2client.Provider compares them exactly with the address of
 // a login. Two enabled clients that list one entry, in whatever spelling, are an
 // error. An empty file name has no clients, and a name that cannot be a path
-// is refused before it is read (CheckPath).
+// is refused before it is read (CheckPath). The error of a file that cannot
+// be read has the setting and the cause without the name (UnreadPathError):
+// the file has the secrets of the clients, and one written where its name
+// belongs can be one line.
 func LoadOAuth2Clients(file string) (*oauth2client.Config, error) {
 	err := CheckPath(oauth2ClientsSetting, file)
 	if err != nil {
@@ -32,6 +36,15 @@ func LoadOAuth2Clients(file string) (*oauth2client.Config, error) {
 	}
 	cfg, err := oauth2client.LoadConfig(file)
 	if err != nil {
+		var perr *fs.PathError
+		if errors.As(err, &perr) && perr.Path == file {
+			return nil, UnreadPathError([]PathSetting{
+				{
+					Name: oauth2ClientsSetting,
+					Path: file,
+				},
+			}, err)
+		}
 		return nil, errors.WithMessage(err, oauth2ClientsSetting)
 	}
 	emails := map[string]*oauth2client.ClientConfig{}

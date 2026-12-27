@@ -3,6 +3,7 @@ package client
 import (
 	"crypto/tls"
 	"io"
+	"io/fs"
 	"strings"
 	"time"
 
@@ -63,6 +64,20 @@ type Config struct {
 
 	// EnableCNA enables Cloud Native Auth
 	EnableCNA bool `json:"enable_cna,omitempty" yaml:"enable_cna,omitempty"`
+}
+
+// TLSFiles returns the files of ClientTLS that a client reads, its certificate,
+// the key and the trusted roots, by the names that it opens: a leading ~ and
+// the variables of the environment are expanded (resolve.ExpandPath). What
+// checks the names before a client is dialed checks these; NewFactory calls it
+// once and keeps the names. The other settings of ClientTLS are not used by a
+// client, and are not returned.
+func (c *Config) TLSFiles() *gserver.TLSInfo {
+	return &gserver.TLSInfo{
+		CertFile:      resolve.ExpandPath(c.ClientTLS.CertFile),
+		KeyFile:       resolve.ExpandPath(c.ClientTLS.KeyFile),
+		TrustedCAFile: resolve.ExpandPath(c.ClientTLS.TrustedCAFile),
+	}
 }
 
 // Factory creates the gRPC clients of the services: every method dials the
@@ -129,14 +144,27 @@ func WithAgent(agent string) Option {
 
 type factory struct {
 	dops options
-	cfgs map[string]*Config
+	cfgs map[string]*namedClient
+}
+
+// namedClient is a client of a factory
+type namedClient struct {
+	Config
+
+	// files are what TLSFiles returned as the factory was built. A client
+	// opens these names at each dial and expands nothing again: a variable of
+	// the environment that changed since, or a name that has a $ after it was
+	// expanded, would give another name than the one that was checked.
+	files *gserver.TLSInfo
 }
 
 // NewFactory returns the Factory of the named clients; a client without a
-// name, or two clients with the same name, is an error
+// name, or two clients with the same name, is an error. The names of the files
+// of ClientTLS are expanded here, once (Config.TLSFiles); a client reads the
+// files when it is dialed.
 func NewFactory(cfgs []Config, ops ...Option) (Factory, error) {
 	f := &factory{
-		cfgs: make(map[string]*Config, len(cfgs)),
+		cfgs: make(map[string]*namedClient, len(cfgs)),
 		dops: options{},
 	}
 	for i, cfg := range cfgs {
@@ -146,7 +174,15 @@ func NewFactory(cfgs []Config, ops ...Option) (Factory, error) {
 		if _, ok := f.cfgs[cfg.Name]; ok {
 			return nil, errors.Errorf("duplicate client: %s", cfg.Name)
 		}
-		f.cfgs[cfg.Name] = &cfg
+		files := cfg.TLSFiles()
+		if cfg.ClientTLS.Empty() {
+			// no certificate without its key
+			files.CertFile, files.KeyFile = "", ""
+		}
+		f.cfgs[cfg.Name] = &namedClient{
+			Config: cfg,
+			files:  files,
+		}
 	}
 
 	for _, op := range ops {
@@ -154,6 +190,31 @@ func NewFactory(cfgs []Config, ops ...Option) (Factory, error) {
 	}
 
 	return f, nil
+}
+
+// tlsFileError returns the error of the files of `client_tls`. For a file of
+// the section that cannot be read it has the name of the setting and the cause,
+// without the path: the path of a file that was not read is the value of the
+// setting as it is, and a key written where the name of its file belongs passes
+// for one. Any other error is returned as it is. It is config.UnreadPathError
+// of the service, whose package imports this one.
+func tlsFileError(files *gserver.TLSInfo, err error) error {
+	var perr *fs.PathError
+	if !errors.As(err, &perr) || perr.Path == "" {
+		return err
+	}
+	var setting string
+	switch perr.Path {
+	case files.TrustedCAFile:
+		setting = "trusted_ca"
+	case files.CertFile:
+		setting = "cert"
+	case files.KeyFile:
+		setting = "key"
+	default:
+		return err
+	}
+	return errors.WithMessagef(perr.Err, "client_tls.%s: unable to read file", setting)
 }
 
 // NewClient dials the listener named server with the named client
@@ -179,19 +240,13 @@ func (f *factory) NewClient(clientName, server string, ops ...Option) (*rpcclien
 	// client TLS files for an https server
 	tlscfg := dops.tlsCfg
 	if tlscfg == nil && strings.HasPrefix(targetHost, "https://") {
-		var tlsCert, tlsKey string
-		tlsCA := resolve.ExpandPath(cfg.ClientTLS.TrustedCAFile)
-		if !cfg.ClientTLS.Empty() {
-			tlsCert = resolve.ExpandPath(cfg.ClientTLS.CertFile)
-			tlsKey = resolve.ExpandPath(cfg.ClientTLS.KeyFile)
-		}
-
+		files := cfg.files
 		tlscfg, err = tlsconfig.NewClientTLSFromFiles(
-			tlsCert,
-			tlsKey,
-			tlsCA)
+			files.CertFile,
+			files.KeyFile,
+			files.TrustedCAFile)
 		if err != nil {
-			return nil, errors.WithMessage(err, "unable to build TLS configuration")
+			return nil, errors.WithMessage(tlsFileError(files, err), "unable to build TLS configuration")
 		}
 	}
 

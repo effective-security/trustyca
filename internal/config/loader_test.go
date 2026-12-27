@@ -200,7 +200,7 @@ func TestLoadYAMLOverrideByHostname(t *testing.T) {
 	f, err := DefaultFactory()
 	require.NoError(t, err)
 
-	os.Setenv("TRUSTYCA_HOSTNAME", "UNIT_TEST")
+	t.Setenv("TRUSTYCA_HOSTNAME", "UNIT_TEST")
 
 	var c Configuration
 	_, err = f.Load(cfgFile, &c)
@@ -237,7 +237,7 @@ func TestLoadYAMLWithOverride(t *testing.T) {
 
 	f.WithOverride(cfgOverrideFile)
 
-	os.Setenv("TRUSTYCA_HOSTNAME", "UNIT_TEST")
+	t.Setenv("TRUSTYCA_HOSTNAME", "UNIT_TEST")
 
 	var c Configuration
 	_, err = f.Load(cfgFile, &c)

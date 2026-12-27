@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -44,6 +45,10 @@ const (
 	// stopGrace is how long the process stays after the servers are closed,
 	// the wait for the tasks included
 	stopGrace = 3 * time.Second
+
+	// settingServerTLS is the `server_tls` of a listener, by its name, for
+	// the names of its settings in an error
+	settingServerTLS = "servers.%s.server_tls."
 )
 
 // appFlags specifies application flags
@@ -265,7 +270,7 @@ func (a *App) Run(startedCh chan<- bool) error {
 	// 	return err
 	// }
 
-	for _, name := range a.serverNames() {
+	for _, name := range serverNames(a.cfg) {
 		svcCfg := a.cfg.HTTPServers[name]
 		if svcCfg.Disabled {
 			logger.KV(xlog.INFO, "reason", "skip_disabled", "server", name)
@@ -279,7 +284,9 @@ func (a *App) Run(startedCh chan<- bool) error {
 		httpServer, err := gserver.Start(name, svcCfg, a.container, service.Factories, opts...)
 		if err != nil {
 			a.stopServers()
-			return err
+			// the key is the setting of a secret: the error of a file that
+			// cannot be read has the setting and not its value
+			return config.UnreadPathError(serverTLSFiles(name, svcCfg.ServerTLS), err)
 		}
 		a.servers[httpServer.Name()] = httpServer
 	}
@@ -342,8 +349,8 @@ func (a *App) Run(startedCh chan<- bool) error {
 // serverNames returns the names of the listeners of the configuration in the
 // order the start and the dry run take them, so that both report the same one
 // of two that are refused
-func (a *App) serverNames() []string {
-	return slices.Sorted(maps.Keys(a.cfg.HTTPServers))
+func serverNames(cfg *config.Configuration) []string {
+	return slices.Sorted(maps.Keys(cfg.HTTPServers))
 }
 
 // invoke is the Invoke of the container: it calls fn with what the container
@@ -464,6 +471,34 @@ func waitTasks(scheduler tasks.Scheduler, timeout time.Duration) {
 	}
 }
 
+// serverTLSFiles returns the files of the `server_tls` of a listener that
+// porto reads as the listener starts, in its order; porto does not read the
+// `crl` and `ocsp` of the section
+func serverTLSFiles(server string, tls *gserver.TLSInfo) []config.PathSetting {
+	if tls == nil {
+		return nil
+	}
+	prefix := fmt.Sprintf(settingServerTLS, server)
+	return []config.PathSetting{
+		{
+			Name: prefix + "cert",
+			Path: tls.CertFile,
+		},
+		{
+			Name: prefix + "key",
+			Path: tls.KeyFile,
+		},
+		{
+			Name: prefix + "trusted_ca",
+			Path: tls.TrustedCAFile,
+		},
+		{
+			Name: prefix + "client_ca",
+			Path: tls.ClientCAFile,
+		},
+	}
+}
+
 // loadConfig parses the arguments, loads the configuration, applies the
 // arguments to it and checks it. The App has the configuration only when every
 // check passed.
@@ -540,7 +575,8 @@ func (a *App) loadConfig() error {
 		}
 	}
 
-	for name, httpCfg := range cfg.HTTPServers {
+	for _, name := range serverNames(cfg) {
+		httpCfg := cfg.HTTPServers[name]
 		// a key of the configuration without a value
 		if httpCfg == nil {
 			return errors.Errorf("invalid configuration of the %s server: it has no settings", name)
@@ -599,6 +635,12 @@ func (a *App) loadConfig() error {
 			}
 			if err != nil {
 				return errors.WithMessagef(err, "invalid configuration of the %s server", name)
+			}
+			// before porto reads the files as the listener starts, which a
+			// dry run does not do
+			err = config.CheckPaths(serverTLSFiles(name, httpCfg.ServerTLS))
+			if err != nil {
+				return err
 			}
 		}
 	}

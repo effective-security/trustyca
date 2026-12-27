@@ -1,11 +1,17 @@
 package client
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
+	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"syscall"
 	"testing"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/gserver/credentials"
 	"github.com/stretchr/testify/assert"
@@ -142,6 +148,180 @@ func TestFactory_WithTLS(t *testing.T) {
 	require.NoError(t, err)
 	defer c.Close()
 	assert.NotNil(t, c.Conn())
+}
+
+// TestFactory_UnreadFile covers a file of client_tls that cannot be read: the
+// error has the setting and the cause, and not the value, which can be a key
+// written where the name of its file belongs
+func TestFactory_UnreadFile(t *testing.T) {
+	const token = "t0ken-s3cret"
+	other := filepath.Join(t.TempDir(), "other.pem")
+	require.NoError(t, os.WriteFile(other, []byte("other\n"), 0600))
+
+	const variable = "TRUSTYCA_TEST_CLIENT_KEY"
+	t.Setenv(variable, token)
+	for _, tc := range []struct {
+		// setting is the name of the test, and of the setting of the error
+		// without named
+		setting string
+		named   string
+		tls     gserver.TLSInfo
+	}{
+		{
+			// the name that the client opens is the expanded one
+			setting: "key_of_a_variable",
+			named:   "key",
+			tls: gserver.TLSInfo{
+				CertFile: other,
+				KeyFile:  "$" + variable,
+			},
+		},
+		{
+			setting: "trusted_ca",
+			tls:     gserver.TLSInfo{TrustedCAFile: token},
+		},
+		{
+			setting: "cert",
+			tls: gserver.TLSInfo{
+				CertFile: token,
+				KeyFile:  other,
+			},
+		},
+		{
+			setting: "key",
+			tls: gserver.TLSInfo{
+				CertFile: other,
+				KeyFile:  token,
+			},
+		},
+	} {
+		t.Run(tc.setting, func(t *testing.T) {
+			f, err := NewFactory([]Config{
+				{
+					Name: ClientNameCA,
+					ServerURL: map[string]string{
+						"backend": "https://localhost:1",
+					},
+					ClientTLS: tc.tls,
+				},
+			})
+			require.NoError(t, err)
+			_, _, err = f.BackendClient(ClientNameCA, "backend")
+			require.EqualError(t, err, "unable to build TLS configuration: client_tls."+cmp.Or(tc.named, tc.setting)+": unable to read file: "+syscall.ENOENT.Error())
+			assert.ErrorIs(t, err, os.ErrNotExist)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+		})
+	}
+}
+
+// TestFactory_FilesExpandedOnce covers a name of a file that has a variable of
+// the environment: it is expanded as the factory is built, and the dial opens
+// that name, whatever the variable has by then
+func TestFactory_FilesExpandedOnce(t *testing.T) {
+	const (
+		variable = "TRUSTYCA_TEST_CLIENT_FILE"
+		// of a file that is read
+		notPEM = "unable to build TLS configuration: "
+		unread = notPEM + "client_tls.key: unable to read file: "
+	)
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing.pem")
+	// a name that has a variable after the expansion
+	dollar := filepath.Join(dir, "$TRUSTYCA_TEST_UNSET.pem")
+	other := filepath.Join(dir, "other.pem")
+	for _, file := range []string{dollar, other} {
+		require.NoError(t, os.WriteFile(file, []byte("other\n"), 0600))
+	}
+
+	for _, tc := range []struct {
+		name string
+		// built and dialed are the values of the variable
+		built  string
+		dialed string
+		unread bool
+	}{
+		{
+			name:   "changed_to_a_file",
+			built:  missing,
+			dialed: other,
+			unread: true,
+		},
+		{
+			name:   "changed_from_a_file",
+			built:  other,
+			dialed: missing,
+		},
+		{
+			name:   "variable_in_the_expanded_name",
+			built:  dollar,
+			dialed: dollar,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(variable, tc.built)
+			f, err := NewFactory([]Config{
+				{
+					Name: ClientNameCA,
+					ServerURL: map[string]string{
+						"backend": "https://localhost:1",
+					},
+					ClientTLS: gserver.TLSInfo{
+						CertFile: other,
+						KeyFile:  "$" + variable,
+					},
+				},
+			})
+			require.NoError(t, err)
+			t.Setenv(variable, tc.dialed)
+			_, _, err = f.BackendClient(ClientNameCA, "backend")
+			if tc.unread {
+				require.EqualError(t, err, unread+syscall.ENOENT.Error())
+				return
+			}
+			require.ErrorContains(t, err, notPEM)
+			assert.NotErrorIs(t, err, os.ErrNotExist, "the file is read")
+		})
+	}
+}
+
+// TestTLSFileError covers the errors that are not of a file of the section,
+// which are returned as they are
+func TestTLSFileError(t *testing.T) {
+	files := &gserver.TLSInfo{
+		CertFile: "/certs/client.pem",
+		KeyFile:  "/certs/client.key",
+	}
+	for name, err := range map[string]error{
+		"no_path":    errors.New("no certificate"),
+		"other_file": &fs.PathError{Op: "open", Path: "/certs/other.pem", Err: syscall.ENOENT},
+		// the trusted roots are not set
+		"empty_path": &fs.PathError{Op: "open", Err: syscall.ENOENT},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Same(t, err, tlsFileError(files, err))
+		})
+	}
+}
+
+// TestConfig_TLSFiles covers the names of the files that a client opens
+func TestConfig_TLSFiles(t *testing.T) {
+	t.Setenv("HOME", "/home/trustyca")
+	t.Setenv("TRUSTYCA_TEST_CERTS", "/certs")
+	cfg := &Config{
+		ClientTLS: gserver.TLSInfo{
+			CertFile:      "$TRUSTYCA_TEST_CERTS/client.pem",
+			KeyFile:       "~/client.key",
+			TrustedCAFile: "$" + "{TRUSTYCA_TEST_CERTS}/root.pem",
+			ClientCAFile:  "/certs/unused.pem",
+		},
+	}
+	assert.Equal(t, &gserver.TLSInfo{
+		CertFile:      "/certs/client.pem",
+		KeyFile:       "/home/trustyca/client.key",
+		TrustedCAFile: "/certs/root.pem",
+	}, cfg.TLSFiles())
+	assert.Equal(t, "~/client.key", cfg.ClientTLS.KeyFile, "the configuration is not changed")
+	assert.Equal(t, &gserver.TLSInfo{}, new(Config).TLSFiles())
 }
 
 func TestFactoryCNA(t *testing.T) {

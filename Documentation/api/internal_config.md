@@ -12,6 +12,7 @@ Package config loads listener, service client and application settings.
 
 - [Constants](<#constants>)
 - [func CheckPath\(setting, value string\) error](<#CheckPath>)
+- [func CheckPaths\(settings \[\]PathSetting\) error](<#CheckPaths>)
 - [func CheckRedirectDomains\(domains \[\]string\) error](<#CheckRedirectDomains>)
 - [func CheckRoles\(m \*roles.IdentityMap\) error](<#CheckRoles>)
 - [func DefaultFactory\(\) \(\*configloader.Factory, error\)](<#DefaultFactory>)
@@ -21,6 +22,7 @@ Package config loads listener, service client and application settings.
 - [func LowerHost\(host string\) string](<#LowerHost>)
 - [func MapsEmails\(m \*roles.JWTIdentityMap\) bool](<#MapsEmails>)
 - [func NormalEmail\(email string\) string](<#NormalEmail>)
+- [func UnreadPathError\(settings \[\]PathSetting, err error\) error](<#UnreadPathError>)
 - [type AIA](<#AIA>)
 - [type Auth](<#Auth>)
 - [type CA](<#CA>)
@@ -31,6 +33,7 @@ Package config loads listener, service client and application settings.
 - [type IssuerURLs](<#IssuerURLs>)
 - [type KeyProvider](<#KeyProvider>)
 - [type OrgKeyProviders](<#OrgKeyProviders>)
+- [type PathSetting](<#PathSetting>)
 - [type Retention](<#Retention>)
 - [type SQL](<#SQL>)
 - [type Service](<#Service>)
@@ -91,7 +94,7 @@ const MaxPathLen = 4096
 ```
 
 <a name="CheckPath"></a>
-## func [CheckPath](<https://github.com/effective-security/trustyca/blob/main/internal/config/path.go#L35>)
+## func [CheckPath](<https://github.com/effective-security/trustyca/blob/main/internal/config/path.go#L49>)
 
 ```go
 func CheckPath(setting, value string) error
@@ -99,7 +102,16 @@ func CheckPath(setting, value string) error
 
 CheckPath refuses the value of a setting that names a file or a folder when the value cannot be the path that the operator meant: it has a line break or another control character, or it is longer than MaxPathLen. Such a value is the content of a file and not its name: the configuration loader replaces a value that is a file://, env:// or secret:// reference by what the reference gives, and what reads the setting as a path would then put the content, a key or a credential, into the error of the operating system.
 
-The error has the name of the setting and never its value. An empty value passes: whether a setting is required is not checked here. It is a check of the form of the value, not of the existence of the file, so it is made before the value is used, and what passes it is one line that an error may show as a path.
+The error has the name of the setting and never its value. An empty value passes: whether a setting is required is not checked here. It is a check of the form of the value, not of the existence of the file, so it is made before the value is used, and what passes it is one line that an error may show as a path, unless the setting is one of a secret, such as a key \(UnreadPathError\).
+
+<a name="CheckPaths"></a>
+## func [CheckPaths](<https://github.com/effective-security/trustyca/blob/main/internal/config/path.go#L61>)
+
+```go
+func CheckPaths(settings []PathSetting) error
+```
+
+CheckPaths runs CheckPath on the settings in their order, and returns the error of the first one that is refused
 
 <a name="CheckRedirectDomains"></a>
 ## func [CheckRedirectDomains](<https://github.com/effective-security/trustyca/blob/main/internal/config/redirect.go#L70>)
@@ -146,13 +158,13 @@ func LoadForHostName(configFile, hostnameOverride string, config any) error
 LoadForHostName will load the configuration from the named config file for specified host name, apply any overrides, and resolve relative directory locations.
 
 <a name="LoadOAuth2Clients"></a>
-## func [LoadOAuth2Clients](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L28>)
+## func [LoadOAuth2Clients](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L32>)
 
 ```go
 func LoadOAuth2Clients(file string) (*oauth2client.Config, error)
 ```
 
-LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients, with their emails and domains in the form of NormalEmail, however the file writes them: oauth2client.Provider compares them exactly with the address of a login. Two enabled clients that list one entry, in whatever spelling, are an error. An empty file name has no clients, and a name that cannot be a path is refused before it is read \(CheckPath\).
+LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients, with their emails and domains in the form of NormalEmail, however the file writes them: oauth2client.Provider compares them exactly with the address of a login. Two enabled clients that list one entry, in whatever spelling, are an error. An empty file name has no clients, and a name that cannot be a path is refused before it is read \(CheckPath\). The error of a file that cannot be read has the setting and the cause without the name \(UnreadPathError\): the file has the secrets of the clients, and one written where its name belongs can be one line.
 
 <a name="LoadWithOverride"></a>
 ## func [LoadWithOverride](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L72>)
@@ -182,13 +194,22 @@ func MapsEmails(m *roles.JWTIdentityMap) bool
 MapsEmails reports whether a login method gives roles by the email of a token: it is enabled, and its role claim is the email, which is the default of the listener \(roles.New\) too.
 
 <a name="NormalEmail"></a>
-## func [NormalEmail](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L18>)
+## func [NormalEmail](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L19>)
 
 ```go
 func NormalEmail(email string) string
 ```
 
 NormalEmail returns the one form in which the service compares an email address or the domain of one: in lower case, without the white space around it. A login by email takes its address to it. The addresses of tokens, users and invitations are in lower case; one that comes from an identity provider is not trimmed.
+
+<a name="UnreadPathError"></a>
+## func [UnreadPathError](<https://github.com/effective-security/trustyca/blob/main/internal/config/path.go#L77>)
+
+```go
+func UnreadPathError(settings []PathSetting, err error) error
+```
+
+UnreadPathError returns the error of what read the files of the settings. When err is the one of the operating system for the file of a setting, it is replaced by the name of the setting and the cause, without the path: the path of a file that was not read is the value of the setting as it is, and a secret written where the name of its file belongs, such as a key, is one line that passes CheckPath. Any other error is returned as it is.
 
 <a name="AIA"></a>
 ## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L334-L340>)
@@ -474,6 +495,20 @@ type OrgKeyProviders struct {
     // AWSEndpoint is the address of a KMS emulator that takes the place of
     // AWS KMS, for development. A prod environment refuses to start with it.
     AWSEndpoint string `json:"aws_endpoint,omitempty" yaml:"aws_endpoint,omitempty"`
+}
+```
+
+<a name="PathSetting"></a>
+## type [PathSetting](<https://github.com/effective-security/trustyca/blob/main/internal/config/path.go#L27-L32>)
+
+PathSetting is a setting that names a file or a folder
+
+```go
+type PathSetting struct {
+    // Name is the name of the setting in the configuration, for the errors
+    Name string
+    // Path is the value of the setting
+    Path string
 }
 ```
 

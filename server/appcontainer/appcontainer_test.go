@@ -32,6 +32,7 @@ import (
 	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/x/guid"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/effective-security/xpki/v2/dataprotection"
@@ -572,7 +573,7 @@ func TestLoadKeyProviders(t *testing.T) {
 		{
 			name:   "missing file",
 			change: func(c *config.CA) { c.KeyProviders[1].Config = "/nonexistent/kms.yaml" },
-			exp:    "ca.key_providers: unable to load root",
+			exp:    "ca.key_providers: unable to load root: ca.key_providers[1].config: unable to read file: " + syscall.ENOENT.Error(),
 		},
 		{
 			name:   "no name",
@@ -667,6 +668,190 @@ func TestCheckCrypto(t *testing.T) {
 	assert.Contains(t, cryptoprov.Registered(), manufacturer)
 	cfg.CryptoProv.Default = "inmem"
 	assert.NoError(t, checkCrypto(cfg))
+}
+
+// TestCheckCrypto_Paths covers the locations of the crypto providers that hold
+// the content of a file and not its name: the dry run and the constructor
+// refuse them with the setting, and the constructor refuses so one of a single
+// line, which has the form of a path; neither the error nor the log, at any
+// level, has the value. It replaces the log formatter of the process: not
+// parallel.
+func TestCheckCrypto_Paths(t *testing.T) {
+	const (
+		token    = "t0ken-s3cret"
+		content  = "manufacturer: test\npin: " + token
+		notAPath = ": a path is expected, not the content of a file: the value has a line break or another control character"
+
+		repo = "github.com/effective-security/trustyca/internal"
+		pkg  = "appcontainer"
+	)
+	// the AWS SDK of the provider needs credentials to load
+	t.Setenv("AWS_ACCESS_KEY_ID", "notused")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "notused")
+	t.Setenv("AWS_DEFAULT_REGION", "us-west-2")
+	loaded := kmsConfig(t, "loaded")
+	var out strings.Builder
+	prev := xlog.GetFormatter()
+	xlog.SetFormatter(xlog.NewStringFormatter(&out))
+	xlog.SetPackageLogLevel(repo, pkg, xlog.TRACE)
+	t.Cleanup(func() {
+		xlog.SetPackageLogLevel(repo, pkg, xlog.INFO)
+		xlog.SetFormatter(prev)
+	})
+
+	for _, tc := range []struct {
+		name   string
+		crypto config.CryptoProv
+		err    string
+	}{
+		{
+			name:   "default",
+			crypto: config.CryptoProv{Default: content},
+			err:    "crypto_provider.default" + notAPath,
+		},
+		{
+			name: "providers",
+			crypto: config.CryptoProv{
+				Default:   "inmem",
+				Providers: []string{loaded, content},
+			},
+			err: "crypto_provider.providers[1]" + notAPath,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &config.Configuration{CryptoProv: tc.crypto}
+			_, built := provideCrypto(cfg)
+			for _, err := range []error{checkCrypto(cfg), built} {
+				require.EqualError(t, err, tc.err)
+				assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+			}
+			assert.NotContains(t, out.String(), token)
+		})
+	}
+
+	// a content of one line has the form of a path: the file that is not
+	// there is reported by the setting and the cause, and is not logged
+	for setting, crypto := range map[string]config.CryptoProv{
+		"crypto_provider.default": {
+			Default: token,
+		},
+		"crypto_provider.providers[1]": {
+			Default:   inmemcrypto.ProviderName,
+			Providers: []string{loaded, token},
+		},
+	} {
+		t.Run("one_line_"+setting, func(t *testing.T) {
+			cfg := &config.Configuration{CryptoProv: crypto}
+			require.NoError(t, checkCrypto(cfg))
+			_, err := provideCrypto(cfg)
+			require.EqualError(t, err, setting+": unable to read file: "+syscall.ENOENT.Error())
+			assert.ErrorIs(t, err, os.ErrNotExist)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+			assert.NotContains(t, out.String(), token)
+		})
+	}
+
+	// what is loaded is logged, so the log above was captured
+	_, err := provideCrypto(&config.Configuration{
+		CryptoProv: config.CryptoProv{
+			Default:   inmemcrypto.ProviderName,
+			Providers: []string{loaded},
+		},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), loaded)
+}
+
+// TestProvideClientFactory covers the names of the files of the service
+// clients: the content of a file is refused with the setting, and a file that
+// is not there is not, since a client reads its files when it dials
+func TestProvideClientFactory(t *testing.T) {
+	const (
+		token    = "t0ken-s3cret"
+		content  = "-----BEGIN PRIVATE KEY-----\n" + token + "\n-----END PRIVATE KEY-----"
+		notAPath = ": a path is expected, not the content of a file: the value has a line break or another control character"
+	)
+	valid := gserver.TLSInfo{
+		CertFile:      "/nonexistent/client.pem",
+		KeyFile:       "/nonexistent/client.key",
+		TrustedCAFile: "/nonexistent/root.pem",
+	}
+	for setting, set := range map[string]func(*gserver.TLSInfo){
+		"cert":       func(tls *gserver.TLSInfo) { tls.CertFile = content },
+		"key":        func(tls *gserver.TLSInfo) { tls.KeyFile = content },
+		"trusted_ca": func(tls *gserver.TLSInfo) { tls.TrustedCAFile = content },
+	} {
+		t.Run(setting, func(t *testing.T) {
+			tls := valid
+			set(&tls)
+			cfg := &config.Configuration{
+				Clients: []client.Config{
+					{
+						Name:      client.ClientNameCA,
+						ClientTLS: valid,
+					},
+					{
+						Name:      client.ClientNameAIA,
+						ClientTLS: tls,
+					},
+				},
+			}
+			_, err := provideClientFactory(cfg)
+			require.EqualError(t, err, "clients[1].client_tls."+setting+notAPath)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+
+			cfg.Clients = cfg.Clients[:1]
+			factory, err := provideClientFactory(cfg)
+			require.NoError(t, err)
+			assert.NotNil(t, factory)
+		})
+	}
+
+	// the client expands a name before it opens the file, so the name that it
+	// opens is the one that is checked
+	const variable = "TRUSTYCA_TEST_CLIENT_KEY"
+	expanded := &config.Configuration{
+		Clients: []client.Config{
+			{
+				Name: client.ClientNameCA,
+				ClientTLS: gserver.TLSInfo{
+					CertFile: valid.CertFile,
+					KeyFile:  "$" + variable,
+				},
+			},
+		},
+	}
+	for _, tc := range []struct {
+		name  string
+		value string
+		err   string
+	}{
+		{
+			name:  "content",
+			value: content,
+			err:   "clients[0].client_tls.key" + notAPath,
+		},
+		{
+			name:  "too_long",
+			value: strings.Repeat(token, config.MaxPathLen),
+			err:   "clients[0].client_tls.key: a path is expected, not the content of a file: the value is longer than 4096 bytes",
+		},
+		{
+			name:  "path",
+			value: valid.KeyFile,
+		},
+	} {
+		t.Run("variable_"+tc.name, func(t *testing.T) {
+			t.Setenv(variable, tc.value)
+			_, err := provideClientFactory(expanded)
+			if tc.err == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.EqualError(t, err, tc.err)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+		})
+	}
 }
 
 // TestLoadTokenProvider covers the file of auth.jwt_provider, which the
