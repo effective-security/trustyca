@@ -84,6 +84,7 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func GetUserOrgs\(args ...any\) \(string, string\)](<#GetUserOrgs>)
 - [func IsCurrentCrl\(\) string](<#IsCurrentCrl>)
 - [func IsEmailAdmitted\(\) string](<#IsEmailAdmitted>)
+- [func IsNotFound\(err error\) bool](<#IsNotFound>)
 - [func Limit\(limit uint32\) uint32](<#Limit>)
 - [func ListAPIKeys\(args ...any\) \(string, string\)](<#ListAPIKeys>)
 - [func ListCeremonies\(args ...any\) \(string, string\)](<#ListCeremonies>)
@@ -837,6 +838,15 @@ func IsEmailAdmitted() string
 ```
 
 IsEmailAdmitted returns SQL query to tell whether an address is the one of a user or of an invite that is not expired \(inviteNotExpired\). It is one statement, so that one snapshot of the DB answers for both tables, and it returns one boolean, however many invites the address has. The argument is the address in lower case.
+
+<a name="IsNotFound"></a>
+## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/notfound.go#L15>)
+
+```go
+func IsNotFound(err error) bool
+```
+
+IsNotFound reports whether the DB has no such row, by the type of its error: the one of the provider \(xdb.ErrorNotFound\), or sql.ErrNoRows. Use it, and not xdb.IsNotFoundError, which also takes any error whose text has the words of sql.ErrNoRows: a failure of the DB would be answered as a row that is not there.
 
 <a name="Limit"></a>
 ## func [Limit](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/cursor.go#L242>)

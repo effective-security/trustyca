@@ -24,6 +24,9 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
 - [Variables](<#variables>)
 - [func DbMeasureQuerySince\(query string, start time.Time\)](<#DbMeasureQuerySince>)
 - [func DbMeasureSince\(start time.Time\)](<#DbMeasureSince>)
+- [func InvalidValue\(err error\) error](<#InvalidValue>)
+- [func IsCanceled\(ctx context.Context, err error\) bool](<#IsCanceled>)
+- [func IsInvalidValue\(err error\) bool](<#IsInvalidValue>)
 - [func IsUniqueViolation\(err error, prefix string\) bool](<#IsUniqueViolation>)
 - [type AuthorityTx](<#AuthorityTx>)
 - [type Provider](<#Provider>)
@@ -167,10 +170,12 @@ Lists page by a keyset cursor on their sort key \(xdb.ExecuteQueryWithCursor\): 
 
 ## Constants
 
-<a name="UniqueIssuerLabel"></a>The unique constraints of the CA tables, as PostgreSQL names them in a violation \(SQLSTATE 23505\)
+<a name="UniqueProjectAlias"></a>The unique constraints that a caller maps, as PostgreSQL names them in a violation \(SQLSTATE 23505\)
 
 ```go
 const (
+    // UniqueProjectAlias is the alias of a project in its org
+    UniqueProjectAlias = "unique_project_org_alias"
     // UniqueIssuerLabel is the label of an issuer in its org and project
     UniqueIssuerLabel = "unique_issuer_org_project_label"
     // UniqueIssuerSkid is the key identifier of an issuer, across the table
@@ -293,8 +298,35 @@ func DbMeasureSince(start time.Time)
 
 DbMeasureSince emit DB operation perf, and logs a Warning for slow operations
 
+<a name="InvalidValue"></a>
+## func [InvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L81>)
+
+```go
+func InvalidValue(err error) error
+```
+
+InvalidValue marks the error of a write as a value of the caller that the DB does not store \(IsInvalidValue\), so that it is told from a failure of the DB by its type and not by its text; nil stays nil. The provider marks what it refuses of the rows and the requests that have such a value \(validateRow\); a fake of the DB does it for the models it validates.
+
+<a name="IsCanceled"></a>
+## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L105>)
+
+```go
+func IsCanceled(ctx context.Context, err error) bool
+```
+
+IsCanceled reports whether the call failed because its context ended, canceled or past its deadline: the error says so itself. ctx is the context of the call, or the one it is made from. Three errors say so only when ctx did end: a statement that was canceled, which is also what the time limit of the DB and an administrator do, a transaction that is over, which database/sql rolls back when its context ends, and a connection that was not established, which has a time limit of its own. Any other failure is one of the DB, also after ctx ended.
+
+<a name="IsInvalidValue"></a>
+## func [IsInvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L92>)
+
+```go
+func IsInvalidValue(err error) bool
+```
+
+IsInvalidValue reports whether the DB refused a value of the caller: the model does not take it \(InvalidValue\), or it is a text that the encoding of the DB does not have. Any other refusal is a failure of the server: a request that names no org scope, or a row or an event that the service composed.
+
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L34>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/errors.go#L50>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
@@ -495,7 +527,7 @@ func (p *Provider) ConnectionString() string
 
 
 <a name="Provider.CountCertificates"></a>
-### func \(\*Provider\) [CountCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L193>)
+### func \(\*Provider\) [CountCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L194>)
 
 ```go
 func (p *Provider) CountCertificates(ctx context.Context, req *query.CountCertificatesRequest) (*model.CertificateCounts, error)
@@ -567,7 +599,7 @@ func (p *Provider) DeleteAPIKey(ctx context.Context, orgID, id uint64) (int64, e
 DeleteAPIKey deletes an API key of the org and returns the number of deleted rows
 
 <a name="Provider.DeleteCertificate"></a>
-### func \(\*Provider\) [DeleteCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L275>)
+### func \(\*Provider\) [DeleteCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L276>)
 
 ```go
 func (p *Provider) DeleteCertificate(ctx context.Context, orgID, id uint64) (int64, error)
@@ -585,7 +617,7 @@ func (p *Provider) DeleteCrl(ctx context.Context, orgID uint64, ikid string) (in
 DeleteCrl deletes the current CRL of the issuer with the key identifier in the org and returns the number of deleted rows
 
 <a name="Provider.DeleteExpiredCertificates"></a>
-### func \(\*Provider\) [DeleteExpiredCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L311>)
+### func \(\*Provider\) [DeleteExpiredCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L312>)
 
 ```go
 func (p *Provider) DeleteExpiredCertificates(ctx context.Context, req *query.DeleteExpiredCertificatesRequest) (int64, error)
@@ -621,7 +653,7 @@ func (p *Provider) DeleteIssuer(ctx context.Context, orgID, id uint64) (int64, e
 DeleteIssuer deletes an issuer of the org and its current CRL, and returns the number of deleted issuers. The certificates it issued are kept: the lifecycle of an issuer ends with the Destroyed status, deletion is for operators.
 
 <a name="Provider.DeleteKeyProvider"></a>
-### func \(\*Provider\) [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L266>)
+### func \(\*Provider\) [DeleteKeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L267>)
 
 ```go
 func (p *Provider) DeleteKeyProvider(ctx context.Context, orgID, id uint64) (*model.KeyProvider, error)
@@ -630,7 +662,7 @@ func (p *Provider) DeleteKeyProvider(ctx context.Context, orgID, id uint64) (*mo
 DeleteKeyProvider deletes a key provider of the org with its credentials, and returns its row. It fails with ErrKeyProviderInUse while an issuer that is not Destroyed names it; the Destroyed ones stop naming it in the same transaction.
 
 <a name="Provider.DeleteLogin"></a>
-### func \(\*Provider\) [DeleteLogin](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L139>)
+### func \(\*Provider\) [DeleteLogin](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L140>)
 
 ```go
 func (p *Provider) DeleteLogin(ctx context.Context, id uint64) (int64, error)
@@ -693,7 +725,7 @@ func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (
 DeleteUpstreamIssuer deletes the row an org has of an upstream CA and returns it. The row is reported as not found when it does not exist, is not External or is not of the org. While an Active or Archived issuer of the org, or the row of another upstream CA, names it as its issuer, it stays: ErrIssuerInUse. The CRL goes with the last row of the upstream CA: when another org has one, the CRL is given to its oldest row first, so that org keeps what the deployment serves. Its number, its time and its digest stay \(last\_crl\), for the org that comes under the CA next.
 
 <a name="Provider.DeleteUser"></a>
-### func \(\*Provider\) [DeleteUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L102>)
+### func \(\*Provider\) [DeleteUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L103>)
 
 ```go
 func (p *Provider) DeleteUser(ctx context.Context, id uint64) (map[string]int64, error)
@@ -702,7 +734,7 @@ func (p *Provider) DeleteUser(ctx context.Context, id uint64) (map[string]int64,
 DeleteUser deletes user and logins by user ID
 
 <a name="Provider.DeleteUserByEmail"></a>
-### func \(\*Provider\) [DeleteUserByEmail](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L77>)
+### func \(\*Provider\) [DeleteUserByEmail](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L78>)
 
 ```go
 func (p *Provider) DeleteUserByEmail(ctx context.Context, email string) (map[string]int64, error)
@@ -720,7 +752,7 @@ func (p *Provider) ExecContext(ctx context.Context, query string, args ...any) (
 ExecContext executes a query without returning any rows. The args are for any placeholder parameters in the query.
 
 <a name="Provider.ExpireCertificates"></a>
-### func \(\*Provider\) [ExpireCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L291>)
+### func \(\*Provider\) [ExpireCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L292>)
 
 ```go
 func (p *Provider) ExpireCertificates(ctx context.Context, req *query.ExpireCertificatesRequest) (int64, error)
@@ -792,7 +824,7 @@ func (p *Provider) GetCeremonyApprovals(ctx context.Context, req *query.GetCerem
 GetCeremonyApprovals returns the decisions for selected ceremonies, oldest first. The list is bounded by the caller: a ceremony, or a page of them.
 
 <a name="Provider.GetCertificate"></a>
-### func \(\*Provider\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L153>)
+### func \(\*Provider\) [GetCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L154>)
 
 ```go
 func (p *Provider) GetCertificate(ctx context.Context, id uint64) (*model.Certificate, error)
@@ -801,7 +833,7 @@ func (p *Provider) GetCertificate(ctx context.Context, id uint64) (*model.Certif
 GetCertificate returns a certificate by ID
 
 <a name="Provider.GetCertificateByIssuerSerial"></a>
-### func \(\*Provider\) [GetCertificateByIssuerSerial](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L179>)
+### func \(\*Provider\) [GetCertificateByIssuerSerial](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L180>)
 
 ```go
 func (p *Provider) GetCertificateByIssuerSerial(ctx context.Context, ikid, serial string) (*model.Certificate, error)
@@ -810,7 +842,7 @@ func (p *Provider) GetCertificateByIssuerSerial(ctx context.Context, ikid, seria
 GetCertificateByIssuerSerial returns a certificate by the key identifier of its issuer and its serial number
 
 <a name="Provider.GetCertificateBySha256"></a>
-### func \(\*Provider\) [GetCertificateBySha256](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L166>)
+### func \(\*Provider\) [GetCertificateBySha256](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L167>)
 
 ```go
 func (p *Provider) GetCertificateBySha256(ctx context.Context, sha256 string) (*model.Certificate, error)
@@ -909,7 +941,7 @@ func (p *Provider) GetLabelIssuers(ctx context.Context, orgID, projectID uint64,
 GetLabelIssuers returns the issuers that hold the label in the exact scope: the Active one, then the Pending one; empty when the label is free
 
 <a name="Provider.GetLogin"></a>
-### func \(\*Provider\) [GetLogin](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L127>)
+### func \(\*Provider\) [GetLogin](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L128>)
 
 ```go
 func (p *Provider) GetLogin(ctx context.Context, id uint64) (*model.Login, error)
@@ -918,7 +950,7 @@ func (p *Provider) GetLogin(ctx context.Context, id uint64) (*model.Login, error
 GetLogin returns a login by ID
 
 <a name="Provider.GetLoginsByEmail"></a>
-### func \(\*Provider\) [GetLoginsByEmail](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L198>)
+### func \(\*Provider\) [GetLoginsByEmail](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L199>)
 
 ```go
 func (p *Provider) GetLoginsByEmail(ctx context.Context, email string) (model.LoginSlice, error)
@@ -1017,7 +1049,7 @@ func (p *Provider) GetSummaryCounts(ctx context.Context, req *query.SummaryReque
 GetSummaryCounts reads the counts of the tenant summary at one snapshot: a read\-only REPEATABLE READ transaction runs the issuer counts, the certificate counts and every page of the CRL states, so the counts agree with each other and with the states, as the dashboard reports them at one time. The transaction holds no lock and is rolled back when the reads are done.
 
 <a name="Provider.GetUser"></a>
-### func \(\*Provider\) [GetUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L151>)
+### func \(\*Provider\) [GetUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L152>)
 
 ```go
 func (p *Provider) GetUser(ctx context.Context, id uint64) (*model.User, error)
@@ -1026,7 +1058,7 @@ func (p *Provider) GetUser(ctx context.Context, id uint64) (*model.User, error)
 GetUser returns user
 
 <a name="Provider.GetUserByEmail"></a>
-### func \(\*Provider\) [GetUserByEmail](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L164>)
+### func \(\*Provider\) [GetUserByEmail](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L165>)
 
 ```go
 func (p *Provider) GetUserByEmail(ctx context.Context, email string) (*model.User, error)
@@ -1080,7 +1112,7 @@ func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, err
 ImportCrl stores the CRL of an upstream CA, which the tier that has its key signed, as the CRL the deployment serves for its key identifier, and records its number on the row every org has of that CA, in one transaction. The model names the row of the org that imports it: an External issuer whose SKID is the IKID of the CRL, else the issuer is not found. A deployment has one CRL for a key identifier, whichever org imports it, and it only moves forward: a CRL whose number is not greater than the stored one, or that was issued before it, fails with ErrStaleCrlNumber, as a StaleCrlError that has the number and the time of the last one. That holds when the CRL is gone with the last row of the CA: its number, its time and its digest are kept \(last\_crl\), and only that CRL or a newer one is taken. The CRL of a CA whose key the deployment has is published, not imported: ErrIssuerKeyConflict. The service verifies the CRL; nothing of it is checked here.
 
 <a name="Provider.IsEmailAdmitted"></a>
-### func \(\*Provider\) [IsEmailAdmitted](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L186>)
+### func \(\*Provider\) [IsEmailAdmitted](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L187>)
 
 ```go
 func (p *Provider) IsEmailAdmitted(ctx context.Context, email string) (bool, error)
@@ -1109,7 +1141,7 @@ func (p *Provider) ListCeremonies(ctx context.Context, req *query.ListCeremonies
 ListCeremonies lists ceremonies, newest first; the request names its org scope
 
 <a name="Provider.ListCertificates"></a>
-### func \(\*Provider\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L250>)
+### func \(\*Provider\) [ListCertificates](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L251>)
 
 ```go
 func (p *Provider) ListCertificates(ctx context.Context, req *query.ListCertificatesRequest) (*model.CertificateResult, error)
@@ -1217,7 +1249,7 @@ func (p *Provider) ListRevokedCertificates(ctx context.Context, req *query.ListR
 ListRevokedCertificates lists revoked certificates with their certificate columns, newest revocation first; the request names its org scope
 
 <a name="Provider.ListRoleKeyProviders"></a>
-### func \(\*Provider\) [ListRoleKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L208>)
+### func \(\*Provider\) [ListRoleKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L209>)
 
 ```go
 func (p *Provider) ListRoleKeyProviders(ctx context.Context, req *query.ListRoleKeyProvidersRequest) (*model.KeyProviderResult, error)
@@ -1442,7 +1474,7 @@ func (p *Provider) SetCrlReported(ctx context.Context, crl query.StoredCrl) erro
 SetCrlReported records that the report of a CRL of an upstream CA is complete, unless another import replaced the CRL: that one has its own
 
 <a name="Provider.SetKeyProviderCheck"></a>
-### func \(\*Provider\) [SetKeyProviderCheck](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L232>)
+### func \(\*Provider\) [SetKeyProviderCheck](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/keyprovider.go#L233>)
 
 ```go
 func (p *Provider) SetKeyProviderCheck(ctx context.Context, req *query.SetKeyProviderCheckRequest, evt *model.Event) (bool, error)
@@ -1487,7 +1519,7 @@ func (p *Provider) UpdateCeremonyStatus(ctx context.Context, req *query.UpdateCe
 UpdateCeremonyStatus moves a ceremony that waits and that no execution holds from one of the statuses of the request to another; a ceremony that is not in one of them, that has expired or that is being executed fails with ErrCeremonyState
 
 <a name="Provider.UpdateCertificate"></a>
-### func \(\*Provider\) [UpdateCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L103>)
+### func \(\*Provider\) [UpdateCertificate](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/certificate.go#L104>)
 
 ```go
 func (p *Provider) UpdateCertificate(ctx context.Context, req *query.UpdateCertificateRequest) (*model.Certificate, error)
@@ -1541,7 +1573,7 @@ func (p *Provider) UpdateProject(ctx context.Context, req *query.UpdateProjectRe
 UpdateProject updates a project's name, description or status
 
 <a name="Provider.UpdateUser"></a>
-### func \(\*Provider\) [UpdateUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L111>)
+### func \(\*Provider\) [UpdateUser](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/user.go#L112>)
 
 ```go
 func (p *Provider) UpdateUser(ctx context.Context, id uint64, name string, emailVerified bool) (*model.User, error)

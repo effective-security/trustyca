@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-119.
+not, since an item is removed when it is fixed. The next free ID is F-120.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -41,7 +41,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
 | F-113 | server/service/auth: findAPIKey, ExchangeCode | A login that the DB or the cache could not check is answered as a refusal | correctness | LOW      | Open           |
 | F-115 | server/service/auth: Test_CallbackHandler, the other tests that sign in a fixed address; server/service/auth/testdata | The auth tests keep the users of their fixed addresses in the DB | test gap    | LOW      | Open           |
-| F-116 | internal/db/pgsql: the reads that wrap their error with xdb.CheckNotFoundError | An error of the driver with the words of sql.ErrNoRows is taken for a row that is not found | correctness | LOW      | Open           |
+| F-119 | internal/db/pgsql: the reads that wrap their error with xdb.CheckNotFoundError | An error of the driver with the words of sql.ErrNoRows is taken for a row that is not found | correctness | LOW      | Open           |
 
 ## Details
 
@@ -419,7 +419,7 @@ signs the same addresses in. Fix: have the stub of the identity provider answer
 an address that no other test uses, as `newEmail` makes one, and delete the
 user with `deleteUserOnCleanup`.
 
-### F-116: A driver error with the words of sql.ErrNoRows is taken for a missing row
+### F-119: A driver error with the words of sql.ErrNoRows is taken for a missing row
 
 The reads of one row in `internal/db/pgsql` return their error through
 `xdb.CheckNotFoundError`, which makes an `xdb.ErrorNotFound` of
