@@ -80,7 +80,7 @@ func Factory(server gserver.GServer) any
 Factory returns a factory of the service
 
 <a name="OTCState"></a>
-## type [OTCState](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L349-L354>)
+## type [OTCState](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L339-L344>)
 
 
 
@@ -94,7 +94,7 @@ type OTCState struct {
 ```
 
 <a name="Request"></a>
-## type [Request](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L303-L313>)
+## type [Request](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L293-L303>)
 
 Request specifies Authorization request
 
@@ -113,7 +113,7 @@ type Request struct {
 ```
 
 <a name="Request.Validate"></a>
-### func \(\*Request\) [Validate](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L316>)
+### func \(\*Request\) [Validate](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L306>)
 
 ```go
 func (c *Request) Validate() error
@@ -206,13 +206,15 @@ func (s *Service) AuthenticateAPIKeyHandler() restserver.Handle
 AuthenticateAPIKeyHandler is the handler for the AuthenticateAPIKey endpoint It is used to authenticate API keys. It expects the following headers: Date: \<timestamp\> Authorization: APIKey \<key\_id\>:\<signature\>
 
 <a name="Service.AuthorizeHandler"></a>
-### func \(\*Service\) [AuthorizeHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L46>)
+### func \(\*Service\) [AuthorizeHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L56>)
 
 ```go
 func (s *Service) AuthorizeHandler() restserver.Handle
 ```
 
-AuthorizeHandler handles pb.PathForAuthorize
+AuthorizeHandler handles pb.PathForAuthorize.
+
+The provider of the login is the one the request names, else the one of the address in idpuser.email, which is looked up once. A request that selects none is answered unsupportedIDP, whatever the reason, except for an address that is longer than the API takes or that the DB cannot check.
 
 <a name="Service.CallbackHandler"></a>
 ### func \(\*Service\) [CallbackHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L117>)
@@ -451,7 +453,7 @@ func (s *Service) UserinfoHandler() restserver.Handle
 UserinfoHandler returns handler for returning the user info
 
 <a name="State"></a>
-## type [State](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L330-L347>)
+## type [State](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L320-L337>)
 
 State is OAuth state provided by an authenticating client
 

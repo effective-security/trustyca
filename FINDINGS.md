@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-109.
+not, since an item is removed when it is fixed. The next free ID is F-107.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -25,7 +25,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-053 | internal/db/pgsql: RegisterUpstreamIssuers, ImportCrl; internal/ca: KeyIDDerived                                                  | One key with identifiers of two methods is two upstream CAs with two CRLs           | correctness | LOW      | Needs Decision |
 | F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
-| F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
 | F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-072 | internal/ca: OrgKeyProviders.byID, load, Forget; server/service/backend: verifyKeyProvider, checkKeyProvider | A read that predates `Forget` loads the former version of a key provider again | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
@@ -39,6 +38,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-096 | internal/ca: NewRegistry, NewOrgKeyProviders | The caches of the issuer registry run until the process ends | correctness | LOW      | Open           |
 | F-098 | server/service/backend: SignCertificate | A certificate whose row the database refuses is signed first | correctness | MEDIUM   | Open           |
 | F-101 | internal/db/pgsql: Test_Ceremony, Test_Ceremony_Concurrent, Test_Issuer_Responder; server/service/backend: TestService_Ceremony_EndToEnd, TestService_OrgKeyProviders_Changed, TestService_OrgKeyProviders_OpenRole | Tests over the configured DB leave ceremonies and a profile of deleted orgs behind | test gap    | LOW      | Open           |
+| F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
 
 ## Details
 
@@ -188,16 +188,6 @@ local PostgreSQL. Fix in `xdb`: run the migrations over a connection that
 `BeginTx` of a closed `xdb.SQLProvider` also panics, where a statement returns an
 error; `pgsql.Provider` refuses the call first, so nothing here reaches it, but
 `xdb` should return an error in the same change.
-
-### F-068: A branch of AuthorizeHandler is unreachable
-
-`AuthorizeHandler` asks `providerForEmail` for the provider of
-`idpuser.email` when the request names no provider, and answers `unsupported
-IDP` (HTTP 400) when it gets none. The later `else if idpuserEmail != ""`
-branch, which asks again and would return the error of `AuthProviderForEmail`,
-is therefore never reached. The handler and `GetProviders` answer the same
-address with different statuses. Fix: remove the dead branch, and decide on one
-answer for both.
 
 ### F-071: An issuer built from a row that a lookup read before a mutation is kept after the invalidation
 
@@ -379,3 +369,23 @@ not recreated grows with every run, and a test that reads these tables across
 orgs would see the rows of earlier runs. Fix: remove the ceremonies of the org
 in the cleanup of these tests, with one helper for the statement, and the
 profile in `Test_Issuer_Responder`.
+
+### F-105: The authorize request and GetProviders answer the same address differently
+
+A login by email that selects no provider is answered by `AuthorizeHandler`
+with HTTP 400 `unsupported IDP`, whatever the reason. `GetProviders` and
+`AuthProvidersHandler` answer HTTP 403 with the reason in the text. For an
+address of a client whose `provider_id` is not the lower-case name of a
+`pb.IDP` value they answer the name of the client, and `AuthorizeHandler`
+HTTP 400. The other answers are the same: an address that is too long, and a
+DB that cannot answer. `Test_AuthorizeHandler_Provider` pins both.
+
+The README ("Login by email") gives the texts of `GetProviders` for the CLI
+and the console alike; the proto and DESIGN.md name no status or text for
+either. The CLI asks for the provider before it opens the browser, so its user
+reads the reason; a client that starts at the authorize request does not.
+
+Decide on one answer, or document the two. To weigh: how much the answer of
+either route should say; what the user of a refused login needs to read; and
+the clients that depend on the status or the text of either route today. The
+README changes with the decision.

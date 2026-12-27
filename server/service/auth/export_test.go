@@ -52,6 +52,14 @@ func (s *Service) WithDPoPReplay(store dpop.ReplayStore, limit int) (*Service, e
 	return &svc, nil
 }
 
+// WithOAuthProvider returns a copy of the service with the given OAuth2
+// clients in place of those of the configuration
+func (s *Service) WithOAuthProvider(p *oauth2client.Provider) *Service {
+	svc := *s
+	svc.oauthProvider = p
+	return &svc
+}
+
 // RefusalTTL is how long the service remembers that an address is not
 // admitted to the login by email
 const RefusalTTL = refusalTTL
