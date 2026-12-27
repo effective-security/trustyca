@@ -149,6 +149,13 @@ func (s *idpStub) works() {
 // its providers and its BaseURL
 func (s *idpStub) service(t *testing.T, tokenURL string) *auth.Service {
 	t.Helper()
+	return s.serviceAt(t, tokenURL, s.srv.URL+idpUserPath)
+}
+
+// serviceAt is service with the URL of the user as the configuration of the
+// client has it
+func (s *idpStub) serviceAt(t *testing.T, tokenURL, userURL string) *auth.Service {
+	t.Helper()
 	providers, err := oauth2client.NewProvider(&oauth2client.Config{
 		Clients: []*oauth2client.ClientConfig{{
 			ProviderID:   strings.ToLower(pb.IDP_Github.String()),
@@ -158,7 +165,7 @@ func (s *idpStub) service(t *testing.T, tokenURL string) *auth.Service {
 			ResponseType: pb.OAuthResponseTypeCode,
 			AuthURL:      s.srv.URL + "/authorize",
 			TokenURL:     tokenURL,
-			UserinfoURL:  s.srv.URL + idpUserPath,
+			UserinfoURL:  userURL,
 		}},
 	})
 	require.NoError(t, err)
@@ -464,8 +471,9 @@ func Test_CallbackHandler_IdentityProviderLogged(t *testing.T) {
 	refused := capture.lines(levelWarning)
 	require.Len(t, refused, 1)
 	assert.Contains(t, refused[0], "login_failed")
-	assert.Contains(t, refused[0], "invalid_grant")
-	assert.Contains(t, refused[0], "[redacted]")
+	assert.Contains(t, refused[0], "answered HTTP 200, content type application/json, ")
+	assert.Contains(t, refused[0], " bytes: OAuth error invalid_grant")
+	assert.NotContains(t, refused[0], "of the client with")
 	requireNoSecret()
 
 	// the addresses of the user are not returned
@@ -475,7 +483,9 @@ func Test_CallbackHandler_IdentityProviderLogged(t *testing.T) {
 	failed = capture.lines(levelError)
 	require.Len(t, failed, 3)
 	assert.Contains(t, failed[2], "unable to get user emails")
-	assert.Contains(t, failed[2], "500 Internal Server Error")
+	assert.Contains(t, failed[2], "user emails endpoint "+stub.srv.URL+idpEmailsPath+
+		" answered HTTP 500, content type application/json, 23 bytes: the status is not 200")
+	assert.NotContains(t, failed[2], "try later")
 	assert.Len(t, capture.lines(levelWarning), 1)
 	requireNoSecret()
 
@@ -493,7 +503,7 @@ func Test_CallbackHandler_IdentityProviderLogged(t *testing.T) {
 	ended := capture.lines(exchangeUnavailable + ": ")
 	require.NotEmpty(t, ended)
 	assert.Contains(t, ended[len(ended)-1], levelInfo)
-	assert.Contains(t, ended[len(ended)-1], "context canceled")
+	assert.Contains(t, ended[len(ended)-1], "did not answer: canceled")
 	requireNoSecret()
 
 	// the token endpoint redirects to a URL that has the code and the secret
@@ -535,8 +545,9 @@ func Test_CallbackHandler_IdentityProviderLogged(t *testing.T) {
 	assert.Len(t, capture.lines(levelError), 4)
 	refused = capture.lines(levelWarning)
 	require.Len(t, refused, 2)
-	assert.Contains(t, refused[1], "Basic [redacted]")
-	assert.Contains(t, refused[1], "code=[redacted]")
+	assert.Contains(t, refused[1], " bytes: OAuth error invalid_grant")
+	assert.NotContains(t, refused[1], "Basic")
+	assert.NotContains(t, refused[1], "grant_type")
 	requireNoSecret()
 
 	// a login that works leaves no token of the provider in the log

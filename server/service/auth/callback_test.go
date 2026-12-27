@@ -51,7 +51,7 @@ func TestGetUserInfo(t *testing.T) {
 	defer func() { service.BaseURL = oldURL }()
 
 	t.Run("empty name2", func(t *testing.T) {
-		response = `{"email": "test.user@example.com"}`
+		response = `{"sub": "1001", "email": "test.user@example.com"}`
 		// Call getUser
 		userInfo, _, err := service.GetUserInfo(context.Background(), pb.IDP_Github, clientConfig, nil, token)
 
@@ -62,7 +62,7 @@ func TestGetUserInfo(t *testing.T) {
 	})
 
 	t.Run("empty name1", func(t *testing.T) {
-		response = `{"email": "denis@example.com"}`
+		response = `{"sub": "1002", "email": "denis@example.com"}`
 		// Call getUser
 		userInfo, _, err := service.GetUserInfo(context.Background(), pb.IDP_Github, clientConfig, nil, token)
 
@@ -73,7 +73,7 @@ func TestGetUserInfo(t *testing.T) {
 	})
 
 	t.Run("non empty name", func(t *testing.T) {
-		response = `{"email": "test.user@example.com", "name": "Test User"}`
+		response = `{"sub": "1003", "email": "test.user@example.com", "name": "Test User"}`
 		// Call getUser
 		userInfo, _, err := service.GetUserInfo(context.Background(), pb.IDP_Github, clientConfig, nil, token)
 
@@ -112,8 +112,9 @@ func TestGetUserInfo(t *testing.T) {
 		// the answer of the IdP is in the cause only
 		assert.Equal(t, "unable to get user info", he.Message)
 		require.Error(t, he.Cause())
-		assert.Contains(t, he.Cause().Error(), "401 Unauthorized")
-		assert.Contains(t, he.Cause().Error(), "Bad credentials")
+		assert.Equal(t,
+			"user info endpoint "+server.URL+"/userinfo answered HTTP 401, content type text/plain, 30 bytes: the status is not 200",
+			he.Cause().Error())
 	})
 }
 

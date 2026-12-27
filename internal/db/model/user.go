@@ -45,16 +45,18 @@ func (u *User) Validate() error {
 	return nil
 }
 
-// Validate returns error if the model is not valid
+// Validate returns error if the model is not valid. The values of a login
+// are the ones that its identity provider gave, so the error has the length
+// of a value that is not taken, and not the value.
 func (u *Login) Validate() error {
 	if u.ExternalID == "" || len(u.ExternalID) > xdb.MaxLenForName {
-		return errors.Errorf("invalid external_id: %q", u.ExternalID)
+		return errors.Errorf("invalid external_id length: %d", len(u.ExternalID))
 	}
 	if u.Name == "" || len(u.Name) > xdb.MaxLenForName {
-		return errors.Errorf("invalid name: %q", u.Name)
+		return errors.Errorf("invalid name length: %d", len(u.Name))
 	}
 	if u.Email == "" || len(u.Email) > xdb.MaxLenForEmail {
-		return errors.Errorf("invalid email: %q", u.Email)
+		return errors.Errorf("invalid email length: %d", len(u.Email))
 	}
 	if u.Provider == pb.IDP_Undefined {
 		return errors.Errorf("invalid provider")
