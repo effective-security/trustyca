@@ -851,7 +851,11 @@ ceremony, which belong to the tier that holds the key.
   loaded a provider closes it as it stops, after the listeners, the tasks and
   the issuer registry: the session of a PKCS#11 token and the client of a
   cloud KMS end with it. The providers of `crypto_provider` are closed the
-  same way.
+  same way. A provider waits for its operations in flight before it closes,
+  and the process waits for the providers no longer than a listener waits
+  for its requests (`timeout.shutdown`, 10 seconds without one): a provider
+  that has a request without an answer is logged and left behind, and the
+  DB is still closed.
 - The key provider is chosen per issuer: `KeyProvider` names one, and an
   empty name is the first of the list that admits the org and takes the
   authority type, so the order of the configuration is the preference (a

@@ -919,7 +919,7 @@ func provideCrypto(cfg *config.Configuration, closer CloseRegistrator) (*cryptop
 		"default", cfg.CryptoProv.Default,
 		"providers", cfg.CryptoProv.Providers)
 	if closer != nil {
-		closer.OnClose(newCryptoProviders(settingCrypto, crypto.Providers()))
+		closer.OnClose(newCryptoProviders(settingCrypto, crypto.Providers(), closeTimeout(cfg)))
 	}
 	return crypto, nil
 }
@@ -1057,9 +1057,10 @@ func DryRun(cfg *config.Configuration) []StandIn {
 func loadKeyProviders(cfg *config.Configuration) (_ []*ca.KeyProvider, err error) {
 	registerPKCS11(cfg.CA.PKCS11Manufacturers)
 	providers := make([]*ca.KeyProvider, 0, len(cfg.CA.KeyProviders)+1)
+	limit := closeTimeout(cfg)
 	defer func() {
 		if err != nil {
-			closeUnused(keyProvidersCloser(providers))
+			closeUnused(keyProvidersCloser(providers, limit))
 		}
 	}()
 	for i, kc := range cfg.CA.KeyProviders {
@@ -1080,7 +1081,7 @@ func loadKeyProviders(cfg *config.Configuration) (_ []*ca.KeyProvider, err error
 		kp, err := ca.NewKeyProvider(kc.Name, kc.Description, prov, kc.Types, kc.Orgs)
 		if err != nil {
 			// the list does not have the provider yet
-			closeUnused(newCryptoProviders(settingKeyProviders, []cryptoprov.Provider{prov}))
+			closeUnused(newCryptoProviders(settingKeyProviders, []cryptoprov.Provider{prov}, limit))
 			return nil, errors.WithMessage(err, settingKeyProviders)
 		}
 		providers = append(providers, kp)
@@ -1120,6 +1121,23 @@ func retireDelay(cfg *config.Configuration) time.Duration {
 		return 0
 	}
 	return longest + retireGrace
+}
+
+// closeTimeout returns how long the closer waits for the crypto providers of
+// a setting to close, and the registry for the key providers of the orgs: as
+// long as the listener that waits longest for its requests in flight
+// (`timeout.shutdown`). A provider waits in its Close for its operations in
+// flight, which had that long, or the time of the tasks, to end before the
+// closer runs. Zero, the default of the ca package (ca.DefaultCloseTimeout),
+// when no listener sets a limit.
+func closeTimeout(cfg *config.Configuration) time.Duration {
+	var longest time.Duration
+	for _, srv := range cfg.HTTPServers {
+		if srv != nil {
+			longest = max(longest, srv.Timeout.Shutdown)
+		}
+	}
+	return longest
 }
 
 // caSettings is what checkCA makes of the `ca` section for provideCA
@@ -1170,6 +1188,7 @@ func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb
 			AWSEndpoint:  orgProviders.AWSEndpoint,
 			TTL:          cfg.CA.IssuerCacheTTL,
 			RetireDelay:  retireDelay(cfg),
+			CloseTimeout: closeTimeout(cfg),
 		}
 		err = settings.orgProviders.Validate()
 		if err != nil {
@@ -1220,7 +1239,7 @@ func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.Ca
 	if err != nil {
 		return nil, err
 	}
-	loaded := keyProvidersCloser(providers)
+	loaded := keyProvidersCloser(providers, closeTimeout(cfg))
 	defer func() {
 		if err != nil {
 			closeUnused(loaded)

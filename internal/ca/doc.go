@@ -48,7 +48,11 @@
 //
 // What builds a registry closes it, after it stopped what uses it: Close
 // ends the goroutines of the caches, drops what they hold and closes the key
-// providers of the orgs that the lookups loaded. A lookup then fails with
+// providers of the orgs that the lookups loaded. It waits for those providers
+// for a limit (OrgKeyProvidersConfig.CloseTimeout, DefaultCloseTimeout
+// without one) and leaves one that has not closed by then behind, with
+// ErrCloseTimeout for it in its error: the end of a process does not wait for
+// a provider that gets no answer. A lookup then fails with
 // ErrRegistryClosed, and nothing is built again. The key providers given to
 // NewKeys are not closed by the registry: what loaded them closes them
 // after it:

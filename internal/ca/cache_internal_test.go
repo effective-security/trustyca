@@ -189,6 +189,19 @@ func TestTTLCache_EvictionOrder(t *testing.T) {
 	_ = c.Len()
 	assert.Equal(t, []string{"b", "c", "a"}, c.Keys(), "from the least to the most recently used")
 	assert.Equal(t, []int{2, 3, 1}, c.Values())
+	// the entry that was used last stays where it is, and the others too
+	for range 2 {
+		value, ok := c.Get("a")
+		require.True(t, ok)
+		assert.Equal(t, 1, value)
+	}
+	assert.Equal(t, []string{"b", "c", "a"}, c.Keys())
+	_, ok = c.Get("c")
+	require.True(t, ok)
+	assert.Equal(t, []string{"b", "a", "c"}, c.Keys())
+	_, ok = c.Get("a")
+	require.True(t, ok)
+	assert.Equal(t, []string{"b", "c", "a"}, c.Keys())
 
 	c.Add("d", 4)
 	assert.Equal(t, []eviction{{key: "b", value: 2}}, told.take(), "b was only peeked at")

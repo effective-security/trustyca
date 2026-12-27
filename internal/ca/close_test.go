@@ -503,7 +503,7 @@ func TestOrgKeyProviders_Close(t *testing.T) {
 }
 
 // TestRegistry_Close_HeldIssuer covers a request that holds an issuer while
-// the registry is closed: Close waits for nothing. An issuer whose key is in
+// the registry is closed: Close does not wait for it. An issuer whose key is in
 // a key provider of the org fails with the error of the closed provider, and
 // one with a key of a provider of the deployment signs until what loaded that
 // provider closes it.
@@ -524,6 +524,39 @@ func TestRegistry_Close_HeldIssuer(t *testing.T) {
 	assert.NoError(t, f.sign(soft), "the provider of the deployment is open")
 	_, err = f.resolve(peerProfile)
 	assert.ErrorIs(t, err, ca.ErrRegistryClosed, "the next request")
+}
+
+// TestRegistry_Close_CheckedCertificate covers a request that has checked
+// its certificate and holds the issuer for the signature while the registry
+// is closed: the signature fails with the error of the closed provider of
+// the org, or succeeds with a key of the deployment, and never panics
+func TestRegistry_Close_CheckedCertificate(t *testing.T) {
+	t.Parallel()
+	f := newCloseFixture(t)
+	check := func(profile string) *ca.CheckedCertificate {
+		res, err := f.resolve(profile)
+		require.NoError(t, err)
+		checked, err := ca.PreviewCertificate(res, &ca.CertificateRecord{
+			OrgID:   f.orgID,
+			Profile: profile,
+		}, csr.SignRequest{
+			Request: f.csr,
+			Profile: res.ProfileName,
+		})
+		require.NoError(t, err)
+		return checked
+	}
+	soft, own := check(peerProfile), check(ownPeer)
+
+	require.NoError(t, f.registry.Close())
+	require.NotPanics(t, func() {
+		row, err := own.Sign(f.ctx)
+		require.ErrorIs(t, err, awskmscrypto.ErrClosed, "the error of the provider")
+		assert.Nil(t, row)
+		row, err = soft.Sign(f.ctx)
+		require.NoError(t, err, "the provider of the deployment is open")
+		assert.NotEmpty(t, row.Pem)
+	})
 }
 
 // TestRegistry_Close_DuringLookup covers the lookups that are on their way

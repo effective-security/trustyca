@@ -268,11 +268,16 @@ func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry {
 // The key providers of the deployment are not closed: the registry was given
 // them, and what loaded them closes them, after the registry.
 //
-// Close waits for nothing. The owner closes the registry when its users are
-// stopped: a lookup that begins afterwards fails with ErrRegistryClosed, one
-// that is on its way returns that or what it found, and a caller that still
-// holds an issuer signs with it until the provider of its key is closed,
-// which answers with its own error then.
+// Close stops no request and waits for none. The owner closes the registry
+// when its users are stopped: a lookup that begins afterwards fails with
+// ErrRegistryClosed, one that is on its way returns that or what it found, and
+// a caller that still holds an issuer signs with it until the provider of its
+// key is closed, which answers with its own error then.
+//
+// Close does wait for the key providers of the orgs to close, each of which
+// waits for its own operations in flight, and for a limit only
+// (OrgKeyProvidersConfig.CloseTimeout): a provider that has not closed by
+// then is left behind, still closing, and is in the error (ErrCloseTimeout).
 //
 // It returns the errors of the key providers of the orgs that did not close.
 // Later and concurrent calls wait for the first one and return what it

@@ -539,7 +539,7 @@ func TestLoadKeyProviders(t *testing.T) {
 	providers, err := loadKeyProviders(cfg)
 	require.NoError(t, err)
 	// the caller closes what it loads
-	closing(t).OnClose(keyProvidersCloser(providers))
+	closing(t).OnClose(keyProvidersCloser(providers, 0))
 	require.Len(t, providers, 3)
 	assert.Equal(t, &pb.KeyProvider{
 		Name:        "issuing",
@@ -569,7 +569,7 @@ func TestLoadKeyProviders(t *testing.T) {
 	cfg.CA.AllowSoftwareKeys = false
 	providers, err = loadKeyProviders(cfg)
 	require.NoError(t, err)
-	closing(t).OnClose(keyProvidersCloser(providers))
+	closing(t).OnClose(keyProvidersCloser(providers, 0))
 	assert.Len(t, providers, 2)
 
 	for _, tc := range []struct {

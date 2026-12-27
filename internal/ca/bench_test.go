@@ -45,6 +45,27 @@ func BenchmarkRegistry_Resolve(b *testing.B) {
 	}
 }
 
+// BenchmarkRegistry_Resolve_Parallel measures the warm path of the registry
+// with many goroutines that resolve one profile: every one of them takes the
+// locks of the caches for the same entries, which a read must not write to.
+// Run it with -cpu for the number of goroutines.
+func BenchmarkRegistry_Resolve_Parallel(b *testing.B) {
+	f, _ := benchFixture(b)
+	req := &ca.ResolveRequest{OrgID: xdb.NewID(1), Profile: peerProfile}
+	_, err := f.registry.Resolve(f.ctx, req)
+	require.NoError(b, err)
+	b.ReportAllocs()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_, err := f.registry.Resolve(f.ctx, req)
+			if err != nil {
+				b.Error(err)
+				return
+			}
+		}
+	})
+}
+
 // BenchmarkRegistry_Resolve_Rotating measures the warm path across orgs, so
 // every resolution is for another cached issuer
 func BenchmarkRegistry_Resolve_Rotating(b *testing.B) {

@@ -41,7 +41,11 @@ const (
 // nothing: Add drops its value, without a call of onEvict.
 //
 // What it does not have of expirable.LRU: Values has no zero value in the
-// place of an expired entry, and nothing changes the size.
+// place of an expired entry, and nothing changes the size. Two more things
+// differ, and nothing relies on either: Purge and Close tell the evictions
+// from the least to the most recently used entry, where expirable.LRU had no
+// order, and a TTL of less than zero does not expire, where expirable.LRU
+// kept such a value for ten years.
 //
 // It is safe for concurrent use.
 type ttlCache[K comparable, V any] struct {
@@ -185,10 +189,14 @@ func (c *ttlCache[K, V]) Get(key K) (value V, ok bool) {
 	if !ok || c.expired(e) {
 		return value, false
 	}
-	// to the end of the ring by use; its place by age stays
-	e.prev.next, e.next.prev = e.next, e.prev
-	e.prev, e.next = c.root.prev, &c.root
-	e.prev.next, c.root.prev = e, e
+	if e.next != &c.root {
+		// to the end of the ring by use; its place by age stays. The entry
+		// that was used last is there already: many readers of one key
+		// write nothing.
+		e.prev.next, e.next.prev = e.next, e.prev
+		e.prev, e.next = c.root.prev, &c.root
+		e.prev.next, c.root.prev = e, e
+	}
 	return e.value, true
 }
 

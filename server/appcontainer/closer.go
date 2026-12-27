@@ -3,7 +3,10 @@ package appcontainer
 import (
 	"io"
 	"reflect"
+	"slices"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/internal/ca"
@@ -21,6 +24,15 @@ const (
 // reasonCloseUnused is the reason of the log of a crypto provider that was
 // loaded by a constructor that failed, and does not close
 const reasonCloseUnused = "close_unused_provider"
+
+const (
+	// closeProviderMsg is the error of a crypto provider that did not close,
+	// with its setting, manufacturer and model
+	closeProviderMsg = "%s: unable to close %s/%s"
+	// closePanicMsg is the error of a crypto provider whose Close panicked,
+	// with what it panicked with
+	closePanicMsg = "the close of the provider panicked: %v"
+)
 
 // Closer provides a closer interface
 type Closer struct {
@@ -77,70 +89,146 @@ func (a *Closer) Close() error {
 // cryptoProviders closes the crypto providers of one setting, which the
 // container loaded: what loads a provider closes it. Each provider is closed
 // once, also when the list has it twice or Close is called again, and a
-// provider that fails to close does not keep the others open. A provider
-// without a Close, as the software one, has nothing to close.
+// provider that fails to close, whose Close panics or does not return does not
+// keep the others open. A provider without a Close, as the software one, has
+// nothing to close.
 type cryptoProviders struct {
 	// setting is the setting of the configuration that named the providers
 	setting   string
 	providers []cryptoprov.Provider
-	once      sync.Once
-	err       error
+	// limit is how long Close waits for the providers
+	limit time.Duration
+	// after returns the channel that ends that wait: time.After, or the one
+	// of a test
+	after func(d time.Duration) <-chan time.Time
+	// open is the number of the providers that Close is closing and whose
+	// Close has not ended: once Close has returned, those it left behind
+	open atomic.Int32
+	once sync.Once
+	err  error
 }
 
-// newCryptoProviders returns the closer of the providers of a setting
-func newCryptoProviders(setting string, providers []cryptoprov.Provider) *cryptoProviders {
+// closingProvider is a crypto provider that Close is closing
+type closingProvider struct {
+	prov   cryptoprov.Provider
+	closer io.Closer
+	// done is closed when the Close of the provider has ended, with its
+	// error in err
+	done chan struct{}
+	err  error
+}
+
+// newCryptoProviders returns the closer of the providers of a setting, which
+// waits for them for the limit; zero or less is the default of the ca
+// package (ca.DefaultCloseTimeout)
+func newCryptoProviders(setting string, providers []cryptoprov.Provider, limit time.Duration) *cryptoProviders {
+	if limit <= 0 {
+		limit = ca.DefaultCloseTimeout
+	}
 	return &cryptoProviders{
 		setting:   setting,
 		providers: providers,
+		limit:     limit,
+		after:     time.After,
 	}
 }
 
 // keyProvidersCloser returns the closer of the crypto providers of the key
-// providers of the authorities (ca.key_providers)
-func keyProvidersCloser(providers []*ca.KeyProvider) *cryptoProviders {
+// providers of the authorities (ca.key_providers), with the limit of its
+// wait
+func keyProvidersCloser(providers []*ca.KeyProvider, limit time.Duration) *cryptoProviders {
 	list := make([]cryptoprov.Provider, 0, len(providers))
 	for _, kp := range providers {
 		list = append(list, kp.Provider)
 	}
-	return newCryptoProviders(settingKeyProviders, list)
+	return newCryptoProviders(settingKeyProviders, list, limit)
 }
 
-// Close closes the providers, in the reverse order of the list, and returns
-// the errors of those that did not close: each has the setting, the
-// manufacturer and the model of its provider, and nothing of its
-// configuration. A later call closes nothing and returns the same error.
+// Close closes the providers and returns the errors of those that did not
+// close: each has the setting, the manufacturer and the model of its
+// provider, and nothing of its configuration. A later call closes nothing and
+// returns the same error.
+//
+// A provider of xpki waits in its Close for its operations in flight, and one
+// of them may get no answer. So the providers are closed beside each other,
+// and Close waits for all of them for the limit at most: the closers after
+// this one, the DB among them, run, and the process ends. A provider that has
+// not closed by then is left behind, still closing on a goroutine of its own,
+// and is an error (ca.ErrCloseTimeout).
 func (c *cryptoProviders) Close() error {
 	c.once.Do(func() {
-		var closed []cryptoprov.Provider
+		var closing []*closingProvider
 		for i := len(c.providers) - 1; i >= 0; i-- {
 			prov := c.providers[i]
 			closer, ok := prov.(io.Closer)
-			if !ok || sameProvider(closed, prov) {
+			if !ok || slices.ContainsFunc(closing, func(other *closingProvider) bool {
+				return sameProvider(other.prov, prov)
+			}) {
 				continue
 			}
-			closed = append(closed, prov)
-			err := closer.Close()
+			closing = append(closing, &closingProvider{
+				prov:   prov,
+				closer: closer,
+				done:   make(chan struct{}),
+			})
+		}
+		c.open.Store(int32(len(closing)))
+		for _, one := range closing {
+			go func() {
+				// counted down after done is closed: a provider that open
+				// does not count is one that Close has found closed
+				defer c.open.Add(-1)
+				defer close(one.done)
+				one.err = closeProvider(one.closer)
+			}()
+		}
+		timeout := c.after(c.limit)
+		expired := false
+		for _, one := range closing {
+			if !expired {
+				select {
+				case <-one.done:
+				case <-timeout:
+					expired = true
+				}
+			}
+			// after the limit: what has closed meanwhile, without a wait
+			err := error(ca.ErrCloseTimeout)
+			select {
+			case <-one.done:
+				err = one.err
+			default:
+			}
 			if err != nil {
-				c.err = errors.Join(c.err, errors.WithMessagef(err, "%s: unable to close %s/%s",
-					c.setting, prov.Manufacturer(), prov.Model()))
+				c.err = errors.Join(c.err, errors.WithMessagef(err, closeProviderMsg,
+					c.setting, one.prov.Manufacturer(), one.prov.Model()))
 			}
 		}
 	})
 	return c.err
 }
 
-// sameProvider reports whether the list has the instance of the provider. A
-// provider of a type that cannot be compared is never the same as another.
-func sameProvider(list []cryptoprov.Provider, prov cryptoprov.Provider) bool {
-	if !reflect.TypeOf(prov).Comparable() {
+// closeProvider closes a crypto provider and returns its error. A Close that
+// panics is an error too: the other providers are still closed.
+func closeProvider(closer io.Closer) (err error) {
+	defer func() {
+		if cause := recover(); cause != nil {
+			err = errors.Errorf(closePanicMsg, cause)
+		}
+	}()
+	return closer.Close()
+}
+
+// sameProvider reports whether the two are one instance of a provider.
+// Providers of two types, or of a type whose values cannot be compared, also
+// by what an interface field of them holds, are never the same: comparing
+// them would panic.
+func sameProvider(a, b cryptoprov.Provider) bool {
+	va, vb := reflect.ValueOf(a), reflect.ValueOf(b)
+	if va.Type() != vb.Type() || !va.Comparable() || !vb.Comparable() {
 		return false
 	}
-	for _, other := range list {
-		if reflect.TypeOf(other).Comparable() && other == prov {
-			return true
-		}
-	}
-	return false
+	return va.Equal(vb)
 }
 
 // closeUnused closes the providers that a constructor loaded before it

@@ -10,8 +10,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
@@ -43,16 +45,81 @@ const (
 	// error shows
 	notClosing  = "the token does not close"
 	tokenSecret = "pin-0123456789"
+	// closePanic is what the Close of a crypto provider of a test panics with
+	closePanic = "the token panics"
+	// waitLimit and waitStep are how long and how often a test waits for
+	// what another goroutine does
+	waitLimit = 10 * time.Second
+	waitStep  = time.Millisecond
 )
+
+// what the closer of a container closes one after the other; the providers
+// of a setting are closed beside each other, in no order
+var (
+	registrySet    = []string{closedRegistry}
+	dbSet          = []string{closedDb}
+	serviceSet     = []string{svcOther, svcDefault}
+	authoritiesSet = []string{caRoot, caIssuing}
+)
+
+// requireSets requires that the names are those of the sets, one set after
+// the other, each in any order
+func requireSets(t *testing.T, names []string, sets ...[]string) {
+	t.Helper()
+	at := 0
+	for _, set := range sets {
+		require.GreaterOrEqual(t, len(names), at+len(set), "%v has not %v", names, set)
+		require.ElementsMatch(t, set, names[at:at+len(set)], "%v from %d", names, at)
+		at += len(set)
+	}
+	require.Len(t, names, at, "%v", names)
+}
+
+// blockedClose is the Close of a crypto provider that does not return until
+// the test releases it
+type blockedClose struct {
+	// entered is closed when Close is called, which then waits for release
+	entered chan struct{}
+	release chan struct{}
+	enter   sync.Once
+}
 
 // closeLog records what is closed, in the order of closing
 type closeLog struct {
 	mu     sync.Mutex
 	closed []string
+	// ended are the models of the providers whose Close returned
+	ended []string
 	// loads is the number of crypto providers that were loaded
 	loads int
-	// failing is the model of the providers that do not close
-	failing string
+	// failing are the models of the providers that do not close, panicking
+	// of those whose Close panics, and blocked of those whose Close waits
+	// for the test
+	failing   []string
+	panicking []string
+	blocked   map[string]*blockedClose
+}
+
+// block makes the Close of the providers of the model wait for the test
+func (l *closeLog) block(model string) *blockedClose {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	blocked := &blockedClose{
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	if l.blocked == nil {
+		l.blocked = make(map[string]*blockedClose)
+	}
+	l.blocked[model] = blocked
+	return blocked
+}
+
+// returned returns the models of the providers whose Close has returned
+func (l *closeLog) returned() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string{}, l.ended...)
 }
 
 func (l *closeLog) add(name string) {
@@ -97,10 +164,24 @@ func (p *recordedProvider) Manufacturer() string { return p.cfg.Manufacturer() }
 func (p *recordedProvider) Model() string        { return p.cfg.Model() }
 
 func (p *recordedProvider) Close() error {
-	p.log.add(p.cfg.Model())
+	model := p.cfg.Model()
+	p.log.add(model)
 	p.log.mu.Lock()
-	defer p.log.mu.Unlock()
-	if p.log.failing == p.cfg.Model() {
+	blocked := p.log.blocked[model]
+	fails := slices.Contains(p.log.failing, model)
+	panics := slices.Contains(p.log.panicking, model)
+	p.log.mu.Unlock()
+	if blocked != nil {
+		blocked.enter.Do(func() { close(blocked.entered) })
+		<-blocked.release
+	}
+	if panics {
+		panic(closePanic)
+	}
+	p.log.mu.Lock()
+	p.log.ended = append(p.log.ended, model)
+	p.log.mu.Unlock()
+	if fails {
 		return errors.New(notClosing)
 	}
 	return nil
@@ -215,7 +296,7 @@ func TestContainer_Close(t *testing.T) {
 		// invoke asks the container for the crypto providers and the
 		// registry, in an order
 		invoke func(t *testing.T) any
-		exp    []string
+		exp    [][]string
 	}{
 		{
 			name: "the crypto providers first",
@@ -225,7 +306,7 @@ func TestContainer_Close(t *testing.T) {
 					require.Len(t, r.Keys().KeyProviders(), 2)
 				}
 			},
-			exp: []string{closedRegistry, caRoot, caIssuing, closedDb, svcOther, svcDefault},
+			exp: [][]string{registrySet, authoritiesSet, dbSet, serviceSet},
 		},
 		{
 			name: "the registry first",
@@ -235,7 +316,7 @@ func TestContainer_Close(t *testing.T) {
 					require.Len(t, r.Keys().KeyProviders(), 2)
 				}
 			},
-			exp: []string{svcOther, svcDefault, closedRegistry, caRoot, caIssuing, closedDb},
+			exp: [][]string{serviceSet, registrySet, authoritiesSet, dbSet},
 		},
 		{
 			name: "the registry alone",
@@ -244,7 +325,7 @@ func TestContainer_Close(t *testing.T) {
 					require.Len(t, r.Keys().KeyProviders(), 2)
 				}
 			},
-			exp: []string{closedRegistry, caRoot, caIssuing, closedDb},
+			exp: [][]string{registrySet, authoritiesSet, dbSet},
 		},
 		{
 			name: "the crypto providers alone",
@@ -253,7 +334,7 @@ func TestContainer_Close(t *testing.T) {
 					require.NotNil(t, c)
 				}
 			},
-			exp: []string{svcOther, svcDefault},
+			exp: [][]string{serviceSet},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -268,9 +349,9 @@ func TestContainer_Close(t *testing.T) {
 			require.Empty(t, f.log.list())
 
 			require.NoError(t, closer.Close())
-			assert.Equal(t, tc.exp, f.log.list())
+			requireSets(t, f.log.list(), tc.exp...)
 			assert.EqualError(t, closer.Close(), "already closed")
-			assert.Equal(t, tc.exp, f.log.list(), "nothing is closed twice")
+			requireSets(t, f.log.list(), tc.exp...)
 		})
 	}
 }
@@ -290,7 +371,7 @@ func TestContainer_Close_Registry(t *testing.T) {
 	require.NoError(t, closer.Close())
 	requireClosed(t, registry)
 	assert.NoError(t, registry.Close(), "closed twice")
-	assert.Equal(t, []string{closedRegistry, caRoot, caIssuing, closedDb}, f.log.list())
+	requireSets(t, f.log.list(), registrySet, authoritiesSet, dbSet)
 }
 
 // TestContainer_Close_Error covers a crypto provider that does not close:
@@ -312,7 +393,7 @@ func TestContainer_Close_Error(t *testing.T) {
 	} {
 		t.Run(tc.failing, func(t *testing.T) {
 			f := newCloseFixture(t)
-			f.log.failing = tc.failing
+			f.log.failing = []string{tc.failing}
 			factory, closer := f.container(t, f.config(t))
 			container, err := factory.CreateContainerWithDependencies()
 			require.NoError(t, err)
@@ -322,7 +403,7 @@ func TestContainer_Close_Error(t *testing.T) {
 			require.Error(t, err)
 			assert.EqualError(t, err, strings.ReplaceAll(tc.exp, "%s", f.manufacturer))
 			assert.NotContains(t, fmt.Sprintf("%+v", err), tokenSecret)
-			assert.Equal(t, []string{closedRegistry, caRoot, caIssuing, closedDb, svcOther, svcDefault}, f.log.list())
+			requireSets(t, f.log.list(), registrySet, authoritiesSet, dbSet, serviceSet)
 		})
 	}
 }
@@ -344,7 +425,7 @@ func TestContainer_Close_SameFile(t *testing.T) {
 	require.NotSame(t, service, authority)
 	assert.Equal(t, service.Model(), authority.Model())
 	require.NoError(t, closer.Close())
-	assert.Equal(t, []string{closedRegistry, caRoot, svcDefault, closedDb, svcOther, svcDefault}, f.log.list())
+	requireSets(t, f.log.list(), registrySet, []string{caRoot, svcDefault}, dbSet, serviceSet)
 
 	// one setting does not name a provider twice
 	twice := f.config(t)
@@ -357,18 +438,29 @@ func TestContainer_Close_SameFile(t *testing.T) {
 	assert.ErrorContains(t, err, "ca.key_providers: ")
 }
 
+// load returns the provider of a configuration of the test with the model
+func (f *closeFixture) load(t *testing.T, model string) cryptoprov.Provider {
+	t.Helper()
+	prov, err := cryptoprov.LoadProvider(f.token(t, model))
+	require.NoError(t, err)
+	return prov
+}
+
+// closeError is the error of the provider of a setting that did not close
+func (f *closeFixture) closeError(setting, model, cause string) string {
+	return setting + ": unable to close " + f.manufacturer + "/" + model + ": " + cause
+}
+
 // TestCryptoProviders_Close covers the closer of the providers of a setting:
 // an instance that the list has twice is closed once, a provider without a
 // Close is passed, a later call closes nothing, and every error is returned
 func TestCryptoProviders_Close(t *testing.T) {
 	f := newCloseFixture(t)
 	load := func(model string) cryptoprov.Provider {
-		prov, err := cryptoprov.LoadProvider(f.token(t, model))
-		require.NoError(t, err)
-		return prov
+		return f.load(t, model)
 	}
 	first, second, third := load("first"), load("second"), load("third")
-	f.log.failing = "second"
+	f.log.failing = []string{"second"}
 	closer := newCryptoProviders(settingCrypto, []cryptoprov.Provider{
 		first,
 		inmemcrypto.NewProvider(),
@@ -377,23 +469,115 @@ func TestCryptoProviders_Close(t *testing.T) {
 		first,
 		third,
 		second,
-	})
+	}, 0)
 	err := closer.Close()
-	assert.EqualError(t, err, "crypto_provider: unable to close "+f.manufacturer+"/second: "+notClosing)
-	assert.Equal(t, []string{"second", "third", "first"}, f.log.list(), "the reverse order of the list")
+	assert.EqualError(t, err, f.closeError(settingCrypto, "second", notClosing))
+	assert.ElementsMatch(t, []string{"second", "third", "first"}, f.log.list())
 	assert.Equal(t, err, closer.Close())
 	assert.Len(t, f.log.list(), 3)
 
-	// each error of several
-	f.log.failing = "third"
-	closer = newCryptoProviders(settingKeyProviders, []cryptoprov.Provider{third, third})
-	both := errors.Join(closer.Close(), err)
-	assert.ErrorContains(t, both, "ca.key_providers: unable to close "+f.manufacturer+"/third: "+notClosing)
-	assert.ErrorContains(t, both, "/second: ")
-
-	assert.NoError(t, newCryptoProviders(settingCrypto, nil).Close())
-	assert.NoError(t, keyProvidersCloser(nil).Close())
+	assert.NoError(t, newCryptoProviders(settingCrypto, nil, 0).Close())
+	assert.NoError(t, keyProvidersCloser(nil, 0).Close())
 	closeUnused(closer)
+	assert.Len(t, f.log.list(), 3)
+}
+
+// TestCryptoProviders_Close_Errors covers several providers of one closer
+// that fail to close, and one whose Close panics: every provider is closed,
+// the error has each failure, in the order of closing, and a later call
+// returns the same error
+func TestCryptoProviders_Close_Errors(t *testing.T) {
+	f := newCloseFixture(t)
+	models := []string{"first", "second", "third", "fourth", "fifth"}
+	providers := make([]cryptoprov.Provider, len(models))
+	for i, model := range models {
+		providers[i] = f.load(t, model)
+	}
+	f.log.failing = []string{"first", "fourth"}
+	f.log.panicking = []string{"third"}
+	closer := newCryptoProviders(settingKeyProviders, providers, 0)
+	var err error
+	require.NotPanics(t, func() {
+		err = closer.Close()
+	})
+	// the last of the setting first
+	assert.EqualError(t, err, strings.Join([]string{
+		f.closeError(settingKeyProviders, "fourth", notClosing),
+		f.closeError(settingKeyProviders, "third", "the close of the provider panicked: "+closePanic),
+		f.closeError(settingKeyProviders, "first", notClosing),
+	}, "\n"))
+	assert.NotErrorIs(t, err, ca.ErrCloseTimeout)
+	assert.ElementsMatch(t, models, f.log.list(), "every provider is closed")
+	assert.Equal(t, err, closer.Close(), "a later call returns the error")
+	assert.Len(t, f.log.list(), len(models))
+	require.NotPanics(t, func() { closeUnused(closer) })
+}
+
+// TestCryptoProviders_Close_Blocked covers providers whose Close does not
+// return, as the one of a provider of xpki that waits for a request without
+// an answer: the closer closes the others meanwhile, waits for its limit and
+// no longer, and returns an error that names the providers that are left
+// behind, still closing
+func TestCryptoProviders_Close_Blocked(t *testing.T) {
+	f := newCloseFixture(t)
+	models := []string{"first", "second", "third", "fourth"}
+	providers := make([]cryptoprov.Provider, len(models))
+	for i, model := range models {
+		providers[i] = f.load(t, model)
+	}
+	second, third := f.log.block("second"), f.log.block("third")
+	closer := newCryptoProviders(settingCrypto, providers, time.Hour)
+	assert.Equal(t, time.Hour, closer.limit)
+	limit := make(chan time.Time)
+	closer.after = func(d time.Duration) <-chan time.Time {
+		assert.Equal(t, time.Hour, d)
+		return limit
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- closer.Close()
+	}()
+	<-second.entered
+	<-third.entered
+	// the closer has found the others closed
+	require.Eventually(t, func() bool {
+		return closer.open.Load() == 2
+	}, waitLimit, waitStep)
+	assert.ElementsMatch(t, []string{"first", "fourth"}, f.log.returned())
+	select {
+	case err := <-done:
+		require.Fail(t, "Close returned before its limit", "%v", err)
+	default:
+	}
+
+	close(limit)
+	err := <-done
+	assert.ErrorIs(t, err, ca.ErrCloseTimeout)
+	assert.EqualError(t, err, strings.Join([]string{
+		f.closeError(settingCrypto, "third", ca.ErrCloseTimeout.Error()),
+		f.closeError(settingCrypto, "second", ca.ErrCloseTimeout.Error()),
+	}, "\n"))
+	assert.Equal(t, err, closer.Close(), "a later call does not wait again")
+	assert.Len(t, f.log.returned(), 2)
+
+	// what was left behind ends when its provider answers
+	close(second.release)
+	close(third.release)
+	require.Eventually(t, func() bool {
+		return closer.open.Load() == 0
+	}, waitLimit, waitStep)
+	assert.ElementsMatch(t, models, f.log.returned())
+	assert.Len(t, f.log.list(), len(models), "each provider was closed once")
+
+	// the limit by the clock, and its default
+	stuck := f.log.block("stuck")
+	closer = newCryptoProviders(settingKeyProviders, []cryptoprov.Provider{f.load(t, "stuck")}, 20*time.Millisecond)
+	err = closer.Close()
+	assert.EqualError(t, err, f.closeError(settingKeyProviders, "stuck", ca.ErrCloseTimeout.Error()))
+	close(stuck.release)
+	for _, limit := range []time.Duration{0, -time.Second} {
+		assert.Equal(t, ca.DefaultCloseTimeout, newCryptoProviders(settingCrypto, nil, limit).limit)
+	}
 }
 
 // uncomparable is a crypto provider of a type whose values cannot be
@@ -403,19 +587,53 @@ type uncomparable struct {
 	_ []int
 }
 
-// TestCryptoProviders_Uncomparable covers providers of a type that cannot be
-// compared: each value is closed, and nothing panics
+// holding is a crypto provider of a type whose values can be compared,
+// unless what one holds cannot: comparing two that hold a slice panics
+type holding struct {
+	*recordedProvider
+	held any
+}
+
+// TestCryptoProviders_Uncomparable covers providers that cannot be compared,
+// by their type or by what a value of them holds: each value is closed, and
+// nothing panics. Values that can be compared and are equal are one provider.
 func TestCryptoProviders_Uncomparable(t *testing.T) {
 	f := newCloseFixture(t)
-	prov, err := cryptoprov.LoadProvider(f.token(t, "value"))
-	require.NoError(t, err)
-	value := uncomparable{recordedProvider: prov.(*recordedProvider)}
+	prov := f.load(t, "value").(*recordedProvider)
+	value := uncomparable{recordedProvider: prov}
 	require.False(t, reflect.TypeOf(value).Comparable())
-	closer := newCryptoProviders(settingCrypto, []cryptoprov.Provider{value, prov, value})
+	closer := newCryptoProviders(settingCrypto, []cryptoprov.Provider{value, prov, value}, 0)
 	require.NotPanics(t, func() {
 		assert.NoError(t, closer.Close())
 	})
 	assert.Equal(t, []string{"value", "value", "value"}, f.log.list())
+
+	// the type can be compared, and two of its values cannot
+	f = newCloseFixture(t)
+	prov = f.load(t, "held").(*recordedProvider)
+	slice := holding{
+		recordedProvider: prov,
+		held:             []int{1},
+	}
+	number := holding{
+		recordedProvider: prov,
+		held:             1,
+	}
+	require.True(t, reflect.TypeOf(slice).Comparable())
+	require.Panics(t, func() {
+		var a, b cryptoprov.Provider = slice, slice
+		_ = a == b
+	})
+	assert.False(t, sameProvider(slice, slice))
+	assert.False(t, sameProvider(slice, number))
+	assert.False(t, sameProvider(number, prov), "two types")
+	assert.True(t, sameProvider(number, number))
+	assert.True(t, sameProvider(prov, prov))
+	closer = newCryptoProviders(settingCrypto, []cryptoprov.Provider{slice, number, slice, number, prov, prov}, 0)
+	require.NotPanics(t, func() {
+		assert.NoError(t, closer.Close())
+	})
+	assert.Len(t, f.log.list(), 4, "the two with a slice, the one with a number and the provider itself")
 }
 
 // TestProvideCA_ClosesUnused covers a constructor that fails after it
@@ -459,7 +677,7 @@ func TestProvideCA_ClosesUnused(t *testing.T) {
 			name: "a provider does not close either",
 			change: func(f *closeFixture, cfg *config.Configuration) {
 				cfg.CA.KeyProviders[1].Name = cfg.CA.KeyProviders[0].Name
-				f.log.failing = caRoot
+				f.log.failing = []string{caRoot}
 			},
 			err: "ca.key_providers: ",
 			exp: []string{caRoot, caIssuing},
@@ -475,9 +693,9 @@ func TestProvideCA_ClosesUnused(t *testing.T) {
 			assert.ErrorContains(t, err, tc.err)
 			assert.NotContains(t, err.Error(), notClosing)
 			assert.Nil(t, registry)
-			assert.Equal(t, tc.exp, f.log.list())
+			assert.ElementsMatch(t, tc.exp, f.log.list())
 			assert.NoError(t, closer.Close(), "nothing was registered")
-			assert.Equal(t, tc.exp, f.log.list())
+			assert.Len(t, f.log.list(), len(tc.exp))
 		})
 	}
 
@@ -508,9 +726,167 @@ func TestProvide_WithoutCloser(t *testing.T) {
 	require.NoError(t, registry.Close())
 	requireClosed(t, registry)
 	assert.Empty(t, f.log.list(), "the registry does not close the providers of the deployment")
-	require.NoError(t, keyProvidersCloser(registry.Keys().KeyProviders()).Close())
-	require.NoError(t, newCryptoProviders(settingCrypto, crypto.Providers()).Close())
-	assert.Equal(t, []string{caRoot, caIssuing, svcOther, svcDefault}, f.log.list())
+	require.NoError(t, keyProvidersCloser(registry.Keys().KeyProviders(), 0).Close())
+	require.NoError(t, newCryptoProviders(settingCrypto, crypto.Providers(), 0).Close())
+	requireSets(t, f.log.list(), authoritiesSet, serviceSet)
+}
+
+// TestContainer_Close_Blocked covers a container with crypto providers whose
+// Close does not return: the closer waits for each setting for its limit
+// and no longer, so what is closed after the providers, the DB among it, is
+// closed, and the error of the closer names the provider that is left
+// behind
+func TestContainer_Close_Blocked(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// blocked are the models of the providers whose Close does not
+		// return
+		blocked []string
+		// exp are the errors that the closer logs, the last of which it
+		// returns
+		exp []string
+	}{
+		{
+			name:    "a key provider of the authorities",
+			blocked: []string{caIssuing},
+			exp:     []string{"ca.key_providers: unable to close %s/ca-issuing: "},
+		},
+		{
+			name:    "a crypto provider of the service",
+			blocked: []string{svcDefault},
+			exp:     []string{"crypto_provider: unable to close %s/svc-default: "},
+		},
+		{
+			name:    "one of each",
+			blocked: []string{caRoot, svcOther},
+			exp: []string{
+				"ca.key_providers: unable to close %s/ca-root: ",
+				"crypto_provider: unable to close %s/svc-other: ",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCloseFixture(t)
+			cfg := f.config(t)
+			// the limit of the closers is the one of the listeners
+			cfg.HTTPServers = map[string]*gserver.Config{
+				"wfe":     {},
+				"backend": new(gserver.Config),
+			}
+			cfg.HTTPServers["backend"].Timeout.Shutdown = time.Hour
+			blocked := make(map[string]*blockedClose)
+			for _, model := range tc.blocked {
+				blocked[model] = f.log.block(model)
+			}
+			factory, closer := f.container(t, cfg)
+			container, err := factory.CreateContainerWithDependencies()
+			require.NoError(t, err)
+			var registry *ca.Registry
+			require.NoError(t, container.Invoke(func(_ *cryptoprov.Crypto, r *ca.Registry) {
+				registry = r
+			}))
+			// the limits of the test, one for the providers of each setting
+			limits := make(map[string]chan time.Time)
+			closers := make(map[string]*cryptoProviders)
+			for _, registered := range closer.closers {
+				providers, ok := registered.(*cryptoProviders)
+				if !ok {
+					continue
+				}
+				assert.Equal(t, time.Hour, providers.limit, providers.setting)
+				limit := make(chan time.Time)
+				limits[providers.setting] = limit
+				closers[providers.setting] = providers
+				providers.after = func(time.Duration) <-chan time.Time {
+					return limit
+				}
+			}
+			require.Len(t, limits, 2)
+
+			done := make(chan error, 1)
+			go func() {
+				done <- closer.Close()
+			}()
+			// the closer runs the settings one after the other: the key
+			// providers of the authorities, then the DB, then the crypto
+			// providers of the service
+			for _, setting := range []string{settingKeyProviders, settingCrypto} {
+				set := serviceSet
+				if setting == settingKeyProviders {
+					set = authoritiesSet
+				}
+				var waits int32
+				for _, model := range set {
+					if b := blocked[model]; b != nil {
+						<-b.entered
+						waits++
+					}
+				}
+				if waits == 0 {
+					continue
+				}
+				// the closer has found the others of the setting closed
+				require.Eventually(t, func() bool {
+					return closers[setting].open.Load() == waits
+				}, waitLimit, waitStep)
+				select {
+				case err := <-done:
+					require.Fail(t, "the closer returned before the limit", "%s: %v", setting, err)
+				default:
+				}
+				if setting == settingKeyProviders {
+					assert.NotContains(t, f.log.list(), closedDb, "the DB is closed after the key providers")
+				}
+				close(limits[setting])
+			}
+			err = <-done
+			require.Error(t, err)
+			assert.ErrorIs(t, err, ca.ErrCloseTimeout)
+			last := strings.ReplaceAll(tc.exp[len(tc.exp)-1], "%s", f.manufacturer)
+			assert.EqualError(t, err, last+ca.ErrCloseTimeout.Error())
+
+			// everything else is closed, the DB too
+			requireSets(t, f.log.list(), registrySet, authoritiesSet, dbSet, serviceSet)
+			requireClosed(t, registry)
+			returned := f.log.returned()
+			assert.Len(t, returned, 4-len(tc.blocked))
+			for _, model := range tc.blocked {
+				assert.NotContains(t, returned, model)
+				close(blocked[model].release)
+			}
+			require.Eventually(t, func() bool {
+				return len(f.log.returned()) == 4
+			}, waitLimit, waitStep, "what was left behind ends when its provider answers")
+		})
+	}
+}
+
+// TestCloseTimeout covers the limit of the wait for the providers: the
+// longest time a listener waits for its requests, which the closers of the
+// two settings and the key providers of the orgs get
+func TestCloseTimeout(t *testing.T) {
+	assert.Zero(t, closeTimeout(&config.Configuration{}))
+	cfg := &config.Configuration{
+		HTTPServers: map[string]*gserver.Config{
+			"wfe":     new(gserver.Config),
+			"backend": new(gserver.Config),
+			"aia":     new(gserver.Config),
+			"none":    nil,
+		},
+	}
+	assert.Zero(t, closeTimeout(cfg), "no listener sets a limit")
+	cfg.HTTPServers["wfe"].Timeout.Shutdown = 3 * time.Second
+	cfg.HTTPServers["backend"].Timeout.Shutdown = 15 * time.Second
+	assert.Equal(t, 15*time.Second, closeTimeout(cfg))
+
+	settings, err := checkCA(cfg, nil, nil)
+	require.NoError(t, err)
+	assert.Nil(t, settings.orgProviders, "an instance without a DB has none")
+	cfg.CA.OrgKeyProviders.Enabled = true
+	settings, err = checkCA(cfg, nil, nil)
+	require.NoError(t, err)
+	require.NotNil(t, settings.orgProviders)
+	assert.Equal(t, 15*time.Second, settings.orgProviders.CloseTimeout)
 }
 
 // TestDryRun_Closes covers the stand-ins of a dry run for the crypto

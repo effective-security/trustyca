@@ -5,8 +5,11 @@
 // resources is registered with the closer, which closes them in the reverse
 // order: the DB, the cache, the crypto providers of the service, and the
 // issuer registry before the key providers of the authorities, which the
-// container loads and so closes. The owner of the closer stops what uses
-// them first:
+// container loads and so closes. The closer waits for the crypto providers of
+// a setting to close for a limit only (the longest timeout.shutdown of the
+// listeners): one that does not close in time is an error of the closer and
+// is left behind, and what is closed after it is still closed. The owner of
+// the closer stops what uses them first:
 //
 //	closer := appcontainer.NewCloser(4)
 //	defer closer.Close()

@@ -121,6 +121,11 @@ var (
 	// Close, which the Close of its registry runs, for what would load a
 	// key provider of an org or find one in memory
 	ErrOrgKeyProvidersClosed = errors.New("the key providers of orgs are closed")
+	// ErrCloseTimeout is returned by OrgKeyProviders.Close, and so by
+	// Registry.Close, for a key provider whose Close did not return within
+	// the limit (OrgKeyProvidersConfig.CloseTimeout): it is left behind,
+	// still closing, so that the process ends
+	ErrCloseTimeout = errors.New("the close did not end in time")
 	// ErrURLNotAllowed is returned by IssuerURLs.Check when the settings of
 	// an issuer name an address that is not one of the URL templates the
 	// deployment allows for it (ca.issuer_urls); the error names the field
