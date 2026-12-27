@@ -304,7 +304,10 @@ func Test_UseAPIKey_Locked(t *testing.T) {
 
 			var dbNow time.Time
 			require.NoError(t, provider.QueryRowContext(ctx, dbClockQuery).Scan(&dbNow))
-			expiresAt := dbNow.Add(lifetime)
+			// to the millisecond, which is what the column keeps: the DB
+			// rounds a finer time, and the stored expiry could be later
+			// than the one the test waits for
+			expiresAt := dbNow.Add(lifetime).Truncate(time.Millisecond)
 			key, err := provider.RegisterAPIKey(ctx, &model.APIKey{
 				OrgID:     org.ID,
 				Label:     tc.name,

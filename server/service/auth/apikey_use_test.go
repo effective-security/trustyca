@@ -391,7 +391,10 @@ func Test_AuthenticateAPIKey_ExpiredWhileLocked(t *testing.T) {
 
 			var dbNow time.Time
 			require.NoError(t, testDb.QueryRowContext(ctx, dbClockQuery).Scan(&dbNow))
-			expiresAt := dbNow.Add(lifetime)
+			// to the millisecond, which is what the column keeps: the DB
+			// rounds a finer time, and the stored expiry could be later
+			// than the one the test waits for
+			expiresAt := dbNow.Add(lifetime).Truncate(time.Millisecond)
 			key := registerAPIKey(t, org.ID, xdb.ID(0), expiresAt)
 			keyID := key.ID.UInt64()
 
