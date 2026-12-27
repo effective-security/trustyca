@@ -220,6 +220,7 @@ func (e *orgProvidersEnv) org(t *testing.T, svc *backend.Service, name string) *
 		user: user,
 		ctx:  memberCtx(user, org.ID.String()),
 	}
+	testutils.CleanupOrg(t, e.provider, org.ID.UInt64())
 	t.Cleanup(func() { e.cleanup(o) })
 	_, err = svc.RegisterProfile(o.ctx, &privpb.RegisterProfileRequest{
 		Profile: &pb.CertProfile{
@@ -238,7 +239,8 @@ func (e *orgProvidersEnv) org(t *testing.T, svc *backend.Service, name string) *
 	return o
 }
 
-// cleanup removes the rows of the org
+// cleanup removes the rows of the org that testutils.CleanupOrg does not: its
+// issuers, trust anchors, profiles and key providers
 func (e *orgProvidersEnv) cleanup(o *ownerOrg) {
 	ctx, id := context.Background(), o.id.UInt64()
 	issuers, err := e.provider.ListIssuers(ctx, &query.ListIssuersRequest{OrgID: id, Limit: 100})
@@ -265,7 +267,6 @@ func (e *orgProvidersEnv) cleanup(o *ownerOrg) {
 			_, _ = e.provider.DeleteKeyProvider(ctx, id, m.ID.UInt64())
 		}
 	}
-	_, _ = e.provider.DeleteOrg(ctx, id)
 }
 
 // requireCode checks the gRPC code of an error whose message is another

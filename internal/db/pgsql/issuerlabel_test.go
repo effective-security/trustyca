@@ -216,8 +216,11 @@ func Test_Issuer_Responder(t *testing.T) {
 	def := &pb.CertProfile{Label: profile, IssuerLabel: model.AnyIssuerLabel, Expiry: "168h"}
 	m, err := model.NewCertificateProfile(org.ID, with, def)
 	require.NoError(t, err)
-	_, err = provider.RegisterProfile(ctx, m)
+	responder, err := provider.RegisterProfile(ctx, m)
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = provider.DeleteProfile(ctx, responder.OrgID.UInt64(), responder.ID.UInt64())
+	})
 	assert.Equal(t, []uint64{ofWithout, archived, pending, active}, get(xdb.ID(0)))
 	assert.Equal(t, []uint64{ofWith}, get(with))
 

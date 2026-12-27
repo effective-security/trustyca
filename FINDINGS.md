@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-115.
+not, since an item is removed when it is fixed. The next free ID is F-116.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -34,7 +34,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-094 | server/appcontainer: provideCrypto, loadKeyProviders, provideCA | The crypto providers that the container loads are never closed | correctness | LOW      | Open           |
 | F-095 | server/app: App.dryRun; server/tasks: the factories; server/service/aia: Factory | What the function of a factory refuses passes the dry run | correctness | LOW      | Open           |
 | F-096 | internal/ca: NewRegistry, NewOrgKeyProviders | The caches of the issuer registry run until the process ends | correctness | LOW      | Open           |
-| F-101 | internal/db/pgsql: Test_Ceremony, Test_Ceremony_Concurrent, Test_Issuer_Responder; server/service/backend: TestService_Ceremony_EndToEnd, TestService_OrgKeyProviders_Changed, TestService_OrgKeyProviders_OpenRole | Tests over the configured DB leave ceremonies and a profile of deleted orgs behind | test gap    | LOW      | Open           |
 | F-103 | server/service/backend: SignCertificate, SignIssuerCertificate; internal/db/model: Certificate.Validate | A certificate without a subject is refused | api | LOW      | Needs Decision |
 | F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign | A signing parses the request and verifies its signature twice | performance | LOW      | Open           |
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
@@ -42,6 +41,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
 | F-113 | server/service/auth: findAPIKey, ExchangeCode | A login that the DB or the cache could not check is answered as a refusal | correctness | LOW      | Open           |
 | F-114 | server/service/orgs: RegisterProject, UpdateProject, UpdateOrg; internal/db/pgsql | A taken project alias and an update without changes are answered as a failure of the server | api | LOW      | Open           |
+| F-115 | server/service/auth: Test_CallbackHandler, the other tests that sign in a fixed address; server/service/auth/testdata | The auth tests keep the users of their fixed addresses in the DB | test gap    | LOW      | Open           |
 
 ## Details
 
@@ -312,28 +312,6 @@ no registry for this reason. Fix: caches that the registry can stop, and a
 of the registry does, so that a lookup that read a row before it adds no
 provider afterwards.
 
-### F-101: Tests over the configured DB leave ceremonies and a profile of deleted orgs behind
-
-Every run of the suites of `internal/db/pgsql` and `server/service/backend`
-leaves 15 rows in `ceremony`, 30 in `ceremony_approval` and one in
-`certificate_profile`, all of orgs that the tests deleted. `Test_Ceremony` and
-`Test_Ceremony_Concurrent` leave seven ceremonies,
-`TestService_Ceremony_EndToEnd` three, `TestService_OrgKeyProviders_Changed`
-four and `TestService_OrgKeyProviders_OpenRole` one, each with its approvals;
-`Test_Issuer_Responder` registers the profile `ocsp` of a project and does not
-delete it. The cleanups of these tests delete the org, and neither table goes
-with it: `ceremony` and `certificate_profile` have an `org_id` without a
-foreign key, `DeleteOrg` deletes the events, the invitations, the memberships
-and the projects, and the DB has no method that deletes a ceremony (the rows of
-`ceremony_approval` go with their ceremony only). `orgProvidersEnv.cleanup`
-deletes the issuers, the roots, the profiles and the key providers of its org,
-not its ceremonies; only `TestService_RegisterCheck_EndToEnd` removes the
-ceremonies of its org, with a statement of its own. A development DB that is
-not recreated grows with every run, and a test that reads these tables across
-orgs would see the rows of earlier runs. Fix: remove the ceremonies of the org
-in the cleanup of these tests, with one helper for the statement, and the
-profile in `Test_Issuer_Responder`.
-
 ### F-103: A certificate without a subject is refused
 
 `SignCertificate` and `SignIssuerCertificate` refuse a request whose
@@ -436,3 +414,16 @@ change fail with `no changes to update`: the services answer both with
 Internal, HTTP 500, and the caller does not learn what to change. Fix: map the
 violation to AlreadyExists (`db.IsUniqueViolation`), and refuse an empty update
 as InvalidArgument in the service.
+
+### F-115: The auth tests keep the users of their fixed addresses in the DB
+
+The tests of `server/service/auth` that sign in the user of a file in
+`testdata`, or the default user of the `local` provider, use the same three
+addresses in every run and do not delete the rows. The first run on a new
+database leaves three rows in `user` and three in `login`; later runs sign the
+same users in again, so the number does not grow. The result of a login
+depends on the earlier runs: only the first one is a sign-up. Deleting the
+users at the end is not safe while another run uses the same database and
+signs the same addresses in. Fix: have the stub of the identity provider answer
+an address that no other test uses, as `newEmail` makes one, and delete the
+user with `deleteUserOnCleanup`.

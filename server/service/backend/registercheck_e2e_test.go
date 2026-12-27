@@ -29,9 +29,6 @@ const (
 	failedIssuer = "failed to create issuer: "
 	// notText ends the refusal of a value that the database does not store
 	notText = ": a NUL character or bytes that are not UTF-8"
-	// deleteOrgCeremonies removes the ceremonies of an org with their
-	// decisions; the argument is the org
-	deleteOrgCeremonies = "DELETE FROM trustyca.ceremony WHERE org_id = $1"
 )
 
 // countedKeys is a crypto provider that counts the keys it is asked to make
@@ -58,13 +55,6 @@ func TestService_RegisterCheck_EndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	svc := backend.New(e.provider, e.provider, e.authorizer, ca.NewRegistry(e.provider, keys, ca.Options{}))
 	o := e.org(t, svc, "Checked Rows")
-	// registered before the first request of the test: the issuers and the
-	// profiles go with the org (orgProvidersEnv.cleanup), and a ceremony,
-	// which only a failure of the test stores, has no other removal
-	t.Cleanup(func() {
-		_, err := e.provider.ExecContext(context.Background(), deleteOrgCeremonies, o.id.UInt64())
-		assert.NoError(t, err, "the ceremonies of the test are removed")
-	})
 	_, err = svc.RegisterProfile(o.ctx, &privpb.RegisterProfileRequest{
 		Profile: &pb.CertProfile{
 			Label:       checkedCAProfile,

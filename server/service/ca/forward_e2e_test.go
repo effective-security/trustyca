@@ -143,7 +143,7 @@ func TestService_ForwardOverMTLS(t *testing.T) {
 	stranger := newUser("Forward Stranger")
 	org, err := provider.RegisterOrg(ctx, &model.Org{Name: "Forward Org"}, owner.ID.UInt64())
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = provider.DeleteOrg(ctx, org.ID.UInt64()) })
+	testutils.CleanupOrg(t, provider, org.ID.UInt64())
 	orgID := org.ID.String()
 
 	// userCtx is the context the WFE builds for a user token of the org
