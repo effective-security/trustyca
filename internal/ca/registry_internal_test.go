@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/xdb"
@@ -45,9 +46,10 @@ func withExpired(t *testing.T) (r *Registry, org xdb.ID, first, last *issuerEntr
 	add := func(id uint64) *issuerEntry {
 		e := &issuerEntry{
 			row: &model.Issuer{
-				ID:    xdb.NewID(id),
-				OrgID: org,
-				Skid:  xdb.IDString(id),
+				ID:     xdb.NewID(id),
+				OrgID:  org,
+				Skid:   xdb.IDString(id),
+				Status: pb.IssuerStatus_Active,
 			},
 			responder: expiredLabel,
 		}
@@ -178,4 +180,192 @@ func TestRegistry_Close_Generations(t *testing.T) {
 	keep(r, before[0], r.profiles, key, &model.CertificateProfile{})
 	keep(r, r.generation(own[0]), r.profiles, key, &model.CertificateProfile{})
 	assert.Zero(t, r.profiles.Len())
+}
+
+// otherStripe returns an org whose generation is not the one of the org
+func otherStripe(org uint64) uint64 {
+	id := org + 1
+	for genStripe(id) == genStripe(org) {
+		id++
+	}
+	return id
+}
+
+// TestRegistry_KeepIssuer covers the addition of a built issuer under the
+// generation that its lookup took: it is kept while no invalidation of its
+// org ended since, and under the generation of its own org only. An issuer
+// that is not kept changes nothing in memory: a retired issuer of the row
+// stays.
+func TestRegistry_KeepIssuer(t *testing.T) {
+	t.Parallel()
+	const (
+		org = 1
+		id  = 7
+	)
+	other := otherStripe(org)
+	noProject := xdb.ID(0)
+	own := func(r *Registry) reading { return r.reading(org) }
+	entry := func() *issuerEntry {
+		return &issuerEntry{
+			row: &model.Issuer{
+				ID:    xdb.NewID(id),
+				OrgID: xdb.NewID(org),
+			},
+		}
+	}
+	tests := []struct {
+		name string
+		// at takes the generation of the lookup, before change
+		at     func(r *Registry) reading
+		change func(r *Registry)
+		kept   bool
+		// emptied is true when the change removes every issuer from memory
+		emptied bool
+	}{
+		{
+			name: "the generation of the lookup",
+			at:   own,
+			kept: true,
+		},
+		{
+			name: "the generations of every org",
+			at: func(r *Registry) reading {
+				var all readings
+				r.readAll(&all)
+				return all.of(org)
+			},
+			kept: true,
+		},
+		{
+			name: "another org invalidated",
+			at:   own,
+			change: func(r *Registry) {
+				r.InvalidateProfile(xdb.NewID(other), noProject, expiredLabel)
+				r.InvalidateIssuer(&model.Issuer{
+					ID:    xdb.NewID(id + 1),
+					OrgID: xdb.NewID(other),
+				})
+			},
+			kept: true,
+		},
+		{
+			name: "a profile of the org invalidated",
+			at:   own,
+			change: func(r *Registry) {
+				r.InvalidateProfile(xdb.NewID(org), noProject, expiredLabel)
+			},
+		},
+		{
+			name: "another issuer of the org invalidated",
+			at:   own,
+			change: func(r *Registry) {
+				r.InvalidateIssuer(&model.Issuer{
+					ID:    xdb.NewID(id + 1),
+					OrgID: xdb.NewID(org),
+				})
+			},
+		},
+		{
+			name: "the generations of every org, the org invalidated",
+			at: func(r *Registry) reading {
+				var all readings
+				r.readAll(&all)
+				return all.of(org)
+			},
+			change: func(r *Registry) {
+				r.InvalidateProfile(xdb.NewID(org), noProject, expiredLabel)
+			},
+		},
+		{
+			name: "the generation of another org",
+			at: func(r *Registry) reading {
+				return r.reading(other)
+			},
+		},
+		{
+			name:    "purged",
+			at:      own,
+			change:  (*Registry).Purge,
+			emptied: true,
+		},
+		{
+			name: "closed",
+			at:   own,
+			change: func(r *Registry) {
+				assert.NoError(t, r.Close())
+			},
+			emptied: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := NewRegistry(noIssuers{}, nil, Options{})
+			t.Cleanup(func() { assert.NoError(t, r.Close()) })
+			// a retired issuer of the row is in memory
+			retired := entry()
+			retired.responderChanged.Store(true)
+			require.True(t, r.issuers.Add(id, retired))
+
+			at := tc.at(r)
+			if tc.change != nil {
+				tc.change(r)
+			}
+			built := entry()
+			assert.Equal(t, tc.kept, r.keepIssuer(at, built))
+			inMemory, ok := r.issuers.Peek(id)
+			switch {
+			case tc.kept:
+				require.True(t, ok)
+				assert.Same(t, built, inMemory)
+			case tc.emptied:
+				assert.False(t, ok)
+			default:
+				require.True(t, ok, "the retired issuer left the memory")
+				assert.Same(t, retired, inMemory)
+			}
+		})
+	}
+}
+
+// TestReading_Covers covers which build answers a request that waited for
+// it: one of the same org whose generation is not older than the one of the
+// request
+func TestReading_Covers(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		build reading
+		asked reading
+		exp   bool
+	}{
+		{
+			name:  "the same generation",
+			build: reading{stripe: 3, gen: 5},
+			asked: reading{stripe: 3, gen: 5},
+			exp:   true,
+		},
+		{
+			name:  "a later build",
+			build: reading{stripe: 3, gen: 6},
+			asked: reading{stripe: 3, gen: 5},
+			exp:   true,
+		},
+		{
+			name:  "asked after an invalidation",
+			build: reading{stripe: 3, gen: 5},
+			asked: reading{stripe: 3, gen: 6},
+		},
+		{
+			name:  "another org",
+			build: reading{stripe: 4, gen: 5},
+			asked: reading{stripe: 3, gen: 5},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.exp, tc.build.covers(tc.asked))
+		})
+	}
 }

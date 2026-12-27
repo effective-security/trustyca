@@ -202,7 +202,7 @@ func (s *Service) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremo
 ExecuteCeremony returns the recorded certificate on a retry of a completed signing step. Otherwise it runs the frozen request of an Approved ceremony, or of one whose execution failed, and returns what it made. The request is the stored one, verified against its digest, and it is checked again as the direct call checks it, as the caller: a ceremony runs nothing its executor may not ask for, and nothing the state no longer allows. Of the calls that execute a ceremony at once, one runs. The approvals must also satisfy the policy of the scope at this moment: a ceremony approved under a policy that was since raised is created again. A request the checks refuse changes nothing; an operation that fails once it runs leaves the ceremony Failed with the error, and with its approvals.
 
 <a name="Service.GetCRL"></a>
-### func \(\*Service\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/crl.go#L161>)
+### func \(\*Service\) [GetCRL](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/crl.go#L171>)
 
 ```go
 func (s *Service) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.CrlResponse, error)
@@ -391,13 +391,13 @@ func (s *Service) Name() string
 Name returns the service name
 
 <a name="Service.PublishCrls"></a>
-### func \(\*Service\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/crl.go#L36>)
+### func \(\*Service\) [PublishCrls](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/crl.go#L38>)
 
 ```go
 func (s *Service) PublishCrls(ctx context.Context, req *privpb.PublishCrlsRequest) (*pb.CrlsResponse, error)
 ```
 
-PublishCrls publishes the CRLs that are due, or every CRL in scope when forced, and returns the CRLs it published. A tenant publishes for the issuers of its org: the one of the IKID, which must belong to the project when the request names one; the Active and Archived issuers of the project the request names, or of a restricted API key; or else the org\-wide issuers and those of the projects the caller may read. A trusted service caller that names no org publishes for every org, as the crl\_renewal task does in\-process. An issuer that does not publish CRLs \(Pending, Destroyed, expired\) is refused with a precondition failure when named by its IKID; in a scope it is skipped, and an issuer whose CRL fails is logged and counted, so the request fails after the others are published. Every published CRL records a CrlPublished event before the request fails, since a retry finds those CRLs fresh.
+PublishCrls publishes the CRLs that are due, or every CRL in scope when forced, and returns the CRLs it published. A tenant publishes for the issuers of its org: the one of the IKID, which must belong to the project when the request names one; the Active and Archived issuers of the project the request names, or of a restricted API key; or else the org\-wide issuers and those of the projects the caller may read. A trusted service caller that names no org publishes for every org, as the crl\_renewal task does in\-process. An issuer that does not publish CRLs \(Pending, Destroyed, expired\) is refused with a precondition failure when named by its IKID, also when it stopped publishing them after the request read its row, and one that was deleted since is not found; in a scope it is skipped, and an issuer whose CRL fails is logged and counted, so the request fails after the others are published. Every published CRL records a CrlPublished event before the request fails, since a retry finds those CRLs fresh.
 
 <a name="Service.RegisterGRPC"></a>
 ### func \(\*Service\) [RegisterGRPC](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/backend_service.go#L89>)

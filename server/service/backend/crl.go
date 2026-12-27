@@ -28,7 +28,9 @@ import (
 // trusted service caller that names no org publishes for every org, as
 // the crl_renewal task does in-process. An issuer that does
 // not publish CRLs (Pending, Destroyed, expired) is refused with a
-// precondition failure when named by its IKID; in a scope it is skipped,
+// precondition failure when named by its IKID, also when it stopped
+// publishing them after the request read its row, and one that was deleted
+// since is not found; in a scope it is skipped,
 // and an issuer whose CRL fails is logged and counted, so the request fails
 // after the others are published. Every published CRL records a
 // CrlPublished event before the request fails, since a retry finds those
@@ -93,6 +95,14 @@ func (s *Service) PublishCrls(ctx context.Context, req *privpb.PublishCrlsReques
 			}
 			if errors.Is(err, core.ErrIssuerNoCRLSign) {
 				return nil, preconditionFailed(ctx, "issuer does not sign CRLs: its certificate has no cRLSign key usage")
+			}
+			// the issuer changed after its row was read: the registry
+			// loads the one the DB has
+			if errors.Is(err, core.ErrIssuerNotActive) {
+				return nil, preconditionFailed(ctx, "issuer no longer publishes CRLs")
+			}
+			if errors.Is(err, core.ErrIssuerNotFound) {
+				return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 			}
 			logger.ContextKV(ctx, xlog.ERROR,
 				"reason", "publish_crl",

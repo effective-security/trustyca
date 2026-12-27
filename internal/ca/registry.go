@@ -44,15 +44,14 @@ const (
 	// labelCacheFactor sizes the label and profile caches relative to the
 	// issuer cache: an issuer is reached from several scopes and profiles
 	labelCacheFactor = 4
-	// buildLocks is the number of locks that serialize the construction of
-	// one issuer; the lock of an issuer is its ID modulo the count
-	buildLocks = 64
 
 	// genStripeBits is the binary logarithm of genStripes
 	genStripeBits = 8
 	// genStripes is the number of generations the orgs share. Two orgs with
-	// one generation cost each other a resolution that is read again, and
-	// nothing else.
+	// one generation cost each other what an invalidation of the org itself
+	// costs the lookups beside it, and nothing else: a resolution that is
+	// read again, an issuer that is built and not kept, and for the CRL
+	// publisher a page that is listed again, with its current CRLs.
 	genStripes = 1 << genStripeBits
 	// genSpread is 2^64 divided by the golden ratio: the upper bits of its
 	// product with an ID depend on every bit of the ID. The lower bits of an
@@ -89,6 +88,16 @@ type Options struct {
 // (InvalidateIssuer, InvalidateProfile); a mutation made by another instance
 // is visible after the TTL. Resolutions that fail are not cached.
 //
+// The resolution of a label in memory may be older than a change of another
+// instance while the issuer that it names is in memory with a later row,
+// which the CRL publisher listed, or is not in memory any more. A sign
+// request by a label is not refused on such a resolution: when the issuer of
+// a resolution from memory does not sign any more (ErrIssuerNotActive), or
+// is not built, the resolution is dropped and the label is read from the DB,
+// once, and the request gets what the DB names (entryByLabel): the renewal
+// that has the label now, or the refusal of the row that the DB has. A
+// request that names its issuer by ID gets the answer of that issuer.
+//
 // A profile that signs certificates reaches an issuer in memory by its
 // version: a request resolves the label and registers the row on the issuer
 // under a name of that version (addProfile). The profile of the delegated
@@ -108,36 +117,107 @@ type Options struct {
 // A retired issuer, of a responder profile that changed or of a key provider
 // that was replaced, is built again from the newer of two rows: the one it
 // was built from and the one the lookup has. So a lookup with an older row,
-// from a caller that read it before another instance changed the issuer,
-// does not replace it with an issuer of the older settings.
+// from the resolution of a label that is older than a change of another
+// instance, does not replace it with an issuer of the older settings.
 //
-// Once an invalidation has returned, no lookup that read a label of that org
-// from the DB before it puts that resolution into memory, of an issuer or of
-// a profile; the lookup still returns what it read to its caller, a request
-// that ran beside the mutation. Every org has a generation for that (gens):
-// an invalidation removes its entries and raises the generation of its org,
-// and a lookup takes the generation before it reads the DB and keeps the
-// resolution only under the same one (keep).
+// The registry keeps only what it read itself. A caller that has the row of
+// an issuer (Issuer, ResolveRequest.Issuer) may have read it before a
+// mutation, and the registry cannot tell: the row says which issuer the
+// caller means and which version of it the caller knows. An issuer in memory
+// that is not older serves; otherwise the registry reads the row by its ID
+// and builds the issuer from what it read (entryOf). The CRL publisher, which
+// is of this package, lists the rows of a page itself after it took the
+// generations, and its issuers are built from those rows while no
+// invalidation of their org ended since; after one, the publisher lists a
+// page again from the issuer that it is at, as it lists any page, under
+// generations that it takes anew, and only a row at which it did so several
+// times is read as the row of a caller is (issuerListed,
+// CrlPublisher.PublishCrls).
 //
-// The built issuers have no such guard. An issuer that is built from a row
-// that was read before the mutation, by a lookup or by the caller that
-// passes it, can be added after the invalidation, and is then found by its
-// ID, by its key identifier and by its hash until the TTL, an eviction or a
-// lookup with a newer row of it. A request that names a label does not sign
-// with it: the label is read again after the invalidation, and its row is
-// the current one: of another issuer after a renewal, and otherwise newer
-// than the built one, which builds the issuer again: every update of the
-// settings or the status of an issuer gives its row a greater updated_at. A
-// row that is no longer Active refuses the request.
+// Whatever a lookup returns passed the same checks, wherever it came from:
+// memory, the build that another request shared, or its own build from a row
+// that the lookup, its caller or the registry read.
 //
-// Nor does the guard cover the profile of a delegated OCSP responder that a
-// build reads: an issuer whose build read it before the change, and that is
-// added after InvalidateProfile read the issuers in memory, is not retired
-// (InvalidateProfile marks the issuers that are in memory at one moment, and
-// the build of an issuer is not under its lock). It keeps the former
-// definition until the TTL, an eviction, a newer row of the issuer or the
-// next invalidation of the profile, also for the requests that name its
-// label: the row of the issuer did not change.
+//   - The status of the row that the issuer was built from allows the use of
+//     the lookup (use): Active to sign, Active or Archived to publish a CRL
+//     or to answer an OCSP request. The row of the caller, the row that is
+//     read and the row of the issuer that is returned are each checked, and
+//     no issuer is built from a row with another status (ErrIssuerNotActive):
+//     memory holds issuers of Active and Archived rows only.
+//   - An issuer answers the row of a caller only when both are of one org
+//     and one project (sameTenant), in memory as in the DB; otherwise the
+//     issuer is not found. A lookup by a label is of its scope by the key of
+//     the label, and a lookup by a key identifier or a hash is of no tenant.
+//   - It is not retired (outdated) and not older than the row of the lookup
+//     (serves).
+//   - It is not older than the TTL: only memory holds an issuer from one
+//     request to the next. A shared build holds one that memory does not
+//     have, and only for the requests that asked before the invalidation
+//     ended that kept it out of memory.
+//   - It is kept only under the generation of what it was built from, which
+//     is the rule below.
+//
+// Once an invalidation has returned, nothing that a lookup got before it
+// ended is put into memory: no resolution of a label, of an issuer or of a
+// profile, and no built issuer. So a lookup that begins afterwards, by a
+// label, a row, a key identifier or a hash, answers with what the DB had
+// after the mutation. A lookup that was on its way still returns what it got
+// or built to its caller, a request that ran beside the mutation. That is
+// the rule of the generations (gens), and this is what makes it hold:
+//
+//   - Every org has a generation: the number of the invalidations of the org
+//     that ended. InvalidateIssuer and InvalidateProfile raise the one of
+//     their org, Purge and Close every one. They do it under mu and as
+//     their last step under it: after they removed from memory what the
+//     mutation superseded (the built issuer of the row and the resolutions
+//     of its label; the resolutions of the label of the profile and the rows
+//     that name it as their responder) and retired the issuers in memory
+//     that were built with it (those with the profile as their responder).
+//   - A lookup takes the generation of the org, with no lock, before it gets
+//     what it will put into memory or build an issuer from: FindIssuer and
+//     readProfile before they read the DB (generation); Resolve before the
+//     label of the issuer is looked up, in memory or in the DB, and entryOf
+//     before it reads the row of an ID (reading); IssuerBySKID, which learns
+//     the org from the row, and the CRL publisher, which lists the issuers
+//     of a page, take the generation of every org before they read
+//     (readAll). What the build of an issuer gets comes after that:
+//     the profile of its responder, and the row of a retired issuer in
+//     memory.
+//   - A resolution and a built issuer are added under mu, and only while the
+//     generation is the one that was taken (keep, keepIssuer).
+//
+// So an addition and an invalidation are in one order, the one of mu. What
+// was added before an invalidation is in memory when the invalidation looks,
+// and is removed or retired when the mutation superseded it. What comes
+// after it finds another generation and is not added, unless its lookup took
+// the generation after the invalidation: that lookup got everything
+// afterwards, from the DB, where the mutation was committed before it was
+// invalidated, or from memory, which had nothing older by this rule. The
+// orgs share genStripes generations, so an invalidation of another org may
+// cost a lookup an addition, and the CRL publisher the listing of a page,
+// and nothing else.
+//
+// Two things raise no generation. A built issuer holds the key provider of
+// its org and asks it at every use whether it was replaced or forgotten
+// (outdated), and a provider that a lookup loaded beside such a change is
+// retired from the start (OrgKeyProviders.load): the issuer is built again
+// whenever it was added. And the TTL and the size remove what is in memory
+// and say nothing of the DB: they bound how long a change of another
+// instance, which nothing invalidates here, stays unseen.
+//
+// One issuer is built by one request at a time (builds). An issuer that is
+// kept is in memory, and that is where the requests that waited find it, for
+// as long as memory has it: when it expired or was removed meanwhile, the
+// next of them builds again. An issuer that is not kept is held by the build
+// for the requests that wait: they take it when their generation is not newer
+// than the one of the build, since they asked before the invalidation ended
+// that kept it out of memory. A request that asked later builds again, so
+// nothing outlives that invalidation. A build that fails is the failure of
+// its request alone, which may have been cancelled: the lock wakes one of the
+// requests that wait, and that one builds for itself. An issuer that is not
+// kept changes nothing in memory: a retired issuer of its row stays there,
+// since only an issuer in memory says which row a hash of an OCSP request
+// names.
 //
 // Close ends the registry: it stops the caches, which each run a goroutine,
 // drops what they hold and closes the key providers of the orgs that its
@@ -161,18 +241,32 @@ type Registry struct {
 	issuerLabels *ttlCache[scopeKey, *model.Issuer]
 	// profiles caches the profile a scope and label resolve to
 	profiles *ttlCache[scopeKey, *model.CertificateProfile]
-	// builds serialize the construction of one issuer, so that a burst of
-	// cold requests loads its key once
-	builds [buildLocks]sync.Mutex
+	// builds are the builds of the issuers that requests run or wait for, by
+	// row ID: one request builds an issuer at a time, so a burst of cold
+	// requests loads its key once. buildsMu guards the map and the number of
+	// the requests of each build. It is the last lock in every order:
+	// nothing is locked under it, and nothing is called but the seam.
+	builds   map[uint64]*issuerBuild
+	buildsMu sync.Mutex
+	// joined is a seam of the tests, nil otherwise: it is told, under
+	// buildsMu, of every request that joins a build, with the number of the
+	// requests of that build. It does not call the registry.
+	joined func(id uint64, requests int)
+	// listed is a seam of the tests, nil otherwise: issuerListed calls it,
+	// with no lock, once it found the generation of a page unchanged and
+	// before it does anything with the row
+	listed func()
 
-	// gens are the generations of the resolutions of the orgs, each picked
-	// by genStripe: an invalidation raises the one of its org, and a lookup
-	// that read the DB under another one does not keep the resolution
+	// gens are the generations of the orgs, each picked by genStripe: an
+	// invalidation raises the one of its org, and a lookup that got a
+	// resolution or the row of an issuer under another one keeps neither
+	// the resolution nor the issuer it builds
 	gens [genStripes]atomic.Uint64
-	// mu makes an invalidation (invalidate) and the comparison of the
-	// generation with the addition of a resolution (keep) exclude each
-	// other. It is not held over a read of the DB, and a lookup that is
-	// served from memory does not take it.
+	// mu makes an invalidation (invalidate, Purge, Close) and the comparison
+	// of the generation with the addition of a resolution or of a built
+	// issuer (keep, keepIssuer) exclude each other. It is not held over a
+	// read of the DB or over a build, and a lookup that is served from
+	// memory does not take it.
 	mu sync.Mutex
 
 	// closed is set by Close, under mu: the lookups then fail, and the
@@ -209,6 +303,70 @@ type issuerEntry struct {
 	responderChanged atomic.Bool
 }
 
+// issuerBuild is the turn of the requests for an issuer that memory does not
+// serve: the one that holds mu builds, the others wait for it. It lives from
+// the first of those requests to the last, in Registry.builds.
+type issuerBuild struct {
+	// mu is held by the request that builds, or that takes what was built
+	mu sync.Mutex
+	// requests is the number of the requests that hold mu or wait for it;
+	// Registry.buildsMu guards it
+	requests int
+	// last is the issuer that was built last under mu when it was not kept
+	// in memory, and at is the generation of the request that built it: the
+	// requests that wait and asked under a generation that at covers take
+	// it, and no other request finds it. It is nil before the first build
+	// and after a build that was kept: memory has that issuer, and is the
+	// one place that says for how long. mu guards both.
+	last *issuerEntry
+	at   reading
+}
+
+// reading is the generation of an org at the moment a lookup took it: before
+// the lookup got the row that an issuer is built from. Only the registry
+// makes one.
+type reading struct {
+	// stripe is the index of the generation among Registry.gens
+	stripe int
+	// gen is the value it had
+	gen uint64
+}
+
+// readings are the generations of every org at the moment a lookup took
+// them, for a lookup that learns the org from the row it reads
+type readings [genStripes]uint64
+
+// use is what a lookup wants an issuer for. It is the rule of the statuses,
+// in one place (allows): an issuer is built from a row, and a built one is
+// returned, only when the status of its row allows the use. A Pending, a
+// Destroyed or an External row is refused before its key is loaded, whoever
+// read it, so no issuer of one is in memory.
+type use uint8
+
+const (
+	// toSign is the use of a sign request (Resolve): only an Active issuer
+	// signs certificates
+	toSign use = iota + 1
+	// toAnswer is the use of the CRL publisher (Issuer, issuerListed) and of
+	// the OCSP responses (IssuerBySKID and the lookups by a hash): an Active
+	// issuer, or an Archived one, which signs no certificate and still
+	// answers for the ones it issued. They are the CrlStatuses.
+	toAnswer
+)
+
+// allows reports whether a row with the status gives an issuer for the use.
+// The zero use allows nothing.
+func (to use) allows(status pb.IssuerStatus_Enum) bool {
+	switch status {
+	case pb.IssuerStatus_Active:
+		return to == toSign || to == toAnswer
+	case pb.IssuerStatus_Archived:
+		return to == toAnswer
+	default:
+		return false
+	}
+}
+
 // ResolveRequest names the issuer and the profile of a sign request
 type ResolveRequest struct {
 	// OrgID is the org of the request; required
@@ -222,7 +380,11 @@ type ResolveRequest struct {
 	IssuerLabel string
 	// Issuer is the row of the signing issuer, for a request that names it by
 	// ID. Its label is not looked up: another issuer may have taken it.
-	// IssuerLabel is ignored
+	// IssuerLabel is ignored. The row says which issuer the caller means and
+	// which version of it the caller read: when no issuer in memory serves
+	// it, the registry reads the row by its ID and signs with the issuer of
+	// what it read. The row is of the org of the request, and of its project
+	// or of none, as the issuer that a label resolves to is.
 	Issuer *model.Issuer
 }
 
@@ -230,7 +392,8 @@ type ResolveRequest struct {
 type Resolution struct {
 	// Issuer signs with the key of Row
 	Issuer *authority.Issuer
-	// Row is the issuer row
+	// Row is the issuer row that Issuer was built from, as the registry read
+	// it: a later version than the request passed when the issuer changed
 	Row *model.Issuer
 	// ProfileRow is the profile row the request resolved to
 	ProfileRow *model.CertificateProfile
@@ -254,6 +417,7 @@ func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry {
 		issuers:      newTTLCache[uint64, *issuerEntry](size, nil, ttl),
 		issuerLabels: newTTLCache[scopeKey, *model.Issuer](size*labelCacheFactor, nil, ttl),
 		profiles:     newTTLCache[scopeKey, *model.CertificateProfile](size*labelCacheFactor, nil, ttl),
+		builds:       map[uint64]*issuerBuild{},
 	}
 }
 
@@ -333,7 +497,14 @@ func (r *Registry) IssuerURLs() *IssuerURLs {
 // of the scope, the issuer it binds to (or the requested one, when the
 // profile binds to any issuer that allows it), which must be Active, with
 // the profile registered on the issuer. A request with the row of its issuer
-// signs with that issuer, not with the one its label resolves to.
+// signs with that issuer, not with the one its label resolves to: with the
+// one in memory, or with the one of the row that the registry reads by its
+// ID (entryOf). A row of another org than the request, or of another project,
+// is ErrIssuerNotFound. The row of the resolution is the one the issuer was
+// built from, which may be a later version than the lookup or its caller
+// had, and it is Active too (toSign). A label whose resolution in memory
+// names an issuer that does not sign any more is read from the DB again,
+// once, before the request is refused (entryByLabel).
 func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolution, error) {
 	if req == nil || req.Profile == "" {
 		return nil, errors.New("profile is required")
@@ -356,17 +527,15 @@ func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolutio
 	case issuerLabel != "" && issuerLabel != label:
 		return nil, errors.WithStack(ErrIssuerMismatch)
 	}
-	row := req.Issuer
-	if row == nil {
-		row, err = r.FindIssuer(ctx, req.OrgID, req.ProjectID, label)
-		if err != nil {
-			return nil, err
+	var entry *issuerEntry
+	if req.Issuer != nil {
+		if !signsFor(req.Issuer, req.OrgID.UInt64(), req.ProjectID.UInt64()) {
+			return nil, errors.WithStack(ErrIssuerNotFound)
 		}
+		entry, err = r.entryOf(ctx, req.Issuer, toSign)
+	} else {
+		entry, err = r.entryByLabel(ctx, req.OrgID, req.ProjectID, label)
 	}
-	if row.Status != pb.IssuerStatus_Active {
-		return nil, errors.WithStack(ErrIssuerNotActive)
-	}
-	entry, err := r.entry(ctx, row)
 	if err != nil {
 		return nil, err
 	}
@@ -384,6 +553,56 @@ func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolutio
 		Profile:     ap,
 		ProfileName: name,
 	}, nil
+}
+
+// entryByLabel returns the built issuer of the issuer with the label in the
+// scope, which must be Active: it signs (toSign). It takes the generation of
+// the org before the label is looked up, in memory or in the DB: the issuer
+// is built from the row that the label resolves to.
+//
+// A resolution in memory is as old as its TTL allows, and a change of another
+// instance invalidates nothing here: the issuer that it names may have been
+// archived and replaced under its label since. The registry learns that from
+// elsewhere: the issuer is in memory with its later row, which the CRL
+// publisher listed, and does not sign (ErrIssuerNotActive), or it is not in
+// memory any more and its build fails, as that of an issuer does whose key
+// was destroyed. The request is not answered with that: the resolution is
+// dropped (forgetLabel), and the label is read from the DB, once, under a
+// generation that is taken before the read, with no lock held. What the DB
+// names answers the request: the Active issuer that has the label now, the
+// refusal of an issuer that does not sign, or ErrIssuerNotFound for a label
+// that names nothing any more. When the DB names the very row that memory
+// had, the first answer stands, and nothing is built a second time. That is
+// one read of the label for a request that would be refused or would fail,
+// and none for a request that memory serves; a resolution that was read from
+// the DB by this request is not read again.
+func (r *Registry) entryByLabel(ctx context.Context, orgID, projectID xdb.ID, label string) (*issuerEntry, error) {
+	key := scopeKey{
+		orgID:     orgID.UInt64(),
+		projectID: projectID.UInt64(),
+		label:     label,
+	}
+	at := r.reading(key.orgID)
+	row, held, err := r.findIssuer(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	e, err := r.entry(ctx, row, at, toSign)
+	if err == nil || !held || ctx.Err() != nil || errors.Is(err, ErrRegistryClosed) {
+		return e, err
+	}
+	refused := err
+	r.forgetLabel(key, row)
+	at = r.reading(key.orgID)
+	read, err := r.readIssuer(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if read.ID.UInt64() == row.ID.UInt64() && !newer(read, row) {
+		// the DB names the row that memory had: its answer is the one
+		return nil, refused
+	}
+	return r.entry(ctx, read, at, toSign)
 }
 
 // FindProfile returns the active profile with the label of the project, or
@@ -437,18 +656,35 @@ func (r *Registry) readProfile(ctx context.Context, key scopeKey) (*model.Certif
 // read while its org invalidated something: it is returned, to a request
 // that ran beside the mutation, and the next lookup reads the label again
 func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.Issuer, error) {
-	err := r.check()
-	if err != nil {
-		return nil, err
-	}
-	key := scopeKey{
+	row, _, err := r.findIssuer(ctx, scopeKey{
 		orgID:     orgID.UInt64(),
 		projectID: projectID.UInt64(),
 		label:     label,
+	})
+	return row, err
+}
+
+// findIssuer returns the issuer that the label of the key resolves to, as
+// FindIssuer does, and whether the row is the resolution that memory held:
+// one that may be older than a change of another instance. A row that is not
+// held was read from the DB by this call.
+func (r *Registry) findIssuer(ctx context.Context, key scopeKey) (row *model.Issuer, held bool, err error) {
+	err = r.check()
+	if err != nil {
+		return nil, false, err
 	}
 	if m, ok := r.issuerLabels.Get(key); ok {
-		return m, nil
+		return m, true, nil
 	}
+	row, err = r.readIssuer(ctx, key)
+	return row, false, err
+}
+
+// readIssuer reads the issuer that the label of the key resolves to from the
+// DB, in the project and then in the org, under the generation of the org
+// that it takes before the read, and keeps an Active one in memory under
+// that generation (keep)
+func (r *Registry) readIssuer(ctx context.Context, key scopeKey) (*model.Issuer, error) {
 	gen := r.generation(key.orgID)
 	m, err := r.db.FindIssuer(ctx, key.orgID, key.projectID, key.label)
 	if err != nil && db.IsNotFound(err) && key.projectID != 0 {
@@ -469,11 +705,112 @@ func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, labe
 	return m, nil
 }
 
-// Issuer returns the authority issuer of the row, built from its
-// certificate, chain and key on the first use and kept until the TTL, an
-// eviction or an invalidation
+// forgetLabel removes the resolution of the label from memory when it is
+// still the row: one that a sign request found to name an issuer that does
+// not sign any more, or that is not built (entryByLabel). A resolution that
+// another lookup read meanwhile stays. It raises no generation: nothing was
+// invalidated here, and a lookup that is on its way read the label from the
+// DB, as the lookups that follow do.
+func (r *Registry) forgetLabel(key scopeKey, row *model.Issuer) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if m, ok := r.issuerLabels.Peek(key); ok && m == row {
+		r.issuerLabels.Remove(key)
+	}
+}
+
+// Issuer returns the authority issuer of the row that the caller read, to
+// publish its CRL or to answer for its certificates: the row is Active or
+// Archived (toAnswer), or the issuer is ErrIssuerNotActive. It is the one in
+// memory when that is not older than the row, kept until the TTL, an eviction
+// or an invalidation. Otherwise the registry reads the row by its ID and
+// builds the issuer from the certificate, the chain and the key of what it
+// read, which is a later version of the row when the issuer changed after
+// the caller read it (entryOf). An issuer that was deleted since, or whose
+// row is of another org or project than the caller's, is ErrIssuerNotFound,
+// and one that is neither Active nor Archived any more, a Destroyed one whose
+// key is still in its provider too, is ErrIssuerNotActive and is not built.
 func (r *Registry) Issuer(ctx context.Context, row *model.Issuer) (*authority.Issuer, error) {
-	entry, err := r.entry(ctx, row)
+	entry, err := r.entryOf(ctx, row, toAnswer)
+	if err != nil {
+		return nil, err
+	}
+	return entry.issuer, nil
+}
+
+// issuerListed returns the authority issuer of a row of a list that a caller
+// of this package read from the DB after it took the generations all
+// (readAll), to publish its CRL (toAnswer). The CRL publisher lists the
+// issuers of a scope in pages: its rows come from the DB as the row of a
+// label does, so the registry does not read each of them again while the
+// generation of the org of the row is the one that was taken before the page
+// was listed, and the issuer that is built from the row is kept under that
+// generation (entry): the one that all has, which is not taken again here,
+// since an invalidation that ends after the comparison supersedes the row
+// all the same. A page is used for longer than a lookup lasts, though: once
+// an invalidation of the org has ended since, the row may be older than it.
+// An issuer in memory that is not older than the row still serves, as it
+// serves the row of any caller. Otherwise nothing is built from the row, and
+// current is false, with no issuer and no error: the caller lists its page
+// again from that row, under generations that it takes anew, or leaves the
+// read of the row to the registry (Issuer). The errors are those of Issuer.
+func (r *Registry) issuerListed(ctx context.Context, row *model.Issuer, all *readings) (issuer *authority.Issuer, current bool, err error) {
+	err = r.check()
+	if err != nil {
+		return nil, false, err
+	}
+	if !toAnswer.allows(row.Status) {
+		return nil, false, errors.WithStack(ErrIssuerNotActive)
+	}
+	at := all.of(row.OrgID.UInt64())
+	var entry *issuerEntry
+	if r.gens[at.stripe].Load() == at.gen {
+		if r.listed != nil {
+			r.listed()
+		}
+		entry, err = r.entry(ctx, row, at, toAnswer)
+	} else {
+		var ok bool
+		entry, ok, err = r.inMemory(row, toAnswer)
+		if !ok {
+			return nil, false, nil
+		}
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return entry.issuer, true, nil
+}
+
+// issuerRow reads the row of the issuer of a row that the caller read
+// before, by its ID and under the generation of its org, and returns the row
+// as the DB has it now with that generation, and builds nothing: for the CRL
+// publisher when another publisher stored a CRL of the issuer first, which
+// tells from the row whether a signature is still needed, and resolves the
+// signer only then (issuerAt). An issuer that was deleted, or that is of
+// another org or project than the row of the caller, is ErrIssuerNotFound,
+// and one that publishes no CRL any more is ErrIssuerNotActive (toAnswer).
+func (r *Registry) issuerRow(ctx context.Context, row *model.Issuer) (*model.Issuer, reading, error) {
+	err := r.check()
+	if err != nil {
+		return nil, reading{}, err
+	}
+	read, at, err := r.readRow(ctx, row)
+	if err != nil {
+		return nil, reading{}, err
+	}
+	if !toAnswer.allows(read.Status) {
+		return nil, reading{}, errors.WithStack(ErrIssuerNotActive)
+	}
+	return read, at, nil
+}
+
+// issuerAt returns the authority issuer of a row that issuerRow read under
+// the generation at, to publish its CRL (toAnswer): the one in memory when
+// it is not older than the row, or the one that is built from the row and
+// kept under that generation (entry)
+func (r *Registry) issuerAt(ctx context.Context, row *model.Issuer, at reading) (*authority.Issuer, error) {
+	entry, err := r.entry(ctx, row, at, toAnswer)
 	if err != nil {
 		return nil, err
 	}
@@ -483,16 +820,21 @@ func (r *Registry) Issuer(ctx context.Context, row *model.Issuer) (*authority.Is
 // IssuerBySKID returns the issuer whose Subject Key Identifier is the IKID
 // of the certificates it issued, for revocation status: an Active or
 // Archived issuer, since an Archived one still answers for its certificates
+// (toAnswer); any other is ErrIssuerNotActive and is not built.
+// The row says which org it is of, so the lookup takes the generation of
+// every org before it reads.
 func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Issuer, *model.Issuer, error) {
 	err := r.check()
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, e := range r.built() {
-		if e.row.Skid == skid && !e.outdated() {
+		if e.row.Skid == skid && !e.outdated() && toAnswer.allows(e.row.Status) {
 			return e.issuer, e.row, nil
 		}
 	}
+	var all readings
+	r.readAll(&all)
 	row, err := r.db.GetIssuerBySKID(ctx, skid)
 	if err != nil {
 		if db.IsNotFound(err) {
@@ -500,10 +842,7 @@ func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Is
 		}
 		return nil, nil, errors.WithMessage(err, "unable to find issuer")
 	}
-	if row.Status != pb.IssuerStatus_Active && row.Status != pb.IssuerStatus_Archived {
-		return nil, nil, errors.WithStack(ErrIssuerNotActive)
-	}
-	entry, err := r.entry(ctx, row)
+	entry, err := r.entry(ctx, row, all.of(row.OrgID.UInt64()), toAnswer)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -553,7 +892,7 @@ func (r *Registry) issuerInMemory(ctx context.Context, match func(issuer *author
 	}
 	var retired *issuerEntry
 	for _, e := range r.built() {
-		if !match(e.issuer) {
+		if !match(e.issuer) || !toAnswer.allows(e.row.Status) {
 			continue
 		}
 		if !e.outdated() {
@@ -568,10 +907,10 @@ func (r *Registry) issuerInMemory(ctx context.Context, match func(issuer *author
 }
 
 // InvalidateIssuer drops the issuer and the resolutions of its label from
-// memory, after a mutation of its row is committed. A lookup that read the
-// label before does not put its resolution back. The built issuer is only
-// dropped: one that is built from a row that was read before the mutation
-// can be added again.
+// memory, after a mutation of its row is committed, and raises the generation
+// of its org. A lookup that read the label or the row before does not put its
+// resolution or the issuer it builds from it into memory afterwards: the
+// lookups that follow read the row of the mutation.
 func (r *Registry) InvalidateIssuer(row *model.Issuer) {
 	if row == nil {
 		return
@@ -612,10 +951,12 @@ func (r *Registry) InvalidateIssuer(row *model.Issuer) {
 // label reads the row again. A lookup that read the row before does not put
 // it back, as for the profile.
 //
-// The issuers are read from memory once, and the build of an issuer is not
-// under the lock of the invalidation: an issuer whose build read the profile
-// before the mutation and that is added after this call read the issuers in
-// memory is not retired.
+// The issuers are read from memory once, under the lock of the invalidation
+// and before the generation of the org is raised. The build of an issuer is
+// not under that lock, and it reads the profile after it took the generation:
+// an issuer whose build read the profile before the mutation is in memory by
+// then and is retired here, or is added afterwards under another generation,
+// and is not kept (keepIssuer).
 func (r *Registry) InvalidateProfile(orgID, projectID xdb.ID, label string) {
 	org, project := orgID.UInt64(), projectID.UInt64()
 	r.invalidate(org, func() {
@@ -663,9 +1004,10 @@ func (r *Registry) built() []*issuerEntry {
 	return r.issuers.Values()
 }
 
-// Purge drops every cached issuer and resolution; a lookup that read a label
-// before does not put its resolution back. The registry goes on: Close ends
-// it.
+// Purge drops every cached issuer and resolution and raises every
+// generation: a lookup that read a label or a row before does not put its
+// resolution back, nor the issuer it builds from it. The registry goes on:
+// Close ends it.
 func (r *Registry) Purge() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -677,9 +1019,9 @@ func (r *Registry) Purge() {
 	}
 }
 
-// invalidate removes entries of the org from memory with drop and raises
-// the generation of the org, as one step for the resolutions that the
-// lookups add
+// invalidate removes entries of the org from memory with drop and then
+// raises the generation of the org, as one step for the resolutions and the
+// built issuers that the lookups add (keep, keepIssuer)
 func (r *Registry) invalidate(orgID uint64, drop func()) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -696,6 +1038,43 @@ func genStripe(orgID uint64) int {
 // to read a label of the org from the DB
 func (r *Registry) generation(orgID uint64) uint64 {
 	return r.gens[genStripe(orgID)].Load()
+}
+
+// reading returns the generation of the org for a lookup that is about to get
+// what it builds an issuer from: the row of a label or of an ID
+func (r *Registry) reading(orgID uint64) reading {
+	stripe := genStripe(orgID)
+	return reading{
+		stripe: stripe,
+		gen:    r.gens[stripe].Load(),
+	}
+}
+
+// readAll takes the generation of every org, for a lookup that is about to
+// read a row whose org it does not know yet. They are read one after another:
+// each is the one of its orgs before the read, which is all that a lookup
+// asks of it.
+func (r *Registry) readAll(all *readings) {
+	for i := range r.gens {
+		all[i] = r.gens[i].Load()
+	}
+}
+
+// of returns the generation of the org among those that readAll took
+func (all *readings) of(orgID uint64) reading {
+	stripe := genStripe(orgID)
+	return reading{
+		stripe: stripe,
+		gen:    all[stripe],
+	}
+}
+
+// covers reports whether an issuer that was built under the generation
+// answers a request that took the generation asked: both are of one org, and
+// no invalidation of the org ended between the two, or the build is the
+// later one
+func (at reading) covers(asked reading) bool {
+	return at.stripe == asked.stripe && at.gen >= asked.gen
 }
 
 // keep adds the resolution of a label that a lookup read from the DB under
@@ -720,46 +1099,230 @@ func (r *Registry) Len() int {
 	return r.issuers.Len()
 }
 
-// entry returns the built issuer of the row, building it under the lock of
-// its ID when it is not in memory, the row is newer than the build, the key
-// provider of the org it was built with was replaced, or the profile of its
-// delegated OCSP responder changed. In the last two cases the issuer in
-// memory is retired, and the row may be older than the one it was built
-// from: the issuer is then built again from that newer row, so that an older
-// row does not replace it then either.
-func (r *Registry) entry(ctx context.Context, row *model.Issuer) (*issuerEntry, error) {
+// entry returns the built issuer of a row that the registry got under the
+// generation at, for the use: the row of a label, of a key identifier, of an
+// ID or of a list, which was read from the DB or found in memory after the
+// generation was taken. A row whose status does not allow the use is
+// ErrIssuerNotActive, and so is an issuer of a later row that does not: every
+// issuer that is returned passed answers, and no row is built whose status
+// allows refuses. The issuer in memory serves when it is not older than the
+// row and not retired. Otherwise the issuer is built, by one request at a
+// time (issuerBuild): from the row, or from the row of a retired issuer in
+// memory when that one is newer, so that an older row does not replace it.
+//
+// What is built is returned, and is kept in memory only under the generation
+// (keepIssuer). A kept issuer is found in memory by the requests that waited,
+// for as long as memory has it. One that is not kept is held by the build:
+// a request that waited takes it when the generation of that build is not
+// older than its own, since it asked before the invalidation ended that kept
+// the issuer out of memory. A request with a newer generation asked after an
+// invalidation that the build may not have seen, and builds again. A build
+// that fails is returned to its request only, and the next request that
+// waits builds.
+func (r *Registry) entry(ctx context.Context, row *model.Issuer, at reading, to use) (*issuerEntry, error) {
 	err := r.check()
 	if err != nil {
 		return nil, err
 	}
+	if !to.allows(row.Status) {
+		return nil, errors.WithStack(ErrIssuerNotActive)
+	}
 	id := row.ID.UInt64()
 	if e, ok := r.issuers.Get(id); ok && e.serves(row) {
-		return e, nil
+		return e.answers(to)
 	}
-	mu := &r.builds[id%buildLocks]
-	mu.Lock()
-	defer mu.Unlock()
+	b := r.joinBuild(id)
+	b.mu.Lock()
+	defer r.leaveBuild(id, b)
 	if e, ok := r.issuers.Get(id); ok {
 		if e.serves(row) {
-			return e, nil
+			return e.answers(to)
 		}
 		if newer(e.row, row) {
 			// the issuer does not serve because it is retired, not because
-			// the row is newer: it is not replaced by one of an older row
+			// the row is newer: it is not replaced by one of an older row.
+			// Its row is in memory now, after the generation was taken.
 			row = e.row
 		}
+	}
+	if b.last != nil && b.at.covers(at) && b.last.serves(row) {
+		return b.last.answers(to)
+	}
+	if !to.allows(row.Status) {
+		// the row of the retired issuer: no other row gets here
+		return nil, errors.WithStack(ErrIssuerNotActive)
 	}
 	e, err := r.build(ctx, row)
 	if err != nil {
 		return nil, err
 	}
-	r.issuers.Add(id, e)
-	return e, nil
+	if r.keepIssuer(at, e) {
+		// memory has it, and says for how long: a request that waited finds
+		// it there, or builds again when it expired
+		b.last = nil
+	} else {
+		b.last, b.at = e, at
+	}
+	return e.answers(to)
+}
+
+// entryOf returns the built issuer of a row that the caller of the registry
+// read, for the use. The registry cannot tell when it was read: before a
+// mutation that was invalidated since, for one. So the row only says which
+// issuer the caller means, in which org and project, and which version of it
+// the caller knows; its status must allow the use. An issuer in memory that
+// is not older and not retired serves. Otherwise the registry reads the row
+// by its ID itself, under the generation of its org, and the issuer is the
+// one of the row it read (entry): of a later version than the caller has
+// when the issuer changed meanwhile, ErrIssuerNotFound when it was deleted,
+// and ErrIssuerNotActive, with nothing built, when its status no longer
+// allows the use. The issuer in memory and the row that is read are those of
+// the ID, whatever the caller says of it: one of another org or project than
+// the row of the caller is ErrIssuerNotFound, from memory as from the DB,
+// and before its status tells anything. That is one read for a request that
+// memory does not serve, before it builds or waits for a build, and none for
+// a request that memory serves.
+func (r *Registry) entryOf(ctx context.Context, row *model.Issuer, to use) (*issuerEntry, error) {
+	err := r.check()
+	if err != nil {
+		return nil, err
+	}
+	if !to.allows(row.Status) {
+		return nil, errors.WithStack(ErrIssuerNotActive)
+	}
+	e, ok, err := r.inMemory(row, to)
+	if ok {
+		return e, err
+	}
+	read, at, err := r.readRow(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	return r.entry(ctx, read, at, to)
+}
+
+// inMemory returns the issuer in memory that serves a row that the caller of
+// the registry read, for the use: one that is not older than the row and not
+// retired. ok is false when memory has none. The issuer of another org or
+// project than the row is ErrIssuerNotFound, and one whose own row does not
+// allow the use is ErrIssuerNotActive, both with ok true: memory answered.
+func (r *Registry) inMemory(row *model.Issuer, to use) (e *issuerEntry, ok bool, err error) {
+	e, ok = r.issuers.Get(row.ID.UInt64())
+	if !ok || !e.serves(row) {
+		return nil, false, nil
+	}
+	if !sameTenant(e.row, row) {
+		return nil, true, errors.WithStack(ErrIssuerNotFound)
+	}
+	e, err = e.answers(to)
+	return e, true, err
+}
+
+// readRow reads the row of the issuer of a row that the caller of the
+// registry read, by its ID, and returns it with the generation of its org,
+// which it takes before the read: what an issuer of the row is built and
+// kept under. An issuer that was deleted, or that is of another org or
+// project than the row of the caller, is ErrIssuerNotFound.
+func (r *Registry) readRow(ctx context.Context, row *model.Issuer) (*model.Issuer, reading, error) {
+	at := r.reading(row.OrgID.UInt64())
+	read, err := r.db.GetIssuer(ctx, row.ID.UInt64())
+	if err != nil {
+		if db.IsNotFound(err) {
+			return nil, reading{}, errors.WithStack(ErrIssuerNotFound)
+		}
+		return nil, reading{}, errors.WithMessage(err, "unable to find issuer")
+	}
+	if !sameTenant(read, row) {
+		// the ID is of an issuer of another org or project than the caller
+		// says
+		return nil, reading{}, errors.WithStack(ErrIssuerNotFound)
+	}
+	return read, at, nil
+}
+
+// joinBuild returns the build of the issuer with the row ID, for a request
+// that is about to wait for its lock: the one that other requests of the
+// issuer hold or wait for, or a new one
+func (r *Registry) joinBuild(id uint64) *issuerBuild {
+	r.buildsMu.Lock()
+	defer r.buildsMu.Unlock()
+	b, ok := r.builds[id]
+	if !ok {
+		b = new(issuerBuild)
+		r.builds[id] = b
+	}
+	b.requests++
+	if r.joined != nil {
+		r.joined(id, b.requests)
+	}
+	return b
+}
+
+// leaveBuild ends the turn of a request that holds the lock of the build:
+// it leaves the build, which goes with its last request, and then unlocks
+// it, so the request that gets the lock next finds the number of the
+// requests without this one. A request that comes when the build is gone
+// begins a new one, beside a request that has nothing left to do but unlock.
+func (r *Registry) leaveBuild(id uint64, b *issuerBuild) {
+	r.buildsMu.Lock()
+	b.requests--
+	if b.requests == 0 {
+		delete(r.builds, id)
+	}
+	r.buildsMu.Unlock()
+	b.mu.Unlock()
+}
+
+// keepIssuer adds an issuer that a lookup built under the generation at,
+// unless the org invalidated something since, or the registry is closed: the
+// row of the issuer, or the profile of its responder, may then be older than
+// the mutation that was invalidated. The lookup returns the issuer either
+// way: its request ran beside the mutation. An issuer that is not kept
+// changes nothing in memory, where a retired issuer of the row stays: only
+// an issuer in memory says which row a hash of an OCSP request names
+// (issuerInMemory), and the lookup that finds it builds it again. It reports
+// whether the issuer is kept.
+func (r *Registry) keepIssuer(at reading, e *issuerEntry) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if at.stripe != genStripe(e.row.OrgID.UInt64()) || r.gens[at.stripe].Load() != at.gen {
+		return false
+	}
+	return r.issuers.Add(e.row.ID.UInt64(), e)
 }
 
 // serves returns true when the built issuer is the one of the row
 func (e *issuerEntry) serves(row *model.Issuer) bool {
 	return !newer(row, e.row) && !e.outdated()
+}
+
+// answers returns the built issuer to a lookup with the use, or
+// ErrIssuerNotActive when the status of the row it was built from does not
+// allow the use: an issuer of a later row than the lookup has, which was
+// archived since, does not sign
+func (e *issuerEntry) answers(to use) (*issuerEntry, error) {
+	if !to.allows(e.row.Status) {
+		return nil, errors.WithStack(ErrIssuerNotActive)
+	}
+	return e, nil
+}
+
+// sameTenant reports whether two rows of an issuer are of one org and one
+// project: the row that a caller passes names the issuer of its ID in the
+// scope the caller read it in, and an issuer of another scope does not
+// answer it
+func sameTenant(a, b *model.Issuer) bool {
+	return a.OrgID.UInt64() == b.OrgID.UInt64() &&
+		a.ProjectID.UInt64() == b.ProjectID.UInt64()
+}
+
+// signsFor reports whether the issuer of the row signs the requests of the
+// scope, as the issuer that a label of the scope resolves to does
+// (FindIssuer): it is of the org, and of the project or of none
+func signsFor(row *model.Issuer, orgID, projectID uint64) bool {
+	project := row.ProjectID.UInt64()
+	return row.OrgID.UInt64() == orgID &&
+		(project == 0 || project == projectID)
 }
 
 // outdated returns true when the issuer is built again whatever row a lookup

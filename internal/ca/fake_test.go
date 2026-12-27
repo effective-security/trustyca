@@ -143,6 +143,39 @@ func (f *fakeDb) FindIssuer(_ context.Context, orgID, projectID uint64, label st
 	return &res, nil
 }
 
+// uniqueIssuerLabel is the unique index of the labels of the issuers
+const uniqueIssuerLabel = "unique_issuer_org_project_label"
+
+// labelUnique reports whether an issuer with the status holds its label in
+// its scope, as the partial unique index of the DB has it, which includes
+// the status: a scope has one Pending, one Active and one External issuer
+// with a label, and any number of Archived and Destroyed ones, the issuers
+// that the label was renewed from
+func labelUnique(status pb.IssuerStatus_Enum) bool {
+	switch status {
+	case pb.IssuerStatus_Pending, pb.IssuerStatus_Active, pb.IssuerStatus_External:
+		return true
+	}
+	return false
+}
+
+// labelTaken reports whether another issuer of the scope of m holds its
+// label with the status that m is about to get; the caller holds the lock
+func (f *fakeDb) labelTaken(m *model.Issuer, status pb.IssuerStatus_Enum) bool {
+	if !labelUnique(status) {
+		return false
+	}
+	for _, r := range f.issuers {
+		if r.ID.UInt64() != m.ID.UInt64() &&
+			sameScope(r.OrgID, r.ProjectID, m.OrgID.UInt64(), m.ProjectID.UInt64()) &&
+			r.Label == m.Label &&
+			r.Status == status {
+			return true
+		}
+	}
+	return false
+}
+
 // labelRank orders the issuers that share a label
 func labelRank(m *model.Issuer) int {
 	switch m.Status {
@@ -189,10 +222,10 @@ func (f *fakeDb) RegisterIssuer(_ context.Context, m *model.Issuer, anchor *mode
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.labelTaken(m, m.Status) {
+		return nil, uniqueViolation(uniqueIssuerLabel)
+	}
 	for _, r := range f.issuers {
-		if sameScope(r.OrgID, r.ProjectID, m.OrgID.UInt64(), m.ProjectID.UInt64()) && r.Label == m.Label {
-			return nil, uniqueViolation("unique_issuer_org_project_label")
-		}
 		if m.Skid != "" && r.Skid == m.Skid {
 			return nil, uniqueViolation("unique_issuer_skid")
 		}
@@ -225,6 +258,9 @@ func (f *fakeDb) UpdateIssuer(_ context.Context, req *query.UpdateIssuerRequest)
 		return nil, notFound("issuer", req.ID)
 	}
 	if req.Status != pb.IssuerStatus_Unknown {
+		if f.labelTaken(m, req.Status) {
+			return nil, uniqueViolation(uniqueIssuerLabel)
+		}
 		m.Status = req.Status
 		if req.Status == pb.IssuerStatus_Destroyed {
 			m.KeyProtected = ""
@@ -250,6 +286,9 @@ func (f *fakeDb) ActivateIssuer(_ context.Context, m *model.Issuer) (*model.Issu
 		return nil, notFound("issuer", m.ID.UInt64())
 	}
 	res := *m
+	if f.labelTaken(&res, pb.IssuerStatus_Active) {
+		return nil, uniqueViolation(uniqueIssuerLabel)
+	}
 	res.Status = pb.IssuerStatus_Active
 	res.CsrPem = ""
 	res.UpdatedAt = xdb.UTC(cur.UpdatedAt.UTC().Add(time.Millisecond))
@@ -577,6 +616,13 @@ func (f *fakeDb) setCrlNextUpdate(ikid string, nextUpdate time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.crls[ikid].NextUpdate = xdb.UTC(nextUpdate)
+}
+
+// deleteIssuer removes a stored issuer, as the deletion of its org does
+func (f *fakeDb) deleteIssuer(id xdb.ID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.issuers, id.UInt64())
 }
 
 // setIssuerStatus changes the status of a stored issuer

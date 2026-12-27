@@ -45,6 +45,33 @@ func BenchmarkRegistry_Resolve(b *testing.B) {
 	}
 }
 
+// BenchmarkRegistry_Resolve_Row measures the warm path of a request that
+// names its issuer by ID and passes the row it read: the issuer in memory
+// serves, and the registry reads nothing
+func BenchmarkRegistry_Resolve_Row(b *testing.B) {
+	f, _ := benchFixture(b)
+	org := xdb.NewID(1)
+	row, err := f.db.FindIssuer(f.ctx, org.UInt64(), 0, issuerLabel)
+	require.NoError(b, err)
+	req := &ca.ResolveRequest{
+		OrgID:   org,
+		Profile: peerProfile,
+		Issuer:  row,
+	}
+	_, err = f.registry.Resolve(f.ctx, req)
+	require.NoError(b, err)
+	f.db.ResetCalls()
+	b.ReportAllocs()
+	for b.Loop() {
+		_, err := f.registry.Resolve(f.ctx, req)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.StopTimer()
+	require.Zero(b, f.db.Calls("GetIssuer"), "a request that memory serves reads no row")
+}
+
 // BenchmarkRegistry_Resolve_Parallel measures the warm path of the registry
 // with many goroutines that resolve one profile: every one of them takes the
 // locks of the caches for the same entries, which a read must not write to.
