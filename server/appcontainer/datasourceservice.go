@@ -2,7 +2,7 @@ package appcontainer
 
 import (
 	"bufio"
-	stderrors "errors"
+	"bytes"
 	"fmt"
 	"io"
 	"net"
@@ -47,10 +47,11 @@ const (
 
 	serviceNotThere = "%s: the file has no section with the name of the service"
 	serviceLineLong = "%s: the file has a line that is longer than the driver of the DB reads"
+	serviceFileLong = "%s: the file is longer than %d bytes, which is the most that is read of the file of a service"
 )
 
-// maxServiceFile is how much of the file of the service is read to look for the
-// section, in bytes. After it the driver tells whether it is there.
+// maxServiceFile is the longest file of a service, in bytes. The driver reads the
+// file up to the end of the section, whatever its length, at each connection.
 const maxServiceFile = 1 << 20
 
 // checkService checks the service of the connection, when one is named, and its
@@ -59,8 +60,8 @@ const maxServiceFile = 1 << 20
 // (errFileWaits), and its errors can have a line of the file.
 //
 // An error is one of a service that the driver cannot use: it has no file, or its
-// file is not there or cannot be read (checkOpens), or has no section of its name.
-// It tells where the name and the file come from and not what they are. What the
+// file is not there, cannot be read (openFile) or is too long, or has no section of
+// its name. It tells where the name and the file come from and not what they are. What the
 // section holds is left to the driver.
 func checkService(u *url.URL) error {
 	service, source := serviceOf(u)
@@ -89,11 +90,11 @@ func checkService(u *url.URL) error {
 	if err != nil {
 		return err
 	}
-	err = checkOpens(file)
+	f, err := openFile(file)
 	if err != nil {
 		return err
 	}
-	return checkServiceSection(file, service)
+	return readServiceSection(file, f, service)
 }
 
 // serviceOf returns the name of the service that the driver takes and where it
@@ -215,32 +216,26 @@ func driverVariable(name string) (value string, ok bool) {
 	return value, ok
 }
 
-// checkServiceSection checks that the file of a service has its section
-func checkServiceSection(file config.PathSetting, service string) error {
-	f, err := os.Open(file.Path)
-	if err != nil {
-		return unreadFile(file, err)
-	}
-	return readServiceSection(file, f, service)
-}
-
 // readServiceSection looks for the section of a service in its file and closes the
-// file. Nothing of the file is kept, and the error has none of it.
+// file. No more than one byte after maxServiceFile is read, also of a file that
+// grows. Nothing of the file is kept, and the error has none of it.
 func readServiceSection(file config.PathSetting, f io.ReadCloser, service string) error {
-	limited := &io.LimitedReader{
-		R: f,
-		N: maxServiceFile,
-	}
-	found, err := hasServiceSection(limited, service)
+	content, err := io.ReadAll(io.LimitReader(f, maxServiceFile+1))
 	closeErr := closeFile(file, f)
 	switch {
-	case stderrors.Is(err, bufio.ErrTooLong):
-		return errors.Errorf(serviceLineLong, file.Name)
 	case err != nil:
 		return unreadFile(file, err)
 	case closeErr != nil:
 		return closeErr
-	case !found && limited.N > 0:
+	case len(content) > maxServiceFile:
+		return errors.Errorf(serviceFileLong, file.Name, maxServiceFile)
+	}
+	found, err := hasServiceSection(content, service)
+	if err != nil {
+		// the only error of a scan of what was read, without its text
+		return errors.Errorf(serviceLineLong, file.Name)
+	}
+	if !found {
 		return errors.Errorf(serviceNotThere, file.Name)
 	}
 	return nil
@@ -250,8 +245,8 @@ func readServiceSection(file config.PathSetting, f io.ReadCloser, service string
 // service, as the driver finds it (FindService of lib/pq): the first line that
 // has the name between brackets, without the spaces around the line and around
 // the name. A line has the limit of bufio.Scanner, for which the driver fails.
-func hasServiceSection(r io.Reader, service string) (bool, error) {
-	lines := bufio.NewScanner(r)
+func hasServiceSection(content []byte, service string) (bool, error) {
+	lines := bufio.NewScanner(bytes.NewReader(content))
 	for lines.Scan() {
 		line := strings.TrimSpace(lines.Text())
 		name, isHeader := strings.CutPrefix(line, "[")

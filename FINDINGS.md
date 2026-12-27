@@ -444,6 +444,10 @@ The files of the connection to the DB (the ones of the TLS, the file of the
 passwords and the file of a service) are checked by `checkSQL` before the driver
 opens them, by their paths, and the driver opens them again at each connection. A
 file that is replaced between the check and the open is not checked, so the open
-can fail with the error of the driver, or wait when the new file is a pipe. The
-process does not replace these files itself. Fix: the driver would have to take files that are open
-already, or a limit of time for the open; lib/pq v1.12.3 has neither.
+can fail with the error of the driver, or wait when the new file is a pipe or
+grows without end. When the DB is opened, `openError` checks the file of a
+service again and answers for the driver. What remains is a file that is changed
+and changed back before that, and the connections that the pool opens later. The
+process does not replace these files itself. Fix: the driver would have to take
+files that are open already, or a limit of time for the open; lib/pq v1.12.3 has
+neither.

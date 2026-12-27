@@ -88,6 +88,12 @@ func userHome() (home string, ok bool) {
 	return current.HomeDir, true
 }
 
+// openNoWait opens a file to read it. The open of a pipe without a writer ends at
+// once.
+func openNoWait(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+}
+
 // isNullDevice tells whether a file is the null device: the same file as the
 // one the platform names
 func isNullDevice(_ string, info fs.FileInfo) bool {

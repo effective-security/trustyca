@@ -56,6 +56,12 @@ func homeFile(name string) string {
 	return filepath.Join(home, name)
 }
 
+// openNoWait opens a file to read it. The open of a pipe does not wait for its
+// other end on Windows: it fails when there is none.
+func openNoWait(path string) (*os.File, error) {
+	return os.Open(path)
+}
+
 // nullDevicePath is the null device as a device path
 const nullDevicePath = `\\.\` + os.DevNull
 

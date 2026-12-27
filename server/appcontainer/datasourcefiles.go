@@ -338,36 +338,52 @@ func checkMode(file config.PathSetting, refused func(info fs.FileInfo) bool, mod
 	return errors.Errorf(modeText, file.Name)
 }
 
-// checkOpens returns why a file that the driver opens cannot be used. Only a
-// regular file and the null device are opened here: the open of a pipe waits for
-// its writer, the one of another device depends on the device, and a socket
-// cannot be opened. The error of a pipe or a device is marked with errFileWaits,
-// and the one of the null device with errFileEmpty.
+// checkOpens returns why a file that the driver opens cannot be used (openFile)
 func checkOpens(file config.PathSetting) error {
-	info, err := os.Stat(file.Path)
-	if err != nil {
-		return unreadFile(file, err)
-	}
-	null := isNullDevice(file.Path, info)
-	if info.Mode()&(fs.ModeNamedPipe|fs.ModeDevice) != 0 && !null {
-		return errors.Mark(errors.Errorf(fileWaits, file.Name), errFileWaits)
-	}
-	kindErr := kindError(file, info)
-	if kindErr != nil && !null {
-		return kindErr
-	}
-	f, err := os.Open(file.Path)
-	if err != nil {
-		return unreadFile(file, err)
-	}
-	err = closeFile(file, f)
+	f, err := openFile(file)
 	if err != nil {
 		return err
 	}
-	if null {
-		return errors.Mark(kindErr, errFileEmpty)
+	return closeFile(file, f)
+}
+
+// openFile opens a file that the driver opens, or returns why the driver cannot
+// use it. Only a regular file and the null device are opened: the open of a pipe
+// waits for its writer, the one of another device depends on the device, and a
+// socket cannot be opened. The error of a pipe or a device is marked with
+// errFileWaits, and the one of the null device with errFileEmpty.
+func openFile(file config.PathSetting) (*os.File, error) {
+	info, err := os.Stat(file.Path)
+	if err != nil {
+		return nil, unreadFile(file, err)
 	}
-	return nil
+	err = useError(file, info)
+	if err != nil && !errors.Is(err, errFileEmpty) {
+		return nil, err
+	}
+	return openRegular(file)
+}
+
+// openRegular opens a file and looks at what was opened, which can be another one
+// than the path had before: a pipe is not waited for (openNoWait), and has the
+// error of openFile.
+func openRegular(file config.PathSetting) (*os.File, error) {
+	f, err := openNoWait(file.Path)
+	if err != nil {
+		return nil, unreadFile(file, err)
+	}
+	info, err := f.Stat()
+	if err != nil {
+		err = unreadFile(file, err)
+	} else {
+		err = useError(file, info)
+	}
+	if err != nil {
+		// nothing was read, and the first error is told
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
 }
 
 // closeFile closes a file that was opened to check it. The error is the one of a
@@ -378,6 +394,19 @@ func closeFile(file config.PathSetting, f io.Closer) error {
 		return unreadFile(file, err)
 	}
 	return nil
+}
+
+// useError returns why the driver cannot use what it opens, by its kind
+func useError(file config.PathSetting, info fs.FileInfo) error {
+	null := isNullDevice(file.Path, info)
+	if info.Mode()&(fs.ModeNamedPipe|fs.ModeDevice) != 0 && !null {
+		return errors.Mark(errors.Errorf(fileWaits, file.Name), errFileWaits)
+	}
+	err := kindError(file, info)
+	if null {
+		return errors.Mark(err, errFileEmpty)
+	}
+	return err
 }
 
 // kindError returns the error of what is not a regular file

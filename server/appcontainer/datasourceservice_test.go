@@ -21,7 +21,9 @@ import (
 	"testing/iotest"
 	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/internal/config"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -73,9 +75,29 @@ func serviceFiles(t *testing.T, dir, prefix, content string, mode fs.FileMode) {
 	require.NoError(t, syscall.Mkfifo(path(aPipe), 0o600))
 	require.NoError(t, os.Symlink(path(aPipe), path(aPipeLink)))
 	require.NoError(t, os.Mkdir(path(aFolder), 0o700))
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", path(aSocket))
+	require.NoError(t, os.Symlink(listenSocket(t), path(aSocket)))
+}
+
+// maxSocketPath is less than any platform allows for the path of a socket: macOS
+// allows 103 bytes, and its folder for temporary files has about 50
+const maxSocketPath = 100
+
+// listenSocket returns a socket in a folder of its own: the ones of the tests have
+// a path that is too long for it on macOS
+func listenSocket(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "s")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s")
+	// as long as it is under the longest folder, of macOS
+	const longest = len("/var/folders/zz/zyxvpxvq6csfxvn_n0000000000000/T/")
+	require.Less(t, longest+len(path)-len(filepath.Clean(os.TempDir())+"/"), maxSocketPath)
+	require.Less(t, len(path), maxSocketPath)
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", path)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
+	return path
 }
 
 // TestCheckSQL_Service covers the service of the connection to the DB: how it and
@@ -100,6 +122,7 @@ func TestCheckSQL_Service(t *testing.T) {
 		noSection = ": the file has no section with the name of the service"
 		noRegular = ": the file is not a regular file"
 		waits     = ": the file is a pipe or a device: the open of the DB can wait for it without end"
+		tooLong   = ": the file is longer than 1048576 bytes, which is the most that is read of the file of a service"
 
 		driverNoFile    = "service file"
 		driverNoSection = "definition of service"
@@ -440,16 +463,24 @@ func TestCheckSQL_Service(t *testing.T) {
 			name:    "section_after_the_limit",
 			address: byParam,
 			file:    services,
-			content: strings.Repeat("# {token}\n", maxServiceFile/len("{token}")) + section,
-			host:    rowHost,
+			content: strings.Repeat("\n", 1<<20) + section,
+			err:     fromParam + inFile + tooLong,
 		},
 		{
 			name:    "no_section_after_the_limit",
 			address: byParam,
 			file:    services,
-			content: strings.Repeat("# {token}\n", maxServiceFile/len("{token}")) + other,
-			err:     refused,
+			content: strings.Repeat("\n", 1<<20) + other,
+			err:     fromParam + inFile + tooLong,
 			driver:  driverNoSection,
+		},
+		{
+			// the driver would read it to the end of the section
+			name:    "section_before_the_limit_of_a_long_file",
+			address: byParam,
+			file:    services,
+			content: section + strings.Repeat("\n", 1<<20),
+			err:     fromParam + inFile + tooLong,
 		},
 
 		// a value in a wrong place
@@ -720,11 +751,6 @@ func TestReadServiceSection_Close(t *testing.T) {
 		{name: "section", content: strings.NewReader("[one]\n"), err: ": unable to read file: input/output error"},
 		{name: "no_section", content: strings.NewReader("[two]\n"), err: ": unable to read file: input/output error"},
 		{
-			name:    "long_line",
-			content: strings.NewReader(strings.Repeat("x", bufio.MaxScanTokenSize)),
-			err:     ": the file has a line that is longer than the driver of the DB reads",
-		},
-		{
 			name:    "read",
 			content: iotest.ErrReader(&fs.PathError{Op: "read", Path: file.Path, Err: syscall.EISDIR}),
 			err:     ": unable to read file: is a directory",
@@ -750,6 +776,186 @@ func TestCheckSQL_ServiceValues(t *testing.T) {
 	err := opensDB(t, "postgres://trustyca@localhost:1/db?service=trustyca")
 	require.EqualError(t, err, "sql.data_source: sslrootcert: unable to read file: no such file or directory")
 	assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+}
+
+// TestCheckService_Limit covers the length of the file of a service, to the byte,
+// wherever the section is
+func TestCheckService_Limit(t *testing.T) {
+	const (
+		limit     = 1048576
+		section   = "[one]\nuser=a\n"
+		file      = "sql.data_source: the service named by the parameter service of the address: the file named by PGSERVICEFILE"
+		tooLong   = file + ": the file is longer than 1048576 bytes, which is the most that is read of the file of a service"
+		noSection = file + ": the file has no section with the name of the service"
+	)
+	isolateDriver(t)
+	path := filepath.Join(t.TempDir(), services)
+	t.Setenv("PGSERVICEFILE", path)
+	blank := func(content string, size int) string {
+		return strings.Repeat("\n", size-len(content))
+	}
+	for _, tc := range []struct {
+		name    string
+		content string
+		err     string
+	}{
+		{name: "first", content: section + blank(section, limit)},
+		{name: "last", content: blank(section, limit) + section},
+		{name: "none", content: blank("", limit), err: noSection},
+		{name: "none_one_less", content: blank("", limit-1), err: noSection},
+		{name: "first_one_more", content: section + blank(section, limit+1), err: tooLong},
+		{name: "last_one_more", content: blank(section, limit+1) + section, err: tooLong},
+		{name: "none_one_more", content: blank("", limit+1), err: tooLong},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeMode(t, path, []byte(tc.content), 0o600)
+			_, err := checkSQL(&config.Configuration{
+				SQL: config.SQL{DataSource: "postgres://trustyca@localhost/db?service=one"},
+			})
+			if tc.err == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.EqualError(t, err, tc.err)
+		})
+	}
+}
+
+// growingFile is a file that never ends
+type growingFile struct {
+	read int
+}
+
+// Read implements io.Reader
+func (f *growingFile) Read(p []byte) (int, error) {
+	if f.read > 2*maxServiceFile {
+		return 0, errors.New("read after the limit")
+	}
+	for i := range p {
+		p[i] = '\n'
+	}
+	f.read += len(p)
+	return len(p), nil
+}
+
+// Close implements io.Closer
+func (f *growingFile) Close() error {
+	return nil
+}
+
+// TestReadServiceSection_Growing covers a file that grows as it is read: it is
+// refused after the limit
+func TestReadServiceSection_Growing(t *testing.T) {
+	err := readServiceSection(config.PathSetting{Name: "file"}, &growingFile{}, "one")
+	require.EqualError(t, err, "file: the file is longer than 1048576 bytes, which is the most that is read of the file of a service")
+}
+
+// TestOpenRegular covers what is in the place of a file when it is opened, after
+// the path was looked at: the open does not wait, and it is refused as before
+func TestOpenRegular(t *testing.T) {
+	dir := t.TempDir()
+	serviceFiles(t, filepath.Join(dir, "files"), "", "content", 0o600)
+	for _, tc := range []struct {
+		name  string
+		err   string
+		waits bool
+	}{
+		{name: services},
+		{name: aLink},
+		{name: aPipe, err: "setting: the file is a pipe or a device: the open of the DB can wait for it without end", waits: true},
+		{name: aFolder, err: "setting: unable to read file: is a directory"},
+		{name: missing, err: "setting: unable to read file: no such file or directory"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			type result struct {
+				file *os.File
+				err  error
+			}
+			done := make(chan result, 1)
+			go func() {
+				f, err := openRegular(config.PathSetting{
+					Name: "setting",
+					Path: filepath.Join(dir, "files", tc.name),
+				})
+				done <- result{file: f, err: err}
+			}()
+			select {
+			case got := <-done:
+				assert.Equal(t, tc.waits, errors.Is(got.err, errFileWaits))
+				if tc.err != "" {
+					require.EqualError(t, got.err, tc.err)
+					assert.NotContains(t, fmt.Sprintf("%+v", got.err), dir)
+					assert.Nil(t, got.file)
+					return
+				}
+				require.NoError(t, got.err)
+				content, err := io.ReadAll(got.file)
+				require.NoError(t, err)
+				assert.Equal(t, "content", string(content))
+				require.NoError(t, got.file.Close())
+			case <-time.After(driverLimit):
+				require.FailNow(t, "the open waits for a writer")
+			}
+		})
+	}
+}
+
+// TestOpenError_ServiceFile covers the file of a service that is replaced after its
+// check and before the DB is opened: the error of the driver has a value of it, and
+// is not returned
+func TestOpenError_ServiceFile(t *testing.T) {
+	const (
+		service = "s3rvice"
+		token   = "t0ken-s3cret"
+		section = "[" + service + "]\nhost=localhost\nport=1\n"
+		file    = "sql.data_source: the service named by the parameter service of the address: the file named by PGSERVICEFILE"
+		refused = "sql.data_source: the driver of the DB does not accept a parameter of the address, or a PG variable of the environment"
+	)
+	isolateDriver(t)
+	for _, tc := range []struct {
+		name    string
+		content string
+		// removed is set for a file that is not there any more
+		removed bool
+		// pipe is set for one that the driver would wait for: it is not asked
+		pipe bool
+		err  string
+	}{
+		{name: "no_value", content: section + token + "\n", err: refused},
+		{name: "unknown_setting", content: section + token + "=" + token + "\n", err: refused},
+		{name: "wrong_value", content: section + "sslmode=" + token + "\n", err: refused},
+		{name: "no_section", content: "[other]\npassword=" + token + "\n", err: file + ": the file has no section with the name of the service"},
+		{name: "removed", removed: true, err: file + ": unable to read file: no such file or directory"},
+		{name: "pipe", pipe: true, err: file + ": the file is a pipe or a device: the open of the DB can wait for it without end"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), services)
+			t.Setenv("PGSERVICEFILE", path)
+			writeMode(t, path, []byte(section), 0o600)
+			source, err := checkSQL(&config.Configuration{
+				SQL: config.SQL{DataSource: "postgres://trustyca@localhost/db?service=" + service},
+			})
+			require.NoError(t, err)
+
+			require.NoError(t, os.Remove(path))
+			failed := errors.New("pq: " + token)
+			if tc.pipe {
+				require.NoError(t, syscall.Mkfifo(path, 0o600))
+			} else {
+				if !tc.removed {
+					writeMode(t, path, []byte(tc.content), 0o600)
+				}
+				// it does not come to a connection
+				_, failed = db.New(source.address, "", 0, 0, nil)
+				require.ErrorContains(t, failed, "pq: ")
+			}
+			err = source.openError(failed)
+			require.EqualError(t, err, tc.err)
+			for _, value := range []string{service, token, path} {
+				assert.NotContains(t, fmt.Sprintf("%+v", err), value)
+			}
+		})
+	}
 }
 
 // TestHasServiceSection compares what is a section of a service with what the
@@ -795,7 +1001,7 @@ func TestHasServiceSection(t *testing.T) {
 			require.NoError(t, err)
 			service, _ := serviceOf(address)
 
-			found, err := hasServiceSection(strings.NewReader(tc.content), service)
+			found, err := hasServiceSection([]byte(tc.content), service)
 			assert.Equal(t, tc.found, found)
 			_, driverErr := pq.NewConfig(address.String())
 			switch {

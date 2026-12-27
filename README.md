@@ -96,10 +96,12 @@ the deployment ([etc/dev/infra](etc/dev/infra/README.md)). They are ML-DSA
   `db_file_not_used`. A pipe or a device in the place of a file that the
   connection reads is refused. So is a service (`service` of the address, or
   `PGSERVICE`) that is not in its file (`PGSERVICEFILE`, or
-  `~/.pg_service.conf`), or whose file cannot be read: the error tells which of
-  these names the service and the file, and not their values. For a password file
-  with a mode that is not taken, the driver of PostgreSQL also writes a line
-  with its path to stderr.
+  `~/.pg_service.conf`), or whose file cannot be read or is longer than 1 MiB
+  (1048576 bytes): the error tells which of these names the service and the
+  file, and not their values. The name of any of these files cannot have a
+  control character, such as a tab or a line break, or be longer than 4096
+  bytes. For a password file with a mode that is not taken, the driver of
+  PostgreSQL also writes a line with its path to stderr.
 
 One certificate can be issued again alone, without `--force` (which
 `make gen_test_certs` passes, and which makes every CA key and certificate
