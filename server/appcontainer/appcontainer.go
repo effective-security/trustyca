@@ -2,7 +2,9 @@ package appcontainer
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"reflect"
 	"regexp"
@@ -231,12 +233,16 @@ func provideDiscovery() (discovery.Discovery, error) {
 // it alone when no crypto provider is configured (DryRun).
 //
 // The file is loaded and the provider is built by xpki
-// (jwt.LoadProviderConfig, jwt.NewProvider), with its errors. Between the
-// two, the entries of `keys` are checked when the file has no
-// `private_key`, which is when xpki reads them (checkTokenKeys), and the
-// provider takes the seeds that were checked: each replaces the seed of its
-// entry in the configuration given to xpki, which reads no source again,
-// since a checked seed names none.
+// (jwt.LoadProviderConfig, jwt.NewProvider). Between the two, the entries of
+// `keys` are checked when the file has no `private_key`, which is when xpki
+// reads them (checkTokenKeys), and the provider takes the seeds that were
+// checked: each replaces the seed of its entry in the configuration given to
+// xpki, which reads no source again, since a checked seed names none.
+//
+// An error names the file and has no value of it: the file holds the seeds
+// or the private key of the tokens, and the errors of the loader and of the
+// key parsers quote the values they refuse (tokenFileError,
+// tokenProviderError).
 func loadTokenProvider(cfg *config.Configuration, crypto *cryptoprov.Crypto) (jwt.Provider, error) {
 	file := cfg.Auth.JWT
 	if file == "" {
@@ -244,11 +250,12 @@ func loadTokenProvider(cfg *config.Configuration, crypto *cryptoprov.Crypto) (jw
 	}
 	pcfg, err := jwt.LoadProviderConfig(file)
 	if err != nil {
-		return nil, err
+		return nil, tokenFileError(file, err)
 	}
-	if pcfg.PrivateKey == "" {
+	withKeys := pcfg.PrivateKey == ""
+	if withKeys {
 		var seeds []string
-		seeds, err = checkTokenKeys(file, pcfg.Keys)
+		seeds, err = checkTokenKeys(file, pcfg.KeyID, pcfg.Keys)
 		if err != nil {
 			return nil, err
 		}
@@ -256,81 +263,181 @@ func loadTokenProvider(cfg *config.Configuration, crypto *cryptoprov.Crypto) (jw
 			pcfg.Keys[i].Seed = seed
 		}
 	}
-	return jwt.NewProvider(context.Background(), pcfg, crypto)
+	provider, err := jwt.NewProvider(context.Background(), pcfg, crypto)
+	if err != nil {
+		return nil, tokenProviderError(file, withKeys, err)
+	}
+	return provider, nil
+}
+
+// What the file of a token provider is refused for, with the file
+const (
+	tokenFileInvalid = "auth.jwt_provider: %s: cannot be loaded: its content is not valid"
+	// with the line of the document that its decoder refuses
+	tokenFileInvalidLine = tokenFileInvalid + " (line %s)"
+	// when the decoder gives no line: the document, or what a value names
+	tokenFileUnresolved = tokenFileInvalid + ", or a variable, a file or a secret that a value of it names cannot be read"
+	tokenFileUnread     = "unable to read file"
+	tokenKidNoKey       = "auth.jwt_provider: %s: kid names no entry of keys"
+	tokenPrivateKey     = "auth.jwt_provider: %s: private_key cannot be loaded"
+	tokenProviderFailed = "auth.jwt_provider: %s: the provider cannot be built"
+)
+
+// The errors of xpki that have no value of the file of a token provider:
+// the ones of jwt.LoadProviderConfig, with the file, and the ones of
+// jwt.NewProvider
+const (
+	xpkiMissingKid  = "missing kid: %q"
+	xpkiMissingKeys = "missing keys: %q"
+	xpkiNoIssuer    = "issuer not configured"
+	xpkiNoCrypto    = "Crypto provider not provided to load private key"
+)
+
+// yamlErrorLine takes the line of the document from the error of its YAML
+// decoder: the digits only, since the rest of the text can quote a value
+var yamlErrorLine = regexp.MustCompile("^yaml: (?:unmarshal errors:\n  )?line ([0-9]+): ")
+
+// tokenFileError returns the error of a file of a token provider that xpki
+// did not load, without a value of the file. The loader expands the values
+// and its errors quote them: the value with a variable it cannot expand,
+// the name of what a value names, the text that a decoder refuses.
+//
+// Kept are the error of the operating system for the file itself, with its
+// path, which is the cause (os.ErrNotExist), and the errors of xpki that
+// have the file only. Any other error is answered by a fixed text, with the
+// line of the document when its YAML decoder gives one.
+func tokenFileError(file string, err error) error {
+	var perr *fs.PathError
+	if errors.As(err, &perr) && perr.Path == file {
+		return errors.WithMessage(perr, tokenFileUnread)
+	}
+	text := err.Error()
+	if text == fmt.Sprintf(xpkiMissingKid, file) || text == fmt.Sprintf(xpkiMissingKeys, file) {
+		return err
+	}
+	line := yamlErrorLine.FindStringSubmatch(errors.UnwrapAll(err).Error())
+	if line != nil {
+		return errors.Errorf(tokenFileInvalidLine, file, line[1])
+	}
+	return errors.Errorf(tokenFileUnresolved, file)
+}
+
+// tokenProviderError returns the error of a token provider that xpki did
+// not build from the file, without a value of the file: the errors of xpki
+// that have none are kept, and any other is answered by a fixed text. With
+// a private key these are the errors of its parser and of its crypto
+// provider, which quote the key or its URI. With keys, which were checked,
+// xpki has no other error.
+func tokenProviderError(file string, withKeys bool, err error) error {
+	switch err.Error() {
+	case xpkiNoIssuer, xpkiNoCrypto:
+		return err
+	}
+	if withKeys {
+		return errors.Errorf(tokenProviderFailed, file)
+	}
+	return errors.Errorf(tokenPrivateKey, file)
 }
 
 // What an entry of the keys of a token provider is refused for
 const (
 	// tokenKeyEntry names the entry: the file and the index
-	tokenKeyEntry        = "auth.jwt_provider: %s: keys[%d]"
+	tokenKeyEntry        = "auth.jwt_provider: %s: keys[%d] %s"
 	tokenKeyNoValue      = "has no value"
 	tokenKeyNoID         = "has no id"
 	tokenKeyNoSeed       = "has no seed"
 	tokenKeySeedUnusable = "has a seed that cannot be used"
-	tokenKeySeedFailed   = "failed to load seed"
+	// with the name of the source
+	tokenKeySeedUnread = "has a seed that cannot be read from its "
 )
 
 // seedSources are the prefixes of a value that configloader.ResolveValue
-// reads from a source; it returns any other value as it is
-var seedSources = []string{
-	configloader.FileSource,
-	configloader.EnvSource,
-	configloader.SecretSource,
+// reads from a source, with the name of the source in an error; it returns
+// any other value as it is
+var seedSources = []struct {
+	prefix string
+	name   string
+}{
+	{
+		prefix: configloader.FileSource,
+		name:   "file",
+	},
+	{
+		prefix: configloader.EnvSource,
+		name:   "variable",
+	},
+	{
+		prefix: configloader.SecretSource,
+		name:   "secret",
+	},
+}
+
+// seedSourceName returns the name of the source that a seed names, or nothing
+// for a seed that names none
+func seedSourceName(seed string) string {
+	for _, source := range seedSources {
+		if strings.HasPrefix(seed, source.prefix) {
+			return source.name
+		}
+	}
+	return ""
 }
 
 // checkTokenKeys returns the seeds of the keys of the token provider in the
-// file, in the order of the entries, and refuses an entry that has no
-// value, no id or no seed: a key needs a seed. The error names the file and
-// the index of the entry, and no value of it.
-func checkTokenKeys(file string, keys []*jwt.Key) ([]string, error) {
+// file, in the order of the entries. It refuses an entry that has no value,
+// no id or no seed (a key needs a seed), and a kid that names no entry. The
+// error names the file and the index of the entry, and no value of it.
+func checkTokenKeys(file, kid string, keys []*jwt.Key) ([]string, error) {
 	seeds := make([]string, 0, len(keys))
 	for i, key := range keys {
-		seed, problem, err := tokenKeySeed(key)
-		if err != nil {
-			return nil, errors.Wrapf(err, tokenKeyEntry+": "+tokenKeySeedFailed, file, i)
-		}
+		seed, problem := tokenKeySeed(key)
 		if problem != "" {
-			return nil, errors.Errorf(tokenKeyEntry+" %s", file, i, problem)
+			return nil, errors.Errorf(tokenKeyEntry, file, i, problem)
 		}
 		seeds = append(seeds, seed)
+	}
+	if !slices.ContainsFunc(keys, func(key *jwt.Key) bool {
+		return key.ID == kid
+	}) {
+		return nil, errors.Errorf(tokenKidNoKey, file)
 	}
 	return seeds, nil
 }
 
 // tokenKeySeed returns the seed of an entry of the keys of a token
-// provider, or what the entry is refused for, or the error of the source of
-// its seed.
+// provider, or what the entry is refused for.
 //
 // The seed is the one of the loaded configuration, or what its source gives
 // when it names one: the source is read once, here, with the function xpki
 // calls for a seed as it builds the provider (configloader.ResolveValue).
-// xpki calls it again for the seed it is given, and that call must read
-// nothing, or the provider would have another seed than the checked one:
-// the function reads a source only for a value that starts with one of
-// seedSources, ${} included in a value is not expanded, and a seed that
-// still names a source after its source was read is refused.
-func tokenKeySeed(key *jwt.Key) (seed string, problem string, err error) {
+// The error of a source is not returned, since it has the text that names
+// the source, which is the value of the seed: the entry is refused with the
+// name of the kind of its source.
+//
+// xpki calls the function again for the seed it is given, and that call
+// must read nothing, or the provider would have another seed than the
+// checked one: the function reads a source only for a value that starts
+// with a prefix of seedSources, ${} in a value is not expanded, and a seed
+// that still names a source after its source was read is refused.
+func tokenKeySeed(key *jwt.Key) (seed string, problem string) {
 	switch {
 	case key == nil:
-		return "", tokenKeyNoValue, nil
+		return "", tokenKeyNoValue
 	case key.ID == "":
-		return "", tokenKeyNoID, nil
+		return "", tokenKeyNoID
 	case key.Seed == "":
-		return "", tokenKeyNoSeed, nil
+		return "", tokenKeyNoSeed
 	}
-	seed, err = configloader.ResolveValue(key.Seed)
-	if err != nil {
-		return "", "", err
+	seed, err := configloader.ResolveValue(key.Seed)
+	switch {
+	case err != nil:
+		return "", tokenKeySeedUnread + seedSourceName(key.Seed)
+	case seed == "":
+		return "", tokenKeyNoSeed
+	case seedSourceName(seed) != "":
+		return "", tokenKeySeedUnusable
 	}
-	if seed == "" {
-		return "", tokenKeyNoSeed, nil
-	}
-	if slices.ContainsFunc(seedSources, func(source string) bool {
-		return strings.HasPrefix(seed, source)
-	}) {
-		return "", tokenKeySeedUnusable, nil
-	}
-	return seed, "", nil
+	return seed, ""
 }
 
 // provideJwt returns the token parser and signer. A revoked token (Auth.RevokeToken,

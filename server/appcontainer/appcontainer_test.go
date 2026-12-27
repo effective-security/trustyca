@@ -1,8 +1,10 @@
 package appcontainer
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -31,6 +33,7 @@ import (
 	"github.com/effective-security/x/guid"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
@@ -667,11 +670,13 @@ func TestCheckCrypto(t *testing.T) {
 }
 
 // TestLoadTokenProvider covers the file of auth.jwt_provider, which the
-// constructor of the tokens and the dry run load with one function: what
-// xpki refuses is returned with its error, and an entry of keys without a
-// value, without an id or without a seed, or with a seed that cannot be
-// read or used, is refused before xpki reads it, with an error that names
-// the file and the index
+// constructor of the tokens and the dry run load with one function. An
+// entry of keys without a value, without an id or without a seed, or with a
+// seed that cannot be read or used, is refused before xpki reads it, with
+// an error that names the file and the index. What xpki refuses is returned
+// with its error when the error has no value of the file, and with a fixed
+// text otherwise: no error has a seed, a private key or the text of a
+// document that does not parse
 func TestLoadTokenProvider(t *testing.T) {
 	provider, err := loadTokenProvider(&config.Configuration{}, nil)
 	require.NoError(t, err)
@@ -686,6 +691,14 @@ func TestLoadTokenProvider(t *testing.T) {
 		noValue   = "auth.jwt_provider: %s: keys[0] has no value"
 		noID      = "auth.jwt_provider: %s: keys[0] has no id"
 		noSeed    = "auth.jwt_provider: %s: keys[0] has no seed"
+		unread    = "auth.jwt_provider: %s: keys[0] has a seed that cannot be read from its "
+		noKey     = "auth.jwt_provider: %s: private_key cannot be loaded"
+		// of a file that the loader of xpki refuses, with the line that its
+		// YAML decoder gives, or without one
+		invalid    = "auth.jwt_provider: %s: cannot be loaded: its content is not valid"
+		unresolved = invalid + ", or a variable, a file or a secret that a value of it names cannot be read"
+		// token is a value of a file that no error has
+		token = "t0ken-s3cret"
 	)
 	require.Empty(t, os.Getenv(unsetEnv))
 	dir := t.TempDir()
@@ -697,7 +710,12 @@ func TestLoadTokenProvider(t *testing.T) {
 	// a file whose content names a source
 	sourceFile := filepath.Join(dir, "source.txt")
 	require.NoError(t, os.WriteFile(sourceFile, []byte("file://"+seedFile+"\n"), 0600))
-	seedFailed := "auth.jwt_provider: %s: keys[0]: failed to load seed: open " + missing + ": "
+	// the crypto providers of a file with a private key
+	crypto, err := provideCrypto(&config.Configuration{
+		CryptoProv: config.CryptoProv{Default: inmemcrypto.ProviderName},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, crypto)
 
 	for _, tc := range []struct {
 		name    string
@@ -706,12 +724,12 @@ func TestLoadTokenProvider(t *testing.T) {
 		source string
 		// secrets is the provider of the secrets of the process
 		secrets secrets
-		// err is the error, or errPrefix the part of it before the text of
-		// the operating system, with %s for the file; a case without them
-		// loads
-		err       string
-		errPrefix string
-		cause     error
+		// ext is the extension of the file, of a YAML document without one
+		ext string
+		// crypto gives the crypto providers
+		crypto bool
+		// err is the error, with %s for the file; a case without one loads
+		err string
 	}{
 		{
 			name:    "seed",
@@ -761,7 +779,7 @@ func TestLoadTokenProvider(t *testing.T) {
 		{
 			name:    "kid_without_key",
 			content: header + "keys:\n  - id: \"2\"\n    seed: s33d\n",
-			err:     `key not found: kid="1"`,
+			err:     "auth.jwt_provider: %s: kid names no entry of keys",
 		},
 		{
 			name:    "no_issuer",
@@ -812,23 +830,33 @@ func TestLoadTokenProvider(t *testing.T) {
 		{
 			name:    "seed_of_an_unset_variable",
 			content: oneKey + "env://" + unsetEnv + "\n",
-			err:     "environment variable not set: " + unsetEnv,
+			err:     unresolved,
 		},
 		{
-			// the error of the source, with the file and the index
-			name:      "seed_of_a_variable_that_names_a_missing_file",
-			content:   oneKey + "env://" + sourceEnv + "\n",
-			source:    "file://" + missing,
-			errPrefix: seedFailed,
-			cause:     os.ErrNotExist,
+			// the kind of the source, and nothing of what names it
+			name:    "seed_of_a_variable_that_names_a_missing_file",
+			content: oneKey + "env://" + sourceEnv + "\n",
+			source:  "file://" + missing + "." + token,
+			err:     unread + "file",
+		},
+		{
+			name:    "seed_of_a_variable_that_names_an_unset_variable",
+			content: oneKey + "env://" + sourceEnv + "\n",
+			source:  "env://" + unsetEnv,
+			err:     unread + "variable",
+		},
+		{
+			name:    "seed_of_a_variable_that_names_a_secret_without_a_provider",
+			content: oneKey + "env://" + sourceEnv + "\n",
+			source:  "secret://" + token,
+			err:     unread + "secret",
 		},
 		{
 			// the first entry that is refused is the one of the error
-			name:      "null_key_after_a_seed_of_a_missing_file",
-			content:   oneKey + "env://" + sourceEnv + "\n  -\n",
-			source:    "file://" + missing,
-			errPrefix: seedFailed,
-			cause:     os.ErrNotExist,
+			name:    "null_key_after_a_seed_of_a_missing_file",
+			content: oneKey + "env://" + sourceEnv + "\n  -\n",
+			source:  "file://" + missing,
+			err:     unread + "file",
 		},
 		{
 			name:    "seed_of_a_variable_that_names_a_file_that_names_a_source",
@@ -850,7 +878,53 @@ func TestLoadTokenProvider(t *testing.T) {
 		{
 			name:    "seed_of_a_secret_without_a_provider",
 			content: oneKey + "secret://seed\n",
-			err:     "secret loader not provided: unable to expand: secret://seed",
+			err:     unresolved,
+		},
+		{
+			// the loader quotes a value with a variable that is not closed
+			name:    "seed_with_an_open_variable",
+			content: oneKey + token + "$" + "{\n",
+			err:     unresolved,
+		},
+		{
+			name:    "seed_of_a_missing_file",
+			content: oneKey + "file://" + missing + "." + token + "\n",
+			err:     unresolved,
+		},
+		{
+			// the decoder quotes the text next to the fault
+			name:    "document_that_does_not_parse",
+			content: oneKey + token + ": x\n",
+			err:     invalid + " (line 5)",
+		},
+		{
+			name:    "keys_that_are_a_text",
+			content: header + "keys: " + token + "\n",
+			err:     invalid + " (line 3)",
+		},
+		{
+			name:    "token_expiry_that_is_a_text",
+			content: oneKey + "s33d\ntoken_expiry: " + token + "\n",
+			err:     unresolved,
+		},
+		{
+			name:    "json_document_that_does_not_parse",
+			ext:     ".json",
+			content: `{"issuer": "trustyca", "kid": "1", "keys": [{"id": "1", "seed": ` + token + `}]}`,
+			err:     unresolved,
+		},
+		{
+			// the parser of a key and the crypto providers quote the key
+			name:    "private_key_that_does_not_parse",
+			content: header + "private_key: " + token + "\n",
+			crypto:  true,
+			err:     noKey,
+		},
+		{
+			name:    "private_key_of_an_unknown_provider",
+			content: header + "private_key: pkcs11:manufacturer=" + token + ";model=" + token + ";id=" + token + "\n",
+			crypto:  true,
+			err:     noKey,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -864,18 +938,22 @@ func TestLoadTokenProvider(t *testing.T) {
 					configloader.SecretProviderInstance = prev
 				})
 			}
-			file := filepath.Join(dir, tc.name+".yaml")
+			file := filepath.Join(dir, tc.name+cmp.Or(tc.ext, ".yaml"))
 			require.NoError(t, os.WriteFile(file, []byte(tc.content), 0600))
 			cfg := &config.Configuration{Auth: config.Auth{JWT: file}}
+			var providers *cryptoprov.Crypto
+			if tc.crypto {
+				providers = crypto
+			}
 
 			var provider jwt.Provider
 			var err error
 			require.NotPanics(t, func() {
-				provider, err = loadTokenProvider(cfg, nil)
+				provider, err = loadTokenProvider(cfg, providers)
 			})
 			// the constructor returns the same
-			_, _, built := provideJwt(cfg, nil, nil, nil)
-			if tc.err == "" && tc.errPrefix == "" {
+			_, _, built := provideJwt(cfg, nil, nil, providers)
+			if tc.err == "" {
 				require.NoError(t, err)
 				assert.NotNil(t, provider)
 				assert.NoError(t, built)
@@ -884,29 +962,44 @@ func TestLoadTokenProvider(t *testing.T) {
 			require.Error(t, err)
 			assert.Nil(t, provider)
 			require.Error(t, built)
-			assert.Equal(t, err.Error(), built.Error(), "the error of the constructor")
-			if tc.errPrefix != "" {
-				prefix := fmt.Sprintf(tc.errPrefix, file)
-				assert.True(t, strings.HasPrefix(err.Error(), prefix), "%v", err)
-			} else {
-				exp := tc.err
-				if strings.Contains(exp, "%") {
-					exp = fmt.Sprintf(exp, file)
-				}
-				assert.EqualError(t, err, exp)
+			exp := tc.err
+			if strings.Contains(exp, "%") {
+				exp = fmt.Sprintf(exp, file)
 			}
-			if tc.cause != nil {
-				assert.ErrorIs(t, err, tc.cause)
+			assert.EqualError(t, err, exp)
+			assert.EqualError(t, built, exp, "the error of the constructor")
+			// an error has nothing of a seed or of another value of the
+			// file, with what it wraps
+			for _, e := range []error{err, built} {
+				text := fmt.Sprintf("%+v", e)
+				assert.NotContains(t, text, "s33d")
+				assert.NotContains(t, text, "t0ken")
+				assert.NotContains(t, text, "s3cret")
 			}
-			// an error has nothing of a seed
-			assert.NotContains(t, fmt.Sprintf("%+v", err), "s33d")
 		})
 	}
 
-	_, err = loadTokenProvider(&config.Configuration{
-		Auth: config.Auth{JWT: filepath.Join(dir, "missing.yaml")},
-	}, nil)
-	assert.ErrorIs(t, err, os.ErrNotExist)
+	// a file that cannot be read keeps the error of the operating system,
+	// which has its path only
+	for name, file := range map[string]string{
+		"missing":   filepath.Join(dir, "missing.yaml"),
+		"directory": dir,
+	} {
+		cfg := &config.Configuration{Auth: config.Auth{JWT: file}}
+		_, err = loadTokenProvider(cfg, nil)
+		require.Error(t, err, name)
+		_, _, built := provideJwt(cfg, nil, nil, nil)
+		require.Error(t, built, name)
+		assert.Equal(t, err.Error(), built.Error(), name)
+		var perr *fs.PathError
+		require.ErrorAs(t, err, &perr, name)
+		assert.Equal(t, file, perr.Path, name)
+		assert.EqualError(t, err, "unable to read file: "+perr.Error(), name)
+		if name == "missing" {
+			assert.ErrorIs(t, err, os.ErrNotExist)
+			assert.ErrorIs(t, built, os.ErrNotExist)
+		}
+	}
 }
 
 // TestLoadTokenProvider_SeedSource checks that the source of a seed is read

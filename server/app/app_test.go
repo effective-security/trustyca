@@ -489,6 +489,22 @@ func Test_App_DryRun_OAuth2Clients(t *testing.T) {
 	}
 }
 
+// noMigrations is the override of a test that builds the container of the
+// configuration of etc/dev more than once: the DB runs no migration. A run
+// of the migrations keeps a connection of the database after the DB is
+// closed, so a table of such containers would keep one for each. The
+// migrations of the configuration run in the tests of a started instance
+// (Test_AppInstance_StartStop).
+const noMigrations = "sql: {migrations_dir: ''}\n"
+
+// requireNoMigrations checks that the configuration of the app, which has
+// the override noMigrations, names no migrations
+func requireNoMigrations(t *testing.T, app *App) {
+	t.Helper()
+	require.NotNil(t, app.cfg, "the configuration is loaded")
+	require.Empty(t, app.cfg.SQL.MigrationsDir)
+}
+
 // Test_App_DryRun_Start compares the dry run with the start for what a start
 // refuses after the configuration: a service or a task without a factory, and
 // what a constructor of the container refuses when a service of an enabled
@@ -517,6 +533,9 @@ func Test_App_DryRun_Start(t *testing.T) {
 	// and with an entry that has no seed: a key needs one
 	noSeed := filepath.Join(dir, "no-seed.yaml")
 	require.NoError(t, os.WriteFile(noSeed, []byte("issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n"), 0600))
+	// and with a seed that its loader refuses: no error has the seed
+	openVariable := filepath.Join(dir, "open-variable.yaml")
+	require.NoError(t, os.WriteFile(openVariable, []byte("issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n    seed: t0ken-s3cret$"+"{\n"), 0600))
 	const none = "none"
 	listen := func(wfe, backend, aia bool) []string {
 		url := func(enabled bool) string {
@@ -645,6 +664,13 @@ func Test_App_DryRun_Start(t *testing.T) {
 			err:      "auth.jwt_provider: " + noSeed + ": keys[0] has no seed",
 		},
 		{
+			name:     "jwt_provider_seed_with_an_open_variable",
+			override: "auth: {jwt_provider: '" + openVariable + "'}\n",
+			args:     wfe,
+			err: "auth.jwt_provider: " + openVariable + ": cannot be loaded: its content is not valid," +
+				" or a variable, a file or a secret that a value of it names cannot be read",
+		},
+		{
 			// one slash is missing: neither run repeats the address, which
 			// has a password
 			name:     "redis_address_with_credentials",
@@ -716,7 +742,7 @@ func Test_App_DryRun_Start(t *testing.T) {
 			run := func(tasks string, args ...string) error {
 				t.Helper()
 				file := filepath.Join(t.TempDir(), "override.yaml")
-				require.NoError(t, os.WriteFile(file, []byte(tasks+tc.override), 0600))
+				require.NoError(t, os.WriteFile(file, []byte(noMigrations+tasks+tc.override), 0600))
 				app := NewApp(slices.Concat(args, tc.args, []string{
 					"--cfg", cfgFile,
 					"--cfg-override", file,
@@ -726,9 +752,12 @@ func Test_App_DryRun_Start(t *testing.T) {
 				require.NotPanics(t, func() {
 					err = app.Run(nil)
 				})
+				requireNoMigrations(t, app)
 				if err != nil {
 					// with what the container adds
-					assert.NotContains(t, fmt.Sprintf("%+v", err), "s3cret")
+					text := fmt.Sprintf("%+v", err)
+					assert.NotContains(t, text, "s3cret")
+					assert.NotContains(t, text, "t0ken")
 				}
 				// the container adds where it needed what failed
 				return dig.RootCause(err)
@@ -801,9 +830,9 @@ func Test_App_DryRun_StartsNothing(t *testing.T) {
 	dir := t.TempDir()
 	cpuProfile := filepath.Join(dir, "cpu.prof")
 	override := filepath.Join(dir, "override.yaml")
-	require.NoError(t, os.WriteFile(override, []byte(
+	require.NoError(t, os.WriteFile(override, []byte(noMigrations+
 		"metrics: {disabled: false, provider: prometheus}\n"+
-			"cache: {provider: redis, redis: {server: '"+redisURL+"'}}\n"), 0600))
+		"cache: {provider: redis, redis: {server: '"+redisURL+"'}}\n"), 0600))
 
 	app := NewApp([]string{
 		"--dry-run",
@@ -817,6 +846,8 @@ func Test_App_DryRun_StartsNothing(t *testing.T) {
 	})
 	defer func() { assert.NoError(t, app.Close()) }()
 	require.NoError(t, app.Run(nil))
+
+	requireNoMigrations(t, app)
 
 	// what a start with this configuration would open
 	cfg := app.cfg
@@ -885,10 +916,10 @@ func Test_App_DryRun_Goroutines(t *testing.T) {
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
 	require.NoError(t, err, "unable to determine config file")
 	override := filepath.Join(t.TempDir(), "override.yaml")
-	require.NoError(t, os.WriteFile(override, []byte(
+	require.NoError(t, os.WriteFile(override, []byte(noMigrations+
 		"cache: {provider: memory}\n"+
-			"ca: {key_providers: []}\n"+
-			"tasks: [{name: key_provider_check, schedule: every 1 hour}]\n"), 0600))
+		"ca: {key_providers: []}\n"+
+		"tasks: [{name: key_provider_check, schedule: every 1 hour}]\n"), 0600))
 
 	dryRun := func() *App {
 		t.Helper()
@@ -902,6 +933,7 @@ func Test_App_DryRun_Goroutines(t *testing.T) {
 		})
 		t.Cleanup(func() { assert.NoError(t, app.Close()) })
 		require.NoError(t, app.Run(nil))
+		requireNoMigrations(t, app)
 		assert.Empty(t, app.cfg.CA.KeyProviders)
 		backend := app.cfg.HTTPServers[config.BackendServerName]
 		assert.False(t, backend.Disabled)
@@ -939,7 +971,7 @@ func Test_App_DryRun_PKCS11Loaders(t *testing.T) {
 		_, _ = cryptoprov.Unregister(manufacturer)
 	})
 	override := filepath.Join(t.TempDir(), "override.yaml")
-	require.NoError(t, os.WriteFile(override, []byte(
+	require.NoError(t, os.WriteFile(override, []byte(noMigrations+
 		"crypto_provider: {pkcs11_manufacturers: ["+manufacturer+"]}\n"), 0600))
 
 	app := NewApp([]string{
@@ -953,6 +985,7 @@ func Test_App_DryRun_PKCS11Loaders(t *testing.T) {
 	defer func() { assert.NoError(t, app.Close()) }()
 	require.NoError(t, app.Run(nil))
 
+	requireNoMigrations(t, app)
 	cfg := app.cfg
 	assert.Equal(t, []string{manufacturer}, cfg.CryptoProv.PKCS11Manufacturers)
 	assert.Empty(t, cfg.CryptoProv.Default)
