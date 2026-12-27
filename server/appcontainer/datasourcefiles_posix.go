@@ -34,6 +34,9 @@ func isPassfileModeRefused(info fs.FileInfo) bool {
 	return info.Mode()&passfileModeBits != 0
 }
 
+// driverFolder is the folder of driverHome as the messages have it
+const driverFolder = "~/.postgresql/"
+
 // driverHome returns the folder of the default files of the TLS of the driver,
 // or an empty string when it finds none
 func driverHome() string {

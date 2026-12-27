@@ -1,7 +1,6 @@
 package appcontainer
 
 import (
-	"cmp"
 	"fmt"
 	"io/fs"
 	"os"
@@ -40,11 +39,13 @@ const dbFileNotUsed = "db_file_not_used"
 // What is said of a file of the connection, with the name of its parameter;
 // for one that cannot be read it is the text of config.UnreadPathError
 const (
+	fileNotRegular      = "%s: the file is not a regular file"
 	keyModeRefused      = "%s: the mode of the file is wider than 0600, or than 0640 for a file of root"
-	passfileModeRefused = "%s: the mode of the file is wider than 0600"
+	passfileModeRefused = "%s: the mode of the file is refused: 0600 is expected, and the group can read or write the file, others have a right to it, or its owner can execute it"
 	keyWithoutCert      = "%s: there is no certificate for the key: " + paramCert + " is not set, and the default file of the driver is not there"
-	// the name of the key that the driver takes when none is named
-	defaultKeySetting = "%s (not set, the default is ~/.postgresql/" + defaultKey + ")"
+	// the name of a file that the driver takes when none is named, with the
+	// default
+	defaultFileSetting = "%s (not set, the default is %s)"
 )
 
 // dataSourceFile returns the setting of a parameter that names a file
@@ -63,25 +64,31 @@ func dataSourceFile(param, path string) config.PathSetting {
 // configuration has no default: the driver looks for its default files as it
 // connects, so a name that is not empty is one that the operator gave.
 //
+// The driver looks for a password in a file only when it has none, so with a
+// password the file of the passwords is not one of the files.
+//
 // With sslinline=true the driver reads no file of the TLS: the three values are
 // PEM blocks, which it parses as they are (sslClientCertificates and
 // sslCertificateAuthority of lib/pq), so there is no path to check.
 func dataSourceFiles(params *pq.Config) []config.PathSetting {
-	passfile := dataSourceFile(paramPassfile, params.Passfile)
-	if params.SSLInline {
-		return []config.PathSetting{passfile}
+	var files []config.PathSetting
+	if !params.SSLInline {
+		files = []config.PathSetting{
+			dataSourceFile(paramCert, params.SSLCert),
+			dataSourceFile(paramKey, params.SSLKey),
+			dataSourceFile(paramRoot, params.SSLRootCert),
+		}
 	}
-	return []config.PathSetting{
-		dataSourceFile(paramCert, params.SSLCert),
-		dataSourceFile(paramKey, params.SSLKey),
-		dataSourceFile(paramRoot, params.SSLRootCert),
-		passfile,
+	if params.Password == "" {
+		files = append(files, dataSourceFile(paramPassfile, params.Passfile))
 	}
+	return files
 }
 
 // checkConnectionFiles checks the files of the connection that are named and
 // that the driver uses: that they are there, that they can be read and that
-// the driver takes their mode. It opens a file and reads nothing of it.
+// the driver takes their mode. It opens a file and reads nothing of it. One that
+// is not a regular file, or a link to one, cannot be used and is not opened.
 //
 //   - sslrootcert: a named root file must be there, whatever the sslmode that
 //     uses TLS. One that is not there or cannot be read is an error.
@@ -91,11 +98,12 @@ func dataSourceFiles(params *pq.Config) []config.PathSetting {
 //   - passfile: the driver goes on without one that it does not use, so it is
 //     logged.
 //
-// A default file of the driver that is not there is the normal case, and what
-// the driver does not use is not checked: the files of the TLS with
-// sslinline=true, sslmode=disable or a unix socket, for which the driver sets
-// sslmode=disable, and the file of the passwords when there is a password.
-// What a file holds is left to the driver.
+// A default file of the driver that is not there is the normal case. The default
+// certificate and the default key are checked only when the other one of the two
+// is named: the driver then uses them together. What the driver does not use is
+// not checked: the files of the TLS with sslinline=true, sslmode=disable or a
+// unix socket, for which the driver sets sslmode=disable, and the file of the
+// passwords when there is a password. What a file holds is left to the driver.
 func checkConnectionFiles(params *pq.Config) error {
 	if !params.SSLInline && params.SSLMode != pq.SSLModeDisable {
 		err := checkRoot(params)
@@ -142,33 +150,35 @@ func checkClientCertificate(params *pq.Config) (connects bool, err error) {
 	if params.SSLCert == "" && params.SSLKey == "" {
 		return true, nil
 	}
-	cert := dataSourceFile(paramCert, params.SSLCert)
-	key := dataSourceFile(paramKey, params.SSLKey)
+	cert := orDefaultFile(dataSourceFile(paramCert, params.SSLCert), defaultCert)
+	key := orDefaultFile(dataSourceFile(paramKey, params.SSLKey), defaultKey)
 
-	certPath := cmp.Or(params.SSLCert, driverFile(defaultCert))
-	_, err = os.Stat(certPath)
+	_, err = os.Stat(cert.Path)
 	if errors.IsAny(err, syscall.ENOENT, syscall.ENOTDIR) {
-		if cert.Path == "" {
+		if params.SSLCert == "" {
 			return true, errors.Errorf(keyWithoutCert, key.Name)
 		}
 		return true, config.UnreadPathError([]config.PathSetting{cert}, err)
 	}
 
 	withoutTLS := params.SSLMode == pq.SSLModeAllow || params.SSLMode == pq.SSLModePrefer
-	// the error of the driver for its default file has its path
-	if cert.Path != "" {
-		err = checkFile(cert, nil, "")
-		if err != nil {
-			return withoutTLS, err
-		}
-	}
-	if key.Path == "" {
-		key = config.PathSetting{
-			Name: fmt.Sprintf(defaultKeySetting, key.Name),
-			Path: driverFile(defaultKey),
-		}
+	err = checkFile(cert, nil, "")
+	if err != nil {
+		return withoutTLS, err
 	}
 	return withoutTLS, checkFile(key, isKeyModeRefused, keyModeRefused)
+}
+
+// orDefaultFile returns the file of a parameter or, when it names none, the
+// default file of the TLS of the driver with this name
+func orDefaultFile(file config.PathSetting, name string) config.PathSetting {
+	if file.Path != "" {
+		return file
+	}
+	return config.PathSetting{
+		Name: fmt.Sprintf(defaultFileSetting, file.Name, driverFolder+name),
+		Path: driverFile(name),
+	}
 }
 
 // checkPassfile checks the file of the passwords, when one is named and the
@@ -180,10 +190,11 @@ func checkPassfile(params *pq.Config) error {
 	return checkFile(dataSourceFile(paramPassfile, params.Passfile), isPassfileModeRefused, passfileModeRefused)
 }
 
-// checkFile returns why the driver cannot read a file: the error of
-// config.UnreadPathError or, when refused tells so, the text for its mode,
-// which has the name of the setting. The file is found as the driver finds it,
-// through a link, and only a regular one is opened: a pipe has one reader.
+// checkFile returns why the driver cannot use a file: the error of
+// config.UnreadPathError, that it is not a regular file or, when refused tells
+// so, the text for its mode. Each has the name of the setting. The file is found
+// as the driver finds it, through a link. Only a regular file is opened: the
+// open of a pipe waits for its writer, and a socket cannot be opened.
 func checkFile(file config.PathSetting, refused func(info fs.FileInfo) bool, modeText string) error {
 	info, err := os.Stat(file.Path)
 	if err == nil {
@@ -194,9 +205,11 @@ func checkFile(file config.PathSetting, refused func(info fs.FileInfo) bool, mod
 				Path: file.Path,
 				Err:  syscall.EISDIR,
 			}
+		case !info.Mode().IsRegular():
+			return errors.Errorf(fileNotRegular, file.Name)
 		case refused != nil && refused(info):
 			return errors.Errorf(modeText, file.Name)
-		case info.Mode().IsRegular():
+		default:
 			err = checkOpens(file.Path)
 		}
 	}

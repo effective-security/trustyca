@@ -94,6 +94,7 @@ func TestNewContainerFactory(t *testing.T) {
 // must be the one of every process that uses that DB.
 func devContainer(t *testing.T) *dig.Container {
 	t.Helper()
+	unsetDriverVariables(t)
 	testutils.SetDataProtectionSeed(t)
 	t.Setenv("TRUSTYCA_GITHUB_CLIENT_ID", "testclientid")
 	t.Setenv("TRUSTYCA_GITHUB_CLIENT_SECRET", "testclientsecret")
@@ -144,6 +145,7 @@ func TestAppContainer(t *testing.T) {
 // after what was registered later, which may use it, and closing it again is
 // harmless
 func TestProvideDb_Closed(t *testing.T) {
+	isolateDriver(t)
 	closer := NewCloser(2)
 	container, err := NewContainerFactory(closer).
 		WithConfigurationProvider(func() (*config.Configuration, error) {
@@ -174,6 +176,7 @@ func TestProvideDb_Closed(t *testing.T) {
 // TestProvideDb_NoCloser covers a container without a closer: its caller closes
 // the DB
 func TestProvideDb_NoCloser(t *testing.T) {
+	isolateDriver(t)
 	container, err := NewContainerFactory(nil).
 		WithConfigurationProvider(func() (*config.Configuration, error) {
 			return testutils.LoadConfig("UNIT_TEST")

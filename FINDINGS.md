@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-117.
+not, since an item is removed when it is fixed. The next free ID is F-121.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -41,6 +41,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
 | F-115 | server/service/auth: Test_CallbackHandler, the other tests that sign in a fixed address; server/service/auth/testdata | The auth tests keep the users of their fixed addresses in the DB | test gap    | LOW      | Open           |
 | F-116 | server/appcontainer: checkSQL, dataSourceParams; lib/pq: NewConfig, FindService | A service of the DB connection that is not found is not named | correctness | LOW      | Open           |
+| F-120 | server/appcontainer: provideDb; lib/pq: Connector.open | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open           |
 
 ## Details
 
@@ -416,3 +417,17 @@ service. The start and the dry run are refused with that text, which does not
 say that a service is meant. Fix: when a service is named, say in the error that
 the service or its file was not found, without a line of the file, which can have
 a password.
+
+### F-120: An open of the DB with prefer-standby does not end when no host accepts it
+
+With `target_session_attrs=prefer-standby`, in the address, in
+`PGTARGETSESSIONATTRS` or in a service, the driver of the DB (lib/pq v1.12.3,
+`Connector.open`) tries its hosts for a standby first and then again for any
+session. When no host accepts a connection the second time either, it starts over
+without end, without a pause and without a look at the context: the condition of
+the second round is the setting, which does not change. So the start and the dry
+run do not end and give no error while the server is not there or refuses the
+login, and a pool that is open does the same when it needs a new connection. The
+setting works when a host accepts, so it is not refused. Fix: in the driver, one
+second round; then update the module. Do not reproduce it against a server that is
+in use: the attempts are as fast as the machine allows.

@@ -1,9 +1,9 @@
+//go:build !windows
+
 package appcontainer
 
 import (
-	"crypto/x509"
 	"encoding/binary"
-	"encoding/pem"
 	"fmt"
 	"io"
 	"io/fs"
@@ -12,78 +12,29 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/tests/testutils"
-	"github.com/effective-security/xlog"
 	"github.com/lib/pq"
+	"github.com/lib/pq/pqerror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// The names of the files of the tests, under a folder of the test
+// The names of the files of TestCheckSQL_ConnectionFiles that are not regular,
+// and of the link to the key
 const (
-	certFile    = "client.pem"
-	keyFile     = "client.key"
-	rootFile    = "root.pem"
-	passFile    = "passwords"
-	missingFile = "missing"
-	wideFile    = "wide"
-	closedFile  = "closed"
-	folderFile  = "folder"
-	linkFile    = "link"
+	linkFile       = "link"
+	linkToPipeFile = "link_to_pipe"
+	pipeFile       = "pipe"
+	socketFile     = "socket"
 )
 
 // notUsedLog starts the log of a file that the driver goes on without
 const notUsedLog = `reason=db_file_not_used err="`
-
-// isolateDriver takes the files and the variables of the developer away from
-// the driver of the DB: it gives the test an empty home, which it returns, and
-// an environment without a variable of PostgreSQL. A test that calls it is not
-// parallel.
-func isolateDriver(t *testing.T) string {
-	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	for _, variable := range os.Environ() {
-		name, _, _ := strings.Cut(variable, "=")
-		if strings.HasPrefix(name, "PG") || strings.HasPrefix(name, "SSLPG") {
-			// an empty one is refused by the driver: Setenv restores it after
-			// the test
-			t.Setenv(name, "")
-			require.NoError(t, os.Unsetenv(name))
-		}
-	}
-	return home
-}
-
-// captureLog returns what the package logs from here to the end of the test,
-// as lines without the time and the level
-func captureLog(t *testing.T) func() []string {
-	t.Helper()
-	const (
-		repo = "github.com/effective-security/trustyca/internal"
-		pkg  = "appcontainer"
-	)
-	var out strings.Builder
-	prev := xlog.GetFormatter()
-	xlog.SetFormatter(xlog.NewStringFormatter(&out).Options(xlog.FormatSkipTime(true)))
-	xlog.SetPackageLogLevel(repo, pkg, xlog.TRACE)
-	t.Cleanup(func() {
-		xlog.SetPackageLogLevel(repo, pkg, xlog.INFO)
-		xlog.SetFormatter(prev)
-	})
-	return func() []string {
-		text := strings.TrimSpace(out.String())
-		out.Reset()
-		if text == "" {
-			return nil
-		}
-		return strings.Split(text, "\n")
-	}
-}
 
 // assertNotUsed checks that the log has a warning for each of the errors, in
 // their order, and nothing else
@@ -96,45 +47,6 @@ func assertNotUsed(t *testing.T, lines, errs []string) {
 		assert.Contains(t, lines[i], "level=W")
 		assert.Contains(t, lines[i], notUsedLog+text+`"`)
 	}
-}
-
-// connectionFiles writes the files of the tests into a new folder and returns
-// it: a certificate and its key, a file of roots, a file of passwords, a key
-// that everyone can read, one that nobody can, a folder and a link to the key
-func connectionFiles(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	issued := testutils.NewTestCA(t, "trustyca client", nil)
-	certPEM := []byte(testutils.CertPEM(issued.Cert))
-	keyDER, err := x509.MarshalPKCS8PrivateKey(issued.Key)
-	require.NoError(t, err)
-	keyPEM := pem.EncodeToMemory(&pem.Block{
-		Type:  "PRIVATE KEY",
-		Bytes: keyDER,
-	})
-	for name, f := range map[string]struct {
-		content []byte
-		mode    fs.FileMode
-	}{
-		certFile:   {content: certPEM, mode: 0o644},
-		rootFile:   {content: certPEM, mode: 0o644},
-		keyFile:    {content: keyPEM, mode: 0o600},
-		wideFile:   {content: keyPEM, mode: 0o644},
-		closedFile: {content: keyPEM, mode: 0},
-		passFile:   {content: []byte("*:*:*:*:t0ken-s3cret\n"), mode: 0o600},
-	} {
-		writeMode(t, filepath.Join(dir, name), f.content, f.mode)
-	}
-	require.NoError(t, os.Mkdir(filepath.Join(dir, folderFile), 0o700))
-	require.NoError(t, os.Symlink(filepath.Join(dir, keyFile), filepath.Join(dir, linkFile)))
-	return dir
-}
-
-// writeMode writes a file with the mode, whatever the umask is
-func writeMode(t *testing.T, path string, content []byte, mode fs.FileMode) {
-	t.Helper()
-	require.NoError(t, os.WriteFile(path, content, 0o600))
-	require.NoError(t, os.Chmod(path, mode))
 }
 
 // The first message that a server of the test reads from the driver
@@ -213,23 +125,34 @@ func driverStarts(t *testing.T, address string) string {
 // what the driver does with the certificate and the key
 func TestCheckSQL_ConnectionFiles(t *testing.T) {
 	const (
-		cert     = "sql.data_source: sslcert"
-		key      = "sql.data_source: sslkey"
-		root     = "sql.data_source: sslrootcert"
-		pass     = "sql.data_source: passfile"
-		noFile   = ": unable to read file: no such file or directory"
-		noFolder = ": unable to read file: not a directory"
-		noAccess = ": unable to read file: permission denied"
-		isFolder = ": unable to read file: is a directory"
-		keyMode  = key + ": the mode of the file is wider than 0600, or than 0640 for a file of root"
-		passMode = pass + ": the mode of the file is wider than 0600"
-		noCert   = key + ": there is no certificate for the key: sslcert is not set, and the default file of the driver is not there"
-		homeKey  = key + " (not set, the default is ~/.postgresql/postgresql.key)"
+		cert      = "sql.data_source: sslcert"
+		key       = "sql.data_source: sslkey"
+		root      = "sql.data_source: sslrootcert"
+		pass      = "sql.data_source: passfile"
+		noFile    = ": unable to read file: no such file or directory"
+		noFolder  = ": unable to read file: not a directory"
+		noAccess  = ": unable to read file: permission denied"
+		isFolder  = ": unable to read file: is a directory"
+		keyMode   = key + ": the mode of the file is wider than 0600, or than 0640 for a file of root"
+		passMode  = pass + ": the mode of the file is refused: 0600 is expected, and the group can read or write the file, others have a right to it, or its owner can execute it"
+		noRegular = ": the file is not a regular file"
+		noCert    = key + ": there is no certificate for the key: sslcert is not set, and the default file of the driver is not there"
+		homeCert  = cert + " (not set, the default is ~/.postgresql/postgresql.crt)"
+		homeKey   = key + " (not set, the default is ~/.postgresql/postgresql.key)"
 
 		password = "t0ken-s3cret"
 	)
 	home := isolateDriver(t)
 	dir := connectionFiles(t)
+	require.NoError(t, os.Symlink(filepath.Join(dir, keyFile), filepath.Join(dir, linkFile)))
+	// with a mode that the driver takes
+	require.NoError(t, syscall.Mkfifo(filepath.Join(dir, pipeFile), 0o600))
+	require.NoError(t, os.Symlink(filepath.Join(dir, pipeFile), filepath.Join(dir, linkToPipeFile)))
+	socket := filepath.Join(dir, socketFile)
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	require.NoError(t, os.Chmod(socket, 0o600))
 	logged := captureLog(t)
 	for name, value := range map[string]string{
 		"PGHOST": "localhost",
@@ -253,6 +176,8 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 		env map[string]string
 		// home are the default files of the driver that are there
 		home []string
+		// sealed is a file or a folder of the home that has no right
+		sealed string
 		// anonymous is set for an address without a password
 		anonymous bool
 		// closed is set for a file that cannot be read, which root can
@@ -263,8 +188,9 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 		// starts is what the driver does (driverStarts); it is not compared
 		// for an error of the root file
 		starts string
-		// inline is set when the driver parses the values, which are no PEM
-		inline bool
+		// noDriver is set for what the driver is not asked: it waits for the
+		// writer of a pipe, and it parses inline values, which are no PEM
+		noDriver bool
 	}{
 		{
 			name:   "nothing_named",
@@ -408,6 +334,74 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 			err:    key + noFile,
 		},
 		{
+			name:   "key_default_cert_closed",
+			params: map[string]string{"sslkey": keyFile},
+			home:   []string{certFile},
+			sealed: ".postgresql/postgresql.crt",
+			closed: true,
+			err:    homeCert + noAccess,
+		},
+		{
+			name:   "key_default_cert_closed_prefer",
+			params: map[string]string{"sslmode": "prefer", "sslkey": keyFile},
+			home:   []string{certFile},
+			sealed: ".postgresql/postgresql.crt",
+			closed: true,
+			logged: []string{homeCert + noAccess},
+			starts: withoutTLS,
+		},
+		{
+			name:   "key_default_folder_closed",
+			params: map[string]string{"sslkey": keyFile},
+			home:   []string{certFile},
+			sealed: ".postgresql",
+			closed: true,
+			err:    homeCert + noAccess,
+		},
+		{
+			name:   "key_default_folder_closed_prefer",
+			params: map[string]string{"sslmode": "prefer", "sslkey": keyFile},
+			home:   []string{certFile},
+			sealed: ".postgresql",
+			closed: true,
+			logged: []string{homeCert + noAccess},
+			starts: withoutTLS,
+		},
+		{
+			name:   "key_socket",
+			params: map[string]string{"sslcert": certFile, "sslkey": socketFile},
+			err:    key + noRegular,
+		},
+		{
+			name:   "key_socket_prefer",
+			params: map[string]string{"sslmode": "prefer", "sslcert": certFile, "sslkey": socketFile},
+			logged: []string{key + noRegular},
+			starts: withoutTLS,
+		},
+		{
+			name:     "key_pipe",
+			params:   map[string]string{"sslcert": certFile, "sslkey": pipeFile},
+			err:      key + noRegular,
+			noDriver: true,
+		},
+		{
+			name:   "cert_socket",
+			params: map[string]string{"sslcert": socketFile, "sslkey": keyFile},
+			err:    cert + noRegular,
+		},
+		{
+			name:   "cert_socket_prefer",
+			params: map[string]string{"sslmode": "prefer", "sslcert": socketFile, "sslkey": keyFile},
+			logged: []string{cert + noRegular},
+			starts: withoutTLS,
+		},
+		{
+			name:     "cert_pipe",
+			params:   map[string]string{"sslcert": pipeFile, "sslkey": keyFile},
+			err:      cert + noRegular,
+			noDriver: true,
+		},
+		{
 			name:   "key_mode",
 			params: map[string]string{"sslmode": "verify-ca", "sslcert": certFile, "sslkey": wideFile},
 			err:    keyMode,
@@ -460,6 +454,32 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 			params: map[string]string{"sslmode": "prefer", "sslrootcert": folderFile},
 			err:    root + isFolder,
 		},
+		{
+			name:   "root_socket",
+			params: map[string]string{"sslrootcert": socketFile},
+			err:    root + noRegular,
+		},
+		{
+			name:   "root_pipe",
+			params: map[string]string{"sslrootcert": pipeFile},
+			err:    root + noRegular,
+		},
+		{
+			name:   "root_link_to_a_pipe",
+			params: map[string]string{"sslrootcert": linkToPipeFile},
+			err:    root + noRegular,
+		},
+		{
+			name:   "root_device",
+			params: map[string]string{"sslrootcert": os.DevNull},
+			err:    root + noRegular,
+		},
+		{
+			// it names no file
+			name:   "root_system",
+			params: map[string]string{"sslmode": "verify-full", "sslrootcert": systemRoots},
+			starts: withTLS,
+		},
 
 		// the file of the passwords, whatever the TLS is
 		{
@@ -500,6 +520,20 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 			starts:    withTLS,
 		},
 		{
+			name:      "passfile_socket",
+			params:    map[string]string{"passfile": socketFile},
+			anonymous: true,
+			logged:    []string{pass + noRegular},
+			starts:    withTLS,
+		},
+		{
+			name:      "passfile_pipe",
+			params:    map[string]string{"passfile": pipeFile},
+			anonymous: true,
+			logged:    []string{pass + noRegular},
+			noDriver:  true,
+		},
+		{
 			name:      "passfile_and_cert_missing",
 			params:    map[string]string{"sslcert": missingFile, "passfile": missingFile},
 			anonymous: true,
@@ -511,6 +545,18 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 			name:   "passfile_missing_with_a_password",
 			params: map[string]string{"passfile": missingFile},
 			starts: withTLS,
+		},
+		{
+			// and does not take the name for one, whatever it is
+			name:   "passfile_content_with_a_password",
+			params: map[string]string{"passfile": "one\ntwo"},
+			starts: withTLS,
+		},
+		{
+			name:      "passfile_content_with_a_password_of_the_environment",
+			env:       map[string]string{"PGPASSWORD": password, "PGPASSFILE": "one\ntwo"},
+			anonymous: true,
+			starts:    withTLS,
 		},
 		{
 			name:      "passfile_missing_with_a_password_of_the_environment",
@@ -534,9 +580,9 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 		},
 		{
 			// the values are the content
-			name:   "inline",
-			params: map[string]string{"sslinline": "true", "sslcert": missingFile, "sslkey": missingFile, "sslrootcert": missingFile},
-			inline: true,
+			name:     "inline",
+			params:   map[string]string{"sslinline": "true", "sslcert": missingFile, "sslkey": missingFile, "sslrootcert": missingFile},
+			noDriver: true,
 		},
 		{
 			name:   "unix_socket",
@@ -550,7 +596,11 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 				t.Skip("root reads every file")
 			}
 			value := func(name, value string) string {
-				if name == "sslmode" || name == "sslinline" || name == "PGSSLMODE" || name == "PGHOST" || name == "PGPASSWORD" {
+				switch name {
+				case "sslmode", "sslinline", "PGSSLMODE", "PGHOST", "PGPASSWORD":
+					return value
+				}
+				if value == systemRoots || filepath.IsAbs(value) {
 					return value
 				}
 				return filepath.Join(dir, value)
@@ -564,6 +614,11 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 				require.NoError(t, os.MkdirAll(filepath.Dir(homeFiles[name]), 0o700))
 				writeMode(t, homeFiles[name], content, 0o600)
 				t.Cleanup(func() { _ = os.Remove(homeFiles[name]) })
+			}
+			if tc.sealed != "" {
+				sealed := filepath.Join(home, tc.sealed)
+				require.NoError(t, os.Chmod(sealed, 0))
+				t.Cleanup(func() { _ = os.Chmod(sealed, 0o700) })
 			}
 			query := url.Values{}
 			for name, val := range tc.params {
@@ -591,9 +646,10 @@ func TestCheckSQL_ConnectionFiles(t *testing.T) {
 			assertNotUsed(t, lines, tc.logged)
 			for _, text := range append(lines, fmt.Sprintf("%+v", err)) {
 				assert.NotContains(t, text, dir, "the value of a parameter")
+				assert.NotContains(t, text, home, "the home")
 			}
 
-			if !strings.HasPrefix(tc.err, root) && !tc.inline {
+			if !strings.HasPrefix(tc.err, root) && !tc.noDriver {
 				// it starts nothing when it refuses a file
 				assert.Equal(t, tc.starts, driverStarts(t, address.String()), "what the driver does")
 			}
@@ -615,6 +671,69 @@ func TestDriverConfig_NoDefault(t *testing.T) {
 	for _, f := range dataSourceFiles(&params) {
 		assert.Empty(t, f.Path, f.Name)
 	}
+}
+
+// TestFileModes covers the modes of the key and of the file of the passwords,
+// bit by bit, against what the driver does with them
+func TestFileModes(t *testing.T) {
+	const password = "t0ken-s3cret"
+	isolateDriver(t)
+	dir := connectionFiles(t)
+	key, err := os.ReadFile(filepath.Join(dir, keyFile))
+	require.NoError(t, err)
+
+	modes := []fs.FileMode{0o600, 0o400}
+	for bit := fs.FileMode(1); bit <= 0o100; bit <<= 1 {
+		modes = append(modes, 0o600|bit)
+	}
+	for _, mode := range modes {
+		t.Run(fmt.Sprintf("%#o", mode), func(t *testing.T) {
+			path := filepath.Join(dir, fmt.Sprintf("key%o", mode))
+			writeMode(t, path, key, mode)
+			info, err := os.Stat(path)
+			require.NoError(t, err)
+			starts := driverStarts(t, "postgres://trustyca:"+password+"@localhost/db?sslcert="+filepath.Join(dir, certFile)+"&sslkey="+path)
+			assert.Equal(t, starts == "", isKeyModeRefused(info), "the key; the driver: %q", starts)
+
+			path = filepath.Join(dir, fmt.Sprintf("pass%o", mode))
+			writeMode(t, path, []byte("*:*:*:*:"+password+"\n"), mode)
+			info, err = os.Stat(path)
+			require.NoError(t, err)
+			sent := sentPassword(t, "postgres://trustyca@localhost/db?sslmode=disable&passfile="+path)
+			assert.Equal(t, sent == "", isPassfileModeRefused(info), "the file of the passwords")
+			if sent != "" {
+				assert.Equal(t, password, sent)
+			}
+		})
+	}
+
+	// the driver takes a key of root that its group can read
+	for mode, refused := range map[fs.FileMode]bool{
+		0o600: false,
+		0o640: false,
+		0o440: false,
+		0o660: true,
+		0o644: true,
+		0o750: true,
+	} {
+		assert.Equal(t, refused, isKeyModeRefused(rootFileInfo{mode: mode}), "a key of root with the mode %#o", mode)
+	}
+}
+
+// rootFileInfo is a file of root
+type rootFileInfo struct {
+	fs.FileInfo
+	mode fs.FileMode
+}
+
+// Mode implements fs.FileInfo
+func (f rootFileInfo) Mode() fs.FileMode {
+	return f.mode
+}
+
+// Sys implements fs.FileInfo
+func (f rootFileInfo) Sys() any {
+	return &syscall.Stat_t{Uid: 0}
 }
 
 // passwordDialer connects the driver to a server that asks for the password
@@ -705,12 +824,16 @@ func TestProvideDb_NamedRoot(t *testing.T) {
 			assert.Empty(t, logged())
 		})
 	}
-	// the driver uses no file, and the server refuses it
-	err = openDB(t, loaded.SQL.DataSource, map[string]string{
-		"sslmode":     "disable",
-		"sslrootcert": noFile,
+	// the driver uses no file: the check has nothing to refuse
+	_, err = checkSQL(&config.Configuration{
+		SQL: config.SQL{
+			DataSource: withParams(t, loaded.SQL.DataSource, map[string]string{
+				"sslmode":     "disable",
+				"sslrootcert": noFile,
+			}),
+		},
 	})
-	require.ErrorContains(t, err, "no encryption")
+	require.NoError(t, err)
 	assert.Empty(t, logged())
 }
 
@@ -718,10 +841,7 @@ func TestProvideDb_NamedRoot(t *testing.T) {
 // that is named and that the driver goes on without: it is logged once, before
 // the server answers, and the DB is opened when the server does not need it
 func TestProvideDb_FileNotUsed(t *testing.T) {
-	const (
-		refused = "password authentication failed"
-		cause   = ": unable to read file: no such file or directory"
-	)
+	const cause = ": unable to read file: no such file or directory"
 	loaded, err := testutils.LoadConfig("UNIT_TEST")
 	require.NoError(t, err)
 	address, err := url.Parse(loaded.SQL.DataSource)
@@ -744,8 +864,9 @@ func TestProvideDb_FileNotUsed(t *testing.T) {
 		address string
 		params  map[string]string
 		env     map[string]string
-		err     string
-		logged  []string
+		// err is the code of the server
+		err    pqerror.Code
+		logged []string
 	}{
 		{
 			name:    "cert",
@@ -769,15 +890,15 @@ func TestProvideDb_FileNotUsed(t *testing.T) {
 			name:    "passfile",
 			address: anonymous.String(),
 			params:  map[string]string{"passfile": missing},
-			err:     refused,
+			err:     pqerror.InvalidPassword,
 			logged:  []string{"sql.data_source: passfile" + cause},
 		},
 		{
 			name:    "passfile_mode_of_the_environment",
 			address: anonymous.String(),
 			env:     map[string]string{"PGPASSFILE": wide},
-			err:     refused,
-			logged:  []string{"sql.data_source: passfile: the mode of the file is wider than 0600"},
+			err:     pqerror.InvalidPassword,
+			logged:  []string{"sql.data_source: passfile: the mode of the file is refused: 0600 is expected, and the group can read or write the file, others have a right to it, or its owner can execute it"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -787,7 +908,9 @@ func TestProvideDb_FileNotUsed(t *testing.T) {
 			err := openDB(t, tc.address, tc.params)
 			lines := logged()
 			if tc.err != "" {
-				require.ErrorContains(t, err, tc.err)
+				var answer *pq.Error
+				require.ErrorAs(t, err, &answer)
+				assert.Equal(t, tc.err, answer.Code)
 			} else {
 				require.NoError(t, err)
 			}
@@ -796,9 +919,9 @@ func TestProvideDb_FileNotUsed(t *testing.T) {
 	}
 }
 
-// openDB opens and closes the DB of an address, with its parameters replaced,
-// or removed for an empty value, and returns the error of the open
-func openDB(t *testing.T, dataSource string, params map[string]string) error {
+// withParams returns an address with its parameters replaced, or removed for an
+// empty value
+func withParams(t *testing.T, dataSource string, params map[string]string) string {
 	t.Helper()
 	address, err := url.Parse(dataSource)
 	require.NoError(t, err)
@@ -811,8 +934,15 @@ func openDB(t *testing.T, dataSource string, params map[string]string) error {
 		query.Set(name, value)
 	}
 	address.RawQuery = query.Encode()
+	return address.String()
+}
+
+// openDB opens and closes the DB of an address, with its parameters replaced
+// (withParams), and returns the error of the open
+func openDB(t *testing.T, dataSource string, params map[string]string) error {
+	t.Helper()
 	d, _, _, _, _, err := provideDb(&config.Configuration{
-		SQL: config.SQL{DataSource: address.String()},
+		SQL: config.SQL{DataSource: withParams(t, dataSource, params)},
 	}, nil)
 	if err != nil {
 		return err
