@@ -119,7 +119,7 @@ func (p *Provider) UpdateCertificate(ctx context.Context, req *query.UpdateCerti
 
 	res, err := xdb.QueryRow[model.Certificate](ctx, p, q, qp.Args()...)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.CertificateTableInfo.Name, req.ID)
+		return nil, query.NotFound(err, schema.CertificateTableInfo.Name, req.ID)
 	}
 	return res, nil
 }
@@ -132,7 +132,7 @@ func (p *Provider) updateCertificateStatus(ctx context.Context, id xdb.ID, statu
 
 	res, err := xdb.QueryRow[model.Certificate](ctx, p, q, status, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.CertificateTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.CertificateTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -145,7 +145,7 @@ func (p *Provider) getCertificateForUpdate(ctx context.Context, id, orgID uint64
 
 	res, err := xdb.QueryRow[model.Certificate](ctx, p, q, id, orgID)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.CertificateTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.CertificateTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -157,7 +157,7 @@ func (p *Provider) GetCertificate(ctx context.Context, id uint64) (*model.Certif
 
 	res, err := xdb.QueryRow[model.Certificate](ctx, p, q, id)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.CertificateTableInfo.Name, id)
+		return nil, query.NotFound(err, schema.CertificateTableInfo.Name, id)
 	}
 	return res, nil
 }
@@ -170,7 +170,7 @@ func (p *Provider) GetCertificateBySha256(ctx context.Context, sha256 string) (*
 
 	res, err := xdb.QueryRow[model.Certificate](ctx, p, q, sha256)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.CertificateTableInfo.Name, sha256)
+		return nil, query.NotFound(err, schema.CertificateTableInfo.Name, sha256)
 	}
 	return res, nil
 }
@@ -183,7 +183,7 @@ func (p *Provider) GetCertificateByIssuerSerial(ctx context.Context, ikid, seria
 
 	res, err := xdb.QueryRow[model.Certificate](ctx, p, q, ikid, serial)
 	if err != nil {
-		return nil, xdb.CheckNotFoundError(err, schema.CertificateTableInfo.Name, fmt.Sprintf("%s/%s", ikid, serial))
+		return nil, query.NotFound(err, schema.CertificateTableInfo.Name, fmt.Sprintf("%s/%s", ikid, serial))
 	}
 	return res, nil
 }

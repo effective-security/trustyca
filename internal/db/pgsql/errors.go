@@ -110,6 +110,13 @@ func IsCanceled(ctx context.Context, err error) bool {
 	return stderrors.Is(err, context.Canceled) || stderrors.Is(err, context.DeadlineExceeded)
 }
 
+// isNoRows reports whether the error is, or wraps, sql.ErrNoRows itself: the
+// statement returned no row. It is compared as in IsCanceled, by identity, so
+// that a failure with the same text is not a condition that kept no row.
+func isNoRows(err error) bool {
+	return stderrors.Is(err, sql.ErrNoRows)
+}
+
 // hasCode reports whether the error is the one of the driver with the SQLSTATE
 func hasCode(err error, code string) bool {
 	var pqErr *pq.Error

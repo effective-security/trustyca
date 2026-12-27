@@ -20,6 +20,9 @@ const (
 	xdbPath       = "github.com/effective-security/xdb"
 	// moduleRoot is the root of the module, from this package
 	moduleRoot = "../../.."
+	// providerFile is a file of the provider of the DB, whose reads of one
+	// row return their error through db.NotFound
+	providerFile = moduleRoot + "/internal/db/pgsql/org.go"
 )
 
 // textReader is a package with functions that read the class of a plain error
@@ -38,7 +41,7 @@ var textReaders = map[string]textReader{
 	},
 	xdbPath: {
 		name:  "xdb",
-		funcs: []string{"IsNotFoundError"},
+		funcs: []string{"IsNotFoundError", "CheckNotFoundError"},
 	},
 }
 
@@ -91,11 +94,13 @@ func textUses(fset *token.FileSet, file *ast.File) []string {
 	return found
 }
 
-// TestNoTextStatus checks that no code of the server reads the class of an
-// error from its text with a function of textReaders, which make a bad request
-// or not found of a failure whose text has such a word: CallError and
-// db.IsNotFound decide by the type of the error. CallError is the only caller
-// of httperror.WrapWithCtx, for an error that has its status.
+// TestNoTextStatus checks that no code of the server, the provider of the DB
+// included, reads the class of an error from its text with a function of
+// textReaders, which make a bad request or not found of a failure whose text
+// has such a word: CallError and db.IsNotFound decide by the type of the
+// error, and db.NotFound makes the error of a row that is not there of
+// sql.ErrNoRows only. CallError is the only caller of httperror.WrapWithCtx,
+// for an error that has its status.
 //
 // It reads the source, so it does not see a status that is read from a text in
 // another way.
@@ -105,6 +110,7 @@ func TestNoTextStatus(t *testing.T) {
 	allowed := filepath.Join(moduleRoot, "server", "service", "shared", "errors.go")
 	fset := token.NewFileSet()
 	files := 0
+	var read []string
 	for _, dir := range []string{"server", "internal"} {
 		err := filepath.WalkDir(filepath.Join(moduleRoot, dir), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -115,17 +121,19 @@ func TestNoTextStatus(t *testing.T) {
 				return err
 			}
 			files++
+			read = append(read, filepath.ToSlash(path))
 			found := textUses(fset, file)
 			if path == allowed {
 				assert.Len(t, found, 1, "CallError wraps the errors that have a status")
 				return nil
 			}
-			assert.Empty(t, found, "answer with shared.CallError and ask db.IsNotFound: the function reads the text of the error")
+			assert.Empty(t, found, "answer with shared.CallError, ask db.IsNotFound and return the error of a read with db.NotFound: the function reads the text of the error")
 			return nil
 		})
 		require.NoError(t, err)
 	}
 	assert.Greater(t, files, 100, "the source of the server is read")
+	assert.Contains(t, read, providerFile, "the source of the provider of the DB is read")
 }
 
 // TestTextUses checks what the guard sees
@@ -153,7 +161,13 @@ func TestTextUses(t *testing.T) {
 		{"predicates", "import " + quoted + "\nvar e = httperror.IsNotFound(nil) || httperror.IsInvalidRequestError(nil) || httperror.IsInvalidModel(nil) || httperror.IsTimeout(nil)", 4},
 		{"xdb", "import " + quotedXdb + "\nvar e = xdb.IsNotFoundError(nil)", 1},
 		{"xdb alias", "import x " + quotedXdb + "\nvar e = x.IsNotFoundError(nil)", 1},
+		{"xdb check", "import " + quotedXdb + "\nvar e = xdb.CheckNotFoundError(nil, \"org\", 1)", 1},
+		{"xdb check alias", "import x " + quotedXdb + "\nvar e = x.CheckNotFoundError(nil, \"org\", 1)", 1},
+		{"xdb check dot", "import . " + quotedXdb + "\nvar e = CheckNotFoundError(nil, \"org\", 1)", 1},
+		{"xdb check value", "import " + quotedXdb + "\nvar check = xdb.CheckNotFoundError", 1},
+		{"xdb check of the predicate", "import " + quotedXdb + "\nvar e = xdb.IsNotFoundError(xdb.CheckNotFoundError(nil, \"org\", 1))", 2},
 		{"other function of xdb", "import " + quotedXdb + "\nvar e = xdb.IsNotFound(nil)", 0},
+		{"the error of xdb", "import " + quotedXdb + "\nvar e = xdb.NewErrorNotFound(nil, \"org\", 1)", 0},
 		{"both packages", "import " + quotedXdb + "\nimport " + quoted + "\nvar e = xdb.IsNotFoundError(nil) || httperror.IsNotFound(nil)", 2},
 		{"other function", "import " + quoted + "\nvar e = httperror.Unexpected(\"x\")", 0},
 		{"other package", "import \"github.com/cockroachdb/errors\"\nvar e = errors.Wrap(nil, \"x\")", 0},
