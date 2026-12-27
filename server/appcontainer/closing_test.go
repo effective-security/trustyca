@@ -222,6 +222,14 @@ type closeFixture struct {
 	dir          string
 }
 
+// unclosed returns the number of the providers whose Close has not ended, as
+// it is under the lock with which it changes
+func (c *cryptoProviders) unclosed() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.open
+}
+
 func newCloseFixture(t *testing.T) *closeFixture {
 	t.Helper()
 	f := &closeFixture{
@@ -499,6 +507,7 @@ func TestCryptoProviders_Close(t *testing.T) {
 	}, 0)
 	err := closer.Close()
 	assert.EqualError(t, err, f.closeError(settingCrypto, "second", notClosing))
+	assert.Zero(t, closer.unclosed(), "the count goes down with the done that Close waited for")
 	assert.ElementsMatch(t, []string{"second", "third", "first"}, f.log.list())
 	assert.Equal(t, err, closer.Close())
 	assert.Len(t, f.log.list(), 3)
@@ -534,6 +543,7 @@ func TestCryptoProviders_Close_Errors(t *testing.T) {
 		f.closeError(settingKeyProviders, "first", notClosing),
 	}, "\n"))
 	assert.NotErrorIs(t, err, ca.ErrCloseTimeout)
+	assert.Zero(t, closer.unclosed())
 	assert.ElementsMatch(t, models, f.log.list(), "every provider is closed")
 	assert.Equal(t, err, closer.Close(), "a later call returns the error")
 	assert.Len(t, f.log.list(), len(models))
@@ -568,7 +578,7 @@ func TestCryptoProviders_Close_Blocked(t *testing.T) {
 	<-third.entered
 	// the closer has found the others closed
 	require.Eventually(t, func() bool {
-		return closer.open.Load() == 2
+		return closer.unclosed() == 2
 	}, waitLimit, waitStep)
 	assert.ElementsMatch(t, []string{"first", "fourth"}, f.log.returned())
 	select {
@@ -591,7 +601,7 @@ func TestCryptoProviders_Close_Blocked(t *testing.T) {
 	close(second.release)
 	close(third.release)
 	require.Eventually(t, func() bool {
-		return closer.open.Load() == 0
+		return closer.unclosed() == 0
 	}, waitLimit, waitStep)
 	assert.ElementsMatch(t, models, f.log.returned())
 	assert.Len(t, f.log.list(), len(models), "each provider was closed once")
@@ -662,7 +672,7 @@ func TestCryptoProviders_Close_Guarded(t *testing.T) {
 	}()
 	<-held.entered
 	require.Eventually(t, func() bool {
-		return closer.open.Load() == 1
+		return closer.unclosed() == 1
 	}, waitLimit, waitStep)
 	close(limit)
 	select {
@@ -674,7 +684,7 @@ func TestCryptoProviders_Close_Guarded(t *testing.T) {
 	}
 	close(held.release)
 	require.Eventually(t, func() bool {
-		return closer.open.Load() == 0
+		return closer.unclosed() == 0
 	}, waitLimit, waitStep)
 
 	nameless := namelessProvider{recordedProvider: f.load(t, "nameless").(*recordedProvider)}
@@ -1021,7 +1031,7 @@ func TestContainer_Close_Blocked(t *testing.T) {
 				if setting == settingKeyProviders {
 					set = authoritiesSet
 				}
-				var waits int32
+				var waits int
 				for _, model := range set {
 					if b := blocked[model]; b != nil {
 						<-b.entered
@@ -1033,7 +1043,7 @@ func TestContainer_Close_Blocked(t *testing.T) {
 				}
 				// the closer has found the others of the setting closed
 				require.Eventually(t, func() bool {
-					return closers[setting].open.Load() == waits
+					return closers[setting].unclosed() == waits
 				}, waitLimit, waitStep)
 				select {
 				case err := <-done:

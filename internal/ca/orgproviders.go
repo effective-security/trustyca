@@ -205,11 +205,16 @@ type OrgKeyProviders struct {
 	closing  sync.Once
 	closeErr error
 
-	// retiring has the retired providers that are not closed yet: those
-	// that wait for RetireDelay and those that their timer is closing. It is
-	// nil after Close, which closes them at once (drained). retiringMu guards
-	// both and is the last lock taken: retire runs under the lock of the
-	// cache, and under mu when a lookup or a change removes a provider.
+	// retiring has the retired providers that Close has not taken and that
+	// their timer has not taken out: those that wait for RetireDelay, those
+	// that their timer is closing, and, once Close has begun, those that are
+	// retired until it takes its last list, which get no timer. It is nil
+	// after that take (drained): a provider that is retired then is closed
+	// at once and kept nowhere. Whoever takes a provider out of retiring
+	// reports the error of its close, and once Close has begun only Close
+	// takes one out (Close). retiringMu guards both, and what follows, and
+	// is the last lock taken: retire runs under the lock of the cache, and
+	// under mu when a lookup or a change removes a provider.
 	retiringMu sync.Mutex
 	retiring   map[*KeyProvider]*retiredProvider
 	drained    bool
@@ -219,8 +224,11 @@ type OrgKeyProviders struct {
 	// none of them. retiringMu guards it.
 	loading map[*providerLoad]struct{}
 	// unclosed is the number of the retired providers whose close has not
-	// ended: once Close has returned, those it left behind
-	unclosed atomic.Int32
+	// ended: once Close has returned, those it left behind. It changes with
+	// the done of a provider, under retiringMu (closeOnce), so whoever
+	// reads it under that lock sees no provider counted whose done is
+	// closed, and none missing whose done is open. The tests read it.
+	unclosed int
 	// after returns the channel that ends the wait of Close for the
 	// providers: time.After, or the one of a test
 	after func(d time.Duration) <-chan time.Time
@@ -242,10 +250,12 @@ type providerLoad struct {
 
 // retiredProvider is a retired provider on its way to being closed: by its
 // timer after RetireDelay, or by Close before. Whichever comes first closes
-// it, and the other one waits for that close.
+// it, and the other one waits for that close; one of the two reports its
+// error (Close).
 type retiredProvider struct {
 	kp *KeyProvider
-	// timer closes the provider after RetireDelay
+	// timer closes the provider after RetireDelay; a provider that is
+	// retired after Close began has none
 	timer *time.Timer
 	once  sync.Once
 	// done is closed when the close of the provider has ended, with its
@@ -255,17 +265,18 @@ type retiredProvider struct {
 }
 
 // closeOnce closes a retired provider unless a call before did or does,
-// which it then waits for. It reports whether this call closed it.
-func (o *OrgKeyProviders) closeOnce(r *retiredProvider) (closed bool) {
+// which it then waits for. The provider is closed under no lock; its error,
+// its done and the count of the providers that are not closed then change
+// together, under retiringMu.
+func (o *OrgKeyProviders) closeOnce(r *retiredProvider) {
 	r.once.Do(func() {
-		closed = true
-		// counted down after done is closed: a provider that unclosed does
-		// not count is one that Close has found closed
-		defer o.unclosed.Add(-1)
-		defer close(r.done)
-		r.err = CloseCrypto(r.kp.Provider)
+		err := CloseCrypto(r.kp.Provider)
+		o.retiringMu.Lock()
+		defer o.retiringMu.Unlock()
+		r.err = err
+		o.unclosed--
+		close(r.done)
 	})
-	return closed
 }
 
 // Validate checks the settings that NewOrgKeyProviders refuses, which runs it:
@@ -357,6 +368,22 @@ func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg 
 // without a limit. One that has not closed by then is left behind, still
 // closing on a goroutine of its own, and is an error (ErrCloseTimeout).
 //
+// One rule says who reports the error of a retired provider, which is closed
+// once whoever closes it (closeOnce): from the moment Close begins until it
+// has taken its last list, every retired provider is the one of Close. One
+// that is in retiring then stays there until Close takes it, also when its
+// timer fires meanwhile; one that is retired then, by the memory that Close
+// empties or by a load that ends, enters retiring with no timer and begins
+// to close at once; and Close returns the error of each, once, which nothing
+// else reports. Outside of that time a provider is not the one of Close, and
+// the error of its close is logged, once: by its timer, which took it out of
+// retiring before Close began, or by a load that Close left behind at its
+// limit, which retires its provider after the last take, when Close has
+// returned an error with its row. What retires a provider (retire) and what
+// ends a close of a timer (closeRetired) read under retiringMu whether Close
+// has begun, and Close takes its lists under it: that makes the rule hold in
+// every order of a timer, of a load and of the takes.
+//
 // It returns the errors of the providers that did not close, each with the ID
 // of its row; the others are closed all the same, also when the Close of one
 // panics, which is its error. Later and concurrent calls wait for the first
@@ -376,14 +403,16 @@ func (o *OrgKeyProviders) Close() error {
 // that begins fails (beginLoad), and one that has not ended returns the
 // closed error, with what it loaded retired (endLoad, endLoaded).
 func (o *OrgKeyProviders) close() error {
+	// from here on nothing is retired on a timer (retire)
 	o.closed.Store(true)
 	// every provider in memory leaves it, which retires it
 	o.loaded.Close()
 	for i := range o.gens {
 		o.gens[i].Add(1)
 	}
-	// the retired providers until now, and the loads on their way; a load
-	// that ends from here on retires its provider into the new list
+	// the retired providers until now, those with a timer among them, and
+	// the loads on their way; a load that ends from here on retires its
+	// provider into the new list, for the last take
 	o.retiringMu.Lock()
 	retiring := o.takeRetiring(false)
 	loads := make([]*providerLoad, 0, len(o.loading))
@@ -420,7 +449,8 @@ func (o *OrgKeyProviders) close() error {
 		}
 	}
 	// what the loads that ended retired; a provider that is retired from
-	// here on is closed at once (retire)
+	// here on, by a load that is left behind, is closed and logged by that
+	// load (retire)
 	o.retiringMu.Lock()
 	retiring = append(retiring, o.takeRetiring(true)...)
 	o.retiringMu.Unlock()
@@ -436,17 +466,21 @@ func (o *OrgKeyProviders) close() error {
 	return errs
 }
 
-// takeRetiring returns the retired providers that are not closed, with
-// their timers stopped, and begins to close each on a goroutine of its own.
-// The list starts again, or ends when drained is set: a provider that is
-// retired afterwards is closed at once. The caller holds retiringMu.
+// takeRetiring takes the retired providers out of retiring for Close, which
+// returns the error of each. It stops the timer of one that has one, and
+// begins to close it on a goroutine of its own; the others are closing since
+// they were retired. The list starts again, or ends when drained is set: a
+// provider that is retired afterwards is closed at once, and Close does not
+// have it. The caller holds retiringMu.
 func (o *OrgKeyProviders) takeRetiring(drained bool) []*retiredProvider {
 	list := make([]*retiredProvider, 0, len(o.retiring))
 	for _, r := range o.retiring {
-		// a timer that fired meanwhile closes the provider, or waits for
-		// this close
-		r.timer.Stop()
-		go o.closeOnce(r)
+		if r.timer != nil {
+			// a timer that fired meanwhile closes the provider or waits
+			// for this close, and reports nothing (closeRetired)
+			r.timer.Stop()
+			go o.closeOnce(r)
+		}
 		list = append(list, r)
 	}
 	o.retiring = map[*KeyProvider]*retiredProvider{}
@@ -823,48 +857,85 @@ func (o *OrgKeyProviders) drop(orgID, id uint64) {
 }
 
 // retire marks a provider that left the memory, or that a lookup does not
-// add to it, and closes it later: after RetireDelay, or when Close runs
-// before. The cache calls it under its lock, so it never waits for a close.
-// After Close only a load that was on its way retires a provider, the one
-// it loaded: it is closed at once, on a goroutine of its own.
+// add to it, and has it closed, on another goroutine: the cache calls retire
+// under its lock, so it never waits for a close. Before Close begins the
+// provider is closed by a timer, after RetireDelay, or by Close when it runs
+// before. Once Close has begun no timer is started: the provider begins to
+// close at once and waits in retiring for Close, which returns its error.
+// After the last take of Close only a load that Close left behind retires a
+// provider, the one it loaded: it is closed at once too, and its error is
+// logged (closeLeft).
 func (o *OrgKeyProviders) retire(_ uint64, kp *KeyProvider) {
 	kp.retired.Store(true)
 	r := &retiredProvider{
 		kp:   kp,
 		done: make(chan struct{}),
 	}
-	o.unclosed.Add(1)
 	o.retiringMu.Lock()
-	drained := o.drained
-	if !drained {
+	o.unclosed++
+	// closed is read under retiringMu, under which Close takes its lists:
+	// it is set before the first take, so every provider with a timer is in
+	// retiring by then, or closed by its timer, and none gets one later
+	closing, drained := o.closed.Load(), o.drained
+	switch {
+	case drained:
+	case closing:
+		o.retiring[kp] = r
+	default:
 		r.timer = time.AfterFunc(o.cfg.RetireDelay, func() {
 			o.closeRetired(r)
 		})
 		o.retiring[kp] = r
 	}
 	o.retiringMu.Unlock()
-	if drained {
-		go o.closeRetired(r)
+	switch {
+	case drained:
+		go o.closeLeft(r)
+	case closing:
+		go o.closeOnce(r)
 	}
 }
 
-// closeRetired closes a retired provider when its time has come, and logs
-// its error: the timer has nobody to return it to. The provider stays in
-// retiring until its close has ended, so a Close that runs meanwhile waits
-// for it and returns its error; a provider that Close is closing is waited
-// for here, and Close returns its error.
+// closeRetired closes a retired provider when its timer fires, unless Close
+// is closing it, which it then waits for. The provider stays in retiring
+// until its close has ended. Whether Close has begun is read in the step
+// that takes the provider out: when it has not, the provider leaves
+// retiring here, Close never sees it, and the error of its close is logged,
+// since the timer has nobody to return it to. When Close has begun, the
+// provider is the one of Close, which has taken it or will: it stays where
+// it is, and this call reports nothing, also when it closed the provider
+// itself.
 func (o *OrgKeyProviders) closeRetired(r *retiredProvider) {
-	if o.closeOnce(r) && r.err != nil {
-		// by the ID of the row: nothing is asked of a provider that did not
-		// close
-		logger.KV(xlog.WARNING,
-			"reason", reasonCloseProvider,
-			"key_provider_id", xdb.IDString(r.kp.RowID),
-			"err", r.err.Error())
-	}
+	o.closeOnce(r)
 	o.retiringMu.Lock()
-	delete(o.retiring, r.kp)
+	closing := o.closed.Load()
+	if !closing {
+		delete(o.retiring, r.kp)
+	}
 	o.retiringMu.Unlock()
+	if !closing {
+		logClose(r)
+	}
+}
+
+// closeLeft closes the provider that a load retires after the last take of
+// Close, which left that load behind and has returned an error with its row:
+// the error of the close is logged
+func (o *OrgKeyProviders) closeLeft(r *retiredProvider) {
+	o.closeOnce(r)
+	logClose(r)
+}
+
+// logClose logs the error of a retired provider that did not close, by the
+// ID of its row: nothing is asked of a provider that did not close
+func logClose(r *retiredProvider) {
+	if r.err == nil {
+		return
+	}
+	logger.KV(xlog.WARNING,
+		"reason", reasonCloseProvider,
+		"key_provider_id", xdb.IDString(r.kp.RowID),
+		"err", r.err.Error())
 }
 
 // closePanicError is the error of a crypto provider whose Close panicked. It

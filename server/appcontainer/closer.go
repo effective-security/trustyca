@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -104,8 +103,12 @@ type cryptoProviders struct {
 	// of a test
 	after func(d time.Duration) <-chan time.Time
 	// open is the number of the providers that Close is closing and whose
-	// Close has not ended: once Close has returned, those it left behind
-	open atomic.Int32
+	// Close has not ended: once Close has returned, those it left behind. It
+	// changes with the done of a provider, under mu, so whoever reads it
+	// under mu sees no provider counted whose done is closed, and none
+	// missing whose done is open. The tests read it.
+	mu   sync.Mutex
+	open int
 	once sync.Once
 	err  error
 }
@@ -119,7 +122,7 @@ type closingProvider struct {
 	// Close only, or not at all.
 	name string
 	// done is closed when the Close of the provider has ended, with its
-	// error in err
+	// error in err; both change under the mu of the closer, with its count
 	done chan struct{}
 	err  error
 }
@@ -192,14 +195,18 @@ func keyProvidersCloser(providers []*ca.KeyProvider, limit time.Duration) *crypt
 // either.
 func (c *cryptoProviders) Close() error {
 	c.once.Do(func() {
-		c.open.Store(int32(len(c.closing)))
+		c.mu.Lock()
+		c.open = len(c.closing)
+		c.mu.Unlock()
 		for _, one := range c.closing {
 			go func() {
-				// counted down after done is closed: a provider that open
-				// does not count is one that Close has found closed
-				defer c.open.Add(-1)
-				defer close(one.done)
-				one.err = ca.CloseCrypto(one.prov)
+				// the provider is closed under no lock
+				err := ca.CloseCrypto(one.prov)
+				c.mu.Lock()
+				defer c.mu.Unlock()
+				one.err = err
+				c.open--
+				close(one.done)
 			}()
 		}
 		timeout := c.after(c.limit)

@@ -381,12 +381,27 @@ func requireEnded(t *testing.T, clients ...*closedClient) {
 	}
 }
 
+// unclosed returns the number of the retired providers whose close has not
+// ended, as it is under the lock with which it changes
+func (f *retireFixture) unclosed() int {
+	f.o.retiringMu.Lock()
+	defer f.o.retiringMu.Unlock()
+	return f.o.unclosed
+}
+
+// drained reports whether Close has taken its last list of providers
+func (f *retireFixture) drained() bool {
+	f.o.retiringMu.Lock()
+	defer f.o.retiringMu.Unlock()
+	return f.o.drained
+}
+
 // requireOpen waits until Close has found every provider closed but the
 // number that do not close, and requires that it has not returned
-func (f *retireFixture) requireOpen(done <-chan error, open int32) {
+func (f *retireFixture) requireOpen(done <-chan error, open int) {
 	f.t.Helper()
 	require.Eventually(f.t, func() bool {
-		return f.o.unclosed.Load() == open
+		return f.unclosed() == open
 	}, waitLimit, waitStep)
 	requireRunning(f.t, done)
 }
@@ -536,12 +551,12 @@ func TestOrgKeyProviders_Close_Blocked(t *testing.T) {
 	assert.ErrorIs(t, lerr, ErrOrgKeyProvidersClosed)
 
 	// what was left behind ends when its provider answers
-	assert.Equal(t, int32(2), f.o.unclosed.Load())
+	assert.Equal(t, 2, f.unclosed())
 	close(stuck.release)
 	close(stuckRetired.release)
 	requireEnded(t, stuck, stuckRetired)
 	require.Eventually(t, func() bool {
-		return f.o.unclosed.Load() == 0
+		return f.unclosed() == 0
 	}, waitLimit, waitStep)
 }
 
@@ -796,7 +811,7 @@ func TestOrgKeyProviders_Close_Loading(t *testing.T) {
 			require.Len(t, clients, map[bool]int{false: 1, true: 2}[tc.refresh])
 			requireEnded(t, clients...)
 			require.Eventually(t, func() bool {
-				return o.unclosed.Load() == 0
+				return f.unclosed() == 0
 			}, waitLimit, waitStep)
 			assert.Zero(t, o.loaded.Len(), "the provider is not in memory")
 			assert.Empty(t, f.waiting())
@@ -890,8 +905,9 @@ func TestOrgKeyProviders_Close_BetweenSteps(t *testing.T) {
 	require.Equal(t, gen, o.generation(loadOrg), "the generation of the lookup")
 	clients := f.clients()
 	require.Len(t, clients, 1)
-	assert.Zero(t, clients[0].closes.Load())
-	require.Len(t, f.waiting(), 1, "the provider that the memory refused is retired")
+	waiting := f.waiting()
+	require.Len(t, waiting, 1, "the provider that the memory refused waits for Close")
+	assert.Nil(t, waiting[0].timer, "no timer after Close began")
 
 	// and the rest of it
 	require.NoError(t, o.Close())
@@ -1091,7 +1107,7 @@ func TestOrgKeyProviders_Close_LoadHeld(t *testing.T) {
 			assert.Zero(t, f.loads())
 			assert.Empty(t, f.waiting())
 			// the load retired nothing more: a second close would be counted
-			assert.Zero(t, o.unclosed.Load())
+			assert.Zero(t, f.unclosed())
 			require.Len(t, f.clients(), len(clients))
 			for _, client := range clients {
 				assert.Equal(t, int32(1), client.closes.Load(), "closed once")
@@ -1138,9 +1154,13 @@ func TestOrgKeyProviders_Close_LoadBeforeMemory(t *testing.T) {
 			assert.Zero(t, o.loaded.Len(), "the provider of the load left the memory")
 			assert.Zero(t, f.loads())
 			clients := f.clients()
-			require.Len(t, f.waiting(), len(clients), "every provider is retired")
-			for _, client := range clients {
-				assert.Zero(t, client.closes.Load())
+			waiting := f.waiting()
+			require.Len(t, waiting, len(clients), "every provider waits for Close")
+			last := clients[len(clients)-1]
+			for _, r := range waiting {
+				// only what was retired before Close began has a timer
+				client, _ := r.kp.Provider.(*closedClient)
+				assert.Equal(t, client != last, r.timer != nil)
 			}
 
 			// and the rest of it
@@ -1149,7 +1169,264 @@ func TestOrgKeyProviders_Close_LoadBeforeMemory(t *testing.T) {
 				assert.Equal(t, int32(1), client.closes.Load(), "closed once")
 				assert.Equal(t, int32(1), client.ended.Load())
 			}
-			assert.Zero(t, o.unclosed.Load())
+			// the count goes down with the done that Close waited for
+			assert.Zero(t, f.unclosed())
+		})
+	}
+}
+
+// TestOrgKeyProviders_Close_Owner covers who closes a retired provider whose
+// close fails, and who reports the error, in each order of its timer or of
+// the load that retires it with the takes of Close: the provider is closed
+// once, and its error is returned by Close once and not logged, or, when
+// Close never had the provider, logged once. The test is the timer: it runs
+// closeRetired where the timer would fire. It is not parallel: the log
+// formatter is process-wide.
+func TestOrgKeyProviders_Close_Owner(t *testing.T) {
+	failure := rowError(1, closeFailure)
+	loading := "key provider " + xdb.IDString(1) + " is still being loaded: " + ErrCloseTimeout.Error()
+	// lookup returns the load of a row by a lookup
+	lookup := func(f *retireFixture, id uint64) func() (*KeyProvider, error) {
+		o, ctx, row := f.o, f.t.Context(), f.row(id, time.Now())
+		return func() (*KeyProvider, error) {
+			return o.load(ctx, o.generation(loadOrg), row)
+		}
+	}
+	// requireClosed requires that the lookup failed since Close began
+	requireClosed := func(t *testing.T, result <-chan loadResult) {
+		t.Helper()
+		res := <-result
+		require.ErrorIs(t, res.err, ErrOrgKeyProvidersClosed)
+		require.Nil(t, res.kp)
+	}
+	// requireHanded requires that the providers that were retired since
+	// Close began wait for it, with no timer
+	requireHanded := func(t *testing.T, f *retireFixture, clients ...*closedClient) {
+		t.Helper()
+		var handed []*closedClient
+		for _, r := range f.waiting() {
+			if r.timer == nil {
+				handed = append(handed, r.kp.Provider.(*closedClient))
+			}
+		}
+		require.ElementsMatch(t, clients, handed)
+	}
+	for _, tc := range []struct {
+		name string
+		// delay is the RetireDelay, an hour without it: a timer that is
+		// started by mistake then fires
+		delay time.Duration
+		// run retires the provider of row 1 over the client, whose close
+		// fails, and returns what Close returned
+		run func(t *testing.T, f *retireFixture, client *closedClient) error
+		// exp is the error of Close, and logged the number of log lines of
+		// a provider that did not close
+		exp    string
+		logged int
+	}{
+		{
+			name: "its timer closed it before Close",
+			run: func(_ *testing.T, f *retireFixture, client *closedClient) error {
+				f.o.closeRetired(f.retired(1, client))
+				return f.o.Close()
+			},
+			logged: 1,
+		},
+		{
+			name: "its timer fires before the first take",
+			run: func(t *testing.T, f *retireFixture, client *closedClient) error {
+				r := f.retired(1, client)
+				// Close as far as its first step
+				f.o.closed.Store(true)
+				f.o.closeRetired(r)
+				require.Equal(t, []*retiredProvider{r}, f.waiting(), "the provider stays for Close")
+				return f.returns("Close", f.o.Close)
+			},
+			exp: failure,
+		},
+		{
+			name: "its timer is closing it when Close begins",
+			run: func(_ *testing.T, f *retireFixture, client *closedClient) error {
+				r := f.retired(1, client.blocking())
+				fired := make(chan struct{})
+				go func() {
+					defer close(fired)
+					f.o.closeRetired(r)
+				}()
+				<-client.entered
+				done := f.closeWaiting()
+				f.requireOpen(done, 1)
+				close(client.release)
+				err := <-done
+				<-fired
+				return err
+			},
+			exp: failure,
+		},
+		{
+			name: "its timer fires between the takes",
+			run: func(t *testing.T, f *retireFixture, client *closedClient) error {
+				r := f.retired(1, client)
+				// Close waits for a load between its takes
+				entering, gate := f.hold()
+				result := f.start(lookup(f, 2))
+				<-entering
+				done := f.closeWaiting()
+				f.o.closeRetired(r)
+				requireRunning(t, done)
+				close(gate)
+				requireClosed(t, result)
+				return <-done
+			},
+			exp: failure,
+		},
+		{
+			name: "its timer fires after the last take",
+			run: func(t *testing.T, f *retireFixture, client *closedClient) error {
+				r := f.retired(1, client)
+				// Close waits for a provider after its last take
+				slow := new(closedClient).blocking()
+				f.inMemory(3, slow)
+				done := f.close()
+				<-slow.entered
+				require.Eventually(t, f.drained, waitLimit, waitStep)
+				f.o.closeRetired(r)
+				requireRunning(t, done)
+				close(slow.release)
+				return <-done
+			},
+			exp: failure,
+		},
+		{
+			name: "its timer fires after Close returned",
+			run: func(_ *testing.T, f *retireFixture, client *closedClient) error {
+				r := f.retired(1, client)
+				err := f.o.Close()
+				f.o.closeRetired(r)
+				return err
+			},
+			exp: failure,
+		},
+		{
+			name:  "its load ends before the first take",
+			delay: time.Millisecond,
+			run: func(t *testing.T, f *retireFixture, client *closedClient) error {
+				f.next = client
+				entered, release := f.holdEnd()
+				result := f.start(lookup(f, 1))
+				<-entered
+				// Close as far as its first step
+				f.o.closed.Store(true)
+				release()
+				requireClosed(t, result)
+				requireHanded(t, f, client)
+				return f.returns("Close", f.o.Close)
+			},
+			exp: failure,
+		},
+		{
+			name:  "its load ends between the takes",
+			delay: time.Millisecond,
+			run: func(t *testing.T, f *retireFixture, client *closedClient) error {
+				f.next = client
+				entering, gate := f.hold()
+				entered, release := f.holdEnd()
+				result := f.start(lookup(f, 1))
+				<-entering
+				done := f.closeWaiting()
+				close(gate)
+				// the load has retired its provider, and has not ended
+				<-entered
+				requireHanded(t, f, client)
+				// it closes at once, and stays for the last take
+				requireEnded(t, client)
+				f.requireOpen(done, 0)
+				requireHanded(t, f, client)
+				release()
+				requireClosed(t, result)
+				return <-done
+			},
+			exp: failure,
+		},
+		{
+			name:  "its load ends after the last take",
+			delay: time.Millisecond,
+			run: func(t *testing.T, f *retireFixture, client *closedClient) error {
+				f.next = client
+				entering, gate := f.hold()
+				result := f.start(lookup(f, 1))
+				<-entering
+				done := f.closeWaiting()
+				close(f.limit)
+				err := <-done
+				require.True(t, f.drained())
+				// the load that Close left behind closes its provider
+				close(gate)
+				requireClosed(t, result)
+				return err
+			},
+			exp:    loading,
+			logged: 1,
+		},
+		{
+			name:  "its timer fires and the load of another ends between the takes",
+			delay: time.Millisecond,
+			run: func(t *testing.T, f *retireFixture, client *closedClient) error {
+				r := f.retired(1, client)
+				other := new(closedClient)
+				other.err = errors.New(closeFailure)
+				f.next = other
+				entering, gate := f.hold()
+				entered, release := f.holdEnd()
+				result := f.start(lookup(f, 2))
+				<-entering
+				done := f.closeWaiting()
+				close(gate)
+				<-entered
+				requireHanded(t, f, other)
+				f.o.closeRetired(r)
+				requireEnded(t, other)
+				release()
+				requireClosed(t, result)
+				err := <-done
+				assert.Equal(t, int32(1), other.closes.Load())
+				return err
+			},
+			// the first take, then the last
+			exp: failure + "\n" + rowError(2, closeFailure),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			capture := new(logBuffer)
+			prev := xlog.GetFormatter()
+			xlog.SetFormatter(xlog.NewStringFormatter(capture))
+			t.Cleanup(func() { xlog.SetFormatter(prev) })
+			lines := func() int {
+				return strings.Count(capture.String(), "reason=close_key_provider")
+			}
+			f := newRetireFixture(t, cmp.Or(tc.delay, time.Hour))
+			client := new(closedClient)
+			client.err = errors.New(closeFailure)
+
+			err := tc.run(t, f, client)
+			if tc.exp == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.exp)
+			}
+			assert.Equal(t, err, f.o.Close(), "a later call returns the same")
+			// the provider of a load that was left behind closes on a
+			// goroutine of its own, which logs
+			requireEnded(t, client)
+			require.Eventually(t, func() bool {
+				return f.unclosed() == 0 && lines() == tc.logged
+			}, waitLimit, waitStep, "%s", capture)
+			assert.Equal(t, int32(1), client.closes.Load(), "closed once")
+			assert.Empty(t, f.waiting())
+			if tc.logged > 0 {
+				assert.Contains(t, capture.String(), "reason=close_key_provider key_provider_id="+xdb.IDString(1)+" err=")
+				assert.Contains(t, capture.String(), closeFailure)
+			}
 		})
 	}
 }
@@ -1257,7 +1534,7 @@ func TestOrgKeyProviders_Close_LoadInLog(t *testing.T) {
 				require.NotNil(t, res.kp)
 				assert.True(t, res.kp.Retired(), "what holds the provider builds again")
 			}
-			assert.Zero(t, o.unclosed.Load())
+			assert.Zero(t, f.unclosed())
 			for _, client := range clients {
 				assert.Equal(t, int32(1), client.closes.Load())
 			}
@@ -1405,7 +1682,7 @@ func TestCloseCrypto_PanicValue(t *testing.T) {
 			assert.Equal(t, 2, strings.Count(logged, "reason=close_key_provider"), logged)
 			assert.Equal(t, 2, strings.Count(logged, text), logged)
 			assert.Contains(t, logged, "func=closeProvider reason=close_key_provider key_provider_id="+xdb.IDString(3))
-			assert.Contains(t, logged, "func=closeRetired reason=close_key_provider key_provider_id="+xdb.IDString(1))
+			assert.Contains(t, logged, "func=logClose reason=close_key_provider key_provider_id="+xdb.IDString(1))
 			assert.NotContains(t, logged, "model=")
 		})
 	}
