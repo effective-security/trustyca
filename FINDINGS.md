@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-103.
+not, since an item is removed when it is fixed. The next free ID is F-109.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -39,7 +39,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-096 | internal/ca: NewRegistry, NewOrgKeyProviders | The caches of the issuer registry run until the process ends | correctness | LOW      | Open           |
 | F-098 | server/service/backend: SignCertificate | A certificate whose row the database refuses is signed first | correctness | MEDIUM   | Open           |
 | F-101 | internal/db/pgsql: Test_Ceremony, Test_Ceremony_Concurrent, Test_Issuer_Responder; server/service/backend: TestService_Ceremony_EndToEnd, TestService_OrgKeyProviders_Changed, TestService_OrgKeyProviders_OpenRole | Tests over the configured DB leave ceremonies and a profile of deleted orgs behind | test gap    | LOW      | Open           |
-| F-102 | server/appcontainer: provideCrypto, provideDb; porto/gserver: the TLS files of a listener | The form of some settings that name a file is not checked before they are read | correctness | LOW      | Open           |
 
 ## Details
 
@@ -380,18 +379,3 @@ not recreated grows with every run, and a test that reads these tables across
 orgs would see the rows of earlier runs. Fix: remove the ceremonies of the org
 in the cleanup of these tests, with one helper for the statement, and the
 profile in `Test_Issuer_Responder`.
-
-### F-102: The form of some settings that name a file is not checked
-
-`config.CheckPath` refuses the value of a setting that names a file or a folder
-when the value cannot be a path, with an error that has the name of the setting
-and not its value. It is applied to `auth.jwt_provider`, `auth.oauth2_clients`,
-the files of `cache.redis.client_tls`, `ca.profile_catalog` and the `config` of
-`ca.key_providers`. The same check is missing for `crypto_provider.default` and
-`crypto_provider.providers` (`provideCrypto`), `sql.migrations_dir`
-(`provideDb`) and the files of `server_tls` of a listener (`cert`, `key`,
-`trusted_ca`, `client_ca`, which porto reads as the listener starts): the error
-of a file that cannot be read repeats the value of the setting as it is. Fix:
-run the check on these settings where the start and the dry run both pass
-(`checkCrypto`, a check before `provideDb`, `App.loadConfig` for the
-listeners).

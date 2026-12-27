@@ -3,6 +3,7 @@ package client
 import (
 	"crypto/tls"
 	"io"
+	"io/fs"
 	"strings"
 	"time"
 
@@ -156,6 +157,28 @@ func NewFactory(cfgs []Config, ops ...Option) (Factory, error) {
 	return f, nil
 }
 
+// tlsFileError returns the error of the files of `client_tls`. For a file that
+// cannot be read it has the name of the setting and the cause, without the
+// path: the path of a file that was not read is the value of the setting as it
+// is, and a key written where the name of its file belongs passes for one. It
+// is config.UnreadPathError of the service, whose package imports this one.
+func tlsFileError(cert, key, trustedCA string, err error) error {
+	var perr *fs.PathError
+	if !errors.As(err, &perr) {
+		return err
+	}
+	setting := "client_tls"
+	switch perr.Path {
+	case trustedCA:
+		setting += ".trusted_ca"
+	case cert:
+		setting += ".cert"
+	case key:
+		setting += ".key"
+	}
+	return errors.WithMessagef(perr.Err, "%s: unable to read file", setting)
+}
+
 // NewClient dials the listener named server with the named client
 func (f *factory) NewClient(clientName, server string, ops ...Option) (*rpcclient.Client, error) {
 	var err error
@@ -191,7 +214,7 @@ func (f *factory) NewClient(clientName, server string, ops ...Option) (*rpcclien
 			tlsKey,
 			tlsCA)
 		if err != nil {
-			return nil, errors.WithMessage(err, "unable to build TLS configuration")
+			return nil, errors.WithMessage(tlsFileError(tlsCert, tlsKey, tlsCA, err), "unable to build TLS configuration")
 		}
 	}
 

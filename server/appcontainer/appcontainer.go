@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"reflect"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/pkg/discovery"
 	"github.com/effective-security/porto/pkg/revocation"
@@ -24,6 +26,7 @@ import (
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/x/configloader"
+	"github.com/effective-security/xdb"
 	"github.com/effective-security/xdb/pkg/flake"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/crypto11"
@@ -287,10 +290,14 @@ const (
 	settingProfileCatalog    = "ca.profile_catalog"
 	// with the index of the key provider
 	settingKeyProviderConfig = "ca.key_providers[%d].config"
-
-	// fileUnread is said of a file of a setting that cannot be read, before
-	// the error of the operating system without the path
-	fileUnread = "unable to read file"
+	settingCryptoDefault     = "crypto_provider.default"
+	// with the index of the location
+	settingCryptoProvider = "crypto_provider.providers[%d]"
+	settingMigrationsDir  = "sql.migrations_dir"
+	// with the name of the parameter of the address
+	settingDataSourceFile = "sql.data_source: %s"
+	// with the index of the client
+	settingClientTLS = "clients[%d].client_tls."
 )
 
 // What the file of a token provider is refused for, with the file
@@ -300,7 +307,6 @@ const (
 	tokenFileInvalidLine = tokenFileInvalid + " (line %s)"
 	// when the decoder gives no line: the document, or what a value names
 	tokenFileUnresolved = tokenFileInvalid + ", or a variable, a file or a secret that a value of it names cannot be read"
-	tokenFileUnread     = settingTokenProvider + ": " + fileUnread
 	tokenKidNoKey       = "auth.jwt_provider: %s: kid names no entry of keys"
 	tokenPrivateKey     = "auth.jwt_provider: %s: private_key cannot be loaded"
 	tokenProviderFailed = "auth.jwt_provider: %s: the provider cannot be built"
@@ -335,7 +341,12 @@ var yamlErrorLine = regexp.MustCompile("^yaml: (?:unmarshal errors:\n  )?line ([
 func tokenFileError(file string, err error) error {
 	var perr *fs.PathError
 	if errors.As(err, &perr) && perr.Path == file {
-		return errors.WithMessage(perr.Err, tokenFileUnread)
+		return config.UnreadPathError([]config.PathSetting{
+			{
+				Name: settingTokenProvider,
+				Path: file,
+			},
+		}, err)
 	}
 	text := err.Error()
 	if text == fmt.Sprintf(xpkiMissingKid, file) || text == fmt.Sprintf(xpkiMissingKeys, file) {
@@ -482,10 +493,54 @@ func provideJwt(cfg *config.Configuration, dp dataprotection.Provider, cache cac
 	return at, at, nil
 }
 
+// dataSourceFiles are the parameters of `sql.data_source` that name a file,
+// which the driver of PostgreSQL reads as it connects
+var dataSourceFiles = []string{
+	"sslcert",
+	"sslkey",
+	"sslrootcert",
+}
+
+// checkSQL checks what the `sql` section names before the DB is opened: the
+// form of the name of the folder of the migrations (config.CheckPath), and
+// that the address of the DB can be parsed. It returns the files that the
+// address names, for the error of one that cannot be read.
+//
+// The address has a password, and the error of its parser repeats the whole
+// address, so it is not returned: it is answered by a fixed text.
+func checkSQL(cfg *config.Configuration) ([]config.PathSetting, error) {
+	err := config.CheckPath(settingMigrationsDir, cfg.SQL.MigrationsDir)
+	if err != nil {
+		return nil, err
+	}
+	source, err := xdb.ParseConnectionString(cfg.SQL.DataSource)
+	if err != nil {
+		var uerr *url.Error
+		if errors.As(err, &uerr) {
+			return nil, errors.New("sql.data_source cannot be parsed as the address of a DB")
+		}
+		return nil, errors.WithMessage(err, "sql.data_source")
+	}
+	files := make([]config.PathSetting, 0, len(dataSourceFiles))
+	for _, name := range dataSourceFiles {
+		files = append(files, config.PathSetting{
+			Name: fmt.Sprintf(settingDataSourceFile, name),
+			Path: source.Params[name],
+		})
+	}
+	return files, nil
+}
+
 // provideDb opens the DB of the process, which the closer closes. The closer
 // waits for no user of the DB: its owner stops them first, and what still runs
-// then fails.
+// then fails. The settings are checked first (checkSQL), and the error of a
+// certificate or a key of the address that cannot be read has no path
+// (config.UnreadPathError). A dry run calls it too.
 func provideDb(cfg *config.Configuration, closer CloseRegistrator) (db.Provider, db.OrgsDb, db.OrgsReadonlyDb, db.CaDb, db.CaReadonlyDb, error) {
+	files, err := checkSQL(cfg)
+	if err != nil {
+		return nil, nil, nil, nil, nil, err
+	}
 	d, err := db.New(
 		cfg.SQL.DataSource,
 		cfg.SQL.MigrationsDir,
@@ -493,7 +548,7 @@ func provideDb(cfg *config.Configuration, closer CloseRegistrator) (db.Provider,
 		cfg.SQL.MigrateVersion,
 		flake.DefaultIDGenerator)
 	if err != nil {
-		return nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, config.UnreadPathError(files, err)
 	}
 	if closer != nil {
 		closer.OnClose(d)
@@ -501,7 +556,38 @@ func provideDb(cfg *config.Configuration, closer CloseRegistrator) (db.Provider,
 	return d, d, d, d, d, nil
 }
 
+// clientTLSFiles returns the files of the `client_tls` of the service client
+// at the index of `clients`, in the order in which the client reads them; it
+// does not read the other files of the section
+func clientTLSFiles(index int, tls *gserver.TLSInfo) []config.PathSetting {
+	prefix := fmt.Sprintf(settingClientTLS, index)
+	return []config.PathSetting{
+		{
+			Name: prefix + "trusted_ca",
+			Path: tls.TrustedCAFile,
+		},
+		{
+			Name: prefix + "cert",
+			Path: tls.CertFile,
+		},
+		{
+			Name: prefix + "key",
+			Path: tls.KeyFile,
+		},
+	}
+}
+
+// provideClientFactory returns the factory of the service clients of
+// `clients`. A client reads its files when a service dials with it, at the
+// first request that needs it, so only the form of their names is checked
+// here (config.CheckPath). A dry run calls it too.
 func provideClientFactory(cfg *config.Configuration) (client.Factory, error) {
+	for i := range cfg.Clients {
+		err := config.CheckPaths(clientTLSFiles(i, &cfg.Clients[i].ClientTLS))
+		if err != nil {
+			return nil, err
+		}
+	}
 	var ops []client.Option
 	// if cfg.Client.EnableCNA {
 	// 	ci := awsprov.NewCallerIdentity(awsFactory, 5*time.Minute, nil)
@@ -552,28 +638,21 @@ const (
 	cacheRedis = "redis"
 )
 
-// redisTLSFile is a file of the `client_tls` of a Redis: the name of its
-// setting and its value
-type redisTLSFile struct {
-	setting string
-	path    string
-}
-
 // redisTLSFiles returns the files of the `client_tls` of a Redis, in the
 // order in which porto reads them
-func redisTLSFiles(tls *tlsconfig.ClientTLS) []redisTLSFile {
-	return []redisTLSFile{
+func redisTLSFiles(tls *tlsconfig.ClientTLS) []config.PathSetting {
+	return []config.PathSetting{
 		{
-			setting: settingRedisTLSTrustedCA,
-			path:    tls.TrustedCAFile,
+			Name: settingRedisTLSTrustedCA,
+			Path: tls.TrustedCAFile,
 		},
 		{
-			setting: settingRedisTLSCert,
-			path:    tls.CertFile,
+			Name: settingRedisTLSCert,
+			Path: tls.CertFile,
 		},
 		{
-			setting: settingRedisTLSKey,
-			path:    tls.KeyFile,
+			Name: settingRedisTLSKey,
+			Path: tls.KeyFile,
 		},
 	}
 }
@@ -591,11 +670,9 @@ func checkCache(cfg *config.Configuration) error {
 			return errors.New("invalid redis config")
 		}
 		if rcfg.ClientTLS != nil {
-			for _, file := range redisTLSFiles(rcfg.ClientTLS) {
-				err := config.CheckPath(file.setting, file.path)
-				if err != nil {
-					return err
-				}
+			err := config.CheckPaths(redisTLSFiles(rcfg.ClientTLS))
+			if err != nil {
+				return err
 			}
 		}
 	case "memory", "default", "":
@@ -741,16 +818,10 @@ func checkRedis(rcfg *cache.RedisConfig) error {
 // and the key is the setting of a secret. Any other error is the one of
 // porto, which has at most a path that was read.
 func redisTLSError(tls *tlsconfig.ClientTLS, err error) error {
-	var perr *fs.PathError
-	if tls == nil || !errors.As(err, &perr) {
+	if tls == nil {
 		return err
 	}
-	for _, file := range redisTLSFiles(tls) {
-		if file.path != "" && file.path == perr.Path {
-			return errors.WithMessagef(perr.Err, "%s: %s", file.setting, fileUnread)
-		}
-	}
-	return err
+	return config.UnreadPathError(redisTLSFiles(tls), err)
 }
 
 // provideCache returns the cache of the deployment: Redis, which its instances
@@ -816,11 +887,22 @@ func registerPKCS11(manufacturers []string) {
 }
 
 // checkCrypto checks the list of the crypto providers of the service: it
-// needs a default one. It loads and registers nothing; provideCrypto runs
-// it, and a dry run runs it alone (DryRun).
+// needs a default one, and each entry is the name of a file, whose form is
+// checked (config.CheckPath). It loads and registers nothing; provideCrypto
+// runs it, and a dry run runs it alone (DryRun).
 func checkCrypto(cfg *config.Configuration) error {
 	if cfg.CryptoProv.Default == "" && len(cfg.CryptoProv.Providers) > 0 {
 		return errors.New("crypto_provider.default is required with crypto_provider.providers")
+	}
+	err := config.CheckPath(settingCryptoDefault, cfg.CryptoProv.Default)
+	if err != nil {
+		return err
+	}
+	for i, location := range cfg.CryptoProv.Providers {
+		err = config.CheckPath(fmt.Sprintf(settingCryptoProvider, i), location)
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -832,15 +914,16 @@ func checkCrypto(cfg *config.Configuration) error {
 // `crypto_provider.pkcs11_manufacturers` with xpki, for the process, whether
 // the configuration names a provider or not.
 func provideCrypto(cfg *config.Configuration) (*cryptoprov.Crypto, error) {
-	logger.KV(xlog.TRACE,
-		"default", cfg.CryptoProv.Default,
-		"providers", cfg.CryptoProv.Providers)
-
 	registerPKCS11(cfg.CryptoProv.PKCS11Manufacturers)
 	err := checkCrypto(cfg)
 	if err != nil {
 		return nil, err
 	}
+	// after the check: a value that it refused can be the content of a file
+	logger.KV(xlog.TRACE,
+		"default", cfg.CryptoProv.Default,
+		"providers", cfg.CryptoProv.Providers)
+
 	if cfg.CryptoProv.Default == "" {
 		return nil, nil
 	}
@@ -908,7 +991,8 @@ type StandIn struct {
 //     `crypto_provider.default` it loads a client of a KMS or a PKCS#11
 //     module, which needs the credentials, and can need the network, of an
 //     instance that runs. Nothing checks the settings of a provider without
-//     loading it; the list of the providers is checked (checkCrypto);
+//     loading it; the list of the providers and the form of the names of
+//     their files are checked (checkCrypto);
 //   - the token parser and signer, always, since they take the crypto
 //     providers: the file of `auth.jwt_provider` is loaded
 //     (loadTokenProvider) without `crypto_provider.default`, when there is

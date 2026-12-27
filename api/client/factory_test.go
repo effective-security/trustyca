@@ -3,7 +3,10 @@ package client
 import (
 	"context"
 	"crypto/tls"
+	"fmt"
 	"os"
+	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/effective-security/porto/gserver"
@@ -142,6 +145,56 @@ func TestFactory_WithTLS(t *testing.T) {
 	require.NoError(t, err)
 	defer c.Close()
 	assert.NotNil(t, c.Conn())
+}
+
+// TestFactory_UnreadFile covers a file of client_tls that cannot be read: the
+// error has the setting and the cause, and not the value, which can be a key
+// written where the name of its file belongs
+func TestFactory_UnreadFile(t *testing.T) {
+	const token = "t0ken-s3cret"
+	other := filepath.Join(t.TempDir(), "other.pem")
+	require.NoError(t, os.WriteFile(other, []byte("other\n"), 0600))
+
+	for _, tc := range []struct {
+		setting string
+		tls     gserver.TLSInfo
+	}{
+		{
+			setting: "trusted_ca",
+			tls:     gserver.TLSInfo{TrustedCAFile: token},
+		},
+		{
+			setting: "cert",
+			tls: gserver.TLSInfo{
+				CertFile: token,
+				KeyFile:  other,
+			},
+		},
+		{
+			setting: "key",
+			tls: gserver.TLSInfo{
+				CertFile: other,
+				KeyFile:  token,
+			},
+		},
+	} {
+		t.Run(tc.setting, func(t *testing.T) {
+			f, err := NewFactory([]Config{
+				{
+					Name: ClientNameCA,
+					ServerURL: map[string]string{
+						"backend": "https://localhost:1",
+					},
+					ClientTLS: tc.tls,
+				},
+			})
+			require.NoError(t, err)
+			_, _, err = f.BackendClient(ClientNameCA, "backend")
+			require.EqualError(t, err, "unable to build TLS configuration: client_tls."+tc.setting+": unable to read file: "+syscall.ENOENT.Error())
+			assert.ErrorIs(t, err, os.ErrNotExist)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+		})
+	}
 }
 
 func TestFactoryCNA(t *testing.T) {

@@ -545,6 +545,11 @@ func Test_App_DryRun_Start(t *testing.T) {
 	certificate := filepath.Join(dir, "certificate.pem")
 	require.NoError(t, os.WriteFile(certificate, []byte("-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n"), 0600))
 	const notAPath = ": a path is expected, not the content of a file: the value has a line break or another control character"
+	// serverTLS is an override with a file of the TLS of the wfe that is
+	// written as a reference
+	serverTLS := func(setting string) string {
+		return "servers: {wfe: {server_tls: {" + setting + ": 'file://" + privateKey + "'}}}\n"
+	}
 	// the error of the operating system for a file that is not there
 	notThere := syscall.ENOENT.Error()
 	// and with a seed that its loader refuses: no error has the seed
@@ -576,6 +581,11 @@ func Test_App_DryRun_Start(t *testing.T) {
 		// run has no task, and an unknown one ends the start
 		tasks string
 		args  []string
+		// sql is the sql section of the override in the place of noMigrations
+		sql string
+		// notLoaded is set when the App refuses the configuration as it loads
+		// it, before there is a container
+		notLoaded bool
 		// noSeed takes the seed of the data protection provider from the
 		// environment of both runs
 		noSeed bool
@@ -757,6 +767,74 @@ func Test_App_DryRun_Start(t *testing.T) {
 			err:      "ca.key_providers[0].config" + notAPath,
 		},
 		{
+			name:     "crypto_provider_default_reference",
+			override: "crypto_provider: {default: 'file://" + provider + "'}\n",
+			args:     wfe,
+			err:      "crypto_provider.default" + notAPath,
+		},
+		{
+			name:     "crypto_provider_providers_reference",
+			override: "crypto_provider: {default: inmem, providers: ['file://" + provider + "']}\n",
+			args:     wfe,
+			err:      "crypto_provider.providers[0]" + notAPath,
+		},
+		{
+			name: "migrations_dir_reference",
+			sql:  "sql: {migrations_dir: 'file://" + provider + "'}\n",
+			args: wfe,
+			err:  "sql.migrations_dir" + notAPath,
+		},
+		{
+			// the address of the DB may be a reference, here to a wrong
+			// file: neither run repeats what it holds
+			name: "data_source_of_another_file",
+			sql:  "sql: {migrations_dir: '', data_source: 'file://" + privateKey + "'}\n",
+			args: wfe,
+			err:  "sql.data_source cannot be parsed as the address of a DB",
+		},
+		{
+			name:      "server_tls_cert_reference",
+			override:  serverTLS("cert"),
+			args:      wfe,
+			notLoaded: true,
+			err:       "servers.wfe.server_tls.cert" + notAPath,
+		},
+		{
+			name:      "server_tls_key_reference",
+			override:  serverTLS("key"),
+			args:      wfe,
+			notLoaded: true,
+			err:       "servers.wfe.server_tls.key" + notAPath,
+		},
+		{
+			name:      "server_tls_trusted_ca_reference",
+			override:  serverTLS("trusted_ca"),
+			args:      wfe,
+			notLoaded: true,
+			err:       "servers.wfe.server_tls.trusted_ca" + notAPath,
+		},
+		{
+			name:      "server_tls_client_ca_reference",
+			override:  serverTLS("client_ca"),
+			args:      wfe,
+			notLoaded: true,
+			err:       "servers.wfe.server_tls.client_ca" + notAPath,
+		},
+		{
+			// nothing reads the files of a listener that does not start
+			name:     "server_tls_reference_of_a_disabled_listener",
+			override: serverTLS("key"),
+			args:     aia,
+		},
+		{
+			// the aia service takes the clients, which read their files when
+			// they dial
+			name:     "client_tls_key_reference",
+			override: "clients: [{name: aia, client_tls: {cert: '" + certificate + "', key: 'file://" + privateKey + "'}}]\n",
+			args:     aia,
+			err:      "clients[0].client_tls.key" + notAPath,
+		},
+		{
 			// the registry of a signing pod takes the data protection
 			// provider, and nothing else of the pod asks for it
 			name:   "seed_missing_signing_pod",
@@ -800,7 +878,7 @@ func Test_App_DryRun_Start(t *testing.T) {
 			run := func(tasks string, args ...string) error {
 				t.Helper()
 				file := filepath.Join(t.TempDir(), "override.yaml")
-				require.NoError(t, os.WriteFile(file, []byte(noMigrations+tasks+tc.override), 0600))
+				require.NoError(t, os.WriteFile(file, []byte(cmp.Or(tc.sql, noMigrations)+tasks+tc.override), 0600))
 				app := NewApp(slices.Concat(args, tc.args, []string{
 					"--cfg", cfgFile,
 					"--cfg-override", file,
@@ -810,7 +888,12 @@ func Test_App_DryRun_Start(t *testing.T) {
 				require.NotPanics(t, func() {
 					err = app.Run(nil)
 				})
-				requireNoMigrations(t, app)
+				switch {
+				case tc.notLoaded:
+					assert.Nil(t, app.cfg)
+				case tc.sql == "":
+					requireNoMigrations(t, app)
+				}
 				if err != nil {
 					// with what the container adds
 					text := fmt.Sprintf("%+v", err)
@@ -838,6 +921,42 @@ func Test_App_DryRun_Start(t *testing.T) {
 			if tc.cause != nil {
 				assert.ErrorIs(t, dryErr, tc.cause)
 			}
+		})
+	}
+}
+
+// Test_App_ServerTLS_Unread covers a file of the TLS of a listener that cannot
+// be read, which porto finds as the listener starts: the error of the start has
+// the setting and the cause and not the value, which is one line here, the
+// content of a file, and so passes for a path. A dry run does not read these
+// files.
+func Test_App_ServerTLS_Unread(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+	const token = "t0ken-s3cret"
+	oneLine := filepath.Join(t.TempDir(), "one-line.txt")
+	require.NoError(t, os.WriteFile(oneLine, []byte(token+"\n"), 0600))
+
+	for _, setting := range []string{"cert", "key", "trusted_ca", "client_ca"} {
+		t.Run(setting, func(t *testing.T) {
+			override := filepath.Join(t.TempDir(), "override.yaml")
+			require.NoError(t, os.WriteFile(override, []byte(noMigrations+
+				"tasks: []\n"+
+				"servers: {wfe: {services: [status], server_tls: {"+setting+": 'file://"+oneLine+"'}}}\n"), 0600))
+			app := NewApp([]string{
+				"--cfg", cfgFile,
+				"--cfg-override", override,
+				"--wfe-listen-url", testutils.CreateURL("https", "localhost"),
+				"--backend-listen-url", "none",
+				"--aia-listen-url", "none",
+			})
+			defer func() { assert.NoError(t, app.Close()) }()
+
+			err := app.Run(nil)
+			require.EqualError(t, err, "servers.wfe.server_tls."+setting+": unable to read file: "+syscall.ENOENT.Error())
+			assert.ErrorIs(t, err, os.ErrNotExist)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
 		})
 	}
 }

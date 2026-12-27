@@ -38,15 +38,16 @@ const serviceNotRegistered = "service factory is not registered: %q"
 // authorizer over it; the issuer registry. What such a constructor takes is
 // built, so a missing seed of the data protection provider is refused, and
 // what it checks before it builds is checked where that is a function of its
-// own: the list of the crypto providers, the file of the token provider when
-// no crypto provider can hold its key, the settings of the Redis, and the
-// settings of the registry that need no key provider. Last the dry run opens the DB, when nothing needed
-// it, which runs the migrations.
+// own: the list and the locations of the crypto providers, the file of the
+// token provider when no crypto provider can hold its key, the settings of the
+// Redis, and the settings of the registry that need no key provider. Last the
+// dry run opens the DB, when nothing needed it, which runs the migrations.
 //
 // It creates no service and no task, and opens no address. It does not check
 // the crypto providers, what the function of a factory checks when it is
-// called, what gserver.Start does after the services of a listener, and the
-// metrics. What the container opened is closed by Close.
+// called, what gserver.Start does after the services of a listener, which
+// reads the files of its TLS, and the metrics. What the container opened is
+// closed by Close.
 func (a *App) dryRun() error {
 	check, err := newChecker(a.container, appcontainer.DryRun(a.cfg))
 	if err != nil {
