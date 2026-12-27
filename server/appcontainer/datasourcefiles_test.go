@@ -18,6 +18,7 @@ import (
 
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/tests/testutils"
+	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/lib/pq"
 	"github.com/lib/pq/pqerror"
 	"github.com/stretchr/testify/assert"
@@ -1386,4 +1387,117 @@ func openDB(t *testing.T, dataSource string, params map[string]string) error {
 	}
 	require.NoError(t, d.Close())
 	return nil
+}
+
+// TestReadTokenConfig_NoRegularFile covers a token configuration file and a file
+// of a PIN that are no regular files: both settings refuse them in a dry run and
+// in a start, without a wait for a writer and without an end of the memory, and
+// the error of the PIN does not name its file
+func TestReadTokenConfig_NoRegularFile(t *testing.T) {
+	const (
+		waits = "the file is a pipe or a device"
+		null  = "the file is not a regular file"
+	)
+	dir := t.TempDir()
+	pipe := filepath.Join(dir, "s3cret")
+	require.NoError(t, syscall.Mkfifo(pipe, 0o600))
+	pinned := filepath.Join(dir, "token.yaml")
+	for name, exp := range map[string]string{
+		pipe:        waits,
+		"/dev/zero": waits,
+		os.DevNull:  null,
+	} {
+		require.NoError(t, os.WriteFile(pinned, []byte("pin: file:"+name+"\n"), 0o600))
+		for location, text := range map[string]string{
+			name:   ": " + exp,
+			pinned: ": " + pinned + ": the file of its pin: " + exp,
+		} {
+			for setting, cfg := range map[string]*config.Configuration{
+				"crypto_provider.default": {
+					CryptoProv: config.CryptoProv{Default: location},
+				},
+				"ca.key_providers: unable to load first: ca.key_providers[0].config": {
+					CA: config.CA{KeyProviders: []config.KeyProvider{{Name: "first", Config: location}}},
+				},
+			} {
+				for run, err := range map[string]error{
+					"dry run": dryRunChecks(t, cfg),
+					"start":   construct(t, cfg),
+				} {
+					require.EqualError(t, err, setting+text, run)
+					assert.NotContains(t, fmt.Sprintf("%+v", err), name, run)
+				}
+			}
+		}
+	}
+}
+
+// TestLoadTokenProvider_NoRegularFile covers the file of the token provider, and
+// a file that a value of it names, that are no regular files: a dry run and a
+// start refuse them, without a wait for a writer and without an end of the
+// memory, with and without a crypto provider of the service. The error has the
+// setting, and not the name of the file that is not read.
+func TestLoadTokenProvider_NoRegularFile(t *testing.T) {
+	const (
+		waits = "auth.jwt_provider: the file is a pipe or a device"
+		// of a file that a value names
+		unresolved = ": cannot be loaded: its content is not valid, or a variable, a file or a secret that a value of it names cannot be read"
+	)
+	dir := t.TempDir()
+	pipe := filepath.Join(dir, "s3cret")
+	require.NoError(t, syscall.Mkfifo(pipe, 0o600))
+	seed := filepath.Join(dir, "seed.yaml")
+	key := filepath.Join(dir, "key.yaml")
+	for name, exp := range map[string]string{
+		pipe:        waits,
+		"/dev/zero": waits,
+		os.DevNull:  "auth.jwt_provider: the file is not a regular file",
+	} {
+		require.NoError(t, os.WriteFile(seed, []byte("issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n    seed: file://"+name+"\n"), 0o600))
+		require.NoError(t, os.WriteFile(key, []byte("issuer: trustyca\nprivate_key: file://"+name+"\n"), 0o600))
+		for file, text := range map[string]string{
+			name: exp,
+			seed: "auth.jwt_provider: " + seed + unresolved,
+			key:  "auth.jwt_provider: " + key + unresolved,
+		} {
+			for _, provider := range []string{"", inmemcrypto.ProviderName} {
+				cfg := &config.Configuration{
+					Auth:       config.Auth{JWT: file},
+					CryptoProv: config.CryptoProv{Default: provider},
+				}
+				for run, err := range map[string]error{
+					"dry run": dryRunChecks(t, cfg),
+					"start":   construct(t, cfg),
+				} {
+					require.EqualError(t, err, text, "%s with the crypto provider %q", run, provider)
+					assert.NotContains(t, fmt.Sprintf("%+v", err), name, run)
+				}
+			}
+		}
+	}
+}
+
+// TestFindPin_NoAccess covers a name of the file of a PIN that is in the working
+// directory, in a folder that cannot be searched: it is the one that is taken,
+// and refused, as xpki does, and not the one of the same name beside the token
+// configuration
+func TestFindPin_NoAccess(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can search every folder")
+	}
+	dir, cwd := t.TempDir(), t.TempDir()
+	t.Chdir(cwd)
+	for _, folder := range []string{dir, cwd} {
+		require.NoError(t, os.Mkdir(filepath.Join(folder, "closed"), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(folder, "closed", "pin"), []byte("1234"), 0o600))
+	}
+	closed := filepath.Join(cwd, "closed")
+	require.NoError(t, os.Chmod(closed, 0))
+	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) })
+	file := filepath.Join(dir, "token.yaml")
+	require.NoError(t, os.WriteFile(file, []byte("pin: file:closed/pin\n"), 0o600))
+	_, err := readTokenConfig(settingCryptoDefault, file)
+	assert.EqualError(t, err, "crypto_provider.default: "+file+": the file of its pin: unable to read file: permission denied")
+	_, ok := requireTokenConfig(t, file)
+	assert.False(t, ok)
 }

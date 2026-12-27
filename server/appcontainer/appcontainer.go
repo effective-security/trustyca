@@ -6,10 +6,12 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -211,18 +213,103 @@ func (f *ContainerFactory) WithOAuth2ClientsProvider(p ProvideOAuth2ClientsFn) *
 // ProvideCacheFn defines Cache provider
 type ProvideCacheFn func(cfg *config.Configuration, closer CloseRegistrator) (cache.Provider, error)
 
-// CreateContainerWithDependencies returns an instance of Container
+// CreateContainerWithDependencies returns an instance of Container. It has the
+// ParserFailure of the container beside what the constructors return.
 func (f *ContainerFactory) CreateContainerWithDependencies() (*dig.Container, error) {
 	container := dig.New()
 
-	for idx, c := range f.constructors() {
-		err := container.Provide(c)
+	failure := new(ParserFailure)
+	constructors := f.constructors()
+	ofParser := parserConstructors(constructors)
+	for idx, c := range constructors {
+		var opts []dig.ProvideOption
+		if ofParser[idx] {
+			opts = append(opts, dig.WithProviderCallback(failure.record(idx)))
+		}
+		err := container.Provide(c, opts...)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to provide constructor %d: %T", idx, c)
 		}
 	}
+	err := container.Provide(func() *ParserFailure { return failure })
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to provide the record of the token parser")
+	}
 
 	return container, nil
+}
+
+// ParserFailure keeps why the container did not build the token parser when it
+// was last asked for it: the error of the constructor of the parser, or of the
+// constructor of what the parser takes, if that one failed. It is a record: it
+// changes nothing of what the container calls, and reading it calls nothing.
+//
+// gserver.Start logs this error and goes on without a parser, and the container
+// calls a constructor that failed again when its types are asked for again. So
+// who wants the error reads it here: asking for the parser again could load a
+// crypto provider again, and give another error, or none.
+type ParserFailure struct {
+	lock sync.Mutex
+	// by is the index of the constructor that returned err
+	by  int
+	err error
+}
+
+// Err returns the last error, or nothing when the constructor that returned it
+// succeeded later, or when none failed
+func (p *ParserFailure) Err() error {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	return p.err
+}
+
+// record returns what the container calls after each call of the constructor
+// with the index
+func (p *ParserFailure) record(idx int) dig.Callback {
+	return func(call dig.CallbackInfo) {
+		p.lock.Lock()
+		defer p.lock.Unlock()
+		switch {
+		case call.Error != nil:
+			p.by, p.err = idx, call.Error
+		case p.by == idx:
+			p.err = nil
+		}
+	}
+}
+
+// parserConstructors tells for each of the constructors whether the container
+// calls it to build the token parser: the one that returns the parser, and the
+// ones that return what such a constructor takes
+func parserConstructors(constructors []any) []bool {
+	needed := map[reflect.Type]bool{
+		reflect.TypeFor[jwt.Parser](): true,
+	}
+	called := make([]bool, len(constructors))
+	for more := true; more; {
+		more = false
+		for i, c := range constructors {
+			typ := reflect.TypeOf(c)
+			if called[i] || !returnsAny(typ, needed) {
+				continue
+			}
+			called[i], more = true, true
+			for in := range typ.Ins() {
+				needed[in] = true
+			}
+		}
+	}
+	return called
+}
+
+// returnsAny reports whether a function returns one of the types
+func returnsAny(fn reflect.Type, types map[reflect.Type]bool) bool {
+	for out := range fn.Outs() {
+		if types[out] {
+			return true
+		}
+	}
+	return false
 }
 
 func provideDiscovery() (discovery.Discovery, error) {
@@ -233,15 +320,17 @@ func provideDiscovery() (discovery.Discovery, error) {
 // when the configuration names no file. The crypto providers of the service
 // (crypto_provider) hold the signing key when the file names one by its URI;
 // they are nil when none is configured. provideJwt builds the parser and the
-// signer over the provider, and a dry run, which does not build them, runs
-// it alone when no crypto provider is configured (DryRun).
+// signer over the provider, and a dry run, which does not build them, runs it
+// alone with crypto providers that are described and not loaded (DryRun): the
+// error is errNotAsked then, when everything passed but the key itself, which
+// is in one of them.
 //
-// The file is loaded and the provider is built by xpki
-// (jwt.LoadProviderConfig, jwt.NewProvider). Between the two, the entries of
-// `keys` are checked when the file has no `private_key`, which is when xpki
-// reads them (checkTokenKeys), and the provider takes the seeds that were
-// checked: each replaces the seed of its entry in the configuration given to
-// xpki, which reads no source again, since a checked seed names none.
+// The file is loaded by loadTokenFile and the provider is built by xpki
+// (jwt.NewProvider). Between the two, the entries of `keys` are checked when
+// the file has no `private_key`, which is when xpki reads them
+// (checkTokenKeys), and the provider takes the seeds that were checked: each
+// replaces the seed of its entry in the configuration given to xpki, which
+// reads no source again, since a checked seed names none.
 //
 // An error names the file and has no value of it: the file holds the seeds
 // or the private key of the tokens, and the errors of the loader and of the
@@ -258,9 +347,9 @@ func loadTokenProvider(cfg *config.Configuration, crypto *cryptoprov.Crypto) (jw
 	if err != nil {
 		return nil, err
 	}
-	pcfg, err := jwt.LoadProviderConfig(file)
+	pcfg, err := loadTokenFile(file)
 	if err != nil {
-		return nil, tokenFileError(file, err)
+		return nil, err
 	}
 	withKeys := pcfg.PrivateKey == ""
 	if withKeys {
@@ -278,6 +367,56 @@ func loadTokenProvider(cfg *config.Configuration, crypto *cryptoprov.Crypto) (jw
 		return nil, tokenProviderError(file, withKeys, err)
 	}
 	return provider, nil
+}
+
+// loadTokenFile loads the file of a token provider as jwt.LoadProviderConfig
+// does, and returns the same (TestLoadTokenFile). That one opens the file, and
+// each file that a value of it names (`file://`), without a check, so a start
+// or a dry run could wait for a pipe and never end, or read a device as long as
+// there is memory. Here the file is read once by readTokenFile and what was
+// read is decoded (decodeTokenConfig), so no library opens it by its name,
+// and the files of the values are read by readTokenFile too (tokenValues).
+func loadTokenFile(file string) (*jwt.ProviderConfig, error) {
+	content, err := readTokenFile(config.PathSetting{
+		Name: settingTokenProvider,
+		Path: file,
+	})
+	if err != nil {
+		return nil, err
+	}
+	pcfg := new(jwt.ProviderConfig)
+	err = decodeTokenConfig(file, content, pcfg)
+	if err == nil {
+		err = tokenValues().ExpandAll(pcfg)
+	}
+	if err != nil {
+		return nil, tokenFileError(file, err)
+	}
+	if pcfg.PrivateKey == "" {
+		if pcfg.KeyID == "" {
+			return nil, errors.Errorf(xpkiMissingKid, file)
+		}
+		if len(pcfg.Keys) == 0 {
+			return nil, errors.Errorf(xpkiMissingKeys, file)
+		}
+	}
+	return pcfg, nil
+}
+
+// tokenValues returns what resolves the values of the file of a token
+// provider: as the functions of configloader do, but a file that a value names
+// is a regular one of maxTokenFile bytes at most. Its error is not returned to
+// the operator as it is (tokenFileError, tokenKeySeed).
+func tokenValues() *configloader.Expander {
+	return &configloader.Expander{
+		SecretProvider: configloader.SecretProviderInstance,
+		ReadFile: func(name string) ([]byte, error) {
+			return readTokenFile(config.PathSetting{
+				Name: settingTokenProvider,
+				Path: name,
+			})
+		},
+	}
 }
 
 // The settings that name a file or a folder, by the names of the
@@ -314,8 +453,8 @@ const (
 )
 
 // The errors of xpki that have no value of the file of a token provider:
-// the ones of jwt.LoadProviderConfig, with the file, and the ones of
-// jwt.NewProvider
+// the ones of jwt.LoadProviderConfig, with the file, which loadTokenFile
+// returns, and the ones of jwt.NewProvider
 const (
 	xpkiMissingKid  = "missing kid: %q"
 	xpkiMissingKeys = "missing keys: %q"
@@ -327,18 +466,24 @@ const (
 // decoder: the digits only, since the rest of the text can quote a value
 var yamlErrorLine = regexp.MustCompile("^yaml: (?:unmarshal errors:\n  )?line ([0-9]+): ")
 
-// tokenFileError returns the error of a file of a token provider that xpki
-// did not load, without a value of the file. The loader expands the values
-// and its errors quote them: the value with a variable it cannot expand,
-// the name of what a value names, the text that a decoder refuses.
+// The extensions of the files that are read as JSON and as TOML; any other one
+// is read as YAML
+const (
+	extJSON = ".json"
+	extTOML = ".toml"
+)
+
+// tokenFileError returns the error of a file of a token provider that
+// configloader did not load, without a value of the file. The loader expands
+// the values and its errors quote them: the value with a variable it cannot
+// expand, the name of what a value names, the text that a decoder refuses.
 //
-// Kept are the error of the operating system for the file itself, which is
-// the cause (os.ErrNotExist), and the errors of xpki that have the file
-// only. The first is returned with the setting and without the path: the
-// path of a file that was not read is the value of the setting as it is, and
-// a seed written where the name of the file belongs is one line that passes
-// for a path. Any other error is answered by a fixed text, with the line of
-// the document when its YAML decoder gives one.
+// Kept is the error of the operating system for the file itself, which is
+// the cause (os.ErrNotExist). It is returned with the setting and without the
+// path: the path of a file that was not read is the value of the setting as it
+// is, and a seed written where the name of the file belongs is one line that
+// passes for a path. Any other error is answered by a fixed text, with the
+// line of the document when its YAML decoder gives one.
 func tokenFileError(file string, err error) error {
 	var perr *fs.PathError
 	if errors.As(err, &perr) && perr.Path == file {
@@ -349,15 +494,25 @@ func tokenFileError(file string, err error) error {
 			},
 		}, err)
 	}
-	text := err.Error()
-	if text == fmt.Sprintf(xpkiMissingKid, file) || text == fmt.Sprintf(xpkiMissingKeys, file) {
-		return err
-	}
-	line := yamlErrorLine.FindStringSubmatch(errors.UnwrapAll(err).Error())
-	if line != nil {
-		return errors.Errorf(tokenFileInvalidLine, file, line[1])
+	line := refusedLine(file, err)
+	if line != "" {
+		return errors.Errorf(tokenFileInvalidLine, file, line)
 	}
 	return errors.Errorf(tokenFileUnresolved, file)
+}
+
+// refusedLine returns the line of the file that its YAML decoder refuses, or
+// nothing when the error gives none, and for a TOML file: xpki gives the
+// decoder a document that it made from the file, which has other lines
+func refusedLine(file string, err error) string {
+	if strings.EqualFold(filepath.Ext(file), extTOML) {
+		return ""
+	}
+	match := yamlErrorLine.FindStringSubmatch(errors.UnwrapAll(err).Error())
+	if match == nil {
+		return ""
+	}
+	return match[1]
 }
 
 // tokenProviderError returns the error of a token provider that xpki did
@@ -365,8 +520,12 @@ func tokenFileError(file string, err error) error {
 // that have none are kept, and any other is answered by a fixed text. With
 // a private key these are the errors of its parser and of its crypto
 // provider, which quote the key or its URI. With keys, which were checked,
-// xpki has no other error.
+// xpki has no other error. The error of a provider that a dry run only
+// describes is kept, for the dry run to tell it (errNotAsked).
 func tokenProviderError(file string, withKeys bool, err error) error {
+	if errors.Is(err, errNotAsked) {
+		return errors.WithStack(errNotAsked)
+	}
 	switch err.Error() {
 	case xpkiNoIssuer, xpkiNoCrypto:
 		return err
@@ -446,8 +605,9 @@ func checkTokenKeys(file, kid string, keys []*jwt.Key) ([]string, error) {
 // provider, or what the entry is refused for.
 //
 // The seed is the one of the loaded configuration, or what its source gives
-// when it names one: the source is read once, here, with the function xpki
-// calls for a seed as it builds the provider (configloader.ResolveValue).
+// when it names one: the source is read once, here, as the function that xpki
+// calls for a seed as it builds the provider reads it
+// (configloader.ResolveValue), but with the check of a file (tokenValues).
 // The error of a source is not returned, since it has the text that names
 // the source, which is the value of the seed: the entry is refused with the
 // name of the kind of its source.
@@ -466,7 +626,7 @@ func tokenKeySeed(key *jwt.Key) (seed string, problem string) {
 	case key.Seed == "":
 		return "", tokenKeyNoSeed
 	}
-	seed, err := configloader.ResolveValue(key.Seed)
+	seed, err := tokenValues().ResolveValue(key.Seed)
 	switch {
 	case err != nil:
 		return "", tokenKeySeedUnread + seedSourceName(key.Seed)
@@ -835,15 +995,65 @@ const devKMSMarker = "aws-dev-kms"
 // of an org
 const softwareProviderDescription = "Software keys, stored wrapped in the database: for development only"
 
-// setDevKMSEnv gives the AWS SDK the credentials the KMS emulators of the
-// local stack ignore, when a token configuration is one of theirs and the
-// environment has none
-func setDevKMSEnv(location string) {
-	if strings.Contains(location, devKMSMarker) && os.Getenv("AWS_ACCESS_KEY_ID") == "" {
-		os.Setenv("AWS_ACCESS_KEY_ID", "notusedbyemulator")
-		os.Setenv("AWS_SECRET_ACCESS_KEY", "notusedbyemulator")
-		os.Setenv("AWS_DEFAULT_REGION", "us-west-2")
+// envAccessKeyID is the variable that the credentials of the AWS SDK start with
+const envAccessKeyID = "AWS_ACCESS_KEY_ID"
+
+// devKMSVariables are what the AWS SDK needs for the KMS emulators of the local
+// stack, which ignore the credentials
+var devKMSVariables = map[string]string{
+	envAccessKeyID:          "notusedbyemulator",
+	"AWS_SECRET_ACCESS_KEY": "notusedbyemulator",
+	"AWS_DEFAULT_REGION":    "us-west-2",
+}
+
+// devKMSEnv is the change of the environment of the process that a constructor
+// of crypto providers makes for the KMS emulators. The environment is of every
+// AWS client of the process, so a constructor that fails puts it back
+// (restore). Only the constructors have one: a dry run changes no environment.
+type devKMSEnv struct {
+	// former has the values before the change, nil for a variable that was not
+	// set; it is nil when nothing was changed
+	former map[string]*string
+}
+
+// set gives the environment the credentials, when a token configuration is one
+// of an emulator and the environment has none
+func (e *devKMSEnv) set(locations ...string) {
+	ofEmulator := slices.ContainsFunc(locations, func(location string) bool {
+		return strings.Contains(location, devKMSMarker)
+	})
+	if !ofEmulator || os.Getenv(envAccessKeyID) != "" {
+		return
 	}
+	e.former = make(map[string]*string, len(devKMSVariables))
+	for name, value := range devKMSVariables {
+		former, ok := os.LookupEnv(name)
+		if ok {
+			e.former[name] = &former
+		} else {
+			e.former[name] = nil
+		}
+		_ = os.Setenv(name, value)
+	}
+}
+
+// restore puts back what set changed
+func (e *devKMSEnv) restore() {
+	for name, value := range e.former {
+		if value == nil {
+			_ = os.Unsetenv(name)
+		} else {
+			_ = os.Setenv(name, *value)
+		}
+	}
+	e.former = nil
+}
+
+// loadProvider loads the crypto provider with the loader of its manufacturer,
+// the providerLoader of a start
+func (e *devKMSEnv) loadProvider(location string, tc cryptoprov.TokenConfig) (cryptoprov.Provider, error) {
+	e.set(location)
+	return cryptoprov.LoadProviderFromConfig(tc)
 }
 
 // registerPKCS11 registers the PKCS#11 loader for the manufacturers; one
@@ -875,13 +1085,57 @@ func cryptoFiles(cfg *config.Configuration) []config.PathSetting {
 
 // checkCrypto checks the list of the crypto providers of the service: it
 // needs a default one, and each entry is the name of a file, whose form is
-// checked (config.CheckPath). It loads and registers nothing; provideCrypto
-// runs it, and a dry run runs it alone (DryRun).
+// checked (config.CheckPath). It loads and registers nothing.
 func checkCrypto(cfg *config.Configuration) error {
 	if cfg.CryptoProv.Default == "" && len(cfg.CryptoProv.Providers) > 0 {
 		return errors.New("crypto_provider.default is required with crypto_provider.providers")
 	}
 	return config.CheckPaths(cryptoFiles(cfg))
+}
+
+// loadCrypto returns the crypto providers of the service itself, or nil when
+// the configuration names none, with each provider as load gives it. It
+// refuses what checkCrypto does, a token configuration that cannot be read
+// (readTokenConfig), what load refuses, and two providers with one
+// manufacturer and model (cryptoprov.Crypto.Add). provideCrypto runs it with
+// devKMSEnv.loadProvider, and a dry run with describeProvider (DryRun). When it
+// fails, the providers that were loaded are closed.
+func loadCrypto(cfg *config.Configuration, load providerLoader) (_ *cryptoprov.Crypto, err error) {
+	err = checkCrypto(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.CryptoProv.Default == "" {
+		return nil, nil
+	}
+	var loaded []cryptoprov.Provider
+	defer func() {
+		if err != nil {
+			closeUnused(newCryptoProviders(settingCrypto, loaded, closeTimeout(cfg)))
+		}
+	}()
+	var crypto *cryptoprov.Crypto
+	// the default one is the first
+	for _, file := range cryptoFiles(cfg) {
+		tc, err := readTokenConfig(file.Name, file.Path)
+		if err != nil {
+			return nil, err
+		}
+		prov, err := load(file.Path, tc)
+		if err != nil {
+			return nil, errors.WithMessage(err, file.Name)
+		}
+		loaded = append(loaded, prov)
+		if crypto == nil {
+			crypto, err = cryptoprov.New(prov, nil)
+		} else {
+			err = crypto.Add(prov)
+		}
+		if err != nil {
+			return nil, errors.WithMessagef(err, addProviderFailed, file.Name)
+		}
+	}
+	return crypto, nil
 }
 
 // provideCrypto returns the crypto providers of the service itself
@@ -894,25 +1148,29 @@ func checkCrypto(cfg *config.Configuration) error {
 // The container loads the providers, so it closes them: they are registered
 // with the closer, which closes them after what was built with them (the
 // token signer of provideJwt, which has nothing to close itself). Without a
-// closer the caller closes the providers of the result. When the load fails,
-// xpki closes the ones it loaded.
-func provideCrypto(cfg *config.Configuration, closer CloseRegistrator) (*cryptoprov.Crypto, error) {
+// closer the caller closes the providers of the result.
+func provideCrypto(cfg *config.Configuration, closer CloseRegistrator) (_ *cryptoprov.Crypto, err error) {
 	registerPKCS11(cfg.CryptoProv.PKCS11Manufacturers)
-	err := checkCrypto(cfg)
+	// the list is checked before the environment is changed
+	err = checkCrypto(cfg)
 	if err != nil {
 		return nil, err
 	}
-	if cfg.CryptoProv.Default == "" {
-		return nil, nil
-	}
-	setDevKMSEnv(cfg.CryptoProv.Default)
-	for _, location := range cfg.CryptoProv.Providers {
-		setDevKMSEnv(location)
-	}
-
-	crypto, err := cryptoprov.Load(cfg.CryptoProv.Default, cfg.CryptoProv.Providers)
+	env := new(devKMSEnv)
+	defer func() {
+		if err != nil {
+			env.restore()
+		}
+	}()
+	// for every provider before the first one is loaded
+	env.set(cfg.CryptoProv.Default)
+	env.set(cfg.CryptoProv.Providers...)
+	crypto, err := loadCrypto(cfg, env.loadProvider)
 	if err != nil {
-		return nil, config.UnreadPathError(cryptoFiles(cfg), err)
+		return nil, err
+	}
+	if crypto == nil {
+		return nil, nil
 	}
 	// after the load: a value that names no file can be the content of one
 	logger.KV(xlog.TRACE,
@@ -975,20 +1233,30 @@ type StandIn struct {
 //     registers the PKCS#11 loaders of the process, and under
 //     `crypto_provider.default` it loads a client of a KMS or a PKCS#11
 //     module, which needs the credentials, and can need the network, of an
-//     instance that runs. Nothing checks the settings of a provider without
-//     loading it; the list of the providers and the form of the names of
-//     their files are checked (checkCrypto);
+//     instance that runs. What needs no provider is checked (loadCrypto): the
+//     list of the providers, their token configuration files, and that no two
+//     have one manufacturer and model;
 //   - the token parser and signer, always, since they take the crypto
-//     providers: the file of `auth.jwt_provider` is loaded
-//     (loadTokenProvider) without `crypto_provider.default`, when there is
-//     no provider to hold its key, and it is not read under it;
+//     providers: the file of `auth.jwt_provider` is loaded and checked
+//     (loadTokenProvider), but for the key itself when it is in one of the
+//     crypto providers: that the URI of the key names one is checked, and the
+//     provider is not asked for the key;
 //   - the cache and the authorizer over it, under `cache.provider: redis`:
 //     the client of a Redis can dial when it is built. Its settings are
 //     checked (checkCache, checkRedis);
 //   - the issuer registry of the CA, always: it loads the key providers of
 //     `ca.key_providers`. What it checks before it loads them is checked
-//     (checkCA). Its caches start goroutines, which the closer stops, as it
-//     stops the cleaning of the memory cache.
+//     (checkCA), and of the key providers what needs none loaded (loadKeys):
+//     their token configuration files, names, authority types and orgs, and
+//     that no two are the same. Its caches start goroutines, which the closer
+//     stops, as it stops the cleaning of the memory cache.
+//
+// The functions named here are the ones that the constructors run. Where one
+// loads a crypto provider, it is given the function that does so
+// (providerLoader), and the one of a dry run describes the provider by its
+// token configuration instead (describeProvider). So what the loader of a
+// provider refuses is not checked: a manufacturer without a loader, the
+// settings of a KMS or of a PKCS#11 module, a missing credential.
 //
 // The other constructors are called as in a start. Of them only the one of
 // the DB connects; the memory cache starts its cleaning, which the closer
@@ -997,12 +1265,16 @@ type StandIn struct {
 // with the closer: a dry run builds no crypto provider and no registry, so
 // it has none to close.
 func DryRun(cfg *config.Configuration) []StandIn {
-	noCrypto := cfg.CryptoProv.Default == ""
+	// the crypto providers of the service, described: the check of the token
+	// provider runs after the one that sets them
+	var described *cryptoprov.Crypto
 	list := []StandIn{
 		{
 			Types: []reflect.Type{reflect.TypeFor[*cryptoprov.Crypto]()},
 			Check: func(cfg *config.Configuration, _ CloseRegistrator) error {
-				return checkCrypto(cfg)
+				var err error
+				described, err = loadCrypto(cfg, describeProvider)
+				return err
 			},
 		},
 		{
@@ -1011,11 +1283,11 @@ func DryRun(cfg *config.Configuration) []StandIn {
 				reflect.TypeFor[jwt.Signer](),
 			},
 			Check: func(cfg *config.Configuration, _ dataprotection.Provider, _ cache.Provider, _ *cryptoprov.Crypto) error {
-				if !noCrypto {
+				_, err := loadTokenProvider(cfg, described)
+				if errors.Is(err, errNotAsked) {
+					// the key is in a provider that a start loads
 					return nil
 				}
-				// the constructor of the crypto providers returns none
-				_, err := loadTokenProvider(cfg, nil)
 				return err
 			},
 		},
@@ -1042,20 +1314,23 @@ func DryRun(cfg *config.Configuration) []StandIn {
 		Types: []reflect.Type{reflect.TypeFor[*ca.Registry]()},
 		Check: func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb, _ CloseRegistrator) error {
 			_, err := checkCA(cfg, dp, caDb)
+			if err != nil {
+				return err
+			}
+			_, _, err = loadKeys(cfg, dp, describeProvider)
 			return err
 		},
 	})
 }
 
 // loadKeyProviders loads the key providers of the authorities
-// (ca.key_providers) in the order of the configuration, and adds the
-// software provider last when ca.allow_software_keys allows keys that no
-// provider holds. A provider that does not load fails the start: an issuer
+// (ca.key_providers) in the order of the configuration, each crypto provider
+// as load gives it, and adds the software provider last when
+// ca.allow_software_keys allows keys that no provider holds. A provider that does not load fails the start: an issuer
 // whose key is there would fail at its first request instead. The providers
 // that were loaded before the one that fails are closed; the caller closes
 // the ones of the result (keyProvidersCloser).
-func loadKeyProviders(cfg *config.Configuration) (_ []*ca.KeyProvider, err error) {
-	registerPKCS11(cfg.CA.PKCS11Manufacturers)
+func loadKeyProviders(cfg *config.Configuration, load providerLoader) (_ []*ca.KeyProvider, err error) {
 	providers := make([]*ca.KeyProvider, 0, len(cfg.CA.KeyProviders)+1)
 	limit := closeTimeout(cfg)
 	defer func() {
@@ -1067,15 +1342,12 @@ func loadKeyProviders(cfg *config.Configuration) (_ []*ca.KeyProvider, err error
 		if kc.Config == "" {
 			return nil, errors.Errorf(settingKeyProviders+": %s has no config", kc.Name)
 		}
-		setDevKMSEnv(kc.Config)
-		prov, err := cryptoprov.LoadProvider(kc.Config)
+		var prov cryptoprov.Provider
+		tc, err := readTokenConfig(fmt.Sprintf(settingKeyProviderConfig, i), kc.Config)
+		if err == nil {
+			prov, err = load(kc.Config, tc)
+		}
 		if err != nil {
-			err = config.UnreadPathError([]config.PathSetting{
-				{
-					Name: fmt.Sprintf(settingKeyProviderConfig, i),
-					Path: kc.Config,
-				},
-			}, err)
 			return nil, errors.WithMessagef(err, settingKeyProviders+": unable to load %s", kc.Name)
 		}
 		kp, err := ca.NewKeyProvider(kc.Name, kc.Description, prov, kc.Types, kc.Orgs)
@@ -1085,12 +1357,6 @@ func loadKeyProviders(cfg *config.Configuration) (_ []*ca.KeyProvider, err error
 			return nil, errors.WithMessage(err, settingKeyProviders)
 		}
 		providers = append(providers, kp)
-		logger.KV(xlog.NOTICE,
-			"status", "key_provider_loaded",
-			"key_provider", kp.Name,
-			"kind", kp.Kind().String(),
-			"types", kc.Types,
-			"orgs", len(kp.Orgs))
 	}
 	if cfg.CA.AllowSoftwareKeys {
 		kp, err := ca.NewKeyProvider(ca.SoftwareKeyProvider, softwareProviderDescription, inmemcrypto.NewProvider(), nil, nil)
@@ -1100,6 +1366,28 @@ func loadKeyProviders(cfg *config.Configuration) (_ []*ca.KeyProvider, err error
 		providers = append(providers, kp)
 	}
 	return providers, nil
+}
+
+// loadKeys returns the key management over the key providers of the
+// authorities, each crypto provider as load gives it, and the closer of these
+// providers. It refuses what loadKeyProviders and ca.NewKeys do: a token
+// configuration that cannot be read, what load refuses, a name, an authority
+// type or an org that is not valid, two providers with one name, and one
+// crypto provider listed twice. provideCA runs it with devKMSEnv.loadProvider,
+// and a dry run with describeProvider (DryRun). When it fails, the providers
+// that were loaded are closed.
+func loadKeys(cfg *config.Configuration, dp dataprotection.Provider, load providerLoader) (*ca.Keys, *cryptoProviders, error) {
+	providers, err := loadKeyProviders(cfg, load)
+	if err != nil {
+		return nil, nil, err
+	}
+	loaded := keyProvidersCloser(providers, closeTimeout(cfg))
+	keys, err := ca.NewKeys(providers, dp)
+	if err != nil {
+		closeUnused(loaded)
+		return nil, nil, errors.WithMessage(err, settingKeyProviders)
+	}
+	return keys, loaded, nil
 }
 
 // retireGrace is how much longer than a request a replaced key provider of an
@@ -1239,19 +1527,31 @@ func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.Ca
 	if err != nil {
 		return nil, err
 	}
-	providers, err := loadKeyProviders(cfg)
+	registerPKCS11(cfg.CA.PKCS11Manufacturers)
+	env := new(devKMSEnv)
+	defer func() {
+		if err != nil {
+			env.restore()
+		}
+	}()
+	keys, loaded, err := loadKeys(cfg, dp, env.loadProvider)
 	if err != nil {
 		return nil, err
 	}
-	loaded := keyProvidersCloser(providers, closeTimeout(cfg))
 	defer func() {
 		if err != nil {
 			closeUnused(loaded)
 		}
 	}()
-	keys, err := ca.NewKeys(providers, dp)
-	if err != nil {
-		return nil, errors.WithMessage(err, settingKeyProviders)
+	loadedKeys := keys.KeyProviders()
+	for i, kc := range cfg.CA.KeyProviders {
+		kp := loadedKeys[i]
+		logger.KV(xlog.NOTICE,
+			"status", "key_provider_loaded",
+			"key_provider", kp.Name,
+			"kind", kp.Kind().String(),
+			"types", kc.Types,
+			"orgs", len(kp.Orgs))
 	}
 	if !cfg.CA.AllowSoftwareKeys {
 		keys.DisableSoftwareKeys()

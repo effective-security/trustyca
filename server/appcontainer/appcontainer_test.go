@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -539,7 +540,7 @@ func TestLoadKeyProviders(t *testing.T) {
 			},
 		},
 	}
-	providers, err := loadKeyProviders(cfg)
+	providers, err := loadKeyProviders(cfg, new(devKMSEnv).loadProvider)
 	require.NoError(t, err)
 	// the caller closes what it loads
 	closing(t).OnClose(keyProvidersCloser(providers, 0))
@@ -570,7 +571,7 @@ func TestLoadKeyProviders(t *testing.T) {
 
 	// without software keys there is no software provider
 	cfg.CA.AllowSoftwareKeys = false
-	providers, err = loadKeyProviders(cfg)
+	providers, err = loadKeyProviders(cfg, new(devKMSEnv).loadProvider)
 	require.NoError(t, err)
 	closing(t).OnClose(keyProvidersCloser(providers, 0))
 	assert.Len(t, providers, 2)
@@ -1640,9 +1641,9 @@ func TestDryRun(t *testing.T) {
 }
 
 // TestDryRun_Checks calls the checks of the stand-ins: the one of the crypto
-// providers checks their list, the one of the tokens loads their file when
-// no crypto provider is configured, the one of a Redis checks its settings,
-// and the one of the registry checks the ca section
+// providers checks their list, the one of the tokens loads their file, the one
+// of a Redis checks its settings, and the one of the registry checks the ca
+// section with the list of its key providers
 func TestDryRun_Checks(t *testing.T) {
 	check := func(cfg *config.Configuration, typ reflect.Type) any {
 		t.Helper()
@@ -1682,13 +1683,13 @@ func TestDryRun_Checks(t *testing.T) {
 	cfg.Auth.JWT = ""
 	assert.NoError(t, tokens(cfg, nil, nil, nil))
 
-	// the file can name a key of the crypto providers, which are not built:
-	// it is not read
+	// with a crypto provider too, although the file can name a key of one,
+	// which is not asked for it (TestDryRun_TokenKey)
 	cfg.Auth.JWT = missing
 	cfg.CryptoProv.Default = "inmem"
 	tokens, ok = check(cfg, reflect.TypeFor[jwt.Parser]()).(tokensCheck)
 	require.True(t, ok)
-	assert.NoError(t, tokens(cfg, nil, nil, nil))
+	assert.EqualError(t, tokens(cfg, nil, nil, nil), exp.Error())
 
 	// the checks take the closer of their constructors, and register nothing
 	cryptoCheck, ok := check(cfg, reflect.TypeFor[*cryptoprov.Crypto]()).(func(*config.Configuration, CloseRegistrator) error)
@@ -1706,16 +1707,17 @@ func TestDryRun_Checks(t *testing.T) {
 	registry := func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) error {
 		return registryCheck(cfg, dp, caDb, closer)
 	}
-	// a key provider is not loaded
+	// a key provider is not loaded, and its configuration file is read
 	cfg.CA.KeyProviders = []config.KeyProvider{
 		{
 			Name:   "issuing",
 			Config: missing,
 		},
 	}
-	assert.NoError(t, registry(cfg, nil, nil))
-	_, err = provideCA(cfg, nil, nil, closing(t))
+	err = registry(cfg, nil, nil)
 	assert.ErrorContains(t, err, "ca.key_providers: unable to load issuing")
+	_, exp = provideCA(cfg, nil, nil, closing(t))
+	assert.EqualError(t, err, exp.Error(), "the error of the constructor")
 	// what names a file or a folder with a value that cannot be a path is
 	// refused before it is read, by the dry run and by the constructor
 	const (
@@ -2081,4 +2083,208 @@ func TestCheckCache(t *testing.T) {
 	valid := redisCache(address+"/2?min_idle_conns=2&dial_timeout=3s", nil)
 	assert.NoError(t, checkCache(&config.Configuration{Cache: valid}))
 	assert.NoError(t, checkRedis(valid.Redis))
+}
+
+// TestParserFailure covers the record of why the token parser was not built: it
+// has the error of the last call of the constructor that failed, of the parser or
+// of what the parser takes, and nothing once that one succeeded. The container
+// calls the constructors as it does without the record: one that failed again,
+// each time its types are asked for again, and reading the record none.
+func TestParserFailure(t *testing.T) {
+	var calls []string
+	// the errors of the next calls, by the constructor
+	results := make(map[string][]error)
+	call := func(name string) error {
+		calls = append(calls, name)
+		next := results[name]
+		if len(next) == 0 {
+			return nil
+		}
+		results[name] = next[1:]
+		return next[0]
+	}
+	newContainer := func() *dig.Container {
+		container, err := NewContainerFactory(nil).
+			WithConfigurationProvider(func() (*config.Configuration, error) {
+				return new(config.Configuration), nil
+			}).
+			WithDataprotectionProvider(func() (dataprotection.Provider, error) { return nil, nil }).
+			WithCacheProvider(func(*config.Configuration, CloseRegistrator) (cache.Provider, error) {
+				return nil, call("cache")
+			}).
+			WithCryptoProvider(func(*config.Configuration, CloseRegistrator) (*cryptoprov.Crypto, error) {
+				return nil, call("crypto")
+			}).
+			WithJwtProvider(func(*config.Configuration, dataprotection.Provider, cache.Provider, *cryptoprov.Crypto) (jwt.Parser, jwt.Signer, error) {
+				return nil, nil, call("jwt")
+			}).
+			WithOAuth2ClientsProvider(func(*config.Configuration) (*oauth2client.Provider, error) {
+				return nil, call("clients")
+			}).
+			CreateContainerWithDependencies()
+		require.NoError(t, err)
+		return container
+	}
+	recorded := func(container *dig.Container) error {
+		var res error
+		require.NoError(t, container.Invoke(func(failure *ParserFailure) {
+			res = failure.Err()
+		}))
+		return res
+	}
+	parser := func(jwt.Parser) {}
+	container := newContainer()
+	other := newContainer()
+	assert.NoError(t, recorded(container))
+
+	first, second, third := errors.New("first"), errors.New("second"), errors.New("third")
+	results["cache"] = []error{first}
+	results["crypto"] = []error{first, second}
+	results["jwt"] = []error{third}
+	results["clients"] = []error{errors.New("clients")}
+	for i, step := range []struct {
+		ask   any
+		calls []string
+		// err is what the request returns, and recorded what the record has then
+		err      error
+		recorded error
+	}{
+		{
+			ask:      parser,
+			calls:    []string{"cache"},
+			err:      first,
+			recorded: first,
+		},
+		{
+			// not for the parser
+			ask:      func(*oauth2client.Provider) {},
+			calls:    []string{"clients"},
+			err:      results["clients"][0],
+			recorded: first,
+		},
+		{
+			ask:      parser,
+			calls:    []string{"cache", "crypto"},
+			err:      first,
+			recorded: first,
+		},
+		{
+			ask:      func(jwt.Signer) {},
+			calls:    []string{"crypto"},
+			err:      second,
+			recorded: second,
+		},
+		{
+			ask:      parser,
+			calls:    []string{"crypto", "jwt"},
+			err:      third,
+			recorded: third,
+		},
+		{
+			ask:   parser,
+			calls: []string{"jwt"},
+		},
+		{
+			ask: parser,
+		},
+	} {
+		calls = nil
+		err := container.Invoke(step.ask)
+		assert.Equal(t, step.err, dig.RootCause(err), "step %d", i)
+		got := recorded(container)
+		assert.Equal(t, step.recorded, dig.RootCause(got), "step %d", i)
+		if step.recorded != nil && step.recorded == step.err {
+			assert.ErrorContains(t, err, got.Error(), "step %d: the record is not of the request", i)
+		}
+		assert.Equal(t, step.calls, calls, "step %d", i)
+	}
+	// the record is of one container
+	assert.NoError(t, recorded(other))
+}
+
+// TestParserFailure_Parallel covers the lock of the record
+func TestParserFailure_Parallel(t *testing.T) {
+	failure := new(ParserFailure)
+	refused := errors.New("refused")
+	var wg sync.WaitGroup
+	for i := range 8 {
+		record := failure.record(i)
+		wg.Go(func() {
+			for range 100 {
+				record(dig.CallbackInfo{Error: refused})
+				err := failure.Err()
+				assert.True(t, err == nil || errors.Is(err, refused), "%v", err)
+				record(dig.CallbackInfo{})
+			}
+		})
+	}
+	wg.Wait()
+	// the last error was cleared by the constructor that gave it
+	assert.NoError(t, failure.Err())
+}
+
+// TestParserConstructors covers which constructors of the container the record
+// of the token parser is of
+func TestParserConstructors(t *testing.T) {
+	constructors := NewContainerFactory(nil).
+		WithConfigurationProvider(func() (*config.Configuration, error) { return nil, nil }).
+		constructors()
+	var got []reflect.Type
+	for i, called := range parserConstructors(constructors) {
+		if called {
+			got = append(got, reflect.TypeOf(constructors[i]).Out(0))
+		}
+	}
+	assert.ElementsMatch(t, []reflect.Type{
+		reflect.TypeFor[*config.Configuration](),
+		reflect.TypeFor[CloseRegistrator](),
+		reflect.TypeFor[jwt.Parser](),
+		reflect.TypeFor[dataprotection.Provider](),
+		reflect.TypeFor[cache.Provider](),
+		reflect.TypeFor[*cryptoprov.Crypto](),
+	}, got)
+}
+
+// TestLoadTokenFile compares what loadTokenFile returns for a file of a token
+// provider with what jwt.LoadProviderConfig does, whose place it takes
+func TestLoadTokenFile(t *testing.T) {
+	dir := t.TempDir()
+	const seedEnv = "TRUSTYCA_TEST_TOKEN_SEED"
+	t.Setenv(seedEnv, "s33d")
+	value := filepath.Join(dir, "value.txt")
+	require.NoError(t, os.WriteFile(value, []byte("of-a-file\n"), 0600))
+	for name, content := range map[string]string{
+		"seed.yaml":      "issuer: trustyca\nkid: \"1\"\ntoken_expiry: 2h\nkeys:\n  - id: \"1\"\n    seed: s33d\n",
+		"file.yaml":      "issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n    seed: file://" + value + "\n",
+		"file_part.yaml": "issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n    seed: a-${file://" + value + "}\n",
+		"variable.json":  `{"issuer": "trustyca", "kid": "1", "keys": [{"id": "1", "seed": "${` + seedEnv + `}"}]}`,
+		"source.toml":    "issuer = \"trustyca\"\nkid = \"1\"\n[[keys]]\nid = \"1\"\nseed = \"env://" + seedEnv + "\"\n",
+		"key.yaml":       "issuer: trustyca\nprivate_key: file://" + value + "\n",
+		"no_kid.yaml":    "issuer: trustyca\nkeys:\n  - id: \"1\"\n    seed: s33d\n",
+		"no_keys.yaml":   "issuer: trustyca\nkid: \"1\"\n",
+		"empty.yaml":     "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(dir, name)
+			require.NoError(t, os.WriteFile(file, []byte(content), 0600))
+			exp, expErr := jwt.LoadProviderConfig(file)
+			got, err := loadTokenFile(file)
+			assert.Equal(t, exp, got)
+			if expErr != nil {
+				assert.EqualError(t, err, expErr.Error())
+				return
+			}
+			assert.NoError(t, err)
+		})
+	}
+
+	// the bound of the file, and of one that a value names
+	long := filepath.Join(dir, "long.yaml")
+	require.NoError(t, os.WriteFile(long, []byte("issuer: "+strings.Repeat("a", maxTokenFile)), 0600))
+	_, err := loadTokenFile(long)
+	assert.EqualError(t, err, "auth.jwt_provider: the file is longer than 65536 bytes")
+	file := filepath.Join(dir, "long_value.yaml")
+	require.NoError(t, os.WriteFile(file, []byte("kid: file://"+long+"\n"), 0600))
+	_, err = loadTokenFile(file)
+	assert.EqualError(t, err, fmt.Sprintf(tokenFileUnresolved, file))
 }

@@ -7,9 +7,10 @@
 // container build what they take, in the order of the start, so it ends with
 // the cause of the error that a start would end with there. It opens the DB
 // and no address. It builds no crypto provider, no client of Redis and no
-// issuer registry: it checks the settings of the last two without building
-// them, and it builds what their constructors take. The codemap lists what it
-// checks and what it leaves to the start.
+// issuer registry: it checks their settings with the functions that their
+// constructors run, as far as these need no provider and no connection, and it
+// builds what their constructors take. The codemap lists what it checks and
+// what it leaves to the start.
 //
 // Run returns when the listeners are closed and the task runs in flight have
 // ended or their time is over. App.Close then closes what the container

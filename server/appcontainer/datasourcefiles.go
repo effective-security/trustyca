@@ -396,6 +396,23 @@ func closeFile(file config.PathSetting, f io.Closer) error {
 	return nil
 }
 
+// readLimited reads a file that was opened and closes it. No more than one byte
+// after the limit is read, also of a file that grows, and tooLong is the text of
+// the error of a longer one, for the name of the setting and the limit.
+func readLimited(file config.PathSetting, f io.ReadCloser, limit int, tooLong string) ([]byte, error) {
+	content, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	closeErr := closeFile(file, f)
+	switch {
+	case err != nil:
+		return nil, unreadFile(file, err)
+	case closeErr != nil:
+		return nil, closeErr
+	case len(content) > limit:
+		return nil, errors.Errorf(tooLong, file.Name, limit)
+	}
+	return content, nil
+}
+
 // useError returns why the driver cannot use what it opens, by its kind
 func useError(file config.PathSetting, info fs.FileInfo) error {
 	null := isNullDevice(file.Path, info)

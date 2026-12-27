@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/alecthomas/kong"
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver"
+	"github.com/effective-security/porto/gserver/roles"
 	"github.com/effective-security/porto/pkg/appinit"
 	appinitCfg "github.com/effective-security/porto/pkg/appinit/config"
 	"github.com/effective-security/porto/pkg/cache"
@@ -30,6 +32,7 @@ import (
 	trustyTasks "github.com/effective-security/trustyca/server/tasks"
 	"github.com/effective-security/x/netutil"
 	"github.com/effective-security/xlog"
+	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"go.uber.org/dig"
 )
@@ -287,6 +290,7 @@ func (a *App) Run(startedCh chan<- bool) error {
 		httpServer, err := gserver.Start(name, svcCfg, a.container, service.Factories, opts...)
 		if err != nil {
 			a.stopServers()
+			err = a.parserError(name, err)
 			// the key is the setting of a secret: the error of a file that
 			// cannot be read has the setting and not its value
 			return config.UnreadPathError(serverTLSFiles(name, svcCfg.ServerTLS), err)
@@ -417,6 +421,62 @@ func (a *App) serverOptions(name string, svcCfg *gserver.Config, invoke func(fn 
 		}
 	}
 	return opts, nil
+}
+
+// noParser is the end of the error of gserver.Start for a listener with a token
+// method when the container gave no token parser
+const noParser = ": JWT parser is required"
+
+// parserOfServer is said of the error of the token parser, with the listener
+// that needs it
+const parserOfServer = "token parser of the %s server"
+
+// checkParser asks the container for the token parser, when the listener parses
+// tokens, and returns the error of its constructor. It does not ask for a
+// listener without a token method, whose process may have no cache and no token
+// provider.
+//
+// gserver.Start asks for the parser itself, after the services of the listener
+// were made and its addresses opened, but logs the error of the constructor and
+// goes on without a parser, and then fails with an error that does not have the
+// cause. So a start does not ask here: it builds what gserver.Start does and no
+// more, and reads the error that the container kept (parserError). A dry run
+// asks where gserver.Start does, after the services.
+func checkParser(name string, svcCfg *gserver.Config, invoke func(fn any) error) error {
+	if !parsesTokens(svcCfg.IdentityMap) {
+		return nil
+	}
+	err := invoke(func(jwt.Parser) {})
+	if err != nil {
+		return errors.WithMessagef(err, parserOfServer, name)
+	}
+	return nil
+}
+
+// parserError returns the error of the token parser in the place of the one of
+// gserver.Start that says only that there is none (noParser), and any other
+// error of it as it is. The error is the one of the build that gserver.Start
+// made: the container keeps it (appcontainer.ParserFailure), and nothing is
+// built here. Without one, as from a container of another factory, the error of
+// gserver.Start stands.
+func (a *App) parserError(name string, err error) error {
+	if !strings.HasSuffix(err.Error(), noParser) {
+		return err
+	}
+	var parserErr error
+	recordErr := a.container.Invoke(func(failure *appcontainer.ParserFailure) {
+		parserErr = failure.Err()
+	})
+	if recordErr != nil || parserErr == nil {
+		return err
+	}
+	return errors.WithMessagef(parserErr, parserOfServer, name)
+}
+
+// parsesTokens reports whether an identity map has a token method, which
+// needs the token parser of the container (roles.New of porto)
+func parsesTokens(idm *roles.IdentityMap) bool {
+	return idm != nil && (idm.JWT.Enabled || idm.DPoP.Enabled)
 }
 
 // servesAuth reports whether an enabled listener has the auth service, the
@@ -665,7 +725,8 @@ func (a *App) loadConfig() error {
 // scheduleTasks adds the tasks of the configuration to the scheduler of the
 // container: a factory of server/tasks.Factories returns the function of a
 // task, which the container invokes with what the task needs. A name without
-// a factory is refused.
+// a factory is refused, and so is a schedule that the scheduler does not take
+// (server/tasks.CheckSchedule).
 //
 // A dry run gives check (checker.invoke), which has the container build what
 // the function of a task takes and does not call it: no task is created then,
@@ -683,13 +744,20 @@ func (a *App) scheduleTasks(check func(fn any) error) error {
 		invoke = a.invoke
 		a.scheduler = scheduler
 	}
-	for _, task := range a.cfg.Tasks {
+	for i, task := range a.cfg.Tasks {
 		tf := trustyTasks.Factories[task.Name]
 		if tf == nil {
 			return errors.Errorf("task not registered: %s", task.Name)
 		}
 
 		err := invoke(tf(scheduler, task.Name, task.Schedule, task.Args...))
+		// the schedule is what the function refuses itself, after the container
+		// built what it takes: a dry run does not call it, and in a start its
+		// error does not have the setting. An error of the container is kept.
+		refused := trustyTasks.CheckSchedule(task.Schedule)
+		if refused != nil && (err == nil || errors.UnwrapAll(err).Error() == errors.UnwrapAll(refused).Error()) {
+			err = errors.WithMessagef(refused, "tasks[%d].schedule", i)
+		}
 		if err != nil {
 			return errors.WithMessagef(err, "failed to create a task: %s", task.Name)
 		}

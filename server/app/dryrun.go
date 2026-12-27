@@ -6,6 +6,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver"
+	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/server/appcontainer"
 	"github.com/effective-security/trustyca/server/service"
@@ -38,17 +39,26 @@ const serviceNotRegistered = "service factory is not registered: %q"
 // authorizer over it; the issuer registry, which loads the key providers of
 // the authorities. What such a constructor takes is
 // built, so a missing seed of the data protection provider is refused, and
-// what it checks before it builds is checked where that is a function of its
-// own: the list and the locations of the crypto providers, the file of the
-// token provider when no crypto provider can hold its key, the settings of the
-// Redis, and the settings of the registry that need no key provider. Last the
-// dry run opens the DB, when nothing needed it, which runs the migrations.
+// what needs no provider and no connection is checked with the function that
+// the constructor runs: the list of the crypto providers and their token
+// configuration files, the file of the token provider, the settings of the
+// Redis, and the settings of the registry with the list and the files of its
+// key providers. Last the dry run opens the DB, when nothing needed it, which
+// runs the migrations.
 //
-// It creates no service and no task, and opens no address. It does not check
-// the crypto providers, what the function of a factory checks when it is
-// called, what gserver.Start does after the services of a listener, which
-// reads the files of its TLS, and the metrics. What the container opened is
-// closed by Close.
+// What the function of a factory refuses itself is checked beside it, with
+// the function that it runs too: the schedule of a task (scheduleTasks) and
+// the size of the cache of the aia service (service.Checks).
+//
+// After the services of a listener with a token method it asks for the token
+// parser, as gserver.Start does (checkParser).
+//
+// It creates no service and no task, and opens no address, and it changes
+// nothing of the process: not its environment and not the loaders of xpki. It
+// does not check what the loader of a crypto provider refuses, and whether a
+// provider has the key that a setting names; what else gserver.Start does after
+// the services of a listener, which reads the files of its TLS; and the
+// metrics. What the container opened is closed by Close.
 func (a *App) dryRun() error {
 	check, err := newChecker(a.container, appcontainer.DryRun(a.cfg))
 	if err != nil {
@@ -63,7 +73,11 @@ func (a *App) dryRun() error {
 		if err != nil {
 			return err
 		}
-		err = checkServices(name, svcCfg, check.invoke)
+		err = checkServices(a.cfg, name, svcCfg, check.invoke)
+		if err != nil {
+			return err
+		}
+		err = checkParser(name, svcCfg, check.invoke)
 		if err != nil {
 			return err
 		}
@@ -86,14 +100,22 @@ type noServer struct {
 
 // checkServices looks up the services of a listener in service.Factories, in
 // their order, as gserver.Start does, and gives invoke the function that the
-// factory of each returns for the container.
-func checkServices(name string, svcCfg *gserver.Config, invoke func(fn any) error) error {
+// factory of each returns for the container. After it, where the start calls
+// the function, it runs the check of the settings that the function refuses
+// itself (service.Checks).
+func checkServices(cfg *config.Configuration, name string, svcCfg *gserver.Config, invoke func(fn any) error) error {
 	for _, svc := range svcCfg.Services {
 		factory := service.Factories[svc]
 		if factory == nil {
 			return errors.Errorf(serviceNotRegistered, svc)
 		}
 		err := invoke(factory(noServer{}))
+		if err == nil {
+			check := service.Checks[svc]
+			if check != nil {
+				err = check(cfg)
+			}
+		}
 		if err != nil {
 			return errors.WithMessagef(err, "service %s of the %s server", svc, name)
 		}

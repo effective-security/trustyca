@@ -6,6 +6,14 @@
 import "github.com/effective-security/trustyca/server/service"
 ```
 
+Package service lists the services of the listeners by the names that the configuration gives them: Factories has the factory of each one, which gserver.Start of porto calls for the \`services\` of a listener.
+
+```
+server, err := gserver.Start(name, cfg, container, service.Factories, opts...)
+```
+
+A factory does nothing but return the function that the container invokes with what the service takes. A dry run of the app calls the factory and not that function, so a setting that the function refuses itself has a check in Checks, which both run.
+
 ## Index
 
 - [Variables](<#variables>)
@@ -13,6 +21,14 @@ import "github.com/effective-security/trustyca/server/service"
 
 
 ## Variables
+
+<a name="Checks"></a>Checks has, by the name of a service of Factories, the check of the settings that the function of its factory refuses itself. A dry run of the app calls it in the place of that function, after the container built what the function takes; the function runs the same check when it is called. The functions of the other services refuse no setting.
+
+```go
+var Checks = map[string]func(cfg *config.Configuration) error{
+    aia.ServiceName: aia.CheckConfig,
+}
+```
 
 <a name="Factories"></a>Factories provides map of gserver.ServiceFactory by the name of a service in the configuration of a listener. A factory does nothing but return the function that the container invokes with the dependencies of the service, and it does not use its server before that function is called: a dry run of the app calls the factory, with a server that is not started, for the parameters of that function, which it does not call.
 
@@ -31,7 +47,7 @@ var Factories = map[string]gserver.ServiceFactory{
 ```
 
 <a name="GetPublicServerURL"></a>
-## func [GetPublicServerURL](<https://github.com/effective-security/trustyca/blob/main/server/service/service.go#L39>)
+## func [GetPublicServerURL](<https://github.com/effective-security/trustyca/blob/main/server/service/service.go#L49>)
 
 ```go
 func GetPublicServerURL(r *http.Request, relativeEndpoint string) *url.URL

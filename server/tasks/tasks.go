@@ -31,6 +31,18 @@ type Factory func(
 	args ...string,
 ) any
 
+// CheckSchedule checks the schedule of a task: it is refused when
+// tasks.NewTask of porto refuses it, which is what the function of a factory
+// calls with it. It creates no task that runs. App.scheduleTasks checks each
+// schedule after the container was given that function, which a dry run does
+// not call, and tells the setting in both runs. The error is the one of porto as
+// it is: the caller adds the setting, and tells by its text whether the function
+// of the factory failed for the schedule.
+func CheckSchedule(schedule string) error {
+	_, err := tasks.NewTask(schedule)
+	return err
+}
+
 // Factories provides map of Factory by task name
 var Factories = map[string]Factory{
 	crlrenewal.TaskName:       crlrenewal.Factory,

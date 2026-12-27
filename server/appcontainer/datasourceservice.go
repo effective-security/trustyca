@@ -220,15 +220,9 @@ func driverVariable(name string) (value string, ok bool) {
 // file. No more than one byte after maxServiceFile is read, also of a file that
 // grows. Nothing of the file is kept, and the error has none of it.
 func readServiceSection(file config.PathSetting, f io.ReadCloser, service string) error {
-	content, err := io.ReadAll(io.LimitReader(f, maxServiceFile+1))
-	closeErr := closeFile(file, f)
-	switch {
-	case err != nil:
-		return unreadFile(file, err)
-	case closeErr != nil:
-		return closeErr
-	case len(content) > maxServiceFile:
-		return errors.Errorf(serviceFileLong, file.Name, maxServiceFile)
+	content, err := readLimited(file, f, maxServiceFile, serviceFileLong)
+	if err != nil {
+		return err
 	}
 	found, err := hasServiceSection(content, service)
 	if err != nil {
