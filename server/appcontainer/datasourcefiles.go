@@ -37,6 +37,10 @@ const (
 // without end: the DB is not opened with it, whatever the driver goes on without
 var errFileWaits = errors.New("the open of the file can wait without end")
 
+// errFileEmpty marks the error of a file that cannot be used and that the driver
+// reads without an error, so it goes on to the next one: the null device
+var errFileEmpty = errors.New("the file is read and has no content")
+
 // dbFileNotUsed is the reason that is logged for a file of the connection that
 // is named and that the driver goes on without
 const dbFileNotUsed = "db_file_not_used"
@@ -108,34 +112,31 @@ func dataSourceFiles(params *pq.Config) []config.PathSetting {
 //     logged.
 //   - a pipe or a device that the driver opens (errFileWaits) is an error for
 //     each of them, and also as a default file of the driver: the driver has no
-//     limit of time for a file, so the start would not end.
+//     limit of time for a file, so the start would not end. One that it does not
+//     come to open is not an error, but for a named root file.
 //
 // A default file of the driver that is not there is the normal case. The default
 // certificate and the default key are checked only when the other one of the two
 // is named, but for the pipe and the device: the driver then uses them together.
+// The default root file is checked for the pipe and the device only.
 // What the driver does not use is not checked: the files of the TLS with
 // sslinline=true, sslmode=disable or a unix socket, for which the driver sets
 // sslmode=disable, and the file of the passwords when there is a password. What
 // a file holds is left to the driver.
 func checkConnectionFiles(params *pq.Config) error {
-	var certErr error
+	var notUsed error
 	if !params.SSLInline && params.SSLMode != pq.SSLModeDisable {
-		home := driverHome()
-		err := checkRoot(params, home)
+		var err error
+		notUsed, err = checkTLSFiles(params, driverHome())
 		if err != nil {
 			return err
 		}
-		connects, err := checkClientCertificate(params, home)
-		if err != nil && !connects {
-			return err
-		}
-		certErr = err
 	}
 	err := checkPassfile(params)
 	if errors.Is(err, errFileWaits) {
 		return err
 	}
-	warnFileNotUsed(certErr)
+	warnFileNotUsed(notUsed)
 	warnFileNotUsed(err)
 	return nil
 }
@@ -160,47 +161,72 @@ func onlyWaits(err error) error {
 	return nil
 }
 
-// checkRoot checks the file of the roots of the server certificate, when one
-// is named: it must be there. home is the folder of the driver (driverHome).
-func checkRoot(params *pq.Config, home string) error {
-	root := dataSourceFile(paramRoot, params.SSLRootCert)
-	switch {
-	case root.Path == systemRoots:
-		return nil
-	case root.Path != "":
-		return checkOpens(root)
-	case home != "":
-		return onlyWaits(checkOpens(defaultFile(root, home, defaultRoot)))
+// checkTLSFiles checks the root file, the certificate of the client and its
+// key. home is the folder of the driver (driverHome), and empty when it has none.
+//
+// A named root file is checked first, whatever the driver does with the others.
+// Then the files are taken in the order of the driver (ssl of lib/pq): it goes
+// on without a certificate that is not there and does not look at the key then,
+// and it uses no TLS with a certificate or a key that it cannot read, or a key
+// whose mode it refuses, and does not come to the root file then. What a file
+// holds is not known here, so the default root file is also checked with a
+// certificate or a key that the driver cannot parse.
+//
+// notUsed is why the driver connects without the certificate or the key that is
+// named: without a certificate, or without TLS under sslmode=allow and prefer.
+func checkTLSFiles(params *pq.Config, home string) (notUsed, err error) {
+	err = checkNamedRoot(params)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	missing, certErr := clientCertificateError(params, home)
+	if errors.Is(certErr, errFileWaits) {
+		return nil, certErr
+	}
+	if missing || certErr == nil {
+		err = checkDefaultRoot(params, home)
+		if err != nil {
+			return nil, err
+		}
+	}
+	switch {
+	case params.SSLCert == "" && params.SSLKey == "":
+		return nil, nil
+	case missing, params.SSLMode == pq.SSLModeAllow, params.SSLMode == pq.SSLModePrefer:
+		return certErr, nil
+	}
+	return nil, certErr
 }
 
-// checkClientCertificate checks the certificate of the client and its key,
-// when one of them is named, as the driver takes them
-// (sslClientCertificates of lib/pq): it goes on without a certificate that is
-// not there and does not look at the key then, and it uses no TLS with a
-// certificate or a key that it cannot read, or a key whose mode it refuses.
-// home is the folder of the driver (driverHome), and empty when it has none.
-//
-// connects tells whether the driver can connect in spite of the error: without
-// the certificate, or without TLS under sslmode=allow and prefer.
-func checkClientCertificate(params *pq.Config, home string) (connects bool, err error) {
-	certNamed, keyNamed := params.SSLCert != "", params.SSLKey != ""
-	missing, err := clientCertificateError(params, home)
-	if !certNamed && !keyNamed {
-		err = onlyWaits(err)
+// checkNamedRoot checks the file of the roots of the server certificate, when
+// one is named: it must be there
+func checkNamedRoot(params *pq.Config) error {
+	if params.SSLRootCert == "" || params.SSLRootCert == systemRoots {
+		return nil
 	}
-	if err == nil || errors.Is(err, errFileWaits) {
-		return err == nil, err
+	return checkOpens(dataSourceFile(paramRoot, params.SSLRootCert))
+}
+
+// checkDefaultRoot checks that the driver does not wait for its default root
+// file, when it looks for it: none is named, and it is not for an sslmode that is
+// not set (useSSL of lib/pq). Under sslmode=allow it looks for it when it tries
+// again with TLS.
+func checkDefaultRoot(params *pq.Config, home string) error {
+	if params.SSLRootCert != "" || params.SSLMode == "" || home == "" {
+		return nil
 	}
-	return missing || params.SSLMode == pq.SSLModeAllow || params.SSLMode == pq.SSLModePrefer, err
+	root := dataSourceFile(paramRoot, params.SSLRootCert)
+	return onlyWaits(checkOpens(defaultFile(root, home, defaultRoot)))
 }
 
 // clientCertificateError returns why the driver does not use the certificate
 // and the key, in the order in which it looks at them, so a file that it does
 // not come to is not reported: the certificate is there, the mode of the key,
-// the content of the certificate, the content of the key. missing is set when
-// there is no certificate, with which the driver goes on.
+// the read of the certificate, the read of the key. It reads the key before it
+// parses the certificate (tls.LoadX509KeyPair), so it comes to the key with every
+// certificate that it can read, whatever the content: also the null device, which
+// is reported last. missing is set when there is no certificate, with which the
+// driver goes on.
 func clientCertificateError(params *pq.Config, home string) (missing bool, err error) {
 	cert := dataSourceFile(paramCert, params.SSLCert)
 	key := dataSourceFile(paramKey, params.SSLKey)
@@ -224,20 +250,24 @@ func clientCertificateError(params *pq.Config, home string) (missing bool, err e
 	if key.Path == "" && home != "" {
 		key = defaultFile(key, home, defaultKey)
 	}
-	if key.Path != "" {
+	if key.Path != "" && driverStatsKey {
 		err = checkMode(key, isKeyModeRefused, keyModeRefused)
 		if err != nil {
 			return false, err
 		}
 	}
-	err = checkOpens(cert)
-	if err != nil {
-		return false, err
+	certErr := checkOpens(cert)
+	if certErr != nil && !errors.Is(certErr, errFileEmpty) {
+		return false, certErr
 	}
 	if key.Path == "" {
 		return false, errors.Errorf(noFolderForKey, cert.Name)
 	}
-	return false, checkOpens(key)
+	err = checkOpens(key)
+	if err != nil {
+		return false, err
+	}
+	return false, certErr
 }
 
 // defaultFile returns the default file of the driver, in its folder, for a
@@ -304,28 +334,46 @@ func checkMode(file config.PathSetting, refused func(info fs.FileInfo) bool, mod
 	return errors.Errorf(modeText, file.Name)
 }
 
-// checkOpens returns why a file that the driver opens cannot be read. Only a
-// regular file is opened here: the open of a pipe waits for its writer, the one
-// of a device depends on the device, and a socket cannot be opened. The error of
-// a pipe or a device is marked with errFileWaits; the null device gives an empty
-// file at once, so it is only not a regular file.
+// checkOpens returns why a file that the driver opens cannot be used. Only a
+// regular file and the null device are opened here: the open of a pipe waits for
+// its writer, the one of another device depends on the device, and a socket
+// cannot be opened. The error of a pipe or a device is marked with errFileWaits,
+// and the one of the null device with errFileEmpty.
 func checkOpens(file config.PathSetting) error {
 	info, err := os.Stat(file.Path)
 	if err != nil {
 		return unreadFile(file, err)
 	}
-	if info.Mode()&(fs.ModeNamedPipe|fs.ModeDevice) != 0 && !isNullDevice(info) {
+	null := isNullDevice(info)
+	if info.Mode()&(fs.ModeNamedPipe|fs.ModeDevice) != 0 && !null {
 		return errors.Mark(errors.Errorf(fileWaits, file.Name), errFileWaits)
 	}
-	err = kindError(file, info)
-	if err != nil {
-		return err
+	kindErr := kindError(file, info)
+	if kindErr != nil && !null {
+		return kindErr
 	}
 	f, err := os.Open(file.Path)
 	if err != nil {
 		return unreadFile(file, err)
 	}
-	return f.Close()
+	err = closeFile(file, f)
+	if err != nil {
+		return err
+	}
+	if null {
+		return errors.Mark(kindErr, errFileEmpty)
+	}
+	return nil
+}
+
+// closeFile closes a file that was opened to check it. The error is the one of a
+// file that cannot be read, since the one of the system has the path.
+func closeFile(file config.PathSetting, f *os.File) error {
+	err := f.Close()
+	if err != nil {
+		return unreadFile(file, err)
+	}
+	return nil
 }
 
 // kindError returns the error of what is not a regular file

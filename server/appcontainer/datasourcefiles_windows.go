@@ -6,6 +6,10 @@ import (
 	"path/filepath"
 )
 
+// driverStatsKey: the driver does not look at a key before it opens the
+// certificate on Windows
+const driverStatsKey = false
+
 // isKeyModeRefused: the driver does not look at the mode of a key on Windows
 func isKeyModeRefused(fs.FileInfo) bool {
 	return false
