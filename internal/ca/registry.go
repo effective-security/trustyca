@@ -555,7 +555,9 @@ func (r *Registry) InvalidateProfile(orgID, projectID xdb.ID, label string) {
 			if !ok {
 				continue
 			}
-			if retired[row.ID.UInt64()] || respondsWith(row, responderOf(row, label), org, project, label) {
+			// the settings are read only of a row in the scope of the change
+			if retired[row.ID.UInt64()] ||
+				(inScope(row, org, project) && respondsWith(row, responderOf(row, label), org, project, label)) {
 				r.issuerLabels.Remove(key)
 			}
 		}
@@ -701,7 +703,13 @@ func (e *issuerEntry) respondsWith(orgID, projectID uint64, label string) bool {
 func respondsWith(row *model.Issuer, responder string, orgID, projectID uint64, label string) bool {
 	return responder != "" &&
 		responder == label &&
-		row.OrgID.UInt64() == orgID &&
+		inScope(row, orgID, projectID)
+}
+
+// inScope reports whether the row is of the project, or of the org or any of
+// its projects when the project is zero
+func inScope(row *model.Issuer, orgID, projectID uint64) bool {
+	return row.OrgID.UInt64() == orgID &&
 		(projectID == 0 || row.ProjectID.UInt64() == projectID)
 }
 
