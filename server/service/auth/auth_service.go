@@ -77,6 +77,9 @@ type Service struct {
 	// idpTimeout bounds a call of the callback to an identity provider
 	// (idpClient); zero is idpAPITimeout. The tests shorten it.
 	idpTimeout time.Duration
+	// idpTransport is the transport of the calls of the callback to an
+	// identity provider (newIdpTransport). The tests replace it.
+	idpTransport http.RoundTripper
 }
 
 // Factory returns a factory of the service
@@ -123,6 +126,7 @@ func Factory(server gserver.GServer) any {
 			emailProviders: providers,
 			refusedEmails:  refused,
 			lookupMX:       resolveMX,
+			idpTransport:   newIdpTransport(),
 		}
 
 		server.AddService(svc)
