@@ -1839,17 +1839,30 @@ func Test_checkParser(t *testing.T) {
 		assert.True(t, strings.HasSuffix(err.Error(), noParser), "%v", err)
 	}
 
-	// any other error of a start is kept, and so is the one of a parser that
-	// the container gives when it is asked again
+	// the error of a start is kept when the container has no record of the
+	// parser, or nothing in it, and any other error always
 	other := errors.New("address already in use")
+	missing := errors.New("unable to create roles AuthZ: jwt" + noParser)
 	app := new(App)
 	app.container = dig.New()
-	svcCfg := &gserver.Config{IdentityMap: jwtMap}
-	assert.Equal(t, other, app.parserError(config.AIAServerName, svcCfg, other))
-	missing := errors.New("unable to create roles AuthZ: jwt" + noParser)
-	assert.ErrorContains(t, app.parserError(config.AIAServerName, svcCfg, missing), "token parser of the aia server: ")
-	require.NoError(t, app.container.Provide(func() jwt.Parser { return nil }))
-	assert.Equal(t, missing, app.parserError(config.AIAServerName, svcCfg, missing))
+	assert.Equal(t, missing, app.parserError(config.AIAServerName, missing))
+	asks := 0
+	app.container, err = appcontainer.NewContainerFactory(app).
+		WithConfigurationProvider(func() (*config.Configuration, error) {
+			asks++
+			return nil, refused
+		}).
+		CreateContainerWithDependencies()
+	require.NoError(t, err)
+	assert.Equal(t, missing, app.parserError(config.AIAServerName, missing))
+	assert.Zero(t, asks)
+	// the build that gserver.Start makes
+	assert.Error(t, app.invoke(func(jwt.Parser) {}))
+	assert.Equal(t, other, app.parserError(config.AIAServerName, other))
+	err = app.parserError(config.AIAServerName, missing)
+	assert.ErrorIs(t, err, refused)
+	assert.ErrorContains(t, err, "token parser of the aia server: ")
+	assert.Equal(t, 1, asks)
 }
 
 // vendorProvider is a crypto provider of a vendor of the test, whose signing
@@ -1868,6 +1881,11 @@ func (p *vendorProvider) GetKey(context.Context, string) (stdcrypto.PrivateKey, 
 // the listener, as gserver.Start does. The crypto provider of the key of the
 // tokens is of a vendor that only ca.pkcs11_manufacturers names, which the
 // constructor of the issuer registry registers.
+//
+// An earlier listener whose identity map has no token method changes nothing of
+// it: gserver.Start asks for the parser for that one too, before the vendor is
+// registered, and goes on without it, and the container builds the parser when
+// the listener that needs it asks again.
 func Test_App_Start_ParserAfterServices(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
@@ -1882,81 +1900,124 @@ func Test_App_Start_ParserAfterServices(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, []byte(content), 0600))
 		return path
 	}
-	override := put("override.yaml", noMigrations+
-		"cache: {provider: memory}\n"+
-		"crypto_provider: {default: '"+put("vendor.yaml", "manufacturer: "+vendor+"\nmodel: svc\n")+"'}\n"+
-		"auth: {jwt_provider: '"+put("tokens.yaml", "issuer: trustyca\nprivate_key: 'pkcs11:manufacturer="+vendor+";model=svc;serial=1;id=1;type=private'\n")+"'}\n"+
-		"ca: {pkcs11_manufacturers: ['"+vendor+"']}\n"+
-		"servers: {backend: {identity_map: {jwt: {enabled: true}}}}\n"+
-		"tasks: [{name: unknown}]\n")
-
-	app := NewApp([]string{
-		"--cfg", cfgFile,
-		"--cfg-override", override,
-		"--wfe-listen-url", "none",
-		"--aia-listen-url", "none",
-		"--backend-listen-url", testutils.CreateURL("http", "localhost"),
-	})
-	var built []string
-	app.WithContainerFactory(func() (*dig.Container, error) {
-		return appcontainer.NewContainerFactory(app).
-			WithConfigurationProvider(app.Configuration).
-			WithCAProvider(func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb, closer appcontainer.CloseRegistrator) (*ca.Registry, error) {
-				built = append(built, "registry")
-				for _, manufacturer := range cfg.CA.PKCS11Manufacturers {
-					err := cryptoprov.Register(manufacturer, func(tc cryptoprov.TokenConfig) (cryptoprov.Provider, error) {
-						built = append(built, "provider")
-						return &vendorProvider{
-							closedProvider: closedProvider{
-								Provider: inmemcrypto.NewProvider(),
-								cfg:      tc,
-								closed:   func(string) {},
-							},
-							key: key,
-						}, nil
-					})
-					if err != nil {
-						return nil, err
-					}
+	settings := noMigrations +
+		"cache: {provider: memory}\n" +
+		"crypto_provider: {default: '" + put("vendor.yaml", "manufacturer: "+vendor+"\nmodel: svc\n") + "'}\n" +
+		"auth: {jwt_provider: '" + put("tokens.yaml", "issuer: trustyca\nprivate_key: 'pkcs11:manufacturer="+vendor+";model=svc;serial=1;id=1;type=private'\n") + "'}\n" +
+		"ca: {pkcs11_manufacturers: ['" + vendor + "']}\n" +
+		"tasks: [{name: unknown}]\n"
+	for name, tc := range map[string]struct {
+		servers string
+		// the listeners beside the backend that are enabled
+		aia bool
+		wfe bool
+	}{
+		"services_of_the_listener": {
+			servers: "servers: {backend: {identity_map: {jwt: {enabled: true}}}}\n",
+		},
+		"services_of_an_earlier_listener": {
+			servers: "servers: {aia: {services: [status], identity_map: {debug_logs: true}}, wfe: {services: [status]}}\n",
+			aia:     true,
+			wfe:     true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// the vendor is of the process
+			_, _ = cryptoprov.Unregister(vendor)
+			url := func(enabled bool) string {
+				if enabled {
+					return testutils.CreateURL("http", "localhost")
 				}
-				keys, err := ca.NewKeys(nil, dp)
-				if err != nil {
-					return nil, err
-				}
-				registry := ca.NewRegistry(caDb, keys, ca.Options{})
-				closer.OnClose(registry)
-				return registry, nil
-			}).
-			CreateContainerWithDependencies()
-	})
-	defer func() { assert.NoError(t, app.Close()) }()
-	assert.EqualError(t, app.Run(nil), "task not registered: unknown", "the listener started")
-	assert.Equal(t, []string{"registry", "provider"}, built)
+				return "none"
+			}
+			app := NewApp([]string{
+				"--cfg", cfgFile,
+				"--cfg-override", put(name+".yaml", settings+tc.servers),
+				"--wfe-listen-url", url(tc.wfe),
+				"--aia-listen-url", url(tc.aia),
+				"--backend-listen-url", url(true),
+			})
+			var built []string
+			app.WithContainerFactory(func() (*dig.Container, error) {
+				return appcontainer.NewContainerFactory(app).
+					WithConfigurationProvider(app.Configuration).
+					WithCAProvider(func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb, closer appcontainer.CloseRegistrator) (*ca.Registry, error) {
+						built = append(built, "registry")
+						for _, manufacturer := range cfg.CA.PKCS11Manufacturers {
+							err := cryptoprov.Register(manufacturer, func(tc cryptoprov.TokenConfig) (cryptoprov.Provider, error) {
+								built = append(built, "provider")
+								return &vendorProvider{
+									closedProvider: closedProvider{
+										Provider: inmemcrypto.NewProvider(),
+										cfg:      tc,
+										closed:   func(string) {},
+									},
+									key: key,
+								}, nil
+							})
+							if err != nil {
+								return nil, err
+							}
+						}
+						keys, err := ca.NewKeys(nil, dp)
+						if err != nil {
+							return nil, err
+						}
+						registry := ca.NewRegistry(caDb, keys, ca.Options{})
+						closer.OnClose(registry)
+						return registry, nil
+					}).
+					CreateContainerWithDependencies()
+			})
+			defer func() { assert.NoError(t, app.Close()) }()
+			assert.EqualError(t, app.Run(nil), "task not registered: unknown", "the listener started")
+			assert.Equal(t, []string{"registry", "provider"}, built)
+		})
+	}
 }
 
-// Test_App_Start_ParserOnce covers a start that fails for the token parser of a
-// listener without the auth service: the crypto provider of the key of the tokens
-// is loaded once, since a load is a login, and the error is the one of that load,
-// while a second one would succeed or fail for another reason
-func Test_App_Start_ParserOnce(t *testing.T) {
+// Test_App_Start_ParserError covers a start that fails for the token parser of a
+// listener without the auth service. It loads the crypto provider of the key of
+// the tokens as often as gserver.Start asks for the parser and no more, since a
+// load is a login: once for each listener with an identity map, up to the one
+// that fails. The error is the one of the last of these loads, while a next one
+// would succeed or fail for another reason.
+func Test_App_Start_ParserError(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
 	require.NoError(t, err)
-	first := errors.New("the first load failed")
-	for name, second := range map[string]error{
-		"second_succeeds": nil,
-		"second_fails":    errors.New("the second load failed"),
+	for _, tc := range []struct {
+		name string
+		aia  string
+		// loads is how often a start loads the provider
+		loads int
+		// succeeds is set when a load after these would succeed
+		succeeds bool
+	}{
+		{
+			name:     "next_succeeds",
+			loads:    1,
+			succeeds: true,
+		},
+		{
+			name:  "next_fails",
+			loads: 1,
+		},
+		{
+			// the identity map of the first listener has no token method
+			name:     "second_listener",
+			aia:      "aia: {services: [status], identity_map: {debug_logs: true}}, ",
+			loads:    2,
+			succeeds: true,
+		},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			manufacturer := "trustyca-test-" + guid.MustCreate()
 			loads := 0
 			require.NoError(t, cryptoprov.Register(manufacturer, func(cfg cryptoprov.TokenConfig) (cryptoprov.Provider, error) {
 				loads++
-				switch {
-				case loads == 1:
-					return nil, first
-				case second != nil:
-					return nil, second
+				if loads <= tc.loads || !tc.succeeds {
+					return nil, errors.Errorf("load %d failed", loads)
 				}
 				return &closedProvider{
 					Provider: inmemcrypto.NewProvider(),
@@ -1972,20 +2033,23 @@ func Test_App_Start_ParserOnce(t *testing.T) {
 			require.NoError(t, os.WriteFile(override, []byte(noMigrations+
 				"cache: {provider: memory}\n"+
 				"crypto_provider: {default: '"+token+"'}\n"+
-				"servers: {wfe: {services: [status]}}\n"), 0600))
+				"servers: {"+tc.aia+"wfe: {services: [status]}}\n"), 0600))
+			aia := "none"
+			if tc.aia != "" {
+				aia = testutils.CreateURL("http", "localhost")
+			}
 			app := NewApp([]string{
 				"--cfg", cfgFile,
 				"--cfg-override", override,
 				"--wfe-listen-url", testutils.CreateURL("http", "localhost"),
 				"--backend-listen-url", "none",
-				"--aia-listen-url", "none",
+				"--aia-listen-url", aia,
 			})
 			defer func() { assert.NoError(t, app.Close()) }()
 			err := app.Run(nil)
-			assert.ErrorIs(t, err, first)
+			assert.Equal(t, tc.loads, loads)
 			assert.ErrorContains(t, err, "token parser of the wfe server: ")
-			assert.EqualError(t, dig.RootCause(err), "crypto_provider.default: the first load failed")
-			assert.Equal(t, 1, loads)
+			assert.EqualError(t, dig.RootCause(err), fmt.Sprintf("crypto_provider.default: load %d failed", tc.loads))
 		})
 	}
 }

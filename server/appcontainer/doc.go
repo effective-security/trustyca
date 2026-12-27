@@ -1,11 +1,12 @@
 // Package appcontainer builds the dependency container of a process: the
 // configuration, the DB, the cache, the token parser and signer, the
 // authorizer, the clients of the other services and the issuer registry of the
-// CA. A dependency is created when it is first asked for, once: one that could
-// not be created gives its first error to each request. One that holds
-// resources is registered with the closer, which closes them in the reverse
-// order: the DB, the cache, the crypto providers of the service, and the
-// issuer registry before the key providers of the authorities, which the
+// CA. A dependency is created when it is first asked for, and kept; one that
+// could not be created is tried again when it is asked for again, and the last
+// error of the token parser is kept for the start (ParserFailure). One that
+// holds resources is registered with the closer, which closes them in the
+// reverse order: the DB, the cache, the crypto providers of the service, and
+// the issuer registry before the key providers of the authorities, which the
 // container loads and so closes. The closer waits for the crypto providers of
 // a setting to close for a limit only (the longest timeout.shutdown of the
 // listeners that are not disabled): one that does not close in time is an

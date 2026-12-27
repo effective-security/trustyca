@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-139.
+not, since an item is removed when it is fixed. The next free ID is F-140.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -43,6 +43,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open | A file of the DB connection that is replaced after its check is not seen | correctness | LOW      | Open           |
 | F-137 | server/appcontainer: describeProvider, loadProvider | A token configuration of a manufacturer without a loader passes the dry run | correctness | LOW      | Open           |
 | F-138 | porto/gserver: Server.resolveDependencies | A listener whose identity map has no token method builds the token parser, and only logs its error | correctness | LOW      | Open           |
+| F-139 | x/configloader; internal/config: LoadOAuth2Clients; internal/ca/pbconv: LoadProfile; server/appcontainer: checkRedis, checkSQL | The dry run and the start read some files of the configuration without a check of their kind or size | correctness | LOW      | Open           |
 
 ## Details
 
@@ -435,6 +436,29 @@ crypto providers of `crypto_provider`, that nothing in it uses, and when one of
 them cannot be built the start logs `jwt.Parser not provided` as an ERROR and
 goes on. The dry run does not check them for such a listener, and passes as the
 start does. Fix: in porto, ask for the parser only when the identity map has a
-token method, and return its error then. `App.parserError`, which asks for the
-parser again after such a start failed, can go then; the dry run keeps its own
-question until porto has the function of RM-018.
+token method, and return its error then. `App.parserError`, which reads the
+error that the container recorded (`appcontainer.ParserFailure`), can go then
+with that record; the dry run keeps its own question until porto has the
+function of RM-018.
+
+### F-139: The dry run and the start read some files of the configuration without a check of their kind or size
+
+The files of the crypto providers and of the token provider are opened without a
+wait and must be regular files of a limited length (`readTokenFile`). Other files
+are read by a library by their name, so the start and the dry run wait for one
+that is a pipe, and read a device or a very long file as far as there is memory:
+
+- the configuration file, its overrides and its `.hostmap` file;
+- a file that a value of the configuration, of `auth.oauth2_clients` or
+  `sql.data_source` names with `file://`, which is read up to 16 MiB, but can be
+  a pipe;
+- the file of `auth.oauth2_clients` (`oauth2client.LoadConfig`);
+- the files of the folders `ca.profile_catalog` (`LoadProfile`) and
+  `sql.migrations_dir` (xdb);
+- the `cert`, `key` and `trusted_ca` of `cache.redis.client_tls`.
+
+The files of the TLS and of the passwords of the DB connection are checked before
+the driver reads them, but for their length. The operator writes these settings,
+so a wrong one is the only cause. Fix: check each file as `loadTokenFile` does, or
+give `configloader` a reader with the check (`Expander.ReadFile` has one for
+`file://` only).

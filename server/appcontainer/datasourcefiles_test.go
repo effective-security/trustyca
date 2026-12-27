@@ -18,6 +18,7 @@ import (
 
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/tests/testutils"
+	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/lib/pq"
 	"github.com/lib/pq/pqerror"
 	"github.com/stretchr/testify/assert"
@@ -1424,6 +1425,51 @@ func TestReadTokenConfig_NoRegularFile(t *testing.T) {
 					"start":   construct(t, cfg),
 				} {
 					require.EqualError(t, err, setting+text, run)
+					assert.NotContains(t, fmt.Sprintf("%+v", err), name, run)
+				}
+			}
+		}
+	}
+}
+
+// TestLoadTokenProvider_NoRegularFile covers the file of the token provider, and
+// a file that a value of it names, that are no regular files: a dry run and a
+// start refuse them, without a wait for a writer and without an end of the
+// memory, with and without a crypto provider of the service. The error has the
+// setting, and not the name of the file that is not read.
+func TestLoadTokenProvider_NoRegularFile(t *testing.T) {
+	const (
+		waits = "auth.jwt_provider: the file is a pipe or a device"
+		// of a file that a value names
+		unresolved = ": cannot be loaded: its content is not valid, or a variable, a file or a secret that a value of it names cannot be read"
+	)
+	dir := t.TempDir()
+	pipe := filepath.Join(dir, "s3cret")
+	require.NoError(t, syscall.Mkfifo(pipe, 0o600))
+	seed := filepath.Join(dir, "seed.yaml")
+	key := filepath.Join(dir, "key.yaml")
+	for name, exp := range map[string]string{
+		pipe:        waits,
+		"/dev/zero": waits,
+		os.DevNull:  "auth.jwt_provider: the file is not a regular file",
+	} {
+		require.NoError(t, os.WriteFile(seed, []byte("issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n    seed: file://"+name+"\n"), 0o600))
+		require.NoError(t, os.WriteFile(key, []byte("issuer: trustyca\nprivate_key: file://"+name+"\n"), 0o600))
+		for file, text := range map[string]string{
+			name: exp,
+			seed: "auth.jwt_provider: " + seed + unresolved,
+			key:  "auth.jwt_provider: " + key + unresolved,
+		} {
+			for _, provider := range []string{"", inmemcrypto.ProviderName} {
+				cfg := &config.Configuration{
+					Auth:       config.Auth{JWT: file},
+					CryptoProv: config.CryptoProv{Default: provider},
+				}
+				for run, err := range map[string]error{
+					"dry run": dryRunChecks(t, cfg),
+					"start":   construct(t, cfg),
+				} {
+					require.EqualError(t, err, text, "%s with the crypto provider %q", run, provider)
 					assert.NotContains(t, fmt.Sprintf("%+v", err), name, run)
 				}
 			}

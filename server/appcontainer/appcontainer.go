@@ -213,49 +213,103 @@ func (f *ContainerFactory) WithOAuth2ClientsProvider(p ProvideOAuth2ClientsFn) *
 // ProvideCacheFn defines Cache provider
 type ProvideCacheFn func(cfg *config.Configuration, closer CloseRegistrator) (cache.Provider, error)
 
-// CreateContainerWithDependencies returns an instance of Container. Each
-// constructor is called once at most, also one that fails (onceConstructor).
+// CreateContainerWithDependencies returns an instance of Container. It has the
+// ParserFailure of the container beside what the constructors return.
 func (f *ContainerFactory) CreateContainerWithDependencies() (*dig.Container, error) {
 	container := dig.New()
 
-	for idx, c := range f.constructors() {
-		// the errors of the container name the constructor, and not the
-		// function that stands for it
-		err := container.Provide(onceConstructor(c), dig.LocationForPC(reflect.ValueOf(c).Pointer()))
+	failure := new(ParserFailure)
+	constructors := f.constructors()
+	ofParser := parserConstructors(constructors)
+	for idx, c := range constructors {
+		var opts []dig.ProvideOption
+		if ofParser[idx] {
+			opts = append(opts, dig.WithProviderCallback(failure.record(idx)))
+		}
+		err := container.Provide(c, opts...)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to provide constructor %d: %T", idx, c)
 		}
+	}
+	err := container.Provide(func() *ParserFailure { return failure })
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to provide the record of the token parser")
 	}
 
 	return container, nil
 }
 
-// onceConstructor returns a function with the type of a constructor that calls
-// the constructor the first time, and then returns what that call returned, the
-// error included.
+// ParserFailure keeps why the container did not build the token parser when it
+// was last asked for it: the error of the constructor of the parser, or of the
+// constructor of what the parser takes, if that one failed. It is a record: it
+// changes nothing of what the container calls, and reading it calls nothing.
 //
-// The container keeps what a constructor gave, but calls one that failed again
-// when its types are asked for again. The crypto providers of the service, the
-// token parser and the issuer registry load or ask a crypto provider, and a
-// second load is a second login, which can use up an attempt of a token with a
-// wrong PIN; the DB and the cache connect; and a second call can fail for another
-// reason, or for none, and so hide the first one. So the outcome is kept for
-// every constructor, in the container that it is made for. A constructor that
-// panics has no outcome.
-func onceConstructor(constructor any) any {
-	fn := reflect.ValueOf(constructor)
-	var (
-		lock    sync.Mutex
-		outcome []reflect.Value
-	)
-	return reflect.MakeFunc(fn.Type(), func(args []reflect.Value) []reflect.Value {
-		lock.Lock()
-		defer lock.Unlock()
-		if outcome == nil {
-			outcome = fn.Call(args)
+// gserver.Start logs this error and goes on without a parser, and the container
+// calls a constructor that failed again when its types are asked for again. So
+// who wants the error reads it here: asking for the parser again could load a
+// crypto provider again, and give another error, or none.
+type ParserFailure struct {
+	lock sync.Mutex
+	// by is the index of the constructor that returned err
+	by  int
+	err error
+}
+
+// Err returns the last error, or nothing when the constructor that returned it
+// succeeded later, or when none failed
+func (p *ParserFailure) Err() error {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	return p.err
+}
+
+// record returns what the container calls after each call of the constructor
+// with the index
+func (p *ParserFailure) record(idx int) dig.Callback {
+	return func(call dig.CallbackInfo) {
+		p.lock.Lock()
+		defer p.lock.Unlock()
+		switch {
+		case call.Error != nil:
+			p.by, p.err = idx, call.Error
+		case p.by == idx:
+			p.err = nil
 		}
-		return outcome
-	}).Interface()
+	}
+}
+
+// parserConstructors tells for each of the constructors whether the container
+// calls it to build the token parser: the one that returns the parser, and the
+// ones that return what such a constructor takes
+func parserConstructors(constructors []any) []bool {
+	needed := map[reflect.Type]bool{
+		reflect.TypeFor[jwt.Parser](): true,
+	}
+	called := make([]bool, len(constructors))
+	for more := true; more; {
+		more = false
+		for i, c := range constructors {
+			typ := reflect.TypeOf(c)
+			if called[i] || !returnsAny(typ, needed) {
+				continue
+			}
+			called[i], more = true, true
+			for in := range typ.Ins() {
+				needed[in] = true
+			}
+		}
+	}
+	return called
+}
+
+// returnsAny reports whether a function returns one of the types
+func returnsAny(fn reflect.Type, types map[reflect.Type]bool) bool {
+	for out := range fn.Outs() {
+		if types[out] {
+			return true
+		}
+	}
+	return false
 }
 
 func provideDiscovery() (discovery.Discovery, error) {
@@ -271,12 +325,12 @@ func provideDiscovery() (discovery.Discovery, error) {
 // error is errNotAsked then, when everything passed but the key itself, which
 // is in one of them.
 //
-// The file is loaded and the provider is built by xpki
-// (jwt.LoadProviderConfig, jwt.NewProvider). Between the two, the entries of
-// `keys` are checked when the file has no `private_key`, which is when xpki
-// reads them (checkTokenKeys), and the provider takes the seeds that were
-// checked: each replaces the seed of its entry in the configuration given to
-// xpki, which reads no source again, since a checked seed names none.
+// The file is loaded by loadTokenFile and the provider is built by xpki
+// (jwt.NewProvider). Between the two, the entries of `keys` are checked when
+// the file has no `private_key`, which is when xpki reads them
+// (checkTokenKeys), and the provider takes the seeds that were checked: each
+// replaces the seed of its entry in the configuration given to xpki, which
+// reads no source again, since a checked seed names none.
 //
 // An error names the file and has no value of it: the file holds the seeds
 // or the private key of the tokens, and the errors of the loader and of the
@@ -293,9 +347,9 @@ func loadTokenProvider(cfg *config.Configuration, crypto *cryptoprov.Crypto) (jw
 	if err != nil {
 		return nil, err
 	}
-	pcfg, err := jwt.LoadProviderConfig(file)
+	pcfg, err := loadTokenFile(file)
 	if err != nil {
-		return nil, tokenFileError(file, err)
+		return nil, err
 	}
 	withKeys := pcfg.PrivateKey == ""
 	if withKeys {
@@ -313,6 +367,52 @@ func loadTokenProvider(cfg *config.Configuration, crypto *cryptoprov.Crypto) (jw
 		return nil, tokenProviderError(file, withKeys, err)
 	}
 	return provider, nil
+}
+
+// loadTokenFile loads the file of a token provider as jwt.LoadProviderConfig
+// does, and returns the same (TestLoadTokenFile). That one opens the file, and
+// each file that a value of it names (`file://`), without a check, so a start
+// or a dry run could wait for a pipe and never end, or read a device as long as
+// there is memory. Here the file is checked before the library opens it, and
+// the files of the values are read by readTokenFile (tokenValues).
+func loadTokenFile(file string) (*jwt.ProviderConfig, error) {
+	_, err := readTokenFile(config.PathSetting{
+		Name: settingTokenProvider,
+		Path: file,
+	})
+	if err != nil {
+		return nil, err
+	}
+	pcfg := new(jwt.ProviderConfig)
+	err = tokenValues().UnmarshalAndExpand(file, pcfg)
+	if err != nil {
+		return nil, tokenFileError(file, err)
+	}
+	if pcfg.PrivateKey == "" {
+		if pcfg.KeyID == "" {
+			return nil, errors.Errorf(xpkiMissingKid, file)
+		}
+		if len(pcfg.Keys) == 0 {
+			return nil, errors.Errorf(xpkiMissingKeys, file)
+		}
+	}
+	return pcfg, nil
+}
+
+// tokenValues returns what resolves the values of the file of a token
+// provider: as the functions of configloader do, but a file that a value names
+// is a regular one of maxTokenFile bytes at most. Its error is not returned to
+// the operator as it is (tokenFileError, tokenKeySeed).
+func tokenValues() *configloader.Expander {
+	return &configloader.Expander{
+		SecretProvider: configloader.SecretProviderInstance,
+		ReadFile: func(name string) ([]byte, error) {
+			return readTokenFile(config.PathSetting{
+				Name: settingTokenProvider,
+				Path: name,
+			})
+		},
+	}
 }
 
 // The settings that name a file or a folder, by the names of the
@@ -349,8 +449,8 @@ const (
 )
 
 // The errors of xpki that have no value of the file of a token provider:
-// the ones of jwt.LoadProviderConfig, with the file, and the ones of
-// jwt.NewProvider
+// the ones of jwt.LoadProviderConfig, with the file, which loadTokenFile
+// returns, and the ones of jwt.NewProvider
 const (
 	xpkiMissingKid  = "missing kid: %q"
 	xpkiMissingKeys = "missing keys: %q"
@@ -369,18 +469,17 @@ const (
 	extTOML = ".toml"
 )
 
-// tokenFileError returns the error of a file of a token provider that xpki
-// did not load, without a value of the file. The loader expands the values
-// and its errors quote them: the value with a variable it cannot expand,
-// the name of what a value names, the text that a decoder refuses.
+// tokenFileError returns the error of a file of a token provider that
+// configloader did not load, without a value of the file. The loader expands
+// the values and its errors quote them: the value with a variable it cannot
+// expand, the name of what a value names, the text that a decoder refuses.
 //
-// Kept are the error of the operating system for the file itself, which is
-// the cause (os.ErrNotExist), and the errors of xpki that have the file
-// only. The first is returned with the setting and without the path: the
-// path of a file that was not read is the value of the setting as it is, and
-// a seed written where the name of the file belongs is one line that passes
-// for a path. Any other error is answered by a fixed text, with the line of
-// the document when its YAML decoder gives one.
+// Kept is the error of the operating system for the file itself, which is
+// the cause (os.ErrNotExist). It is returned with the setting and without the
+// path: the path of a file that was not read is the value of the setting as it
+// is, and a seed written where the name of the file belongs is one line that
+// passes for a path. Any other error is answered by a fixed text, with the
+// line of the document when its YAML decoder gives one.
 func tokenFileError(file string, err error) error {
 	var perr *fs.PathError
 	if errors.As(err, &perr) && perr.Path == file {
@@ -390,10 +489,6 @@ func tokenFileError(file string, err error) error {
 				Path: file,
 			},
 		}, err)
-	}
-	text := err.Error()
-	if text == fmt.Sprintf(xpkiMissingKid, file) || text == fmt.Sprintf(xpkiMissingKeys, file) {
-		return err
 	}
 	line := refusedLine(file, err)
 	if line != "" {
@@ -506,8 +601,9 @@ func checkTokenKeys(file, kid string, keys []*jwt.Key) ([]string, error) {
 // provider, or what the entry is refused for.
 //
 // The seed is the one of the loaded configuration, or what its source gives
-// when it names one: the source is read once, here, with the function xpki
-// calls for a seed as it builds the provider (configloader.ResolveValue).
+// when it names one: the source is read once, here, as the function that xpki
+// calls for a seed as it builds the provider reads it
+// (configloader.ResolveValue), but with the check of a file (tokenValues).
 // The error of a source is not returned, since it has the text that names
 // the source, which is the value of the seed: the entry is refused with the
 // name of the kind of its source.
@@ -526,7 +622,7 @@ func tokenKeySeed(key *jwt.Key) (seed string, problem string) {
 	case key.Seed == "":
 		return "", tokenKeyNoSeed
 	}
-	seed, err := configloader.ResolveValue(key.Seed)
+	seed, err := tokenValues().ResolveValue(key.Seed)
 	switch {
 	case err != nil:
 		return "", tokenKeySeedUnread + seedSourceName(key.Seed)

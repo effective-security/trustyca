@@ -44,8 +44,7 @@ const (
 	pinFileUnnamed = "%s: the name of the file is missing"
 )
 
-// What a token configuration file and the file of a PIN are both refused for,
-// with the name of the setting
+// What readTokenFile refuses a file for, with the name of the setting
 const (
 	tokenFileWaits = "%s: the file is a pipe or a device"
 	tokenFileLong  = "%s: the file is longer than %d bytes"
@@ -54,9 +53,10 @@ const (
 // pinFilePrefix is the prefix of a PIN that is read from a file
 const pinFilePrefix = "file:"
 
-// maxTokenFile is the longest token configuration file and the longest file of a
-// PIN, in bytes. A token configuration is seven short values and a PIN is one,
-// so this is far above both, and a file that does not end is not read far.
+// maxTokenFile is the longest file that readTokenFile reads, in bytes. A token
+// configuration is seven short values, a PIN is one, and a token provider has a
+// few seeds or a private key, so this is far above each, and a file that does
+// not end is not read far.
 const maxTokenFile = 1 << 16
 
 // addProviderFailed is said of a crypto provider that cannot be used beside
@@ -155,10 +155,11 @@ func readTokenConfig(setting, location string) (cryptoprov.TokenConfig, error) {
 	return tc, nil
 }
 
-// readTokenFile reads a file of a crypto provider: its token configuration, or
-// its PIN. It is opened once, without a wait, and must be a regular file of
-// maxTokenFile bytes at most. The error has the name of the setting and the
-// cause, nothing of the file and not its path.
+// readTokenFile reads a file of a crypto provider, its token configuration or
+// its PIN, or a file of the token provider (loadTokenFile). It is opened once,
+// without a wait, and must be a regular file of maxTokenFile bytes at most. The
+// error has the name of the setting and the cause, nothing of the file and not
+// its path.
 func readTokenFile(file config.PathSetting) ([]byte, error) {
 	f, err := openFile(file)
 	if err != nil {
