@@ -92,15 +92,15 @@ func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 		return nil, errors.WithMessage(err, settingDataSource)
 	}
 	address := trimDataSource(value)
-	if !strings.HasPrefix(address, dataSourceScheme) {
+	rest, ok := strings.CutPrefix(address, dataSourceScheme)
+	if !ok {
 		return nil, errors.New(dataSourceInvalid)
 	}
 	u, err := url.Parse(address)
 	if err != nil {
 		return nil, errors.New(dataSourceInvalid)
 	}
-	credentials := addressCredentials(address, u)
-	err = checkService(u, credentials)
+	err = checkService(u)
 	if err != nil {
 		return nil, err
 	}
@@ -119,37 +119,19 @@ func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 		return nil, err
 	}
 
-	if params.Password != "" {
-		// the one that the driver uses, which can be of the environment or of its
-		// service
-		credentials = append(credentials, params.Password)
-	}
-	unknown := make([]string, 0, 2*len(params.Runtime))
-	for name, val := range params.Runtime {
-		unknown = append(unknown, name, val)
-	}
-	return &dataSource{
-		address:     address,
-		files:       files,
-		credentials: credentials,
-		unknown:     slices.DeleteFunc(unknown, isEmpty),
-		misplaced:   credentialsMisplaced(u),
-	}, nil
-}
-
-// addressCredentials returns what no error has of an address: the address, its
-// user and password as they are written, and the password as it is decoded or as
-// the parameter has it. A user alone is not a credential.
-func addressCredentials(address string, u *url.URL) []string {
 	userPassword, _ := u.User.Password()
 	credentials := []string{
 		address,
 		userPassword,
 		u.Query().Get("password"),
+		// the one that the driver uses, which can be of the environment
+		params.Password,
 	}
-	authority := strings.TrimPrefix(address, dataSourceScheme)
-	if end := strings.IndexAny(authority, "/?#"); end >= 0 {
-		authority = authority[:end]
+	// the user and the password as they are written; a user alone is not a
+	// credential
+	authority := rest
+	if end := strings.IndexAny(rest, "/?#"); end >= 0 {
+		authority = rest[:end]
 	}
 	if at := strings.LastIndex(authority, "@"); at >= 0 {
 		_, password, found := strings.Cut(authority[:at], ":")
@@ -157,12 +139,20 @@ func addressCredentials(address string, u *url.URL) []string {
 			credentials = append(credentials, authority[:at], password)
 		}
 	}
-	return slices.DeleteFunc(credentials, isEmpty)
-}
-
-// isEmpty tells whether a text is empty
-func isEmpty(s string) bool {
-	return s == ""
+	unknown := make([]string, 0, 2*len(params.Runtime))
+	for name, val := range params.Runtime {
+		unknown = append(unknown, name, val)
+	}
+	empty := func(s string) bool {
+		return s == ""
+	}
+	return &dataSource{
+		address:     address,
+		files:       files,
+		credentials: slices.DeleteFunc(credentials, empty),
+		unknown:     slices.DeleteFunc(unknown, empty),
+		misplaced:   credentialsMisplaced(u),
+	}, nil
 }
 
 // credentialsMisplaced tells whether an address that was parsed has a part of
@@ -225,7 +215,10 @@ func (s *dataSource) openError(err error) error {
 		}
 		return err
 	}
-	if s.misplaced || hasCredential(text, s.credentials) || hasCredential(text, s.unknown) {
+	shown := func(secret string) bool {
+		return strings.Contains(text, secret)
+	}
+	if s.misplaced || slices.ContainsFunc(s.credentials, shown) || slices.ContainsFunc(s.unknown, shown) {
 		return errors.Errorf(dataSourceFailed, dbErrorClass(err))
 	}
 	return err

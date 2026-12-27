@@ -96,7 +96,8 @@ the deployment ([etc/dev/infra](etc/dev/infra/README.md)). They are ML-DSA
   `db_file_not_used`. A pipe or a device in the place of a file that the
   connection reads is refused. So is a service (`service` of the address, or
   `PGSERVICE`) that is not in its file (`PGSERVICEFILE`, or
-  `~/.pg_service.conf`), or whose file cannot be read. For a password file
+  `~/.pg_service.conf`), or whose file cannot be read: the error tells which of
+  these names the service and the file, and not their values. For a password file
   with a mode that is not taken, the driver of PostgreSQL also writes a line
   with its path to stderr.
 

@@ -2,6 +2,7 @@ package appcontainer
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -371,7 +372,7 @@ func checkOpens(file config.PathSetting) error {
 
 // closeFile closes a file that was opened to check it. The error is the one of a
 // file that cannot be read, since the one of the system has the path.
-func closeFile(file config.PathSetting, f *os.File) error {
+func closeFile(file config.PathSetting, f io.Closer) error {
 	err := f.Close()
 	if err != nil {
 		return unreadFile(file, err)

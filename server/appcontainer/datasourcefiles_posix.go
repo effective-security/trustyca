@@ -54,6 +54,13 @@ func driverHome() string {
 // homeFolder is the folder of homeFile as the messages have it
 const homeFolder = "~/"
 
+// What the errors of a service have of its default file, and of a user without a
+// home for it
+const (
+	defaultServiceFile = "the file " + serviceFileName + " of the home folder of the user"
+	homeNotKnown       = "no home folder of the user is known"
+)
+
 // homeFile returns the path of a default file of the driver that is not one of
 // the TLS, or an empty string when it finds no home
 func homeFile(name string) string {

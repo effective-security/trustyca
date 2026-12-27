@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-127.
+not, since an item is removed when it is fixed. The next free ID is F-136.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -43,6 +43,7 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider | The read and the removal of a one-time code are two calls of the cache | correctness | LOW      | Open           |
 | F-125 | internal/db: New; xdb/migrate: Migrate | A migration that fails with the words "no change" in its error is taken for a DB that is up to date | correctness | LOW      | Open           |
 | F-126 | server/service/auth: findAPIKey; internal/db/pgsql: UseAPIKey | The use of an API key is counted before the key is verified | correctness | LOW      | Open           |
+| F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open | A file of the DB connection that is replaced after its check is not seen | correctness | LOW      | Open           |
 
 ## Details
 
@@ -436,3 +437,13 @@ use (`used_count`, `used_at`), and the status, the expiry and the signature are
 checked after it: `used_count` and `used_at` have the logins that were refused
 too. Fix: count after the check, in a second statement or in one that takes the
 result of the check.
+
+### F-135: A file of the DB connection that is replaced after its check is not seen
+
+The files of the connection to the DB (the ones of the TLS, the file of the
+passwords and the file of a service) are checked by `checkSQL` before the driver
+opens them, by their paths, and the driver opens them again at each connection. A
+file that is replaced between the check and the open is not checked, so the open
+can fail with the error of the driver, or wait when the new file is a pipe. The
+process does not replace these files itself. Fix: the driver would have to take files that are open
+already, or a limit of time for the open; lib/pq v1.12.3 has neither.

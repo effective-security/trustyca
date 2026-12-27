@@ -4,15 +4,21 @@ package appcontainer
 
 import (
 	"bufio"
+	"cmp"
 	stderrors "errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"math/rand/v2"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/effective-security/trustyca/internal/config"
@@ -21,15 +27,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The files of services of TestCheckSQL_Service
+// The files that PGSERVICEFILE and the default file of a service are in
+// TestCheckSQL_Service
 const (
-	servicesFile = "services.conf"
-	brokenFile   = "broken.conf"
-	unknownFile  = "unknown.conf"
-	longFile     = "long.conf"
-	largeFile    = "large.conf"
-	spacedFile   = "with space.conf"
-	secretFile   = "p4ssw0rd.conf"
+	services   = "services"
+	missing    = "missing"
+	aLink      = "link"
+	aPipe      = "pipe"
+	aPipeLink  = "pipe_link"
+	aFolder    = "folder"
+	aSocket    = "socket"
+	underAFile = "services/file"
 )
 
 // opensDB returns the error of provideDb, which the start and the dry run call.
@@ -52,78 +60,69 @@ func opensDB(t *testing.T, address string) error {
 	}
 }
 
+// serviceFiles makes the files of a service in a new folder, each with a name that
+// starts with the prefix
+func serviceFiles(t *testing.T, dir, prefix, content string, mode fs.FileMode) {
+	t.Helper()
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	path := func(name string) string {
+		return filepath.Join(dir, prefix+name)
+	}
+	writeMode(t, path(services), []byte(content), mode)
+	require.NoError(t, os.Symlink(path(services), path(aLink)))
+	require.NoError(t, syscall.Mkfifo(path(aPipe), 0o600))
+	require.NoError(t, os.Symlink(path(aPipe), path(aPipeLink)))
+	require.NoError(t, os.Mkdir(path(aFolder), 0o700))
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", path(aSocket))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+}
+
 // TestCheckSQL_Service covers the service of the connection to the DB: how it and
-// its file are found, what is refused before the driver reads the file, and that
-// no value of the file is told. The driver is asked for the same address, but for
-// the files that it would wait for.
+// its file are found, and what is refused before the driver reads the file. No
+// error and no line of the log has the name of the service, the path of the file,
+// a value of the file or a credential. The driver is asked for the same address,
+// but for the files that it would wait for.
 func TestCheckSQL_Service(t *testing.T) {
 	const (
-		service = "trustyca"
-		host    = "h0st-of-the-file"
-		token   = "t0ken-s3cret"
-		mine    = "p4ssw0rd"
-
-		plain  = "postgres://trustyca@localhost:1/db"
-		signed = "postgres://trustyca:" + mine + "@localhost:1/db"
+		plain   = "postgres://trustyca:{password}@localhost:1/db"
+		byParam = plain + "?service={service}"
+		section = "# {token}\n[other]\nhost=other\n\n[{service}]\nhost={host}\npassword={token}\n"
+		other   = "[other]\nhost={host}\npassword={token}\n"
+		rowHost = "{host}"
 
 		refused   = "sql.data_source: the driver of the DB does not accept a parameter of the address, or a PG variable of the environment"
-		ofService = " of the service \"" + service + "\""
-		hidden    = "(not shown: it can have a part of a credential)"
+		fromParam = "sql.data_source: the service named by the parameter service of the address"
+		fromEnv   = "sql.data_source: the service named by PGSERVICE"
+		inFile    = ": the file named by PGSERVICEFILE"
+		inHome    = ": the file .pg_service.conf of the home folder of the user"
 		noFile    = ": unable to read file: no such file or directory"
 		noSection = ": the file has no section with the name of the service"
-		waits     = ": the file is a pipe or a device: the open of the DB can wait for it without end"
 		noRegular = ": the file is not a regular file"
+		waits     = ": the file is a pipe or a device: the open of the DB can wait for it without end"
 
 		driverNoFile    = "service file"
 		driverNoSection = "definition of service"
 		driverOther     = "pq: "
 	)
+	byEnv := map[string]string{"PGSERVICE": "{service}"}
 	home := isolateDriver(t)
 	homeServices := filepath.Join(home, ".pg_service.conf")
-	dir := t.TempDir()
-	path := func(name string) string {
-		if filepath.IsAbs(name) {
-			return name
-		}
-		return filepath.Join(dir, name)
-	}
-	section := "[" + service + "]\n"
-	values := "host=" + host + "\npassword=" + token + "\n"
-	for name, content := range map[string]string{
-		servicesFile: "# " + token + "\n[other]\nhost=other\n\n" + section + values,
-		brokenFile:   section + values + token + "\n",
-		unknownFile:  section + values + token + "=" + token + "\n",
-		longFile:     "# " + strings.Repeat(token, bufio.MaxScanTokenSize/len(token)+1) + "\n" + section + values,
-		// the section is after what the check reads
-		largeFile:  strings.Repeat("# "+token+"\n", maxServiceFile/len(token)) + section + values,
-		spacedFile: "[other]\n" + values,
-		secretFile: "[other]\n" + values,
-		emptyFile:  "",
-	} {
-		writeMode(t, path(name), []byte(content), 0o600)
-	}
-	writeMode(t, path(closedFile), []byte(section+values), 0)
-	require.NoError(t, os.Mkdir(path(folderFile), 0o700))
-	require.NoError(t, syscall.Mkfifo(path(pipeFile), 0o600))
-	require.NoError(t, os.Symlink(path(pipeFile), path(linkToPipeFile)))
-	require.NoError(t, os.Symlink(path(servicesFile), path(linkFile)))
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", path(socketFile))
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = listener.Close() })
+	base := t.TempDir()
 	logged := captureLog(t)
 
-	fileOf := func(name string) string {
-		return "sql.data_source: the file " + path(name) + ofService
-	}
-	for _, tc := range []struct {
+	for i, tc := range []struct {
 		name string
-		// address is plain by default
+		// address is plain by default. The address, the variables, the content of
+		// the file and the host have the values of the row between braces.
 		address string
 		env     map[string]string
-		// file is the one of PGSERVICEFILE, when it is set
+		// file is the file of PGSERVICEFILE, when it is set
 		file string
 		// home is the file that ~/.pg_service.conf is a link to
 		home string
+		// content is the one of the file services
+		content string
 		// closed is set for a file that cannot be read, which root can
 		closed bool
 		err    string
@@ -141,316 +140,371 @@ func TestCheckSQL_Service(t *testing.T) {
 		{
 			// the file is not opened then, here and below
 			name: "no_service_pipe",
-			file: pipeFile,
-			home: pipeFile,
+			file: aPipe,
+			home: aPipe,
 			host: "localhost",
 		},
 		{
 			name: "no_service_empty_variable",
 			env:  map[string]string{"PGSERVICE": ""},
-			file: pipeFile,
+			file: aPipe,
 			host: "localhost",
 		},
 		{
 			name:    "no_service_empty_parameter",
 			address: plain + "?service=",
-			file:    pipeFile,
+			file:    aPipe,
 			host:    "localhost",
 		},
 		{
 			name:    "no_service_other_names",
-			address: plain + "?Service=" + service + "&servicefile=" + service,
-			file:    pipeFile,
+			address: plain + "?Service={service}&servicefile={service}",
+			file:    aPipe,
 			host:    "localhost",
 		},
 		{
 			// it has no scheme, and is refused before the file is opened
 			name:    "keywords",
-			address: "host=localhost service=" + service,
-			file:    pipeFile,
+			address: "host=localhost password={password} service={service}",
+			file:    aPipe,
 			err:     "sql.data_source cannot be parsed as the address of a DB",
 			waits:   true,
+		},
+		{
+			// the driver does not come to the file
+			name:    "address_not_taken",
+			address: plain + "?service={service}&" + url.QueryEscape("one two") + "={token}",
+			file:    aPipe,
+			err:     refused,
+			driver:  "connection info string",
 		},
 
 		// where the service and its file are found
 		{
 			name:    "address_and_file",
-			address: plain + "?service=" + service,
-			file:    servicesFile,
-			host:    host,
+			address: byParam,
+			file:    services,
+			content: section,
+			host:    rowHost,
 		},
 		{
-			name: "variable_and_file",
-			env:  map[string]string{"PGSERVICE": service},
-			file: servicesFile,
-			host: host,
+			name:    "variable_and_file",
+			env:     byEnv,
+			file:    services,
+			content: section,
+			host:    rowHost,
 		},
 		{
 			name:    "address_and_home",
-			address: plain + "?service=" + service,
-			home:    servicesFile,
-			host:    host,
+			address: byParam,
+			home:    services,
+			content: section,
+			host:    rowHost,
 		},
 		{
-			name: "variable_and_home",
-			env:  map[string]string{"PGSERVICE": service},
-			home: servicesFile,
-			host: host,
+			name:    "variable_and_home",
+			env:     byEnv,
+			home:    services,
+			content: section,
+			host:    rowHost,
 		},
 		{
 			name:    "address_before_the_variable",
-			address: plain + "?service=other",
-			env:     map[string]string{"PGSERVICE": service},
-			file:    servicesFile,
-			host:    "other",
+			address: byParam,
+			env:     map[string]string{"PGSERVICE": "other"},
+			file:    services,
+			content: section,
+			host:    rowHost,
 		},
 		{
 			name:    "variable_after_an_empty_parameter",
 			address: plain + "?service=",
-			env:     map[string]string{"PGSERVICE": service},
-			file:    servicesFile,
-			host:    host,
+			env:     byEnv,
+			file:    services,
+			content: section,
+			host:    rowHost,
 		},
 		{
 			name:    "first_of_two_parameters",
-			address: plain + "?service=other&service=" + service,
-			file:    servicesFile,
-			host:    "other",
+			address: plain + "?service={service}&service=other",
+			file:    services,
+			content: section,
+			host:    rowHost,
+		},
+		{
+			name:    "parameter_with_spaces",
+			address: plain + "? service ={service}",
+			file:    services,
+			content: section,
+			host:    rowHost,
+		},
+		{
+			// the driver takes it for two parameters
+			name:    "parameter_of_two",
+			address: plain + "?" + url.QueryEscape("role=one service") + "={service}",
+			file:    services,
+			content: section,
+			host:    rowHost,
 		},
 		{
 			name:    "file_before_the_home",
-			address: plain + "?service=" + service,
-			file:    servicesFile,
-			home:    pipeFile,
-			host:    host,
+			address: byParam,
+			file:    services,
+			home:    aPipe,
+			content: section,
+			host:    rowHost,
 		},
 		{
 			name:    "link",
-			address: plain + "?service=" + service,
-			file:    linkFile,
-			host:    host,
+			address: byParam,
+			file:    aLink,
+			content: section,
+			host:    rowHost,
 		},
 		{
 			// it is not one of the driver
 			name:    "system_folder",
-			address: plain + "?service=" + service,
-			env:     map[string]string{"PGSYSCONFDIR": dir},
-			err:     "sql.data_source: the file " + homeServices + ofService + noFile,
+			address: byParam,
+			env:     map[string]string{"PGSYSCONFDIR": "/etc"},
+			err:     fromParam + inHome + noFile,
 			driver:  driverNoFile,
 		},
 
 		// what is refused
 		{
 			name:    "missing",
-			address: plain + "?service=" + service,
-			file:    missingFile,
-			home:    servicesFile,
-			err:     fileOf(missingFile) + noFile,
+			address: byParam,
+			file:    missing,
+			home:    services,
+			content: section,
+			err:     fromParam + inFile + noFile,
 			driver:  driverNoFile,
 		},
 		{
-			name:   "missing_home",
-			env:    map[string]string{"PGSERVICE": service},
-			err:    "sql.data_source: the file " + homeServices + ofService + noFile,
+			name:   "missing_of_the_variable",
+			env:    byEnv,
+			file:   missing,
+			err:    fromEnv + inFile + noFile,
 			driver: driverNoFile,
 		},
 		{
-			name:   "empty_name_of_the_file",
-			env:    map[string]string{"PGSERVICE": service, "PGSERVICEFILE": ""},
-			home:   servicesFile,
-			err:    "sql.data_source: the service \"" + service + "\" has no file: PGSERVICEFILE is empty",
+			name:   "missing_home",
+			env:    byEnv,
+			err:    fromEnv + inHome + noFile,
 			driver: driverNoFile,
+		},
+		{
+			name:    "empty_name_of_the_file",
+			env:     map[string]string{"PGSERVICE": "{service}", "PGSERVICEFILE": ""},
+			home:    services,
+			content: section,
+			err:     "sql.data_source: the service named by PGSERVICE has no file: PGSERVICEFILE is empty",
+			driver:  driverNoFile,
 		},
 		{
 			name:    "no_section",
-			address: signed + "?service=" + service,
-			file:    spacedFile,
-			err:     fileOf(spacedFile) + noSection,
+			address: byParam,
+			file:    services,
+			content: other,
+			err:     fromParam + inFile + noSection,
 			driver:  driverNoSection,
 		},
 		{
-			name:    "no_section_other_case",
-			address: plain + "?service=Trustyca",
-			file:    servicesFile,
-			err:     "sql.data_source: the file " + path(servicesFile) + " of the service \"Trustyca\"" + noSection,
+			name:    "no_section_of_the_variable",
+			env:     byEnv,
+			home:    services,
+			content: other,
+			err:     fromEnv + inHome + noSection,
 			driver:  driverNoSection,
 		},
 		{
 			name:    "no_section_empty_file",
-			address: plain + "?service=" + service,
-			file:    emptyFile,
-			err:     fileOf(emptyFile) + noSection,
+			address: byParam,
+			file:    services,
+			err:     fromParam + inFile + noSection,
 			driver:  driverNoSection,
 		},
 		{
 			name:    "closed",
-			address: plain + "?service=" + service,
-			file:    closedFile,
+			address: byParam,
+			file:    services,
+			content: section,
 			closed:  true,
-			err:     fileOf(closedFile) + ": unable to read file: permission denied",
+			err:     fromParam + inFile + ": unable to read file: permission denied",
 			driver:  driverOther,
 		},
 		{
 			name:    "folder",
-			address: plain + "?service=" + service,
-			file:    folderFile,
-			err:     fileOf(folderFile) + ": unable to read file: is a directory",
+			address: byParam,
+			file:    aFolder,
+			err:     fromParam + inFile + ": unable to read file: is a directory",
 			driver:  driverOther,
 		},
 		{
+			name:    "under_a_file",
+			address: byParam,
+			file:    underAFile,
+			err:     fromParam + inFile + ": unable to read file: not a directory",
+			driver:  driverNoFile,
+		},
+		{
 			name:    "socket",
-			address: plain + "?service=" + service,
-			file:    socketFile,
-			err:     fileOf(socketFile) + noRegular,
+			address: byParam,
+			file:    aSocket,
+			err:     fromParam + inFile + noRegular,
 			driver:  driverOther,
 		},
 		{
 			name:    "null_device",
-			address: plain + "?service=" + service,
+			address: byParam,
 			file:    os.DevNull,
-			err:     fileOf(os.DevNull) + noRegular,
+			err:     fromParam + inFile + noRegular,
 			driver:  driverNoSection,
 		},
 		{
 			name:    "long_line",
-			address: plain + "?service=" + service,
-			file:    longFile,
-			err:     fileOf(longFile) + ": the file has a line that is longer than the driver of the DB reads",
+			address: byParam,
+			file:    services,
+			content: "# " + strings.Repeat("{token}", bufio.MaxScanTokenSize) + "\n" + section,
+			err:     fromParam + inFile + ": the file has a line that is longer than the driver of the DB reads",
 			driver:  driverOther,
 		},
 		{
 			name:    "pipe",
-			address: plain + "?service=" + service,
-			file:    pipeFile,
-			err:     fileOf(pipeFile) + waits,
+			address: byParam,
+			file:    aPipe,
+			err:     fromParam + inFile + waits,
 			waits:   true,
 		},
 		{
 			name:  "pipe_of_the_variable",
-			env:   map[string]string{"PGSERVICE": service},
-			file:  pipeFile,
-			err:   fileOf(pipeFile) + waits,
+			env:   byEnv,
+			file:  aPipe,
+			err:   fromEnv + inFile + waits,
 			waits: true,
 		},
 		{
 			name:    "pipe_link",
-			address: plain + "?service=" + service,
-			file:    linkToPipeFile,
-			err:     fileOf(linkToPipeFile) + waits,
+			address: byParam,
+			file:    aPipeLink,
+			err:     fromParam + inFile + waits,
 			waits:   true,
 		},
 		{
 			name:    "pipe_home",
-			address: plain + "?service=" + service,
-			home:    pipeFile,
-			err:     "sql.data_source: the file " + homeServices + ofService + waits,
+			address: byParam,
+			home:    aPipe,
+			err:     fromParam + inHome + waits,
+			waits:   true,
+		},
+		{
+			name:    "pipe_parameter_with_spaces",
+			address: plain + "? service ={service}",
+			file:    aPipe,
+			err:     fromParam + inFile + waits,
+			waits:   true,
+		},
+		{
+			name:    "pipe_parameter_of_two",
+			address: plain + "?" + url.QueryEscape("role=one service") + "={service}",
+			file:    aPipe,
+			err:     fromParam + inFile + waits,
 			waits:   true,
 		},
 		{
 			name:    "device",
-			address: plain + "?service=" + service,
+			address: byParam,
 			file:    "/dev/zero",
-			err:     fileOf("/dev/zero") + waits,
+			err:     fromParam + inFile + waits,
 			waits:   true,
-		},
-		{
-			name:    "content_for_the_file",
-			address: plain + "?service=" + service,
-			env:     map[string]string{"PGSERVICEFILE": section + values},
-			err:     "sql.data_source: the file" + ofService + ": a path is expected, not the content of a file: the value has a line break or another control character",
-			driver:  driverOther,
-		},
-		{
-			// the driver takes it for two parameters, and one is a service
-			name:    "parameter_of_two",
-			address: plain + "?" + url.QueryEscape("role=one service") + "=" + service,
-			file:    pipeFile,
-			err:     refused,
-			waits:   true,
-		},
-		{
-			name:    "parameter_with_a_space",
-			address: plain + "?" + url.QueryEscape("role ") + "=" + service,
-			err:     refused,
 		},
 
 		// what the section holds is left to the driver
 		{
 			name:    "section_without_a_value",
-			address: plain + "?service=" + service,
-			file:    brokenFile,
+			address: byParam,
+			file:    services,
+			content: section + "{token}\n",
 			err:     refused,
 			driver:  driverOther,
 		},
 		{
 			name:    "section_with_an_unknown_setting",
-			address: plain + "?service=" + service,
-			file:    unknownFile,
+			address: byParam,
+			file:    services,
+			content: section + "{token}={token}\n",
 			err:     refused,
 			driver:  driverOther,
 		},
 		{
 			name:    "section_after_the_limit",
-			address: plain + "?service=" + service,
-			file:    largeFile,
-			host:    host,
+			address: byParam,
+			file:    services,
+			content: strings.Repeat("# {token}\n", maxServiceFile/len("{token}")) + section,
+			host:    rowHost,
 		},
 		{
 			name:    "no_section_after_the_limit",
-			address: plain + "?service=one",
-			file:    largeFile,
+			address: byParam,
+			file:    services,
+			content: strings.Repeat("# {token}\n", maxServiceFile/len("{token}")) + other,
 			err:     refused,
 			driver:  driverNoSection,
 		},
 
-		// a part of a credential in the name or in the path
+		// a value in a wrong place
 		{
-			name:    "name_is_the_password",
-			address: signed + "?service=" + mine,
-			file:    servicesFile,
-			err:     "sql.data_source: the file " + path(servicesFile) + " of the service " + hidden + noSection,
+			name:    "content_for_the_file",
+			address: byParam,
+			env:     map[string]string{"PGSERVICEFILE": section},
+			err:     fromParam + inFile + ": a path is expected, not the content of a file: the value has a line break or another control character",
+			driver:  driverOther,
+		},
+		{
+			name:    "address_for_the_file",
+			address: byParam,
+			env:     map[string]string{"PGSERVICEFILE": "postgres://user:{token}@{host}/db"},
+			err:     fromParam + inFile + noFile,
+			driver:  driverNoFile,
+		},
+		{
+			name:    "address_for_the_service",
+			env:     map[string]string{"PGSERVICE": "postgres://{service}:{token}@{host}/db"},
+			file:    services,
+			content: section,
+			err:     fromEnv + inFile + noSection,
 			driver:  driverNoSection,
 		},
 		{
-			name:   "name_is_the_password_of_the_environment",
-			env:    map[string]string{"PGSERVICE": mine, "PGPASSWORD": mine},
-			file:   servicesFile,
-			err:    "sql.data_source: the file " + path(servicesFile) + " of the service " + hidden + noSection,
-			driver: driverNoSection,
-		},
-		{
-			name:    "name_with_the_rest_of_an_address",
-			address: "postgres://trustyca:1?service=" + mine + "@localhost/db",
-			file:    servicesFile,
-			err:     "sql.data_source: the file " + path(servicesFile) + " of the service " + hidden + noSection,
+			name:    "password_for_the_service",
+			env:     map[string]string{"PGSERVICE": "{env}", "PGPASSWORD": "{env}"},
+			file:    services,
+			content: section,
+			err:     fromEnv + inFile + noSection,
 			driver:  driverNoSection,
 		},
 		{
-			name:    "name_before_the_rest_of_an_address",
-			address: "postgres://trustyca:1?service=" + mine + "#@localhost/db",
-			file:    servicesFile,
-			err:     "sql.data_source: the file " + path(servicesFile) + " of the service " + hidden + noSection,
+			name:    "question_mark_in_the_password",
+			address: "postgres://user:1?service={password}@localhost/db",
+			file:    services,
+			content: section,
+			err:     fromParam + inFile + noSection,
 			driver:  driverNoSection,
 		},
 		{
-			name:   "name_of_two_lines",
-			env:    map[string]string{"PGSERVICE": mine + "\n" + token},
-			file:   servicesFile,
-			err:    "sql.data_source: the file " + path(servicesFile) + " of the service " + hidden + noSection,
-			driver: driverNoSection,
+			name:    "question_mark_and_ampersand_in_the_password",
+			address: "postgres://user:1?service={password}&other={token}@localhost/db",
+			file:    services,
+			content: section,
+			err:     fromParam + inFile + noSection,
+			driver:  driverNoSection,
 		},
 		{
-			name:   "long_name",
-			env:    map[string]string{"PGSERVICE": strings.Repeat(mine, 20)},
-			file:   servicesFile,
-			err:    "sql.data_source: the file " + path(servicesFile) + " of the service " + hidden + noSection,
-			driver: driverNoSection,
-		},
-		{
-			name:    "path_with_the_password",
-			address: signed + "?service=" + service,
-			file:    secretFile,
-			err:     "sql.data_source: the file " + hidden + ofService + noSection,
+			name:    "hash_in_the_password",
+			address: "postgres://user:1?service={password}#{token}@localhost/db",
+			file:    services,
+			content: section,
+			err:     fromParam + inFile + noSection,
 			driver:  driverNoSection,
 		},
 	} {
@@ -458,12 +512,43 @@ func TestCheckSQL_Service(t *testing.T) {
 			if tc.closed && os.Geteuid() == 0 {
 				t.Skip("root reads every file")
 			}
-			address := tc.address
-			if address == "" {
-				address = plain
+			// the values are of the row alone, so that they are found exactly
+			values := map[string]string{
+				"service":  fmt.Sprintf("s3rvice-%d-end", i),
+				"password": fmt.Sprintf("addr3ss-%d-end", i),
+				"env":      fmt.Sprintf("v4riable-%d-end", i),
+				"token":    fmt.Sprintf("t0ken-%d-end", i),
+				"host":     fmt.Sprintf("h0st-%d-end", i),
 			}
+			var pairs, hidden []string
+			for name, value := range values {
+				pairs = append(pairs, "{"+name+"}", value)
+				hidden = append(hidden, value)
+			}
+			fill := strings.NewReplacer(pairs...).Replace
+
+			mode := fs.FileMode(0o600)
+			if tc.closed {
+				mode = 0
+			}
+			dir := filepath.Join(base, fmt.Sprintf("f0lder-%d-end", i))
+			prefix := fmt.Sprintf("f1le-%d-", i)
+			serviceFiles(t, dir, prefix, fill(tc.content), mode)
+			hidden = append(hidden, base, home, filepath.Base(dir), prefix, os.DevNull, "/dev/zero")
+			path := func(name string) string {
+				if filepath.IsAbs(name) {
+					return name
+				}
+				return filepath.Join(dir, prefix+name)
+			}
+
+			address := fill(cmp.Or(tc.address, plain))
 			for name, value := range tc.env {
+				value = fill(value)
 				t.Setenv(name, value)
+				if value != "" && name != "PGSYSCONFDIR" {
+					hidden = append(hidden, value)
+				}
 			}
 			if tc.file != "" {
 				t.Setenv("PGSERVICEFILE", path(tc.file))
@@ -473,23 +558,25 @@ func TestCheckSQL_Service(t *testing.T) {
 				t.Cleanup(func() { _ = os.Remove(homeServices) })
 			}
 
+			var err error
 			if tc.err != "" {
-				err := opensDB(t, address)
+				err = opensDB(t, address)
 				require.EqualError(t, err, tc.err)
-				lines := logged()
-				assert.Empty(t, lines)
-				for _, text := range append(lines, fmt.Sprintf("%+v", err)) {
-					for _, value := range []string{token, host, mine} {
-						assert.NotContains(t, text, value)
-					}
-				}
 			} else {
-				source, err := checkSQL(&config.Configuration{
+				var source *dataSource
+				source, err = checkSQL(&config.Configuration{
 					SQL: config.SQL{DataSource: address},
 				})
 				require.NoError(t, err)
-				if tc.host == host {
-					assert.Contains(t, source.credentials, token, "the password of the section")
+				if tc.host == rowHost {
+					assert.Contains(t, source.credentials, values["token"], "the password of the section")
+				}
+			}
+			lines := logged()
+			assert.Empty(t, lines)
+			for _, text := range append(lines, fmt.Sprint(err), fmt.Sprintf("%+v", err)) {
+				for _, value := range hidden {
+					assert.NotContains(t, text, value)
 				}
 			}
 			if tc.waits {
@@ -502,8 +589,151 @@ func TestCheckSQL_Service(t *testing.T) {
 			}
 			if tc.err == "" {
 				require.NoError(t, err)
-				assert.Equal(t, tc.host, params.Host)
+				assert.Equal(t, fill(tc.host), params.Host)
 			}
+		})
+	}
+}
+
+// driverService returns the name of the service that the driver takes from an
+// address and the environment, for a file of services that is empty: its error has
+// the name. asked is false when it does not come to the file.
+func driverService(address string) (name string, asked bool) {
+	_, err := pq.NewConfig(address)
+	if err == nil {
+		return "", true
+	}
+	quoted, found := strings.CutPrefix(err.Error(), "pq: definition of service ")
+	if !found {
+		return "", false
+	}
+	name, err = strconv.Unquote(strings.TrimSuffix(quoted, " not found"))
+	return name, err == nil
+}
+
+// TestServiceOf compares the service that is taken from an address and from the
+// environment with the one that the driver takes
+func TestServiceOf(t *testing.T) {
+	isolateDriver(t)
+	path := filepath.Join(t.TempDir(), services)
+	writeMode(t, path, nil, 0o600)
+	t.Setenv("PGSERVICEFILE", path)
+	compare := func(t *testing.T, address string) string {
+		t.Helper()
+		u, err := url.Parse(address)
+		require.NoError(t, err)
+		name, _ := serviceOf(u)
+		driver, asked := driverService(address)
+		if asked {
+			assert.Equal(t, driver, name, "%q", address)
+		}
+		return name
+	}
+
+	const plain = "postgres://trustyca:one@localhost:1/db"
+	for _, tc := range []struct {
+		name    string
+		address string
+		service string
+		// variable is the service of the address with PGSERVICE=variable
+		variable string
+	}{
+		{name: "none", address: plain, variable: "variable"},
+		{name: "no_parts", address: "postgres://", variable: "variable"},
+		{name: "parameter", address: plain + "?service=one", service: "one", variable: "one"},
+		{name: "empty", address: plain + "?service=", variable: "variable"},
+		{name: "two", address: plain + "?service=one&service=two", service: "one", variable: "one"},
+		{name: "first_of_two_empty", address: plain + "?service=&service=two", variable: "variable"},
+		{name: "case", address: plain + "?SERVICE=one", variable: "variable"},
+		{name: "marks", address: plain + "?service=" + url.QueryEscape(` a'b\c "d" `), service: ` a'b\c "d" `, variable: ` a'b\c "d" `},
+		{name: "not_utf8", address: plain + "?service=%ff", service: "\xef\xbf\xbd", variable: "\xef\xbf\xbd"},
+		{name: "space_before", address: plain + "? service=one", service: "one", variable: "one"},
+		{name: "space_after", address: plain + "?service =one", service: "one", variable: "one"},
+		{name: "space_of_two", address: plain + "?service=one& service=two&service =three", service: "one", variable: "one"},
+		{name: "escaped_equals", address: plain + "?service%3Done", variable: "variable"},
+		{name: "in_a_name", address: plain + "?role%3Done%20service=two", service: "two", variable: "two"},
+		{name: "in_a_value", address: plain + "?options=-c%20service%3Dtwo&application_name=a%20service=b", variable: "variable"},
+		{name: "emptied_by_a_name", address: plain + "?service%3D%27%27%20role=one", variable: ""},
+		{name: "in_a_value_after_a_quote", address: plain + "?role%3D%27one=%20service%3Dtwo", service: "two'", variable: "two'"},
+		{name: "not_parsed", address: plain + "?service=one&two%20three=four"},
+		{name: "in_the_path", address: "postgres://localhost/db%20service=one", variable: "variable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.service, compare(t, tc.address))
+			t.Setenv("PGSERVICE", "variable")
+			assert.Equal(t, tc.variable, compare(t, tc.address))
+		})
+	}
+
+	t.Run("random", func(t *testing.T) {
+		t.Setenv("PGSERVICE", "variable")
+		parts := []string{"service", "service", "role", "one", " ", "=", "'", "\\", "\t", "\"", "&", "host"}
+		random := rand.New(rand.NewPCG(1, 2))
+		text := func() string {
+			var b strings.Builder
+			for range random.IntN(6) {
+				b.WriteString(parts[random.IntN(len(parts))])
+			}
+			return b.String()
+		}
+		named := 0
+		for range 5000 {
+			address := plain + "?"
+			for range 1 + random.IntN(3) {
+				address += url.QueryEscape(text()) + "=" + url.QueryEscape(text()) + "&"
+			}
+			if compare(t, address) != "variable" {
+				named++
+			}
+		}
+		assert.Greater(t, named, 500, "addresses that name a service or are not parsed")
+	})
+}
+
+// failingFile is a file that cannot be closed
+type failingFile struct {
+	io.Reader
+	path string
+}
+
+// Close implements io.Closer
+func (f *failingFile) Close() error {
+	return &fs.PathError{
+		Op:   "close",
+		Path: f.path,
+		Err:  syscall.EIO,
+	}
+}
+
+// TestReadServiceSection_Close covers the file of a service that cannot be closed:
+// the error is told after a read that did not fail, without the path
+func TestReadServiceSection_Close(t *testing.T) {
+	file := config.PathSetting{
+		Name: "sql.data_source: the service",
+		Path: "/services/file",
+	}
+	for _, tc := range []struct {
+		name    string
+		content io.Reader
+		err     string
+	}{
+		{name: "section", content: strings.NewReader("[one]\n"), err: ": unable to read file: input/output error"},
+		{name: "no_section", content: strings.NewReader("[two]\n"), err: ": unable to read file: input/output error"},
+		{
+			name:    "long_line",
+			content: strings.NewReader(strings.Repeat("x", bufio.MaxScanTokenSize)),
+			err:     ": the file has a line that is longer than the driver of the DB reads",
+		},
+		{
+			name:    "read",
+			content: iotest.ErrReader(&fs.PathError{Op: "read", Path: file.Path, Err: syscall.EISDIR}),
+			err:     ": unable to read file: is a directory",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := readServiceSection(file, &failingFile{Reader: tc.content, path: file.Path}, "one")
+			require.EqualError(t, err, file.Name+tc.err)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), file.Path)
 		})
 	}
 }
@@ -513,9 +743,9 @@ func TestCheckSQL_Service(t *testing.T) {
 func TestCheckSQL_ServiceValues(t *testing.T) {
 	const token = "t0ken-s3cret"
 	isolateDriver(t)
-	services := filepath.Join(t.TempDir(), servicesFile)
-	writeMode(t, services, []byte("[trustyca]\npassword="+token+"\nsslrootcert="+token+"\n"), 0o600)
-	t.Setenv("PGSERVICEFILE", services)
+	file := filepath.Join(t.TempDir(), services)
+	writeMode(t, file, []byte("[trustyca]\npassword="+token+"\nsslrootcert="+token+"\n"), 0o600)
+	t.Setenv("PGSERVICEFILE", file)
 
 	err := opensDB(t, "postgres://trustyca@localhost:1/db?service=trustyca")
 	require.EqualError(t, err, "sql.data_source: sslrootcert: unable to read file: no such file or directory")
@@ -527,7 +757,7 @@ func TestCheckSQL_ServiceValues(t *testing.T) {
 func TestHasServiceSection(t *testing.T) {
 	isolateDriver(t)
 	long := strings.Repeat("x", bufio.MaxScanTokenSize)
-	path := filepath.Join(t.TempDir(), servicesFile)
+	path := filepath.Join(t.TempDir(), services)
 	t.Setenv("PGSERVICEFILE", path)
 	for _, tc := range []struct {
 		name    string
@@ -563,8 +793,7 @@ func TestHasServiceSection(t *testing.T) {
 			writeMode(t, path, []byte(tc.content), 0o600)
 			address, err := url.Parse("postgres://trustyca@localhost/db?service=" + url.QueryEscape(tc.service))
 			require.NoError(t, err)
-			service, err := serviceOf(address)
-			require.NoError(t, err)
+			service, _ := serviceOf(address)
 
 			found, err := hasServiceSection(strings.NewReader(tc.content), service)
 			assert.Equal(t, tc.found, found)

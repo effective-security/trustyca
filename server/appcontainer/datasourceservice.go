@@ -5,6 +5,7 @@ import (
 	stderrors "errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"slices"
@@ -22,79 +23,71 @@ const (
 	paramService    = "service"
 	envService      = "PGSERVICE"
 	envServiceFile  = "PGSERVICEFILE"
-	envPassword     = "PGPASSWORD"
 	serviceFileName = ".pg_service.conf"
 )
 
-// What a service of the connection is refused for, with the name of the service
-// or serviceNotShown
+// Where the name of a service and its file come from, as the errors have it: none
+// has the name or the path, since a credential can be there by mistake. The
+// default file is defaultServiceFile.
 const (
-	serviceFile      = settingDataSource + ": the file of the service %s"
-	servicePath      = settingDataSource + ": the file %s of the service %s"
-	serviceNotThere  = "%s: the file has no section with the name of the service"
-	serviceLineLong  = "%s: the file has a line that is longer than the driver of the DB reads"
-	serviceFileEmpty = settingDataSource + ": the service %s has no file: " + envServiceFile + " is empty"
-	serviceNoHome    = settingDataSource + ": the service %s has no file: " + envServiceFile + " is not set, and no home of the user is known"
-	// in the place of a name or a path
-	serviceNotShown = "(not shown: it can have a part of a credential)"
+	serviceByParam   = "the parameter " + paramService + " of the address"
+	serviceByEnv     = envService
+	serviceFileByEnv = "the file named by " + envServiceFile
 )
 
+// What a service of the connection is refused for, but for what checkOpens tells
+// of its file
 const (
-	// maxServiceFile is how much of the file of the service is read to look for
-	// the section, in bytes. After it the driver tells whether it is there.
-	maxServiceFile = 1 << 20
-	// maxServiceName is the longest name of a service that an error has, in bytes
-	maxServiceName = 128
-	// serviceNameMarks are the characters of a name that an error has, with the
-	// letters and the digits: another one is of an address or of a content
-	serviceNameMarks = "_-. "
+	// with where the service and the file come from
+	serviceFile = settingDataSource + ": the service named by %s: %s"
+	// with where the service comes from and one of the two below
+	serviceNoFile    = settingDataSource + ": the service named by %s has no file: %s"
+	serviceFileEmpty = envServiceFile + " is empty"
+	serviceNoHome    = envServiceFile + " is not set, and " + homeNotKnown
+
+	serviceNotThere = "%s: the file has no section with the name of the service"
+	serviceLineLong = "%s: the file has a line that is longer than the driver of the DB reads"
 )
+
+// maxServiceFile is how much of the file of the service is read to look for the
+// section, in bytes. After it the driver tells whether it is there.
+const maxServiceFile = 1 << 20
 
 // checkService checks the service of the connection, when one is named, and its
 // file. The driver reads the file as it parses the address (pq.NewConfig), so
 // this is done before: it waits without end for a pipe or a device
 // (errFileWaits), and its errors can have a line of the file.
 //
-// An error is one of a service that the driver cannot use: its file is not there
-// or cannot be read (checkOpens), or has no section of its name. It has the name
-// of the service and the path of the file, but for one that can have a part of a
-// credential of the address. What the section holds is left to the driver.
-func checkService(u *url.URL, credentials []string) error {
-	service, err := serviceOf(u)
-	if err != nil || service == "" {
-		return err
+// An error is one of a service that the driver cannot use: it has no file, or its
+// file is not there or cannot be read (checkOpens), or has no section of its name.
+// It tells where the name and the file come from and not what they are. What the
+// section holds is left to the driver.
+func checkService(u *url.URL) error {
+	service, source := serviceOf(u)
+	if service == "" {
+		return nil
 	}
-
-	password, _ := driverVariable(envPassword)
-	if password != "" {
-		credentials = append(slices.Clone(credentials), password)
-	}
-	name := serviceNotShown
-	if isServiceName(service) && !credentialsMisplaced(u) && !hasCredential(service, credentials) {
-		name = fmt.Sprintf("%q", service)
-	}
+	place := serviceFileByEnv
 	path, named := driverVariable(envServiceFile)
 	if !named {
+		place = defaultServiceFile
 		path = homeFile(serviceFileName)
 	}
 	if path == "" {
+		cause := serviceNoHome
 		if named {
-			return errors.Errorf(serviceFileEmpty, name)
+			cause = serviceFileEmpty
 		}
-		return errors.Errorf(serviceNoHome, name)
+		return errors.Errorf(serviceNoFile, source, cause)
 	}
-	// the form first: what passes is one line, which an error can have
-	err = config.CheckPath(fmt.Sprintf(serviceFile, name), path)
+
+	file := config.PathSetting{
+		Name: fmt.Sprintf(serviceFile, source, place),
+		Path: path,
+	}
+	err := config.CheckPath(file.Name, file.Path)
 	if err != nil {
 		return err
-	}
-	shown := path
-	if hasCredential(path, credentials) {
-		shown = serviceNotShown
-	}
-	file := config.PathSetting{
-		Name: fmt.Sprintf(servicePath, shown, name),
-		Path: path,
 	}
 	err = checkOpens(file)
 	if err != nil {
@@ -103,30 +96,111 @@ func checkService(u *url.URL, credentials []string) error {
 	return checkServiceSection(file, service)
 }
 
-// serviceOf returns the name of the service that the driver takes: the one of the
-// address, or the one of PGSERVICE. It is empty when none is named.
-//
-// The driver writes the parameters of the address as a list of keywords and
-// parses it (convertURL and fromDSN of lib/pq): a parameter without a value is
-// not in it, and of one that is given twice the first is. It does not escape the
-// name of a parameter, so one with a space or a = is more than one keyword, and
-// any of these can be a service. It names no parameter, and is refused.
-func serviceOf(u *url.URL) (string, error) {
-	splits := func(r rune) bool {
-		return r == '=' || unicode.IsSpace(r)
+// serviceOf returns the name of the service that the driver takes and where it
+// comes from: the parameter of the address, or PGSERVICE when the address has
+// none. The name is empty when no service is named, or when the driver does not
+// come to one, since it cannot parse the address.
+func serviceOf(u *url.URL) (name, source string) {
+	keywords, ok := parseKeywords(addressKeywords(u))
+	if !ok {
+		return "", ""
 	}
-	params := u.Query()
-	for name := range params {
-		if params.Get(name) != "" && strings.ContainsFunc(name, splits) {
-			return "", errors.New(dataSourceParams)
+	name, ok = keywords[paramService]
+	if ok {
+		return name, serviceByParam
+	}
+	name, _ = driverVariable(envService)
+	return name, serviceByEnv
+}
+
+// addressKeywords returns an address as the list of keywords that the driver
+// writes and parses (convertURL of lib/pq). A part or a parameter without a value
+// is not in it, and of a parameter that is given twice the first is. The driver
+// does not escape the name of a parameter, so one with a space or a = is not one
+// keyword in the list.
+func addressKeywords(u *url.URL) string {
+	var list []string
+	escaper := strings.NewReplacer(`'`, `\'`, `\`, `\\`)
+	add := func(name, value string) {
+		if value != "" {
+			list = append(list, name+"='"+escaper.Replace(value)+"'")
 		}
 	}
-	if service := params.Get(paramService); service != "" {
-		// the driver parses the list as runes
-		return string([]rune(service)), nil
+	password, _ := u.User.Password()
+	add("user", u.User.Username())
+	add("password", password)
+	host, port, err := net.SplitHostPort(u.Host)
+	if err != nil {
+		host, port = u.Host, ""
 	}
-	service, _ := driverVariable(envService)
-	return service, nil
+	add("host", host)
+	add("port", port)
+	add("dbname", strings.TrimPrefix(u.Path, "/"))
+	params := u.Query()
+	for name := range params {
+		add(name, params.Get(name))
+	}
+	slices.Sort(list)
+	return strings.Join(list, " ")
+}
+
+// parseKeywords parses a list of keywords as the driver does (fromDSN of lib/pq):
+// name=value with spaces around each of the three, where a value can be between
+// quotes and a backslash takes the next character as it is. The last one of a name
+// is taken. ok is false for a list that the driver does not take.
+func parseKeywords(list string) (keywords map[string]string, ok bool) {
+	keywords = make(map[string]string)
+	rest := []rune(list)
+	skipSpaces := func() {
+		for len(rest) > 0 && unicode.IsSpace(rest[0]) {
+			rest = rest[1:]
+		}
+	}
+	endsName := func(r rune) bool {
+		return r == '=' || unicode.IsSpace(r)
+	}
+	for skipSpaces(); len(rest) > 0; skipSpaces() {
+		end := slices.IndexFunc(rest, endsName)
+		if end < 0 {
+			return nil, false
+		}
+		name := string(rest[:end])
+		rest = rest[end:]
+		skipSpaces()
+		if len(rest) == 0 || rest[0] != '=' {
+			return nil, false
+		}
+		rest = rest[1:]
+		skipSpaces()
+
+		quoted := len(rest) > 0 && rest[0] == '\''
+		if quoted {
+			rest = rest[1:]
+		}
+		var value []rune
+		ended := false
+		for len(rest) > 0 && !ended {
+			r := rest[0]
+			rest = rest[1:]
+			switch {
+			case quoted && r == '\'', !quoted && unicode.IsSpace(r):
+				ended = true
+				continue
+			case r == '\\':
+				if len(rest) == 0 {
+					return nil, false
+				}
+				r = rest[0]
+				rest = rest[1:]
+			}
+			value = append(value, r)
+		}
+		if quoted && !ended {
+			return nil, false
+		}
+		keywords[name] = string(value)
+	}
+	return keywords, true
 }
 
 // driverVariable returns a variable of the environment as the driver finds it:
@@ -141,39 +215,31 @@ func driverVariable(name string) (value string, ok bool) {
 	return value, ok
 }
 
-// isServiceName tells whether an error can have the name of a service
-func isServiceName(name string) bool {
-	return len(name) <= maxServiceName && !strings.ContainsFunc(name, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(serviceNameMarks, r)
-	})
-}
-
-// hasCredential tells whether a text has one of the credentials
-func hasCredential(text string, credentials []string) bool {
-	return slices.ContainsFunc(credentials, func(credential string) bool {
-		return strings.Contains(text, credential)
-	})
-}
-
-// checkServiceSection checks that the file of a service has its section. Nothing
-// of the file is kept, and the error has none of it.
+// checkServiceSection checks that the file of a service has its section
 func checkServiceSection(file config.PathSetting, service string) error {
 	f, err := os.Open(file.Path)
 	if err != nil {
 		return unreadFile(file, err)
 	}
+	return readServiceSection(file, f, service)
+}
+
+// readServiceSection looks for the section of a service in its file and closes the
+// file. Nothing of the file is kept, and the error has none of it.
+func readServiceSection(file config.PathSetting, f io.ReadCloser, service string) error {
 	limited := &io.LimitedReader{
 		R: f,
 		N: maxServiceFile,
 	}
 	found, err := hasServiceSection(limited, service)
-	// it was only read
-	_ = f.Close()
+	closeErr := closeFile(file, f)
 	switch {
 	case stderrors.Is(err, bufio.ErrTooLong):
 		return errors.Errorf(serviceLineLong, file.Name)
 	case err != nil:
 		return unreadFile(file, err)
+	case closeErr != nil:
+		return closeErr
 	case !found && limited.N > 0:
 		return errors.Errorf(serviceNotThere, file.Name)
 	}

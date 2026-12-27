@@ -38,6 +38,13 @@ func driverHome() string {
 // homeFolder is the folder of homeFile as the messages have it
 const homeFolder = driverFolder
 
+// What the errors of a service have of its default file, and of a user without a
+// folder for it
+const (
+	defaultServiceFile = `the file postgresql\` + serviceFileName + " of the folder named by APPDATA"
+	homeNotKnown       = "APPDATA is not set or is empty"
+)
+
 // homeFile returns the path of a default file of the driver that is not one of
 // the TLS, or an empty string when it finds no home. On Windows the folder is
 // the one of the files of the TLS.
