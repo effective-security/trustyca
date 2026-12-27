@@ -23,6 +23,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // certStore holds the certificate rows the mock DB serves to the
@@ -418,6 +420,64 @@ func TestService_UpdateCertificateLabel(t *testing.T) {
 	assert.EqualError(t, err, "bad_request: missing certificate ID")
 	_, err = svc.UpdateCertificateLabel(admin, &privpb.UpdateCertificateLabelRequest{ID: "9999", Label: "x"})
 	assert.EqualError(t, err, "not_found: certificate not found")
+
+	// a label or metadata that the row does not hold is the client's to
+	// change: it is refused before the database refuses it
+	for _, tc := range []struct {
+		name string
+		req  *privpb.UpdateCertificateLabelRequest
+		err  string
+	}{
+		{
+			name: "label with a NUL character",
+			req:  &privpb.UpdateCertificateLabelRequest{Label: "edge\x00"},
+			err:  "bad_request: invalid label" + notText,
+		},
+		{
+			name: "label that is not UTF-8",
+			req:  &privpb.UpdateCertificateLabelRequest{Label: "edge\xff"},
+			err:  "bad_request: invalid label" + notText,
+		},
+		{
+			name: "metadata value with a NUL character",
+			req: &privpb.UpdateCertificateLabelRequest{
+				Label: "edge",
+				Metadata: map[string]string{
+					"team": "ed\x00ge",
+				},
+			},
+			err: "bad_request: invalid metadata" + notText,
+		},
+		{
+			name: "metadata name with a NUL character",
+			req: &privpb.UpdateCertificateLabelRequest{
+				Label: "edge",
+				Metadata: map[string]string{
+					"te\x00am": "edge",
+				},
+			},
+			err: "bad_request: invalid metadata" + notText,
+		},
+		{
+			name: "metadata that is not UTF-8",
+			req: &privpb.UpdateCertificateLabelRequest{
+				Label: "edge",
+				Metadata: map[string]string{
+					"team": "ed\xffge",
+				},
+			},
+			err: "bad_request: invalid metadata" + notText,
+		},
+	} {
+		tc.req.ID = orgCert.ID.String()
+		_, err = svc.UpdateCertificateLabel(admin, tc.req)
+		assert.EqualError(t, err, tc.err, tc.name)
+		assert.Equal(t, codes.InvalidArgument, status.Code(err), tc.name)
+	}
+	kept, err := svc.GetCertificate(admin, &privpb.GetCertificateRequest{ID: orgCert.ID.String()})
+	require.NoError(t, err)
+	assert.Equal(t, "org", kept.Certificate.Label, "the certificate is as it was")
+	assert.Empty(t, kept.Certificate.Metadata)
 
 	// the label is replaced and the metadata kept when the request has none
 	res, err := svc.UpdateCertificateLabel(admin, &privpb.UpdateCertificateLabelRequest{ID: orgCert.ID.String(), Label: "renamed"})

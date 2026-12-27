@@ -7,7 +7,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	core "github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/config"
@@ -21,6 +23,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // The profile the roots of the ceremony tests sign themselves with
@@ -1231,4 +1235,98 @@ func TestConcurrentPolicyEdits(t *testing.T) {
 	}
 	require.NoError(t, first)
 	assert.EqualError(t, second, "conflict: the approval policy changed, review it again")
+}
+
+// textCeremonies refuses the result of a ceremony whose error is not text
+// the database stores, as PostgreSQL does for a text that ends in a part of
+// a character
+type textCeremonies struct {
+	db.CaDb
+}
+
+// CompleteCeremony records the result of a ceremony whose error is UTF-8
+func (f *textCeremonies) CompleteCeremony(ctx context.Context, req *query.CompleteCeremonyRequest) (*model.Ceremony, error) {
+	if !utf8.ValidString(req.Error) {
+		return nil, errors.New(`pq: invalid byte sequence for encoding "UTF8"`)
+	}
+	return f.CaDb.CompleteCeremony(ctx, req)
+}
+
+// TestService_Ceremony_FailedMessage records the failure of a ceremony with
+// a message that is longer than its column: it is cut on a character. A cut
+// that divided a character would leave text the database refuses, and the
+// ceremony would stay claimed until its lease lapses, with no event of its
+// failure.
+func TestService_Ceremony_FailedMessage(t *testing.T) {
+	t.Parallel()
+	limit := model.MaxLenForDescription
+	for _, tc := range []struct {
+		name string
+		msg  string
+		// exp is the message that is recorded
+		exp string
+	}{
+		{
+			name: "short",
+			msg:  "the provider refused the key",
+			exp:  "the provider refused the key",
+		},
+		{
+			name: "as long as the column",
+			msg:  strings.Repeat("a", limit-2) + "é",
+			exp:  strings.Repeat("a", limit-2) + "é",
+		},
+		{
+			name: "longer than the column",
+			msg:  strings.Repeat("a", limit+1),
+			exp:  strings.Repeat("a", limit),
+		},
+		{
+			name: "character of two bytes across the cut",
+			msg:  strings.Repeat("a", limit-1) + "é and more",
+			exp:  strings.Repeat("a", limit-1),
+		},
+		{
+			name: "character of three bytes across the cut",
+			msg:  strings.Repeat("a", limit-2) + "€ and more",
+			exp:  strings.Repeat("a", limit-2),
+		},
+		{
+			name: "characters of two bytes only",
+			msg:  strings.Repeat("é", limit),
+			exp:  strings.Repeat("é", limit/2),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tca, svc := newCeremonyCA(t, gomock.NewController(t))
+			svc.db = &textCeremonies{CaDb: svc.db}
+			ctx := testCtx(orgAdminUser, "1")
+			c, err := svc.CreateCeremony(ctx, &privpb.CreateCeremonyRequest{IssuerKey: rootKey("R2")})
+			require.NoError(t, err)
+			id, err := xdb.ParseID(c.ID)
+			require.NoError(t, err)
+			claimed, err := svc.db.ClaimCeremony(ctx, &query.ClaimCeremonyRequest{
+				ID:    id.UInt64(),
+				OrgID: testOrgID().UInt64(),
+				From:  ceremonyRunnable,
+				Lease: executionLease,
+			})
+			require.NoError(t, err)
+			require.False(t, claimed.LockedUntil.IsZero())
+
+			svc.ceremonyFailed(ctx, claimed, &person{email: testCallerEmail}, status.Error(codes.Internal, tc.msg))
+			failed := tca.ceremonies.row(c.ID)
+			assert.Equal(t, pb.CeremonyStatus_Failed, failed.Status)
+			assert.Equal(t, tc.exp, failed.Error)
+			assert.LessOrEqual(t, len(failed.Error), limit)
+			assert.True(t, utf8.ValidString(failed.Error))
+			assert.True(t, failed.LockedUntil.IsZero(), "the lease is released")
+			evt := tca.events.last(pb.EventType_CeremonyExecuted)
+			require.NotNil(t, evt)
+			assert.Equal(t, "Ceremony failed", evt.Title)
+			assert.True(t, strings.HasSuffix(evt.Description.String(), "failed: "+tc.exp), "the event has the message that is recorded")
+			assert.NoError(t, evt.Validate())
+		})
+	}
 }

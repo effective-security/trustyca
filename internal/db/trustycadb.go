@@ -378,7 +378,8 @@ type CaDb interface {
 	// certificate as its reference
 	RegisterCertificate(ctx context.Context, m *model.Certificate, evt *model.Event) (*model.Certificate, error)
 	// UpdateCertificate replaces the label, the client metadata or the
-	// published locations of a certificate
+	// published locations of a certificate; values the row does not hold
+	// are refused before the statement (model.ValidateCertificateUpdate)
 	UpdateCertificate(ctx context.Context, req *query.UpdateCertificateRequest) (*model.Certificate, error)
 	// RevokeCertificate records the revocation and sets the certificate
 	// status to Revoked in one transaction; a revoked certificate fails

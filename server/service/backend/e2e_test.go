@@ -234,6 +234,23 @@ func TestService_EndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "edge-2", upd.Certificate.Label)
 	assert.Equal(t, map[string]string{"requester": "e2e"}, upd.Certificate.Metadata, "kept")
+	// a label and metadata that the database does not hold are the client's
+	// to change, and the certificate is as it was
+	_, err = client.UpdateCertificateLabel(ctx, &privpb.UpdateCertificateLabelRequest{OrgID: orgID, ID: crt.ID, Label: "edge\x00"})
+	requireStatus(t, err, codes.InvalidArgument, "invalid label: a NUL character or bytes that are not UTF-8")
+	_, err = client.UpdateCertificateLabel(ctx, &privpb.UpdateCertificateLabelRequest{
+		OrgID: orgID,
+		ID:    crt.ID,
+		Label: "edge-3",
+		Metadata: map[string]string{
+			"requester": "e2\x00e",
+		},
+	})
+	requireStatus(t, err, codes.InvalidArgument, "invalid metadata: a NUL character or bytes that are not UTF-8")
+	got, err = client.GetCertificate(ctx, &privpb.GetCertificateRequest{OrgID: orgID, ID: crt.ID})
+	require.NoError(t, err)
+	assert.Equal(t, "edge-2", got.Certificate.Label)
+	assert.Equal(t, map[string]string{"requester": "e2e"}, got.Certificate.Metadata)
 
 	// the status is good before the revocation
 	ocspReq, err = ocsp.CreateRequest(x509Cert, rootCert, nil)

@@ -1065,12 +1065,20 @@ type signIssuerCertificateOp struct {
 	// certLabel is the label of the certificate record
 	certLabel string
 	sub       *core.SubordinateRequest
+	// certificate is what the signing issuer would sign, built without a
+	// signature when the request was checked (checkRequest), and request the
+	// parsed request of the subordinate
+	certificate *x509.Certificate
+	request     *core.CertificateRequest
 }
 
 // prepareSignIssuerCertificate checks a SignIssuerCertificate request: the
 // signing issuer is an Active one of the scope the caller may sign with,
-// and the CA profile is bound to it. The request of the subordinate is
-// checked by its preview and by the signature.
+// and the CA profile is bound to it. Last, it builds the certificate the
+// signing issuer would sign for the request of the subordinate, without a
+// signature, and validates its row and its event as the DB does
+// (checkRequest): a request that the signature or the row refuses is
+// refused here, where nothing is written and nothing is signed.
 func (s *Service) prepareSignIssuerCertificate(ctx context.Context, req *privpb.SignIssuerCertificateRequest) (*signIssuerCertificateOp, error) {
 	if req == nil || req.Request == "" {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -1114,7 +1122,7 @@ func (s *Service) prepareSignIssuerCertificate(ctx context.Context, req *privpb.
 	if err != nil {
 		return nil, err
 	}
-	return &signIssuerCertificateOp{
+	op := &signIssuerCertificateOp{
 		s:         s,
 		row:       row,
 		res:       res,
@@ -1125,7 +1133,77 @@ func (s *Service) prepareSignIssuerCertificate(ctx context.Context, req *privpb.
 			Sha256:   req.RequestSha256,
 			NotAfter: notAfter,
 		},
-	}, nil
+	}
+	err = op.checkRequest(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return op, nil
+}
+
+// record returns what the record of the certificate of the subordinate has
+// besides the certificate: the scope of the signing issuer, the label of the
+// CA profile and the label of the request
+func (op *signIssuerCertificateOp) record() *core.CertificateRecord {
+	return &core.CertificateRecord{
+		OrgID:     op.row.OrgID,
+		ProjectID: op.row.ProjectID,
+		Profile:   op.profile,
+		Label:     op.certLabel,
+	}
+}
+
+// issued returns the issue event of the row of the certificate of the
+// subordinate, for the request with the digest: the event that is recorded
+// with the row, and the one that is checked before the signature
+func (op *signIssuerCertificateOp) issued(ctx context.Context, m *model.Certificate, requestSha256 string) *model.Event {
+	return events.New(ctx, EventSource, pb.EventType_CertificateIssued, "Issuer certificate issued").
+		Org(m.OrgID).
+		Project(m.ProjectID).
+		Description("certificate of the subordinate CA %q issued by %q with profile %q for the request %s",
+			m.Subject, op.res.Issuer.Label(), m.Profile, requestSha256).
+		Model()
+}
+
+// checkRequest builds the certificate the signing issuer would sign for the
+// request, without a signature and after the checks of the signature
+// (core.PreviewSubordinate), and validates the row and the event that would
+// be stored for it as the DB validates them (core.CertificateRecord.PreviewRow,
+// checkIssued). They run the code that signs and that builds the row, so what
+// the request causes and would refuse it after the signature refuses it
+// here, with the same answer for a direct call and for a ceremony, at its
+// creation and at its execution: a request that does not parse or is not
+// signed by its key, another digest, a subject or a key that is the signing
+// issuer's, a name or a key algorithm the CA profile refuses, and a subject
+// or a label that the row does not hold (no subject, as when the profile
+// does not take it from the request, too long, a NUL character). The
+// certificate is kept for the preview of a ceremony and for the validity of
+// the signature: run checks the request again and signs the validity of
+// that check.
+//
+// It does not know what changes after it (the signing issuer, the profile)
+// and what the database alone decides (a certificate that is registered
+// already): run fails on those, the last one after the signature.
+func (op *signIssuerCertificateOp) checkRequest(ctx context.Context) error {
+	crt, cr, err := core.PreviewSubordinate(op.res, op.sub)
+	if err != nil {
+		return op.checkError(ctx, err)
+	}
+	row, err := op.record().PreviewRow(op.res.Issuer, crt)
+	if err == nil {
+		err = checkIssued(op.issued(ctx, row, cr.Sha256))
+	}
+	if err != nil {
+		return op.checkError(ctx, err)
+	}
+	op.certificate, op.request = crt, cr
+	return nil
+}
+
+// checkError counts and maps the refusal of a request before the signature
+func (op *signIssuerCertificateOp) checkError(ctx context.Context, err error) error {
+	metricskey.CAFailSignCert.IncrCounter(1, op.res.Issuer.Label(), op.profile, op.row.OrgID.String())
+	return op.signError(ctx, err)
 }
 
 func (op *signIssuerCertificateOp) scope() (xdb.ID, xdb.ID) {
@@ -1136,18 +1214,15 @@ func (op *signIssuerCertificateOp) label() string {
 	return op.row.Label
 }
 
-// preview builds the certificate the signing issuer would sign for the
-// request, without a signature, after the checks of the signature
-func (op *signIssuerCertificateOp) preview(ctx context.Context) (*pb.CeremonyPreview, error) {
-	crt, cr, err := core.PreviewSubordinate(op.res, op.sub)
-	if err != nil {
-		return nil, op.signError(ctx, err)
-	}
-	p := core.CertificatePreview(crt)
+// preview shows the certificate the signing issuer would sign for the
+// request, which the checks of the request built without a signature
+// (checkRequest)
+func (op *signIssuerCertificateOp) preview(context.Context) (*pb.CeremonyPreview, error) {
+	p := core.CertificatePreview(op.certificate)
 	p.SignerID = op.row.ID.String()
 	p.SignerLabel = op.row.Label
 	p.Profile = op.profile
-	p.RequestSha256 = cr.Sha256
+	p.RequestSha256 = op.request.Sha256
 	return p, nil
 }
 
@@ -1172,26 +1247,33 @@ func (op *signIssuerCertificateOp) signError(ctx context.Context, err error) err
 }
 
 // run signs the certificate of the subordinate and records it with its
-// issue event, in one transaction, in the scope of the signing issuer
+// issue event, in one transaction, in the scope of the signing issuer. The
+// request, its row and its event are checked without a signature once more
+// (checkRequest), since the validity of a certificate is of the time it is
+// built and the transaction may have waited: the signing issuer signs the
+// validity of this check (core.SubordinateRequest.Pinned). What fails from
+// the signature on is the key of the signing issuer or what the database
+// alone knows.
 func (op *signIssuerCertificateOp) run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error) {
 	row := op.row
 	issuer := op.res.Issuer
 	orgID := row.OrgID
 
-	sub, err := core.SignSubordinate(ctx, op.res, op.sub)
+	err := op.checkRequest(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sub, err := core.SignSubordinate(ctx, op.res, op.sub.Pinned(op.certificate))
 	if err != nil {
 		metricskey.CAFailSignCert.IncrCounter(1, issuer.Label(), op.profile, orgID.String())
 		return nil, op.signError(ctx, err)
 	}
 
-	mcert := model.NewCertificate(sub.Certificate, row.OrgID, row.ProjectID, op.profile, sub.Pem, issuer.PEM(), op.certLabel, nil, nil)
-	evt := events.New(ctx, EventSource, pb.EventType_CertificateIssued, "Issuer certificate issued").
-		Org(orgID).
-		Project(row.ProjectID).
-		Description("certificate of the subordinate CA %q issued by %q with profile %q for the request %s",
-			mcert.Subject, issuer.Label(), op.profile, sub.RequestSha256)
-
-	registered, err := tx.RegisterCertificate(ctx, mcert, evt.Model())
+	mcert, err := op.record().Row(issuer, sub.Certificate, sub.Pem)
+	if err != nil {
+		return nil, op.signError(ctx, err)
+	}
+	registered, err := tx.RegisterCertificate(ctx, mcert, op.issued(ctx, mcert, sub.RequestSha256))
 	if err != nil {
 		logger.ContextKV(ctx, xlog.ERROR,
 			"reason", "register_certificate",

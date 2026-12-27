@@ -23,10 +23,28 @@
 //	if err != nil {
 //		// errors.Is(err, ca.ErrProfileNotFound), ca.ErrIssuerNotFound, ...
 //	}
-//	crt, pem, err := res.Issuer.Sign(csr.SignRequest{
+//	rec := &ca.CertificateRecord{
+//		OrgID:     orgID,
+//		ProjectID: projectID,
+//		Profile:   "server",
+//	}
+//	req := csr.SignRequest{
 //		Request: csrPEM,
 //		Profile: res.ProfileName,
-//	})
+//	}
+//	checked, err := ca.PreviewCertificate(res, rec, req)
+//	if err != nil {
+//		// the issuer or the row of the certificate refuses the request:
+//		// nothing was signed
+//		return nil, err
+//	}
+//	row, err := checked.Sign(ctx)
+//
+// PreviewCertificate builds the certificate the issuer would sign, without a
+// signature, and validates the row that would be stored for it; Sign signs
+// that certificate, with the validity that was checked, and the caller
+// stores the row it returns with its issue event
+// (db.CaDb.RegisterCertificate).
 //
 // Keys holds the key providers of the authorities, in their order of
 // preference: Keys.Provider returns the one an issuer of an org and an

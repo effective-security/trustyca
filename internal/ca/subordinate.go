@@ -30,6 +30,25 @@ type SubordinateRequest struct {
 	Sha256 string
 	// NotAfter shortens the validity of the profile; zero keeps it
 	NotAfter time.Time
+	// notBefore is the start of the validity of a preview (Pinned); zero is
+	// the one the signing issuer computes
+	notBefore time.Time
+}
+
+// Pinned returns the request with the validity of the certificate a preview
+// built for it (PreviewSubordinate), so that SignSubordinate signs the
+// validity of the row that was checked and not one of the time of the
+// signature (pinnedValidity). The signing issuer refuses a signature that
+// starts more than half a minute after the preview, as a NotBefore that is
+// too early: the caller previews again before it signs. Without a preview
+// the request is returned as it is.
+func (r *SubordinateRequest) Pinned(preview *x509.Certificate) *SubordinateRequest {
+	if r == nil || preview == nil {
+		return r
+	}
+	pinned := *r
+	pinned.notBefore, pinned.NotAfter = pinnedValidity(r.notBefore, preview)
+	return &pinned
 }
 
 // Subordinate is the certificate of a subordinate CA with what its tier
@@ -96,7 +115,7 @@ func ParseCertificateRequest(pemText string) (*CertificateRequest, error) {
 // what PreviewSubordinate shows
 func checkSubordinate(parent *Resolution, req *SubordinateRequest) (*CertificateRequest, error) {
 	if parent == nil || parent.Issuer == nil || parent.Row == nil || parent.Profile == nil {
-		return nil, errors.New("signing issuer is required")
+		return nil, errors.New(noSigningIssuerMsg)
 	}
 	if req == nil || req.Request == "" {
 		return nil, invalidIssuerRequest("the request is missing")
@@ -132,9 +151,10 @@ func checkSubordinate(parent *Resolution, req *SubordinateRequest) (*Certificate
 // parsed request of the subordinate
 func subordinateRequest(parent *Resolution, cr *CertificateRequest, req *SubordinateRequest) csr.SignRequest {
 	return csr.SignRequest{
-		Request:  cr.Pem,
-		Profile:  parent.ProfileName,
-		NotAfter: req.NotAfter,
+		Request:   cr.Pem,
+		Profile:   parent.ProfileName,
+		NotBefore: req.notBefore,
+		NotAfter:  req.NotAfter,
 	}
 }
 
@@ -155,7 +175,8 @@ func subordinateRequest(parent *Resolution, cr *CertificateRequest, req *Subordi
 //
 // The subject and the names come from the request, within what the profile
 // allows; the validity is the one of the profile, shortened by NotAfter and
-// by the validity of the signing issuer. An error the request causes is
+// by the validity of the signing issuer, or the one of a preview
+// (SubordinateRequest.Pinned). An error the request causes is
 // ErrInvalidIssuerRequest for errors.Is, or ErrRequestDigest.
 func SignSubordinate(ctx context.Context, parent *Resolution, req *SubordinateRequest) (*Subordinate, error) {
 	cr, err := checkSubordinate(parent, req)

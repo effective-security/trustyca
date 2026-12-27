@@ -1,6 +1,8 @@
 package pgsql_test
 
 import (
+	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -148,7 +150,57 @@ func Test_Certificate(t *testing.T) {
 	_, err = provider.UpdateCertificate(ctx, &query.UpdateCertificateRequest{ID: c1.ID.UInt64(), OrgID: orgID, Label: label(string(make([]byte, 261)))})
 	assert.EqualError(t, err, "invalid label length: 261")
 	_, err = provider.UpdateCertificate(ctx, &query.UpdateCertificateRequest{ID: c1.ID.UInt64(), OrgID: orgID, Locations: []string{""}})
-	assert.EqualError(t, err, "invalid location length: 0")
+	assert.EqualError(t, err, "invalid location: required")
+	// what the row does not hold is refused as it is at the registration
+	// (model.ValidateCertificateUpdate), before the database refuses it
+	const notStored = ": a NUL character or bytes that are not UTF-8"
+	for _, tc := range []struct {
+		name string
+		req  *query.UpdateCertificateRequest
+		err  string
+	}{
+		{
+			name: "label with a NUL character",
+			req:  &query.UpdateCertificateRequest{Label: label("edge\x00")},
+			err:  "invalid label" + notStored,
+		},
+		{
+			name: "label that is not UTF-8",
+			req:  &query.UpdateCertificateRequest{Label: label("edge\xff")},
+			err:  "invalid label" + notStored,
+		},
+		{
+			name: "metadata with a NUL character",
+			req: &query.UpdateCertificateRequest{
+				Metadata: xdb.Metadata{
+					"team": "ed\x00ge",
+				},
+			},
+			err: "invalid metadata" + notStored,
+		},
+		{
+			name: "metadata that is not UTF-8",
+			req: &query.UpdateCertificateRequest{
+				Metadata: xdb.Metadata{
+					"team": "ed\xffge",
+				},
+			},
+			err: "invalid metadata" + notStored,
+		},
+		{
+			name: "location with a NUL character",
+			req:  &query.UpdateCertificateRequest{Locations: []string{"https://cis/v1/cert/\x00"}},
+			err:  "invalid location" + notStored,
+		},
+	} {
+		tc.req.ID, tc.req.OrgID = c1.ID.UInt64(), orgID
+		_, err = provider.UpdateCertificate(ctx, tc.req)
+		assert.EqualError(t, err, tc.err, tc.name)
+	}
+	unchanged, err := provider.GetCertificate(ctx, c1.ID.UInt64())
+	require.NoError(t, err)
+	assert.Equal(t, c1.Label, unchanged.Label)
+	assert.Equal(t, c1.Metadata, unchanged.Metadata)
 	_, err = provider.UpdateCertificate(ctx, &query.UpdateCertificateRequest{ID: 1, OrgID: orgID, Label: label("x")})
 	assert.ErrorContains(t, err, "record not found: certificate: 1")
 	_, err = provider.UpdateCertificate(ctx, &query.UpdateCertificateRequest{ID: c1.ID.UInt64(), OrgID: orgID + 1, Label: label("x")})
@@ -435,6 +487,160 @@ func Test_Certificate_RegisterWithEvent(t *testing.T) {
 	assert.Equal(t, pb.EventType_CertificateIssued, events.Rows[0].Type)
 	assert.Equal(t, project.ID.UInt64(), events.Rows[0].ProjectID.UInt64())
 	assert.Equal(t, "ra@example.com", events.Rows[0].Email.String())
+}
+
+// Test_Certificate_Storable registers rows with the values a client of the
+// CA fills, through the provider: a row the model accepts is stored by the
+// database and read as it was given, and a row the model refuses is refused
+// with the name of the column by the validation RegisterCertificate runs
+// first, so it does not reach the database. A signing checks the row of a
+// certificate with this validation before the issuer signs.
+func Test_Certificate_Storable(t *testing.T) {
+	const (
+		notText   = ": a NUL character or bytes that are not UTF-8"
+		noSubject = "invalid subject: required: a certificate without a subject, with its names in the SAN only, is not supported"
+	)
+	_, org := setupOwnerAndOrg(t, "Test_Certificate_Storable")
+	ca := testutils.NewTestCA(t, "Storable L2", nil)
+	now := time.Now()
+	longest := model.MaxLenForName - len("CN=")
+
+	for i, tc := range []struct {
+		name string
+		mod  func(m *model.Certificate)
+		// err is the refusal; empty when the row is stored
+		err string
+	}{
+		{
+			name: "longest subject",
+			mod:  func(m *model.Certificate) { m.Subject = "CN=" + strings.Repeat("a", longest) },
+		},
+		{
+			name: "longest subject of characters of two bytes",
+			mod:  func(m *model.Certificate) { m.Subject = "CN=a" + strings.Repeat("é", (longest-1)/2) },
+		},
+		{
+			name: "longest label",
+			mod:  func(m *model.Certificate) { m.Label = strings.Repeat("l", model.MaxLenForName) },
+		},
+		{
+			name: "metadata that an encoding escapes",
+			mod: func(m *model.Certificate) {
+				m.Metadata = xdb.Metadata{
+					"escaped": "a \"quoted\" \\u0000 value\n\t",
+					"ünïcode": "日本語",
+					"":        "",
+				}
+			},
+		},
+		{
+			name: "no subject",
+			mod:  func(m *model.Certificate) { m.Subject = "" },
+			err:  noSubject,
+		},
+		{
+			name: "subject that is too long",
+			mod:  func(m *model.Certificate) { m.Subject = "CN=" + strings.Repeat("a", longest+1) },
+			err:  "invalid subject length: 261",
+		},
+		{
+			name: "subject with a NUL character",
+			mod:  func(m *model.Certificate) { m.Subject = "CN=a\x00b" },
+			err:  "invalid subject" + notText,
+		},
+		{
+			name: "subject that is not UTF-8",
+			mod:  func(m *model.Certificate) { m.Subject = "CN=a\xffb" },
+			err:  "invalid subject" + notText,
+		},
+		{
+			name: "label with a NUL character",
+			mod:  func(m *model.Certificate) { m.Label = "edge\x001" },
+			err:  "invalid label" + notText,
+		},
+		{
+			name: "label that is not UTF-8",
+			mod:  func(m *model.Certificate) { m.Label = "edge\xff1" },
+			err:  "invalid label" + notText,
+		},
+		{
+			name: "label that is too long",
+			mod:  func(m *model.Certificate) { m.Label = strings.Repeat("l", model.MaxLenForName+1) },
+			err:  "invalid label length: 261",
+		},
+		{
+			name: "metadata value with a NUL character",
+			mod: func(m *model.Certificate) {
+				m.Metadata = xdb.Metadata{
+					"requester": "c\x00i",
+				}
+			},
+			err: "invalid metadata" + notText,
+		},
+		{
+			name: "metadata name with a NUL character",
+			mod: func(m *model.Certificate) {
+				m.Metadata = xdb.Metadata{
+					"reque\x00ster": "ci",
+				}
+			},
+			err: "invalid metadata" + notText,
+		},
+		{
+			name: "metadata that is not UTF-8",
+			mod: func(m *model.Certificate) {
+				m.Metadata = xdb.Metadata{
+					"requester": "c\xffi",
+				}
+			},
+			err: "invalid metadata" + notText,
+		},
+		{
+			name: "skid longer than its column",
+			mod:  func(m *model.Certificate) { m.Skid = strings.Repeat("a", model.MaxLenForLabel+16) },
+			err:  "invalid skid length: 80",
+		},
+		{
+			name: "ikid longer than its column",
+			mod:  func(m *model.Certificate) { m.Ikid = strings.Repeat("b", model.MaxLenForLabel+16) },
+			err:  "invalid ikid length: 80",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			crt := ca.Issue(t, fmt.Sprintf("storable-%d.example.com", i), now.Add(-time.Minute), now.Add(time.Hour))
+			m := model.NewCertificate(crt, org.ID, xdb.ID(0), "peer", testutils.CertPEM(crt), testutils.CertPEM(ca.Cert), "edge-1", nil, nil)
+			tc.mod(m)
+			evt := &model.Event{
+				OrgID: org.ID,
+				Type:  pb.EventType_CertificateIssued,
+				Title: "Certificate issued",
+			}
+
+			res, err := provider.RegisterCertificate(ctx, m, evt)
+			if res != nil {
+				t.Cleanup(func() {
+					_, _ = provider.DeleteCertificate(ctx, org.ID.UInt64(), res.ID.UInt64())
+				})
+			}
+			if tc.err != "" {
+				require.EqualError(t, err, tc.err)
+				assert.EqualError(t, m.Validate(), tc.err, "the validation of the model is the refusal")
+				_, err = provider.GetCertificateBySha256(ctx, m.Sha256)
+				assert.True(t, xdb.IsNotFoundError(err), "nothing is stored: %v", err)
+				return
+			}
+			require.NoError(t, err)
+			got, err := provider.GetCertificate(ctx, res.ID.UInt64())
+			require.NoError(t, err)
+			assert.Equal(t, m.Subject, got.Subject)
+			assert.Equal(t, m.Label, got.Label)
+			if len(m.Metadata) == 0 {
+				assert.Empty(t, got.Metadata)
+				return
+			}
+			assert.Equal(t, m.Metadata, got.Metadata)
+		})
+	}
 }
 
 // Test_Certificate_Expiry covers the batches of the certificate status task:
