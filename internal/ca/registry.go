@@ -28,7 +28,6 @@ import (
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/authority"
 	"github.com/effective-security/xpki/v2/certutil"
-	"github.com/hashicorp/golang-lru/v2/expirable"
 )
 
 var logger = xlog.NewPackageLogger("github.com/effective-security/trustyca/internal", "ca")
@@ -140,6 +139,12 @@ type Options struct {
 // next invalidation of the profile, also for the requests that name its
 // label: the row of the issuer did not change.
 //
+// Close ends the registry: it stops the caches, which each run a goroutine,
+// drops what they hold and closes the key providers of the orgs that its
+// lookups loaded. A closed registry resolves nothing: its lookups return
+// ErrRegistryClosed. The owner of the registry closes it when nothing uses it
+// any more; Close waits for no lookup and for no signature.
+//
 // A Registry is safe for concurrent use.
 type Registry struct {
 	db   db.CaReadonlyDb
@@ -150,12 +155,12 @@ type Registry struct {
 	urls *IssuerURLs
 
 	// issuers caches the built issuers by row ID
-	issuers *expirable.LRU[uint64, *issuerEntry]
+	issuers *ttlCache[uint64, *issuerEntry]
 	// issuerLabels caches the row a scope and label resolve to, under the
 	// requested scope: a project key may hold the org-wide row
-	issuerLabels *expirable.LRU[scopeKey, *model.Issuer]
+	issuerLabels *ttlCache[scopeKey, *model.Issuer]
 	// profiles caches the profile a scope and label resolve to
-	profiles *expirable.LRU[scopeKey, *model.CertificateProfile]
+	profiles *ttlCache[scopeKey, *model.CertificateProfile]
 	// builds serialize the construction of one issuer, so that a burst of
 	// cold requests loads its key once
 	builds [buildLocks]sync.Mutex
@@ -169,6 +174,13 @@ type Registry struct {
 	// other. It is not held over a read of the DB, and a lookup that is
 	// served from memory does not take it.
 	mu sync.Mutex
+
+	// closed is set by Close, under mu: the lookups then fail, and the
+	// caches keep nothing
+	closed atomic.Bool
+	// closing runs Close once, and closeErr is what it returned
+	closing  sync.Once
+	closeErr error
 }
 
 // scopeKey is the exact tenant scope and label of a cached resolution
@@ -229,7 +241,8 @@ type Resolution struct {
 	ProfileName string
 }
 
-// NewRegistry returns a registry over the CA tables and the key management
+// NewRegistry returns a registry over the CA tables and the key management.
+// Its caches each run a goroutine until Close.
 func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry {
 	ttl := cmp.Or(opts.TTL, DefaultCacheTTL)
 	size := cmp.Or(opts.Size, DefaultCacheSize)
@@ -238,10 +251,54 @@ func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry {
 		keys:         keys,
 		catalog:      opts.Catalog,
 		urls:         opts.IssuerURLs,
-		issuers:      expirable.NewLRU[uint64, *issuerEntry](size, nil, ttl),
-		issuerLabels: expirable.NewLRU[scopeKey, *model.Issuer](size*labelCacheFactor, nil, ttl),
-		profiles:     expirable.NewLRU[scopeKey, *model.CertificateProfile](size*labelCacheFactor, nil, ttl),
+		issuers:      newTTLCache[uint64, *issuerEntry](size, nil, ttl),
+		issuerLabels: newTTLCache[scopeKey, *model.Issuer](size*labelCacheFactor, nil, ttl),
+		profiles:     newTTLCache[scopeKey, *model.CertificateProfile](size*labelCacheFactor, nil, ttl),
 	}
+}
+
+// Close stops the caches of the registry and drops the issuers and the
+// resolutions they hold, then closes the key providers of the orgs of its
+// Keys (OrgKeyProviders.Close): the lookups of the registry loaded them, and
+// the issuers that were built with them are dropped first. It raises every
+// generation, as Purge does, so a lookup that read a label before adds no
+// resolution afterwards, and a closed cache keeps no issuer that a lookup
+// builds afterwards.
+//
+// The key providers of the deployment are not closed: the registry was given
+// them, and what loaded them closes them, after the registry.
+//
+// Close waits for nothing. The owner closes the registry when its users are
+// stopped: a lookup that begins afterwards fails with ErrRegistryClosed, one
+// that is on its way returns that or what it found, and a caller that still
+// holds an issuer signs with it until the provider of its key is closed,
+// which answers with its own error then.
+//
+// It returns the errors of the key providers of the orgs that did not close.
+// Later and concurrent calls wait for the first one and return what it
+// returned.
+func (r *Registry) Close() error {
+	r.closing.Do(func() {
+		r.mu.Lock()
+		r.closed.Store(true)
+		r.issuers.Close()
+		r.issuerLabels.Close()
+		r.profiles.Close()
+		for i := range r.gens {
+			r.gens[i].Add(1)
+		}
+		r.mu.Unlock()
+		r.closeErr = r.keys.OrgProviders().Close()
+	})
+	return r.closeErr
+}
+
+// check returns ErrRegistryClosed after Close
+func (r *Registry) check() error {
+	if r.closed.Load() {
+		return errors.WithStack(ErrRegistryClosed)
+	}
+	return nil
 }
 
 // Keys returns the key management of the registry
@@ -326,6 +383,10 @@ func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolutio
 // of the org when the project has none; an inactive profile is not found
 // and does not fall back to the org
 func (r *Registry) FindProfile(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.CertificateProfile, error) {
+	err := r.check()
+	if err != nil {
+		return nil, err
+	}
 	key := scopeKey{
 		orgID:     orgID.UInt64(),
 		projectID: projectID.UInt64(),
@@ -369,6 +430,10 @@ func (r *Registry) readProfile(ctx context.Context, key scopeKey) (*model.Certif
 // read while its org invalidated something: it is returned, to a request
 // that ran beside the mutation, and the next lookup reads the label again
 func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.Issuer, error) {
+	err := r.check()
+	if err != nil {
+		return nil, err
+	}
 	key := scopeKey{
 		orgID:     orgID.UInt64(),
 		projectID: projectID.UInt64(),
@@ -412,6 +477,10 @@ func (r *Registry) Issuer(ctx context.Context, row *model.Issuer) (*authority.Is
 // of the certificates it issued, for revocation status: an Active or
 // Archived issuer, since an Archived one still answers for its certificates
 func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Issuer, *model.Issuer, error) {
+	err := r.check()
+	if err != nil {
+		return nil, nil, err
+	}
 	for _, e := range r.built() {
 		if e.row.Skid == skid && !e.outdated() {
 			return e.issuer, e.row, nil
@@ -471,6 +540,10 @@ func (r *Registry) IssuerByNameHash(ctx context.Context, alg crypto.Hash, hash [
 // DB has no index of the hashes, so the entry is what finds the row, which is
 // read and built again.
 func (r *Registry) issuerInMemory(ctx context.Context, match func(issuer *authority.Issuer) bool) (*authority.Issuer, *model.Issuer, error) {
+	err := r.check()
+	if err != nil {
+		return nil, nil, err
+	}
 	var retired *issuerEntry
 	for _, e := range r.built() {
 		if !match(e.issuer) {
@@ -576,17 +649,16 @@ func responderOf(row *model.Issuer, label string) string {
 	return cfg.DelegatedOcspProfile
 }
 
-// built returns the issuers in memory, the oldest first. The cache leaves no
-// value in the place of an entry that expired and that it has not removed
-// yet; such an entry is no issuer in memory.
+// built returns the issuers in memory, the least recently used first. An
+// entry that expired and that the cache has not removed yet is no issuer in
+// memory: the cache does not list it.
 func (r *Registry) built() []*issuerEntry {
-	return slices.DeleteFunc(r.issuers.Values(), func(e *issuerEntry) bool {
-		return e == nil
-	})
+	return r.issuers.Values()
 }
 
 // Purge drops every cached issuer and resolution; a lookup that read a label
-// before does not put its resolution back
+// before does not put its resolution back. The registry goes on: Close ends
+// it.
 func (r *Registry) Purge() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -626,7 +698,7 @@ func (r *Registry) generation(orgID uint64) uint64 {
 // beside the mutation. A resolution that is not kept leaves none in memory
 // under its key: the one it would have replaced is superseded, and a newer
 // one that another lookup put there meanwhile is read again, for one query.
-func keep[V any](r *Registry, gen uint64, c *expirable.LRU[scopeKey, V], key scopeKey, value V) {
+func keep[V any](r *Registry, gen uint64, c *ttlCache[scopeKey, V], key scopeKey, value V) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.gens[genStripe(key.orgID)].Load() == gen {
@@ -636,7 +708,7 @@ func keep[V any](r *Registry, gen uint64, c *expirable.LRU[scopeKey, V], key sco
 	c.Remove(key)
 }
 
-// Len returns the number of issuers in memory
+// Len returns the number of issuers in memory; none after Close
 func (r *Registry) Len() int {
 	return r.issuers.Len()
 }
@@ -649,6 +721,10 @@ func (r *Registry) Len() int {
 // from: the issuer is then built again from that newer row, so that an older
 // row does not replace it then either.
 func (r *Registry) entry(ctx context.Context, row *model.Issuer) (*issuerEntry, error) {
+	err := r.check()
+	if err != nil {
+		return nil, err
+	}
 	id := row.ID.UInt64()
 	if e, ok := r.issuers.Get(id); ok && e.serves(row) {
 		return e, nil
@@ -926,7 +1002,7 @@ func AuthorityProfile(p *model.CertificateProfile) (*authority.CertProfile, erro
 
 // invalidateLabel removes the resolutions of the label of the scope: the
 // exact key of a project scope, every key of the org for the org scope
-func invalidateLabel[V any](c *expirable.LRU[scopeKey, V], orgID, projectID xdb.ID, label string) {
+func invalidateLabel[V any](c *ttlCache[scopeKey, V], orgID, projectID xdb.ID, label string) {
 	org := orgID.UInt64()
 	if project := projectID.UInt64(); project != 0 {
 		c.Remove(scopeKey{

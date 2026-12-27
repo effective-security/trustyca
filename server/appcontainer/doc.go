@@ -3,7 +3,10 @@
 // authorizer, the clients of the other services and the issuer registry of the
 // CA. A dependency is created when it is first asked for, and one that holds
 // resources is registered with the closer, which closes them in the reverse
-// order. The owner of the closer stops what uses them first:
+// order: the DB, the cache, the crypto providers of the service, and the
+// issuer registry before the key providers of the authorities, which the
+// container loads and so closes. The owner of the closer stops what uses
+// them first:
 //
 //	closer := appcontainer.NewCloser(4)
 //	defer closer.Close()

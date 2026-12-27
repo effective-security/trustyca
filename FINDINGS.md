@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-109.
+not, since an item is removed when it is fixed. The next free ID is F-119.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -32,13 +32,13 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb | The extensions of a registration are not limited to a list | security    | MEDIUM   | Open           |
 | F-093 | porto/gserver: Server.resolveDependencies; server/app: App.serverOptions | A listener that cannot build its token parser fails with an error that does not name the cause | correctness | LOW      | Open           |
-| F-094 | server/appcontainer: provideCrypto, loadKeyProviders, provideCA | The crypto providers that the container loads are never closed | correctness | LOW      | Open           |
 | F-095 | server/app: App.dryRun; server/tasks: the factories; server/service/aia: Factory | What the function of a factory refuses passes the dry run | correctness | LOW      | Open           |
-| F-096 | internal/ca: NewRegistry, NewOrgKeyProviders | The caches of the issuer registry run until the process ends | correctness | LOW      | Open           |
 | F-098 | server/service/backend: SignCertificate | A certificate whose row the database refuses is signed first | correctness | MEDIUM   | Open           |
 | F-101 | internal/db/pgsql: Test_Ceremony, Test_Ceremony_Concurrent, Test_Issuer_Responder; server/service/backend: TestService_Ceremony_EndToEnd, TestService_OrgKeyProviders_Changed, TestService_OrgKeyProviders_OpenRole | Tests over the configured DB leave ceremonies and a profile of deleted orgs behind | test gap    | LOW      | Open           |
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
 | F-107 | server/appcontainer: dataSourceFiles, checkSQL; lib/pq: sslClientCertificates, pgpass | A file of the DB connection that the driver skips is not reported | correctness | LOW      | Open           |
+| F-117 | server/service/auth: Factory, Service.Close | The memory of the login providers of the auth service runs until the process ends | correctness | LOW      | Open           |
+| F-118 | server/service/backend: the registries of the tests | The tests of the backend service do not close the registries they build | test gap    | LOW      | Open           |
 
 ## Details
 
@@ -253,7 +253,10 @@ run and fails the start:
 The other settings of the issuer registry are checked (`checkCA`). Fix: part
 what needs no provider from the load (`cryptoprov.LoadTokenConfig` reads a
 token configuration without loading its provider, and the names need none),
-and run that part in the stand-ins of `appcontainer.DryRun`.
+and run that part in the stand-ins of `appcontainer.DryRun`. What a container
+loads is closed by its closer, the registry with its caches included, so a
+dry run of an instance that has the credentials could also build the
+providers and close them; that is a larger change (RM-018).
 
 ### F-085: An issuer built from a row that a caller read before a mutation is kept after the invalidation
 
@@ -286,17 +289,6 @@ return the error of the parser from `resolveDependencies` in porto, or ask
 the container for the parser in `App.serverOptions` when the listener has a
 token method, which would let the dry run report it too (RM-018).
 
-### F-094: The crypto providers that the container loads are never closed
-
-`provideDb` and `provideCache` register what they open with the closer of the
-container. `provideCrypto` (`crypto_provider`) and `loadKeyProviders`
-(`ca.key_providers`) register nothing, and neither `ca.Keys` nor the registry
-has a `Close`: a PKCS#11 module stays logged in to its token and a client of
-Google Cloud KMS keeps its connection until the process ends, though the
-providers of xpki have a `Close`. A process that builds several containers,
-such as an `App` after `WithConfiguration` or a test, keeps them all. Fix:
-register the loaded providers with the closer, after what uses them.
-
 ### F-095: What the function of a factory refuses passes the dry run
 
 A factory of a service or of a task returns a function, which the container
@@ -308,20 +300,6 @@ and an `aia.ocsp_cache_size` that the cache of the aia service refuses. Fix:
 a check that the function and the dry run share, such as one of the schedule
 in `App.scheduleTasks` and one of the cache size next to the configuration
 of the aia service.
-
-### F-096: The caches of the issuer registry run until the process ends
-
-`ca.NewRegistry` and `ca.NewOrgKeyProviders` keep what they loaded in caches
-with a time to live (`expirable.LRU` of golang-lru), each of which starts a
-goroutine that drops the expired entries and has no way to stop it. The
-registry has no `Close`, so a process that builds several containers with a
-registry, such as an `App` after `WithConfiguration` or a test, keeps the
-goroutines and what the caches hold of every one of them. The dry run builds
-no registry for this reason. Fix: caches that the registry can stop, and a
-`Close` of the registry that `provideCA` registers with the closer. The
-`Close` of the key providers of the orgs raises every generation, as `Purge`
-of the registry does, so that a lookup that read a row before it adds no
-provider afterwards.
 
 ### F-098: A certificate whose row the database refuses is signed first
 
@@ -390,3 +368,26 @@ files are there; it does not check the `passfile` of the address or of
 `PGPASSFILE`, whose name is in no error. Fix: when `pq.Config` has a
 certificate or a password file that is named and is not there, log it with the
 name of the setting before the DB is opened.
+
+### F-117: The memory of the login providers of the auth service runs until the process ends
+
+The auth service keeps the provider selected for an email address in
+`emailProviders`, an `expirable.LRU` of golang-lru, which starts a goroutine
+that drops the expired entries and has no way to stop it. `Service.Close`
+only logs, so a process that builds several auth services, such as an `App`
+after `WithConfiguration` or a test (`WithEmailMemory`), keeps the goroutine
+and the clients of every one of them. Fix: a memory that `Service.Close`
+stops, such as the cache of `internal/ca` (`ttlCache`, which is of that
+package today: move it where both can import it), or one that runs nothing
+on its own, as `refusedEmails`.
+
+### F-118: The tests of the backend service do not close the registries they build
+
+The fixtures of `server/service/backend` build an issuer registry, and some
+of them key providers of orgs, for each test (`core.NewRegistry`,
+`core.NewOrgKeyProviders` in service_test.go, provider_test.go,
+providererror_test.go, replace_test.go, metadata_test.go, profile_test.go and
+the e2e fixtures) and never call `Registry.Close`, so the goroutines of their
+caches and what the caches hold stay until the test process ends. The other
+packages close theirs in a cleanup. Fix: `t.Cleanup` with `Close` where each
+fixture builds its registry.

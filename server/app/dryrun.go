@@ -31,11 +31,12 @@ const serviceNotRegistered = "service factory is not registered: %q"
 // the dry run the service, the listener and the function that stands for
 // that one, which the container calls "reflect".makeFuncStub.
 //
-// A constructor that connects when it is called, that changes the process or
-// that starts what nothing stops is not called (appcontainer.DryRun): the
+// A constructor that connects when it is called, that loads a crypto provider
+// or that changes the process is not called (appcontainer.DryRun): the
 // crypto providers of the service, which register PKCS#11 loaders, and the
 // token parser and signer over them; the client of a Redis and the
-// authorizer over it; the issuer registry. What such a constructor takes is
+// authorizer over it; the issuer registry, which loads the key providers of
+// the authorities. What such a constructor takes is
 // built, so a missing seed of the data protection provider is refused, and
 // what it checks before it builds is checked where that is a function of its
 // own: the list and the locations of the crypto providers, the file of the

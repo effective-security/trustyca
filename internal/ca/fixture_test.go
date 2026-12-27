@@ -55,6 +55,10 @@ func newFixture(t testing.TB) *fixture {
 	require.NoError(t, err)
 	fdb := newFakeDb()
 	keys := newKeys(t, dp, prov)
+	registry := ca.NewRegistry(fdb, keys, ca.Options{})
+	// with the key providers of the orgs that a test gives the keys; a test
+	// that checks the result closes the registry itself
+	t.Cleanup(func() { _ = registry.Close() })
 	return &fixture{
 		t:        t,
 		ctx:      context.Background(),
@@ -62,7 +66,7 @@ func newFixture(t testing.TB) *fixture {
 		prov:     prov,
 		kp:       keys.KeyProviders()[0],
 		keys:     keys,
-		registry: ca.NewRegistry(fdb, keys, ca.Options{}),
+		registry: registry,
 	}
 }
 

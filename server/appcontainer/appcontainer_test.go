@@ -189,6 +189,15 @@ type closerFunc func() error
 
 func (f closerFunc) Close() error { return f() }
 
+// closing returns a closer that the end of the test closes: what a
+// constructor of the test registers with it does not outlive the test
+func closing(t *testing.T) *Closer {
+	t.Helper()
+	closer := NewCloser(2)
+	t.Cleanup(func() { assert.NoError(t, closer.Close()) })
+	return closer
+}
+
 // TestRegistry_StartsEmpty builds the registry of the dev configuration: a
 // deployment starts with no issuer, and the registry registers none. It
 // resolves nothing without an org, and nothing for an org that registered
@@ -241,13 +250,13 @@ func TestProvideCA_SoftwareKeys(t *testing.T) {
 		Service: config.Service{Environment: config.EnvironmentProd},
 		CA:      config.CA{AllowSoftwareKeys: true},
 	}
-	_, err := provideCA(cfg, nil, nil)
+	_, err := provideCA(cfg, nil, nil, closing(t))
 	require.EqualError(t, err, "ca.allow_software_keys is not allowed in the prod environment: issuer keys must live in a crypto provider")
 
 	// without them, the registry is built with the keys disabled
 	// and no key provider
 	cfg.CA.AllowSoftwareKeys = false
-	registry, err := provideCA(cfg, nil, nil)
+	registry, err := provideCA(cfg, nil, nil, closing(t))
 	require.NoError(t, err)
 	assert.Empty(t, registry.Keys().KeyProviders())
 	_, _, err = registry.Keys().ImportKey(context.Background(), nil, "", []byte("key"), "label", nil)
@@ -256,7 +265,7 @@ func TestProvideCA_SoftwareKeys(t *testing.T) {
 	// a development environment allows them, and has the software provider
 	cfg.Service.Environment = "dev"
 	cfg.CA.AllowSoftwareKeys = true
-	registry, err = provideCA(cfg, nil, nil)
+	registry, err = provideCA(cfg, nil, nil, closing(t))
 	require.NoError(t, err)
 	providers := registry.Keys().KeyProviders()
 	require.Len(t, providers, 1)
@@ -296,26 +305,26 @@ func TestProvideCA_OrgKeyProviders(t *testing.T) {
 			},
 		},
 	}
-	_, err := provideCA(cfg, nil, nil)
+	_, err := provideCA(cfg, nil, nil, closing(t))
 	require.EqualError(t, err, "ca.org_key_providers.aws_endpoint is not allowed in the prod environment: it is the address of an emulator")
 	cfg.CA.OrgKeyProviders.AWSEndpoint = ""
-	_, err = provideCA(cfg, nil, nil)
+	_, err = provideCA(cfg, nil, nil, closing(t))
 	require.ErrorContains(t, err, "ca.org_key_providers: ")
 
 	dp, err := dataprotection.NewSymmetric([]byte("the seed of the key provider tests"))
 	require.NoError(t, err)
 	caDb := mocktrustycadb.NewMockCaDb(gomock.NewController(t))
 	cfg.CA.OrgKeyProviders.AWSPrincipal = "*"
-	_, err = provideCA(cfg, dp, caDb)
+	_, err = provideCA(cfg, dp, caDb, closing(t))
 	require.ErrorContains(t, err, "invalid AWS principal")
 	cfg.CA.OrgKeyProviders.AWSPrincipal = "arn:aws:iam::123456789012:role/trustyca-signer"
-	registry, err := provideCA(cfg, dp, caDb)
+	registry, err := provideCA(cfg, dp, caDb, closing(t))
 	require.NoError(t, err)
 	assert.NoError(t, registry.Keys().OrgProviders().CheckEnabled())
 
 	// off by default: the issuers that have their key in one still load
 	cfg.CA.OrgKeyProviders = config.OrgKeyProviders{}
-	registry, err = provideCA(cfg, dp, caDb)
+	registry, err = provideCA(cfg, dp, caDb, closing(t))
 	require.NoError(t, err)
 	assert.NotNil(t, registry.Keys().OrgProviders())
 	assert.ErrorIs(t, registry.Keys().OrgProviders().CheckEnabled(), ca.ErrOrgKeyProvidersDisabled)
@@ -326,19 +335,19 @@ func TestProvideCA_OrgKeyProviders(t *testing.T) {
 // missing or has a template that does not validate refuses the start
 func TestProvideCA_ProfileCatalog(t *testing.T) {
 	cfg := &config.Configuration{}
-	registry, err := provideCA(cfg, nil, nil)
+	registry, err := provideCA(cfg, nil, nil, closing(t))
 	require.NoError(t, err)
 	assert.Equal(t, 0, registry.Catalog().Len(), "a deployment without a catalog")
 
 	dir := t.TempDir()
 	cfg.CA.ProfileCatalog = dir
-	_, err = provideCA(cfg, nil, nil)
+	_, err = provideCA(cfg, nil, nil, closing(t))
 	require.Error(t, err)
 	assert.Equal(t, "ca.profile_catalog: "+dir+": no profile files in "+dir, err.Error())
 
 	const profile = "description: TLS server certificate\nexpiry: 2160h\nusages:\n  - signing\n  - server auth\n"
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "server.yaml"), []byte(profile), 0600))
-	registry, err = provideCA(cfg, nil, nil)
+	registry, err = provideCA(cfg, nil, nil, closing(t))
 	require.NoError(t, err)
 	templates := registry.Catalog().Templates()
 	require.Len(t, templates, 1)
@@ -347,13 +356,13 @@ func TestProvideCA_ProfileCatalog(t *testing.T) {
 	assert.Empty(t, templates[0].IssuerLabel)
 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "broken.yaml"), []byte("expiry: 1h\n"), 0600))
-	_, err = provideCA(cfg, nil, nil)
+	_, err = provideCA(cfg, nil, nil, closing(t))
 	require.Error(t, err)
 	assert.Equal(t, "ca.profile_catalog: "+dir+": profile broken: invalid profile: no usages specified", err.Error())
 
 	// the catalog of the dev configuration
 	cfg.CA.ProfileCatalog = "../../etc/dev/profiles"
-	registry, err = provideCA(cfg, nil, nil)
+	registry, err = provideCA(cfg, nil, nil, closing(t))
 	require.NoError(t, err)
 	assert.Equal(t, 15, registry.Catalog().Len())
 }
@@ -368,7 +377,7 @@ func TestProvideCA_IssuerURLs(t *testing.T) {
 		crlURL = "http://aia.example.com/v1/crl/:ISSUER_ID"
 	)
 	cfg := &config.Configuration{}
-	registry, err := provideCA(cfg, nil, nil)
+	registry, err := provideCA(cfg, nil, nil, closing(t))
 	require.NoError(t, err)
 	unconfigured := &pb.IssuerURLTemplates{Mode: pb.IssuerURLMode_Unconfigured}
 	assert.True(t, proto.Equal(&pb.IssuerURLs{
@@ -387,7 +396,7 @@ func TestProvideCA_IssuerURLs(t *testing.T) {
 			Default: crlURL,
 		},
 	}
-	registry, err = provideCA(cfg, nil, nil)
+	registry, err = provideCA(cfg, nil, nil, closing(t))
 	require.NoError(t, err)
 	urls := registry.IssuerURLs()
 	assert.True(t, proto.Equal(&pb.IssuerURLs{
@@ -407,11 +416,11 @@ func TestProvideCA_IssuerURLs(t *testing.T) {
 	assert.ErrorIs(t, err, ca.ErrURLNotAllowed)
 
 	cfg.CA.IssuerURLs.AIA.Default = crlURL
-	_, err = provideCA(cfg, nil, nil)
+	_, err = provideCA(cfg, nil, nil, closing(t))
 	require.EqualError(t, err, "ca.issuer_urls: AiaURL: default is not one of the allowed URL templates: "+crlURL)
 	cfg.CA.IssuerURLs.AIA.Default = ""
 	cfg.CA.IssuerURLs.OCSP.Allowed = []string{"aia.example.com/v1/ocsp"}
-	_, err = provideCA(cfg, nil, nil)
+	_, err = provideCA(cfg, nil, nil, closing(t))
 	require.EqualError(t, err, "ca.issuer_urls: OcspURL: allowed: URL template is not an http or https URL: aia.example.com/v1/ocsp")
 
 	// the addresses of the dev configuration are the routes of its aia
@@ -529,6 +538,8 @@ func TestLoadKeyProviders(t *testing.T) {
 	}
 	providers, err := loadKeyProviders(cfg)
 	require.NoError(t, err)
+	// the caller closes what it loads
+	closing(t).OnClose(keyProvidersCloser(providers))
 	require.Len(t, providers, 3)
 	assert.Equal(t, &pb.KeyProvider{
 		Name:        "issuing",
@@ -544,7 +555,7 @@ func TestLoadKeyProviders(t *testing.T) {
 	assert.Equal(t, pb.KeyProviderKind_Software, providers[2].Kind())
 	assert.Empty(t, providers[2].Types)
 
-	registry, err := provideCA(cfg, nil, nil)
+	registry, err := provideCA(cfg, nil, nil, closing(t))
 	require.NoError(t, err)
 	keys := registry.Keys()
 	p, err := keys.Provider(context.Background(), "", org, pb.AuthorityType_Root)
@@ -558,6 +569,7 @@ func TestLoadKeyProviders(t *testing.T) {
 	cfg.CA.AllowSoftwareKeys = false
 	providers, err = loadKeyProviders(cfg)
 	require.NoError(t, err)
+	closing(t).OnClose(keyProvidersCloser(providers))
 	assert.Len(t, providers, 2)
 
 	for _, tc := range []struct {
@@ -610,7 +622,7 @@ func TestLoadKeyProviders(t *testing.T) {
 			bad := &config.Configuration{CA: cfg.CA}
 			bad.CA.KeyProviders = slices.Clone(cfg.CA.KeyProviders)
 			tc.change(&bad.CA)
-			_, err := provideCA(bad, nil, nil)
+			_, err := provideCA(bad, nil, nil, closing(t))
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tc.exp)
 		})
@@ -621,25 +633,25 @@ func TestLoadKeyProviders(t *testing.T) {
 // configuration without them loads none, and the token provider of a seed
 // needs none
 func TestProvideCrypto(t *testing.T) {
-	crypto, err := provideCrypto(&config.Configuration{})
+	crypto, err := provideCrypto(&config.Configuration{}, closing(t))
 	require.NoError(t, err)
 	assert.Nil(t, crypto)
 
 	_, err = provideCrypto(&config.Configuration{
 		CryptoProv: config.CryptoProv{Providers: []string{"inmem"}},
-	})
+	}, closing(t))
 	assert.EqualError(t, err, "crypto_provider.default is required with crypto_provider.providers")
 
 	crypto, err = provideCrypto(&config.Configuration{
 		CryptoProv: config.CryptoProv{Default: "inmem"},
-	})
+	}, closing(t))
 	require.NoError(t, err)
 	require.NotNil(t, crypto)
 	assert.Equal(t, "inmem", crypto.Default().Manufacturer())
 
 	_, err = provideCrypto(&config.Configuration{
 		CryptoProv: config.CryptoProv{Default: "/nonexistent/kms.yaml"},
-	})
+	}, closing(t))
 	assert.Error(t, err)
 }
 
@@ -663,7 +675,7 @@ func TestCheckCrypto(t *testing.T) {
 	require.Error(t, err)
 	assert.NotContains(t, cryptoprov.Registered(), manufacturer)
 
-	_, built := provideCrypto(cfg)
+	_, built := provideCrypto(cfg, closing(t))
 	assert.EqualError(t, built, err.Error(), "the error of the constructor")
 	assert.Contains(t, cryptoprov.Registered(), manufacturer)
 	cfg.CryptoProv.Default = "inmem"
@@ -720,7 +732,7 @@ func TestCheckCrypto_Paths(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &config.Configuration{CryptoProv: tc.crypto}
-			_, built := provideCrypto(cfg)
+			_, built := provideCrypto(cfg, closing(t))
 			for _, err := range []error{checkCrypto(cfg), built} {
 				require.EqualError(t, err, tc.err)
 				assert.NotContains(t, fmt.Sprintf("%+v", err), token)
@@ -743,7 +755,7 @@ func TestCheckCrypto_Paths(t *testing.T) {
 		t.Run("one_line_"+setting, func(t *testing.T) {
 			cfg := &config.Configuration{CryptoProv: crypto}
 			require.NoError(t, checkCrypto(cfg))
-			_, err := provideCrypto(cfg)
+			_, err := provideCrypto(cfg, closing(t))
 			require.EqualError(t, err, setting+": unable to read file: "+syscall.ENOENT.Error())
 			assert.ErrorIs(t, err, os.ErrNotExist)
 			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
@@ -757,7 +769,7 @@ func TestCheckCrypto_Paths(t *testing.T) {
 			Default:   inmemcrypto.ProviderName,
 			Providers: []string{loaded},
 		},
-	})
+	}, closing(t))
 	require.NoError(t, err)
 	assert.Contains(t, out.String(), loaded)
 }
@@ -898,7 +910,7 @@ func TestLoadTokenProvider(t *testing.T) {
 	// the crypto providers of a file with a private key
 	crypto, err := provideCrypto(&config.Configuration{
 		CryptoProv: config.CryptoProv{Default: inmemcrypto.ProviderName},
-	})
+	}, closing(t))
 	require.NoError(t, err)
 	require.NotNil(t, crypto)
 
@@ -1653,7 +1665,6 @@ func TestDryRun_Checks(t *testing.T) {
 	assert.ErrorContains(t, cached(cfg, closer), "invalid redis address: ")
 	cfg.Cache.Redis.Server = "redis://localhost:1?min_idle_conns=2"
 	assert.NoError(t, cached(cfg, closer))
-	assert.NoError(t, closer.Close(), "nothing was built")
 	_, ok = check(cfg, reflect.TypeFor[authctx.Authorizer]()).(func(db.OrgsDb, cache.Provider))
 	assert.True(t, ok)
 
@@ -1676,15 +1687,22 @@ func TestDryRun_Checks(t *testing.T) {
 	require.True(t, ok)
 	assert.NoError(t, tokens(cfg, nil, nil, nil))
 
-	crypto, ok := check(cfg, reflect.TypeFor[*cryptoprov.Crypto]()).(func(*config.Configuration) error)
+	// the checks take the closer of their constructors, and register nothing
+	cryptoCheck, ok := check(cfg, reflect.TypeFor[*cryptoprov.Crypto]()).(func(*config.Configuration, CloseRegistrator) error)
 	require.True(t, ok)
+	crypto := func(cfg *config.Configuration) error {
+		return cryptoCheck(cfg, closer)
+	}
 	assert.NoError(t, crypto(cfg))
 	cfg.CryptoProv.Default = ""
 	cfg.CryptoProv.Providers = []string{"inmem"}
 	assert.EqualError(t, crypto(cfg), "crypto_provider.default is required with crypto_provider.providers")
 
-	registry, ok := check(cfg, reflect.TypeFor[*ca.Registry]()).(func(*config.Configuration, dataprotection.Provider, db.CaDb) error)
+	registryCheck, ok := check(cfg, reflect.TypeFor[*ca.Registry]()).(func(*config.Configuration, dataprotection.Provider, db.CaDb, CloseRegistrator) error)
 	require.True(t, ok)
+	registry := func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) error {
+		return registryCheck(cfg, dp, caDb, closer)
+	}
 	// a key provider is not loaded
 	cfg.CA.KeyProviders = []config.KeyProvider{
 		{
@@ -1693,7 +1711,7 @@ func TestDryRun_Checks(t *testing.T) {
 		},
 	}
 	assert.NoError(t, registry(cfg, nil, nil))
-	_, err = provideCA(cfg, nil, nil)
+	_, err = provideCA(cfg, nil, nil, closing(t))
 	assert.ErrorContains(t, err, "ca.key_providers: unable to load issuing")
 	// what names a file or a folder with a value that cannot be a path is
 	// refused before it is read, by the dry run and by the constructor
@@ -1716,7 +1734,7 @@ func TestDryRun_Checks(t *testing.T) {
 	} {
 		tc.set("manufacturer: test\npin: " + token + "\n")
 		err = registry(cfg, nil, nil)
-		_, exp = provideCA(cfg, nil, nil)
+		_, exp = provideCA(cfg, nil, nil, closing(t))
 		for _, e := range []error{err, exp} {
 			require.EqualError(t, e, tc.err)
 			assert.NotContains(t, fmt.Sprintf("%+v", e), token)
@@ -1728,8 +1746,10 @@ func TestDryRun_Checks(t *testing.T) {
 	cfg.CA.AllowSoftwareKeys = true
 	err = registry(cfg, nil, nil)
 	require.Error(t, err)
-	_, exp = provideCA(cfg, nil, nil)
+	_, exp = provideCA(cfg, nil, nil, closing(t))
 	assert.EqualError(t, err, exp.Error(), "the error of the constructor")
+	assert.Empty(t, closer.closers, "no check registered what it would have to close")
+	assert.NoError(t, closer.Close(), "nothing was built")
 }
 
 // TestCheckCache covers the settings of the cache that are refused before it
