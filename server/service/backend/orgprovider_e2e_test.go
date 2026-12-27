@@ -133,7 +133,7 @@ func newOrgProvidersEnv(t *testing.T) *orgProvidersEnv {
 	t.Helper()
 	testutils.SetDataProtectionSeed(t)
 	closer := appcontainer.NewCloser(4)
-	t.Cleanup(func() { _ = closer.Close() })
+	t.Cleanup(func() { assert.NoError(t, closer.Close()) })
 	container, err := appcontainer.NewContainerFactory(closer).
 		WithConfigurationProvider(func() (*config.Configuration, error) {
 			return testutils.LoadConfig("UNIT_TEST")
@@ -170,7 +170,7 @@ func (e *orgProvidersEnv) instanceAs(t *testing.T, enabled bool, principal strin
 	})
 	require.NoError(t, err)
 	keys.SetOrgProviders(own)
-	return backend.New(e.provider, e.provider, e.authorizer, ca.NewRegistry(e.provider, keys, ca.Options{}))
+	return backend.New(e.provider, e.provider, e.authorizer, backend.NewTestRegistry(t, e.provider, keys, ca.Options{}))
 }
 
 // ownerOrg is an org of the test with its Owner
@@ -613,6 +613,8 @@ func (e *orgProvidersEnv) checker(t *testing.T, o *ownerOrg) *ca.KeyProviderChec
 		CheckRole:    e.accounts.checkRole,
 	})
 	require.NoError(t, err)
+	// no registry has them, so none closes them
+	t.Cleanup(func() { assert.NoError(t, providers.Close()) })
 	return ca.NewKeyProviderChecker(&orgChecks{Provider: e.provider, orgID: o.id}, providers, "test")
 }
 

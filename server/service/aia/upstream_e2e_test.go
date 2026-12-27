@@ -57,7 +57,7 @@ type e2eEnv struct {
 func startE2E(t *testing.T) *e2eEnv {
 	t.Helper()
 	closer := appcontainer.NewCloser(4)
-	t.Cleanup(func() { _ = closer.Close() })
+	t.Cleanup(func() { assert.NoError(t, closer.Close(), "the container of the test does not close") })
 	container, err := appcontainer.NewContainerFactory(closer).
 		WithConfigurationProvider(func() (*config.Configuration, error) {
 			return testutils.LoadConfig("UNIT_TEST")

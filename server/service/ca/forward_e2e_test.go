@@ -65,7 +65,7 @@ func TestService_ForwardOverMTLS(t *testing.T) {
 	cfg, err := testutils.LoadConfig("UNIT_TEST")
 	require.NoError(t, err)
 	closer := appcontainer.NewCloser(4)
-	t.Cleanup(func() { _ = closer.Close() })
+	t.Cleanup(func() { assert.NoError(t, closer.Close(), "the container of the test does not close") })
 	container, err := appcontainer.NewContainerFactory(closer).
 		WithConfigurationProvider(func() (*config.Configuration, error) {
 			return cfg, nil

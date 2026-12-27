@@ -58,7 +58,7 @@ func newRenewal(t *testing.T, store bool) *renewal {
 	require.NoError(t, err)
 	tca.keys, err = core.NewKeys([]*core.KeyProvider{kp, tca.software}, dp)
 	require.NoError(t, err)
-	tca.registry = core.NewRegistry(tca.cadb, tca.keys, core.Options{})
+	tca.registry = NewTestRegistry(t, tca.cadb, tca.keys, core.Options{})
 	if store {
 		tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(tca.rows.registerIssuer).AnyTimes()
 		tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).DoAndReturn(tca.rows.activateIssuer).AnyTimes()

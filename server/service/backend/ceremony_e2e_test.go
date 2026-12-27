@@ -61,7 +61,7 @@ func TestService_Ceremony_EndToEnd(t *testing.T) {
 	ctx := context.Background()
 
 	closer := appcontainer.NewCloser(4)
-	t.Cleanup(func() { _ = closer.Close() })
+	t.Cleanup(func() { assert.NoError(t, closer.Close()) })
 	container, err := appcontainer.NewContainerFactory(closer).
 		WithConfigurationProvider(func() (*config.Configuration, error) {
 			return testutils.LoadConfig("UNIT_TEST")

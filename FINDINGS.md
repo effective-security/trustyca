@@ -37,7 +37,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
 | F-116 | server/appcontainer: checkSQL, dataSourceParams; lib/pq: NewConfig, FindService | A service of the DB connection that is not found is not named | correctness | LOW      | Open           |
-| F-118 | server/service/backend: the registries of the tests | The tests of the backend service do not close the registries they build | test gap    | LOW      | Open           |
 | F-120 | server/appcontainer: provideDb; lib/pq: Connector.open | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open           |
 | F-121 | server/appcontainer: checkSQL; lib/pq: NewConfig, FindService | A service file of the DB connection that is a pipe stops the start without an error | correctness | LOW      | Open           |
 | F-122 | server/service/auth: handleToken, GetUserInfo, getGithubEmail | A login whose identity provider does not answer can be answered as a refusal | correctness | LOW      | Open           |
@@ -371,17 +370,6 @@ service. The start and the dry run are refused with that text, which does not
 say that a service is meant. Fix: when a service is named, say in the error that
 the service or its file was not found, without a line of the file, which can have
 a password.
-
-### F-118: The tests of the backend service do not close the registries they build
-
-The fixtures of `server/service/backend` build an issuer registry, and some
-of them key providers of orgs, for each test (`core.NewRegistry`,
-`core.NewOrgKeyProviders` in service_test.go, provider_test.go,
-providererror_test.go, replace_test.go, metadata_test.go, profile_test.go and
-the e2e fixtures) and never call `Registry.Close`, so the goroutines of their
-caches and what the caches hold stay until the test process ends. The other
-packages close theirs in a cleanup. Fix: `t.Cleanup` with `Close` where each
-fixture builds its registry.
 
 ### F-120: An open of the DB with prefer-standby does not end when no host accepts it
 

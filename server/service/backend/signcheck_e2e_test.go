@@ -119,7 +119,7 @@ func TestService_SignCheck_EndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	keys, err := ca.NewKeys([]*ca.KeyProvider{kp}, e.dp)
 	require.NoError(t, err)
-	svc := backend.New(e.provider, e.provider, e.authorizer, ca.NewRegistry(e.provider, keys, ca.Options{}))
+	svc := backend.New(e.provider, e.provider, e.authorizer, backend.NewTestRegistry(t, e.provider, keys, ca.Options{}))
 	o := e.org(t, svc, "Signed Rows")
 	certificates := func() []*model.Certificate {
 		res, err := e.provider.ListCertificates(context.Background(), &query.ListCertificatesRequest{
