@@ -53,7 +53,7 @@ type dataSource struct {
 	// address is the value of `sql.data_source`, or what the source it names
 	// gave: the DB is opened with it, so the source is read once
 	address string
-	// files are the files of the TLS of the connection that the driver reads
+	// files are the files of the connection that are named (dataSourceFiles)
 	files []config.PathSetting
 	// credentials are the address, its user and password, and the password:
 	// no error has them
@@ -69,10 +69,12 @@ type dataSource struct {
 
 // checkSQL checks what the `sql` section names before the DB is opened: the
 // form of the name of the folder of the migrations (config.CheckPath), and
-// that the address of the DB is one that the driver accepts, with files of its
-// TLS that have the form of a path. The address has a password, and the errors
-// of its parsers repeat it, so they are answered by a fixed text; the error of
-// a source that cannot be read has the name of the source.
+// that the address of the DB is one that the driver accepts, with files that
+// have the form of a path and that the driver can use (checkConnectionFiles,
+// which logs the ones that the driver goes on without). The address has a
+// password, and the errors of its parsers repeat it, so they are answered by a
+// fixed text; the error of a source that cannot be read has the name of the
+// source.
 func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 	err := config.CheckPath(settingMigrationsDir, cfg.SQL.MigrationsDir)
 	if err != nil {
@@ -104,6 +106,10 @@ func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 
 	files := dataSourceFiles(&params)
 	err = config.CheckPaths(files)
+	if err != nil {
+		return nil, err
+	}
+	err = checkConnectionFiles(&params)
 	if err != nil {
 		return nil, err
 	}
@@ -142,35 +148,6 @@ func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 		unknown:     slices.DeleteFunc(unknown, empty),
 		misplaced:   credentialsMisplaced(u),
 	}, nil
-}
-
-// dataSourceFiles returns the files of the TLS of the connection. They are the
-// ones of the configuration of the driver and not of the address: the driver
-// takes one that the address does not have from its service (PGSERVICE) or from
-// PGSSLCERT, PGSSLKEY or PGSSLROOTCERT, and does not tell which, so a file has
-// the name of its parameter in each case. With sslinline=true the driver reads
-// no file: the three values are PEM blocks, which it parses as they are
-// (sslClientCertificates and sslCertificateAuthority of lib/pq), so there is no
-// path to check. Without it, a certificate that is not there is not an error of
-// the driver, which connects without it.
-func dataSourceFiles(params *pq.Config) []config.PathSetting {
-	if params.SSLInline {
-		return nil
-	}
-	return []config.PathSetting{
-		{
-			Name: fmt.Sprintf(settingDataSourceFile, "sslcert"),
-			Path: params.SSLCert,
-		},
-		{
-			Name: fmt.Sprintf(settingDataSourceFile, "sslkey"),
-			Path: params.SSLKey,
-		},
-		{
-			Name: fmt.Sprintf(settingDataSourceFile, "sslrootcert"),
-			Path: params.SSLRootCert,
-		},
-	}
 }
 
 // credentialsMisplaced tells whether an address that was parsed has a part of

@@ -88,6 +88,14 @@ the deployment ([etc/dev/infra](etc/dev/infra/README.md)). They are ML-DSA
   `sslmode=verify-full` with
   `sslrootcert=etc/dev/infra/root/trusty_infra_root.pem`, in `psql` and
   other tools.
+- The files that `sql.data_source` names (`sslrootcert`, `sslcert`, `sslkey`,
+  `passfile`; also from the `PG*` variables or a service of PostgreSQL) are
+  checked before the DB is opened, by the start and by `--dry-run`. A named
+  root file must be there. A certificate, a key or a password file that the
+  connection is made without is logged as a warning, with the reason
+  `db_file_not_used`. A pipe or a device in the place of a file that the
+  connection reads is refused. For a password file with a mode that is not
+  taken, the driver of PostgreSQL also writes a line with its path to stderr.
 
 One certificate can be issued again alone, without `--force` (which
 `make gen_test_certs` passes, and which makes every CA key and certificate

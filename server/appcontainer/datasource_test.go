@@ -1,9 +1,12 @@
 package appcontainer
 
 import (
+	"crypto/x509"
 	"encoding/binary"
+	"encoding/pem"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/url"
 	"os"
@@ -16,6 +19,7 @@ import (
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/configloader"
+	"github.com/effective-security/xlog"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database"
 	"github.com/stretchr/testify/assert"
@@ -34,6 +38,7 @@ func TestCheckSQL(t *testing.T) {
 		user    = "trustyca:" + token
 		address = "postgres://" + user + "@localhost:1"
 	)
+	isolateDriver(t)
 	for _, tc := range []struct {
 		name string
 		sql  config.SQL
@@ -135,6 +140,11 @@ func TestCheckSQL(t *testing.T) {
 			sql:  config.SQL{DataSource: address + "/db?sslrootcert=one%0A" + token},
 			err:  "sql.data_source: sslrootcert" + notAPath,
 		},
+		{
+			name: "data_source_passfile_content",
+			sql:  config.SQL{DataSource: "postgres://trustyca@localhost:1/db?passfile=one%0A" + token},
+			err:  "sql.data_source: passfile" + notAPath,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &config.Configuration{SQL: tc.sql}
@@ -147,9 +157,18 @@ func TestCheckSQL(t *testing.T) {
 		})
 	}
 
+	dir := connectionFiles(t)
+	root := filepath.Join(dir, rootFile)
+	cert := filepath.Join(dir, certFile)
+	key := filepath.Join(dir, keyFile)
 	source, err := checkSQL(&config.Configuration{
 		SQL: config.SQL{
-			DataSource:    address + "?sslmode=verify-full&sslrootcert=/certs/root.pem&sslkey=/certs/client.key",
+			DataSource: withParams(t, address, map[string]string{
+				"sslmode":     "verify-full",
+				"sslrootcert": root,
+				"sslcert":     cert,
+				"sslkey":      key,
+			}),
 			MigrationsDir: "../../sql/trustycadb/migrations",
 		},
 	})
@@ -157,16 +176,17 @@ func TestCheckSQL(t *testing.T) {
 	assert.Equal(t, []config.PathSetting{
 		{
 			Name: "sql.data_source: sslcert",
+			Path: cert,
 		},
 		{
 			Name: "sql.data_source: sslkey",
-			Path: "/certs/client.key",
+			Path: key,
 		},
 		{
 			Name: "sql.data_source: sslrootcert",
-			Path: "/certs/root.pem",
+			Path: root,
 		},
-	}, source.files)
+	}, source.files, "the driver has a password")
 
 	// with sslinline the driver takes the values for the content
 	source, err = checkSQL(&config.Configuration{
@@ -178,7 +198,7 @@ func TestCheckSQL(t *testing.T) {
 	assert.Empty(t, source.files)
 }
 
-// TestCheckSQL_Environment covers the files of the TLS that the driver takes
+// TestCheckSQL_Environment covers the files of the connection that the driver takes
 // from its variables of the environment and from its service: they are checked
 // and reported like the ones of the address
 func TestCheckSQL_Environment(t *testing.T) {
@@ -191,6 +211,7 @@ func TestCheckSQL_Environment(t *testing.T) {
 	require.NoError(t, err)
 	address, err := url.Parse(loaded.SQL.DataSource)
 	require.NoError(t, err)
+	isolateDriver(t)
 	services := filepath.Join(t.TempDir(), "services.conf")
 	require.NoError(t, os.WriteFile(services, []byte("["+service+"]\nsslkey="+token+"\n"), 0600))
 
@@ -205,6 +226,12 @@ func TestCheckSQL_Environment(t *testing.T) {
 			param: "sslkey",
 			env:   map[string]string{"PGSSLKEY": "one\n" + token},
 			err:   "sql.data_source: sslkey" + notAPath,
+		},
+		{
+			name:  "passfile_content",
+			param: "passfile",
+			env:   map[string]string{"PGPASSFILE": "one\n" + token},
+			err:   "sql.data_source: passfile" + notAPath,
 		},
 		{
 			name:  "unread_key",
@@ -236,6 +263,10 @@ func TestCheckSQL_Environment(t *testing.T) {
 			params := without.Query()
 			params.Del(tc.param)
 			without.RawQuery = params.Encode()
+			if tc.param == "passfile" {
+				// with a password the driver does not look for one
+				without.User = url.User(address.User.Username())
+			}
 
 			_, _, _, _, _, err := provideDb(&config.Configuration{
 				SQL: config.SQL{DataSource: without.String()},
@@ -280,6 +311,7 @@ func TestOpenError_Migration(t *testing.T) {
 		token = "t0ken-s3cret"
 		step  = "unable to migrate DB"
 	)
+	isolateDriver(t)
 	for _, address := range []string{
 		"postgres://trustyca:" + token + "@localhost/db?application_name=worker@node",
 		// also when the class alone is told of a connection
@@ -329,6 +361,7 @@ func TestProvideDb_MigrationError(t *testing.T) {
 	require.NoError(t, err)
 	address, err := url.Parse(loaded.SQL.DataSource)
 	require.NoError(t, err)
+	isolateDriver(t)
 	missing := filepath.Join(t.TempDir(), "missing")
 
 	_, _, _, _, _, err = provideDb(&config.Configuration{
@@ -347,6 +380,7 @@ func TestProvideDb_UnreadFile(t *testing.T) {
 	const token = "t0ken-s3cret"
 	loaded, err := testutils.LoadConfig("UNIT_TEST")
 	require.NoError(t, err)
+	isolateDriver(t)
 
 	for _, name := range []string{"sslkey", "sslrootcert"} {
 		t.Run(name, func(t *testing.T) {
@@ -378,6 +412,7 @@ func TestProvideDb_NoCredential(t *testing.T) {
 		failed = "sql.data_source: the DB cannot be opened: "
 		answer = failed + "the server answered 42704 undefined_object" + hidden
 	)
+	isolateDriver(t)
 	server := repeatingServer(t)
 	host, port, err := net.SplitHostPort(server)
 	require.NoError(t, err)
@@ -550,6 +585,7 @@ func TestProvideDb_SourceReadOnce(t *testing.T) {
 	)
 	loaded, err := testutils.LoadConfig("UNIT_TEST")
 	require.NoError(t, err)
+	isolateDriver(t)
 	first := loaded.SQL.DataSource
 
 	for _, tc := range []struct {
@@ -616,4 +652,147 @@ func TestProvideDb_SourceReadOnce(t *testing.T) {
 			assert.True(t, d.ConnectionString() == first, "the DB is opened with the address that was checked")
 		})
 	}
+}
+
+// The names of the files of the tests, under a folder of the test
+const (
+	certFile    = "client.pem"
+	keyFile     = "client.key"
+	rootFile    = "root.pem"
+	passFile    = "passwords"
+	missingFile = "missing"
+	wideFile    = "wide"
+	closedFile  = "closed"
+	folderFile  = "folder"
+)
+
+// isolateDriver takes the files and the variables of the developer away from
+// the driver of the DB: it gives the test an empty home, which it returns, as the
+// folder where the driver looks on each platform, and an environment without a
+// variable of PostgreSQL. A test that calls it is not parallel.
+func isolateDriver(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("APPDATA", home)
+	unsetDriverVariables(t)
+	return home
+}
+
+// unsetDriverVariables takes the variables of PostgreSQL out of the environment
+// of the test
+func unsetDriverVariables(t *testing.T) {
+	t.Helper()
+	for _, variable := range os.Environ() {
+		name, _, _ := strings.Cut(variable, "=")
+		if strings.HasPrefix(name, "PG") || strings.HasPrefix(name, "SSLPG") {
+			// an empty one is refused by the driver: Setenv restores it after
+			// the test
+			t.Setenv(name, "")
+			require.NoError(t, os.Unsetenv(name))
+		}
+	}
+}
+
+// The logger of the package
+const (
+	logRepo    = "github.com/effective-security/trustyca/internal"
+	logPackage = "appcontainer"
+)
+
+// captureLog returns what the package logs from here to the end of the test,
+// as lines without the time. The level and the formatter are restored.
+func captureLog(t *testing.T) func() []string {
+	t.Helper()
+	var out strings.Builder
+	level := xlog.DEBUG
+	for level > xlog.CRITICAL && !logger.LevelAt(level) {
+		level--
+	}
+	prev := xlog.GetFormatter()
+	xlog.SetFormatter(xlog.NewStringFormatter(&out).Options(xlog.FormatSkipTime(true)))
+	xlog.SetPackageLogLevel(logRepo, logPackage, xlog.TRACE)
+	t.Cleanup(func() {
+		xlog.SetPackageLogLevel(logRepo, logPackage, level)
+		xlog.SetFormatter(prev)
+	})
+	return func() []string {
+		text := strings.TrimSpace(out.String())
+		out.Reset()
+		if text == "" {
+			return nil
+		}
+		return strings.Split(text, "\n")
+	}
+}
+
+// TestCaptureLog covers the level of the package after a test that captures the
+// log: it is the one from before
+func TestCaptureLog(t *testing.T) {
+	restored := captureLog(t)
+	xlog.SetPackageLogLevel(logRepo, logPackage, xlog.NOTICE)
+	t.Run("capture", func(t *testing.T) {
+		logged := captureLog(t)
+		logger.KV(xlog.TRACE, "status", "captured")
+		assert.Len(t, logged(), 1)
+	})
+	assert.True(t, logger.LevelAt(xlog.NOTICE))
+	assert.False(t, logger.LevelAt(xlog.INFO))
+	assert.Empty(t, restored())
+}
+
+// connectionFiles writes the files of the tests into a new folder and returns
+// it: a certificate and its key, a file of roots, a file of passwords, a key
+// that everyone can read, one that nobody can and a folder
+func connectionFiles(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	issued := testutils.NewTestCA(t, "trustyca client", nil)
+	certPEM := []byte(testutils.CertPEM(issued.Cert))
+	keyDER, err := x509.MarshalPKCS8PrivateKey(issued.Key)
+	require.NoError(t, err)
+	keyPEM := pem.EncodeToMemory(&pem.Block{
+		Type:  "PRIVATE KEY",
+		Bytes: keyDER,
+	})
+	for name, f := range map[string]struct {
+		content []byte
+		mode    fs.FileMode
+	}{
+		certFile:   {content: certPEM, mode: 0o644},
+		rootFile:   {content: certPEM, mode: 0o644},
+		keyFile:    {content: keyPEM, mode: 0o600},
+		wideFile:   {content: keyPEM, mode: 0o644},
+		closedFile: {content: keyPEM, mode: 0},
+		passFile:   {content: []byte("*:*:*:*:t0ken-s3cret\n"), mode: 0o600},
+	} {
+		writeMode(t, filepath.Join(dir, name), f.content, f.mode)
+	}
+	require.NoError(t, os.Mkdir(filepath.Join(dir, folderFile), 0o700))
+	return dir
+}
+
+// writeMode writes a file with the mode, whatever the umask is
+func writeMode(t *testing.T, path string, content []byte, mode fs.FileMode) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(path, content, 0o600))
+	require.NoError(t, os.Chmod(path, mode))
+}
+
+// withParams returns an address with its parameters replaced, or removed for an
+// empty value
+func withParams(t *testing.T, dataSource string, params map[string]string) string {
+	t.Helper()
+	address, err := url.Parse(dataSource)
+	require.NoError(t, err)
+	query := address.Query()
+	for name, value := range params {
+		if value == "" {
+			query.Del(name)
+			continue
+		}
+		query.Set(name, value)
+	}
+	address.RawQuery = query.Encode()
+	return address.String()
 }

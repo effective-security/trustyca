@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-120.
+not, since an item is removed when it is fixed. The next free ID is F-122.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -35,13 +35,15 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-103 | server/service/backend: SignCertificate, SignIssuerCertificate; internal/db/model: Certificate.Validate | A certificate without a subject is refused | api | LOW      | Needs Decision |
 | F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign | A signing parses the request and verifies its signature twice | performance | LOW      | Open           |
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
-| F-107 | server/appcontainer: dataSourceFiles, checkSQL; lib/pq: sslClientCertificates, pgpass | A file of the DB connection that the driver skips is not reported | correctness | LOW      | Open           |
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
 | F-113 | server/service/auth: findAPIKey, ExchangeCode | A login that the DB or the cache could not check is answered as a refusal | correctness | LOW      | Open           |
 | F-115 | server/service/auth: Test_CallbackHandler, the other tests that sign in a fixed address; server/service/auth/testdata | The auth tests keep the users of their fixed addresses in the DB | test gap    | LOW      | Open           |
+| F-116 | server/appcontainer: checkSQL, dataSourceParams; lib/pq: NewConfig, FindService | A service of the DB connection that is not found is not named | correctness | LOW      | Open           |
 | F-117 | server/service/auth: Factory, Service.Close | The memory of the login providers of the auth service runs until the process ends | correctness | LOW      | Open           |
 | F-118 | server/service/backend: the registries of the tests | The tests of the backend service do not close the registries they build | test gap    | LOW      | Open           |
 | F-119 | internal/db/pgsql: the reads that wrap their error with xdb.CheckNotFoundError | An error of the driver with the words of sql.ErrNoRows is taken for a row that is not found | correctness | LOW      | Open           |
+| F-120 | server/appcontainer: provideDb; lib/pq: Connector.open | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open           |
+| F-121 | server/appcontainer: checkSQL; lib/pq: NewConfig, FindService | A service file of the DB connection that is a pipe stops the start without an error | correctness | LOW      | Open           |
 
 ## Details
 
@@ -344,22 +346,6 @@ either route should say; what the user of a refused login needs to read; and
 the clients that depend on the status or the text of either route today. The
 README changes with the decision.
 
-### F-107: A file of the DB connection that the driver skips is not reported
-
-The driver of the DB takes the names of some files from outside the
-configuration: `PGPASSFILE`, or `~/.pgpass`, for the file of the passwords, and
-`PGSSLCERT`, a service or `~/.postgresql` for the certificate of the client. It
-skips a password file that is missing or cannot be read, and a client
-certificate that is not there, and connects without them. The start then fails
-with what the server answers to a connection without a password or a
-certificate, which names no file, or passes when the server asks for neither.
-`checkSQL` checks the form of the names of the certificate, the key and the
-roots, from the address, the environment and a service, and not whether the
-files are there; it does not check the `passfile` of the address or of
-`PGPASSFILE`, whose name is in no error. Fix: when `pq.Config` has a
-certificate or a password file that is named and is not there, log it with the
-name of the setting before the DB is opened.
-
 ### F-111: Metadata of an event that is not UTF-8 is recorded with other text
 
 `Event.Validate` refuses the text and the lengths that the table of the
@@ -397,6 +383,18 @@ signs the same addresses in. Fix: have the stub of the identity provider answer
 an address that no other test uses, as `newEmail` makes one, and delete the
 user with `deleteUserOnCleanup`.
 
+### F-116: A service of the DB connection that is not found is not named
+
+`checkSQL` answers every error of `pq.NewConfig` with one fixed text, since
+most of them repeat a value of the address: the driver does not accept a
+parameter of the address, or a PG variable of the environment. The driver also
+fails there when `service` or `PGSERVICE` names a service and its file
+(`PGSERVICEFILE`, or `~/.pg_service.conf`) is not there or does not have the
+service. The start and the dry run are refused with that text, which does not
+say that a service is meant. Fix: when a service is named, say in the error that
+the service or its file was not found, without a line of the file, which can have
+a password.
+
 ### F-117: The memory of the login providers of the auth service runs until the process ends
 
 The auth service keeps the provider selected for an email address in
@@ -429,3 +427,27 @@ set". Such a failure of the DB would be answered as not found, whatever
 `db.IsNotFound` checks after it. No error of PostgreSQL or of the driver with
 these words is known. Fix: compare with `sql.ErrNoRows` by `errors.Is`, in
 `xdb` or in a function of the provider that replaces the 45 calls.
+
+### F-120: An open of the DB with prefer-standby does not end when no host accepts it
+
+With `target_session_attrs=prefer-standby`, in the address, in
+`PGTARGETSESSIONATTRS` or in a service, the driver of the DB (lib/pq v1.12.3,
+`Connector.open`) tries its hosts for a standby first and then again for any
+session. When no host accepts a connection the second time either, it starts over
+without end, without a pause and without a look at the context: the condition of
+the second round is the setting, which does not change. So the start and the dry
+run do not end and give no error while the server is not there or refuses the
+login, and a pool that is open does the same when it needs a new connection. The
+setting works when a host accepts, so it is not refused. Fix: in the driver, one
+second round; then update the module. Do not reproduce it against a server that is
+in use: the attempts are as fast as the machine allows.
+
+### F-121: A service file of the DB connection that is a pipe stops the start
+
+When `service` or `PGSERVICE` names a service, `pq.NewConfig` opens its file
+(`PGSERVICEFILE`, or `~/.pg_service.conf`) without a look at what it is. The open
+of a pipe waits for a writer, so the start and the dry run stop in `checkSQL`
+without an error. The other files of the connection are refused in this case
+(`checkOpens`), but they are taken from the result of `pq.NewConfig`, which is
+too late for this one. Fix: with F-116, find the service and its file before
+`pq.NewConfig` and check the file with `checkOpens`.
