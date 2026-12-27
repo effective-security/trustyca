@@ -121,7 +121,7 @@ func newKMSCA(t *testing.T) (*testCA, *failingKMS) {
 	require.NoError(t, err)
 	tca.keys, err = core.NewKeys([]*core.KeyProvider{kp}, dp)
 	require.NoError(t, err)
-	tca.registry = core.NewRegistry(tca.cadb, tca.keys, core.Options{})
+	tca.registry = NewTestRegistry(t, tca.cadb, tca.keys, core.Options{})
 	tca.software = kp
 	return tca, kms
 }

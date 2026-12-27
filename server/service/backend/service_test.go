@@ -981,7 +981,7 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	require.NoError(t, err)
 	keys, err := core.NewKeys([]*core.KeyProvider{software}, dp)
 	require.NoError(t, err)
-	registry := core.NewRegistry(cadb, keys, core.Options{})
+	registry := NewTestRegistry(t, cadb, keys, core.Options{})
 	tca := &testCA{
 		ctx:        ctx,
 		prov:       prov,

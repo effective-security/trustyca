@@ -96,7 +96,7 @@ func (tca *testCA) withKeyProviders(t testing.TB) {
 		software,
 	}, dp)
 	require.NoError(t, err)
-	tca.registry = core.NewRegistry(tca.cadb, tca.keys, core.Options{})
+	tca.registry = NewTestRegistry(t, tca.cadb, tca.keys, core.Options{})
 }
 
 func TestService_GetKeyProviders(t *testing.T) {
@@ -187,7 +187,7 @@ func TestService_GetKeyProviders(t *testing.T) {
 	// a deployment without providers has an empty list, not an error
 	none, err := core.NewKeys(nil, nil)
 	require.NoError(t, err)
-	empty := New(tca.cadb, tca.orgsdb, newFakeAuthorizer(), core.NewRegistry(tca.cadb, none, core.Options{}))
+	empty := New(tca.cadb, tca.orgsdb, newFakeAuthorizer(), NewTestRegistry(t, tca.cadb, none, core.Options{}))
 	res, err = empty.GetKeyProviders(ctx, &privpb.GetKeyProvidersRequest{})
 	require.NoError(t, err)
 	assert.Empty(t, res.Providers)
@@ -282,7 +282,7 @@ func TestService_RegisterIssuer_KeyProvider(t *testing.T) {
 		newURIKeyProvider(t, "root-only", cryptoprov.ProviderTypeAWS, []string{"Root"}, nil),
 	}, nil)
 	require.NoError(t, err)
-	limited := New(tca.cadb, tca.orgsdb, newFakeAuthorizer(), core.NewRegistry(tca.cadb, only, core.Options{}))
+	limited := New(tca.cadb, tca.orgsdb, newFakeAuthorizer(), NewTestRegistry(t, tca.cadb, only, core.Options{}))
 	_, err = limited.RegisterIssuer(ctx, request("NONE", pb.AuthorityType_Issuing, ""))
 	assert.EqualError(t, err, "bad_request: no key provider for an authority of type Issuing")
 }

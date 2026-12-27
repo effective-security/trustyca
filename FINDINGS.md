@@ -40,7 +40,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-115 | server/service/auth: Test_CallbackHandler, the other tests that sign in a fixed address; server/service/auth/testdata | The auth tests keep the users of their fixed addresses in the DB | test gap    | LOW      | Open           |
 | F-116 | server/appcontainer: checkSQL, dataSourceParams; lib/pq: NewConfig, FindService | A service of the DB connection that is not found is not named | correctness | LOW      | Open           |
 | F-117 | server/service/auth: Factory, Service.Close | The memory of the login providers of the auth service runs until the process ends | correctness | LOW      | Open           |
-| F-118 | server/service/backend: the registries of the tests | The tests of the backend service do not close the registries they build | test gap    | LOW      | Open           |
 | F-120 | server/appcontainer: provideDb; lib/pq: Connector.open | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open           |
 | F-121 | server/appcontainer: checkSQL; lib/pq: NewConfig, FindService | A service file of the DB connection that is a pipe stops the start without an error | correctness | LOW      | Open           |
 | F-125 | internal/db: New; xdb/migrate: Migrate | A migration that fails with the words "no change" in its error is taken for a DB that is up to date | correctness | LOW      | Open           |
@@ -406,17 +405,6 @@ and the clients of every one of them. Fix: a memory that `Service.Close`
 stops, such as the cache of `internal/ca` (`ttlCache`, which is of that
 package today: move it where both can import it), or one that runs nothing
 on its own, as `refusedEmails`.
-
-### F-118: The tests of the backend service do not close the registries they build
-
-The fixtures of `server/service/backend` build an issuer registry, and some
-of them key providers of orgs, for each test (`core.NewRegistry`,
-`core.NewOrgKeyProviders` in service_test.go, provider_test.go,
-providererror_test.go, replace_test.go, metadata_test.go, profile_test.go and
-the e2e fixtures) and never call `Registry.Close`, so the goroutines of their
-caches and what the caches hold stay until the test process ends. The other
-packages close theirs in a cleanup. Fix: `t.Cleanup` with `Close` where each
-fixture builds its registry.
 
 ### F-120: An open of the DB with prefer-standby does not end when no host accepts it
 

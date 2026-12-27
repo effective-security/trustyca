@@ -447,7 +447,7 @@ func (tca *testCA) withCatalog(t testing.TB, templates ...*pb.CertProfile) {
 	t.Helper()
 	catalog, err := core.NewCatalog(templates)
 	require.NoError(t, err)
-	tca.registry = core.NewRegistry(tca.cadb, tca.keys, core.Options{Catalog: catalog})
+	tca.registry = NewTestRegistry(t, tca.cadb, tca.keys, core.Options{Catalog: catalog})
 }
 
 // serverTemplate is a template that names no issuer: its copy names one
