@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-116.
+not, since an item is removed when it is fixed. The next free ID is F-117.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -38,9 +38,9 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-103 | server/service/backend: SignCertificate, SignIssuerCertificate; internal/db/model: Certificate.Validate | A certificate without a subject is refused | api | LOW      | Needs Decision |
 | F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign | A signing parses the request and verifies its signature twice | performance | LOW      | Open           |
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
-| F-107 | server/appcontainer: dataSourceFiles, checkSQL; lib/pq: sslClientCertificates, pgpass | A file of the DB connection that the driver skips is not reported | correctness | LOW      | Open           |
 | F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
 | F-115 | server/service/auth: Test_CallbackHandler, the other tests that sign in a fixed address; server/service/auth/testdata | The auth tests keep the users of their fixed addresses in the DB | test gap    | LOW      | Open           |
+| F-116 | server/appcontainer: checkSQL, dataSourceParams; lib/pq: NewConfig, FindService | A service of the DB connection that is not found is not named | correctness | LOW      | Open           |
 
 ## Details
 
@@ -379,22 +379,6 @@ either route should say; what the user of a refused login needs to read; and
 the clients that depend on the status or the text of either route today. The
 README changes with the decision.
 
-### F-107: A file of the DB connection that the driver skips is not reported
-
-The driver of the DB takes the names of some files from outside the
-configuration: `PGPASSFILE`, or `~/.pgpass`, for the file of the passwords, and
-`PGSSLCERT`, a service or `~/.postgresql` for the certificate of the client. It
-skips a password file that is missing or cannot be read, and a client
-certificate that is not there, and connects without them. The start then fails
-with what the server answers to a connection without a password or a
-certificate, which names no file, or passes when the server asks for neither.
-`checkSQL` checks the form of the names of the certificate, the key and the
-roots, from the address, the environment and a service, and not whether the
-files are there; it does not check the `passfile` of the address or of
-`PGPASSFILE`, whose name is in no error. Fix: when `pq.Config` has a
-certificate or a password file that is named and is not there, log it with the
-name of the setting before the DB is opened.
-
 ### F-111: Metadata of an event that is not UTF-8 is recorded with other text
 
 `Event.Validate` refuses the text and the lengths that the table of the
@@ -420,3 +404,15 @@ users at the end is not safe while another run uses the same database and
 signs the same addresses in. Fix: have the stub of the identity provider answer
 an address that no other test uses, as `newEmail` makes one, and delete the
 user with `deleteUserOnCleanup`.
+
+### F-116: A service of the DB connection that is not found is not named
+
+`checkSQL` answers every error of `pq.NewConfig` with one fixed text, since
+most of them repeat a value of the address: the driver does not accept a
+parameter of the address, or a PG variable of the environment. The driver also
+fails there when `service` or `PGSERVICE` names a service and its file
+(`PGSERVICEFILE`, or `~/.pg_service.conf`) is not there or does not have the
+service. The start and the dry run are refused with that text, which does not
+say that a service is meant. Fix: when a service is named, say in the error that
+the service or its file was not found, without a line of the file, which can have
+a password.

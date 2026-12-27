@@ -34,6 +34,7 @@ func TestCheckSQL(t *testing.T) {
 		user    = "trustyca:" + token
 		address = "postgres://" + user + "@localhost:1"
 	)
+	isolateDriver(t)
 	for _, tc := range []struct {
 		name string
 		sql  config.SQL
@@ -135,6 +136,11 @@ func TestCheckSQL(t *testing.T) {
 			sql:  config.SQL{DataSource: address + "/db?sslrootcert=one%0A" + token},
 			err:  "sql.data_source: sslrootcert" + notAPath,
 		},
+		{
+			name: "data_source_passfile_content",
+			sql:  config.SQL{DataSource: address + "/db?passfile=one%0A" + token},
+			err:  "sql.data_source: passfile" + notAPath,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &config.Configuration{SQL: tc.sql}
@@ -147,9 +153,13 @@ func TestCheckSQL(t *testing.T) {
 		})
 	}
 
+	dir := connectionFiles(t)
+	root := filepath.Join(dir, rootFile)
+	cert := filepath.Join(dir, certFile)
+	key := filepath.Join(dir, keyFile)
 	source, err := checkSQL(&config.Configuration{
 		SQL: config.SQL{
-			DataSource:    address + "?sslmode=verify-full&sslrootcert=/certs/root.pem&sslkey=/certs/client.key",
+			DataSource:    address + "?sslmode=verify-full&sslrootcert=" + root + "&sslcert=" + cert + "&sslkey=" + key,
 			MigrationsDir: "../../sql/trustycadb/migrations",
 		},
 	})
@@ -157,14 +167,18 @@ func TestCheckSQL(t *testing.T) {
 	assert.Equal(t, []config.PathSetting{
 		{
 			Name: "sql.data_source: sslcert",
+			Path: cert,
 		},
 		{
 			Name: "sql.data_source: sslkey",
-			Path: "/certs/client.key",
+			Path: key,
 		},
 		{
 			Name: "sql.data_source: sslrootcert",
-			Path: "/certs/root.pem",
+			Path: root,
+		},
+		{
+			Name: "sql.data_source: passfile",
 		},
 	}, source.files)
 
@@ -175,10 +189,14 @@ func TestCheckSQL(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	assert.Empty(t, source.files)
+	assert.Equal(t, []config.PathSetting{
+		{
+			Name: "sql.data_source: passfile",
+		},
+	}, source.files)
 }
 
-// TestCheckSQL_Environment covers the files of the TLS that the driver takes
+// TestCheckSQL_Environment covers the files of the connection that the driver takes
 // from its variables of the environment and from its service: they are checked
 // and reported like the ones of the address
 func TestCheckSQL_Environment(t *testing.T) {
@@ -191,6 +209,7 @@ func TestCheckSQL_Environment(t *testing.T) {
 	require.NoError(t, err)
 	address, err := url.Parse(loaded.SQL.DataSource)
 	require.NoError(t, err)
+	isolateDriver(t)
 	services := filepath.Join(t.TempDir(), "services.conf")
 	require.NoError(t, os.WriteFile(services, []byte("["+service+"]\nsslkey="+token+"\n"), 0600))
 
@@ -205,6 +224,12 @@ func TestCheckSQL_Environment(t *testing.T) {
 			param: "sslkey",
 			env:   map[string]string{"PGSSLKEY": "one\n" + token},
 			err:   "sql.data_source: sslkey" + notAPath,
+		},
+		{
+			name:  "passfile_content",
+			param: "passfile",
+			env:   map[string]string{"PGPASSFILE": "one\n" + token},
+			err:   "sql.data_source: passfile" + notAPath,
 		},
 		{
 			name:  "unread_key",
@@ -280,6 +305,7 @@ func TestOpenError_Migration(t *testing.T) {
 		token = "t0ken-s3cret"
 		step  = "unable to migrate DB"
 	)
+	isolateDriver(t)
 	for _, address := range []string{
 		"postgres://trustyca:" + token + "@localhost/db?application_name=worker@node",
 		// also when the class alone is told of a connection
@@ -329,6 +355,7 @@ func TestProvideDb_MigrationError(t *testing.T) {
 	require.NoError(t, err)
 	address, err := url.Parse(loaded.SQL.DataSource)
 	require.NoError(t, err)
+	isolateDriver(t)
 	missing := filepath.Join(t.TempDir(), "missing")
 
 	_, _, _, _, _, err = provideDb(&config.Configuration{
@@ -347,6 +374,7 @@ func TestProvideDb_UnreadFile(t *testing.T) {
 	const token = "t0ken-s3cret"
 	loaded, err := testutils.LoadConfig("UNIT_TEST")
 	require.NoError(t, err)
+	isolateDriver(t)
 
 	for _, name := range []string{"sslkey", "sslrootcert"} {
 		t.Run(name, func(t *testing.T) {
@@ -378,6 +406,7 @@ func TestProvideDb_NoCredential(t *testing.T) {
 		failed = "sql.data_source: the DB cannot be opened: "
 		answer = failed + "the server answered 42704 undefined_object" + hidden
 	)
+	isolateDriver(t)
 	server := repeatingServer(t)
 	host, port, err := net.SplitHostPort(server)
 	require.NoError(t, err)
@@ -550,6 +579,7 @@ func TestProvideDb_SourceReadOnce(t *testing.T) {
 	)
 	loaded, err := testutils.LoadConfig("UNIT_TEST")
 	require.NoError(t, err)
+	isolateDriver(t)
 	first := loaded.SQL.DataSource
 
 	for _, tc := range []struct {
