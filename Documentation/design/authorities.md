@@ -673,7 +673,9 @@ pods reach the KMS and the STS of the regions of the orgs.
   of the org.
 - The instance that makes a change drops the provider and the issuers it has
   in memory; the former provider is closed a minute after the longest request
-  of the listeners (`timeouts.handler`) can have ended. A request that read
+  of the listeners (`timeouts.handler`) can have ended, or when the instance
+  stops, with the providers it has in memory; a stopping instance waits for
+  them no longer than a listener waits for its requests. A request that read
   the provider before the change ends with what it read and does not bring
   the former provider back into memory: the next request reads the provider
   again. Another instance signs with the former credentials

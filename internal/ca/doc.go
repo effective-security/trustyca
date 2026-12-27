@@ -46,6 +46,22 @@
 // stores the row it returns with its issue event
 // (db.CaDb.RegisterCertificate).
 //
+// What builds a registry closes it, after it stopped what uses it: Close
+// ends the goroutines of the caches, drops what they hold and closes the key
+// providers of the orgs that the lookups loaded. It waits for those providers
+// for a limit (OrgKeyProvidersConfig.CloseTimeout, DefaultCloseTimeout
+// without one) and leaves one that has not closed by then behind, with
+// ErrCloseTimeout for it in its error: the end of a process does not wait for
+// a provider that gets no answer. A lookup then fails with
+// ErrRegistryClosed, and nothing is built again. The key providers given to
+// NewKeys are not closed by the registry: what loaded them closes them
+// after it:
+//
+//	err = registry.Close()
+//	if closer, ok := cryptoProvider.(io.Closer); ok {
+//		err = errors.Join(err, closer.Close())
+//	}
+//
 // Keys holds the key providers of the authorities, in their order of
 // preference: Keys.Provider returns the one an issuer of an org and an
 // authority type keeps its key in, by name or the first that admits them. It
@@ -79,6 +95,9 @@
 //	own, err := ca.NewOrgKeyProviders(caDb, dataProtection, ca.OrgKeyProvidersConfig{Enabled: true})
 //	keys.SetOrgProviders(own)
 //	providers, err := keys.Providers(ctx, orgID, pb.AuthorityType_Issuing) // those of the org first
+//
+// The registry of the keys closes them (Registry.Close); without a registry
+// their owner calls OrgKeyProviders.Close.
 //
 // Catalog is the profile catalog of a deployment: the templates an org
 // copies its profiles from. A template signs nothing, and the registry never

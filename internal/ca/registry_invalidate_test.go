@@ -175,12 +175,14 @@ func newHeldFixture(t *testing.T) *heldFixture {
 	org := xdb.NewID(1)
 	h := f.org(org)
 	held := &heldDb{fakeDb: f.db}
+	registry := ca.NewRegistry(held, f.keys, ca.Options{})
+	t.Cleanup(func() { _ = registry.Close() })
 	return &heldFixture{
 		fixture:  f,
 		org:      org,
 		h:        h,
 		held:     held,
-		registry: ca.NewRegistry(held, f.keys, ca.Options{}),
+		registry: registry,
 	}
 }
 

@@ -74,12 +74,15 @@ type ProvideAuthorizerFn func(trustycaDb db.OrgsDb, c cache.Provider) authctx.Au
 type ProvideOAuth2ClientsFn func(cfg *config.Configuration) (*oauth2client.Provider, error)
 
 // ProvideCryptoFn defines the provider of the crypto providers of the
-// service itself (crypto_provider); nil when the configuration has none
-type ProvideCryptoFn func(cfg *config.Configuration) (*cryptoprov.Crypto, error)
+// service itself (crypto_provider); nil when the configuration has none. It
+// registers the providers it loads with the closer, when it is given one.
+type ProvideCryptoFn func(cfg *config.Configuration, closer CloseRegistrator) (*cryptoprov.Crypto, error)
 
 // ProvideCAFn defines the provider of the CA issuer registry, with the key
-// providers of the authorities (ca.key_providers)
-type ProvideCAFn func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) (*ca.Registry, error)
+// providers of the authorities (ca.key_providers). It registers the key
+// providers it loads and then the registry with the closer, when it is given
+// one, so that the registry is closed first.
+type ProvideCAFn func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb, closer CloseRegistrator) (*ca.Registry, error)
 
 // CloseRegistrator provides interface to release resources on close
 type CloseRegistrator interface {
@@ -887,7 +890,13 @@ func checkCrypto(cfg *config.Configuration) error {
 // loads. It registers the PKCS#11 loader of
 // `crypto_provider.pkcs11_manufacturers` with xpki, for the process, whether
 // the configuration names a provider or not.
-func provideCrypto(cfg *config.Configuration) (*cryptoprov.Crypto, error) {
+//
+// The container loads the providers, so it closes them: they are registered
+// with the closer, which closes them after what was built with them (the
+// token signer of provideJwt, which has nothing to close itself). Without a
+// closer the caller closes the providers of the result. When the load fails,
+// xpki closes the ones it loaded.
+func provideCrypto(cfg *config.Configuration, closer CloseRegistrator) (*cryptoprov.Crypto, error) {
 	registerPKCS11(cfg.CryptoProv.PKCS11Manufacturers)
 	err := checkCrypto(cfg)
 	if err != nil {
@@ -909,6 +918,9 @@ func provideCrypto(cfg *config.Configuration) (*cryptoprov.Crypto, error) {
 	logger.KV(xlog.TRACE,
 		"default", cfg.CryptoProv.Default,
 		"providers", cfg.CryptoProv.Providers)
+	if closer != nil {
+		closer.OnClose(newCryptoProviders(settingCrypto, crypto.Providers(), closeTimeout(cfg)))
+	}
 	return crypto, nil
 }
 
@@ -936,8 +948,8 @@ func (f *ContainerFactory) constructors() []any {
 }
 
 // StandIn is what a dry run of the app does in the place of building some
-// types of the container, whose constructor connects when it is called, or
-// starts what nothing stops.
+// types of the container, whose constructor connects or loads a crypto
+// provider when it is called.
 type StandIn struct {
 	// Types are the types that the dry run does not ask the container for:
 	// the results of one constructor
@@ -974,19 +986,24 @@ type StandIn struct {
 //     the client of a Redis can dial when it is built. Its settings are
 //     checked (checkCache, checkRedis);
 //   - the issuer registry of the CA, always: it loads the key providers of
-//     `ca.key_providers`, and its caches start what nothing stops. What it
-//     checks before it loads them is checked (checkCA).
+//     `ca.key_providers`. What it checks before it loads them is checked
+//     (checkCA). Its caches start goroutines, which the closer stops, as it
+//     stops the cleaning of the memory cache.
 //
 // The other constructors are called as in a start. Of them only the one of
 // the DB connects; the memory cache starts its cleaning, which the closer
 // stops. The stand-ins take the place of the types whatever constructor the
-// factory was given for them (With*Provider).
+// factory was given for them (With*Provider). A stand-in registers nothing
+// with the closer: a dry run builds no crypto provider and no registry, so
+// it has none to close.
 func DryRun(cfg *config.Configuration) []StandIn {
 	noCrypto := cfg.CryptoProv.Default == ""
 	list := []StandIn{
 		{
 			Types: []reflect.Type{reflect.TypeFor[*cryptoprov.Crypto]()},
-			Check: checkCrypto,
+			Check: func(cfg *config.Configuration, _ CloseRegistrator) error {
+				return checkCrypto(cfg)
+			},
 		},
 		{
 			Types: []reflect.Type{
@@ -1023,7 +1040,7 @@ func DryRun(cfg *config.Configuration) []StandIn {
 	}
 	return append(list, StandIn{
 		Types: []reflect.Type{reflect.TypeFor[*ca.Registry]()},
-		Check: func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) error {
+		Check: func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb, _ CloseRegistrator) error {
 			_, err := checkCA(cfg, dp, caDb)
 			return err
 		},
@@ -1034,13 +1051,21 @@ func DryRun(cfg *config.Configuration) []StandIn {
 // (ca.key_providers) in the order of the configuration, and adds the
 // software provider last when ca.allow_software_keys allows keys that no
 // provider holds. A provider that does not load fails the start: an issuer
-// whose key is there would fail at its first request instead.
-func loadKeyProviders(cfg *config.Configuration) ([]*ca.KeyProvider, error) {
+// whose key is there would fail at its first request instead. The providers
+// that were loaded before the one that fails are closed; the caller closes
+// the ones of the result (keyProvidersCloser).
+func loadKeyProviders(cfg *config.Configuration) (_ []*ca.KeyProvider, err error) {
 	registerPKCS11(cfg.CA.PKCS11Manufacturers)
 	providers := make([]*ca.KeyProvider, 0, len(cfg.CA.KeyProviders)+1)
+	limit := closeTimeout(cfg)
+	defer func() {
+		if err != nil {
+			closeUnused(keyProvidersCloser(providers, limit))
+		}
+	}()
 	for i, kc := range cfg.CA.KeyProviders {
 		if kc.Config == "" {
-			return nil, errors.Errorf("ca.key_providers: %s has no config", kc.Name)
+			return nil, errors.Errorf(settingKeyProviders+": %s has no config", kc.Name)
 		}
 		setDevKMSEnv(kc.Config)
 		prov, err := cryptoprov.LoadProvider(kc.Config)
@@ -1051,11 +1076,13 @@ func loadKeyProviders(cfg *config.Configuration) ([]*ca.KeyProvider, error) {
 					Path: kc.Config,
 				},
 			}, err)
-			return nil, errors.WithMessagef(err, "ca.key_providers: unable to load %s", kc.Name)
+			return nil, errors.WithMessagef(err, settingKeyProviders+": unable to load %s", kc.Name)
 		}
 		kp, err := ca.NewKeyProvider(kc.Name, kc.Description, prov, kc.Types, kc.Orgs)
 		if err != nil {
-			return nil, errors.WithMessage(err, "ca.key_providers")
+			// the list does not have the provider yet
+			closeUnused(newCryptoProviders(settingKeyProviders, []cryptoprov.Provider{prov}, limit))
+			return nil, errors.WithMessage(err, settingKeyProviders)
 		}
 		providers = append(providers, kp)
 		logger.KV(xlog.NOTICE,
@@ -1094,6 +1121,23 @@ func retireDelay(cfg *config.Configuration) time.Duration {
 		return 0
 	}
 	return longest + retireGrace
+}
+
+// closeTimeout returns how long the closer waits for the crypto providers of
+// a setting to close, and the registry for the key providers of the orgs: as
+// long as the listener that waits longest for its requests in flight
+// (`timeout.shutdown`). A provider waits in its Close for its operations in
+// flight, which had that long, or the time of the tasks, to end before the
+// closer runs. Zero, the default of the ca package (ca.DefaultCloseTimeout),
+// when no listener sets a limit.
+func closeTimeout(cfg *config.Configuration) time.Duration {
+	var longest time.Duration
+	for _, srv := range cfg.HTTPServers {
+		if srv != nil {
+			longest = max(longest, srv.Timeout.Shutdown)
+		}
+	}
+	return longest
 }
 
 // caSettings is what checkCA makes of the `ca` section for provideCA
@@ -1144,6 +1188,7 @@ func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb
 			AWSEndpoint:  orgProviders.AWSEndpoint,
 			TTL:          cfg.CA.IssuerCacheTTL,
 			RetireDelay:  retireDelay(cfg),
+			CloseTimeout: closeTimeout(cfg),
 		}
 		err = settings.orgProviders.Validate()
 		if err != nil {
@@ -1176,7 +1221,16 @@ func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb
 // needs the registry builds it (the
 // backend service, the crl_renewal and key_provider_check tasks), so a
 // process without them loads no key provider of the authorities.
-func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) (*ca.Registry, error) {
+//
+// What it builds is closed by the closer, in the order of its use: the
+// registry first, which stops its caches and closes the key providers of the
+// orgs that its lookups loaded (ca.Registry.Close), then the key providers
+// of the authorities, which the container loaded and which neither ca.Keys
+// nor the registry closes, and after them the DB, which the registry was
+// built over. Without a closer the caller closes the registry and then the
+// crypto providers of its Keys.KeyProviders. When the constructor fails
+// after it loaded the key providers, it closes them.
+func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb, closer CloseRegistrator) (_ *ca.Registry, err error) {
 	settings, err := checkCA(cfg, dp, caDb)
 	if err != nil {
 		return nil, err
@@ -1185,9 +1239,15 @@ func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.Ca
 	if err != nil {
 		return nil, err
 	}
+	loaded := keyProvidersCloser(providers, closeTimeout(cfg))
+	defer func() {
+		if err != nil {
+			closeUnused(loaded)
+		}
+	}()
 	keys, err := ca.NewKeys(providers, dp)
 	if err != nil {
-		return nil, errors.WithMessage(err, "ca.key_providers")
+		return nil, errors.WithMessage(err, settingKeyProviders)
 	}
 	if !cfg.CA.AllowSoftwareKeys {
 		keys.DisableSoftwareKeys()
@@ -1209,6 +1269,12 @@ func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.Ca
 		Catalog:    settings.catalog,
 		IssuerURLs: settings.urls,
 	})
+	if closer != nil {
+		// the closer runs in the reverse order: the registry, then what its
+		// issuers sign with
+		closer.OnClose(loaded)
+		closer.OnClose(registry)
+	}
 	return registry, nil
 }
 
