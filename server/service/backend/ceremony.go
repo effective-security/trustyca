@@ -604,16 +604,15 @@ func (s *Service) ExecuteCeremony(ctx context.Context, req *privpb.ExecuteCeremo
 }
 
 // ceremonyFailed records the failure of the execution of a claimed
-// ceremony with the message its caller gets, and releases the lease. It
-// outlives the request, whose deadline may have ended the execution: the
+// ceremony with the message its caller gets, and releases the lease. A
+// message that is longer than its column is cut on a character
+// (model.CutText): the database refuses a text that ends in a part of one.
+// It outlives the request, whose deadline may have ended the execution: the
 // ceremony would otherwise stay locked until the lease lapses.
 func (s *Service) ceremonyFailed(ctx context.Context, claimed *model.Ceremony, who *person, cause error) {
 	ctx, cancel := detached(ctx)
 	defer cancel()
-	msg := httperror.GRPCMessage(cause)
-	if len(msg) > model.MaxLenForDescription {
-		msg = msg[:model.MaxLenForDescription]
-	}
+	msg := model.CutText(httperror.GRPCMessage(cause), model.MaxLenForDescription)
 	failed, err := s.db.CompleteCeremony(ctx, &query.CompleteCeremonyRequest{
 		ID:          claimed.ID.UInt64(),
 		OrgID:       claimed.OrgID.UInt64(),

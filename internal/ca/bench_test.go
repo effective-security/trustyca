@@ -103,6 +103,33 @@ func BenchmarkRegistry_Sign(b *testing.B) {
 	}
 }
 
+// BenchmarkPreviewCertificate measures the check of a request before its
+// signature: the certificate the issuer would sign, built without a
+// signature, and the validation of its row. It is what a SignCertificate
+// adds to the cost of BenchmarkRegistry_Sign.
+func BenchmarkPreviewCertificate(b *testing.B) {
+	f, csrPEM := benchFixture(b)
+	orgID := xdb.NewID(1)
+	res, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: orgID, Profile: peerProfile})
+	require.NoError(b, err)
+	rec := &ca.CertificateRecord{
+		OrgID:   orgID,
+		Profile: peerProfile,
+		Label:   "bench",
+	}
+	req := csr.SignRequest{
+		Request: csrPEM,
+		Profile: res.ProfileName,
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		_, err := ca.PreviewCertificate(res, rec, req)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 // BenchmarkAuthority_Sign is the baseline of a single authority.Authority
 // that registers every issuer under an org-prefixed label (option A): the
 // lookup by profile, then the signature

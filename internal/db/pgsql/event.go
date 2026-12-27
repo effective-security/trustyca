@@ -7,7 +7,6 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/db/schema"
-	"github.com/effective-security/x/slices"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 )
@@ -28,7 +27,13 @@ func (p *Provider) TryCreateEvent(evt *model.Event) {
 	}(evt)
 }
 
-// CreateEvent returns new Event
+// maxEventTitle is the length an event is recorded with a title of, in
+// bytes: a longer title is cut
+const maxEventTitle = 254
+
+// CreateEvent records the event and returns it. An event the model refuses
+// (model.Event.Validate) is not recorded; a title that is longer than
+// maxEventTitle is cut on a character (model.CutText).
 func (p *Provider) CreateEvent(ctx context.Context, m *model.Event) (*model.Event, error) {
 	err := xdb.Validate(m)
 	if err != nil {
@@ -45,7 +50,7 @@ func (p *Provider) CreateEvent(ctx context.Context, m *model.Event) (*model.Even
 		m.OrgID,
 		m.ProjectID,
 		m.Type,
-		slices.StringUpto(m.Title, 254),
+		model.CutText(m.Title, maxEventTitle),
 		m.Description,
 		query.MetadataArg(m.Metadata),
 		m.ReferenceID.UInt64(),

@@ -211,7 +211,7 @@ func (s *Service) GetCRL(ctx context.Context, req *privpb.GetCrlRequest) (*pb.Cr
 GetCRL returns the current CRL of the issuer with the key identifier. A tenant reads the CRLs of its org: the CRL of another org or of a project the caller cannot read is not found. The CRL of an upstream CA is one row of the deployment for every org under that CA: an org that has the upstream CA reads it, whichever org imported it. A trusted service caller that names no org \(CIS\) reads the CRL of any issuer, since CRLs are public.
 
 <a name="Service.GetCeremony"></a>
-### func \(\*Service\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L649>)
+### func \(\*Service\) [GetCeremony](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L648>)
 
 ```go
 func (s *Service) GetCeremony(ctx context.Context, req *privpb.GetCeremonyRequest) (*pb.Ceremony, error)
@@ -328,7 +328,7 @@ func (s *Service) IsReady() bool
 IsReady indicates that the service is ready to serve its end\-points
 
 <a name="Service.ListCeremonies"></a>
-### func \(\*Service\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L664>)
+### func \(\*Service\) [ListCeremonies](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/ceremony.go#L663>)
 
 ```go
 func (s *Service) ListCeremonies(ctx context.Context, req *privpb.ListCeremoniesRequest) (*pb.CeremoniesResponse, error)
@@ -364,7 +364,7 @@ func (s *Service) ListProfiles(ctx context.Context, req *privpb.ListProfilesRequ
 ListProfiles returns the profiles in scope, newest first; a project limits the result to its own profiles. Without a project, a member with project grants only lists the org\-wide profiles and those of its projects. IDs and Labels narrow the list to the profiles of a page of certificates, at most maxListKeys each; a profile outside the scope is not returned.
 
 <a name="Service.ListRevokedCertificates"></a>
-### func \(\*Service\) [ListRevokedCertificates](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L255>)
+### func \(\*Service\) [ListRevokedCertificates](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L262>)
 
 ```go
 func (s *Service) ListRevokedCertificates(ctx context.Context, req *privpb.ListRevokedCertificatesRequest) (*pb.RevokedCertificatesResponse, error)
@@ -454,7 +454,7 @@ func (s *Service) RejectCeremony(ctx context.Context, req *privpb.RejectCeremony
 RejectCeremony records the refusal of the caller and ends a Pending ceremony: it is Rejected, whatever approvals it had.
 
 <a name="Service.RevokeCertificate"></a>
-### func \(\*Service\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L175>)
+### func \(\*Service\) [RevokeCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L182>)
 
 ```go
 func (s *Service) RevokeCertificate(ctx context.Context, req *privpb.RevokeCertificateRequest) (*pb.RevokedCertificateResponse, error)
@@ -472,13 +472,15 @@ func (s *Service) SetPolicy(ctx context.Context, req *privpb.SetPolicyRequest) (
 SetPolicy sets the approval policy of the org, or of a project \(Documentation/design/authorities.md section 5.1\). It is itself under the policy that applies to the scope: where that one asks for two or more approvals the call is refused and the change is the operation of a ceremony, so that one person cannot lower the number and then act alone.
 
 <a name="Service.SignCertificate"></a>
-### func \(\*Service\) [SignCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/signer.go#L38>)
+### func \(\*Service\) [SignCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/signer.go#L51>)
 
 ```go
 func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertificateRequest) (*pb.CertificateResponse, error)
 ```
 
 SignCertificate signs a certificate request with the issuer of the profile, resolved in the scope of the request \(DESIGN.md section 6\), and records the certificate with its issue event in one transaction. It signs end\-entity certificates only: a CA profile is refused, since the certificate of a CA is signed by SignIssuerCertificate, which an Admin calls and an API key does not.
+
+Before the issuer signs, the certificate it would sign is built without a signature and its row and its event are validated as the DB validates them \(core.PreviewCertificate, checkIssued\): a request whose certificate the profile or the row refuses is an invalid argument, and nothing is signed, counted as issued or stored for it. The check uses no key and reads nothing, and the issuer signs the validity that was checked \(core.CheckedCertificate.Sign\). After it, the registration fails only on what the database alone knows: a certificate that is registered already, an org or a project that was removed since, or a database that does not answer. The certificate is signed by then and is not stored: the request fails, the failure is logged with the digest of the certificate, and the client asks again.
 
 <a name="Service.SignIssuerCertificate"></a>
 ### func \(\*Service\) [SignIssuerCertificate](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuercert.go#L29>)
@@ -490,7 +492,7 @@ func (s *Service) SignIssuerCertificate(ctx context.Context, req *privpb.SignIss
 SignIssuerCertificate signs the request of a subordinate CA whose key is outside the scope with a CA profile of an Active issuer of the org: the signing step between two tiers \(Documentation/design/authorities.md section 4.2\). It makes no key. The request must be signed by its own key and, when the caller gives the digest the people of the subordinate tier read out, have it; the chain of the signing issuer must leave room for a subordinate with the path length of the profile. The certificate is recorded with its issue event, in one transaction, in the scope of the signing issuer: it is listed there, and revoking it puts it on the CRL of that issuer. The answer is what ActivateIssuer takes. Where the approval policy of the scope of the signing issuer asks for two or more approvals the call is refused: the request is the operation of a ceremony.
 
 <a name="Service.SignOCSP"></a>
-### func \(\*Service\) [SignOCSP](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/signer.go#L153>)
+### func \(\*Service\) [SignOCSP](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/signer.go#L206>)
 
 ```go
 func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPResponse, error)
@@ -499,13 +501,13 @@ func (s *Service) SignOCSP(ctx context.Context, req *pb.OCSPRequest) (*pb.OCSPRe
 SignOCSP signs an OCSP response for the certificate of the request: good for a registered certificate, revoked with the reason and time of its revocation, and unknown for a serial the issuer never registered.
 
 <a name="Service.UpdateCertificateLabel"></a>
-### func \(\*Service\) [UpdateCertificateLabel](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L114>)
+### func \(\*Service\) [UpdateCertificateLabel](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/cert.go#L117>)
 
 ```go
 func (s *Service) UpdateCertificateLabel(ctx context.Context, req *privpb.UpdateCertificateLabelRequest) (*pb.CertificateResponse, error)
 ```
 
-UpdateCertificateLabel replaces the label a client gave a certificate, and its client metadata when the request carries any. The request names the project of the certificate when the caller's role is granted there only \(the interceptor authorizes that scope\); a certificate of another project is then not found. There is no event type for the change: it is logged, not recorded in the audit trail.
+UpdateCertificateLabel replaces the label a client gave a certificate, and its client metadata when the request carries any. The request names the project of the certificate when the caller's role is granted there only \(the interceptor authorizes that scope\); a certificate of another project is then not found. A label or metadata that the row does not hold \(model.ValidateCertificateUpdate: a label that is too long, a NUL character, bytes that are not UTF\-8\) is an invalid argument, before the certificate is looked for. There is no event type for the change: it is logged, not recorded in the audit trail.
 
 <a name="Service.UpdateIssuer"></a>
 ### func \(\*Service\) [UpdateIssuer](<https://github.com/effective-security/trustyca/blob/main/server/service/backend/issuer.go#L95>)

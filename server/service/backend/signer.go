@@ -35,6 +35,19 @@ const csrPEMType = "CERTIFICATE REQUEST"
 // end-entity certificates only: a CA profile is refused, since the
 // certificate of a CA is signed by SignIssuerCertificate, which an Admin
 // calls and an API key does not.
+//
+// Before the issuer signs, the certificate it would sign is built without a
+// signature and its row and its event are validated as the DB validates
+// them (core.PreviewCertificate, checkIssued): a request whose certificate
+// the profile or the row refuses is an invalid argument, and nothing is
+// signed, counted as issued or stored for it. The check uses no key and
+// reads nothing, and the issuer signs the validity that was checked
+// (core.CheckedCertificate.Sign). After it, the registration fails only on
+// what the database alone knows: a certificate that is registered already,
+// an org or a project that was removed since, or a database that does not
+// answer. The certificate is signed by then and is not stored: the request
+// fails, the failure is logged with the digest of the certificate, and the
+// client asks again.
 func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertificateRequest) (*pb.CertificateResponse, error) {
 	if req == nil || len(req.Request) == 0 {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "missing request")
@@ -92,36 +105,36 @@ func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertifica
 		return nil, err
 	}
 
-	signStart := time.Now()
-	crt, crtPEM, err := issuer.Sign(ctx, cr)
-	if err != nil {
-		logger.ContextKV(ctx, xlog.WARNING,
-			"reason", "sign",
-			"issuer_id", res.Row.ID.UnderscoreString(),
-			"issuer", issuer.Label(),
-			"profile", req.Profile,
-			"err", err.Error())
-		metricskey.CAFailSignCert.IncrCounter(1, issuer.Label(), req.Profile, orgID.String())
-
-		if isSignRequestError(err) {
-			return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "failed to sign certificate: %s", err.Error())
-		}
-		return nil, signingError(ctx, err, "failed to sign certificate")
+	rec := &core.CertificateRecord{
+		OrgID:     orgID,
+		ProjectID: projectID,
+		Profile:   req.Profile,
+		Label:     req.Label,
+		Metadata:  req.Metadata,
 	}
-	metricskey.CACertIssued.IncrCounter(1, issuer.Label(), req.Profile, orgID.String())
+	issuerLabel := issuer.Label()
+	signStart := time.Now()
+	// the row and the event of the certificate the issuer would sign, before
+	// it signs
+	checked, err := core.PreviewCertificate(res, rec, cr)
+	if err == nil {
+		err = checkIssued(certificateIssued(ctx, checked.Row, issuerLabel))
+	}
+	if err != nil {
+		return nil, signCertificateError(ctx, res, rec, err)
+	}
+	mcert, err := checked.Sign(ctx)
+	if err != nil {
+		return nil, signCertificateError(ctx, res, rec, err)
+	}
+	metricskey.CACertIssued.IncrCounter(1, issuerLabel, req.Profile, orgID.String())
 
-	mcert := model.NewCertificate(crt, orgID, projectID, req.Profile, string(crtPEM), issuer.PEM(), req.Label, nil, req.Metadata)
-	evt := events.New(ctx, EventSource, pb.EventType_CertificateIssued, "Certificate issued").
-		Org(orgID).
-		Project(projectID).
-		Description("certificate %q issued by %q with profile %q", mcert.Subject, issuer.Label(), req.Profile)
-
-	registered, err := s.db.RegisterCertificate(ctx, mcert, evt.Model())
+	registered, err := s.db.RegisterCertificate(ctx, mcert, certificateIssued(ctx, mcert, issuerLabel))
 	if err != nil {
 		logger.ContextKV(ctx, xlog.ERROR,
 			"reason", "register_certificate",
 			"issuer_id", res.Row.ID.UnderscoreString(),
-			"issuer", issuer.Label(),
+			"issuer", issuerLabel,
 			"sha256", mcert.Sha256,
 			"err", err.Error())
 		if db.IsUniqueViolation(err, db.UniqueCertificatePrefix) {
@@ -129,7 +142,7 @@ func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertifica
 		}
 		return nil, httperror.WrapWithCtx(ctx, err, "failed to register certificate")
 	}
-	metricskey.CASignLatency.MeasureSince(signStart, issuer.Label(), req.Profile)
+	metricskey.CASignLatency.MeasureSince(signStart, issuerLabel, req.Profile)
 
 	logger.ContextKV(ctx, xlog.NOTICE,
 		"status", "signed",
@@ -137,7 +150,7 @@ func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertifica
 		"org_id", registered.OrgID.UnderscoreString(),
 		"project_id", registered.ProjectID.UnderscoreString(),
 		"issuer_id", res.Row.ID.UnderscoreString(),
-		"issuer", issuer.Label(),
+		"issuer", issuerLabel,
 		"profile", registered.Profile,
 		"subject", registered.Subject,
 		"sha256", registered.Sha256,
@@ -145,6 +158,46 @@ func (s *Service) SignCertificate(ctx context.Context, req *privpb.SignCertifica
 	return &pb.CertificateResponse{
 		Certificate: registered.Pb(),
 	}, nil
+}
+
+// certificateIssued returns the issue event of the row of a certificate an
+// issuer signs with the profile of the row: the event that is recorded with
+// the row, and the one that is checked before the signature
+func certificateIssued(ctx context.Context, m *model.Certificate, issuerLabel string) *model.Event {
+	return events.New(ctx, EventSource, pb.EventType_CertificateIssued, "Certificate issued").
+		Org(m.OrgID).
+		Project(m.ProjectID).
+		Description("certificate %q issued by %q with profile %q", m.Subject, issuerLabel, m.Profile).
+		Model()
+}
+
+// checkIssued validates the issue event of a certificate as the DB does
+// before it records it with the row (db.CaDb.RegisterCertificate,
+// model.Event.Validate): the text and the lengths of its columns. An event
+// that is not valid is not the request's: its text is the service's, and
+// its email is the one of the caller, which the trail does not hold when it
+// is longer than its column.
+func checkIssued(evt *model.Event) error {
+	return errors.WithStack(xdb.Validate(evt))
+}
+
+// signCertificateError maps a failure to sign a certificate, or to check it
+// before the signature: it is logged and counted, and an error the request
+// causes is the client's, with its message
+func signCertificateError(ctx context.Context, res *core.Resolution, rec *core.CertificateRecord, err error) error {
+	issuerLabel := res.Issuer.Label()
+	logger.ContextKV(ctx, xlog.WARNING,
+		"reason", "sign",
+		"issuer_id", res.Row.ID.UnderscoreString(),
+		"issuer", issuerLabel,
+		"profile", rec.Profile,
+		"err", err.Error())
+	metricskey.CAFailSignCert.IncrCounter(1, issuerLabel, rec.Profile, rec.OrgID.String())
+
+	if isSignRequestError(err) {
+		return httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "failed to sign certificate: %s", err.Error())
+	}
+	return signingError(ctx, err, "failed to sign certificate")
 }
 
 // SignOCSP signs an OCSP response for the certificate of the request:

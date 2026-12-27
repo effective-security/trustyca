@@ -1,6 +1,7 @@
 package model_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -66,11 +67,20 @@ func Test_Certificate(t *testing.T) {
 		{"skid", func(m *model.Certificate) { m.Skid = "" }, "invalid skid: required"},
 		{"ikid", func(m *model.Certificate) { m.Ikid = "" }, "invalid ikid: required"},
 		{"serial", func(m *model.Certificate) { m.SerialNumber = "" }, "invalid serial number: required"},
-		{"subject", func(m *model.Certificate) { m.Subject = "" }, "invalid subject: required"},
+		{"subject", func(m *model.Certificate) { m.Subject = "" }, "invalid subject: required: a certificate without a subject, with its names in the SAN only, is not supported"},
+		{"subject length", func(m *model.Certificate) { m.Subject = "CN=" + strings.Repeat("a", 258) }, "invalid subject length: 261"},
+		{"subject NUL", func(m *model.Certificate) { m.Subject = "CN=a\x00b" }, "invalid subject" + notText},
+		{"subject not UTF-8", func(m *model.Certificate) { m.Subject = "CN=a\xffb" }, "invalid subject" + notText},
 		{"issuer", func(m *model.Certificate) { m.Issuer = "" }, "invalid issuer: required"},
 		{"sha256", func(m *model.Certificate) { m.Sha256 = "abc" }, "invalid sha256 length"},
 		{"profile", func(m *model.Certificate) { m.Profile = "" }, "invalid profile: required"},
 		{"label length", func(m *model.Certificate) { m.Label = string(make([]byte, 261)) }, "invalid label length: 261"},
+		{"label NUL", func(m *model.Certificate) { m.Label = "edge\x001" }, "invalid label" + notText},
+		{"label not UTF-8", func(m *model.Certificate) { m.Label = "edge\xff1" }, "invalid label" + notText},
+		{"metadata value NUL", func(m *model.Certificate) { m.Metadata = xdb.Metadata{"requester": "c\x00i"} }, "invalid metadata" + notText},
+		{"metadata name NUL", func(m *model.Certificate) { m.Metadata = xdb.Metadata{"reque\x00ster": "ci"} }, "invalid metadata" + notText},
+		{"metadata value not UTF-8", func(m *model.Certificate) { m.Metadata = xdb.Metadata{"requester": "c\xffi"} }, "invalid metadata" + notText},
+		{"metadata name not UTF-8", func(m *model.Certificate) { m.Metadata = xdb.Metadata{"reque\xffster": "ci"} }, "invalid metadata" + notText},
 		{"location", func(m *model.Certificate) { m.Locations = []string{""} }, "invalid location: required"},
 		{"validity", func(m *model.Certificate) { m.NotAfter = m.NotBefore }, "invalid validity period"},
 		{"pem", func(m *model.Certificate) { m.Pem = "" }, "invalid pem: required"},
@@ -85,10 +95,118 @@ func Test_Certificate(t *testing.T) {
 		})
 	}
 
+	// the longest values of the columns the client fills, and text that an
+	// encoding escapes, are valid: they are stored as they are
+	longest := model.NewCertificate(crt, xdb.NewID(1), xdb.NewID(2), "peer", pem, issuers, strings.Repeat("l", model.MaxLenForName), nil, xdb.Metadata{
+		"escaped": "a \"quoted\" \\u0000 value\n",
+		"ünïcode": "日本語",
+	})
+	longest.Subject = "CN=" + strings.Repeat("a", model.MaxLenForName-len("CN="))
+	require.NoError(t, longest.Validate())
+
 	res := &model.CertificateResult{Rows: model.CertificateSlice{m}, HasNextPage: true, Cursor: "c"}
 	pres := res.Pb()
 	require.Len(t, pres.Certificates, 1)
 	assert.Equal(t, "c", pres.NextPage.Cursor)
 	res.HasNextPage = false
 	assert.Nil(t, res.Pb().NextPage)
+}
+
+// Test_ValidateCertificateUpdate covers what an update gives the row of a
+// certificate: it is checked as the row is when it is registered
+func Test_ValidateCertificateUpdate(t *testing.T) {
+	t.Parallel()
+	const notText = ": a NUL character or bytes that are not UTF-8"
+	label := func(s string) *string { return &s }
+	for _, tc := range []struct {
+		name      string
+		label     *string
+		metadata  xdb.Metadata
+		locations []string
+		// err is the refusal; empty for an update that is stored
+		err string
+	}{
+		{
+			name: "nothing",
+		},
+		{
+			name:  "label that clears it",
+			label: label(""),
+		},
+		{
+			name:  "longest label",
+			label: label(strings.Repeat("l", model.MaxLenForName)),
+		},
+		{
+			name:  "label that is too long",
+			label: label(strings.Repeat("l", model.MaxLenForName+1)),
+			err:   "invalid label length: 261",
+		},
+		{
+			name:  "label with a NUL character",
+			label: label("edge\x00"),
+			err:   "invalid label" + notText,
+		},
+		{
+			name:  "label that is not UTF-8",
+			label: label("edge\xff"),
+			err:   "invalid label" + notText,
+		},
+		{
+			name: "metadata",
+			metadata: xdb.Metadata{
+				"team": "edge",
+			},
+		},
+		{
+			name: "metadata value with a NUL character",
+			metadata: xdb.Metadata{
+				"team": "ed\x00ge",
+			},
+			err: "invalid metadata" + notText,
+		},
+		{
+			name: "metadata name with a NUL character",
+			metadata: xdb.Metadata{
+				"te\x00am": "edge",
+			},
+			err: "invalid metadata" + notText,
+		},
+		{
+			name: "metadata that is not UTF-8",
+			metadata: xdb.Metadata{
+				"team": "ed\xffge",
+			},
+			err: "invalid metadata" + notText,
+		},
+		{
+			name:      "locations",
+			locations: []string{"https://cis/v1/cert/1"},
+		},
+		{
+			name:      "empty location",
+			locations: []string{""},
+			err:       "invalid location: required",
+		},
+		{
+			name:      "location that is too long",
+			locations: []string{strings.Repeat("u", model.MaxLenForName+1)},
+			err:       "invalid location length: 261",
+		},
+		{
+			name:      "location with a NUL character",
+			locations: []string{"https://cis/v1/cert/\x00"},
+			err:       "invalid location" + notText,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := model.ValidateCertificateUpdate(tc.label, tc.metadata, tc.locations)
+			if tc.err == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.EqualError(t, err, tc.err)
+		})
+	}
 }

@@ -41,10 +41,15 @@ func (*kmsRefusal) Error() string {
 
 func (*kmsRefusal) ErrorCode() string { return "UnrecognizedClientException" }
 
-// failingKMS is a KMS that stops to answer when failed is set
+// failingKMS is a KMS that counts the keys it makes and the signatures its
+// keys give, and stops to answer when failed is set
 type failingKMS struct {
 	cryptoprov.Provider
 	failed atomic.Bool
+	// made counts the keys the KMS made
+	made atomic.Int32
+	// signs counts the signatures of its keys
+	signs atomic.Int32
 }
 
 func (p *failingKMS) Manufacturer() string          { return "failing" }
@@ -67,6 +72,7 @@ func (s *failingSigner) Sign(r io.Reader, digest []byte, opts crypto.SignerOpts)
 	if err := s.kms.check(); err != nil {
 		return nil, err
 	}
+	s.kms.signs.Add(1)
 	return s.Signer.Sign(r, digest, opts)
 }
 
@@ -81,6 +87,7 @@ func (p *failingKMS) GenerateKey(ctx context.Context, req *cryptoprov.GenerateKe
 	if err := p.check(); err != nil {
 		return nil, err
 	}
+	p.made.Add(1)
 	return p.key(p.Provider.GenerateKey(ctx, req))
 }
 

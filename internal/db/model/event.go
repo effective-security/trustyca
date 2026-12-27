@@ -1,9 +1,16 @@
 package model
 
 import (
+	"strings"
+
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/xdb"
 )
+
+// MaxLenForEventSource is the length of the source of an event, in
+// characters
+const MaxLenForEventSource = 256
 
 // NextPage returns the next page of the result
 func (v *EventResult) NextPage() *pb.NextPage {
@@ -40,13 +47,43 @@ func (v *Event) Pb() *pb.Event {
 	return evt
 }
 
-// Validate the model
+// Validate returns an error if the database does not record the event: one
+// without a title or a type, a title, a description, an email or a source
+// that is not text PostgreSQL holds (a NUL character, bytes that are not
+// UTF-8), an email or a source that is longer than its column, and metadata
+// with a NUL character. It is the check of db.OrgsDb.CreateEvent, and the
+// one a signing runs on the issue event of a certificate before the issuer
+// signs it. The limits are counted in characters, as the columns count
+// them, so no event that the table records is refused, and an error names
+// the column and not its value.
+//
+// Two values are not refused, since the insert does not refuse them: a
+// title that is longer than the insert keeps, which it cuts, and metadata
+// that is not UTF-8, which is recorded with U+FFFD in the place of the
+// bytes.
 func (m *Event) Validate() error {
 	if m.Title == "" {
 		return errors.New("invalid title")
 	}
 	if m.Type == pb.EventType_Unknown {
 		return errors.New("invalid type")
+	}
+	if err := validateText("title", m.Title); err != nil {
+		return err
+	}
+	if err := validateText("description", string(m.Description)); err != nil {
+		return err
+	}
+	if err := validateChars("email", string(m.Email), xdb.MaxLenForEmail); err != nil {
+		return err
+	}
+	if err := validateChars("source", string(m.Source), MaxLenForEventSource); err != nil {
+		return err
+	}
+	for k, v := range m.Metadata {
+		if strings.ContainsRune(k, 0) || strings.ContainsRune(v, 0) {
+			return errors.New("invalid metadata: a NUL character")
+		}
 	}
 	return nil
 }
