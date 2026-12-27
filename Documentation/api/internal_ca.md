@@ -119,6 +119,7 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
 - [func CertificateSha256\(crt \*x509.Certificate\) string](<#CertificateSha256>)
 - [func CheckOCSPSigner\(cfg \*pb.IssuerConfig\) error](<#CheckOCSPSigner>)
 - [func CheckResponderProfile\(label string, cfg \*pb.IssuerConfig, p \*model.CertificateProfile\) error](<#CheckResponderProfile>)
+- [func CloseCrypto\(prov cryptoprov.Provider\) \(err error\)](<#CloseCrypto>)
 - [func CrlDue\(current \*model.Crl, renewal time.Duration, now time.Time\) bool](<#CrlDue>)
 - [func CrlIssuerKeyID\(crl \*x509.RevocationList\) string](<#CrlIssuerKeyID>)
 - [func IsKeyURI\(key string\) bool](<#IsKeyURI>)
@@ -470,8 +471,8 @@ var (
     ErrOrgKeyProvidersClosed = errors.New("the key providers of orgs are closed")
     // ErrCloseTimeout is returned by OrgKeyProviders.Close, and so by
     // Registry.Close, for a key provider whose Close did not return within
-    // the limit (OrgKeyProvidersConfig.CloseTimeout): it is left behind,
-    // still closing, so that the process ends
+    // the limit (OrgKeyProvidersConfig.CloseTimeout), or that was still
+    // being loaded then: it is left behind, so that the process ends
     ErrCloseTimeout = errors.New("the close did not end in time")
     // ErrURLNotAllowed is returned by IssuerURLs.Check when the settings of
     // an issuer name an address that is not one of the URL templates the
@@ -525,7 +526,7 @@ var RevocableStatuses = []pb.IssuerStatus_Enum{
 ```
 
 <a name="AuthorityProfile"></a>
-## func [AuthorityProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L996>)
+## func [AuthorityProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L998>)
 
 ```go
 func AuthorityProfile(p *model.CertificateProfile) (*authority.CertProfile, error)
@@ -561,13 +562,22 @@ func CheckOCSPSigner(cfg *pb.IssuerConfig) error
 CheckOCSPSigner refuses the settings of an issuer with an OcspURL and no DelegatedOcspProfile: the key of an issuer signs no OCSP response, whatever its algorithm, so that a CA certificate needs no digital signature usage \(RFC 5280 section 4.2.1.3\) and the CA key stays off the public OCSP path. It is checked when the issuer is registered, imported, activated or its settings change, before a key is generated, so that the operator learns of it from the request and not from the first OCSP request.
 
 <a name="CheckResponderProfile"></a>
-## func [CheckResponderProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L893>)
+## func [CheckResponderProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L895>)
 
 ```go
 func CheckResponderProfile(label string, cfg *pb.IssuerConfig, p *model.CertificateProfile) error
 ```
 
 CheckResponderProfile checks that the registry can load an issuer with the label and the settings, as far as its delegated OCSP responder goes: an issuer it cannot load signs nothing, not only no OCSP response. The profile is the one that the name of the responder resolves to in the scope of the issuer, or would after a change; nil is no profile, and an inactive one is none. The caller reads it from the DB: the registry may have an older one in memory. It binds as when the issuer is loaded, and the authority accepts it as the one of a responder. The issuer needs no certificate and no key yet. What the settings or the profile cause is ErrInvalidIssuerRequest.
+
+<a name="CloseCrypto"></a>
+## func [CloseCrypto](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L802>)
+
+```go
+func CloseCrypto(prov cryptoprov.Provider) (err error)
+```
+
+CloseCrypto ends the client of a crypto provider, when it has one, and returns its error, for what loaded the provider and closes it. A Close that panics is an error too, so that the caller goes on with its other providers: the error says that it panicked and with a value of which Go type, and has nothing of the value.
 
 <a name="CrlDue"></a>
 ## func [CrlDue](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L506>)
@@ -1300,7 +1310,7 @@ func (c *KeyProviderChecker) CheckAll(ctx context.Context) (*KeyProviderCheckRes
 CheckAll checks the role of every Active key provider, checkWorkers at a time. A run starts checks for runTimeout: when the cloud does not answer, the result is Incomplete, and the next run of this checker goes on after the last role of this one, so that each one gets its turn. A deployment that takes no role of an org \(ca.org\_key\_providers is off, or has no AWS principal\) checks none: no org can name the role of another one there, and no new issuer gets its key in a role of before \(CheckNewIssuer\). The error is a failure to list the key providers or the end of the context; what was checked before it is in the result.
 
 <a name="KeyProviderStore"></a>
-## type [KeyProviderStore](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L81-L86>)
+## type [KeyProviderStore](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L88-L93>)
 
 KeyProviderStore reads the key providers of the orgs. Each method names the org, and a provider of another org is not found.
 
@@ -1536,7 +1546,7 @@ func (k *Keys) Signer(ctx context.Context, m *model.Issuer) (crypto.Signer, erro
 Signer returns the signer of an issuer row: the wrapped software key, or the key its URI references in the key provider of the org that the row names, or in the provider of the deployment that the URI names
 
 <a name="NewOrgKeyProviderRequest"></a>
-## type [NewOrgKeyProviderRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L681-L700>)
+## type [NewOrgKeyProviderRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L831-L850>)
 
 NewOrgKeyProviderRequest describes a key provider an org registers
 
@@ -1585,7 +1595,7 @@ type Options struct {
 ```
 
 <a name="OrgKeyProviders"></a>
-## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L167-L209>)
+## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L175-L222>)
 
 OrgKeyProviders loads the key providers the orgs bring: an account of AWS KMS or of Google Cloud KMS, signed in to with the credentials of the org and never with the identity of the process.
 
@@ -1597,7 +1607,7 @@ Refresh adds no provider where the memory has none: it cannot tell the row of th
 
 An instance that did not make the change keeps the former provider until the TTL, and a request that already has an issuer or a signer of a retired provider goes on with it until the provider is closed \(RetireDelay\).
 
-Close ends it: the providers in memory and the retired ones that are still open are closed at once, and nothing is loaded afterwards \(ErrOrgKeyProvidersClosed\). It waits for them for CloseTimeout at most. The registry closes the key providers of its Keys with itself \(Registry.Close\); one that serves no registry is closed by what made it. What keeps nothing in memory still answers afterwards: the settings \(CheckEnabled, Metadata\), the rows \(NewRow, WithCredentials, Pb\) and Verify, which closes the client it opens.
+Close ends it: the providers in memory and the retired ones that are still open are closed at once, and nothing is loaded afterwards \(ErrOrgKeyProvidersClosed\). It waits for them, and for a load that is on its way, for CloseTimeout at most, and for no lock that a load holds. The registry closes the key providers of its Keys with itself \(Registry.Close\); one that serves no registry is closed by what made it. What keeps nothing in memory still answers afterwards: the settings \(CheckEnabled, Metadata\), the rows \(NewRow, WithCredentials, Pb\) and Verify, which closes the client it opens.
 
 It is safe for concurrent use, and a nil value has no provider.
 
@@ -1608,7 +1618,7 @@ type OrgKeyProviders struct {
 ```
 
 <a name="NewOrgKeyProviders"></a>
-### func [NewOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L255>)
+### func [NewOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L276>)
 
 ```go
 func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg OrgKeyProvidersConfig) (*OrgKeyProviders, error)
@@ -1617,7 +1627,7 @@ func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg 
 NewOrgKeyProviders returns the key providers of the orgs over their rows. The data protection provider wraps their credentials. Its memory runs a goroutine until Close.
 
 <a name="OrgKeyProviders.CheckEnabled"></a>
-### func \(\*OrgKeyProviders\) [CheckEnabled](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L395>)
+### func \(\*OrgKeyProviders\) [CheckEnabled](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L491>)
 
 ```go
 func (o *OrgKeyProviders) CheckEnabled() error
@@ -1635,7 +1645,7 @@ func (o *OrgKeyProviders) CheckNewIssuer(row *model.KeyProvider) error
 CheckNewIssuer refuses an Active key provider for the key of a new issuer when the last check of its role did not pass: it is open \(ErrKeyProviderOpen\) or denied \(ErrKeyProviderDenied\), which does not show that it is denied to others too, while a loaded provider can still make keys. It also refuses a role when the deployment takes none any more \(ErrKeyProviderRoleOff\): it was verified before, and nothing would find it open.
 
 <a name="OrgKeyProviders.Close"></a>
-### func \(\*OrgKeyProviders\) [Close](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L314>)
+### func \(\*OrgKeyProviders\) [Close](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L346>)
 
 ```go
 func (o *OrgKeyProviders) Close() error
@@ -1643,12 +1653,14 @@ func (o *OrgKeyProviders) Close() error
 
 Close closes the key providers of the orgs: those in memory, the retired ones whose time to close has not come, whose timers it stops, and it waits for the ones that their timer is closing. It stops the memory, which then keeps nothing, and raises every generation, as Purge of the registry does, so a lookup that read a row before adds no provider afterwards: it fails with ErrOrgKeyProvidersClosed, as every later lookup and Refresh do, and opens no client.
 
+A lookup or a Refresh that is loading a provider when Close begins is waited for, within the same limit, and Close takes no lock that the load holds: a load that does not return, in the data protection provider or in the Load of the configuration, does not keep Close from returning. A load that ends in time has its provider closed by Close; one that is still on its way at the limit is an error with the ID of its row \(ErrCloseTimeout\) and is left behind. Whenever it ends, its provider is not kept in memory and not returned: it is closed, once, at once, and the lookup or the Refresh fails with ErrOrgKeyProvidersClosed.
+
 Close does not stop what uses a provider: a caller that still holds one, or a signer or an issuer of one, gets the error of the closed provider at its next request. The crypto providers of xpki wait in their own Close for the requests they have in flight, and such a request may get no answer, so Close closes the providers beside each other and waits for all of them for CloseTimeout at most: the end of a process never waits for a provider without a limit. One that has not closed by then is left behind, still closing on a goroutine of its own, and is an error \(ErrCloseTimeout\).
 
 It returns the errors of the providers that did not close, each with the ID of its row; the others are closed all the same, also when the Close of one panics, which is its error. Later and concurrent calls wait for the first one and return what it returned. A nil value has nothing to close.
 
 <a name="OrgKeyProviders.Forget"></a>
-### func \(\*OrgKeyProviders\) [Forget](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L591>)
+### func \(\*OrgKeyProviders\) [Forget](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L718>)
 
 ```go
 func (o *OrgKeyProviders) Forget(orgID, id uint64)
@@ -1659,7 +1671,7 @@ Forget drops the key provider of the org from memory, after its row is deleted o
 The org is the one of the row, whose generation the lookups compare, and nothing checks it: with another org the provider is removed all the same and the generation of that org is raised, so a lookup of the right org that is on its way still adds what it read. Every caller passes the org of the row it read or stored. The row is not the argument: the caller may have found it deleted.
 
 <a name="OrgKeyProviders.Metadata"></a>
-### func \(\*OrgKeyProviders\) [Metadata](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L385>)
+### func \(\*OrgKeyProviders\) [Metadata](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L481>)
 
 ```go
 func (o *OrgKeyProviders) Metadata() *pb.OrgKeyProvidersMetadata
@@ -1668,7 +1680,7 @@ func (o *OrgKeyProviders) Metadata() *pb.OrgKeyProvidersMetadata
 Metadata returns what the deployment takes of the key providers of the orgs, for the server metadata: whether an org can register one, and whether with an AWS role, which needs the principal that its trust policy names. An instance without them, a nil receiver, takes none.
 
 <a name="OrgKeyProviders.NewRow"></a>
-### func \(\*OrgKeyProviders\) [NewRow](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L705>)
+### func \(\*OrgKeyProviders\) [NewRow](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L855>)
 
 ```go
 func (o *OrgKeyProviders) NewRow(ctx context.Context, req *NewOrgKeyProviderRequest) (*model.KeyProvider, error)
@@ -1677,7 +1689,7 @@ func (o *OrgKeyProviders) NewRow(ctx context.Context, req *NewOrgKeyProviderRequ
 NewRow returns the Pending row of a key provider an org registers, with its credentials wrapped. A provider of AWS gets the external ID of its roles, which stays with the row. A refused request is ErrInvalidKeyProvider.
 
 <a name="OrgKeyProviders.Pb"></a>
-### func \(\*OrgKeyProviders\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1145>)
+### func \(\*OrgKeyProviders\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1295>)
 
 ```go
 func (o *OrgKeyProviders) Pb(row *model.KeyProvider) (*pb.OrgKeyProvider, error)
@@ -1686,7 +1698,7 @@ func (o *OrgKeyProviders) Pb(row *model.KeyProvider) (*pb.OrgKeyProvider, error)
 Pb returns the API message of the row, with the trust policy to install on a role and the attributes of the URI of a key. It has no secret.
 
 <a name="OrgKeyProviders.Refresh"></a>
-### func \(\*OrgKeyProviders\) [Refresh](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L542>)
+### func \(\*OrgKeyProviders\) [Refresh](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L650>)
 
 ```go
 func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) error
@@ -1694,10 +1706,10 @@ func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) e
 
 Refresh tells the row that a change of this instance stored. When the provider in memory is of an older row, it is replaced by one of this row and retired, so the issuers built with the former credentials are built again. When it is of this row or of a newer one, another lookup read the row first or the row arrived late, and the memory stays as it is. When no provider is in memory, none is added: the row may be late too, after a newer one left the memory, so the next lookup reads the row from the DB.
 
-Once it has returned, with an error or without, the memory has no older version of the provider than the row, and no lookup that read a row of the org before adds one \(load\): the generation of the org is raised in every case, also when the memory stays as it is, since the provider in it can leave, by the size of the memory or by the TTL, before such a lookup goes on, which then has nothing to compare its row with. So every Refresh has the lookups of its org that are on their way load once more. A row that is not Active or does not load is an error, and leaves no provider in memory; a row of a provider that is not in memory is not loaded, so its error is the one of the next lookup. After Close the memory has no provider and gets none: Refresh returns ErrOrgKeyProvidersClosed.
+Once it has returned, with an error or without, the memory has no older version of the provider than the row, and no lookup that read a row of the org before adds one \(load\): the generation of the org is raised in every case, also when the memory stays as it is, since the provider in it can leave, by the size of the memory or by the TTL, before such a lookup goes on, which then has nothing to compare its row with. So every Refresh has the lookups of its org that are on their way load once more. A row that is not Active or does not load is an error, and leaves no provider in memory; a row of a provider that is not in memory is not loaded, so its error is the one of the next lookup. After Close the memory has no provider and gets none: Refresh returns ErrOrgKeyProvidersClosed, also one that was signing in when Close ran, whose provider is closed.
 
 <a name="OrgKeyProviders.Verify"></a>
-### func \(\*OrgKeyProviders\) [Verify](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L997>)
+### func \(\*OrgKeyProviders\) [Verify](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1147>)
 
 ```go
 func (o *OrgKeyProviders) Verify(ctx context.Context, row *model.KeyProvider, issuer *model.Issuer) (*model.KeyProvider, error)
@@ -1706,7 +1718,7 @@ func (o *OrgKeyProviders) Verify(ctx context.Context, row *model.KeyProvider, is
 Verify checks the credentials of the row against its cloud account: the AWS account is the one of the first verification, a role is assumed with its external ID and with no other, one key is listed, and the key of the issuer, when there is one, is the one of its certificate. It returns the copy of the row to store, with the account. A refusal is ErrKeyProviderAccess with a reason for the org; the answer of the cloud is logged.
 
 <a name="OrgKeyProviders.WithCredentials"></a>
-### func \(\*OrgKeyProviders\) [WithCredentials](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L756>)
+### func \(\*OrgKeyProviders\) [WithCredentials](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L906>)
 
 ```go
 func (o *OrgKeyProviders) WithCredentials(ctx context.Context, row *model.KeyProvider, req *pb.KeyProviderCredentials) (*model.KeyProvider, error)
@@ -1715,7 +1727,7 @@ func (o *OrgKeyProviders) WithCredentials(ctx context.Context, row *model.KeyPro
 WithCredentials returns a copy of the row with other credentials: the ARN of a role in its settings, or the secret ones wrapped and bound to the row. The form of the credentials is checked \(ErrInvalidKeyProvider\), and nothing is asked of the cloud: Verify does it.
 
 <a name="OrgKeyProvidersConfig"></a>
-## type [OrgKeyProvidersConfig](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L90-L124>)
+## type [OrgKeyProvidersConfig](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L97-L131>)
 
 OrgKeyProvidersConfig is what the deployment sets for the key providers of the orgs
 
@@ -1749,16 +1761,16 @@ type OrgKeyProvidersConfig struct {
     // refuses to sign, so it is longer than a request runs, which can hold an
     // issuer built with it. Zero is five minutes.
     RetireDelay time.Duration
-    // CloseTimeout is how long Close waits for the providers to close: a
-    // provider of xpki waits in its Close for its operations in flight, and
-    // one that gets no answer would keep the process from ending. Zero or
-    // less is DefaultCloseTimeout.
+    // CloseTimeout is how long Close waits for the providers to close, and
+    // for those that are being loaded: a provider of xpki waits in its Close
+    // for its operations in flight, and one that gets no answer would keep
+    // the process from ending. Zero or less is DefaultCloseTimeout.
     CloseTimeout time.Duration
 }
 ```
 
 <a name="OrgKeyProvidersConfig.Validate"></a>
-### func \(\*OrgKeyProvidersConfig\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L242>)
+### func \(\*OrgKeyProvidersConfig\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L263>)
 
 ```go
 func (cfg *OrgKeyProvidersConfig) Validate() error
@@ -1843,7 +1855,7 @@ func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry
 NewRegistry returns a registry over the CA tables and the key management. Its caches each run a goroutine until Close.
 
 <a name="Registry.Catalog"></a>
-### func \(\*Registry\) [Catalog](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L318>)
+### func \(\*Registry\) [Catalog](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L320>)
 
 ```go
 func (r *Registry) Catalog() *Catalog
@@ -1852,7 +1864,7 @@ func (r *Registry) Catalog() *Catalog
 Catalog returns the profile catalog of the deployment: the templates the orgs copy their profiles from. The registry resolves no template: a request signs with a profile of its org only. A registry without a catalog returns nil, which is an empty catalog.
 
 <a name="Registry.Close"></a>
-### func \(\*Registry\) [Close](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L285>)
+### func \(\*Registry\) [Close](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L287>)
 
 ```go
 func (r *Registry) Close() error
@@ -1864,12 +1876,12 @@ The key providers of the deployment are not closed: the registry was given them,
 
 Close stops no request and waits for none. The owner closes the registry when its users are stopped: a lookup that begins afterwards fails with ErrRegistryClosed, one that is on its way returns that or what it found, and a caller that still holds an issuer signs with it until the provider of its key is closed, which answers with its own error then.
 
-Close does wait for the key providers of the orgs to close, each of which waits for its own operations in flight, and for a limit only \(OrgKeyProvidersConfig.CloseTimeout\): a provider that has not closed by then is left behind, still closing, and is in the error \(ErrCloseTimeout\).
+Close does wait for the key providers of the orgs to close, each of which waits for its own operations in flight, and for those that a lookup is loading, and for a limit only \(OrgKeyProvidersConfig.CloseTimeout\): a provider that has not closed or is not loaded by then is left behind, and is in the error \(ErrCloseTimeout\). It takes no lock that a build of an issuer or a load of a key provider holds.
 
 It returns the errors of the key providers of the orgs that did not close. Later and concurrent calls wait for the first one and return what it returned.
 
 <a name="Registry.FindIssuer"></a>
-### func \(\*Registry\) [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L437>)
+### func \(\*Registry\) [FindIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L439>)
 
 ```go
 func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.Issuer, error)
@@ -1878,7 +1890,7 @@ func (r *Registry) FindIssuer(ctx context.Context, orgID, projectID xdb.ID, labe
 FindIssuer returns the issuer with the label of the project, or of the org when the project has none, in any lifecycle status: of the issuers that share the label the Active one, else the Pending one, else the newest. Only an Active issuer is kept in memory under its label, and not one that was read while its org invalidated something: it is returned, to a request that ran beside the mutation, and the next lookup reads the label again
 
 <a name="Registry.FindProfile"></a>
-### func \(\*Registry\) [FindProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L390>)
+### func \(\*Registry\) [FindProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L392>)
 
 ```go
 func (r *Registry) FindProfile(ctx context.Context, orgID, projectID xdb.ID, label string) (*model.CertificateProfile, error)
@@ -1887,7 +1899,7 @@ func (r *Registry) FindProfile(ctx context.Context, orgID, projectID xdb.ID, lab
 FindProfile returns the active profile with the label of the project, or of the org when the project has none; an inactive profile is not found and does not fall back to the org
 
 <a name="Registry.InvalidateIssuer"></a>
-### func \(\*Registry\) [InvalidateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L573>)
+### func \(\*Registry\) [InvalidateIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L575>)
 
 ```go
 func (r *Registry) InvalidateIssuer(row *model.Issuer)
@@ -1896,7 +1908,7 @@ func (r *Registry) InvalidateIssuer(row *model.Issuer)
 InvalidateIssuer drops the issuer and the resolutions of its label from memory, after a mutation of its row is committed. A lookup that read the label before does not put its resolution back. The built issuer is only dropped: one that is built from a row that was read before the mutation can be added again.
 
 <a name="Registry.InvalidateProfile"></a>
-### func \(\*Registry\) [InvalidateProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L617>)
+### func \(\*Registry\) [InvalidateProfile](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L619>)
 
 ```go
 func (r *Registry) InvalidateProfile(orgID, projectID xdb.ID, label string)
@@ -1911,7 +1923,7 @@ The rows in memory under a label of the org are dropped when they are of an issu
 The issuers are read from memory once, and the build of an issuer is not under the lock of the invalidation: an issuer whose build read the profile before the mutation and that is added after this call read the issuers in memory is not retired.
 
 <a name="Registry.Issuer"></a>
-### func \(\*Registry\) [Issuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L473>)
+### func \(\*Registry\) [Issuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L475>)
 
 ```go
 func (r *Registry) Issuer(ctx context.Context, row *model.Issuer) (*authority.Issuer, error)
@@ -1920,7 +1932,7 @@ func (r *Registry) Issuer(ctx context.Context, row *model.Issuer) (*authority.Is
 Issuer returns the authority issuer of the row, built from its certificate, chain and key on the first use and kept until the TTL, an eviction or an invalidation
 
 <a name="Registry.IssuerByKeyHash"></a>
-### func \(\*Registry\) [IssuerByKeyHash](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L519>)
+### func \(\*Registry\) [IssuerByKeyHash](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L521>)
 
 ```go
 func (r *Registry) IssuerByKeyHash(ctx context.Context, alg crypto.Hash, hash []byte) (*authority.Issuer, *model.Issuer, error)
@@ -1929,7 +1941,7 @@ func (r *Registry) IssuerByKeyHash(ctx context.Context, alg crypto.Hash, hash []
 IssuerByKeyHash returns the issuer whose public key has the hash, as an OCSP request identifies it. The issuers in memory are matched for any algorithm; a SHA\-1 hash is also the Subject Key Identifier of a CA certificate this CA issued \(RFC 5280 method 1\), so it is looked up in the DB and checked against the key hash of the loaded issuer. A certificate of an issuer that is not in memory and whose key identifier is not its SHA\-1 key hash is not found. An issuer whose key provider was replaced, or the profile of whose delegated OCSP responder changed, is built again.
 
 <a name="Registry.IssuerByNameHash"></a>
-### func \(\*Registry\) [IssuerByNameHash](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L536>)
+### func \(\*Registry\) [IssuerByNameHash](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L538>)
 
 ```go
 func (r *Registry) IssuerByNameHash(ctx context.Context, alg crypto.Hash, hash []byte) (*authority.Issuer, *model.Issuer, error)
@@ -1938,7 +1950,7 @@ func (r *Registry) IssuerByNameHash(ctx context.Context, alg crypto.Hash, hash [
 IssuerByNameHash returns the issuer whose subject name has the hash, as an OCSP request may identify it; only the issuers in memory are matched, and one whose key provider was replaced, or the profile of whose delegated OCSP responder changed, is built again
 
 <a name="Registry.IssuerBySKID"></a>
-### func \(\*Registry\) [IssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L484>)
+### func \(\*Registry\) [IssuerBySKID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L486>)
 
 ```go
 func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Issuer, *model.Issuer, error)
@@ -1947,7 +1959,7 @@ func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Is
 IssuerBySKID returns the issuer whose Subject Key Identifier is the IKID of the certificates it issued, for revocation status: an Active or Archived issuer, since an Archived one still answers for its certificates
 
 <a name="Registry.IssuerURLs"></a>
-### func \(\*Registry\) [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L326>)
+### func \(\*Registry\) [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L328>)
 
 ```go
 func (r *Registry) IssuerURLs() *IssuerURLs
@@ -1956,7 +1968,7 @@ func (r *Registry) IssuerURLs() *IssuerURLs
 IssuerURLs returns the public addresses of the issuers of the deployment: the URL templates the settings of an issuer may name and the ones to offer first. A registry without them returns nil, which configures no address and accepts any.
 
 <a name="Registry.Keys"></a>
-### func \(\*Registry\) [Keys](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L310>)
+### func \(\*Registry\) [Keys](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L312>)
 
 ```go
 func (r *Registry) Keys() *Keys
@@ -1965,7 +1977,7 @@ func (r *Registry) Keys() *Keys
 Keys returns the key management of the registry
 
 <a name="Registry.Len"></a>
-### func \(\*Registry\) [Len](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L717>)
+### func \(\*Registry\) [Len](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L719>)
 
 ```go
 func (r *Registry) Len() int
@@ -1974,7 +1986,7 @@ func (r *Registry) Len() int
 Len returns the number of issuers in memory; none after Close
 
 <a name="Registry.Purge"></a>
-### func \(\*Registry\) [Purge](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L667>)
+### func \(\*Registry\) [Purge](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L669>)
 
 ```go
 func (r *Registry) Purge()
@@ -1983,7 +1995,7 @@ func (r *Registry) Purge()
 Purge drops every cached issuer and resolution; a lookup that read a label before does not put its resolution back. The registry goes on: Close ends it.
 
 <a name="Registry.Resolve"></a>
-### func \(\*Registry\) [Resolve](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L335>)
+### func \(\*Registry\) [Resolve](<https://github.com/effective-security/trustyca/blob/main/internal/ca/registry.go#L337>)
 
 ```go
 func (r *Registry) Resolve(ctx context.Context, req *ResolveRequest) (*Resolution, error)
