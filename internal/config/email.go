@@ -7,6 +7,9 @@ import (
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 )
 
+// oauth2ClientsSetting is the name of the setting of Auth.OAuth2Clients
+const oauth2ClientsSetting = "auth.oauth2_clients"
+
 // NormalEmail returns the one form in which the service compares an email
 // address or the domain of one: in lower case, without the white space around
 // it. A login by email takes its address to it. The addresses of tokens, users
@@ -20,11 +23,16 @@ func NormalEmail(email string) string {
 // with their emails and domains in the form of NormalEmail, however the file
 // writes them: oauth2client.Provider compares them exactly with the address of
 // a login. Two enabled clients that list one entry, in whatever spelling, are an
-// error. An empty file name has no clients.
+// error. An empty file name has no clients, and a name that cannot be a path
+// is refused before it is read (CheckPath).
 func LoadOAuth2Clients(file string) (*oauth2client.Config, error) {
+	err := CheckPath(oauth2ClientsSetting, file)
+	if err != nil {
+		return nil, err
+	}
 	cfg, err := oauth2client.LoadConfig(file)
 	if err != nil {
-		return nil, errors.WithMessage(err, "auth.oauth2_clients")
+		return nil, errors.WithMessage(err, oauth2ClientsSetting)
 	}
 	emails := map[string]*oauth2client.ClientConfig{}
 	domains := map[string]*oauth2client.ClientConfig{}

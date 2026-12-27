@@ -187,6 +187,7 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
   - [func \(o \*OrgKeyProviders\) Verify\(ctx context.Context, row \*model.KeyProvider, issuer \*model.Issuer\) \(\*model.KeyProvider, error\)](<#OrgKeyProviders.Verify>)
   - [func \(o \*OrgKeyProviders\) WithCredentials\(ctx context.Context, row \*model.KeyProvider, req \*pb.KeyProviderCredentials\) \(\*model.KeyProvider, error\)](<#OrgKeyProviders.WithCredentials>)
 - [type OrgKeyProvidersConfig](<#OrgKeyProvidersConfig>)
+  - [func \(cfg \*OrgKeyProvidersConfig\) Validate\(\) error](<#OrgKeyProvidersConfig.Validate>)
 - [type PublishCrlsRequest](<#PublishCrlsRequest>)
 - [type PublishCrlsResult](<#PublishCrlsResult>)
 - [type Registry](<#Registry>)
@@ -1398,7 +1399,7 @@ func (k *Keys) Signer(ctx context.Context, m *model.Issuer) (crypto.Signer, erro
 Signer returns the signer of an issuer row: the wrapped software key, or the key its URI references in the key provider of the org that the row names, or in the provider of the deployment that the URI names
 
 <a name="NewOrgKeyProviderRequest"></a>
-## type [NewOrgKeyProviderRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L307-L326>)
+## type [NewOrgKeyProviderRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L318-L337>)
 
 NewOrgKeyProviderRequest describes a key provider an org registers
 
@@ -1460,7 +1461,7 @@ type OrgKeyProviders struct {
 ```
 
 <a name="NewOrgKeyProviders"></a>
-### func [NewOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L132>)
+### func [NewOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L145>)
 
 ```go
 func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg OrgKeyProvidersConfig) (*OrgKeyProviders, error)
@@ -1469,7 +1470,7 @@ func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg 
 NewOrgKeyProviders returns the key providers of the orgs over their rows. The data protection provider wraps their credentials.
 
 <a name="OrgKeyProviders.CheckEnabled"></a>
-### func \(\*OrgKeyProviders\) [CheckEnabled](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L181>)
+### func \(\*OrgKeyProviders\) [CheckEnabled](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L192>)
 
 ```go
 func (o *OrgKeyProviders) CheckEnabled() error
@@ -1487,7 +1488,7 @@ func (o *OrgKeyProviders) CheckNewIssuer(row *model.KeyProvider) error
 CheckNewIssuer refuses an Active key provider for the key of a new issuer when the last check of its role did not pass: it is open \(ErrKeyProviderOpen\) or denied \(ErrKeyProviderDenied\), which does not show that it is denied to others too, while a loaded provider can still make keys. It also refuses a role when the deployment takes none any more \(ErrKeyProviderRoleOff\): it was verified before, and nothing would find it open.
 
 <a name="OrgKeyProviders.Forget"></a>
-### func \(\*OrgKeyProviders\) [Forget](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L273>)
+### func \(\*OrgKeyProviders\) [Forget](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L284>)
 
 ```go
 func (o *OrgKeyProviders) Forget(id uint64)
@@ -1496,7 +1497,7 @@ func (o *OrgKeyProviders) Forget(id uint64)
 Forget drops the key provider from memory, after its row is deleted or found to be another one
 
 <a name="OrgKeyProviders.Metadata"></a>
-### func \(\*OrgKeyProviders\) [Metadata](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L171>)
+### func \(\*OrgKeyProviders\) [Metadata](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L182>)
 
 ```go
 func (o *OrgKeyProviders) Metadata() *pb.OrgKeyProvidersMetadata
@@ -1505,7 +1506,7 @@ func (o *OrgKeyProviders) Metadata() *pb.OrgKeyProvidersMetadata
 Metadata returns what the deployment takes of the key providers of the orgs, for the server metadata: whether an org can register one, and whether with an AWS role, which needs the principal that its trust policy names. An instance without them, a nil receiver, takes none.
 
 <a name="OrgKeyProviders.NewRow"></a>
-### func \(\*OrgKeyProviders\) [NewRow](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L331>)
+### func \(\*OrgKeyProviders\) [NewRow](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L342>)
 
 ```go
 func (o *OrgKeyProviders) NewRow(ctx context.Context, req *NewOrgKeyProviderRequest) (*model.KeyProvider, error)
@@ -1514,7 +1515,7 @@ func (o *OrgKeyProviders) NewRow(ctx context.Context, req *NewOrgKeyProviderRequ
 NewRow returns the Pending row of a key provider an org registers, with its credentials wrapped. A provider of AWS gets the external ID of its roles, which stays with the row. A refused request is ErrInvalidKeyProvider.
 
 <a name="OrgKeyProviders.Pb"></a>
-### func \(\*OrgKeyProviders\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L771>)
+### func \(\*OrgKeyProviders\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L782>)
 
 ```go
 func (o *OrgKeyProviders) Pb(row *model.KeyProvider) (*pb.OrgKeyProvider, error)
@@ -1523,7 +1524,7 @@ func (o *OrgKeyProviders) Pb(row *model.KeyProvider) (*pb.OrgKeyProvider, error)
 Pb returns the API message of the row, with the trust policy to install on a role and the attributes of the URI of a key. It has no secret.
 
 <a name="OrgKeyProviders.Refresh"></a>
-### func \(\*OrgKeyProviders\) [Refresh](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L266>)
+### func \(\*OrgKeyProviders\) [Refresh](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L277>)
 
 ```go
 func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) error
@@ -1532,7 +1533,7 @@ func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) e
 Refresh takes the row a change of this instance stored into memory: the provider and the issuers built with the former credentials are replaced
 
 <a name="OrgKeyProviders.Verify"></a>
-### func \(\*OrgKeyProviders\) [Verify](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L623>)
+### func \(\*OrgKeyProviders\) [Verify](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L634>)
 
 ```go
 func (o *OrgKeyProviders) Verify(ctx context.Context, row *model.KeyProvider, issuer *model.Issuer) (*model.KeyProvider, error)
@@ -1541,7 +1542,7 @@ func (o *OrgKeyProviders) Verify(ctx context.Context, row *model.KeyProvider, is
 Verify checks the credentials of the row against its cloud account: the AWS account is the one of the first verification, a role is assumed with its external ID and with no other, one key is listed, and the key of the issuer, when there is one, is the one of its certificate. It returns the copy of the row to store, with the account. A refusal is ErrKeyProviderAccess with a reason for the org; the answer of the cloud is logged.
 
 <a name="OrgKeyProviders.WithCredentials"></a>
-### func \(\*OrgKeyProviders\) [WithCredentials](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L382>)
+### func \(\*OrgKeyProviders\) [WithCredentials](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L393>)
 
 ```go
 func (o *OrgKeyProviders) WithCredentials(ctx context.Context, row *model.KeyProvider, req *pb.KeyProviderCredentials) (*model.KeyProvider, error)
@@ -1586,6 +1587,15 @@ type OrgKeyProvidersConfig struct {
     RetireDelay time.Duration
 }
 ```
+
+<a name="OrgKeyProvidersConfig.Validate"></a>
+### func \(\*OrgKeyProvidersConfig\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L133>)
+
+```go
+func (cfg *OrgKeyProvidersConfig) Validate() error
+```
+
+Validate checks the settings that NewOrgKeyProviders refuses, which runs it: the endpoint and the AWS principal. It builds nothing, so what checks a configuration without building the providers runs it alone.
 
 <a name="PublishCrlsRequest"></a>
 ## type [PublishCrlsRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L83-L96>)

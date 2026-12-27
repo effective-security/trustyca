@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"io"
+	"maps"
 	"os"
 	"os/signal"
 	"slices"
@@ -21,7 +22,6 @@ import (
 	"github.com/effective-security/trustyca/api/version"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/config"
-	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/metricskey"
 	"github.com/effective-security/trustyca/server/appcontainer"
 	"github.com/effective-security/trustyca/server/service"
@@ -30,7 +30,6 @@ import (
 	"github.com/effective-security/x/netutil"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
-	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 	"go.uber.org/dig"
 )
 
@@ -221,6 +220,20 @@ func (a *App) Run(startedCh chan<- bool) error {
 	ver := version.Current().String()
 	logger.KV(xlog.INFO, "hostname", a.hostname, "ip", ipaddr, "version", ver)
 
+	_, err = a.Container()
+	if err != nil {
+		return err
+	}
+
+	// a dry run starts nothing: it ends before the CPU profile, the metrics,
+	// the listeners and the tasks, which a running instance with the same
+	// arguments and configuration has
+	if a.flags.DryRun {
+		err = a.dryRun()
+		logger.KV(xlog.INFO, "status", "exit_on_dry_run")
+		return err
+	}
+
 	if a.flags.CPUProfile != "" {
 		closer, err := appinit.CPUProfiler(a.flags.CPUProfile)
 		if err != nil {
@@ -247,89 +260,31 @@ func (a *App) Run(startedCh chan<- bool) error {
 		logger.KV(xlog.NOTICE, "status", "metrics_disabled")
 	}
 
-	dig, err := a.Container()
-	if err != nil {
-		return err
-	}
-
 	// err = a.genCert()
 	// if err != nil {
 	// 	return err
 	// }
 
-	if a.flags.DryRun {
-		err = a.dryRun(dig)
-		logger.KV(xlog.INFO, "status", "exit_on_dry_run")
-		return err
-	}
-
-	for name, svcCfg := range a.cfg.HTTPServers {
-		if !svcCfg.Disabled {
-			var opts []gserver.Option
-
-			if idm := svcCfg.IdentityMap; idm != nil && idm.DPoP.Enabled {
-				// a proof is accepted once by the instances that share the
-				// cache, the login endpoint included (auth.Factory)
-				err = a.container.Invoke(func(c cache.Provider) error {
-					replay, err := dpop.NewSharedReplayCache(c, dpop.SharedReplayCacheConfig{})
-					if err != nil {
-						return err
-					}
-					opts = append(opts, gserver.WithDPoPReplayCache(replay))
-					return nil
-				})
-				if err != nil {
-					a.stopServers()
-					return err
-				}
-			}
-
-			switch name {
-			case config.WFEServerName, config.AdminServerName:
-				// Build the authenticated caller context on either front end.
-				err = a.container.Invoke(func(authorizer authctx.Authorizer) error {
-					opts = append(opts,
-						gserver.MaxRecvMsgSize(cmp.Or(svcCfg.MaxRecvMsgSize, 10*1024*1024)),
-						gserver.MaxSendMsgSize(cmp.Or(svcCfg.MaxSendMsgSize, 5*1024*1024)),
-						gserver.WithMiddleware(authctx.Handler),
-						gserver.WithUnaryServerInterceptor(authctx.NewAuthUnaryInterceptor(authorizer, svcCfg.SkipLogPaths)),
-						//gserver.WithStreamServerInterceptor(authctx.NewAuthStreamInterceptor(authorizer, svcCfg.SkipLogPaths)),
-					)
-					return nil
-				})
-				if err != nil {
-					a.stopServers()
-					return err
-				}
-			case config.BackendServerName:
-				// service identities over mTLS, and the callers the WFE
-				// forwards, authorized again (DESIGN.md section 2.1)
-				err = a.container.Invoke(func(authorizer authctx.Authorizer) error {
-					opts = append(opts,
-						gserver.MaxRecvMsgSize(cmp.Or(svcCfg.MaxRecvMsgSize, 10*1024*1024)),
-						gserver.MaxSendMsgSize(cmp.Or(svcCfg.MaxSendMsgSize, 5*1024*1024)),
-						gserver.WithUnaryServerInterceptor(authctx.NewAuthUnaryBackendInterceptor(authorizer)),
-					)
-					return nil
-				})
-				if err != nil {
-					a.stopServers()
-					return err
-				}
-			}
-
-			httpServer, err := gserver.Start(name, svcCfg, a.container, service.Factories, opts...)
-			if err != nil {
-				a.stopServers()
-				return err
-			}
-			a.servers[httpServer.Name()] = httpServer
-		} else {
+	for _, name := range a.serverNames() {
+		svcCfg := a.cfg.HTTPServers[name]
+		if svcCfg.Disabled {
 			logger.KV(xlog.INFO, "reason", "skip_disabled", "server", name)
+			continue
 		}
+		opts, err := a.serverOptions(name, svcCfg, a.invoke)
+		if err != nil {
+			a.stopServers()
+			return err
+		}
+		httpServer, err := gserver.Start(name, svcCfg, a.container, service.Factories, opts...)
+		if err != nil {
+			a.stopServers()
+			return err
+		}
+		a.servers[httpServer.Name()] = httpServer
 	}
 
-	err = a.scheduleTasks()
+	err = a.scheduleTasks(nil)
 	if err != nil {
 		a.stopServers()
 		return err
@@ -384,23 +339,74 @@ func (a *App) Run(startedCh chan<- bool) error {
 	return nil
 }
 
-// dryRun checks what a start loads after the configuration, with the
-// constructors of the container that the start uses: the DB and, when an
-// enabled listener has the auth service, the OAuth2 clients. It creates no
-// service and opens no listener.
-func (a *App) dryRun(container *dig.Container) error {
-	err := container.Invoke(func(_ db.Provider) {
-		// this will force schema migration check
-	})
-	if err != nil {
-		return err
-	}
-	if servesAuth(a.cfg) {
-		return container.Invoke(func(_ *oauth2client.Provider) {
-			// this will force the load of auth.oauth2_clients
+// serverNames returns the names of the listeners of the configuration in the
+// order the start and the dry run take them, so that both report the same one
+// of two that are refused
+func (a *App) serverNames() []string {
+	return slices.Sorted(maps.Keys(a.cfg.HTTPServers))
+}
+
+// invoke is the Invoke of the container: it calls fn with what the container
+// builds for its parameters
+func (a *App) invoke(fn any) error {
+	return a.container.Invoke(fn)
+}
+
+// serverOptions returns the options of an enabled listener. They are made by
+// functions that take what the container gives for them, the cache for the
+// DPoP proofs and the authorizer, and that invoke calls: the Invoke of the
+// container in a start. A dry run gives its own (checker.invoke), which has
+// the container build what these functions take and does not call them, so
+// it gets no options.
+func (a *App) serverOptions(name string, svcCfg *gserver.Config, invoke func(fn any) error) ([]gserver.Option, error) {
+	var opts []gserver.Option
+
+	if idm := svcCfg.IdentityMap; idm != nil && idm.DPoP.Enabled {
+		// a proof is accepted once by the instances that share the
+		// cache, the login endpoint included (auth.Factory)
+		err := invoke(func(c cache.Provider) error {
+			replay, err := dpop.NewSharedReplayCache(c, dpop.SharedReplayCacheConfig{})
+			if err != nil {
+				return err
+			}
+			opts = append(opts, gserver.WithDPoPReplayCache(replay))
+			return nil
 		})
+		if err != nil {
+			return nil, err
+		}
 	}
-	return nil
+
+	switch name {
+	case config.WFEServerName, config.AdminServerName:
+		// Build the authenticated caller context on either front end.
+		err := invoke(func(authorizer authctx.Authorizer) {
+			opts = append(opts,
+				gserver.MaxRecvMsgSize(cmp.Or(svcCfg.MaxRecvMsgSize, 10*1024*1024)),
+				gserver.MaxSendMsgSize(cmp.Or(svcCfg.MaxSendMsgSize, 5*1024*1024)),
+				gserver.WithMiddleware(authctx.Handler),
+				gserver.WithUnaryServerInterceptor(authctx.NewAuthUnaryInterceptor(authorizer, svcCfg.SkipLogPaths)),
+				//gserver.WithStreamServerInterceptor(authctx.NewAuthStreamInterceptor(authorizer, svcCfg.SkipLogPaths)),
+			)
+		})
+		if err != nil {
+			return nil, err
+		}
+	case config.BackendServerName:
+		// service identities over mTLS, and the callers the WFE
+		// forwards, authorized again (DESIGN.md section 2.1)
+		err := invoke(func(authorizer authctx.Authorizer) {
+			opts = append(opts,
+				gserver.MaxRecvMsgSize(cmp.Or(svcCfg.MaxRecvMsgSize, 10*1024*1024)),
+				gserver.MaxSendMsgSize(cmp.Or(svcCfg.MaxSendMsgSize, 5*1024*1024)),
+				gserver.WithUnaryServerInterceptor(authctx.NewAuthUnaryBackendInterceptor(authorizer)),
+			)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return opts, nil
 }
 
 // servesAuth reports whether an enabled listener has the auth service, the
@@ -611,13 +617,26 @@ func (a *App) loadConfig() error {
 	return nil
 }
 
-func (a *App) scheduleTasks() error {
-	err := a.container.Invoke(func(scheduler tasks.Scheduler) error {
-		a.scheduler = scheduler
-		return nil
+// scheduleTasks adds the tasks of the configuration to the scheduler of the
+// container: a factory of server/tasks.Factories returns the function of a
+// task, which the container invokes with what the task needs. A name without
+// a factory is refused.
+//
+// A dry run gives check (checker.invoke), which has the container build what
+// the function of a task takes and does not call it: no task is created then,
+// and the App has no scheduler.
+func (a *App) scheduleTasks(check func(fn any) error) error {
+	var scheduler tasks.Scheduler
+	err := a.container.Invoke(func(s tasks.Scheduler) {
+		scheduler = s
 	})
 	if err != nil {
 		return errors.WithMessagef(err, "failed to create scheduler")
+	}
+	invoke := check
+	if check == nil {
+		invoke = a.invoke
+		a.scheduler = scheduler
 	}
 	for _, task := range a.cfg.Tasks {
 		tf := trustyTasks.Factories[task.Name]
@@ -625,11 +644,13 @@ func (a *App) scheduleTasks() error {
 			return errors.Errorf("task not registered: %s", task.Name)
 		}
 
-		err := a.container.Invoke(tf(a.scheduler, task.Name, task.Schedule, task.Args...))
+		err := invoke(tf(scheduler, task.Name, task.Schedule, task.Args...))
 		if err != nil {
 			return errors.WithMessagef(err, "failed to create a task: %s", task.Name)
 		}
-		logger.KV(xlog.INFO, "task", task.Name, "schedule", task.Schedule)
+		if check == nil {
+			logger.KV(xlog.INFO, "task", task.Name, "schedule", task.Schedule)
+		}
 	}
 	return nil
 }

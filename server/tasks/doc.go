@@ -13,6 +13,11 @@
 //	  - name: key_provider_check
 //	    schedule: "every 1 hour"
 //
+// A factory does nothing but return that function. A dry run of the app looks
+// the name up, calls the factory and asks the container for the parameters of
+// the function without calling it: it creates no task and does not check the
+// schedule.
+//
 // Every task runs once when it is scheduled, then on its schedule: a factory
 // must start that first run, since the shutdown of the app waits for the runs in
 // flight and takes a task that never ran for one that is about to (server/app).
