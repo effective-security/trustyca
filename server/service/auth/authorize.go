@@ -30,8 +30,9 @@ const (
 	localAuthCode = "local"
 
 	// unsupportedIDP is the answer to an authorize request that selects no
-	// provider: it names none and no address, names an unknown one, or its
-	// address is refused or has no provider
+	// provider: it names none and no address, names an unknown one or the
+	// local one on an instance that is not local, or its address is refused,
+	// has no provider or has a client whose provider is no pb.IDP value
 	unsupportedIDP = "unsupported IDP"
 
 	// loginUnavailable is the message of a login that the service cannot

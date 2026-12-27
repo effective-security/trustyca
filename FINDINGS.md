@@ -337,8 +337,7 @@ and the console alike; the proto and DESIGN.md name no status or text for
 either. The CLI asks for the provider before it opens the browser, so its user
 reads the reason; a client that starts at the authorize request does not.
 
-Decide on one answer, or document the two. To weigh: both routes take an
-address from a caller that is not authenticated, so what an answer says about
-an address matters more than that the two agree; what the user of a refused
-login needs to read; and the clients that depend on the status or the text of
-either route today. The README changes with the decision.
+Decide on one answer, or document the two. To weigh: how much the answer of
+either route should say; what the user of a refused login needs to read; and
+the clients that depend on the status or the text of either route today. The
+README changes with the decision.
