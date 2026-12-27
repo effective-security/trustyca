@@ -27,7 +27,6 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
 | F-068 | server/service/auth: AuthorizeHandler | The branch that asks for the provider of `idpuser.email` a second time is unreachable | correctness | LOW      | Open           |
 | F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
-| F-072 | internal/ca: OrgKeyProviders.byID, load, Forget; server/service/backend: verifyKeyProvider, checkKeyProvider | A read that predates `Forget` loads the former version of a key provider again | correctness | LOW      | Open           |
 | F-074 | porto/xhttp/httperror: Wrap, WrapWithCtx; the DB calls of server/service | A failed DB call is answered by the text of its error: as 400 or 404, and the 404 is in no log | correctness | LOW      | Open           |
 | F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
 | F-083 | server/appcontainer: DryRun, provideCrypto, provideJwt, loadKeyProviders | The dry run does not check the crypto providers | correctness | LOW      | Open           |
@@ -225,24 +224,6 @@ requests that wait for one build share it also when it is not kept; a build
 that is not kept leaves the entry of a retired key provider to the lookups by
 hash; a build that fails wakes one waiter, not all.
 
-### F-072: A read that predates `Forget` loads the former version of a key provider again
-
-`OrgKeyProviders.byID` reads the row of a key provider and `load` adds the
-provider to memory afterwards. `Refresh` is safe, since `load` keeps the newer
-version of the row. `Forget` only removes, and the backend calls it when the
-row changed and its new version is not in memory: after a `Refresh` that
-failed (`verifyKeyProvider`), and for a row that is not the one an operation
-was prepared with (`checkKeyProvider`). A lookup that read the row before the
-change can add the former version after `Forget`, with nothing in memory to
-compare it with, and the issuers of the org are then built with the former
-settings and credentials of the provider until `ca.issuer_cache_ttl` passes,
-as on another instance. A deletion is not concerned: `DeleteKeyProvider`
-refuses while an issuer that is not Destroyed has its key in the provider and
-clears the reference of the others, so no usable issuer names a provider that
-is loaded again after its row is deleted. Fix: a generation that `Forget`
-raises and `load` compares, as the registry has for the resolutions of its
-labels.
-
 ### F-074: A failed DB call is answered by the text of its error
 
 `httperror.Wrap` of porto chooses the status of a plain error by its text: one
@@ -347,7 +328,10 @@ registry has no `Close`, so a process that builds several containers with a
 registry, such as an `App` after `WithConfiguration` or a test, keeps the
 goroutines and what the caches hold of every one of them. The dry run builds
 no registry for this reason. Fix: caches that the registry can stop, and a
-`Close` of the registry that `provideCA` registers with the closer.
+`Close` of the registry that `provideCA` registers with the closer. The
+`Close` of the key providers of the orgs raises every generation, as `Purge`
+of the registry does, so that a lookup that read a row before it adds no
+provider afterwards.
 
 ### F-098: A certificate whose row the database refuses is signed first
 

@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -114,16 +115,50 @@ type OrgKeyProvidersConfig struct {
 //
 // A provider is found by the ID of its row in its org, never by a key URI.
 // The loaded ones are kept for the TTL; one whose row changed is replaced
-// and retired, and Registry builds its issuers again. It is safe for
-// concurrent use, and a nil value has no provider.
+// and retired, and Registry builds its issuers again. A provider is in
+// memory or retired, never neither: one that leaves the memory is retired by
+// the cache (retire), and one that is not added to it is retired when it is
+// loaded.
+//
+// Once Forget or Refresh has returned, the memory has no version of the
+// provider that is older than the row the caller stored or found, and no
+// lookup that read a row of that org before puts its provider there; the
+// lookup still returns that provider to its caller, a request that ran beside
+// the change, retired, so that an issuer built with it is built again by the
+// next lookup. Every org has a generation for that (gens), as the registry
+// has for the resolutions of its labels: Forget and a Refresh with a newer
+// row raise the one of the org as one step with what they remove, and a
+// lookup takes the generation before it reads the DB and keeps its provider
+// only under the same one (load). A row never replaces a newer one in memory.
+//
+// Refresh adds no provider where the memory has none: it cannot tell the row
+// of the last change from one that arrives late, after a newer one left the
+// memory. The next lookup reads the row.
+//
+// An instance that did not make the change keeps the former provider until
+// the TTL, and a request that already has an issuer or a signer of a retired
+// provider goes on with it until the provider is closed (RetireDelay).
+//
+// It is safe for concurrent use, and a nil value has no provider.
 type OrgKeyProviders struct {
 	store KeyProviderStore
 	dp    dataprotection.Provider
 	cfg   OrgKeyProvidersConfig
 	// loaded has the providers by the ID of the row
 	loaded *expirable.LRU[uint64, *KeyProvider]
-	// mu serializes the changes of loaded. Loading makes no request to a
-	// cloud.
+	// gens are the generations of the key providers of the orgs, each picked
+	// by genStripe: Forget and Refresh raise the one of the org of the
+	// provider, and a lookup that read the DB under another one does not keep
+	// what it loads. A generation is of an org and not of a provider: a
+	// lookup by name (Keys.Provider) reads the providers of the org before it
+	// knows which one it loads. Two providers of an org, and two orgs with
+	// one generation, cost each other a provider that is loaded again.
+	gens [genStripes]atomic.Uint64
+	// mu serializes the changes of loaded, and makes them one step with the
+	// change or the comparison of a generation. It is held while a provider
+	// is loaded, which makes no request to a cloud, so that the lookups of one
+	// row load one provider. It is not held over a read of the DB, and a
+	// lookup that is served from memory does not take it.
 	mu sync.Mutex
 }
 
@@ -223,7 +258,8 @@ func describeOrgProvider(row *model.KeyProvider) *KeyProvider {
 }
 
 // byID returns the key provider of the org with the row ID: the one in
-// memory, or the one of its row
+// memory, or the one of its row, which is kept in memory unless the org
+// forgot or refreshed a provider since the read began (load)
 func (o *OrgKeyProviders) byID(ctx context.Context, orgID, id uint64) (*KeyProvider, error) {
 	if o == nil {
 		return nil, errors.WithStack(ErrOrgKeyProvidersDisabled)
@@ -231,6 +267,7 @@ func (o *OrgKeyProviders) byID(ctx context.Context, orgID, id uint64) (*KeyProvi
 	if kp, ok := o.loaded.Get(id); ok && kp.AdmitsOrg(xdb.NewID(orgID)) {
 		return kp, nil
 	}
+	gen := o.generation(orgID)
 	row, err := o.store.GetKeyProvider(ctx, orgID, id)
 	if err != nil {
 		if xdb.IsNotFoundError(err) {
@@ -238,12 +275,32 @@ func (o *OrgKeyProviders) byID(ctx context.Context, orgID, id uint64) (*KeyProvi
 		}
 		return nil, errors.WithMessage(err, "unable to read the key provider")
 	}
-	return o.load(ctx, row)
+	return o.load(ctx, gen, row)
 }
 
-// load returns the key provider of the row: the one in memory when the row
-// is not newer, else a new one in its place
-func (o *OrgKeyProviders) load(ctx context.Context, row *model.KeyProvider) (*KeyProvider, error) {
+// generation returns the generation of the org, for a lookup that is about
+// to read rows of its key providers from the DB; a nil value has one
+// generation
+func (o *OrgKeyProviders) generation(orgID uint64) uint64 {
+	if o == nil {
+		return 0
+	}
+	return o.gens[genStripe(orgID)].Load()
+}
+
+// load returns the key provider of a row that a lookup read from the DB
+// under the generation of its org: the one in memory when the row is not
+// newer, else a new one, which takes its place unless the org forgot or
+// refreshed a provider since. The row may then be older than that change:
+// its provider is returned to the caller, whose request ran beside the
+// change, and is not kept. It is retired from the start, so what the caller
+// builds with it is built again, and it is closed as a retired one is. The
+// older provider that the row would have replaced does not stay in memory
+// either, and the next lookup reads the row again. A provider in memory
+// that is not older than the row stays, and is the one returned: the rows of
+// a provider have versions, so what was added since the change is known not
+// to be superseded by this row.
+func (o *OrgKeyProviders) load(ctx context.Context, gen uint64, row *model.KeyProvider) (*KeyProvider, error) {
 	if row.Status != pb.KeyProviderStatus_Active {
 		return nil, errors.WithMessage(ErrKeyProviderNotActive, row.Name)
 	}
@@ -253,45 +310,105 @@ func (o *OrgKeyProviders) load(ctx context.Context, row *model.KeyProvider) (*Ke
 	if current, ok := o.loaded.Get(kp.RowID); ok && !kp.Version.After(current.Version) {
 		return current, nil
 	}
-	creds, err := o.credentials(ctx, row)
-	if err != nil {
-		return nil, err
-	}
-	kp.Provider, err = o.open(row, creds)
+	err := o.signIn(ctx, row, kp)
 	if err != nil {
 		return nil, err
 	}
 	// Add does not retire what it replaces
 	o.loaded.Remove(kp.RowID)
-	o.loaded.Add(kp.RowID, kp)
+	status := "key_provider_loaded"
+	if o.gens[genStripe(row.OrgID.UInt64())].Load() == gen {
+		o.loaded.Add(kp.RowID, kp)
+	} else {
+		o.retire(kp.RowID, kp)
+		status = "key_provider_not_kept"
+	}
 	logger.ContextKV(ctx, xlog.DEBUG,
-		"status", "key_provider_loaded",
+		"status", status,
 		"key_provider_id", idString(row.ID),
 		"org_id", idString(row.OrgID),
 		"key_provider", row.Name)
 	return kp, nil
 }
 
-// Refresh takes the row a change of this instance stored into memory: the
-// provider and the issuers built with the former credentials are replaced
-func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) error {
-	_, err := o.load(ctx, row)
+// signIn gives the provider the crypto provider of its row, with the
+// credentials of the row; it makes no request
+func (o *OrgKeyProviders) signIn(ctx context.Context, row *model.KeyProvider, kp *KeyProvider) error {
+	creds, err := o.credentials(ctx, row)
+	if err != nil {
+		return err
+	}
+	kp.Provider, err = o.open(row, creds)
 	return err
 }
 
-// Forget drops the key provider from memory, after its row is deleted or
-// found to be another one
-func (o *OrgKeyProviders) Forget(id uint64) {
+// Refresh tells the row that a change of this instance stored. When the
+// provider in memory is of an older row, it is replaced by one of this row
+// and retired, so the issuers built with the former credentials are built
+// again. When it is of this row or of a newer one, the row arrived late and
+// changes nothing. When no provider is in memory, none is added: the row may
+// be late too, after a newer one left the memory, so the next lookup reads
+// the row from the DB.
+//
+// Once it has returned, with an error or without, the memory has no older
+// version of the provider than the row, and no lookup that read a row of the
+// org before adds one (load). A row that is not Active or does not load is an
+// error, and leaves no provider in memory.
+func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) error {
+	if o == nil {
+		return errors.WithStack(ErrOrgKeyProvidersDisabled)
+	}
+	kp := describeOrgProvider(row)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	current, ok := o.loaded.Peek(kp.RowID)
+	if ok && !kp.Version.After(current.Version) {
+		return nil
+	}
+	o.drop(row.OrgID.UInt64(), kp.RowID)
+	if row.Status != pb.KeyProviderStatus_Active {
+		return errors.WithMessage(ErrKeyProviderNotActive, row.Name)
+	}
+	if !ok {
+		return nil
+	}
+	err := o.signIn(ctx, row, kp)
+	if err != nil {
+		return err
+	}
+	o.loaded.Add(kp.RowID, kp)
+	logger.ContextKV(ctx, xlog.DEBUG,
+		"status", "key_provider_replaced",
+		"key_provider_id", idString(row.ID),
+		"org_id", idString(row.OrgID),
+		"key_provider", row.Name)
+	return nil
+}
+
+// Forget drops the key provider of the org from memory, after its row is
+// deleted or found to be another one than the one in memory. A lookup that
+// read a row of the org before does not put its provider there afterwards
+// (load), also when no provider was in memory: the next lookup reads the row.
+// The org is the one of the row: its generation is what the lookups compare.
+func (o *OrgKeyProviders) Forget(orgID, id uint64) {
 	if o == nil {
 		return
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.loaded.Remove(id)
+	o.drop(orgID, id)
 }
 
-// retire marks a provider that left the memory and closes it later. The
-// cache calls it under its lock.
+// drop removes the provider from memory, which retires it, and raises the
+// generation of its org, as one step for the providers that the lookups add:
+// the caller holds mu
+func (o *OrgKeyProviders) drop(orgID, id uint64) {
+	o.loaded.Remove(id)
+	o.gens[genStripe(orgID)].Add(1)
+}
+
+// retire marks a provider that left the memory, or that a lookup does not
+// add to it, and closes it later. The cache calls it under its lock.
 func (o *OrgKeyProviders) retire(_ uint64, kp *KeyProvider) {
 	kp.retired.Store(true)
 	time.AfterFunc(o.cfg.RetireDelay, func() {

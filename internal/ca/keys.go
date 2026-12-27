@@ -316,8 +316,11 @@ func (k *Keys) providersFor(typ pb.AuthorityType_Enum, orgID *xdb.ID) []*KeyProv
 // org has is never the one of the deployment (hasName). A provider of the org
 // that a new issuer may not use for its role is the error of CheckNewIssuer,
 // also when the name is empty; it or one that does not load is an error, and no
-// other one is tried.
+// other one is tried. A provider of the org is kept in memory unless the org
+// forgot or refreshed one while this lookup read its rows
+// (OrgKeyProviders.load): it is then of this lookup only, and retired.
 func (k *Keys) Provider(ctx context.Context, name string, orgID xdb.ID, typ pb.AuthorityType_Enum) (*KeyProvider, error) {
+	gen := k.orgs.generation(orgID.UInt64())
 	rows, err := k.orgs.rows(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -339,7 +342,7 @@ func (k *Keys) Provider(ctx context.Context, name string, orgID xdb.ID, typ pb.A
 		if err != nil {
 			return nil, err
 		}
-		return k.orgs.load(ctx, row)
+		return k.orgs.load(ctx, gen, row)
 	}
 	for _, p := range k.providers {
 		if name != "" && p.Name != name {

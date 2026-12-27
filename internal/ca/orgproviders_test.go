@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -214,8 +215,23 @@ func (p *cloudClient) DestroyKey(ctx context.Context, keyID string) error {
 // maxTestProviders is the largest ID of a key provider that is listed
 const maxTestProviders = 300
 
-// providerRows is the store of the key providers
+// The reads of the key providers that providerRows counts and holds, by the
+// ID of the row and by the ID of the org (idArg)
+const (
+	readGetKeyProvider     = "GetKeyProvider"
+	readGetOrgKeyProviders = "GetOrgKeyProviders"
+)
+
+// idArg is the ID of a row or of an org as the argument of a read
+func idArg(id uint64) string {
+	return strconv.FormatUint(id, 10)
+}
+
+// providerRows is the store of the key providers. Its reads are counted and
+// can be held once they have their rows (heldReader).
 type providerRows struct {
+	heldReader
+
 	mu   sync.Mutex
 	rows map[uint64]model.KeyProvider
 	err  error
@@ -232,6 +248,13 @@ func (s *providerRows) put(row *model.KeyProvider) {
 }
 
 func (s *providerRows) GetKeyProvider(_ context.Context, orgID, id uint64) (*model.KeyProvider, error) {
+	row, err := s.keyProvider(orgID, id)
+	s.read(readGetKeyProvider, idArg(id))
+	return row, err
+}
+
+// keyProvider is GetKeyProvider without the count and the wait
+func (s *providerRows) keyProvider(orgID, id uint64) (*model.KeyProvider, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	row, ok := s.rows[id]
@@ -245,6 +268,13 @@ func (s *providerRows) GetKeyProvider(_ context.Context, orgID, id uint64) (*mod
 }
 
 func (s *providerRows) GetOrgKeyProviders(_ context.Context, orgID uint64) (model.KeyProviderSlice, error) {
+	rows, err := s.orgKeyProviders(orgID)
+	s.read(readGetOrgKeyProviders, idArg(orgID))
+	return rows, err
+}
+
+// orgKeyProviders is GetOrgKeyProviders without the count and the wait
+func (s *providerRows) orgKeyProviders(orgID uint64) (model.KeyProviderSlice, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.err != nil {
@@ -1204,7 +1234,7 @@ func TestOrgKeyProviders_Replace(t *testing.T) {
 	require.NoError(t, err)
 	assert.Same(t, kp, same)
 
-	f.orgs.Forget(11)
+	f.orgs.Forget(orgID, 11)
 	assert.True(t, kp.Retired())
 	byName, _, err := f.registry.IssuerByNameHash(f.ctx, crypto.SHA256, built.NameHash(crypto.SHA256))
 	require.NoError(t, err)
@@ -1214,7 +1244,7 @@ func TestOrgKeyProviders_Replace(t *testing.T) {
 	assert.Same(t, byName, named)
 
 	// what the DB says of the issuer now decides
-	f.orgs.Forget(11)
+	f.orgs.Forget(orgID, 11)
 	_, err = f.db.UpdateIssuer(f.ctx, &query.UpdateIssuerRequest{
 		ID:     issuer.ID.UInt64(),
 		OrgID:  orgID,
