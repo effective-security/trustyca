@@ -23,6 +23,7 @@ svc.RegisterRoute(router)
 ## Index
 
 - [Constants](<#constants>)
+- [func CheckConfig\(cfg \*config.Configuration\) error](<#CheckConfig>)
 - [func Factory\(server gserver.GServer\) any](<#Factory>)
 - [type Service](<#Service>)
   - [func New\(cfg \*config.Configuration, caDb db.CaReadonlyDb, backend \*shared.BackendLocator\) \(\*Service, error\)](<#New>)
@@ -44,8 +45,17 @@ svc.RegisterRoute(router)
 const ServiceName = "aia"
 ```
 
+<a name="CheckConfig"></a>
+## func [CheckConfig](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L71>)
+
+```go
+func CheckConfig(cfg *config.Configuration) error
+```
+
+CheckConfig checks the settings that the function of Factory refuses, for a dry run, which does not call that function: \`aia.ocsp\_cache\_size\`. It makes the cache as New does and keeps nothing of it.
+
 <a name="Factory"></a>
-## func [Factory](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L47>)
+## func [Factory](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L50>)
 
 ```go
 func Factory(server gserver.GServer) any
@@ -54,7 +64,7 @@ func Factory(server gserver.GServer) any
 Factory returns a factory of the service
 
 <a name="Service"></a>
-## type [Service](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L35-L44>)
+## type [Service](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L38-L47>)
 
 Service defines the Authority Information Access service: the binary routes the issued certificates point at, served to any caller over the plain HTTP listener of the service, as RFC 5280 requires of the AIA and CRL Distribution Point URLs: the issuer certificate \(AIA caIssuers\), the current CRL \(CDP\) and the OCSP responder. The service is REST only, reads the CA tables and holds no issuer keys: OCSP requests are forwarded to the backend service \(privpb.Backend\) and the signed responses are cached until their NextUpdate.
 
@@ -65,7 +75,7 @@ type Service struct {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L68>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L89>)
 
 ```go
 func New(cfg *config.Configuration, caDb db.CaReadonlyDb, backend *shared.BackendLocator) (*Service, error)
@@ -83,7 +93,7 @@ func (s *Service) CRLHandler() restserver.Handle
 CRLHandler serves the current CRL of the issuer with the key identifier in DER, the CRL Distribution Point of the certificates it issued
 
 <a name="Service.Close"></a>
-### func \(\*Service\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L95>)
+### func \(\*Service\) [Close](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L116>)
 
 ```go
 func (s *Service) Close()
@@ -101,7 +111,7 @@ func (s *Service) GetOcspHandler() restserver.Handle
 GetOcspHandler answers an OCSP request sent as the URL\-encoded base64 of its DER encoding in the path \(RFC 6960 A.1\); the route by issuer has the key identifier of the issuer too, which goes to the CA with the request
 
 <a name="Service.IsReady"></a>
-### func \(\*Service\) [IsReady](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L90>)
+### func \(\*Service\) [IsReady](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L111>)
 
 ```go
 func (s *Service) IsReady() bool
@@ -119,7 +129,7 @@ func (s *Service) IssuerHandler() restserver.Handle
 IssuerHandler serves the certificate of the issuer with the key identifier in DER, the AIA caIssuers URL of the certificates it issued
 
 <a name="Service.Name"></a>
-### func \(\*Service\) [Name](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L85>)
+### func \(\*Service\) [Name](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L106>)
 
 ```go
 func (s *Service) Name() string
@@ -137,7 +147,7 @@ func (s *Service) OCSPHandler() restserver.Handle
 OCSPHandler answers an OCSP request posted as the body, which is read up to maxOCSPRequestSize whatever the request declares; the route by issuer has the key identifier of the issuer too, as in GetOcspHandler
 
 <a name="Service.RegisterRoute"></a>
-### func \(\*Service\) [RegisterRoute](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L106>)
+### func \(\*Service\) [RegisterRoute](<https://github.com/effective-security/trustyca/blob/main/server/service/aia/aia_service.go#L127>)
 
 ```go
 func (s *Service) RegisterRoute(r restserver.Router)
