@@ -96,7 +96,7 @@ func Test_AuthOrgHandler(t *testing.T) {
 		Status: pb.ItemStatus_Active,
 	}, owner.ID.UInt64())
 	require.NoError(t, err)
-	deleteOrgOnCleanup(t, second.ID)
+	testutils.CleanupOrg(t, testDb, second.ID.UInt64())
 	_, other := newOwnerOrg(t)
 
 	post := func(t *testing.T, idn identity.Identity, req *pb.SelectOrgRequest) *httptest.ResponseRecorder {

@@ -123,7 +123,7 @@ func (e *e2eEnv) newOrg(t *testing.T, name string) *model.Org {
 	t.Cleanup(func() { _, _ = e.provider.DeleteUserByEmail(ctx, login.Email) })
 	org, err := e.provider.RegisterOrg(ctx, &model.Org{Name: name + " Org"}, owner.ID.UInt64())
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = e.provider.DeleteOrg(ctx, org.ID.UInt64()) })
+	testutils.CleanupOrg(t, e.provider, org.ID.UInt64())
 	return org
 }
 

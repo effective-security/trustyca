@@ -73,6 +73,12 @@ func (s *Service) WithDb(d db.OrgsDb) *Service {
 	return &svc
 }
 
+// SetDb replaces the DB of the service itself, so that the tests know the
+// events it records
+func (s *Service) SetDb(d db.OrgsDb) {
+	s.db = d
+}
+
 // WithEmailMemory returns a copy of the service that remembers the
 // providers and the refusals of the logins by email on its own, as another
 // instance does, and takes the time of its refusals from now

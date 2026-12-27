@@ -141,7 +141,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	t.Cleanup(func() { _, _ = provider.DeleteUserByEmail(ctx, login.Email) })
 	org, err := provider.RegisterOrg(ctx, &model.Org{Name: "CTL Org"}, owner.ID.UInt64())
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = provider.DeleteOrg(ctx, org.ID.UInt64()) })
+	testutils.CleanupOrg(t, provider, org.ID.UInt64())
 	orgID := org.ID.String()
 
 	// a deployment starts with no issuer: a new org has no issuer, no trust
@@ -521,7 +521,7 @@ func TestCA_EndToEnd(t *testing.T) {
 	// digest the people of the other tier compare.
 	tenant, err := provider.RegisterOrg(ctx, &model.Org{Name: "CTL Tenant"}, owner.ID.UInt64())
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = provider.DeleteOrg(ctx, tenant.ID.UInt64()) })
+	testutils.CleanupOrg(t, provider, tenant.ID.UInt64())
 	tenantID := tenant.ID.String()
 
 	// the request step, in the tenant: a key and a request, no certificate

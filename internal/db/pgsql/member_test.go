@@ -7,6 +7,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,20 +24,17 @@ func Test_Member(t *testing.T) {
 	}
 	_, user, err := provider.LoginUser(ctx, login)
 	require.NoError(t, err)
-	defer func() {
+	t.Cleanup(func() {
 		_, err := provider.DeleteUserByEmail(ctx, login.Email)
 		assert.NoError(t, err)
-	}()
+	})
 
 	org := &model.Org{
 		Name: "Test Member Org",
 	}
 	org, err = provider.RegisterOrg(ctx, org, user.ID.UInt64())
 	require.NoError(t, err)
-	defer func() {
-		_, err := provider.DeleteOrg(ctx, org.ID.UInt64())
-		assert.NoError(t, err)
-	}()
+	testutils.CleanupOrg(t, provider, org.ID.UInt64())
 
 	memberships, err := provider.ListMemberships(ctx, &query.ListMembershipsRequest{UserID: user.ID.UInt64()})
 	require.NoError(t, err)
