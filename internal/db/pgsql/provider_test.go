@@ -29,6 +29,7 @@ var (
 
 func TestMain(m *testing.M) {
 	xlog.SetGlobalLogLevel(xlog.TRACE)
+	guard := testutils.GuardOrgs()
 
 	// var err error
 	// grunner, err = dbrunner.New(nil)
@@ -59,7 +60,7 @@ func TestMain(m *testing.M) {
 	// grunner.Close()
 	_ = provider.Close()
 
-	os.Exit(rc)
+	os.Exit(guard.Check(rc))
 }
 
 // setupOwnerAndOrg sets up an owner and an org for testing.

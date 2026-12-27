@@ -3,13 +3,16 @@ package pgsql_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/schema"
 	"github.com/effective-security/trustyca/tests/testutils"
+	"github.com/effective-security/x/flake"
 	"github.com/effective-security/xdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,6 +42,17 @@ func (c *cleanupTB) end() {
 	c.cleanups = nil
 }
 
+// lastCrls returns the number of last_crl rows of an upstream CA
+func lastCrls(t *testing.T, ikid string) int {
+	t.Helper()
+	var count int
+	err := provider.QueryRowContext(ctx,
+		"SELECT count(*) FROM "+schema.LastCrlTableInfo.SchemaName+" WHERE "+schema.LastCrl.Ikid.Name+" = $1",
+		ikid).Scan(&count)
+	require.NoError(t, err)
+	return count
+}
+
 // Test_CleanupOrg checks the helper that every test with an org uses: it
 // deletes the rows that no method of the DB deletes, and fails the test that
 // leaves any other row of its org
@@ -61,14 +75,7 @@ func Test_CleanupOrg(t *testing.T) {
 	row := upstreamRow(t, registerUpstream(t, org.ID, upstream), upstream)
 	_, err = provider.ImportCrl(ctx, newUpstreamCrl(row, 1, xdb.UTC(time.Now()), upstream.SignCRL(t, 1)))
 	require.NoError(t, err)
-	lastCrls := func() int {
-		t.Helper()
-		var count int
-		err := provider.QueryRowContext(ctx, "SELECT count(*) FROM trustyca.last_crl WHERE ikid = $1", row.Skid).Scan(&count)
-		require.NoError(t, err)
-		return count
-	}
-	assert.Equal(t, 1, lastCrls())
+	assert.Equal(t, 1, lastCrls(t, row.Skid))
 
 	profile, err := model.NewCertificateProfile(org.ID, xdb.ID(0), &pb.CertProfile{
 		Label:       "left",
@@ -102,7 +109,7 @@ func Test_CleanupOrg(t *testing.T) {
 	require.Len(t, checked.errors, 1)
 	assert.Contains(t, checked.errors[0], "map[certificate_profile:1]")
 	assert.Contains(t, checked.errors[0], fmt.Sprintf("the test left rows of org %d", orgID))
-	assert.Zero(t, lastCrls())
+	assert.Zero(t, lastCrls(t, row.Skid))
 
 	// nothing is reported once the profile is deleted
 	_, err = provider.DeleteProfile(ctx, orgID, profile.ID.UInt64())
@@ -111,4 +118,84 @@ func Test_CleanupOrg(t *testing.T) {
 	testutils.CleanupOrg(checked, provider, orgID)
 	checked.end()
 	assert.Empty(t, checked.errors)
+}
+
+// Test_CleanupOrg_ParentCA imports a CRL of a CA of the parent test in the org
+// of a subtest: the record of the CRL is there for the subtests that follow, and
+// goes when the parent ends
+func Test_CleanupOrg_ParentCA(t *testing.T) {
+	var ikid string
+	t.Run("parent", func(t *testing.T) {
+		upstream := testutils.NewTestCA(t, "Cleanup Parent Root", nil)
+		t.Run("import", func(t *testing.T) {
+			_, org := setupOwnerAndOrg(t, "Test_CleanupOrg_ParentCA")
+			row := upstreamRow(t, registerUpstream(t, org.ID, upstream), upstream)
+			_, err := provider.ImportCrl(ctx, newUpstreamCrl(row, 1, xdb.UTC(time.Now()), upstream.SignCRL(t, 1)))
+			require.NoError(t, err)
+			ikid = row.Skid
+		})
+		assert.Equal(t, 1, lastCrls(t, ikid))
+	})
+	require.NotEmpty(t, ikid)
+	assert.Zero(t, lastCrls(t, ikid))
+}
+
+// Test_OrgGuard checks the guard of the run of a package: it reports the org of
+// a test that has no cleanup, and an event without an org, of the DBs whose IDs
+// it knows only
+func Test_OrgGuard(t *testing.T) {
+	var report strings.Builder
+	guard := &testutils.OrgGuard{Output: &report}
+	assert.Equal(t, 0, guard.Check(0), "no ID is generated")
+
+	cfg, err := testutils.LoadConfig("UNIT_TEST")
+	require.NoError(t, err)
+	guarded, err := db.New(cfg.SQL.DataSource, "", 0, 0, guard.Record(flake.DefaultIDGenerator))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, guarded.Close()) })
+
+	// the org of another process
+	owner, _ := setupOwnerAndOrg(t, "Test_OrgGuard")
+	org, err := guarded.RegisterOrg(ctx, &model.Org{Name: "Test_OrgGuard Left"}, owner.ID.UInt64())
+	require.NoError(t, err)
+	orgID := org.ID.UInt64()
+	event, err := guarded.CreateEvent(ctx, &model.Event{
+		Type:   pb.EventType_UserSignedIn,
+		Source: "test",
+		Title:  "Test_OrgGuard",
+	})
+	require.NoError(t, err)
+	deleteEvent := func() {
+		_, err := provider.ExecContext(ctx,
+			"DELETE FROM "+schema.EventTableInfo.SchemaName+" WHERE "+schema.Event.ID.Name+" = $1", event.ID)
+		assert.NoError(t, err)
+	}
+	t.Cleanup(deleteEvent)
+	// the test under check has no cleanup; this one does
+	checked := &cleanupTB{TB: t}
+	testutils.CleanupOrg(checked, provider, orgID)
+	t.Cleanup(checked.end)
+
+	left, err := guard.Left(ctx, provider)
+	require.NoError(t, err)
+	assert.Equal(t, map[uint64]map[string]int64{
+		0: {
+			schema.EventTableInfo.Name: 1,
+		},
+		orgID: {
+			schema.MembershipTableInfo.Name: 1,
+			schema.OrgTableInfo.Name:        1,
+		},
+	}, left)
+	assert.Equal(t, 1, guard.Check(0))
+	assert.Contains(t, report.String(), fmt.Sprintf("%d:map[membership:1 org:1]", orgID))
+	assert.Equal(t, 2, guard.Check(2))
+
+	checked.end()
+	assert.Empty(t, checked.errors)
+	deleteEvent()
+	report.Reset()
+	assert.Equal(t, 0, guard.Check(0))
+	assert.Equal(t, 2, guard.Check(2))
+	assert.Empty(t, report.String())
 }

@@ -81,6 +81,7 @@ var serviceFactories = map[string]gserver.ServiceFactory{
 
 func TestMain(m *testing.M) {
 	var err error
+	guard := testutils.GuardOrgs()
 
 	httpAddr = testutils.CreateURL("http", "")
 
@@ -154,7 +155,7 @@ func TestMain(m *testing.M) {
 
 	time.Sleep(time.Second)
 
-	os.Exit(rc)
+	os.Exit(guard.Check(rc))
 }
 
 func TestIsReady(t *testing.T) {

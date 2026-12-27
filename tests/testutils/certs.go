@@ -52,7 +52,7 @@ func NewTestCA(t testing.TB, cn string, parent *TestCA) *TestCA {
 	}
 	ca := &TestCA{Key: key, Parent: parent}
 	ca.Cert = sign(t, template, parent, ca)
-	testCAKeys.add(t.Name(), ca)
+	testCAKeys.add(t, ca)
 	return ca
 }
 
