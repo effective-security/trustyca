@@ -1,0 +1,600 @@
+package appcontainer
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
+	"fmt"
+	mathrand "math/rand/v2"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/pkg/cache"
+	"github.com/effective-security/trustyca/internal/ca"
+	"github.com/effective-security/trustyca/internal/config"
+	"github.com/effective-security/trustyca/internal/db"
+	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
+	"github.com/effective-security/xpki/v2/dataprotection"
+	"github.com/effective-security/xpki/v2/jwt"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// dryRunChecks runs the checks of the stand-ins of a dry run for the crypto
+// providers of the service, the token parser and the registry, each after the
+// ones of the types it takes, and returns the first error. No check registers
+// something with the closer.
+func dryRunChecks(t *testing.T, cfg *config.Configuration) error {
+	t.Helper()
+	closer := NewCloser(1)
+	defer func() {
+		assert.Empty(t, closer.closers)
+		assert.NoError(t, closer.Close())
+	}()
+	for _, standIn := range DryRun(cfg) {
+		var err error
+		switch check := standIn.Check.(type) {
+		case func(*config.Configuration, CloseRegistrator) error:
+			if standIn.Types[0] == reflect.TypeFor[*cryptoprov.Crypto]() {
+				err = check(cfg, closer)
+			}
+		case func(*config.Configuration, dataprotection.Provider, cache.Provider, *cryptoprov.Crypto) error:
+			err = check(cfg, nil, nil, nil)
+		case func(*config.Configuration, dataprotection.Provider, db.CaDb, CloseRegistrator) error:
+			err = check(cfg, nil, nil, closer)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// construct runs the constructors that the checks of dryRunChecks stand for,
+// in their order, and returns the first error
+func construct(t *testing.T, cfg *config.Configuration) error {
+	t.Helper()
+	closer := closing(t)
+	crypto, err := provideCrypto(cfg, closer)
+	if err != nil {
+		return err
+	}
+	_, _, err = provideJwt(cfg, nil, nil, crypto)
+	if err != nil {
+		return err
+	}
+	_, err = provideCA(cfg, nil, nil, closer)
+	return err
+}
+
+// TestTokenConfigError covers a token configuration file that cannot be read,
+// under each setting that names one: the constructor and the dry run refuse it
+// with one error, which has the setting, the file when it was read, and
+// nothing of its content, which can have a PIN
+func TestTokenConfigError(t *testing.T) {
+	const (
+		token   = "t0ken-s3cret"
+		invalid = "%s: %s: cannot be loaded: its content is not valid"
+		pin     = "%s: %s: unable to read the file of its pin: "
+		unread  = "%s: unable to read file: "
+	)
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		name string
+		ext  string
+		// content of the file, which is missing without one
+		content string
+		// file is the value of the setting in the place of the file
+		file string
+		// err has the setting and the file
+		err   string
+		cause error
+	}{
+		{
+			name:  "missing",
+			err:   unread + syscall.ENOENT.Error(),
+			cause: os.ErrNotExist,
+		},
+		{
+			name: "directory",
+			file: dir,
+			err:  unread + syscall.EISDIR.Error(),
+		},
+		{
+			// one line of content where the name of the file belongs
+			name:  "content_of_one_line",
+			file:  token,
+			err:   unread + syscall.ENOENT.Error(),
+			cause: os.ErrNotExist,
+		},
+		{
+			name:    "a_text",
+			content: token + "\n",
+			err:     invalid + " (line 1)",
+		},
+		{
+			name:    "pin_that_is_a_list",
+			content: "manufacturer: test\npin: [" + token + "]\n",
+			err:     invalid + " (line 2)",
+		},
+		{
+			name:    "document_that_does_not_parse",
+			content: "manufacturer: test\nmodel: x\npin: " + token + ": x\n",
+			err:     invalid + " (line 3)",
+		},
+		{
+			name:    "json_that_does_not_parse",
+			ext:     ".json",
+			content: `{"Pin": ` + token + `}`,
+			err:     invalid,
+		},
+		{
+			name:    "json_of_another_type",
+			ext:     ".json",
+			content: `{"Pin": ["` + token + `"]}`,
+			err:     invalid,
+		},
+		{
+			name:    "toml_that_does_not_parse",
+			ext:     ".toml",
+			content: "pin = " + token + "\n",
+			err:     invalid,
+		},
+		{
+			// the line of its decoder is not one of the file
+			name:    "toml_of_another_type",
+			ext:     ".toml",
+			content: "manufacturer = \"test\"\n\n\npin = [\"" + token + "\"]\n",
+			err:     invalid,
+		},
+		{
+			name:    "empty",
+			content: "---\n",
+			err:     "%s: %s: has no token configuration",
+		},
+		{
+			// the PIN itself where the name of its file belongs
+			name:    "pin_of_a_missing_file",
+			content: "manufacturer: test\npin: file:" + token + "\n",
+			err:     pin + syscall.ENOENT.Error(),
+			cause:   os.ErrNotExist,
+		},
+		{
+			name:    "pin_of_a_directory",
+			content: "manufacturer: test\npin: file:" + dir + "\n",
+			err:     pin + syscall.EISDIR.Error(),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := tc.file
+			if file == "" {
+				file = filepath.Join(dir, tc.name+tc.ext)
+				if tc.content != "" {
+					require.NoError(t, os.WriteFile(file, []byte(tc.content), 0600))
+				}
+			}
+			for setting, cfg := range map[string]*config.Configuration{
+				"crypto_provider.default": {
+					CryptoProv: config.CryptoProv{Default: file},
+				},
+				"crypto_provider.providers[1]": {
+					CryptoProv: config.CryptoProv{
+						Default:   inmemcrypto.ProviderName,
+						Providers: []string{newCloseFixture(t).token(t, "other"), file},
+					},
+				},
+				"ca.key_providers[1].config": {
+					CA: config.CA{
+						KeyProviders: []config.KeyProvider{
+							{
+								Name:   "first",
+								Config: inmemcrypto.ProviderName,
+							},
+							{
+								Name:   "second",
+								Config: file,
+							},
+						},
+					},
+				},
+			} {
+				exp := fmt.Sprintf(tc.err, setting)
+				if strings.Count(tc.err, "%s") == 2 {
+					exp = fmt.Sprintf(tc.err, setting, file)
+				}
+				if strings.HasPrefix(setting, settingKeyProviders) {
+					exp = "ca.key_providers: unable to load second: " + exp
+				}
+				for name, err := range map[string]error{
+					"start":   construct(t, cfg),
+					"dry run": dryRunChecks(t, cfg),
+				} {
+					require.EqualError(t, err, exp, name)
+					if tc.cause != nil {
+						assert.ErrorIs(t, err, tc.cause, name)
+					}
+					text := fmt.Sprintf("%+v", err)
+					assert.NotContains(t, text, "t0ken", name)
+					assert.NotContains(t, text, "s3cret", name)
+				}
+			}
+		})
+	}
+}
+
+// TestTokenConfigError_Generated gives the reader files of generated text
+// around a PIN: no error has a part of it
+func TestTokenConfigError_Generated(t *testing.T) {
+	const pin = "qzxjkvwq"
+	pieces := []string{
+		pin, "pin: ", "pin = ", `"Pin": `, "file:", "manufacturer: ", "- ", "[", "]", "{", "}",
+		"\"", "'", ":", "\n", "  ", "&", "*", "!!int ", "|", "\t", "=", ",", "%", "\x00", "#",
+	}
+	dir := t.TempDir()
+	random := mathrand.New(mathrand.NewPCG(1, 2))
+	refused := 0
+	for i := range 3000 {
+		var content strings.Builder
+		for range 1 + random.IntN(8) {
+			content.WriteString(pieces[random.IntN(len(pieces))])
+			if random.IntN(3) == 0 {
+				content.WriteString(pin)
+			}
+		}
+		file := filepath.Join(dir, strconv.Itoa(i%3)+[]string{".yaml", ".json", ".toml"}[i%3])
+		require.NoError(t, os.WriteFile(file, []byte(content.String()), 0600))
+		_, err := readTokenConfig(settingCryptoDefault, file)
+		if err == nil {
+			continue
+		}
+		refused++
+		text := fmt.Sprintf("%+v", err)
+		for part := 0; part+4 <= len(pin); part++ {
+			require.NotContains(t, text, pin[part:part+4], "%q", content.String())
+		}
+		require.True(t, strings.HasPrefix(err.Error(), settingCryptoDefault+": "), "%v", err)
+	}
+	assert.Greater(t, refused, 1000)
+}
+
+// TestLoadCrypto_Load compares the list of the crypto providers that
+// provideCrypto and a dry run accept with cryptoprov.Load, which loads such a
+// list: over every pair and triple of the providers of the test, with names
+// that differ in the space around them only
+func TestLoadCrypto_Load(t *testing.T) {
+	f := newCloseFixture(t)
+	missing := filepath.Join(f.dir, "missing.yaml")
+	padded := filepath.Join(f.dir, "padded.yaml")
+	require.NoError(t, os.WriteFile(padded, []byte("manufacturer: "+f.manufacturer+"\nmodel: 'one '\n"), 0600))
+	noModel := filepath.Join(f.dir, "no-model.yaml")
+	require.NoError(t, os.WriteFile(noModel, []byte("manufacturer: "+f.manufacturer+"\n"), 0600))
+	locations := []string{f.token(t, "one"), f.token(t, "two"), padded, noModel, missing, inmemcrypto.ProviderName}
+
+	accepted := 0
+	for i := range len(locations) * len(locations) * (len(locations) + 1) {
+		list := []string{
+			locations[i%len(locations)],
+			locations[i/len(locations)%len(locations)],
+		}
+		if last := i / len(locations) / len(locations); last < len(locations) {
+			list = append(list, locations[last])
+		}
+		cfg := &config.Configuration{
+			CryptoProv: config.CryptoProv{
+				Default:   list[0],
+				Providers: list[1:],
+			},
+		}
+		loaded, exp := cryptoprov.Load(list[0], list[1:])
+		if exp == nil {
+			accepted++
+			require.NoError(t, newCryptoProviders(settingCrypto, loaded.Providers(), 0).Close())
+		}
+		loads := f.log.loads
+		_, dry := loadCrypto(cfg, describeProvider)
+		require.Equal(t, loads, f.log.loads, "a dry run loads no provider")
+		crypto, started := provideCrypto(cfg, closing(t))
+		if exp == nil {
+			require.NoError(t, dry, "%v", list)
+			require.NoError(t, started, "%v", list)
+			require.Len(t, crypto.Providers(), len(loaded.Providers()))
+			for i, prov := range crypto.Providers() {
+				require.Equal(t, loaded.Providers()[i].Model(), prov.Model())
+			}
+			continue
+		}
+		require.Error(t, dry, "%v", list)
+		require.EqualError(t, started, dry.Error(), "%v", list)
+		for _, cause := range []error{cryptoprov.ErrDuplicateProvider, os.ErrNotExist} {
+			require.Equal(t, errors.Is(exp, cause), errors.Is(dry, cause), "%v: %v: %v", list, exp, dry)
+		}
+	}
+	assert.Greater(t, accepted, 10)
+}
+
+// TestLoadCrypto_Refused covers the list of the crypto providers of the
+// service: two of one manufacturer and model are refused by the setting of the
+// second one, by the constructor and by the dry run, and the error of a loader
+// has the setting; the constructor closes what it loaded
+func TestLoadCrypto_Refused(t *testing.T) {
+	f := newCloseFixture(t)
+	cfg := f.config(t)
+	cfg.CryptoProv.Providers = append(cfg.CryptoProv.Providers, cfg.CryptoProv.Default)
+	exp := "crypto_provider.providers[1]: unable to add the provider: manufacturer \"" + f.manufacturer +
+		"\" and model \"" + svcDefault + "\": duplicate provider"
+	assert.EqualError(t, dryRunChecks(t, cfg), exp)
+	assert.Zero(t, f.log.loads)
+	assert.Empty(t, f.log.list())
+	assert.EqualError(t, construct(t, cfg), exp)
+	assert.ElementsMatch(t, []string{svcDefault, svcOther, svcDefault}, f.log.list())
+
+	// what only a loader refuses, which a dry run does not find
+	f = newCloseFixture(t)
+	cfg = f.config(t)
+	unknown := filepath.Join(f.dir, "unknown.yaml")
+	require.NoError(t, os.WriteFile(unknown, []byte("manufacturer: nosuch\n"), 0600))
+	cfg.CryptoProv.Providers = append(cfg.CryptoProv.Providers, unknown)
+	assert.NoError(t, dryRunChecks(t, cfg))
+	assert.EqualError(t, construct(t, cfg), "crypto_provider.providers[1]: provider not registered: nosuch")
+	assert.ElementsMatch(t, []string{svcDefault, svcOther}, f.log.list())
+}
+
+// TestLoadKeys_DryRun covers the key providers of the authorities: the
+// constructor and the dry run refuse the same with one error, and the dry run
+// loads none
+func TestLoadKeys_DryRun(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(f *closeFixture, cfg *config.CA)
+		// err has the manufacturer of the test
+		err string
+	}{
+		{
+			name:   "valid",
+			change: func(*closeFixture, *config.CA) {},
+		},
+		{
+			name:   "none",
+			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders = nil },
+		},
+		{
+			name:   "software_keys",
+			change: func(_ *closeFixture, cfg *config.CA) { cfg.AllowSoftwareKeys = true },
+		},
+		{
+			name:   "no_config",
+			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders[1].Config = "" },
+			err:    "ca.key_providers: root has no config",
+		},
+		{
+			name:   "no_name",
+			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders[1].Name = " " },
+			err:    "ca.key_providers: key provider name is required",
+		},
+		{
+			name:   "type",
+			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders[0].Types = []string{"Leaf"} },
+			err:    "ca.key_providers: key provider issuing: invalid authority type: Leaf",
+		},
+		{
+			name:   "org",
+			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders[1].Orgs = []string{"acme"} },
+			err:    "ca.key_providers: key provider root: invalid org ID: acme",
+		},
+		{
+			name:   "duplicate_name",
+			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders[1].Name = "issuing " },
+			err:    "ca.key_providers: duplicate key provider name: issuing",
+		},
+		{
+			name: "software_name_taken",
+			change: func(_ *closeFixture, cfg *config.CA) {
+				cfg.AllowSoftwareKeys = true
+				cfg.KeyProviders[0].Name = ca.SoftwareKeyProvider
+			},
+			err: "ca.key_providers: duplicate key provider name: inmem",
+		},
+		{
+			name:   "one_provider_twice",
+			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders[1].Config = cfg.KeyProviders[0].Config },
+			err:    "ca.key_providers: key providers issuing and root are the same crypto provider: %s/ca-issuing",
+		},
+		{
+			// names that differ in the space around them only
+			name: "one_provider_twice_padded",
+			change: func(f *closeFixture, cfg *config.CA) {
+				file := filepath.Join(f.dir, "padded.yaml")
+				_ = os.WriteFile(file, []byte("manufacturer: "+f.manufacturer+"\nmodel: '"+caIssuing+" '\n"), 0600)
+				cfg.KeyProviders[1].Config = file
+			},
+			err: "ca.key_providers: unable to add key provider root: manufacturer \"%s\" and model \"ca-issuing\": duplicate provider",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCloseFixture(t)
+			cfg := &config.Configuration{CA: f.config(t).CA}
+			tc.change(f, &cfg.CA)
+			dry := dryRunChecks(t, cfg)
+			assert.Zero(t, f.log.loads)
+			assert.Empty(t, f.log.list())
+			started := construct(t, cfg)
+			if tc.err == "" {
+				assert.NoError(t, dry)
+				assert.NoError(t, started)
+				assert.Equal(t, len(cfg.CA.KeyProviders), f.log.loads)
+				return
+			}
+			assert.EqualError(t, dry, strings.ReplaceAll(tc.err, "%s", f.manufacturer))
+			require.Error(t, started)
+			assert.EqualError(t, started, dry.Error())
+			assert.Len(t, f.log.list(), f.log.loads, "what was loaded is closed")
+		})
+	}
+}
+
+// TestDryRun_TokenKey covers the file of the token provider under a crypto
+// provider: everything of it is checked but the key that is in a provider,
+// which is not asked for it
+func TestDryRun_TokenKey(t *testing.T) {
+	const (
+		header    = "issuer: trustyca\nprivate_key: "
+		noKey     = "auth.jwt_provider: %s: private_key cannot be loaded"
+		keyOf     = "pkcs11:manufacturer=%s;model=%s;serial=1;id=1;type=private"
+		keySecret = "?pin-value=t0ken-s3cret"
+	)
+	pvk, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	der, err := x509.MarshalPKCS8PrivateKey(pvk)
+	require.NoError(t, err)
+	block := string(pem.EncodeToMemory(&pem.Block{
+		Type:  "PRIVATE KEY",
+		Bytes: der,
+	}))
+	block = "|\n  " + strings.ReplaceAll(strings.TrimSpace(block), "\n", "\n  ") + "\n"
+
+	f := newCloseFixture(t)
+	for _, tc := range []struct {
+		name    string
+		content string
+		// noProvider takes the crypto providers from the configuration
+		noProvider bool
+		// err has the file; started is the one of the constructor when the dry
+		// run does not find it
+		err     string
+		started string
+	}{
+		{
+			name:    "seed",
+			content: "issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n    seed: s33d\n",
+		},
+		{
+			name:    "seed_missing",
+			content: "issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n",
+			err:     "auth.jwt_provider: %s: keys[0] has no seed",
+		},
+		{
+			name:    "key_in_the_file",
+			content: header + block,
+		},
+		{
+			name:    "key_in_the_file_that_does_not_parse",
+			content: header + "t0ken-s3cret\n",
+			err:     noKey,
+		},
+		{
+			name:    "no_issuer",
+			content: "private_key: '" + fmt.Sprintf(keyOf, f.manufacturer, svcOther) + "'\n",
+			err:     "issuer not configured",
+		},
+		{
+			// the provider does not have the key, which only the provider
+			// tells
+			name:    "key_of_the_default_provider",
+			content: header + "'" + fmt.Sprintf(keyOf, f.manufacturer, svcDefault) + "'\n",
+			started: noKey,
+		},
+		{
+			name:    "key_of_another_provider",
+			content: header + "'" + fmt.Sprintf(keyOf, f.manufacturer, svcOther) + keySecret + "'\n",
+			started: noKey,
+		},
+		{
+			name:    "key_of_a_provider_that_is_not_listed",
+			content: header + "'" + fmt.Sprintf(keyOf, f.manufacturer, caIssuing) + keySecret + "'\n",
+			err:     noKey,
+		},
+		{
+			name:    "key_with_an_address_that_does_not_parse",
+			content: header + "'pkcs11:t0ken-s3cret'\n",
+			err:     noKey,
+		},
+		{
+			name:       "key_without_a_provider",
+			content:    header + "'" + fmt.Sprintf(keyOf, f.manufacturer, svcDefault) + keySecret + "'\n",
+			noProvider: true,
+			err:        "Crypto provider not provided to load private key",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &config.Configuration{CryptoProv: f.config(t).CryptoProv}
+			if tc.noProvider {
+				cfg.CryptoProv = config.CryptoProv{}
+			}
+			cfg.Auth.JWT = filepath.Join(f.dir, tc.name+".yaml")
+			require.NoError(t, os.WriteFile(cfg.Auth.JWT, []byte(tc.content), 0600))
+			errorOf := func(text string) string {
+				return strings.ReplaceAll(text, "%s", cfg.Auth.JWT)
+			}
+			loads := f.log.loads
+			dry := dryRunChecks(t, cfg)
+			assert.Equal(t, loads, f.log.loads)
+			started := construct(t, cfg)
+			for _, err := range []error{dry, started} {
+				assert.NotContains(t, fmt.Sprintf("%+v", err), "s3cret")
+			}
+			switch {
+			case tc.err != "":
+				assert.EqualError(t, dry, errorOf(tc.err))
+				assert.EqualError(t, started, errorOf(tc.err))
+			case tc.started != "":
+				assert.NoError(t, dry)
+				assert.EqualError(t, started, errorOf(tc.started))
+			default:
+				assert.NoError(t, dry)
+				assert.NoError(t, started)
+			}
+		})
+	}
+}
+
+// TestDescribedProvider compares the names of a described provider with those
+// of the provider that the loader of the token configuration returns, for the
+// providers that load without a connection, and checks that a described one
+// has no key and nothing to close
+func TestDescribedProvider(t *testing.T) {
+	t.Setenv("AWS_ACCESS_KEY_ID", "notused")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "notused")
+	t.Setenv("AWS_DEFAULT_REGION", "us-west-2")
+	for _, location := range []string{
+		inmemcrypto.ProviderName,
+		kmsConfig(t, "one"),
+		kmsConfig(t, "' padded '"),
+		kmsConfig(t, ""),
+	} {
+		tc, err := readTokenConfig(settingCryptoDefault, location)
+		require.NoError(t, err)
+		loaded, err := loadProvider(location, tc)
+		require.NoError(t, err)
+		closing(t).OnClose(newCryptoProviders(settingCrypto, []cryptoprov.Provider{loaded}, 0))
+		described, err := describeProvider(location, tc)
+		require.NoError(t, err)
+		assert.Equal(t, loaded.Manufacturer(), described.Manufacturer(), location)
+		assert.Equal(t, loaded.Model(), described.Model(), location)
+
+		assert.Empty(t, described.Type())
+		assert.Empty(t, described.Region())
+		_, err = described.GenerateKey(t.Context(), nil)
+		assert.ErrorIs(t, err, errNotAsked)
+		_, err = described.GetKey(t.Context(), "1")
+		assert.ErrorIs(t, err, errNotAsked)
+		_, _, err = described.IdentifyKey(t.Context(), nil)
+		assert.ErrorIs(t, err, errNotAsked)
+		_, _, err = described.ExportKey(t.Context(), "1")
+		assert.ErrorIs(t, err, errNotAsked)
+		assert.Empty(t, newCryptoProviders(settingCrypto, []cryptoprov.Provider{described}, 0).closing)
+	}
+	// the key of the tokens is asked of the provider through this type
+	assert.True(t, slices.ContainsFunc(DryRun(new(config.Configuration)), func(s StandIn) bool {
+		return slices.Contains(s.Types, reflect.TypeFor[jwt.Parser]())
+	}))
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/alecthomas/kong"
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver"
+	"github.com/effective-security/porto/gserver/roles"
 	"github.com/effective-security/porto/pkg/appinit"
 	appinitCfg "github.com/effective-security/porto/pkg/appinit/config"
 	"github.com/effective-security/porto/pkg/cache"
@@ -30,6 +31,7 @@ import (
 	trustyTasks "github.com/effective-security/trustyca/server/tasks"
 	"github.com/effective-security/x/netutil"
 	"github.com/effective-security/xlog"
+	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"go.uber.org/dig"
 )
@@ -368,6 +370,12 @@ func (a *App) invoke(fn any) error {
 // container in a start. A dry run gives its own (checker.invoke), which has
 // the container build what these functions take and does not call them, so
 // it gets no options.
+//
+// It asks the container for the token parser too, when the listener parses
+// tokens: gserver.Start takes the parser from the container itself, but logs
+// the error of its constructor and goes on without one, and then fails with an
+// error that does not have the cause. It does not ask for a listener without a
+// token method, whose process may have no cache and no token provider.
 func (a *App) serverOptions(name string, svcCfg *gserver.Config, invoke func(fn any) error) ([]gserver.Option, error) {
 	var opts []gserver.Option
 
@@ -416,7 +424,22 @@ func (a *App) serverOptions(name string, svcCfg *gserver.Config, invoke func(fn 
 			return nil, err
 		}
 	}
+
+	// a listener with the auth service needs no question: the function of
+	// the service takes the parser, and its error is returned
+	if parsesTokens(svcCfg.IdentityMap) && !slices.Contains(svcCfg.Services, auth.ServiceName) {
+		err := invoke(func(jwt.Parser) {})
+		if err != nil {
+			return nil, errors.WithMessagef(err, "token parser of the %s server", name)
+		}
+	}
 	return opts, nil
+}
+
+// parsesTokens reports whether an identity map has a token method, which
+// needs the token parser of the container (roles.New of porto)
+func parsesTokens(idm *roles.IdentityMap) bool {
+	return idm != nil && (idm.JWT.Enabled || idm.DPoP.Enabled)
 }
 
 // servesAuth reports whether an enabled listener has the auth service, the
@@ -665,7 +688,8 @@ func (a *App) loadConfig() error {
 // scheduleTasks adds the tasks of the configuration to the scheduler of the
 // container: a factory of server/tasks.Factories returns the function of a
 // task, which the container invokes with what the task needs. A name without
-// a factory is refused.
+// a factory is refused, and so is a schedule that the scheduler does not take
+// (server/tasks.CheckSchedule).
 //
 // A dry run gives check (checker.invoke), which has the container build what
 // the function of a task takes and does not call it: no task is created then,
@@ -683,13 +707,19 @@ func (a *App) scheduleTasks(check func(fn any) error) error {
 		invoke = a.invoke
 		a.scheduler = scheduler
 	}
-	for _, task := range a.cfg.Tasks {
+	for i, task := range a.cfg.Tasks {
 		tf := trustyTasks.Factories[task.Name]
 		if tf == nil {
 			return errors.Errorf("task not registered: %s", task.Name)
 		}
 
-		err := invoke(tf(scheduler, task.Name, task.Schedule, task.Args...))
+		// what the function of the factory refuses itself, which a dry run
+		// does not call
+		err := trustyTasks.CheckSchedule(task.Schedule)
+		if err != nil {
+			return errors.WithMessagef(err, "failed to create a task: %s: tasks[%d].schedule", task.Name, i)
+		}
+		err = invoke(tf(scheduler, task.Name, task.Schedule, task.Args...))
 		if err != nil {
 			return errors.WithMessagef(err, "failed to create a task: %s", task.Name)
 		}

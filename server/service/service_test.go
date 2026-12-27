@@ -6,6 +6,7 @@ import (
 
 	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/server/service"
 	"github.com/effective-security/trustyca/server/service/auth"
 	"github.com/effective-security/trustyca/server/service/orgs"
@@ -28,6 +29,15 @@ var _ orgs.LoginAdmission = (*auth.Service)(nil)
 func Test_invalidArgs(t *testing.T) {
 	for _, f := range serviceFactories {
 		testInvalidServiceArgs(t, f)
+	}
+}
+
+// TestChecks covers that a check is the one of a service with a factory
+func TestChecks(t *testing.T) {
+	require.NotEmpty(t, service.Checks)
+	for name, check := range service.Checks {
+		assert.Contains(t, service.Factories, name)
+		assert.NoError(t, check(new(config.Configuration)), "the defaults of %s", name)
 	}
 }
 

@@ -22,6 +22,9 @@ const ServiceName = "aia"
 // the configuration sets none
 const defaultOcspCacheSize = 10000
 
+// settingOcspCacheSize is the name of the size in the configuration
+const settingOcspCacheSize = "aia.ocsp_cache_size"
+
 var logger = xlog.NewPackageLogger("github.com/effective-security/trustyca/server/service", ServiceName)
 
 // Service defines the Authority Information Access service: the binary
@@ -62,6 +65,24 @@ func Factory(server gserver.GServer) any {
 	}
 }
 
+// CheckConfig checks the settings that the function of Factory refuses, for a
+// dry run, which does not call that function: `aia.ocsp_cache_size`. It
+// makes the cache as New does and keeps nothing of it.
+func CheckConfig(cfg *config.Configuration) error {
+	_, err := newConfiguredCache(cfg)
+	return err
+}
+
+// newConfiguredCache returns the cache of the OCSP responses with the size of
+// the configuration
+func newConfiguredCache(cfg *config.Configuration) (*ocspCache, error) {
+	cache, err := newOcspCache(cmp.Or(cfg.AIA.OcspCacheSize, defaultOcspCacheSize))
+	if err != nil {
+		return nil, errors.WithMessage(err, settingOcspCacheSize)
+	}
+	return cache, nil
+}
+
 // New returns the service over the CA tables. The backend locator returns
 // the backend the OCSP requests are forwarded to; without one every OCSP
 // request answers tryLater.
@@ -69,7 +90,7 @@ func New(cfg *config.Configuration, caDb db.CaReadonlyDb, backend *shared.Backen
 	if cfg == nil || caDb == nil {
 		return nil, errors.New("aia.New: invalid parameter")
 	}
-	cache, err := newOcspCache(cmp.Or(cfg.AIA.OcspCacheSize, defaultOcspCacheSize))
+	cache, err := newConfiguredCache(cfg)
 	if err != nil {
 		return nil, err
 	}

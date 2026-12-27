@@ -539,7 +539,7 @@ func TestLoadKeyProviders(t *testing.T) {
 			},
 		},
 	}
-	providers, err := loadKeyProviders(cfg)
+	providers, err := loadKeyProviders(cfg, loadProvider)
 	require.NoError(t, err)
 	// the caller closes what it loads
 	closing(t).OnClose(keyProvidersCloser(providers, 0))
@@ -570,7 +570,7 @@ func TestLoadKeyProviders(t *testing.T) {
 
 	// without software keys there is no software provider
 	cfg.CA.AllowSoftwareKeys = false
-	providers, err = loadKeyProviders(cfg)
+	providers, err = loadKeyProviders(cfg, loadProvider)
 	require.NoError(t, err)
 	closing(t).OnClose(keyProvidersCloser(providers, 0))
 	assert.Len(t, providers, 2)
@@ -1640,9 +1640,9 @@ func TestDryRun(t *testing.T) {
 }
 
 // TestDryRun_Checks calls the checks of the stand-ins: the one of the crypto
-// providers checks their list, the one of the tokens loads their file when
-// no crypto provider is configured, the one of a Redis checks its settings,
-// and the one of the registry checks the ca section
+// providers checks their list, the one of the tokens loads their file, the one
+// of a Redis checks its settings, and the one of the registry checks the ca
+// section with the list of its key providers
 func TestDryRun_Checks(t *testing.T) {
 	check := func(cfg *config.Configuration, typ reflect.Type) any {
 		t.Helper()
@@ -1682,13 +1682,13 @@ func TestDryRun_Checks(t *testing.T) {
 	cfg.Auth.JWT = ""
 	assert.NoError(t, tokens(cfg, nil, nil, nil))
 
-	// the file can name a key of the crypto providers, which are not built:
-	// it is not read
+	// with a crypto provider too, although the file can name a key of one,
+	// which is not asked for it (TestDryRun_TokenKey)
 	cfg.Auth.JWT = missing
 	cfg.CryptoProv.Default = "inmem"
 	tokens, ok = check(cfg, reflect.TypeFor[jwt.Parser]()).(tokensCheck)
 	require.True(t, ok)
-	assert.NoError(t, tokens(cfg, nil, nil, nil))
+	assert.EqualError(t, tokens(cfg, nil, nil, nil), exp.Error())
 
 	// the checks take the closer of their constructors, and register nothing
 	cryptoCheck, ok := check(cfg, reflect.TypeFor[*cryptoprov.Crypto]()).(func(*config.Configuration, CloseRegistrator) error)
@@ -1706,16 +1706,17 @@ func TestDryRun_Checks(t *testing.T) {
 	registry := func(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) error {
 		return registryCheck(cfg, dp, caDb, closer)
 	}
-	// a key provider is not loaded
+	// a key provider is not loaded, and its configuration file is read
 	cfg.CA.KeyProviders = []config.KeyProvider{
 		{
 			Name:   "issuing",
 			Config: missing,
 		},
 	}
-	assert.NoError(t, registry(cfg, nil, nil))
-	_, err = provideCA(cfg, nil, nil, closing(t))
+	err = registry(cfg, nil, nil)
 	assert.ErrorContains(t, err, "ca.key_providers: unable to load issuing")
+	_, exp = provideCA(cfg, nil, nil, closing(t))
+	assert.EqualError(t, err, exp.Error(), "the error of the constructor")
 	// what names a file or a folder with a value that cannot be a path is
 	// refused before it is read, by the dry run and by the constructor
 	const (

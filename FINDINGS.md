@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-136.
+not, since an item is removed when it is fixed. The next free ID is F-139.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -27,11 +27,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
 | F-071 | internal/ca: Registry.entry, Resolve, IssuerBySKID | An issuer built from a row that a lookup read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
-| F-083 | server/appcontainer: DryRun, provideCrypto, provideJwt, loadKeyProviders | The dry run does not check the crypto providers | correctness | LOW      | Open           |
 | F-085 | internal/ca: Registry.Issuer, ResolveRequest.Issuer, CrlPublisher.publish; server/service/backend: resolveIssuer | An issuer built from a row that a caller read before a mutation is kept after the invalidation | correctness | LOW      | Open           |
 | F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb | The extensions of a registration are not limited to a list | security    | MEDIUM   | Open           |
-| F-093 | porto/gserver: Server.resolveDependencies; server/app: App.serverOptions | A listener that cannot build its token parser fails with an error that does not name the cause | correctness | LOW      | Open           |
-| F-095 | server/app: App.dryRun; server/tasks: the factories; server/service/aia: Factory | What the function of a factory refuses passes the dry run | correctness | LOW      | Open           |
 | F-103 | server/service/backend: SignCertificate, SignIssuerCertificate; internal/db/model: Certificate.Validate | A certificate without a subject is refused | api | LOW      | Needs Decision |
 | F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign | A signing parses the request and verifies its signature twice | performance | LOW      | Open           |
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
@@ -43,6 +40,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-125 | internal/db: New; xdb/migrate: Migrate | A migration that fails with the words "no change" in its error is taken for a DB that is up to date | correctness | LOW      | Open           |
 | F-126 | server/service/auth: findAPIKey; internal/db/pgsql: UseAPIKey | The use of an API key is counted before the key is verified | correctness | LOW      | Open           |
 | F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open | A file of the DB connection that is replaced after its check is not seen | correctness | LOW      | Open           |
+| F-137 | server/appcontainer: describeProvider, loadProvider | A token configuration of a manufacturer without a loader passes the dry run | correctness | LOW      | Open           |
+| F-138 | porto/gserver: Server.resolveDependencies | A listener whose identity map has no token method builds the token parser, and only logs its error | correctness | LOW      | Open           |
 
 ## Details
 
@@ -226,28 +225,6 @@ status. Such an invitation should end with its org or project. Fix: delete the
 invitations with the org or the project, or leave those of an Inactive one out
 of `GetUserInvites` and `IsEmailAdmitted`.
 
-### F-083: The dry run does not check the crypto providers
-
-`App.dryRun` builds no crypto provider (`appcontainer.DryRun`): a client of a
-KMS or a PKCS#11 module needs the credentials, and can need the network, of
-an instance that runs. So what only their constructors refuse passes the dry
-run and fails the start:
-
-- under `crypto_provider.default`, the token configuration files of
-  `crypto_provider` (`provideCrypto`) and the file of `auth.jwt_provider`
-  (`provideJwt`), which can name a signing key of these providers;
-- under `ca.key_providers`, what `loadKeyProviders` and `ca.NewKeys` refuse:
-  a token configuration file that does not load, a duplicate name, one crypto
-  provider listed twice.
-
-The other settings of the issuer registry are checked (`checkCA`). Fix: part
-what needs no provider from the load (`cryptoprov.LoadTokenConfig` reads a
-token configuration without loading its provider, and the names need none),
-and run that part in the stand-ins of `appcontainer.DryRun`. What a container
-loads is closed by its closer, the registry with its caches included, so a
-dry run of an instance that has the credentials could also build the
-providers and close them; that is a larger change (RM-018).
-
 ### F-085: An issuer built from a row that a caller read before a mutation is kept after the invalidation
 
 `Registry.Issuer` (the CRL publisher) and `ResolveRequest.Issuer` (a request
@@ -264,32 +241,6 @@ the caller takes the generation before it reads and passes it with the row.
 has no list of its own of the extensions a registration may carry. Fix: define
 that list and refuse the others before the key is made. Details are with the
 maintainers.
-
-### F-093: A listener that cannot build its token parser fails with an error that does not name the cause
-
-A listener with a token method in its `identity_map` (`jwt`, `jwt_dpop`) needs
-the token parser of the container. When the constructor of the parser fails,
-such as on a file of `auth.jwt_provider` that does not exist,
-`gserver.Start` (`resolveDependencies`) logs the error and goes on without a
-parser, and the start then fails with `unable to create roles AuthZ: dpop: JWT
-parser is required`: the error that `trustycasvc` prints does not name the
-file. A listener with the auth service is not affected: the factory of the
-service asks for the token signer first, and its error is returned. Fix:
-return the error of the parser from `resolveDependencies` in porto, or ask
-the container for the parser in `App.serverOptions` when the listener has a
-token method, which would let the dry run report it too (RM-018).
-
-### F-095: What the function of a factory refuses passes the dry run
-
-A factory of a service or of a task returns a function, which the container
-calls with what the service or the task takes. `App.dryRun` has the container
-build what that function takes and does not call it, since it would create
-the service or the task. So what the function itself refuses passes the dry
-run and fails the start: a schedule of a task that `tasks.NewTask` refuses,
-and an `aia.ocsp_cache_size` that the cache of the aia service refuses. Fix:
-a check that the function and the dry run share, such as one of the schedule
-in `App.scheduleTasks` and one of the cache size next to the configuration
-of the aia service.
 
 ### F-103: A certificate without a subject is refused
 
@@ -439,3 +390,29 @@ and changed back before that, and the connections that the pool opens later. The
 process does not replace these files itself. Fix: the driver would have to take
 files that are open already, or a limit of time for the open; lib/pq v1.12.3 has
 neither.
+
+### F-137: A token configuration of a manufacturer without a loader passes the dry run
+
+The dry run reads the token configuration files of `crypto_provider` and of
+`ca.key_providers` and loads no provider (`describeProvider`). A file whose
+`manufacturer` has no loader, such as one that is misspelled or a PKCS#11
+vendor that `pkcs11_manufacturers` does not list, passes it and fails the start
+with `provider not registered`. Fix: `describeProvider` refuses a manufacturer
+that neither `cryptoprov.Registered` has nor the constructor would register; the
+loaders are of the process, so a vendor of `crypto_provider.pkcs11_manufacturers`
+counts for `ca.key_providers` only when the start builds the crypto providers of
+the service first. What a loader itself refuses is RM-018.
+
+### F-138: A listener whose identity map has no token method builds the token parser, and only logs its error
+
+`gserver.Start` (`resolveDependencies`) asks the container for the token parser
+of every listener with an `identity_map`, also of one without `jwt` and
+`jwt_dpop`, such as the backend listener, which knows its callers by their
+certificates. So a signing pod builds the token parser, with the cache and the
+crypto providers of `crypto_provider`, that nothing in it uses, and when one of
+them cannot be built the start logs `jwt.Parser not provided` as an ERROR and
+goes on. The dry run does not check them for such a listener, and passes as the
+start does. Fix: in porto, ask for the parser only when the identity map has a
+token method, and return its error then. `App.serverOptions`, which asks for
+the parser before the start, stays for the dry run until porto has the function
+of RM-018.

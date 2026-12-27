@@ -27,7 +27,9 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver"
+	"github.com/effective-security/porto/gserver/roles"
 	"github.com/effective-security/porto/pkg/cache"
+	"github.com/effective-security/porto/pkg/discovery"
 	"github.com/effective-security/porto/pkg/tasks"
 	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/trustyca/api/pb"
@@ -35,6 +37,8 @@ import (
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/server/appcontainer"
+	"github.com/effective-security/trustyca/server/service"
+	"github.com/effective-security/trustyca/server/service/auth"
 	trustyTasks "github.com/effective-security/trustyca/server/tasks"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/configloader"
@@ -514,6 +518,10 @@ func requireNoMigrations(t *testing.T, app *App) {
 // dry run does not build, and the issuer registry is never built by it: their
 // checks and what they take are compared as well.
 func Test_App_DryRun_Start(t *testing.T) {
+	// the AWS SDK of a crypto provider needs credentials to load
+	t.Setenv("AWS_ACCESS_KEY_ID", "notused")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "notused")
+	t.Setenv("AWS_DEFAULT_REGION", "us-west-2")
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
 	require.NoError(t, err, "unable to determine config file")
 
@@ -555,6 +563,17 @@ func Test_App_DryRun_Start(t *testing.T) {
 	// and with a seed that its loader refuses: no error has the seed
 	openVariable := filepath.Join(dir, "open-variable.yaml")
 	require.NoError(t, os.WriteFile(openVariable, []byte("issuer: trustyca\nkid: \"1\"\nkeys:\n  - id: \"1\"\n    seed: t0ken-s3cret$"+"{\n"), 0600))
+	// the configuration of a crypto provider that loads without a connection,
+	// and one with a list where the PIN belongs
+	kms := filepath.Join(dir, "kms.yaml")
+	require.NoError(t, os.WriteFile(kms, []byte("manufacturer: AWSKMS\nmodel: test\nattributes: Endpoint=http://localhost:1,Region=us-west-2\n"), 0600))
+	pinList := filepath.Join(dir, "pin-list.yaml")
+	require.NoError(t, os.WriteFile(pinList, []byte("manufacturer: AWSKMS\npin: [t0ken-s3cret]\n"), 0600))
+	// tokenMethods is an override of a wfe without the auth service, with the
+	// token methods of its identity map
+	tokenMethods := func(jwt, dpop bool) string {
+		return fmt.Sprintf("servers: {wfe: {services: [status], identity_map: {jwt: {enabled: %t}, jwt_dpop: {enabled: %t}}}}\n", jwt, dpop)
+	}
 	const none = "none"
 	listen := func(wfe, backend, aia bool) []string {
 		url := func(enabled bool) string {
@@ -866,6 +885,119 @@ func Test_App_DryRun_Start(t *testing.T) {
 			// a web pod builds no registry
 			name:     "aws_principal_invalid_without_user",
 			override: "ca: {org_key_providers: {aws_principal: trustyca}}\n",
+			args:     wfe,
+		},
+		{
+			name:  "schedule_invalid",
+			tasks: "tasks: [{name: crl_renewal, schedule: every 1 hour}, {name: cert_status, schedule: every hour now}]\n",
+			args:  aia,
+			err:   `failed to create a task: cert_status: tasks[1].schedule: task format not valid: "every hour now"`,
+		},
+		{
+			name:  "schedule_missing",
+			tasks: "tasks: [{name: key_provider_check}]\n",
+			args:  aia,
+			err:   `failed to create a task: key_provider_check: tasks[0].schedule: task format not valid: ""`,
+		},
+		{
+			// the listener parses tokens and has no service that takes the
+			// parser
+			name:     "token_method_jwt_provider_missing",
+			override: tokenMethods(true, true) + "auth: {jwt_provider: '" + missing + "'}\n",
+			args:     wfe,
+			err:      "auth.jwt_provider: unable to read file: " + notThere,
+			cause:    os.ErrNotExist,
+		},
+		{
+			name:     "token_method_jwt_only",
+			override: tokenMethods(true, false) + "auth: {jwt_provider: '" + noSeed + "'}\n",
+			args:     wfe,
+			err:      "auth.jwt_provider: " + noSeed + ": keys[0] has no seed",
+		},
+		{
+			name:     "token_method_dpop_only",
+			override: tokenMethods(false, true) + "auth: {jwt_provider: '" + noSeed + "'}\n",
+			args:     wfe,
+			err:      "auth.jwt_provider: " + noSeed + ": keys[0] has no seed",
+		},
+		{
+			// what the parser is built over
+			name:     "token_method_crypto_provider_missing",
+			override: tokenMethods(true, false) + "crypto_provider: {default: '" + missing + "'}\n",
+			args:     wfe,
+			err:      "crypto_provider.default: unable to read file: " + notThere,
+			cause:    os.ErrNotExist,
+		},
+		{
+			// the listener parses no token
+			name:     "no_token_method_jwt_provider_missing",
+			override: tokenMethods(false, false) + "auth: {jwt_provider: '" + missing + "'}\n",
+			args:     wfe,
+		},
+		{
+			// the service identities of the backend are certificates
+			name:     "backend_jwt_provider_missing",
+			override: "auth: {jwt_provider: '" + missing + "'}\n",
+			args:     backend,
+		},
+		{
+			// the function of the auth service takes the clients before the
+			// parser
+			name:      "auth_service_clients_before_the_parser",
+			override:  "auth: {oauth2_clients: '" + broken + "', jwt_provider: '" + missing + "'}\n",
+			args:      wfe,
+			errPrefix: "auth.oauth2_clients: unable parse YAML: " + broken + ": ",
+		},
+		{
+			name:     "jwt_provider_missing_under_a_crypto_provider",
+			override: "crypto_provider: {default: inmem}\nauth: {jwt_provider: '" + missing + "'}\n",
+			args:     wfe,
+			err:      "auth.jwt_provider: unable to read file: " + notThere,
+			cause:    os.ErrNotExist,
+		},
+		{
+			name:     "crypto_provider_invalid",
+			override: "crypto_provider: {default: inmem, providers: ['" + pinList + "']}\n",
+			args:     wfe,
+			err:      "crypto_provider.providers[0]: " + pinList + ": cannot be loaded: its content is not valid (line 2)",
+		},
+		{
+			name:     "crypto_provider_twice",
+			override: "crypto_provider: {default: '" + kms + "', providers: ['" + kms + "']}\n",
+			args:     wfe,
+			err:      `crypto_provider.providers[0]: unable to add the provider: manufacturer "AWSKMS" and model "test": duplicate provider`,
+		},
+		{
+			name:     "key_provider_missing",
+			override: "ca: {key_providers: [{name: issuing, config: '" + missing + "'}]}\n",
+			args:     backend,
+			err:      "ca.key_providers: unable to load issuing: ca.key_providers[0].config: unable to read file: " + notThere,
+			cause:    os.ErrNotExist,
+		},
+		{
+			// the registry is built for a task too
+			name:     "key_provider_invalid_of_a_task",
+			override: "ca: {key_providers: [{name: issuing, config: '" + pinList + "'}]}\n",
+			tasks:    "tasks: [{name: crl_renewal, schedule: every 1 hour}]\n",
+			args:     aia,
+			err:      "ca.key_providers: unable to load issuing: ca.key_providers[0].config: " + pinList + ": cannot be loaded: its content is not valid (line 2)",
+		},
+		{
+			name:     "key_provider_name_twice",
+			override: "ca: {key_providers: [{name: issuing, config: '" + kms + "'}, {name: issuing, config: inmem}]}\n",
+			args:     backend,
+			err:      "ca.key_providers: duplicate key provider name: issuing",
+		},
+		{
+			name:     "key_provider_twice",
+			override: "ca: {key_providers: [{name: issuing, config: '" + kms + "'}, {name: root, config: '" + kms + "'}]}\n",
+			args:     backend,
+			err:      "ca.key_providers: key providers issuing and root are the same crypto provider: AWSKMS/test",
+		},
+		{
+			// a web pod has no key provider of the authorities
+			name:     "key_provider_missing_without_user",
+			override: "ca: {key_providers: [{name: issuing, config: '" + missing + "'}]}\n",
 			args:     wfe,
 		},
 	} {
@@ -1482,6 +1614,208 @@ func Test_checker(t *testing.T) {
 	})
 }
 
+// goroutinesBy returns the numbers of the goroutines of the process by the
+// function that started them
+func goroutinesBy(t *testing.T) map[string]int {
+	t.Helper()
+	const createdBy = "\ncreated by "
+	var stacks bytes.Buffer
+	require.NoError(t, pprof.Lookup("goroutine").WriteTo(&stacks, 2))
+	counts := make(map[string]int)
+	for stack := range strings.SplitSeq(stacks.String(), "\n\n") {
+		_, creator, _ := strings.Cut(stack, createdBy)
+		creator, _, _ = strings.Cut(creator, "\n")
+		creator, _, _ = strings.Cut(creator, " in goroutine ")
+		counts[creator]++
+	}
+	return counts
+}
+
+// Test_App_DryRun_LoadsNothing runs a dry run of an instance with crypto
+// providers for the service, its tokens and the authorities, with every
+// listener and every task: no loader of a provider is called, no task runs
+// and no service is made, and after Close no goroutine is left. The
+// containers of a start call the loader.
+func Test_App_DryRun_LoadsNothing(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+
+	var loads atomic.Int32
+	notLoaded := errors.New("the loader of the test loads nothing")
+	manufacturer := "trustyca-test-" + guid.MustCreate()
+	require.NoError(t, cryptoprov.Register(manufacturer, func(cryptoprov.TokenConfig) (cryptoprov.Provider, error) {
+		loads.Add(1)
+		return nil, notLoaded
+	}))
+	t.Cleanup(func() { _, _ = cryptoprov.Unregister(manufacturer) })
+
+	dir := t.TempDir()
+	file := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+		return path
+	}
+	token := func(model string) string {
+		return file(model+".yaml", "manufacturer: "+manufacturer+"\nmodel: "+model+"\n")
+	}
+	tokens := file("tokens.yaml", "issuer: trustyca\nprivate_key: 'pkcs11:manufacturer="+manufacturer+";model=svc;serial=1;id=1;type=private'\n")
+	override := file("override.yaml", noMigrations+
+		"cache: {provider: memory}\n"+
+		"crypto_provider: {default: '"+token("svc")+"', providers: ['"+token("other")+"']}\n"+
+		"auth: {jwt_provider: '"+tokens+"'}\n"+
+		"ca: {key_providers: [{name: issuing, config: '"+token("issuing")+"'}, {name: root, config: '"+token("root")+"'}]}\n"+
+		"tasks: [{name: crl_renewal, schedule: every 1 second}, {name: cert_status, schedule: every 1 second}, {name: key_provider_check, schedule: every 1 second}]\n")
+
+	before := goroutinesBy(t)
+	app := NewApp([]string{
+		"--dry-run",
+		"--cfg", cfgFile,
+		"--cfg-override", override,
+		"--wfe-listen-url", testutils.CreateURL("http", "localhost"),
+		"--backend-listen-url", testutils.CreateURL("http", "localhost"),
+		"--aia-listen-url", testutils.CreateURL("http", "localhost"),
+	})
+	t.Cleanup(func() {
+		if !app.closed {
+			assert.NoError(t, app.Close())
+		}
+	})
+	require.NoError(t, app.Run(nil))
+	requireNoMigrations(t, app)
+	require.Len(t, app.cfg.Tasks, 3)
+	assert.Zero(t, loads.Load(), "the dry run loaded a crypto provider")
+	assert.Nil(t, app.scheduler)
+	assert.Empty(t, app.servers)
+	require.NoError(t, app.container.Invoke(func(s tasks.Scheduler, d discovery.Discovery) {
+		assert.Zero(t, s.Count(), "a task was made")
+		var svc gserver.Service
+		assert.NoError(t, d.ForEach(&svc, func(key string) error {
+			return errors.Errorf("a service was made: %s", key)
+		}))
+	}))
+	for creator, count := range goroutinesBy(t) {
+		if count <= before[creator] {
+			continue
+		}
+		for _, pkg := range []string{
+			"effective-security/porto/gserver",
+			"effective-security/porto/pkg/tasks",
+			"effective-security/trustyca/internal/ca",
+			"effective-security/trustyca/server/tasks",
+			"effective-security/xpki",
+		} {
+			assert.NotContains(t, creator, pkg)
+		}
+	}
+
+	// the constructors of a start call the loader, each for its providers
+	for i, fn := range []any{
+		func(*cryptoprov.Crypto) {},
+		func(*ca.Registry) {},
+	} {
+		assert.ErrorIs(t, dig.RootCause(app.container.Invoke(fn)), notLoaded)
+		assert.EqualValues(t, i+1, loads.Load())
+	}
+
+	require.NoError(t, app.Close())
+	assert.EventuallyWithT(t, func(c *assert.CollectT) {
+		for creator, count := range goroutinesBy(t) {
+			// but for the one that runs this function
+			if !strings.Contains(creator, "/testify/") {
+				assert.LessOrEqual(c, count, before[creator], creator)
+			}
+		}
+	}, 10*time.Second, 10*time.Millisecond, "the dry run left a goroutine")
+}
+
+// Test_App_DryRun_ServiceSettings covers a setting that the function of the
+// factory of a service refuses: the start calls the function, the dry run
+// calls the check of the service, and both have the error of the setting
+func Test_App_DryRun_ServiceSettings(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+	const cacheRefused = "aia.ocsp_cache_size: unable to create the OCSP cache: must provide a positive size"
+
+	for _, tc := range []struct {
+		name string
+		aia  bool
+		size int
+		err  string
+	}{
+		{name: "negative", aia: true, size: -1, err: cacheRefused},
+		{name: "default", aia: true, size: 0},
+		{name: "one", aia: true, size: 1},
+		{name: "negative_without_the_service", size: -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := func(args ...string) error {
+				file := filepath.Join(t.TempDir(), "override.yaml")
+				services := "[status]"
+				if tc.aia {
+					services = "[status, aia]"
+				}
+				require.NoError(t, os.WriteFile(file, fmt.Appendf(nil,
+					"%sservers: {aia: {services: %s}}\naia: {ocsp_cache_size: %d}\ntasks: [{name: unknown}]\n",
+					noMigrations, services, tc.size), 0600))
+				app := NewApp(append(args,
+					"--cfg", cfgFile,
+					"--cfg-override", file,
+					"--wfe-listen-url", "none",
+					"--backend-listen-url", "none",
+					"--aia-listen-url", testutils.CreateURL("http", "localhost"),
+				))
+				defer func() { assert.NoError(t, app.Close()) }()
+				return app.Run(nil)
+			}
+			dryErr, startErr := run("--dry-run"), run()
+			if tc.err == "" {
+				// the listener passed
+				assert.EqualError(t, dryErr, "task not registered: unknown")
+				assert.EqualError(t, startErr, "task not registered: unknown")
+				return
+			}
+			assert.EqualError(t, dryErr, "service aia of the aia server: "+tc.err)
+			assert.EqualError(t, startErr, `service factory failed, server="aia", service=aia: `+tc.err)
+		})
+	}
+}
+
+// Test_parsesTokens covers the listeners that need the token parser, and that
+// the function of the auth service takes the parser itself: the listener of
+// that service is not asked about in serverOptions
+func Test_parsesTokens(t *testing.T) {
+	assert.False(t, parsesTokens(nil))
+	assert.False(t, parsesTokens(new(roles.IdentityMap)))
+	assert.False(t, parsesTokens(&roles.IdentityMap{TLS: roles.GenericIdentityMap{Enabled: true}}))
+	assert.True(t, parsesTokens(&roles.IdentityMap{JWT: roles.JWTIdentityMap{Enabled: true}}))
+	assert.True(t, parsesTokens(&roles.IdentityMap{DPoP: roles.JWTIdentityMap{Enabled: true}}))
+
+	parser := reflect.TypeFor[jwt.Parser]()
+	fn := reflect.TypeOf(service.Factories[auth.ServiceName](noServer{}))
+	assert.Contains(t, slices.Collect(fn.Ins()), parser)
+
+	// what the options of a listener ask the container for
+	asked := func(name string, svcCfg *gserver.Config) []reflect.Type {
+		var types []reflect.Type
+		_, err := new(App).serverOptions(name, svcCfg, func(fn any) error {
+			types = slices.AppendSeq(types, reflect.TypeOf(fn).Ins())
+			return nil
+		})
+		require.NoError(t, err)
+		return types
+	}
+	tokens := &roles.IdentityMap{JWT: roles.JWTIdentityMap{Enabled: true}}
+	assert.Equal(t, []reflect.Type{parser}, asked(config.AIAServerName, &gserver.Config{IdentityMap: tokens}))
+	assert.Empty(t, asked(config.AIAServerName, &gserver.Config{IdentityMap: new(roles.IdentityMap)}))
+	assert.Empty(t, asked(config.AIAServerName, new(gserver.Config)))
+	assert.Empty(t, asked(config.AIAServerName, &gserver.Config{
+		IdentityMap: tokens,
+		Services:    []string{auth.ServiceName},
+	}))
+}
+
 // Test_checkServices covers the services of a listener in a dry run: they are
 // looked up in their order, and the function of each one is given to invoke
 func Test_checkServices(t *testing.T) {
@@ -1490,16 +1824,16 @@ func Test_checkServices(t *testing.T) {
 		invoked = append(invoked, fn)
 		return nil
 	}
-	require.NoError(t, checkServices("aia", &gserver.Config{}, invoke))
+	require.NoError(t, checkServices(new(config.Configuration), "aia", &gserver.Config{}, invoke))
 	assert.Empty(t, invoked, "a listener without services")
 
-	err := checkServices("wfe", &gserver.Config{Services: []string{"status", "nosuch", "auth"}}, invoke)
+	err := checkServices(new(config.Configuration), "wfe", &gserver.Config{Services: []string{"status", "nosuch", "auth"}}, invoke)
 	assert.EqualError(t, err, `service factory is not registered: "nosuch"`)
 	require.Len(t, invoked, 1)
 	assert.Equal(t, reflect.Func, reflect.TypeOf(invoked[0]).Kind())
 
 	refused := errors.New("refused")
-	err = checkServices("wfe", &gserver.Config{Services: []string{"status"}}, func(any) error {
+	err = checkServices(new(config.Configuration), "wfe", &gserver.Config{Services: []string{"status"}}, func(any) error {
 		return refused
 	})
 	assert.EqualError(t, err, "service status of the wfe server: refused")

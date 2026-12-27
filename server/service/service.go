@@ -6,6 +6,7 @@ import (
 
 	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/xhttp/header"
+	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/server/service/admin"
 	"github.com/effective-security/trustyca/server/service/aia"
 	"github.com/effective-security/trustyca/server/service/auth"
@@ -33,6 +34,15 @@ var Factories = map[string]gserver.ServiceFactory{
 	orgs.ServiceName:    orgs.Factory,
 	status.ServiceName:  status.Factory,
 	ui.ServiceName:      ui.Factory,
+}
+
+// Checks has, by the name of a service of Factories, the check of the settings
+// that the function of its factory refuses itself. A dry run of the app calls
+// it in the place of that function, after the container built what the
+// function takes; the function runs the same check when it is called. The
+// functions of the other services refuse no setting.
+var Checks = map[string]func(cfg *config.Configuration) error{
+	aia.ServiceName: aia.CheckConfig,
 }
 
 // GetPublicServerURL returns complete server URL for given relative end-point

@@ -915,7 +915,7 @@ func TestProvideCA_ClosesUnused(t *testing.T) {
 		})
 	}
 
-	// the crypto providers of the service: xpki closes what it loaded
+	// the crypto providers of the service
 	f := newCloseFixture(t)
 	cfg := f.config(t)
 	cfg.CryptoProv.Providers = append(cfg.CryptoProv.Providers, filepath.Join(f.dir, "missing.yaml"))
