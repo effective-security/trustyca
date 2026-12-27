@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	stderrors "errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"testing"
 	"time"
 	"unsafe"
 
@@ -21,6 +24,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
+	"github.com/stretchr/testify/require"
 )
 
 // WithCache returns a copy of the service that keeps its one-time codes in
@@ -95,6 +99,35 @@ func ErrorTexts(err error) string {
 // JSON text of that size when start ends in a string and end closes it
 func PaddedJSON(start, end string, size int) string {
 	return start + strings.Repeat("x", size-len(start)-len(end)) + end
+}
+
+// WrongChecksumGzip returns the body in the gzip coding with a checksum that
+// is not the one of the body: who reads it gets every byte of the body, and
+// the error of the checksum together with the last ones
+func WrongChecksumGzip(tb testing.TB, body string) []byte {
+	tb.Helper()
+	var coded bytes.Buffer
+	zw := gzip.NewWriter(&coded)
+	_, err := io.WriteString(zw, body)
+	require.NoError(tb, err)
+	require.NoError(tb, zw.Close())
+	res := coded.Bytes()
+	// the coding ends with the checksum and the size, four bytes each
+	res[len(res)-8] ^= 0xff
+	return res
+}
+
+// GzipAnswer returns a handler of an identity provider of a test that answers
+// the status and the content type with a body that is in the gzip coding
+// already
+func GzipAnswer(code int, contentType string, coded []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		w.Header().Set(header.ContentType, contentType)
+		w.Header().Set(header.ContentEncoding, "gzip")
+		w.WriteHeader(code)
+		_, _ = w.Write(coded)
+	}
 }
 
 // EndlessBody is a handler of an identity provider of a test that answers

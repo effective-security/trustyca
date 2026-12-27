@@ -246,6 +246,16 @@ func Test_GetUserInfo_AnswerLimit(t *testing.T) {
 			cause:   longer("user info", idpUserPath, http.StatusBadGateway),
 		},
 		{
+			// the read of the last bytes ends with an error: the answer is
+			// longer than the limit all the same
+			name: "user_one_byte_more_whose_read_fails",
+			path: idpUserPath,
+			handler: auth.GzipAnswer(http.StatusOK, header.ApplicationJSON,
+				auth.WrongChecksumGzip(t, auth.PaddedJSON(userStart, userEnd, limit+1))),
+			msg:   userInfoUnread,
+			cause: longer("user info", idpUserPath, http.StatusOK),
+		},
+		{
 			name:    "emails_at_the_limit",
 			path:    idpEmailsPath,
 			handler: idpBody(http.StatusOK, header.ApplicationJSON, auth.PaddedJSON(emailsStart, emailsEnd, limit)),
@@ -263,6 +273,14 @@ func Test_GetUserInfo_AnswerLimit(t *testing.T) {
 			handler: idpBody(http.StatusOK, header.ApplicationJSON, auth.PaddedJSON(emailsStart, emailsEnd, limit)+" "),
 			msg:     emailsUnavailable,
 			cause:   longer("user emails", idpEmailsPath, http.StatusOK),
+		},
+		{
+			name: "emails_one_byte_more_whose_read_fails",
+			path: idpEmailsPath,
+			handler: auth.GzipAnswer(http.StatusOK, header.ApplicationJSON,
+				auth.WrongChecksumGzip(t, auth.PaddedJSON(emailsStart, emailsEnd, limit+1))),
+			msg:   emailsUnavailable,
+			cause: longer("user emails", idpEmailsPath, http.StatusOK),
 		},
 	}
 	for _, tc := range tcs {

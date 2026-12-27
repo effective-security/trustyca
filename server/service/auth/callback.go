@@ -820,11 +820,14 @@ func (s *Service) getGithubEmail(ctx context.Context, token *oauth2.Token) (stri
 // service cannot sign in is PermissionDenied: one without a verified email or
 // a name, and one whose address, ID or name the service does not take
 // (loginAddressClass, userValueClass: the limits of model.Login, no control
-// character, and an address in the form of the address of a login by email),
-// which is checked here, before anything uses the values. A failed call to
-// the IdP, for the user or for the addresses of a GitHub account, is
-// Unavailable, and HTTP 408 when it failed because the request ended
-// (askIdp). An answer that is longer than maxIdpAnswer is no answer.
+// character and no other character that is not taken, as the one that a
+// decoder writes for bytes that are no UTF-8, and an address in the form of
+// the address of a login by email, without white space and with characters
+// that are shown only), which is checked here, before anything uses the
+// values. A failed call to the IdP, for the user or for the addresses of a
+// GitHub account, is Unavailable, and HTTP 408 when it failed because the
+// request ended (askIdp). An answer that is longer than maxIdpAnswer, or
+// that is no UTF-8, is no answer.
 // The cause, for the server log, says which endpoint answered and how (the
 // status, the media type, the size, the class of the failure), or which
 // value of the user is not taken and why, and the log of an answer that is

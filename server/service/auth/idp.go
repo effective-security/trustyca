@@ -70,6 +70,7 @@ const (
 const (
 	answerNotOK      = "the status is not 200"
 	answerNotJSON    = "the body is not the JSON that was asked for"
+	answerNotUTF8    = answerNotJSON + ": it is not UTF-8"
 	answerTooLong    = "the body is longer than the limit"
 	answerNotRead    = "the body was not read"
 	answerNoAddress  = "no usable address"
@@ -312,6 +313,9 @@ const (
 	valueEmpty      = "empty"
 	valueTooLong    = "longer than the limit"
 	valueControl    = "has a control character or is no UTF-8"
+	valueReplaced   = "has the replacement character"
+	valueSpace      = "has white space"
+	valueHidden     = "has a character that is not shown or that changes the direction of the text"
 	valueNotAddress = "not an address in the form of a login"
 )
 
@@ -326,9 +330,20 @@ var userRefusals = map[string]string{
 
 // userValueClass returns why the service does not take the ID or the name
 // that an identity provider returned for a user, and nothing for a value it
-// takes: the value is empty, longer than limit bytes, which is the limit of
-// its column (model.Login), or has a control character or bytes that are no
-// UTF-8, which no log and no token of the service should carry
+// takes. The value is empty or longer than limit bytes, which is the limit of
+// its column (model.Login), or it has a character that no log, no token and
+// no list of the service should carry:
+//
+//   - a control character, or bytes that are no UTF-8;
+//   - the replacement character, which a decoder writes for bytes that are no
+//     UTF-8 and for half of a surrogate pair, so that two values of the
+//     provider would be one value here;
+//   - a separator of lines or paragraphs, a bidirectional control or a byte
+//     order mark (hiddenInText), which no name needs.
+//
+// The joiners and the other format characters are taken: the names of some
+// scripts and an emoji have them. An address takes none of them
+// (loginAddressClass).
 func userValueClass(value string, limit int) string {
 	switch {
 	case value == "":
@@ -337,8 +352,37 @@ func userValueClass(value string, limit int) string {
 		return valueTooLong
 	case !utf8.ValidString(value), strings.ContainsFunc(value, unicode.IsControl):
 		return valueControl
+	case strings.ContainsRune(value, utf8.RuneError):
+		return valueReplaced
+	case strings.ContainsFunc(value, hiddenInText):
+		return valueHidden
 	}
 	return ""
+}
+
+// byteOrderMark is the zero width no-break space, U+FEFF
+const byteOrderMark rune = 0xFEFF
+
+// hiddenInText reports whether a character breaks or reorders the text of a
+// name or an ID where it is shown: the separators of lines and paragraphs
+// (U+2028, U+2029), the bidirectional controls (the property Bidi_Control:
+// the embeddings, overrides and isolates and their ends, U+202A to U+202E and
+// U+2066 to U+2069, and the marks U+061C, U+200E and U+200F) and the byte
+// order mark
+func hiddenInText(r rune) bool {
+	return r == byteOrderMark || unicode.In(r, unicode.Zl, unicode.Zp, unicode.Bidi_Control)
+}
+
+// hiddenInAddress reports whether a character of an address is one that is
+// not shown, so that two addresses with and without it look the same: what
+// is no letter, mark, number, punctuation or symbol by the Unicode tables of
+// the Go release (the format characters, as the zero width space, the joiners
+// and the soft hyphen; the private use and the unassigned ones), and the
+// letters and marks that Unicode says to ignore by default (the variation
+// selectors, the fillers). White space is asked before it.
+func hiddenInAddress(r rune) bool {
+	return !unicode.IsGraphic(r) ||
+		unicode.In(r, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
 }
 
 // loginAddressClass returns why the service does not take the address that an
@@ -346,10 +390,19 @@ func userValueClass(value string, limit int) string {
 // takes. The rules are the ones of the address of a login by email, and the
 // limit of the column: the address is in the form of normalEmail, passes
 // validLoginEmail, and is what net/mail reads of it, so it has no display
-// name, no comment, no white space and no line break.
+// name and no comment. net/mail takes every character that is not ASCII in an
+// address, so the characters are asked here: the ones that a name does not
+// have either (userValueClass), white space of any kind anywhere, and what
+// is not shown (hiddenInAddress).
 func loginAddressClass(ctx context.Context, email string) string {
 	if class := userValueClass(email, xdb.MaxLenForEmail); class != "" {
 		return class
+	}
+	switch {
+	case strings.ContainsFunc(email, unicode.IsSpace):
+		return valueSpace
+	case strings.ContainsFunc(email, hiddenInAddress):
+		return valueHidden
 	}
 	if email != normalEmail(email) || validLoginEmail(ctx, email) != nil {
 		return valueNotAddress
@@ -394,7 +447,8 @@ func idpUnavailable(ctx context.Context, err error, msg string) error {
 // idpNoAnswer is idpUnavailable for a call that failed with err, an error of
 // the HTTP client, whose text no log has: the answer is decided by err, and
 // its cause for the log is cause, which the caller made of the class and the
-// types of err (callFailure, idpAnswer.failure)
+// types of err (callFailure, idpAnswer.failure). Without an err the answer is
+// Unavailable.
 func idpNoAnswer(ctx context.Context, err, cause error, msg string) error {
 	if ended := ctx.Err(); ended != nil && stderrors.Is(err, ended) {
 		return idpRequestEnded(ctx, cause, msg)
@@ -403,16 +457,21 @@ func idpNoAnswer(ctx context.Context, err, cause error, msg string) error {
 }
 
 // askIdp sends a request of the callback for the user to an identity provider
-// and returns the body of its answer, and the answer for the log. The answer
-// is one with HTTP 200 and a body of maxIdpAnswer bytes at most: the body is
-// read to one byte more than that and no further, so that an answer that is
-// longer, or that does not end, is known and is not parsed in part.
+// and returns the body of its answer, which is a JSON text, and the answer for
+// the log. The answer is one with HTTP 200 and a body of maxIdpAnswer bytes
+// at most that is UTF-8: the body is read to one byte more than the limit and
+// no further, so that an answer that is longer, or that does not end, is
+// known and is not parsed in part, whatever the read of its last bytes said.
+// A JSON text is UTF-8 (RFC 8259), and the decoder writes the replacement
+// character for the bytes that are not, so that two values of the provider
+// become one: a body with such bytes is not the JSON that was asked for,
+// whichever value has them.
 //
 // The error is the answer of the login: Unavailable, or HTTP 408 when the
 // call failed because the request ended (idpNoAnswer), with askMsg for a call
 // without an answer and for a status that is not 200, and readMsg for a body
-// that could not be read or is longer than the limit. Its cause has no part
-// of the body and no text of the error (idpAnswer, callFailure).
+// that could not be read, is longer than the limit or is no UTF-8. Its cause
+// has no part of the body and no text of the error (idpAnswer, callFailure).
 func (s *Service) askIdp(ctx context.Context, call string, req *http.Request, askMsg, readMsg string) ([]byte, *idpAnswer, error) {
 	endpoint := req.URL.String()
 	resp, err := s.idpClient().Do(req)
@@ -424,12 +483,16 @@ func (s *Service) askIdp(ctx context.Context, call string, req *http.Request, as
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIdpAnswer+1))
 	answer := newIdpAnswer(call, endpoint, resp.StatusCode, resp.Header, len(body))
 	switch {
+	case answer.size > maxIdpAnswer:
+		// the size decides before the error of the read does, which only
+		// says whether the request ended
+		return nil, nil, idpNoAnswer(ctx, err, answer.failure(answerTooLong, nil), readMsg)
 	case err != nil:
 		return nil, nil, idpNoAnswer(ctx, err, answer.failure(answerNotRead+": "+failureClass(err), err), readMsg)
-	case answer.size > maxIdpAnswer:
-		return nil, nil, idpUnavailable(ctx, answer.failure(answerTooLong, nil), readMsg)
 	case resp.StatusCode != http.StatusOK:
 		return nil, nil, idpUnavailable(ctx, answer.failure(answerNotOK, nil), askMsg)
+	case !utf8.Valid(body):
+		return nil, nil, idpUnavailable(ctx, answer.failure(answerNotUTF8, nil), readMsg)
 	}
 	return body, answer, nil
 }
@@ -500,7 +563,9 @@ func (e *answerTooLongError) Error() string {
 // body that is longer or does not end. The library reads the same number of
 // bytes and parses what it got, so without this it would take the start of a
 // longer answer for the answer. A body that is not read fails the call with
-// the error of the read, which keeps its type.
+// the error of the read, which keeps its type; one of more bytes than the
+// limit is the answer that is too long whatever its read said afterwards,
+// as the error of a checksum that comes with the last bytes.
 //
 // It is the transport of one exchange, and after an answer that is longer
 // than the limit it sends nothing more and fails every request with the error
@@ -531,15 +596,17 @@ func (b *boundedAnswers) RoundTrip(req *http.Request) (*http.Response, error) {
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIdpAnswer+1))
 	closeErr := resp.Body.Close()
 	switch {
-	case err != nil:
-		return nil, err
 	case len(body) > maxIdpAnswer:
+		// the size decides before the error of the read does: a reader may
+		// return its last bytes together with an error
 		long := &answerTooLongError{
 			status:    resp.StatusCode,
 			mediaType: answerMediaType(resp.Header),
 		}
 		b.long.CompareAndSwap(nil, long)
 		return nil, b.long.Load()
+	case err != nil:
+		return nil, err
 	case closeErr != nil:
 		return nil, closeErr
 	}

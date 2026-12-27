@@ -602,7 +602,9 @@ func Test_exchangeCode_AnswerLimit(t *testing.T) {
 // works once, with a provider that answers it with a token and more than the
 // limit after it: the exchange is not sent again, so the refusal that the
 // provider has for a code that is spent is not the answer of the login, which
-// is Unavailable
+// is Unavailable. The size of the answer decides before the error of its
+// read does: a body of more than the limit whose last bytes come with an
+// error is the answer that is too long, and is not sent again either.
 func Test_exchangeCode_LongAnswerSpendsCode(t *testing.T) {
 	t.Parallel()
 	const (
@@ -630,6 +632,14 @@ func Test_exchangeCode_LongAnswerSpendsCode(t *testing.T) {
 			answered(http.StatusBadGateway, header.ApplicationJSON, strings.Repeat(" ", maxIdpAnswer+1)),
 			http.StatusBadGateway,
 		},
+		{
+			// the read of the last bytes ends with an error: the answer is
+			// longer than the limit all the same
+			"token_longer_than_the_limit_whose_read_fails",
+			GzipAnswer(http.StatusOK, header.ApplicationJSON,
+				WrongChecksumGzip(t, token+strings.Repeat(" ", maxIdpAnswer+1-len(token)))),
+			http.StatusOK,
+		},
 	}
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
@@ -656,6 +666,164 @@ func Test_exchangeCode_LongAnswerSpendsCode(t *testing.T) {
 			assert.Equal(t, 1, endpoint.requests(), "the code is sent once")
 		})
 	}
+}
+
+// lastReadFails is a body whose last Read returns the last bytes together
+// with an error, as a reader may
+type lastReadFails struct {
+	data []byte
+	err  error
+}
+
+// Read returns the next bytes, and the error with the last ones
+func (b *lastReadFails) Read(p []byte) (int, error) {
+	n := copy(p, b.data)
+	b.data = b.data[n:]
+	if len(b.data) == 0 {
+		return n, b.err
+	}
+	return n, nil
+}
+
+// Close closes nothing
+func (b *lastReadFails) Close() error {
+	return nil
+}
+
+// failingBodies is a transport that asks nobody: it answers every request
+// with HTTP 200 and a body of size bytes whose read ends with err, and counts
+// the requests
+type failingBodies struct {
+	size     int
+	err      error
+	requests atomic.Int32
+}
+
+// RoundTrip returns the answer
+func (f *failingBodies) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.requests.Add(1)
+	if r.Body != nil {
+		_ = r.Body.Close()
+	}
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header: http.Header{
+			header.ContentType: {header.ApplicationJSON},
+		},
+		Body: &lastReadFails{
+			data: []byte(strings.Repeat(" ", f.size)),
+			err:  f.err,
+		},
+		Request: r,
+	}, nil
+}
+
+// Test_idp_LongAnswerReadError checks an answer of an identity provider whose
+// read ends with an error together with its last bytes: with more bytes than
+// the limit it is the answer that is too long, whatever the error is, for the
+// exchange, which is then not sent again, and for the calls for the user; at
+// the limit it is the answer that was not read. A request that ended is HTTP
+// 408 for both.
+func Test_idp_LongAnswerReadError(t *testing.T) {
+	t.Parallel()
+	const (
+		code = "the-code-of-the-login"
+		// nothing is asked there: the transport of the test answers
+		endpoint = "http://127.0.0.1:9/token"
+	)
+	long := fmt.Sprintf("endpoint %s answered HTTP 200, content type %s, more than %d bytes: %s",
+		endpoint, header.ApplicationJSON, maxIdpAnswer, answerTooLong)
+	conf := func() *oauth2.Config {
+		return &oauth2.Config{
+			ClientID:     "idp-client",
+			ClientSecret: "client-secret-" + certutil.RandomString(16),
+			Endpoint: oauth2.Endpoint{
+				TokenURL: endpoint,
+			},
+		}
+	}
+	ask := func(ctx context.Context, transport http.RoundTripper) error {
+		service := &Service{
+			idpTimeout:   idpWait,
+			idpTransport: transport,
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		require.NoError(t, err)
+		body, answer, err := service.askIdp(ctx, callUserInfo, req, userInfoUnavailable, userInfoUnread)
+		assert.Nil(t, body)
+		assert.Nil(t, answer)
+		return err
+	}
+
+	for name, readErr := range map[string]error{
+		"cut":            io.ErrUnexpectedEOF,
+		"wrong_checksum": gzip.ErrChecksum,
+		"reset":          syscall.ECONNRESET,
+	} {
+		t.Run("exchange_longer_"+name, func(t *testing.T) {
+			transport := &failingBodies{size: maxIdpAnswer + 1, err: readErr}
+			c := conf()
+			_, err := exchangeCode(t.Context(), &http.Client{Timeout: idpWait, Transport: transport}, c, code)
+			he := requireAnswer(t, err, http.StatusServiceUnavailable, codes.Unavailable, exchangeUnavailable, code, c.ClientSecret)
+			assert.Equal(t, callToken+" "+long, he.Cause().Error())
+			assert.Equal(t, int32(1), transport.requests.Load(), "not sent again")
+		})
+		t.Run("ask_longer_"+name, func(t *testing.T) {
+			transport := &failingBodies{size: maxIdpAnswer + 1, err: readErr}
+			err := ask(t.Context(), transport)
+			var he *httperror.Error
+			require.True(t, errors.As(err, &he))
+			assert.Equal(t, http.StatusServiceUnavailable, he.HTTPStatus)
+			assert.Equal(t, codes.Unavailable, status.Code(err))
+			assert.Equal(t, userInfoUnread, he.Message)
+			assert.Equal(t, callUserInfo+" "+long, he.Cause().Error())
+		})
+	}
+
+	// at the limit the answer is not too long: it was not read
+	t.Run("exchange_at_the_limit", func(t *testing.T) {
+		transport := &failingBodies{size: maxIdpAnswer, err: io.ErrUnexpectedEOF}
+		c := conf()
+		_, err := exchangeCode(t.Context(), &http.Client{Timeout: idpWait, Transport: transport}, c, code)
+		he := requireAnswer(t, err, http.StatusServiceUnavailable, codes.Unavailable, exchangeUnavailable, code, c.ClientSecret)
+		assert.Equal(t,
+			fmt.Sprintf("token endpoint %s did not answer: %s (*url.Error: *errors.errorString)", endpoint, callClosed),
+			he.Cause().Error())
+		assert.Equal(t, int32(2), transport.requests.Load(), "sent again, as the library does")
+	})
+	t.Run("ask_at_the_limit", func(t *testing.T) {
+		err := ask(t.Context(), &failingBodies{size: maxIdpAnswer, err: io.ErrUnexpectedEOF})
+		var he *httperror.Error
+		require.True(t, errors.As(err, &he))
+		assert.Equal(t, http.StatusServiceUnavailable, he.HTTPStatus)
+		assert.Equal(t,
+			fmt.Sprintf("user info endpoint %s answered HTTP 200, content type %s, %d bytes: %s: %s (*errors.errorString)",
+				endpoint, header.ApplicationJSON, maxIdpAnswer, answerNotRead, callClosed),
+			he.Cause().Error())
+	})
+
+	// the request ended while the last bytes came: HTTP 408, with the
+	// answer that is too long as the cause
+	t.Run("exchange_longer_request_ended", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		transport := &failingBodies{size: maxIdpAnswer + 1, err: context.Canceled}
+		c := conf()
+		_, err := exchangeCode(ctx, &http.Client{Timeout: idpWait, Transport: transport}, c, code)
+		he := requireAnswer(t, err, http.StatusRequestTimeout, codes.DeadlineExceeded, exchangeUnavailable, code, c.ClientSecret)
+		assert.Equal(t, callToken+" "+long, he.Cause().Error())
+		assert.Equal(t, int32(1), transport.requests.Load(), "not sent again")
+	})
+	t.Run("ask_longer_request_ended", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		err := ask(ctx, &failingBodies{size: maxIdpAnswer + 1, err: context.Canceled})
+		var he *httperror.Error
+		require.True(t, errors.As(err, &he))
+		assert.Equal(t, http.StatusRequestTimeout, he.HTTPStatus)
+		assert.Equal(t, userInfoUnread, he.Message)
+		assert.Equal(t, callUserInfo+" "+long, he.Cause().Error())
+	})
 }
 
 // closeCounter is a transport that counts the bodies of the answers it
@@ -884,7 +1052,9 @@ func Test_exchangeCode_EndpointText(t *testing.T) {
 
 // Test_userValueClass checks which ID and which name of a user of an identity
 // provider the service takes: not empty, within the limit of the column, and
-// without a control character
+// without a control character, the replacement character, a separator of
+// lines or paragraphs, a bidirectional control or a byte order mark; the
+// joiners and the spaces of a name are taken
 func Test_userValueClass(t *testing.T) {
 	t.Parallel()
 	const limit = xdb.MaxLenForName
@@ -909,6 +1079,37 @@ func Test_userValueClass(t *testing.T) {
 		{"delete", "a\x7fb", valueControl},
 		{"c1_control", "a\u0085b", valueControl},
 		{"not_utf8", "a\xffb", valueControl},
+		// what a decoder writes for bytes that are no UTF-8
+		{"replacement_character", "a\ufffdb", valueReplaced},
+		{"replacement_character_alone", "\ufffd", valueReplaced},
+		// the separators of lines and paragraphs
+		{"line_separator", "a\u2028b", valueHidden},
+		{"paragraph_separator", "a\u2029b", valueHidden},
+		// the bidirectional controls
+		{"arabic_letter_mark", "a\u061cb", valueHidden},
+		{"left_to_right_mark", "a\u200eb", valueHidden},
+		{"right_to_left_mark", "a\u200fb", valueHidden},
+		{"left_to_right_embedding", "a\u202ab", valueHidden},
+		{"right_to_left_embedding", "a\u202bb", valueHidden},
+		{"pop_directional_formatting", "a\u202cb", valueHidden},
+		{"left_to_right_override", "a\u202db", valueHidden},
+		{"right_to_left_override", "a\u202eb", valueHidden},
+		{"left_to_right_isolate", "a\u2066b", valueHidden},
+		{"right_to_left_isolate", "a\u2067b", valueHidden},
+		{"first_strong_isolate", "a\u2068b", valueHidden},
+		{"pop_directional_isolate", "a\u2069b", valueHidden},
+		{"byte_order_mark", "\ufeffab", valueHidden},
+		{"byte_order_mark_inside", "a\ufeffb", valueHidden},
+		{"control_before_the_others", "a\u202eb\nc\ufffd", valueControl},
+		{"replacement_before_the_others", "a\u202eb\ufffd", valueReplaced},
+		// what a name of some scripts and an emoji have, and a space
+		{"zero_width_joiner", "👩\u200d💻 Dev", ""},
+		{"zero_width_non_joiner", "می\u200cخواهم", ""},
+		{"zero_width_space", "a\u200bb", ""},
+		{"variation_selector", "I ❤\ufe0f Go", ""},
+		{"no_break_space", "Zoë\u00a0Smith", ""},
+		{"ideographic_space", "山田\u3000太郎", ""},
+		{"right_to_left_letters", "דנה כהן", ""},
 	}
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
@@ -919,7 +1120,8 @@ func Test_userValueClass(t *testing.T) {
 
 // Test_loginAddressClass checks which address of a user of an identity
 // provider the service takes: one in the form of the address of a login by
-// email, within the limit, that is all that net/mail reads of it
+// email, within the limit, that is all that net/mail reads of it, and that
+// has no white space and only characters that are shown
 func Test_loginAddressClass(t *testing.T) {
 	t.Parallel()
 	const limit = xdb.MaxLenForEmail
@@ -940,13 +1142,43 @@ func Test_loginAddressClass(t *testing.T) {
 		{"carriage_return", "user@example.com\r", valueControl},
 		{"nul", "user\x00@example.com", valueControl},
 		{"not_utf8", "user\xff@example.com", valueControl},
+		{"letters_of_another_script", "josé@exämple.com", ""},
 		{"upper_case", "User@example.com", valueNotAddress},
-		{"space_before", " user@example.com", valueNotAddress},
-		{"space_after", "user@example.com ", valueNotAddress},
-		{"space_inside", "us er@example.com", valueNotAddress},
-		{"display_name", "user <user@example.com>", valueNotAddress},
+		// white space, anywhere
+		{"space_before", " user@example.com", valueSpace},
+		{"space_after", "user@example.com ", valueSpace},
+		{"space_inside", "us er@example.com", valueSpace},
+		{"no_break_space_inside", "us\u00a0er@example.com", valueSpace},
+		{"no_break_space_after", "user@example.com\u00a0", valueSpace},
+		{"en_quad", "us\u2000er@example.com", valueSpace},
+		{"narrow_no_break_space", "us\u202fer@example.com", valueSpace},
+		{"ideographic_space", "user@exa\u3000mple.com", valueSpace},
+		// what a decoder writes for bytes that are no UTF-8
+		{"replacement_character", "us\ufffder@example.com", valueReplaced},
+		// what is not shown, or changes the direction of the text
+		{"line_separator", "us\u2028er@example.com", valueHidden},
+		{"paragraph_separator", "us\u2029er@example.com", valueHidden},
+		{"soft_hyphen", "us\u00ader@example.com", valueHidden},
+		{"zero_width_space", "us\u200ber@example.com", valueHidden},
+		{"zero_width_non_joiner", "us\u200cer@example.com", valueHidden},
+		{"zero_width_joiner", "us\u200der@example.com", valueHidden},
+		{"word_joiner", "us\u2060er@example.com", valueHidden},
+		{"left_to_right_mark", "us\u200eer@example.com", valueHidden},
+		{"right_to_left_override", "us\u202eer@example.com", valueHidden},
+		{"first_strong_isolate", "user@\u2068example.com", valueHidden},
+		{"byte_order_mark", "\ufeffuser@example.com", valueHidden},
+		{"byte_order_mark_inside", "user@example\ufeff.com", valueHidden},
+		{"tag_character", "us\U000e0041er@example.com", valueHidden},
+		{"variation_selector", "us\ufe0fer@example.com", valueHidden},
+		{"combining_grapheme_joiner", "us\u034fer@example.com", valueHidden},
+		{"hangul_filler", "us\u3164er@example.com", valueHidden},
+		{"private_use", "us\ue000er@example.com", valueHidden},
+		{"not_a_character", "us\uffffer@example.com", valueHidden},
+		{"display_name", "user <user@example.com>", valueSpace},
+		{"display_name_without_a_space", "user<user@example.com>", valueNotAddress},
 		{"angle_brackets", "<user@example.com>", valueNotAddress},
-		{"comment", "user@example.com (the user)", valueNotAddress},
+		{"comment", "user@example.com (the user)", valueSpace},
+		{"comment_without_a_space", "user@example.com(user)", valueNotAddress},
 		{"quoted", `"user"@example.com`, valueNotAddress},
 		{"two_addresses", "user@example.com,other@example.com", valueNotAddress},
 		{"no_domain", "user", valueNotAddress},
