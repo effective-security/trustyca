@@ -122,7 +122,8 @@ func Test_CleanupOrg(t *testing.T) {
 
 // Test_CleanupOrg_ParentCA imports a CRL of a CA of the parent test in the org
 // of a subtest: the record of the CRL is there for the subtests that follow, and
-// goes when the parent ends
+// goes when the parent ends. A run that filters the import out (-run, -skip)
+// has nothing to check
 func Test_CleanupOrg_ParentCA(t *testing.T) {
 	var ikid string
 	t.Run("parent", func(t *testing.T) {
@@ -134,9 +135,13 @@ func Test_CleanupOrg_ParentCA(t *testing.T) {
 			require.NoError(t, err)
 			ikid = row.Skid
 		})
-		assert.Equal(t, 1, lastCrls(t, ikid))
+		if ikid != "" {
+			assert.Equal(t, 1, lastCrls(t, ikid))
+		}
 	})
-	require.NotEmpty(t, ikid)
+	if ikid == "" {
+		t.Skip("the import did not run")
+	}
 	assert.Zero(t, lastCrls(t, ikid))
 }
 
@@ -159,6 +164,11 @@ func Test_OrgGuard(t *testing.T) {
 	org, err := guarded.RegisterOrg(ctx, &model.Org{Name: "Test_OrgGuard Left"}, owner.ID.UInt64())
 	require.NoError(t, err)
 	orgID := org.ID.UInt64()
+	// the test under check has no cleanup; this one does, from the moment the
+	// org is there
+	checked := &cleanupTB{TB: t}
+	testutils.CleanupOrg(checked, provider, orgID)
+	t.Cleanup(checked.end)
 	event, err := guarded.CreateEvent(ctx, &model.Event{
 		Type:   pb.EventType_UserSignedIn,
 		Source: "test",
@@ -171,10 +181,6 @@ func Test_OrgGuard(t *testing.T) {
 		assert.NoError(t, err)
 	}
 	t.Cleanup(deleteEvent)
-	// the test under check has no cleanup; this one does
-	checked := &cleanupTB{TB: t}
-	testutils.CleanupOrg(checked, provider, orgID)
-	t.Cleanup(checked.end)
 
 	left, err := guard.Left(ctx, provider)
 	require.NoError(t, err)
