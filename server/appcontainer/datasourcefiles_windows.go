@@ -35,20 +35,31 @@ func driverHome() string {
 	return filepath.Join(data, "postgresql")
 }
 
-// driverPassfileName is the path of driverPassfile as the messages have it
-const driverPassfileName = driverFolder + passfileName
+// homeFolder is the folder of homeFile as the messages have it
+const homeFolder = driverFolder
 
-// passfileName is the name of the default file of the passwords
-const passfileName = ".pgpass"
+// What the errors of a service have of its default file, and of a user without a
+// folder for it
+const (
+	defaultServiceFile = `the file postgresql\` + serviceFileName + " of the folder named by APPDATA"
+	homeNotKnown       = "APPDATA is not set or is empty"
+)
 
-// driverPassfile returns the path of the default file of the passwords of the
-// driver, or an empty string when it finds none
-func driverPassfile() string {
+// homeFile returns the path of a default file of the driver that is not one of
+// the TLS, or an empty string when it finds no home. On Windows the folder is
+// the one of the files of the TLS.
+func homeFile(name string) string {
 	home := driverHome()
 	if home == "" {
 		return ""
 	}
-	return filepath.Join(home, passfileName)
+	return filepath.Join(home, name)
+}
+
+// openNoWait opens a file to read it. The open of a pipe does not wait for its
+// other end on Windows: it fails when there is none.
+func openNoWait(path string) (*os.File, error) {
+	return os.Open(path)
 }
 
 // nullDevicePath is the null device as a device path
