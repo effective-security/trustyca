@@ -96,7 +96,7 @@ func TestService_EndToEnd(t *testing.T) {
 	t.Cleanup(func() { _, _ = provider.DeleteUserByEmail(ctx, login.Email) })
 	org, err := provider.RegisterOrg(ctx, &model.Org{Name: "E2E Org"}, owner.ID.UInt64())
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = provider.DeleteOrg(ctx, org.ID.UInt64()) })
+	testutils.CleanupOrg(t, provider, org.ID.UInt64())
 	orgID := org.ID.String()
 
 	// the service answers for its issuers only: a CA made outside it is

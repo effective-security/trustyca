@@ -65,7 +65,8 @@ func TestMain(m *testing.M) {
 // setupOwnerAndOrg sets up an owner and an org for testing.
 // The owner is a user who is logged in and the org is an org that the owner has created.
 // The owner and org are returned for use in the test.
-// The owner and org are cleaned up after the test.
+// The owner and org are cleaned up after the test, which fails when it leaves
+// rows of the org (testutils.CleanupOrg).
 func setupOwnerAndOrg(t *testing.T, namePrefix string) (*model.User, *model.Org) {
 	t.Helper()
 	ownerID := provider.NextID()
@@ -86,10 +87,7 @@ func setupOwnerAndOrg(t *testing.T, namePrefix string) (*model.User, *model.Org)
 	org := &model.Org{Name: namePrefix + " Org"}
 	org, err = provider.RegisterOrg(ctx, org, owner.ID.UInt64())
 	require.NoError(t, err)
-	t.Cleanup(func() {
-		_, err := provider.DeleteOrg(ctx, org.ID.UInt64())
-		assert.NoError(t, err)
-	})
+	testutils.CleanupOrg(t, provider, org.ID.UInt64())
 
 	return owner, org
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,20 +23,17 @@ func Test_Org(t *testing.T) {
 	}
 	login, user, err := provider.LoginUser(ctx, login)
 	require.NoError(t, err)
-	defer func() {
+	t.Cleanup(func() {
 		_, err := provider.DeleteUserByEmail(ctx, login.Email)
 		assert.NoError(t, err)
-	}()
+	})
 
 	org := &model.Org{
 		Name: "Test Org",
 	}
 	org, err = provider.RegisterOrg(ctx, org, user.ID.UInt64())
 	require.NoError(t, err)
-	defer func() {
-		_, err := provider.DeleteOrg(ctx, org.ID.UInt64())
-		assert.NoError(t, err)
-	}()
+	testutils.CleanupOrg(t, provider, org.ID.UInt64())
 	assert.Equal(t, pb.ItemStatus_Active, org.Status)
 
 	org2, err := provider.GetOrg(ctx, org.ID.UInt64())
@@ -132,17 +130,14 @@ func Test_UpdateOrg(t *testing.T) {
 	}
 	_, user, err := provider.LoginUser(ctx, login)
 	require.NoError(t, err)
-	defer func() {
+	t.Cleanup(func() {
 		_, err := provider.DeleteUserByEmail(ctx, login.Email)
 		assert.NoError(t, err)
-	}()
+	})
 
 	org, err := provider.RegisterOrg(ctx, &model.Org{Name: "Original Name"}, user.ID.UInt64())
 	require.NoError(t, err)
-	defer func() {
-		_, err := provider.DeleteOrg(ctx, org.ID.UInt64())
-		assert.NoError(t, err)
-	}()
+	testutils.CleanupOrg(t, provider, org.ID.UInt64())
 
 	updated, err := provider.UpdateOrg(ctx, &query.UpdateOrgRequest{ID: org.ID.UInt64(), Name: "Updated Name", Description: "Updated description"})
 	require.NoError(t, err)

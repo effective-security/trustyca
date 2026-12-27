@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net"
 	"net/http"
@@ -53,7 +54,7 @@ var (
 	httpAddr   string
 	// testDb and testDp are the DB and data protection of the test
 	// server, for fixtures and to read the events it records
-	testDb db.OrgsDb
+	testDb *eventsDb
 	testDp dataprotection.Provider
 	// testCfg is the configuration of the service. A test that changes it
 	// must not call t.Parallel, as for BaseURL.
@@ -92,8 +93,8 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(errors.WithStack(err))
 	}
-	err = container.Invoke(func(orgsDb db.OrgsDb, dp dataprotection.Provider, svcCfg *config.Configuration) {
-		testDb = orgsDb
+	err = container.Invoke(func(provider db.Provider, dp dataprotection.Provider, svcCfg *config.Configuration) {
+		testDb = &eventsDb{Provider: provider}
 		testDp = dp
 		testCfg = svcCfg
 	})
@@ -114,6 +115,10 @@ func TestMain(m *testing.M) {
 	if err != nil || testServer == nil {
 		panic(errors.WithStack(err))
 	}
+
+	// the service records its events through the DB of the tests, which
+	// deletes the ones that go with no org
+	testServer.Service(auth.ServiceName).(*auth.Service).SetDb(testDb)
 
 	// no test asks the DNS: a test of the login by email has a lookup of
 	// its own (WithMXLookup)
@@ -140,6 +145,11 @@ func TestMain(m *testing.M) {
 
 	// cleanup
 	testServer.Close()
+	err = testDb.deleteEvents()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "unable to delete the events of the tests: %+v\n", err)
+		rc = 1
+	}
 	closer.Close()
 
 	time.Sleep(time.Second)

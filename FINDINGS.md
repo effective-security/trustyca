@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-107.
+not, since an item is removed when it is fixed. The next free ID is F-117.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -36,9 +36,9 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-095 | server/app: App.dryRun; server/tasks: the factories; server/service/aia: Factory | What the function of a factory refuses passes the dry run | correctness | LOW      | Open           |
 | F-096 | internal/ca: NewRegistry, NewOrgKeyProviders | The caches of the issuer registry run until the process ends | correctness | LOW      | Open           |
 | F-098 | server/service/backend: SignCertificate | A certificate whose row the database refuses is signed first | correctness | MEDIUM   | Open           |
-| F-101 | internal/db/pgsql: Test_Ceremony, Test_Ceremony_Concurrent, Test_Issuer_Responder; server/service/backend: TestService_Ceremony_EndToEnd, TestService_OrgKeyProviders_Changed, TestService_OrgKeyProviders_OpenRole | Tests over the configured DB leave ceremonies and a profile of deleted orgs behind | test gap    | LOW      | Open           |
 | F-102 | server/appcontainer: provideCrypto, provideDb; porto/gserver: the TLS files of a listener | The form of some settings that name a file is not checked before they are read | correctness | LOW      | Open           |
 | F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
+| F-115 | server/service/auth: Test_CallbackHandler, the other tests that sign in a fixed address; server/service/auth/testdata | The auth tests keep the users of their fixed addresses in the DB | test gap    | LOW      | Open           |
 
 ## Details
 
@@ -333,28 +333,6 @@ signed and counted (`CACertIssued`), and is neither stored nor returned. Fix:
 check the row over a preview before the signature, and decide whether an empty
 subject is stored.
 
-### F-101: Tests over the configured DB leave ceremonies and a profile of deleted orgs behind
-
-Every run of the suites of `internal/db/pgsql` and `server/service/backend`
-leaves 15 rows in `ceremony`, 30 in `ceremony_approval` and one in
-`certificate_profile`, all of orgs that the tests deleted. `Test_Ceremony` and
-`Test_Ceremony_Concurrent` leave seven ceremonies,
-`TestService_Ceremony_EndToEnd` three, `TestService_OrgKeyProviders_Changed`
-four and `TestService_OrgKeyProviders_OpenRole` one, each with its approvals;
-`Test_Issuer_Responder` registers the profile `ocsp` of a project and does not
-delete it. The cleanups of these tests delete the org, and neither table goes
-with it: `ceremony` and `certificate_profile` have an `org_id` without a
-foreign key, `DeleteOrg` deletes the events, the invitations, the memberships
-and the projects, and the DB has no method that deletes a ceremony (the rows of
-`ceremony_approval` go with their ceremony only). `orgProvidersEnv.cleanup`
-deletes the issuers, the roots, the profiles and the key providers of its org,
-not its ceremonies; only `TestService_RegisterCheck_EndToEnd` removes the
-ceremonies of its org, with a statement of its own. A development DB that is
-not recreated grows with every run, and a test that reads these tables across
-orgs would see the rows of earlier runs. Fix: remove the ceremonies of the org
-in the cleanup of these tests, with one helper for the statement, and the
-profile in `Test_Issuer_Responder`.
-
 ### F-102: The form of some settings that name a file is not checked
 
 `config.CheckPath` refuses the value of a setting that names a file or a folder
@@ -389,3 +367,16 @@ Decide on one answer, or document the two. To weigh: how much the answer of
 either route should say; what the user of a refused login needs to read; and
 the clients that depend on the status or the text of either route today. The
 README changes with the decision.
+
+### F-115: The auth tests keep the users of their fixed addresses in the DB
+
+The tests of `server/service/auth` that sign in the user of a file in
+`testdata`, or the default user of the `local` provider, use the same three
+addresses in every run and do not delete the rows. The first run on a new
+database leaves three rows in `user` and three in `login`; later runs sign the
+same users in again, so the number does not grow. The result of a login
+depends on the earlier runs: only the first one is a sign-up. Deleting the
+users at the end is not safe while another run uses the same database and
+signs the same addresses in. Fix: have the stub of the identity provider answer
+an address that no other test uses, as `newEmail` makes one, and delete the
+user with `deleteUserOnCleanup`.

@@ -18,6 +18,17 @@
 //	ca := testutils.NewTestCA(t, "Test L2", root)
 //	crt := ca.Issue(t, "peer.example.com", notBefore, notAfter)
 //
+// CleanupOrg deletes an org of a test over the configured DB when the test
+// ends, and fails the test when a table still has a row of it. Every such test
+// calls it where it registers the org, before it makes anything in it:
+//
+//	org, err := provider.RegisterOrg(ctx, &model.Org{Name: "Test"}, owner.ID.UInt64())
+//	require.NoError(t, err)
+//	testutils.CleanupOrg(t, provider, org.ID.UInt64())
+//
+// The cleanups registered after it run before it, and delete the issuers, the
+// profiles and the other rows of the test. OrgRows counts the rows of an org.
+//
 // CheckGolden compares output a test suite captured with a golden file:
 //
 //	testutils.CheckGolden(t, "testdata/prints_TestRpc.txt", entries)
