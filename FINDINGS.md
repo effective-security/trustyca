@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-136.
+not, since an item is removed when it is fixed. The next free ID is F-146.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -42,8 +42,8 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-125 | internal/db: New; xdb/migrate: Migrate | A migration that fails with the words "no change" in its error is taken for a DB that is up to date | correctness | LOW      | Open           |
 | F-130 | server/service/auth: handleToken, exchangeCode, grantRefused; golang.org/x/oauth2: Config.Exchange | A code exchange that fails is sent to the token endpoint twice | correctness | LOW      | Open           |
 | F-131 | server/service/auth: clientForMX, providerForEmail | A login by email whose MX lookup fails is answered as an address with no provider | correctness | LOW      | Needs Decision |
-| F-132 | server/service/auth: GetUserInfo, getGithubEmail | The answer of an identity provider for the user is read and logged without a limit | correctness | LOW      | Open           |
 | F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open | A file of the DB connection that is replaced after its check is not seen | correctness | LOW      | Open           |
+| F-145 | server/service/auth: CallbackHandler, writeOauthError | The log of a login that the identity provider refused on the callback has the description of the request | correctness | LOW      | Needs Decision |
 
 ## Details
 
@@ -439,15 +439,6 @@ the callback (`idpUnavailable`). To decide, with F-105: whether a lookup that
 failed is Unavailable on each route, and what tells it from a domain without
 mail exchangers (`net.DNSError.IsNotFound`).
 
-### F-132: The answer of an identity provider for the user is read and logged without a limit
-
-`GetUserInfo` and `getGithubEmail` read the body of the answer with
-`io.ReadAll`, and the cause of an answer whose status is not 200 has the whole
-body, which `writeOauthError` logs. The code exchange reads 1 MiB at most (the
-library) and its cause has the status and the OAuth error only
-(`exchangeAnswer`). Fix: bound the read (`io.LimitReader`) and the part of the
-body that the cause keeps.
-
 ### F-135: A file of the DB connection that is replaced after its check is not seen
 
 The files of the connection to the DB (the ones of the TLS, the file of the
@@ -461,3 +452,14 @@ and changed back before that, and the connections that the pool opens later. The
 process does not replace these files itself. Fix: the driver would have to take
 files that are open already, or a limit of time for the open; lib/pq v1.12.3 has
 neither.
+
+### F-145: The log of a login that the identity provider refused on the callback has the description of the request
+
+`CallbackHandler` takes `error` and `error_description` from the request of the
+callback, which the browser of the user sends for the identity provider, and
+`writeOauthError` logs the description as it came (`reason` `login_failed`) and
+passes it on to the redirect URI of the client. The answers of an identity
+provider to the calls of the service are logged by their shape only (the
+endpoint, the status, the size, the class of the failure), and this text is not.
+Fix: log the code when it is one of `oauthErrorCodes` and the length of the
+description. Decision: whether the client still gets the description as it came.

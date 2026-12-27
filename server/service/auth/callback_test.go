@@ -112,8 +112,9 @@ func TestGetUserInfo(t *testing.T) {
 		// the answer of the IdP is in the cause only
 		assert.Equal(t, "unable to get user info", he.Message)
 		require.Error(t, he.Cause())
-		assert.Contains(t, he.Cause().Error(), "401 Unauthorized")
-		assert.Contains(t, he.Cause().Error(), "Bad credentials")
+		assert.Equal(t,
+			"user info endpoint "+server.URL+"/userinfo answered HTTP 401, content type text/plain, 30 bytes: the status is not 200",
+			he.Cause().Error())
 	})
 }
 

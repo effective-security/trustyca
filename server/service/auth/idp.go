@@ -1,17 +1,20 @@
 package auth
 
 import (
-	"cmp"
+	"bytes"
 	"context"
-	"encoding/base64"
+	"crypto/tls"
 	stderrors "errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/porto/xhttp/header"
 	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/pb"
 	"golang.org/x/oauth2"
@@ -29,12 +32,224 @@ const (
 	// not return the addresses of the user
 	emailsUnavailable = "unable to get user emails"
 
-	// maxAnswerText is how much of a text of the answer of an identity
-	// provider is kept for the log
-	maxAnswerText = 200
-	// redactedText stands in a text of the log for a value that no log has
-	redactedText = "[redacted]"
+	// userInfoUnavailable is the message of a login whose identity provider
+	// did not return the user, and userInfoUnread the one of a login whose
+	// answer for the user could not be read
+	userInfoUnavailable = "unable to get user info"
+	userInfoUnread      = "unable to decode user info"
+
+	// maxIdpAnswer is the longest body of an answer of an identity provider
+	// that the callback reads, in bytes: the limit of the library for the
+	// answer of a token endpoint. A body that is longer is no answer.
+	maxIdpAnswer = 1 << 20
+	// maxErrorTypes is how many types of an error and of what it wraps the
+	// log names
+	maxErrorTypes = 6
+	// otherText stands in the log for a value of an identity provider that
+	// is not one the log shows, and noneText for one that is not there
+	otherText = "[other]"
+	noneText  = "none"
+
+	// The calls of the callback to an identity provider, as the log names
+	// their endpoints
+	callToken     = "token"
+	callUserInfo  = "user info"
+	callUserEmail = "user emails"
 )
+
+// The classes of an answer of an identity provider that is not what was asked
+// for, as the log names them
+const (
+	answerNotOK      = "the status is not 200"
+	answerNotJSON    = "the body is not the JSON that was asked for"
+	answerTooLong    = "the body is longer than the limit"
+	answerNotRead    = "the body was not read"
+	answerNoAddress  = "no usable address"
+	answerNoToken    = "the body is no token"
+	answerNoAccess   = "the token has no access token"
+	answerNoOAuthErr = "no OAuth error"
+)
+
+// The classes of a call to an identity provider that failed without an
+// answer, as the log names them
+const (
+	callCanceled   = "canceled"
+	callTimedOut   = "timed out"
+	callNoHost     = "the host was not resolved"
+	callNoTrust    = "the certificate was not verified"
+	callRefused    = "connection refused"
+	callClosed     = "connection closed"
+	callFailedText = "failed"
+)
+
+// logMediaTypes are the media types of an answer of an identity provider that
+// the log names; any other one is otherText
+var logMediaTypes = []string{
+	header.ApplicationJSON,
+	"application/problem+json",
+	"application/x-www-form-urlencoded",
+	"application/xml",
+	"text/html",
+	header.TextPlain,
+	"text/xml",
+}
+
+// oauthErrors are the OAuth error codes of a token endpoint that the log
+// names: the ones of RFC 6749 (sections 5.2 and 4.1.2.1), of OpenID Connect
+// and of RFC 9449, and the ones with which the providers of a login refuse a
+// code exchange. Any other one is otherText: add a code here to see it.
+var oauthErrors = []string{
+	pb.OAuthErrorInvalidRequest,
+	"invalid_client",
+	"invalid_grant",
+	pb.OAuthErrorUnauthorizedClient,
+	"unsupported_grant_type",
+	pb.OAuthErrorInvalidScope,
+	pb.OAuthErrorAccessDenied,
+	pb.OAuthErrorUnsupportedResponseType,
+	pb.OAuthErrorServerError,
+	pb.OAuthErrorTemporarilyUnavailable,
+	"interaction_required",
+	"login_required",
+	"consent_required",
+	"account_selection_required",
+	"invalid_dpop_proof",
+	"use_dpop_nonce",
+	"bad_verification_code",
+	"incorrect_client_credentials",
+	"redirect_uri_mismatch",
+	"unverified_user_email",
+	"slow_down",
+}
+
+// libraryFailures are the texts with which golang.org/x/oauth2 starts the
+// errors of a code exchange that have no type, and the class of each. The
+// text of such an error may go on with what the provider sent, so the log has
+// the class only: one of these, whatever follows the start.
+var libraryFailures = []struct {
+	start string
+	class string
+}{
+	{"oauth2: cannot fetch token", answerNotRead},
+	{"oauth2: cannot parse json", answerNoToken},
+	{"oauth2: cannot parse response", answerNoToken},
+	{"oauth2: server response missing access_token", answerNoAccess},
+}
+
+// idpAnswer is what an error or a log line says of an answer of an identity
+// provider: which call it answered, the endpoint that was asked, which is
+// the one of the configuration, and its shape. It has nothing that the
+// provider wrote: no part of the body, no text of a header, no reason of the
+// status. The body of an answer for a user is personal data, and the one of
+// a provider that fails is anything.
+type idpAnswer struct {
+	call     string
+	endpoint string
+	// status is the HTTP status code
+	status int
+	// mediaType is the media type of the answer when it is one of
+	// logMediaTypes, otherText or noneText
+	mediaType string
+	// size is the number of bytes of the body that were read, at most one
+	// more than maxIdpAnswer
+	size int
+}
+
+// String returns the answer for the log
+func (a *idpAnswer) String() string {
+	size := fmt.Sprintf("%d bytes", a.size)
+	if a.size > maxIdpAnswer {
+		size = fmt.Sprintf("more than %d bytes", maxIdpAnswer)
+	}
+	return fmt.Sprintf("%s endpoint %s answered HTTP %d, content type %s, %s",
+		a.call, a.endpoint, a.status, a.mediaType, size)
+}
+
+// failure returns the cause of a login whose answer of an identity provider
+// is not what was asked for: the answer and the class of the failure, with
+// the types of err when an error says so
+func (a *idpAnswer) failure(class string, err error) error {
+	if err != nil {
+		return errors.Newf("%s: %s (%s)", a, class, errorTypes(err))
+	}
+	return errors.Newf("%s: %s", a, class)
+}
+
+// answerMediaType returns the media type of an answer of an identity provider
+// for the log: the one of its Content-Type when it is one of logMediaTypes,
+// noneText without the header and otherText for anything else, since the
+// header is a text of the provider
+func answerMediaType(h http.Header) string {
+	value := h.Get(header.ContentType)
+	if value == "" {
+		return noneText
+	}
+	mediaType, _, _ := strings.Cut(value, ";")
+	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
+	if slices.Contains(logMediaTypes, mediaType) {
+		return mediaType
+	}
+	return otherText
+}
+
+// callFailure returns the cause of a login whose call to an identity provider
+// got no answer: the call, the endpoint, the class of the failure and the
+// types of the error, and never its text. The error of an HTTP client may
+// have what the other side sent (the names of a certificate, the bytes of an
+// answer that is not HTTP), and the one of the library the value of the
+// provider that it could not decode.
+func callFailure(call, endpoint string, err error) error {
+	return errors.Newf("%s endpoint %s did not answer: %s (%s)",
+		call, endpoint, failureClass(err), errorTypes(err))
+}
+
+// failureClass returns the class of an error of a call to an identity
+// provider that is no answer, by its type, and for the errors of the library
+// that have none by the start of their text (libraryFailures). It is one of
+// the texts of this package.
+func failureClass(err error) string {
+	var (
+		timed net.Error
+		host  *net.DNSError
+		trust *tls.CertificateVerificationError
+	)
+	switch {
+	case stderrors.Is(err, context.Canceled):
+		return callCanceled
+	case stderrors.Is(err, context.DeadlineExceeded), stderrors.As(err, &timed) && timed.Timeout():
+		return callTimedOut
+	case stderrors.As(err, &host):
+		return callNoHost
+	case stderrors.As(err, &trust):
+		return callNoTrust
+	case stderrors.Is(err, syscall.ECONNREFUSED):
+		return callRefused
+	case stderrors.Is(err, syscall.ECONNRESET), stderrors.Is(err, io.EOF), stderrors.Is(err, io.ErrUnexpectedEOF):
+		return callClosed
+	}
+	text := err.Error()
+	for _, known := range libraryFailures {
+		if strings.HasPrefix(text, known.start) {
+			return known.class
+		}
+	}
+	return callFailedText
+}
+
+// errorTypes returns the types of an error and of what it wraps, the
+// outermost first, at most maxErrorTypes of them: names of the code, which
+// tell an operator what failed where the text of the error cannot be shown
+func errorTypes(err error) string {
+	var types []string
+	for range maxErrorTypes {
+		if err == nil {
+			break
+		}
+		types = append(types, fmt.Sprintf("%T", err))
+		err = stderrors.Unwrap(err)
+	}
+	return strings.Join(types, ": ")
+}
 
 // idpUnavailable returns the answer of a login whose identity provider did not
 // answer a call of the callback, or answered what is no answer to it:
@@ -52,10 +267,56 @@ const (
 // The client gets msg. err is the cause, for the log of what answers the
 // request (writeOauthError), once; the caller passes nothing secret in it.
 func idpUnavailable(ctx context.Context, err error, msg string) error {
+	return idpNoAnswer(ctx, err, err, msg)
+}
+
+// idpNoAnswer is idpUnavailable for a call that failed with err, an error of
+// the HTTP client, whose text no log has: the answer is decided by err, and
+// its cause for the log is cause, which the caller made of the class and the
+// types of err (callFailure, idpAnswer.failure)
+func idpNoAnswer(ctx context.Context, err, cause error, msg string) error {
 	if ended := ctx.Err(); ended != nil && stderrors.Is(err, ended) {
-		return idpRequestEnded(ctx, err, msg)
+		return idpRequestEnded(ctx, cause, msg)
 	}
-	return httperror.NewGrpcFromCtx(ctx, codes.Unavailable, "%s", msg).WithCause(err)
+	return httperror.NewGrpcFromCtx(ctx, codes.Unavailable, "%s", msg).WithCause(cause)
+}
+
+// askIdp sends a request of the callback for the user to an identity provider
+// and returns the body of its answer, and the answer for the log. The answer
+// is one with HTTP 200 and a body of maxIdpAnswer bytes at most: the body is
+// read to one byte more than that and no further, so that an answer that is
+// longer, or that does not end, is known and is not parsed in part.
+//
+// The error is the answer of the login: Unavailable, or HTTP 408 when the
+// call failed because the request ended (idpNoAnswer), with askMsg for a call
+// without an answer and for a status that is not 200, and readMsg for a body
+// that could not be read or is longer than the limit. Its cause has no part
+// of the body and no text of the error (idpAnswer, callFailure).
+func (s *Service) askIdp(ctx context.Context, call string, req *http.Request, askMsg, readMsg string) ([]byte, *idpAnswer, error) {
+	endpoint := req.URL.String()
+	resp, err := s.idpClient().Do(req)
+	if err != nil {
+		return nil, nil, idpNoAnswer(ctx, err, callFailure(call, endpoint, err), askMsg)
+	}
+	defer resp.Body.Close()
+
+	answer := &idpAnswer{
+		call:      call,
+		endpoint:  endpoint,
+		status:    resp.StatusCode,
+		mediaType: answerMediaType(resp.Header),
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIdpAnswer+1))
+	answer.size = len(body)
+	switch {
+	case err != nil:
+		return nil, nil, idpNoAnswer(ctx, err, answer.failure(answerNotRead+": "+failureClass(err), err), readMsg)
+	case answer.size > maxIdpAnswer:
+		return nil, nil, idpUnavailable(ctx, answer.failure(answerTooLong, nil), readMsg)
+	case resp.StatusCode != http.StatusOK:
+		return nil, nil, idpUnavailable(ctx, answer.failure(answerNotOK, nil), askMsg)
+	}
+	return body, answer, nil
 }
 
 // idpRequestEnded returns the answer of a login whose call of an identity
@@ -74,7 +335,7 @@ func exchangeCode(ctx context.Context, client *http.Client, conf *oauth2.Config,
 	// the exchange uses the client of the context
 	token, err := conf.Exchange(context.WithValue(ctx, oauth2.HTTPClient, exchangeClient(client)), code)
 	if err != nil {
-		return nil, exchangeFailure(ctx, conf, code, err)
+		return nil, exchangeFailure(ctx, conf.Endpoint.TokenURL, err)
 	}
 	if !token.Valid() {
 		return nil, idpUnavailable(ctx,
@@ -85,7 +346,8 @@ func exchangeCode(ctx context.Context, client *http.Client, conf *oauth2.Config,
 }
 
 // exchangeClient returns the client of a code exchange: a copy of client that
-// follows no redirect. The request of an exchange is for the token endpoint of
+// follows no redirect and takes no answer that is longer than maxIdpAnswer
+// (boundedAnswers). The request of an exchange is for the token endpoint of
 // the configuration and for no other URL: an endpoint that redirects has not
 // answered the exchange, and the redirect is returned as the answer it is, an
 // *oauth2.RetrieveError with its status.
@@ -94,7 +356,61 @@ func exchangeClient(client *http.Client) *http.Client {
 	bounded.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
+	next := client.Transport
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	bounded.Transport = &boundedAnswers{next: next}
 	return &bounded
+}
+
+// answerTooLongError is the error of a code exchange whose token endpoint
+// answered a body that is longer than maxIdpAnswer. It has the shape of the
+// answer, for the log.
+type answerTooLongError struct {
+	// status is the HTTP status code of the answer, and mediaType its media
+	// type as answerMediaType returns it
+	status    int
+	mediaType string
+}
+
+// Error returns the class of the failure
+func (e *answerTooLongError) Error() string {
+	return answerTooLong
+}
+
+// boundedAnswers is the transport of a code exchange: it reads the body of
+// an answer itself, to one byte more than maxIdpAnswer and no further, and
+// returns the answer with the body it read, or an *answerTooLongError for a
+// body that is longer or does not end. The library reads the same number of
+// bytes and parses what it got, so without this it would take the start of a
+// longer answer for the answer. A body that is not read fails the call with
+// the error of the read, which keeps its type.
+type boundedAnswers struct {
+	next http.RoundTripper
+}
+
+// RoundTrip sends the request and reads the body of its answer
+func (b *boundedAnswers) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := b.next.RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIdpAnswer+1))
+	closeErr := resp.Body.Close()
+	switch {
+	case err != nil:
+		return nil, err
+	case len(body) > maxIdpAnswer:
+		return nil, &answerTooLongError{
+			status:    resp.StatusCode,
+			mediaType: answerMediaType(resp.Header),
+		}
+	case closeErr != nil:
+		return nil, closeErr
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	return resp, nil
 }
 
 // exchangeFailure returns the answer of a login whose code exchange failed,
@@ -107,65 +423,52 @@ func exchangeClient(client *http.Client) *http.Client {
 //     nothing: a failure of the provider (HTTP 5xx, 429, 408, the codes
 //     server_error and temporarily_unavailable), or a status that is not a
 //     success with a body that is no OAuth error;
-//   - any other error is no answer: the provider was not reached or took
-//     longer than the client waits (*url.Error), its body could not be read or
-//     is no token, or it has no access token. The library returns the last
-//     three without a type, and the first of them without the error it had.
+//   - any other error is no answer: the provider was not reached, took longer
+//     than the client waits, or its body could not be read or is longer than
+//     maxIdpAnswer (*url.Error, the last one with an *answerTooLongError), or
+//     the body is no token or has no access token, which the library returns
+//     without a type.
 //
 // The last two are idpUnavailable. An error that is no answer is the one of a
 // request that ended (idpRequestEnded) when the context of the request has
-// ended, whatever the error says: a body that is not read to its end because
-// the client left has no error of the context in it, and nothing else failed.
-// An answer is answered as what it says also for a request that ended.
+// ended, whatever the error says: nothing else failed. An answer is answered
+// as what it says also for a request that ended.
 //
-// The cause is for the log, and it is a text: it keeps no error of the
-// library or of the HTTP client, whose texts are not ours. For an answer it
-// has the HTTP status and the OAuth error of the provider (exchangeAnswer),
-// never the body, which the text of an *oauth2.RetrieveError has. For the
-// other errors it has the token endpoint and the text of the error, which may
-// repeat what the provider sent (a value that is no number, in the error of
-// the JSON decoder) or name a URL: it is cleaned as a text of an answer is
-// (answerText, exchangeSecrets).
-func exchangeFailure(ctx context.Context, conf *oauth2.Config, code string, err error) error {
-	tokenURL := conf.Endpoint.TokenURL
-	secrets := exchangeSecrets(conf, code)
+// The cause is for the log, and it is a text of this package: it keeps no
+// error of the library or of the HTTP client, and none of their texts, which
+// may have what the provider sent (the value that the JSON decoder could not
+// take, the URL of a redirect, the names of a certificate). For an answer it
+// has the token endpoint, the HTTP status, the media type, the size of the
+// body and the OAuth error code when that is one of oauthErrors
+// (exchangeAnswer); for the other errors the token endpoint, the class of the
+// failure and the types of the error (callFailure). Nothing of the provider
+// is in it, so nothing of the request that a provider repeats is: the code
+// and the secret of the client need no replacement.
+func exchangeFailure(ctx context.Context, tokenURL string, err error) error {
 	var answer *oauth2.RetrieveError
-	if !errors.As(err, &answer) {
-		cause := errors.Newf("token endpoint %s: %s", tokenURL, answerText(err.Error(), secrets))
+	if !stderrors.As(err, &answer) {
+		cause := callFailure(callToken, tokenURL, err)
+		var long *answerTooLongError
+		if stderrors.As(err, &long) {
+			shape := &idpAnswer{
+				call:      callToken,
+				endpoint:  tokenURL,
+				status:    long.status,
+				mediaType: long.mediaType,
+				size:      maxIdpAnswer + 1,
+			}
+			cause = shape.failure(answerTooLong, nil)
+		}
 		if ctx.Err() != nil {
 			return idpRequestEnded(ctx, cause, exchangeUnavailable)
 		}
 		return idpUnavailable(ctx, cause, exchangeUnavailable)
 	}
-	cause := exchangeAnswer(tokenURL, answer, secrets)
+	cause := exchangeAnswer(tokenURL, answer)
 	if grantRefused(answer) {
 		return httperror.Forbidden(exchangeRefused).WithCause(cause).WithContext(ctx)
 	}
 	return idpUnavailable(ctx, cause, exchangeUnavailable)
-}
-
-// exchangeSecrets returns the secrets of a code exchange in the forms in which
-// a text may repeat them, the longest first, since a form may be a part of
-// another: the code and the secret of the client as they are, as the library
-// sends them in the body of the request (url.QueryEscape) and as a path has
-// them (url.PathEscape), and the value of the Basic authorization, in which
-// the library sends the ID and the secret of the client, each escaped as in
-// the body.
-func exchangeSecrets(conf *oauth2.Config, code string) []string {
-	var secrets []string
-	if code != "" {
-		secrets = append(secrets, code, url.QueryEscape(code), url.PathEscape(code))
-	}
-	if secret := conf.ClientSecret; secret != "" {
-		inQuery := url.QueryEscape(secret)
-		credentials := url.QueryEscape(conf.ClientID) + ":" + inQuery
-		secrets = append(secrets, secret, inQuery, url.PathEscape(secret),
-			base64.StdEncoding.EncodeToString([]byte(credentials)))
-	}
-	slices.SortFunc(secrets, func(a, b string) int {
-		return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b))
-	})
-	return slices.Compact(secrets)
 }
 
 // grantRefused reports whether the answer of a token endpoint refuses the
@@ -205,32 +508,37 @@ func answerStatus(answer *oauth2.RetrieveError) int {
 }
 
 // exchangeAnswer returns the answer of a token endpoint that is no token, for
-// the log: its HTTP status and its OAuth error code and description, each cut
-// to maxAnswerText. The body is not there, since a provider may put anything
-// in it, and what a provider repeats of the secrets of the request
-// (exchangeSecrets) is replaced.
-func exchangeAnswer(tokenURL string, answer *oauth2.RetrieveError, secrets []string) error {
-	text := fmt.Sprintf("token endpoint %s answered HTTP %d", tokenURL, answerStatus(answer))
-	if answer.ErrorCode != "" {
-		text += fmt.Sprintf(": %q %q",
-			answerText(answer.ErrorCode, secrets),
-			answerText(answer.ErrorDescription, secrets))
+// the log: the endpoint, the HTTP status, the media type and the size of the
+// body (idpAnswer), and the OAuth error code (oauthErrorText). The
+// description of the error and the body are not there: both are free text of
+// the provider.
+func exchangeAnswer(tokenURL string, answer *oauth2.RetrieveError) error {
+	shape := &idpAnswer{
+		call:      callToken,
+		endpoint:  tokenURL,
+		status:    answerStatus(answer),
+		mediaType: noneText,
+		size:      len(answer.Body),
 	}
-	return errors.New(text)
+	if answer.Response != nil {
+		shape.mediaType = answerMediaType(answer.Response.Header)
+	}
+	if answer.ErrorCode == "" {
+		return shape.failure(answerNoOAuthErr, nil)
+	}
+	return shape.failure("OAuth error "+oauthErrorText(answer.ErrorCode), nil)
 }
 
-// answerText returns a text of the answer of an identity provider for the
-// log, without the secrets and no longer than maxAnswerText. The secrets are
-// replaced before the text is cut: a cut that came first could leave the start
-// of one at the end of the text.
-func answerText(text string, secrets []string) string {
-	for _, secret := range secrets {
-		if secret != "" {
-			text = strings.ReplaceAll(text, secret, redactedText)
-		}
+// oauthErrorText returns the OAuth error code of a token endpoint for the
+// log: the code when it is one of oauthErrors, and otherText for any other
+// one. The code tells an operator why a provider refused, and it is a text of
+// the provider all the same: a code that is only a short token could still be
+// a value of the request in an encoding of letters and digits. So the log has
+// a code of the list, which is a text of this package, or says that the code
+// is another one.
+func oauthErrorText(code string) string {
+	if slices.Contains(oauthErrors, code) {
+		return code
 	}
-	if len(text) > maxAnswerText {
-		text = text[:maxAnswerText] + "..."
-	}
-	return text
+	return otherText
 }

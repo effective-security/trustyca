@@ -2,14 +2,22 @@ package auth
 
 import (
 	"context"
+	stderrors "errors"
+	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
 	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/pkg/cache"
 	"github.com/effective-security/porto/pkg/discovery"
+	"github.com/effective-security/porto/xhttp/header"
+	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/xpki/v2/jwt/dpop"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
@@ -57,6 +65,92 @@ func (s *Service) WithOAuthProvider(p *oauth2client.Provider) *Service {
 	svc := *s
 	svc.oauthProvider = p
 	return &svc
+}
+
+// MaxIdpAnswer is the longest body of an answer of an identity provider that
+// the callback reads
+const MaxIdpAnswer = maxIdpAnswer
+
+// ErrorTexts returns every text of an error: its own and the verbose one, of
+// the error, of what it wraps and of the cause of an answer. The tests look
+// in it for what no error may have.
+func ErrorTexts(err error) string {
+	var b strings.Builder
+	for range 16 {
+		if err == nil {
+			break
+		}
+		fmt.Fprintf(&b, "%s\n%v\n%+v\n", err.Error(), err, err)
+		var he *httperror.Error
+		if stderrors.As(err, &he) && he.Cause() != nil {
+			cause := he.Cause()
+			fmt.Fprintf(&b, "%s\n%+v\n", cause.Error(), cause)
+		}
+		err = stderrors.Unwrap(err)
+	}
+	return b.String()
+}
+
+// PaddedJSON returns start, a run of one letter and end, size bytes long: a
+// JSON text of that size when start ends in a string and end closes it
+func PaddedJSON(start, end string, size int) string {
+	return start + strings.Repeat("x", size-len(start)-len(end)) + end
+}
+
+// EndlessBody is a handler of an identity provider of a test that answers
+// HTTP 200 with Start and then a body that does not end: it stops when the
+// client is gone, and after Limit bytes at the latest. With a Pause it sends a
+// byte at a time and waits in between. Came, when it is there, gets a value
+// once the head of an answer is sent.
+type EndlessBody struct {
+	Start string
+	Pause time.Duration
+	Limit int
+	Came  chan<- struct{}
+
+	sent   atomic.Int64
+	active atomic.Int32
+}
+
+// Sent returns the number of bytes of the bodies that the handler wrote, and
+// whether it is still writing one
+func (e *EndlessBody) Sent() (int64, bool) {
+	return e.sent.Load(), e.active.Load() > 0
+}
+
+// ServeHTTP writes the answer
+func (e *EndlessBody) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	e.active.Add(1)
+	defer e.active.Add(-1)
+	w.Header().Set(header.ContentType, header.ApplicationJSON)
+	_, _ = io.WriteString(w, e.Start)
+	rc := http.NewResponseController(w)
+	_ = rc.Flush()
+	if e.Came != nil {
+		select {
+		case e.Came <- struct{}{}:
+		default:
+		}
+	}
+	chunk := []byte(strings.Repeat("x", 32<<10))
+	if e.Pause > 0 {
+		chunk = chunk[:1]
+	}
+	for sent := 0; sent < e.Limit; sent += len(chunk) {
+		if _, err := w.Write(chunk); err != nil {
+			return
+		}
+		e.sent.Add(int64(len(chunk)))
+		if e.Pause == 0 {
+			continue
+		}
+		_ = rc.Flush()
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(e.Pause):
+		}
+	}
 }
 
 // WithIdpTimeout returns a copy of the service that ends a call to an
