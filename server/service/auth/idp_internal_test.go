@@ -2,11 +2,13 @@ package auth
 
 import (
 	"context"
-	stderrors "errors"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -31,7 +33,24 @@ const (
 	formContent = "application/x-www-form-urlencoded"
 	// idpWait bounds what a test of an identity provider waits for
 	idpWait = 30 * time.Second
+	// shortLimit is the time limit of a client of a test whose token endpoint
+	// does not answer, and requestLimit the deadline of the request of that
+	// test, which is not reached when the client has its limit
+	shortLimit   = 50 * time.Millisecond
+	requestLimit = 100 * shortLimit
 )
+
+// exchangeClientOf returns the client of the exchanges of a test, which ends a
+// call after limit and takes no proxy from the environment
+func exchangeClientOf(t *testing.T, limit time.Duration) *http.Client {
+	t.Helper()
+	transport := &http.Transport{}
+	t.Cleanup(transport.CloseIdleConnections)
+	return &http.Client{
+		Timeout:   limit,
+		Transport: transport,
+	}
+}
 
 // tokenEndpoint is the token endpoint of a test: it answers what the test
 // sets, and keeps the requests it got
@@ -58,6 +77,14 @@ func newTokenEndpoint(t *testing.T) *tokenEndpoint {
 	}))
 	t.Cleanup(e.srv.Close)
 	return e
+}
+
+// requests returns the number of requests that the endpoint got, the one that
+// asks included
+func (e *tokenEndpoint) requests() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.codes)
 }
 
 // answer sets what the endpoint answers from now on
@@ -128,6 +155,7 @@ func Test_exchangeCode(t *testing.T) {
 	t.Parallel()
 	endpoint := newTokenEndpoint(t)
 	conf := endpoint.config()
+	client := exchangeClientOf(t, idpWait)
 	// leaked stands for what a body may have that no log should
 	leaked := "leaked-" + certutil.RandomString(16)
 	page := "<html><body>" + leaked + "</body></html>"
@@ -185,7 +213,7 @@ func Test_exchangeCode(t *testing.T) {
 			endpoint.answer(tc.handler)
 			code := "code-" + certutil.RandomString(16)
 
-			token, err := exchangeCode(t.Context(), conf, code)
+			token, err := exchangeCode(t.Context(), client, conf, code)
 			assert.Nil(t, token)
 			if tc.exp == refused {
 				requireAnswer(t, err, http.StatusForbidden, codes.PermissionDenied, exchangeRefused, code, conf.ClientSecret, leaked)
@@ -198,7 +226,7 @@ func Test_exchangeCode(t *testing.T) {
 
 	t.Run("token", func(t *testing.T) {
 		endpoint.answer(answered(http.StatusOK, header.ApplicationJSON, `{"access_token":"at","token_type":"bearer","expires_in":3600}`))
-		token, err := exchangeCode(t.Context(), conf, "a-code")
+		token, err := exchangeCode(t.Context(), client, conf, "a-code")
 		require.NoError(t, err)
 		assert.Equal(t, "at", token.AccessToken)
 	})
@@ -207,12 +235,11 @@ func Test_exchangeCode(t *testing.T) {
 		down := *conf
 		down.Endpoint.TokenURL = "http://" + testutils.ClosedAddr(t) + "/token"
 		code := "code-" + certutil.RandomString(16)
-		token, err := exchangeCode(t.Context(), &down, code)
+		token, err := exchangeCode(t.Context(), client, &down, code)
 		assert.Nil(t, token)
 		he := requireAnswer(t, err, http.StatusServiceUnavailable, codes.Unavailable, exchangeUnavailable, code, conf.ClientSecret)
 		assert.Contains(t, he.Cause().Error(), down.Endpoint.TokenURL)
-		var dial *net.OpError
-		assert.True(t, errors.As(he.Cause(), &dial), "%v", he.Cause())
+		assert.Contains(t, he.Cause().Error(), "dial tcp")
 	})
 
 	// a provider that repeats the secrets of the request in its error
@@ -224,7 +251,7 @@ func Test_exchangeCode(t *testing.T) {
 			descr := "code " + r.FormValue("code") + " of " + conf.ClientSecret + " " + strings.Repeat("x", 2*maxAnswerText)
 			_, _ = io.WriteString(w, "error=invalid_grant&error_description="+descr)
 		})
-		_, err := exchangeCode(t.Context(), conf, code)
+		_, err := exchangeCode(t.Context(), client, conf, code)
 		he := requireAnswer(t, err, http.StatusForbidden, codes.PermissionDenied, exchangeRefused, code, conf.ClientSecret)
 		cause := he.Cause().Error()
 		assert.Contains(t, cause, `"invalid_grant" "code `+redactedText+` of `+redactedText)
@@ -264,19 +291,20 @@ func Test_exchangeCode_Slow(t *testing.T) {
 	t.Parallel()
 	endpoint, came := slowEndpoint(t)
 	conf := endpoint.config()
+	client := exchangeClientOf(t, idpWait)
 	const code = "the-code-of-the-login"
 
+	// the exchange ends at the time limit of the client it is given, long
+	// before the request does
 	t.Run("client_timeout", func(t *testing.T) {
-		// the time limit of idpClient, shorter
-		client := &http.Client{Timeout: 50 * time.Millisecond}
-		ctx := t.Context()
-		_, err := conf.Exchange(context.WithValue(ctx, oauth2.HTTPClient, client), code)
-		require.Error(t, err)
-		require.True(t, stderrors.Is(err, context.DeadlineExceeded), "%v", err)
-
-		he := requireAnswer(t, exchangeFailure(ctx, conf, code, err),
+		ctx, cancel := context.WithTimeout(t.Context(), requestLimit)
+		defer cancel()
+		token, err := exchangeCode(ctx, exchangeClientOf(t, shortLimit), conf, code)
+		assert.Nil(t, token)
+		he := requireAnswer(t, err,
 			http.StatusServiceUnavailable, codes.Unavailable, exchangeUnavailable, code, conf.ClientSecret)
 		assert.Contains(t, he.Cause().Error(), "Client.Timeout")
+		assert.NoError(t, ctx.Err(), "the request is still there")
 	})
 
 	t.Run("request_canceled", func(t *testing.T) {
@@ -292,15 +320,15 @@ func Test_exchangeCode_Slow(t *testing.T) {
 			}
 			cancel()
 		}()
-		token, err := exchangeCode(ctx, conf, code)
+		token, err := exchangeCode(ctx, client, conf, code)
 		assert.Nil(t, token)
 		requireAnswer(t, err, http.StatusRequestTimeout, codes.DeadlineExceeded, exchangeUnavailable, code, conf.ClientSecret)
 	})
 
 	t.Run("request_deadline", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), shortLimit)
 		defer cancel()
-		token, err := exchangeCode(ctx, conf, code)
+		token, err := exchangeCode(ctx, client, conf, code)
 		assert.Nil(t, token)
 		requireAnswer(t, err, http.StatusRequestTimeout, codes.DeadlineExceeded, exchangeUnavailable, code, conf.ClientSecret)
 	})
@@ -308,10 +336,298 @@ func Test_exchangeCode_Slow(t *testing.T) {
 	t.Run("request_ended_before", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		token, err := exchangeCode(ctx, conf, code)
+		token, err := exchangeCode(ctx, client, conf, code)
 		assert.Nil(t, token)
 		requireAnswer(t, err, http.StatusRequestTimeout, codes.DeadlineExceeded, exchangeUnavailable, code, conf.ClientSecret)
 	})
+}
+
+// headCounter is a transport that calls reached once the head of its answer
+// number at has come, before the client gets it: the body of that answer is
+// read after reached returns
+type headCounter struct {
+	base    http.RoundTripper
+	at      int
+	reached func()
+
+	mu    sync.Mutex
+	heads int
+}
+
+func (c *headCounter) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := c.base.RoundTrip(r)
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	c.heads++
+	heads := c.heads
+	c.mu.Unlock()
+	if heads == c.at {
+		c.reached()
+	}
+	return resp, nil
+}
+
+// Test_exchangeCode_BodyNotRead checks the exchange whose request ends while
+// the body of an answer of the token endpoint is read, for each of the two
+// requests that the library sends: the request ended, HTTP 408, though the
+// error that the library returns for the body does not say so.
+func Test_exchangeCode_BodyNotRead(t *testing.T) {
+	t.Parallel()
+	const code = "the-code-of-the-login"
+	tcs := []struct {
+		name string
+		// last is the request whose body does not come
+		last int
+		// cause is in the cause of the answer
+		cause string
+	}{
+		// the library sends the second request, which fails with the error
+		// of the context
+		{"first_request", 1, "context canceled"},
+		// the first request is refused, and the error of the second one has
+		// no type
+		{"second_request", 2, "oauth2: cannot fetch token: context canceled"},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			endpoint := newTokenEndpoint(t)
+			release := make(chan struct{})
+			// registered after the one that closes the server, so it runs
+			// before it
+			t.Cleanup(func() { close(release) })
+			endpoint.answer(func(w http.ResponseWriter, r *http.Request) {
+				if endpoint.requests() < tc.last {
+					answered(http.StatusUnauthorized, header.ApplicationJSON, `{"error":"invalid_client"}`)(w, r)
+					return
+				}
+				// the head of a token, and no body
+				w.Header().Set(header.ContentType, header.ApplicationJSON)
+				w.WriteHeader(http.StatusOK)
+				_ = http.NewResponseController(w).Flush()
+				select {
+				case <-r.Context().Done():
+				case <-release:
+				}
+			})
+			conf := endpoint.config()
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			client := exchangeClientOf(t, idpWait)
+			client.Transport = &headCounter{
+				base:    client.Transport,
+				at:      tc.last,
+				reached: cancel,
+			}
+			token, err := exchangeCode(ctx, client, conf, code)
+			assert.Nil(t, token)
+			he := requireAnswer(t, err,
+				http.StatusRequestTimeout, codes.DeadlineExceeded, exchangeUnavailable, code, conf.ClientSecret)
+			assert.Contains(t, he.Cause().Error(), tc.cause)
+			assert.Equal(t, tc.last, endpoint.requests())
+		})
+	}
+}
+
+// secretForms returns the forms of a secret that a text may have: as it is,
+// in a query and in a path
+func secretForms(secret string) []string {
+	return []string{
+		secret,
+		url.QueryEscape(secret),
+		url.PathEscape(secret),
+	}
+}
+
+// Test_exchangeCode_Secrets checks that no cause of a failed exchange, which
+// is logged, has the code or the secret of the client in a form in which the
+// provider or the HTTP client may repeat them: as they are, escaped as the
+// body of the request and a path have them, and as the Basic authorization of
+// the client. The values need escaping, so each form is another text.
+func Test_exchangeCode_Secrets(t *testing.T) {
+	t.Parallel()
+	endpoint := newTokenEndpoint(t)
+	conf := endpoint.config()
+	conf.ClientID = "idp client/" + certutil.RandomString(8)
+	conf.ClientSecret = "s3cr/et +=&" + certutil.RandomString(16)
+	client := exchangeClientOf(t, idpWait)
+	code := "4/0A b+c=&" + certutil.RandomString(16)
+
+	basic := base64.StdEncoding.EncodeToString([]byte(
+		url.QueryEscape(conf.ClientID) + ":" + url.QueryEscape(conf.ClientSecret)))
+	secrets := append(secretForms(code), secretForms(conf.ClientSecret)...)
+	secrets = append(secrets, basic)
+	for i, secret := range secrets {
+		for _, other := range secrets[i+1:] {
+			require.NotEqual(t, secret, other)
+		}
+	}
+
+	// what a provider repeats in the description of its refusal
+	repeated := map[string]string{
+		"code":                code,
+		"code_in_a_query":     "code=" + url.QueryEscape(code),
+		"code_in_a_path":      "/callback/" + url.PathEscape(code),
+		"secret":              conf.ClientSecret,
+		"secret_in_a_query":   "client_secret=" + url.QueryEscape(conf.ClientSecret),
+		"secret_in_a_path":    "/clients/" + url.PathEscape(conf.ClientSecret),
+		"basic_authorization": "Authorization: Basic " + basic,
+	}
+	for name, text := range repeated {
+		t.Run(name, func(t *testing.T) {
+			endpoint.answer(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set(header.ContentType, formContent)
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = io.WriteString(w, url.Values{
+					"error":             {"invalid_grant"},
+					"error_description": {"refused " + text + " as sent"},
+				}.Encode())
+			})
+			_, err := exchangeCode(t.Context(), client, conf, code)
+			he := requireAnswer(t, err, http.StatusForbidden, codes.PermissionDenied, exchangeRefused, secrets...)
+			assert.Contains(t, he.Cause().Error(), redactedText+" as sent")
+		})
+	}
+
+	// the request itself, as the provider got it: the body of both requests
+	// and the authorization of the first one
+	t.Run("request", func(t *testing.T) {
+		var mu sync.Mutex
+		var authorization string
+		endpoint.answer(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			if value := r.Header.Get(header.Authorization); value != "" {
+				authorization = value
+			}
+			w.Header().Set(header.ContentType, formContent)
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, url.Values{
+				"error":             {"invalid_request " + authorization},
+				"error_description": {r.PostForm.Encode()},
+			}.Encode())
+		})
+		_, err := exchangeCode(t.Context(), client, conf, code)
+		he := requireAnswer(t, err, http.StatusForbidden, codes.PermissionDenied, exchangeRefused, secrets...)
+		cause := he.Cause().Error()
+		assert.Contains(t, cause, "Basic "+redactedText)
+		assert.Contains(t, cause, "client_secret="+redactedText)
+		assert.Contains(t, cause, "code="+redactedText)
+	})
+
+	// a token whose time is no number: the error of the library repeats it
+	t.Run("answer_that_is_no_token", func(t *testing.T) {
+		endpoint.answer(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set(header.ContentType, header.ApplicationJSON)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token": "at",
+				"token_type":   "bearer",
+				"expires_in":   r.PostForm.Encode(),
+			})
+		})
+		_, err := exchangeCode(t.Context(), client, conf, code)
+		he := requireAnswer(t, err, http.StatusServiceUnavailable, codes.Unavailable, exchangeUnavailable, secrets...)
+		cause := he.Cause().Error()
+		assert.Contains(t, cause, "oauth2: cannot parse json")
+		assert.Contains(t, cause, redactedText)
+	})
+
+	// a token endpoint that redirects, with the code in the URL: the redirect
+	// is not followed, and it is the answer
+	t.Run("redirect", func(t *testing.T) {
+		for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+			var moved []string
+			var mu sync.Mutex
+			endpoint.answer(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/token" {
+					mu.Lock()
+					moved = append(moved, r.Method+" "+r.URL.Path)
+					mu.Unlock()
+					answered(http.StatusBadRequest, header.ApplicationJSON, `{"error":"invalid_grant"}`)(w, r)
+					return
+				}
+				http.Redirect(w, r, "/moved/"+url.PathEscape(code)+"?"+r.PostForm.Encode(), status)
+			})
+			_, err := exchangeCode(t.Context(), client, conf, code)
+			he := requireAnswer(t, err, http.StatusServiceUnavailable, codes.Unavailable, exchangeUnavailable, secrets...)
+			assert.Contains(t, he.Cause().Error(), fmt.Sprintf("answered HTTP %d", status))
+			mu.Lock()
+			assert.Empty(t, moved, "status %d", status)
+			mu.Unlock()
+		}
+	})
+
+	// an error of the HTTP client that names a URL with the secrets, and one
+	// of the library without a type
+	t.Run("errors_that_are_no_answer", func(t *testing.T) {
+		query := url.Values{
+			"code":          {code},
+			"client_secret": {conf.ClientSecret},
+		}.Encode()
+		for _, failure := range []error{
+			&url.Error{
+				Op:  "Post",
+				URL: "https://idp.test/moved/" + url.PathEscape(code) + "?" + query,
+				Err: errors.New("connection refused"),
+			},
+			errors.Newf("oauth2: cannot fetch token: %s for Basic %s", query, basic),
+			errors.New("code " + code + " of " + conf.ClientSecret),
+		} {
+			he := requireAnswer(t, exchangeFailure(t.Context(), conf, code, failure),
+				http.StatusServiceUnavailable, codes.Unavailable, exchangeUnavailable, secrets...)
+			cause := he.Cause().Error()
+			assert.Contains(t, cause, conf.Endpoint.TokenURL)
+			assert.Contains(t, cause, redactedText)
+			// the cause is a text: it has no error of the client in it
+			var transport *url.Error
+			assert.False(t, errors.As(he.Cause(), &transport))
+		}
+	})
+}
+
+// Test_answerText checks the text of an answer for the log: every form of a
+// secret is replaced, the longest first, and the text is cut after that, so
+// that a secret at the cut leaves nothing of itself.
+func Test_answerText(t *testing.T) {
+	t.Parallel()
+	conf := &oauth2.Config{
+		ClientID:     "idp client",
+		ClientSecret: "s3cr/et +=&k9",
+	}
+	const code = "4/0A b+c=&z7"
+	secrets := exchangeSecrets(conf, code)
+	// the longest first, each once
+	for i := 1; i < len(secrets); i++ {
+		assert.GreaterOrEqual(t, len(secrets[i-1]), len(secrets[i]))
+		assert.NotContains(t, secrets[:i], secrets[i])
+	}
+	basic := base64.StdEncoding.EncodeToString([]byte("idp+client:" + url.QueryEscape(conf.ClientSecret)))
+	for _, form := range append(append(secretForms(code), secretForms(conf.ClientSecret)...), basic) {
+		assert.Contains(t, secrets, form)
+		assert.Equal(t, "a "+redactedText+" b", answerText("a "+form+" b", secrets), form)
+
+		// the secret starts before the cut and ends after it
+		for _, before := range []int{1, len(form) / 2, len(form) - 1} {
+			start := strings.Repeat("x", maxAnswerText-before)
+			end := " after " + strings.Repeat("z", maxAnswerText)
+			replaced := start + redactedText + end
+			assert.Equal(t, replaced[:maxAnswerText]+"...", answerText(start+form+end, secrets), "%s at %d", form, before)
+		}
+	}
+
+	// a secret that is a part of another one
+	inner := &oauth2.Config{ClientSecret: "abc" + code + "def"}
+	assert.Equal(t, redactedText+" "+redactedText, answerText(inner.ClientSecret+" "+code, exchangeSecrets(inner, code)))
+
+	// no secret: only the cut
+	assert.Equal(t, "plain", answerText("plain", exchangeSecrets(&oauth2.Config{}, "")))
+	assert.Empty(t, exchangeSecrets(&oauth2.Config{ClientID: "idp-client"}, ""))
+	long := strings.Repeat("y", maxAnswerText+1)
+	assert.Equal(t, long[:maxAnswerText]+"...", answerText(long, nil))
+	assert.Equal(t, long[:maxAnswerText], answerText(long[:maxAnswerText], nil))
 }
 
 // Test_idpUnavailable checks which failed call of an identity provider is

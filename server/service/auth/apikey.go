@@ -40,6 +40,8 @@ const (
 	apiKeyRefused = "failed to authenticate API key"
 	// invalidAPIKey is the cause of the refusal of a text that names no key
 	invalidAPIKey = "invalid key"
+	// expiredAPIKey is the cause of the refusal of a key that has expired
+	expiredAPIKey = "key expired"
 )
 
 // AuthenticateAPIKeyHandler is the handler for the AuthenticateAPIKey endpoint
@@ -205,31 +207,50 @@ func (s *Service) authenticateAPIKey(ctx context.Context, authHeader, timestamp 
 // useAPIKey counts the use of the API key of a login that is accepted: the key
 // was read, it is active, it has not expired, its signature is the one of its
 // secret, its project is available and the token is signed. The statement
-// counts only for a key that is still active and not expired, so a key that
-// was deleted since it was read is refused as any other, and nothing is
+// counts only for a key that is still active and not expired once it holds
+// the row, so a key that was deleted since it was read, or that expired while
+// the statement waited for the row, is refused as any other, and nothing is
 // counted for it.
+//
+// The statement decides by the clock of the DB. The row it returns is checked
+// again by the clock of the service, as findAPIKey checked the one it read:
+// both must find the key good, so clocks that differ refuse a key sooner and
+// never later. A key that only the service finds expired is refused with its
+// use counted, which is a use that the DB accepted.
+//
+// A refusal here is the one of every key that is refused, and it is not
+// logged above DEBUG, as no refusal of a key is.
 //
 // A count that fails fails the login, as a read that fails does (failedCheck):
 // no token is returned for a use that is not recorded, since used_at and
 // used_count are what tells the owner of a key that it is in use. The client
 // can try again.
 func (s *Service) useAPIKey(ctx context.Context, orgID, keyID xdb.ID) error {
-	_, err := s.db.UseAPIKey(ctx, orgID.UInt64(), keyID.UInt64())
-	if err == nil {
-		return nil
+	used, err := s.db.UseAPIKey(ctx, orgID.UInt64(), keyID.UInt64())
+	var cause *httperror.Error
+	// reason is what the log says of the refusal
+	var reason string
+	switch {
+	case err == nil:
+		if used == nil || !used.IsExpired(time.Now()) {
+			return nil
+		}
+		reason = expiredAPIKey
+		cause = httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, expiredAPIKey)
+	case db.IsNotFound(err):
+		reason = err.Error()
+		cause = httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidAPIKey).WithCause(err)
+	default:
+		return failedCheck(ctx,
+			errors.WithMessagef(err, "unable to count the use of API key %s of org %s", keyID, orgID),
+			apiKeyUnavailable)
 	}
-	if db.IsNotFound(err) {
-		logger.ContextKV(ctx, xlog.DEBUG,
-			"reason", "UseAPIKey",
-			"org_id", orgID.String(),
-			"key_id", keyID.String(),
-			"err", err.Error())
-		return httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, apiKeyRefused).
-			WithCause(httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidAPIKey).WithCause(err))
-	}
-	return failedCheck(ctx,
-		errors.WithMessagef(err, "unable to count the use of API key %s of org %s", keyID, orgID),
-		apiKeyUnavailable)
+	logger.ContextKV(ctx, xlog.DEBUG,
+		"reason", "UseAPIKey",
+		"org_id", orgID.String(),
+		"key_id", keyID.String(),
+		"err", reason)
+	return httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, apiKeyRefused).WithCause(cause)
 }
 
 // validateHMAC returns the API key of the Authorization header when the
@@ -362,7 +383,7 @@ func (s *Service) findAPIKey(ctx context.Context, keyStr string) (*pb.APIKey, er
 	}
 
 	if !m.ExpiresAt.IsZero() && m.ExpiresAt.UTC().Before(time.Now()) {
-		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "key expired")
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, expiredAPIKey)
 	}
 
 	res := m.Pb()

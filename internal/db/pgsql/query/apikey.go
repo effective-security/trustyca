@@ -121,25 +121,49 @@ func DeleteAPIKey(args ...any) (string, string) {
 	})
 }
 
-// apiKeyNotExpired is the condition of a key that can still sign in: it has
-// no expiry, or its expiry is after the time of the DB
-var apiKeyNotExpired = "(" + schema.APIKey.ExpiresAt.Name + " IS NULL OR " +
-	schema.APIKey.ExpiresAt.Name + " > " + exprNow + ")"
+// The names of UseAPIKey: its key for the metrics, and the row that its
+// statement locks with the columns it reads of it
+const (
+	useAPIKeyName      = "UseAPIKey"
+	lockedAPIKey       = "locked"
+	lockedAPIKeyID     = "locked_id"
+	lockedAPIKeyExpiry = "locked_expires_at"
+	// exprClock is the time of the clock when it is read, which goes on
+	// while a statement waits; exprNow is the time at which the transaction
+	// of the statement started
+	exprClock = "clock_timestamp()"
+)
+
+// useAPIKey is the statement of UseAPIKey
+var useAPIKey = "WITH " + lockedAPIKey + " AS MATERIALIZED (" +
+	"SELECT " + schema.APIKey.ID.Name + " AS " + lockedAPIKeyID + ", " +
+	schema.APIKey.ExpiresAt.Name + " AS " + lockedAPIKeyExpiry +
+	" FROM " + schema.APIKeyTableInfo.SchemaName +
+	" WHERE " + schema.APIKey.OrgID.Name + " = $1 AND " + schema.APIKey.ID.Name + " = $2 AND " +
+	schema.APIKey.Status.Name + " = $3 FOR UPDATE) " +
+	"UPDATE " + schema.APIKeyTableInfo.SchemaName +
+	" SET " + schema.APIKey.UsedCount.Name + "=" + schema.APIKey.UsedCount.Name + "+1, " +
+	schema.APIKey.UsedAt.Name + "=" + exprClock +
+	" FROM " + lockedAPIKey +
+	" WHERE " + schema.APIKey.OrgID.Name + " = $1 AND " + schema.APIKey.ID.Name + " = $2 AND " +
+	schema.APIKey.ID.Name + " = " + lockedAPIKeyID +
+	" AND (" + lockedAPIKeyExpiry + " IS NULL OR " + lockedAPIKeyExpiry + " > " + exprClock + ")" +
+	" RETURNING " + schema.APIKeyTableInfo.AllColumns()
 
 // UseAPIKey returns SQL query that counts a use of an API key of an org: it
 // increments the used count and sets the used at time of the key that has the
-// status of the third argument and has not expired, and of no other
+// status of the third argument and has not expired, and of no other.
+//
+// The statement locks the row first (the CTE, FOR UPDATE) and then tests the
+// expiry of the row it locked, by the clock at that moment (exprClock) and
+// not by the time at which its transaction started: a use that waited for
+// the row is not counted for a key that expired while it waited, whether the
+// transaction it waited for changed the row, as another use does, or only
+// held its lock. PostgreSQL tests a condition again after a wait only for a
+// row that changed, so the expiry is a condition of the row that the CTE
+// returns, which is locked by then and has the values that were committed
+// last, whatever the plan is. The update then finds the row by its primary
+// key.
 func UseAPIKey(args ...any) (string, string) {
-	const key = "UseAPIKey"
-	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
-		q := schema.APIKeyTableInfo.Update().
-			Where("org_id = ?", nil).
-			Where("id = ?", nil).
-			Where("status = ?", nil).
-			Where(apiKeyNotExpired).
-			Returning(schema.APIKeyTableInfo.AllColumns())
-		q.SetExpr(schema.APIKey.UsedCount.Name, schema.APIKey.UsedCount.Name+"+1").
-			SetExpr(schema.APIKey.UsedAt.Name, exprNow)
-		return q
-	})
+	return useAPIKey, useAPIKeyName
 }

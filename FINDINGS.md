@@ -448,7 +448,11 @@ no auth style (`oauth2.AuthStyleAutoDetect`), so the library never remembers
 how a provider takes the credentials of the client: it sends them in a header
 first and, after any error, in the body. An exchange that fails is sent twice:
 a token endpoint that does not answer takes two times `idpAPITimeout`, and a
-code that is refused is sent again. The error is the one of the second
+code that is refused is sent again. When the first request spends the code and
+then fails (HTTP 502, a connection that drops), the second one is answered
+`invalid_grant`, and the login is Forbidden (`access_denied`) though the
+provider failed; it was Forbidden before the type of the error decided, too.
+The error is the one of the second
 request, so a refusal of the client itself (`invalid_client`,
 `unauthorized_client`), which the user cannot fix and the operator should read
 as an error, cannot be told from a refused code: `grantRefused` answers both

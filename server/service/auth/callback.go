@@ -308,7 +308,7 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 		// only an answer of the provider refuses the login: one that does
 		// not answer is not a refusal (exchangeFailure). The failure is
 		// logged once, by writeOauthError.
-		token, err = exchangeCode(ctx, conf, code)
+		token, err = exchangeCode(ctx, s.idpClient(), conf, code)
 		if err != nil {
 			writeOauthError(w, r, st, err)
 			return
@@ -698,9 +698,10 @@ const githubNoReplyDomain = "@users.noreply.github.com"
 // a login
 const idpAPITimeout = 10 * time.Second
 
-// idpClient returns the HTTP client of the calls to an IdP
-func idpClient() *http.Client {
-	return &http.Client{Timeout: idpAPITimeout}
+// idpClient returns the HTTP client of the calls to an IdP, which ends a call
+// after idpAPITimeout, or after the idpTimeout of the service when that is set
+func (s *Service) idpClient() *http.Client {
+	return &http.Client{Timeout: cmp.Or(s.idpTimeout, idpAPITimeout)}
 }
 
 // getGithubEmail returns the user's primary verified email from GitHub.
@@ -726,7 +727,7 @@ func (s *Service) getGithubEmail(ctx context.Context, token *oauth2.Token) (stri
 	}
 	req.Header.Add(header.Authorization, "Bearer "+token.AccessToken)
 
-	resp, err := idpClient().Do(req)
+	resp, err := s.idpClient().Do(req)
 	if err != nil {
 		return "", errors.WithMessage(err, "unable to get user emails")
 	}
@@ -811,7 +812,7 @@ func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oaut
 	}
 	req.Header.Add(header.Authorization, "Bearer "+token.AccessToken)
 
-	resp, err := idpClient().Do(req)
+	resp, err := s.idpClient().Do(req)
 	if err != nil {
 		return nil, nil, idpUnavailable(ctx, errors.WithStack(err), "unable to get user info")
 	}

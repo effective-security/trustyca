@@ -137,9 +137,10 @@ type OrgsDb interface {
 
 	// UseAPIKey counts a use of an API key of the org that is active and has
 	// not expired: it increments the used count, sets the used at time and
-	// returns the row. A key that is not there, is not active or has expired
-	// is not found, and nothing is counted. The caller verifies the key that
-	// GetAPIKey returns before it counts.
+	// returns the row. A key that is not there, is not active or has expired,
+	// by the clock of the DB once the row is locked, is not found, and
+	// nothing is counted. The caller verifies the key that GetAPIKey returns
+	// before it counts.
 	UseAPIKey(ctx context.Context, orgID, id uint64) (*model.APIKey, error)
 	// RegisterAPIKey inserts a new API key into the database
 	RegisterAPIKey(ctx context.Context, m *model.APIKey) (*model.APIKey, error)

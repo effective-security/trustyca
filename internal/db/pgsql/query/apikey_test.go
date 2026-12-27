@@ -62,10 +62,13 @@ WHERE org_id = $1 AND id = $2`,
 		},
 		{
 			query.UseAPIKey, nil,
-			`UPDATE trustyca.apikey 
-SET used_count=used_count+1, used_at=Now() 
-WHERE org_id = $1 AND id = $2 AND status = $3 AND (expires_at IS NULL OR expires_at > Now()) 
-RETURNING ` + schema.APIKeyTableInfo.AllColumns(),
+			`WITH locked AS MATERIALIZED (` +
+				`SELECT id AS locked_id, expires_at AS locked_expires_at FROM trustyca.apikey` +
+				` WHERE org_id = $1 AND id = $2 AND status = $3 FOR UPDATE) ` +
+				`UPDATE trustyca.apikey SET used_count=used_count+1, used_at=clock_timestamp() FROM locked` +
+				` WHERE org_id = $1 AND id = $2 AND id = locked_id` +
+				` AND (locked_expires_at IS NULL OR locked_expires_at > clock_timestamp())` +
+				` RETURNING ` + schema.APIKeyTableInfo.AllColumns(),
 		},
 		{
 			query.GetAPIKey, nil,

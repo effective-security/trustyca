@@ -2,13 +2,16 @@ package auth_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,11 +32,23 @@ const (
 	idpRedirect = "https://localhost:38989/landing"
 	// idpTokenPrefix starts the access tokens of idpStub, which no log has
 	idpTokenPrefix = "idp-token-"
+	// idpClientID is the ID of the client of idpStub; it and the secret of
+	// the stub need no escaping
+	idpClientID = "idp-client"
 
-	// the paths of idpStub
+	// the paths of idpStub; nothing answers at idpMovedPath until a test
+	// sets it
 	idpTokenPath  = "/token"
 	idpUserPath   = "/user"
 	idpEmailsPath = "/user/emails"
+	idpMovedPath  = "/moved"
+
+	// idpShortLimit is the time limit of the calls to an identity provider
+	// of a test whose provider does not answer, and idpRequestLimit the
+	// deadline of the request of that test, which is not reached when the
+	// calls have their limit
+	idpShortLimit   = 50 * time.Millisecond
+	idpRequestLimit = 100 * idpShortLimit
 
 	exchangeRefused     = "authorization failed: unable to exchange token"
 	exchangeUnavailable = "unable to exchange token"
@@ -86,6 +101,7 @@ func newIdpStub(t *testing.T) *idpStub {
 			}})
 		},
 	}
+	answers[idpMovedPath] = http.NotFound
 	mux := http.NewServeMux()
 	for path, answer := range answers {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
@@ -136,7 +152,7 @@ func (s *idpStub) service(t *testing.T, tokenURL string) *auth.Service {
 	providers, err := oauth2client.NewProvider(&oauth2client.Config{
 		Clients: []*oauth2client.ClientConfig{{
 			ProviderID:   strings.ToLower(pb.IDP_Github.String()),
-			ClientID:     "idp-client",
+			ClientID:     idpClientID,
 			ClientSecret: s.secret,
 			Scopes:       []string{"user:email"},
 			ResponseType: pb.OAuthResponseTypeCode,
@@ -273,6 +289,49 @@ func Test_CallbackHandler_IdentityProvider(t *testing.T) {
 		assert.True(t, db.IsNotFound(err), "nobody is signed in: %v", err)
 	})
 
+	// a token endpoint that does not answer: the exchange ends at the time
+	// limit of the client of the service, for a request that is still there
+	t.Run("token_time_limit", func(t *testing.T) {
+		stub.works()
+		stub.answer(idpTokenPath, func(_ http.ResponseWriter, r *http.Request) {
+			// the server sees that the client left once the body is read
+			_ = r.ParseForm()
+			select {
+			case <-r.Context().Done():
+			case <-time.After(callTimeout):
+			}
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), idpRequestLimit)
+		defer cancel()
+		email := newEmail()
+		assert.Equal(t, unavailable, idpCallback(ctx, t, service.WithIdpTimeout(idpShortLimit), email))
+		assert.NoError(t, ctx.Err(), "the request is still there")
+		_, err := testDb.GetUserByEmail(t.Context(), email)
+		assert.True(t, db.IsNotFound(err), "nobody is signed in: %v", err)
+	})
+
+	// a token endpoint that redirects is not followed: it has not answered
+	t.Run("token_redirect", func(t *testing.T) {
+		stub.works()
+		var followed atomic.Int32
+		stub.answer(idpTokenPath, func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, idpMovedPath, http.StatusTemporaryRedirect)
+		})
+		stub.answer(idpMovedPath, func(w http.ResponseWriter, r *http.Request) {
+			followed.Add(1)
+			writeIdpJSON(w, map[string]any{
+				"access_token": idpTokenPrefix + r.FormValue("code"),
+				"token_type":   "bearer",
+				"expires_in":   3600,
+			})
+		})
+		email := newEmail()
+		assert.Equal(t, unavailable, idpCallback(t.Context(), t, service, email))
+		assert.Zero(t, followed.Load())
+		_, err := testDb.GetUserByEmail(t.Context(), email)
+		assert.True(t, db.IsNotFound(err), "nobody is signed in: %v", err)
+	})
+
 	// a request that ended is told so, if anybody is still there
 	t.Run("request_ended", func(t *testing.T) {
 		stub.works()
@@ -342,6 +401,8 @@ func Test_CallbackHandler_IdentityProviderLogged(t *testing.T) {
 		return "code-" + certutil.RandomString(24)
 	}
 	var codes []string
+	// basic is the Basic authorization of the client of the stub
+	basic := base64.StdEncoding.EncodeToString([]byte(idpClientID + ":" + stub.secret))
 	// requireNoSecret checks every line so far
 	requireNoSecret := func() {
 		t.Helper()
@@ -349,6 +410,7 @@ func Test_CallbackHandler_IdentityProviderLogged(t *testing.T) {
 			assert.Empty(t, capture.lines(code))
 		}
 		assert.Empty(t, capture.lines(stub.secret))
+		assert.Empty(t, capture.lines(basic))
 		assert.Empty(t, capture.lines(idpTokenPrefix))
 	}
 
@@ -427,11 +489,55 @@ func Test_CallbackHandler_IdentityProviderLogged(t *testing.T) {
 	assert.Contains(t, ended[len(ended)-1], "context canceled")
 	requireNoSecret()
 
+	// the token endpoint redirects to a URL that has the code and the secret
+	// of the client, which need escaping: not followed, and one error
+	stub.works()
+	code = "4/0A b+c=&" + newCode()
+	codes = append(codes, code, url.QueryEscape(code), url.PathEscape(code))
+	stub.answer(idpTokenPath, func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		http.Redirect(w, r, idpMovedPath+"/"+url.PathEscape(r.PostForm.Get("code"))+"?"+r.PostForm.Encode(),
+			http.StatusTemporaryRedirect)
+	})
+	assert.Equal(t, unavailable, idpCallback(t.Context(), t, service, code))
+	failed = capture.lines(levelError)
+	require.Len(t, failed, 4)
+	assert.Contains(t, failed[3], "answered HTTP 307")
+	assert.Len(t, capture.lines(levelWarning), 1)
+	requireNoSecret()
+
+	// it repeats the request in its refusal, as it got it
+	code = "4/0A b+c=&" + newCode()
+	codes = append(codes, code, url.QueryEscape(code), url.PathEscape(code))
+	var authorization atomic.Value
+	stub.answer(idpTokenPath, func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if value := r.Header.Get(header.Authorization); value != "" {
+			authorization.Store(value)
+		}
+		w.Header().Set(header.ContentType, header.ApplicationJSON)
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"error":             "invalid_grant",
+			"error_description": fmt.Sprintf("%v %s", authorization.Load(), r.PostForm.Encode()),
+		})
+	})
+	assert.Equal(t,
+		idpError(pb.OAuthErrorAccessDenied, exchangeRefused),
+		idpCallback(t.Context(), t, service, code))
+	assert.Len(t, capture.lines(levelError), 4)
+	refused = capture.lines(levelWarning)
+	require.Len(t, refused, 2)
+	assert.Contains(t, refused[1], "Basic [redacted]")
+	assert.Contains(t, refused[1], "code=[redacted]")
+	requireNoSecret()
+
 	// a login that works leaves no token of the provider in the log
+	stub.works()
 	email := newEmail()
 	deleteUserOnCleanup(t, email)
 	res := idpCallback(t.Context(), t, service, email)
 	assert.NotEmpty(t, res.Get(pb.OAuthResponseTypeToken), res.Get(pb.OAuthParamErrorDescription))
-	assert.Len(t, capture.lines(levelError), 3)
+	assert.Len(t, capture.lines(levelError), 4)
 	requireNoSecret()
 }
