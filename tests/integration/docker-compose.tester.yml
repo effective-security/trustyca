@@ -14,7 +14,8 @@
 #     service clients;
 #   - the offline instance `trustyca-offline`, on the network `offline`,
 #     with every listener, a database and a KMS of its own and secrets of
-#     its own: it holds the root and the L1 CA.
+#     its own: it holds the root and the L1 CA, in a SoftHSM token that
+#     setup.sh installs on the host (ITEST_SOFTHSM_DIR).
 #
 # No service is on both networks, so the instances cannot reach each other:
 # only the test runner joins both, as the person who carries a request and
@@ -220,8 +221,8 @@ services:
     environment:
       PORT: "54551"
 
-  # the KMS emulator of the offline instance: the keys of the root and of
-  # the L1 CA
+  # the KMS emulator of the offline instance: its second key provider, and
+  # the account of an org that brings its own
   kms-offline:
     image: nsmithuk/local-kms:4.0.0-rc.2
     networks:
@@ -294,9 +295,24 @@ services:
         condition: service_healthy
       kms-offline:
         condition: service_started
-    volumes: *trustyca-volumes
+    volumes:
+      - ../../etc/dev:/opt/trustyca/etc/dev:ro
+      - ./.citest/certs:/home/nonroot/.trustyca/certs:ro
+      # the PKCS#11 module of SoftHSM and the token of the key provider
+      # `hsm`, at the path they have on the host: the configuration of the
+      # token names the module by its absolute path. The keys of the root and
+      # of the L1 CA are files there, so it is not read-only. setup.sh sets
+      # the folder; the default is its folder for the project trustyca-ci,
+      # for a command that is run by hand on a stack that was kept.
+      - ${ITEST_SOFTHSM_DIR:-${HOME}/.trustyca-ci/softhsm}:${ITEST_SOFTHSM_DIR:-${HOME}/.trustyca-ci/softhsm}
     environment:
       <<: *trustyca-env
+      # SoftHSM reads the place of its tokens from this file when the module
+      # is loaded
+      SOFTHSM2_CONF: ${ITEST_SOFTHSM_DIR:-${HOME}/.trustyca-ci/softhsm}/softhsm2.conf
+      # the folder of the token configuration of the key provider `hsm`
+      # (trustyca-config.citest-offline.yaml)
+      TRUSTYCA_SOFTHSM_DIR: ${ITEST_SOFTHSM_DIR:-${HOME}/.trustyca-ci/softhsm}
       # not the seed of the online instance: a token of one instance is no
       # token of the other
       TRUSTYCA_DP_SEED: offlineseed

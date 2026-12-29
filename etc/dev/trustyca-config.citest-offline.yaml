@@ -7,7 +7,7 @@
 # has trustyca-config.citest.yaml.
 #
 # It runs every listener in one process, reaches nothing but its own
-# database and KMS, and has its own secrets: the stack gives it another
+# database, token and KMS, and has its own secrets: the stack gives it another
 # TRUSTYCA_DP_SEED, so a token of the online instance is no token here.
 
 log_levels:
@@ -37,10 +37,19 @@ cache:
   provider: memory
 
 ca:
-  # the KMS of the instance takes the keys of the authorities that sign CA
-  # certificates only: an issuing CA has its key where it issues. The list
-  # replaces the one of the base file.
+  # the providers of the instance take the keys of the authorities that sign
+  # CA certificates only: an issuing CA has its key where it issues. The list
+  # replaces the one of the base file. The first one is the preference: the
+  # root and the L1 CA have their keys in the token.
   key_providers:
+    # the SoftHSM token that setup.sh of the suite installs and the pod
+    # mounts; the stack sets the variable, and SOFTHSM2_CONF for the module
+    - name: hsm
+      description: SoftHSM token of the offline instance
+      config: ${TRUSTYCA_SOFTHSM_DIR}/token.json
+      authority_types:
+        - Root
+        - Intermediate
     - name: offline
       description: KMS emulator of the offline instance
       config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.citest-offline.yaml
@@ -52,7 +61,7 @@ ca:
   org_key_providers:
     enabled: true
     aws_endpoint: http://kms-offline.local.trustyca.io:54551
-  # every key of the instance is in its KMS
+  # every key of the instance is in its token or in its KMS
   allow_software_keys: false
   # the instance is not on the network: the certificates its authorities
   # sign point at the aia listener of the online instance, which serves

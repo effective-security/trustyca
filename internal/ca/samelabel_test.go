@@ -7,19 +7,15 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"io"
-	"net"
-	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/crypto11"
 	"github.com/effective-security/xpki/v2/cryptoprov"
-	"github.com/effective-security/xpki/v2/cryptoprov/awskmscrypto"
 	"github.com/effective-security/xpki/v2/cryptoprov/gcpkmscrypto"
 	"github.com/effective-security/xpki/v2/csr"
 	"github.com/stretchr/testify/assert"
@@ -30,11 +26,6 @@ const (
 	// the KMS emulator of `make start-localstack`
 	kmsEmulatorAddr   = "localhost:54551"
 	kmsEmulatorConfig = "../../etc/dev/kms/aws-dev-kms-unitest.yaml"
-	// the SoftHSM token that `make hsmconfig` of xpki sets up, under the
-	// home directory
-	softHSMConfig  = ".xpki/softhsm_unittest.json"
-	softHSMConf    = ".xpki/softhsm2pqc/softhsm2.conf"
-	softHSMConfEnv = "SOFTHSM2_CONF"
 )
 
 // The key of an issuer and the key of the one that replaces it have one
@@ -43,33 +34,12 @@ const (
 // destroy one of them only.
 
 func TestKeys_SameLabel_AWSKMS(t *testing.T) {
-	conn, err := net.DialTimeout("tcp", kmsEmulatorAddr, time.Second)
-	if err != nil {
-		t.Skipf("the KMS emulator is not running: %v", err)
-	}
-	require.NoError(t, conn.Close())
-	t.Setenv("AWS_ACCESS_KEY_ID", "notusedbyemulator")
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "notusedbyemulator")
-
-	cfg, err := cryptoprov.LoadTokenConfig(kmsEmulatorConfig)
-	require.NoError(t, err)
-	prov, err := awskmscrypto.KmsLoader(cfg)
-	require.NoError(t, err)
-	testSameLabel(t, prov)
+	testSameLabel(t, kmsEmulator(t))
 }
 
+// the token of `make hsmconfig`
 func TestKeys_SameLabel_SoftHSM(t *testing.T) {
-	home, err := os.UserHomeDir()
-	require.NoError(t, err)
-	cfg := filepath.Join(home, softHSMConfig)
-	_, err = os.Stat(cfg)
-	if err != nil {
-		t.Skipf("SoftHSM is not installed: %v", err)
-	}
-	if os.Getenv(softHSMConfEnv) == "" {
-		t.Setenv(softHSMConfEnv, filepath.Join(home, softHSMConf))
-	}
-	prov, err := crypto11.ConfigureFromFile(cfg)
+	prov, err := crypto11.ConfigureFromFile(testutils.RequireSoftHSM(t))
 	require.NoError(t, err)
 	testSameLabel(t, prov)
 }

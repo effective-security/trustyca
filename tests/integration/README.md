@@ -10,17 +10,21 @@ locally and in GitHub CI:
 make docker-citest
 ```
 
-It builds both images (`make docker docker-tester`) and runs `setup.sh`. It
+It builds both images (`make docker docker-tester`), runs the Go tests of
+`setup.sh` (`setup_test.go`) and then `setup.sh`. It
 needs Docker with compose v2, `hsm-tool` (`make tools`) and the Go module
 cache of a `make build`: `make docker-build` compiles the binaries in a
-`golang` container from that cache, offline.
+`golang` container from that cache, offline. The host is x86-64 Linux with
+glibc 2.38 or newer: `setup.sh` installs SoftHSM there for the offline
+instance ([SoftHSM](#softhsm)).
 
 ## Layout
 
 | path                        | what it is                                                                     |
 | --------------------------- | ------------------------------------------------------------------------------ |
 | `docker-compose.tester.yml` | the stack: two instances of the service (below) and the `test-runner`          |
-| `setup.sh`                  | issues the PKI, brings the stack up, runs the suite, tears it down             |
+| `setup.sh`                  | issues the PKI, installs SoftHSM, brings the stack up, runs the suite, tears it down |
+| `setup_test.go`             | Go tests of what `setup.sh` refuses to replace, over stubs of `docker` and `hsm-tool` |
 | `tests/run.sh`              | the driver: runs each `test_*.sh` and prints a summary                         |
 | `tests/lib.sh`              | assertions, the CLI helpers (`login`, `trustyca_as`, `on_offline`) and the browser helpers |
 | `tests/browser/xdg-open`    | headless stand-in for the browser `trustyca auth login` opens                  |
@@ -33,7 +37,7 @@ cache of a `make build`: `make docker-build` compiles the binaries in a
 | `test_auth.sh`    | the bearer session of the CLI: login without an org, explicit creation and selection, sign-out with token revocation    |
 | `test_cookies.sh` | the cookie session of the console: CORS, the cookies of the login, CSRF over gRPC-Web and REST, the org switch that replaces the cookies (`POST /v1/auth/org`), sign-out |
 | `test_operator.sh` | the operator on the WFE through Admin: `trustycactl ca` with a DPoP login of `operator@trustyca.io` (the `jwt_dpop` roles of `trustyca-config.citest.yaml`), cross-org and filtered lists, the operator email on profile events in the customer org; a deployment that starts with no issuer, the key providers and the profile catalog, and the ceremony between two orgs with its files (request, signing step, activation); the DPoP token of another user, a bearer token and a client certificate are refused |
-| `test_tiers.sh`   | invitation-only offline login, DPoP operator access and a hierarchy over the two instances: the root and the L1 CA on the offline one, each made by a ceremony that one operator asks for and the other approves by its digest (policy of two approvals: the direct call, a second approval of the same person, another digest, an execution before the approvals and a rejected ceremony are refused); the request of a tenant's issuing CA carried to the offline instance as a file, signed there by a ceremony of the L1 CA, and the certificate, chain and root carried back to activate it; then a tenant signs and revokes through the wfe of the web pod with `trustyca ca cert sign` and `ca cert revoke`, `openssl verify` checks the certificate to the root of the offline instance, and the AIA of the web pod answers OCSP (good, revoked) and serves the CRL and the issuer certificate at the URLs the certificate carries; then the issuing CA is renewed under its label: the old one signs until the activation that replaces it, and keeps its CRL and OCSP after it. Both instances list the public addresses of their issuers (`ca.issuer_urls` of the two overrides, the aia listener of the online instance): the offline one answers them with `ca metadata`, offers no OCSP address, and refuses a CRL address of its own listener |
+| `test_tiers.sh`   | invitation-only offline login, DPoP operator access and a hierarchy over the two instances: the root and the L1 CA on the offline one, with their keys in its SoftHSM token (the key provider `hsm`, listed with its manufacturer), each made by a ceremony that one operator asks for and the other approves by its digest (policy of two approvals: the direct call, a second approval of the same person, another digest, an execution before the approvals and a rejected ceremony are refused); the request of a tenant's issuing CA carried to the offline instance as a file, signed there by a ceremony of the L1 CA, and the certificate, chain and root carried back to activate it; then a tenant signs and revokes through the wfe of the web pod with `trustyca ca cert sign` and `ca cert revoke`, `openssl verify` checks the certificate to the root of the offline instance, and the AIA of the web pod answers OCSP (good, revoked) and serves the CRL and the issuer certificate at the URLs the certificate carries; then the issuing CA is renewed under its label: the old one signs until the activation that replaces it, and keeps its CRL and OCSP after it. Both instances list the public addresses of their issuers (`ca.issuer_urls` of the two overrides, the aia listener of the online instance): the offline one answers them with `ca metadata`, offers no OCSP address, and refuses a CRL address of its own listener |
 | `test_customer.sh` | the flow of a customer in [LOCAL_TESTING.md](../../Documentation/LOCAL_TESTING.md), on the online instance and with `trustyca ca` only: Alice makes offline-org with a project for the root and one for the L1 CA, a policy of two approvals that Bob, a Security officer, gives to every ceremony (the root, and the key, the signing step and the activation of the L1 CA across the projects); then acme, whose issuing CA the L1 CA of offline-org signs as Alice switches orgs, made after Alice's CA calls in offline-org (the signing pod sees the new org through the grants cache the pods share in Redis), signs a server certificate that `openssl verify` checks to the root, and revokes it (OCSP). The roles, the org of the token (no `--org`, an org without a grant, an issuer of another org, the label of another project) are checked; the operator lists the result with `--org` and publishes the CRL of acme. Acme registers a KMS account of its own (the emulator, with an access key), verifies it, makes a pending issuer in it and cleans up; another org does not find it and a Security member may not manage it. A member reads the URL templates the server lists (`trustyca ca metadata`), and a root with another AIA address is refused |
 
 Two images are built from the repository `Dockerfile`, both on Debian trixie,
@@ -53,8 +57,8 @@ network does ([authorities.md](../../Documentation/design/authorities.md)):
 | online | `trustyca`, the web pod: the `wfe` and `aia` listeners (`--backend-listen-url=none`), `api.local.trustyca.io` | `citest` | no issuer key: its `ca`, `admin` and `aia` service clients dial the signing pod |
 | | `trustyca-ca`, the signing pod: the `backend` listener (`--wfe-listen-url=none --aia-listen-url=none`), `ca.local.trustyca.io` | `citest` | the key provider `kms` and the issuers of the tenants |
 | | `sql`, `redis`, `kms` | `citest` | one database and one cache for the two pods |
-| offline | `trustyca-offline`: every listener in one process, `offline.local.trustyca.io` | `offline` | the root and the L1 CA, in the key provider `offline`, which takes the keys of the `Root` and `Intermediate` types only; no software key |
-| | `sql-offline`, `kms-offline` | `offline` | its own database and KMS; its cache is the memory of the process |
+| offline | `trustyca-offline`: every listener in one process, `offline.local.trustyca.io` | `offline` | the root and the L1 CA, in the key provider `hsm`, a SoftHSM token; `hsm` and the provider `offline` after it take the keys of the `Root` and `Intermediate` types only; no software key |
+| | `sql-offline`, `kms-offline` | `offline` | its own database and KMS (the provider `offline`, and the account of an org); its cache is the memory of the process |
 
 No service is on both networks, so the instances cannot reach each other.
 Only the `test-runner` joins both: it is the person who carries a request
@@ -68,6 +72,40 @@ against the offline instance with a token storage of its own
 The four tests that were written for one process run unchanged against the
 two pods of the online instance: every call of a tenant on `pb.CA` and
 every OCSP request crosses from the web pod to the signing pod.
+
+## SoftHSM
+
+The offline instance keeps the keys of the root and the L1 CA in a PKCS#11
+token, the key provider `hsm` of `trustyca-config.citest-offline.yaml`:
+`test_tiers.sh` checks that `ca providers` lists it first, with the
+manufacturer `SoftHSM` and the kind PKCS#11, and that both CAs name it.
+
+A PKCS#11 module is loaded into the process that uses it. `setup.sh` installs
+the module and the token `trustyca-citest` on the host with
+`hsm-tool softhsm install`, out of the image of the `softhsm` service of
+`docker-compose.trustyca.yml`, and the pod mounts the folder at the path it
+has on the host, since the configuration of the token names the module by
+its absolute path. The stack gives the pod `SOFTHSM2_CONF` and
+`TRUSTYCA_SOFTHSM_DIR`, which the configuration of the key provider reads.
+
+The folder is `~/.<project>/softhsm`, `~/.trustyca-ci/softhsm` by default,
+and not `.citest`: the tool refuses a folder that other users can replace,
+and a checkout is writable by its group under the usual umask of 002. Each
+run replaces the token of the one before and erases its keys (`--force`).
+So `setup.sh` replaces only what the suite made, and checks it before it
+runs anything (`check_owner`): `ITEST_PROJECT=trustyca` is refused, since
+it is the compose project of the development stack, whose containers the
+suite would remove and whose folder `~/.trustyca/softhsm` has the token of
+`make hsmconfig`; and so is a folder that has anything but the token
+`trustyca-citest` of an earlier run. `setup_test.go` covers both, and
+`make docker-citest` runs it first: `make test` leaves out `tests/`.
+`setup.sh` gives the folder to the compose file (`ITEST_SOFTHSM_DIR`), whose
+default is the folder of the project `trustyca-ci`: a command that is run by
+hand on a stack that was kept needs the variable only with another project.
+The tool makes the files for the user of the host only, and the service runs
+as `nonroot`, so `setup.sh` opens this throw-away token, its PIN and its
+module to every user. The folder stays after the suite; it has no key that
+anything else uses.
 
 ## How a login works
 
