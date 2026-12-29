@@ -101,6 +101,13 @@ var (
 	// (keyError), which can have details of the provider: it is for the log,
 	// not for the caller (IsProviderError).
 	ErrKeyUnavailable = errors.New("the key is not available")
+	// ErrKeyNotOfCertificate is returned when the key that the row of an
+	// issuer references is not the key of its certificate: the reference came
+	// to name another key (an alias that was moved, a new version of a key
+	// that the reference does not pin), or the row was changed. Such an issuer
+	// is not built: it signs no certificate, no CRL and no OCSP response,
+	// until its row names the key of its certificate again.
+	ErrKeyNotOfCertificate = errors.New("the key of the issuer is not the key of its certificate")
 	// ErrRootNotSelfSigned is returned by Keys when the root of the chain of
 	// an issuer certificate does not sign itself: the verification of a
 	// chain takes the root the caller names as given, so only a root whose

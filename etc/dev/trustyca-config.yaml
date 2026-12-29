@@ -122,7 +122,7 @@ ca:
       description: KMS of the issuing authorities
       config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.yaml
       # the authority types whose keys the provider takes; empty takes all
-      types:
+      authority_types:
         - Issuing
         - Shaken
         - ShakenDelegated
@@ -131,7 +131,7 @@ ca:
     - name: root
       description: KMS of the root and intermediate authorities
       config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms2.yaml
-      types:
+      authority_types:
         - Root
         - Intermediate
       # the IDs of the orgs that may use the provider; empty admits all
@@ -169,7 +169,8 @@ ca:
       default: http://localhost:8888/v1/ocspi/:ISSUER_ID
     crl:
       default: http://localhost:8888/v1/crl/:ISSUER_ID
-  # the list of supported manufactures of the PKCS11 tokens of key_providers
+  # the vendor names of the PKCS#11 tokens of key_providers: a token
+  # configuration with one of them as its manufacturer loads a PKCS#11 module
   pkcs11_manufacturers:
     - SoftHSM
     # - Gemalto NV
@@ -205,7 +206,7 @@ crypto_provider:
   # the list of locations of the configuration files
   # providers:
   #   - ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms-shaken.yaml
-  # the list of supported manufactures of PKCS11 tokens
+  # the vendor names of the PKCS#11 tokens of these providers
   # pkcs11_manufacturers:
   #   - SoftHSM
 

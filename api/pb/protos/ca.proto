@@ -474,9 +474,10 @@ message RegisterKeyProviderRequest {
     // KeyRing of a Google Cloud provider:
     // projects/{project}/locations/{location}/keyRings/{ring}
     string KeyRing = 6 [json_name = "KeyRing"];
-    // Types lists the authority types whose keys the provider takes; empty
-    // takes every type
-    repeated AuthorityType.Enum Types = 7 [json_name = "Types"];
+    // AuthorityTypes lists the authority types whose keys the provider
+    // takes; empty takes every type
+    repeated AuthorityType.Enum AuthorityTypes = 7
+        [json_name = "AuthorityTypes"];
     // Credentials of the account. They may be left out, to learn the
     // external ID and the trust policy before the role is made;
     // UpdateKeyProvider sets them.
@@ -547,15 +548,32 @@ message ServerMetadata {
 // service (OrgKeyProvider). It is the configuration of the server
 // (ca.org_key_providers), the same for every org.
 message OrgKeyProvidersMetadata {
+    reserved 2;
+    reserved "AWSRole";
     // Enabled says that an org can register key providers of its own.
     // RegisterKeyProvider is refused otherwise.
     bool Enabled = 1 [json_name = "Enabled"];
-    // AWSRole says that the deployment admits an AWS role as the
-    // credentials of a provider (KeyProviderCredentials.RoleARN): its
-    // operator configured the principal that the trust policy of the role
-    // names (OrgKeyProvider.TrustPolicy). Without it an AWS provider takes
-    // an access key only. False when Enabled is false.
-    bool AWSRole = 2 [json_name = "AWSRole"];
+    // Providers lists what an org can register, in the order to offer;
+    // empty when Enabled is false. A cloud that is not listed is refused.
+    repeated OrgKeyProviderOption Providers = 3 [json_name = "Providers"];
+}
+
+// OrgKeyProviderOption describes one cloud key management service that the
+// deployment takes from an org, with the forms of the credentials it admits
+// for it. It is the build of the server and its configuration, the same for
+// every org.
+message OrgKeyProviderOption {
+    // Cloud of the account: the Cloud of a RegisterKeyProviderRequest
+    KeyProviderCloud.Enum Cloud = 1 [json_name = "Cloud"];
+    // Manufacturer of the providers of this cloud, as KeyProvider and
+    // OrgKeyProvider have it
+    string Manufacturer = 2 [json_name = "Manufacturer"];
+    // Forms lists the forms of the credentials that the deployment admits
+    // for the cloud, the one to prefer first. An AWS role is one of them
+    // only when the operator configured the principal that the trust policy
+    // of the role names (OrgKeyProvider.TrustPolicy): without it an AWS
+    // provider takes an access key only.
+    repeated KeyProviderCredentialForm.Enum Forms = 3 [json_name = "Forms"];
 }
 
 // ImportIssuerRequest specifies a request to import an existing issuer

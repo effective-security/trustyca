@@ -1930,6 +1930,21 @@ func Test_App_Start_ParserAfterServices(t *testing.T) {
 				}
 				return "none"
 			}
+			// a dry run takes the vendor in the order of the start, where
+			// the registry has registered it before the parser is built,
+			// and registers nothing itself
+			dry := NewApp([]string{
+				"--dry-run",
+				"--cfg", cfgFile,
+				"--cfg-override", put(name+"_dry.yaml", settings+tc.servers),
+				"--wfe-listen-url", url(tc.wfe),
+				"--aia-listen-url", url(tc.aia),
+				"--backend-listen-url", url(true),
+			})
+			dryErr := dry.Run(nil)
+			assert.NoError(t, dry.Close())
+			assert.EqualError(t, dryErr, "task not registered: unknown", "the dry run")
+			assert.NotContains(t, cryptoprov.Registered(), vendor)
 			app := NewApp([]string{
 				"--cfg", cfgFile,
 				"--cfg-override", put(name+".yaml", settings+tc.servers),

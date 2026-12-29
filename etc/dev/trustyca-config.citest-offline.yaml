@@ -44,7 +44,7 @@ ca:
     - name: offline
       description: KMS emulator of the offline instance
       config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.citest-offline.yaml
-      types:
+      authority_types:
         - Root
         - Intermediate
   # an org may bring its key provider here too, as in every dev and test

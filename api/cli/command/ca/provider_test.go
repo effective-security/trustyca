@@ -11,22 +11,22 @@ import (
 
 func testOrgKeyProvider() *pb.OrgKeyProvider {
 	return &pb.OrgKeyProvider{
-		ID:           "70",
-		OrgID:        "5",
-		Name:         "own-kms",
-		Description:  "the KMS of the org",
-		Cloud:        pb.KeyProviderCloud_AWS,
-		Status:       pb.KeyProviderStatus_Active,
-		Types:        []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Issuing},
-		Region:       "us-west-2",
-		Identity:     "arn:aws:iam::123456789012:role/trustyca",
-		ExternalID:   "0a1b2c3d",
-		TrustPolicy:  "{\n  \"Version\": \"2012-10-17\"\n}",
-		Manufacturer: "AWSKMS",
-		Model:        "kp-70",
-		VerifiedAt:   "2026-01-02T00:00:00Z",
-		CreatedAt:    "2026-01-01T00:00:00Z",
-		UpdatedAt:    "2026-01-02T00:00:00Z",
+		ID:             "70",
+		OrgID:          "5",
+		Name:           "own-kms",
+		Description:    "the KMS of the org",
+		Cloud:          pb.KeyProviderCloud_AWS,
+		Status:         pb.KeyProviderStatus_Active,
+		AuthorityTypes: []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Issuing},
+		Region:         "us-west-2",
+		Identity:       "arn:aws:iam::123456789012:role/trustyca",
+		ExternalID:     "0a1b2c3d",
+		TrustPolicy:    "{\n  \"Version\": \"2012-10-17\"\n}",
+		Manufacturer:   "AWSKMS",
+		Model:          "kp-70",
+		VerifiedAt:     "2026-01-02T00:00:00Z",
+		CreatedAt:      "2026-01-01T00:00:00Z",
+		UpdatedAt:      "2026-01-02T00:00:00Z",
 	}
 }
 
@@ -48,12 +48,12 @@ func (s *testSuiteGrpc) Test_KeyProviderCmd() {
 		CredentialFlags: cliflags.CredentialFlags{Credentials: credentials},
 	}
 	s.runPrinted(func() error { return register.Run(s.Ctl) }, &pb.RegisterKeyProviderRequest{
-		Name:        "own-kms",
-		Description: "the KMS of the org",
-		Cloud:       pb.KeyProviderCloud_AWS,
-		Region:      "us-west-2",
-		Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Issuing},
-		Credentials: accessKey,
+		Name:           "own-kms",
+		Description:    "the KMS of the org",
+		Cloud:          pb.KeyProviderCloud_AWS,
+		Region:         "us-west-2",
+		AuthorityTypes: []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Issuing},
+		Credentials:    accessKey,
 	})
 	s.NotContains(s.Out.String(), "test-secret")
 	register.Types = []string{"Leaf"}

@@ -28,9 +28,9 @@ import (
 	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/xdb/pkg/flake"
 	"github.com/effective-security/xlog"
-	"github.com/effective-security/xpki/v2/crypto11"
 	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
+	"github.com/effective-security/xpki/v2/cryptoprov/loader"
 	"github.com/effective-security/xpki/v2/dataprotection"
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/accesstoken"
@@ -433,7 +433,12 @@ const (
 	// with the index of the location
 	settingCryptoProvider = "crypto_provider.providers[%d]"
 	settingMigrationsDir  = "sql.migrations_dir"
-	settingDataSource     = "sql.data_source"
+	// the settings that list the vendor names of PKCS#11 tokens
+	settingCryptoPKCS11      = "crypto_provider.pkcs11_manufacturers"
+	settingKeyProviderPKCS11 = "ca.pkcs11_manufacturers"
+	// with the index and the name of the key provider
+	settingKeyProviderTypes = "ca.key_providers[%d]: %s: `types` is now `authority_types`: rename it, else the provider would take the keys of every authority type"
+	settingDataSource       = "sql.data_source"
 	// with the name of the parameter of the address
 	settingDataSourceFile = settingDataSource + ": %s"
 	// with the index of the client
@@ -1056,12 +1061,22 @@ func (e *devKMSEnv) loadProvider(location string, tc cryptoprov.TokenConfig) (cr
 	return cryptoprov.LoadProviderFromConfig(tc)
 }
 
-// registerPKCS11 registers the PKCS#11 loader for the manufacturers; one
-// that is registered already is kept
-func registerPKCS11(manufacturers []string) {
-	for _, m := range manufacturers {
-		_ = cryptoprov.Register(m, crypto11.LoadProvider)
+// registerPKCS11 registers the PKCS#11 loader of xpki, for the process, under
+// the vendor names of the setting, so that a token configuration with one of
+// them as its manufacturer loads a PKCS#11 module. A name that has a loader
+// keeps it. An empty name and the name of a provider that is no PKCS#11
+// token (AWSKMS, GCPKMS, inmem) are refused with the setting, and then none of
+// its names is registered (loader.RegisterPKCS11).
+//
+// The loaders are of the process: the names of one setting serve the
+// providers of the other one when the start runs its constructor first. A
+// dry run follows that order with a registry of its own (dryRunLoaders).
+func registerPKCS11(s pkcs11Setting) error {
+	err := loader.RegisterPKCS11(s.vendors...)
+	if err != nil {
+		return errors.WithMessage(err, s.name)
 	}
+	return nil
 }
 
 // cryptoFiles returns the files of the crypto providers of the service, in the
@@ -1141,17 +1156,21 @@ func loadCrypto(cfg *config.Configuration, load providerLoader) (_ *cryptoprov.C
 // provideCrypto returns the crypto providers of the service itself
 // (crypto_provider), or nil when the configuration names none. The keys of
 // the issuers are in the key providers of the authorities, which provideCA
-// loads. It registers the PKCS#11 loader of
+// loads. It registers the PKCS#11 loader of the vendor names of
 // `crypto_provider.pkcs11_manufacturers` with xpki, for the process, whether
-// the configuration names a provider or not.
+// the configuration names a provider or not, and fails for a name that is no
+// vendor of a token (registerPKCS11).
 //
 // The container loads the providers, so it closes them: they are registered
 // with the closer, which closes them after what was built with them (the
 // token signer of provideJwt, which has nothing to close itself). Without a
 // closer the caller closes the providers of the result.
 func provideCrypto(cfg *config.Configuration, closer CloseRegistrator) (_ *cryptoprov.Crypto, err error) {
-	registerPKCS11(cfg.CryptoProv.PKCS11Manufacturers)
-	// the list is checked before the environment is changed
+	// the lists are checked before the environment is changed
+	err = registerPKCS11(cryptoPKCS11(cfg))
+	if err != nil {
+		return nil, err
+	}
 	err = checkCrypto(cfg)
 	if err != nil {
 		return nil, err
@@ -1254,9 +1273,14 @@ type StandIn struct {
 // The functions named here are the ones that the constructors run. Where one
 // loads a crypto provider, it is given the function that does so
 // (providerLoader), and the one of a dry run describes the provider by its
-// token configuration instead (describeProvider). So what the loader of a
-// provider refuses is not checked: a manufacturer without a loader, the
-// settings of a KMS or of a PKCS#11 module, a missing credential.
+// token configuration instead (describeProvider), after it checked that a
+// start has a loader for its manufacturer at that moment (dryRunLoaders): a
+// provider of the build, or a PKCS#11 token whose vendor a
+// `pkcs11_manufacturers` lists that the start has registered by then. The
+// names of these lists are checked as a start checks them (registerPKCS11),
+// and registered with nothing of the process. What the loader of a provider
+// refuses is not checked: the settings of a KMS or of a PKCS#11 module, a
+// missing credential.
 //
 // The other constructors are called as in a start. Of them only the one of
 // the DB connects; the memory cache starts its cleaning, which the closer
@@ -1268,12 +1292,17 @@ func DryRun(cfg *config.Configuration) []StandIn {
 	// the crypto providers of the service, described: the check of the token
 	// provider runs after the one that sets them
 	var described *cryptoprov.Crypto
+	// the loaders that the start has when it runs the constructor of a check
+	loaders := newDryRunLoaders()
 	list := []StandIn{
 		{
 			Types: []reflect.Type{reflect.TypeFor[*cryptoprov.Crypto]()},
 			Check: func(cfg *config.Configuration, _ CloseRegistrator) error {
-				var err error
-				described, err = loadCrypto(cfg, describeProvider)
+				describe, err := loaders.describe(cryptoPKCS11(cfg))
+				if err != nil {
+					return err
+				}
+				described, err = loadCrypto(cfg, describe)
 				return err
 			},
 		},
@@ -1317,7 +1346,11 @@ func DryRun(cfg *config.Configuration) []StandIn {
 			if err != nil {
 				return err
 			}
-			_, _, err = loadKeys(cfg, dp, describeProvider)
+			describe, err := loaders.describe(keyProviderPKCS11(cfg))
+			if err != nil {
+				return err
+			}
+			_, _, err = loadKeys(cfg, dp, describe)
 			return err
 		},
 	})
@@ -1350,7 +1383,7 @@ func loadKeyProviders(cfg *config.Configuration, load providerLoader) (_ []*ca.K
 		if err != nil {
 			return nil, errors.WithMessagef(err, settingKeyProviders+": unable to load %s", kc.Name)
 		}
-		kp, err := ca.NewKeyProvider(kc.Name, kc.Description, prov, kc.Types, kc.Orgs)
+		kp, err := ca.NewKeyProvider(kc.Name, kc.Description, prov, kc.AuthorityTypes, kc.Orgs)
 		if err != nil {
 			// the list does not have the provider yet
 			closeUnused(newCryptoProviders(settingKeyProviders, []cryptoprov.Provider{prov}, limit))
@@ -1465,6 +1498,10 @@ func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb
 		return nil, err
 	}
 	for i, kc := range cfg.CA.KeyProviders {
+		if len(kc.Types) > 0 {
+			// the name is not checked yet: the index says which entry
+			return nil, errors.Errorf(settingKeyProviderTypes, i, kc.Name)
+		}
 		err = config.CheckPath(fmt.Sprintf(settingKeyProviderConfig, i), kc.Config)
 		if err != nil {
 			return nil, err
@@ -1507,8 +1544,10 @@ func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb
 // the key providers of the authorities, the data protection provider, the
 // profile catalog of `ca.profile_catalog` (a template that does not
 // validate fails the start) and the public addresses of the issuers of
-// `ca.issuer_urls`. What needs no key provider is checked first (checkCA).
-// It registers nothing: a deployment starts with
+// `ca.issuer_urls`. What needs no key provider is checked first (checkCA),
+// then the vendor names of the PKCS#11 tokens are registered with xpki, for
+// the process (registerPKCS11).
+// It registers no issuer: a deployment starts with
 // no issuer, trust anchor or profile, and the orgs make theirs. Only what
 // needs the registry builds it (the
 // backend service, the crl_renewal and key_provider_check tasks), so a
@@ -1527,7 +1566,10 @@ func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.Ca
 	if err != nil {
 		return nil, err
 	}
-	registerPKCS11(cfg.CA.PKCS11Manufacturers)
+	err = registerPKCS11(keyProviderPKCS11(cfg))
+	if err != nil {
+		return nil, err
+	}
 	env := new(devKMSEnv)
 	defer func() {
 		if err != nil {
@@ -1550,7 +1592,8 @@ func provideCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.Ca
 			"status", "key_provider_loaded",
 			"key_provider", kp.Name,
 			"kind", kp.Kind().String(),
-			"types", kc.Types,
+			"manufacturer", kp.Manufacturer(),
+			"authority_types", kc.AuthorityTypes,
 			"orgs", len(kp.Orgs))
 	}
 	if !cfg.CA.AllowSoftwareKeys {

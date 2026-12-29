@@ -1593,10 +1593,19 @@ func invalidateLabel[V any](c *ttlCache[scopeKey, V], orgID, projectID xdb.ID, l
 // its root. A self-signed certificate is its own root and the bundler
 // refuses it as a leaf under trust roots, so it is built without them, as
 // the authority builds its roots.
+//
+// The signer must have the key of the certificate (ErrKeyNotOfCertificate):
+// the authority does not compare them, and the standard library does it for
+// a certificate only, so an issuer with another key would sign CRLs that do
+// not verify. The reference of a key in a provider can come to name another
+// key after the issuer was made.
 func createIssuer(cfg *authority.IssuerConfig, certPEM, chainPEM, rootPEM []byte, signer crypto.Signer) (*authority.Issuer, error) {
 	crt, err := certutil.ParseFromPEM(certPEM)
 	if err != nil {
 		return nil, errors.WithMessage(err, "invalid certificate")
+	}
+	if signer != nil && !PublicKeysEqual(signer.Public(), crt.PublicKey) {
+		return nil, errors.WithStack(ErrKeyNotOfCertificate)
 	}
 	if IsSelfSigned(crt) {
 		chainPEM, rootPEM = nil, nil

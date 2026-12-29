@@ -118,7 +118,7 @@ func Test_KeyProvider_Pb(t *testing.T) {
 	assert.Equal(t, "us-west-2", res.Region)
 	assert.Equal(t, "AKIAIOSFODNN7EXAMPLE", res.Identity)
 	assert.Equal(t, "external", res.ExternalID)
-	assert.Equal(t, []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Issuing}, res.Types)
+	assert.Equal(t, []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Issuing}, res.AuthorityTypes)
 	assert.NotContains(t, res.String(), "wrapped-secret")
 
 	m.Config = model.JSON("{")

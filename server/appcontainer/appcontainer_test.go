@@ -526,16 +526,16 @@ func TestLoadKeyProviders(t *testing.T) {
 			AllowSoftwareKeys: true,
 			KeyProviders: []config.KeyProvider{
 				{
-					Name:        "issuing",
-					Description: "online tiers",
-					Config:      kmsConfig(t, "issuing"),
-					Types:       []string{"Issuing", "Shaken"},
+					Name:           "issuing",
+					Description:    "online tiers",
+					Config:         kmsConfig(t, "issuing"),
+					AuthorityTypes: []string{"Issuing", "Shaken"},
 				},
 				{
-					Name:   "root",
-					Config: kmsConfig(t, "root"),
-					Types:  []string{"Root", "Intermediate"},
-					Orgs:   []string{org.String()},
+					Name:           "root",
+					Config:         kmsConfig(t, "root"),
+					AuthorityTypes: []string{"Root", "Intermediate"},
+					Orgs:           []string{org.String()},
 				},
 			},
 		},
@@ -546,10 +546,11 @@ func TestLoadKeyProviders(t *testing.T) {
 	closing(t).OnClose(keyProvidersCloser(providers, 0))
 	require.Len(t, providers, 3)
 	assert.Equal(t, &pb.KeyProvider{
-		Name:        "issuing",
-		Description: "online tiers",
-		Kind:        pb.KeyProviderKind_KMS,
-		Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Issuing, pb.AuthorityType_Shaken},
+		Name:           "issuing",
+		Description:    "online tiers",
+		Kind:           pb.KeyProviderKind_KMS,
+		Manufacturer:   "AWSKMS",
+		AuthorityTypes: []pb.AuthorityType_Enum{pb.AuthorityType_Issuing, pb.AuthorityType_Shaken},
 	}, providers[0].Pb())
 	assert.Equal(t, "root", providers[1].Name)
 	assert.Equal(t, []uint64{org.UInt64()}, providers[1].Orgs)
@@ -557,7 +558,8 @@ func TestLoadKeyProviders(t *testing.T) {
 	// the software provider is the last choice
 	assert.Equal(t, ca.SoftwareKeyProvider, providers[2].Name)
 	assert.Equal(t, pb.KeyProviderKind_Software, providers[2].Kind())
-	assert.Empty(t, providers[2].Types)
+	assert.Equal(t, inmemcrypto.ProviderName, providers[2].Manufacturer())
+	assert.Empty(t, providers[2].AuthorityTypes)
 
 	registry, err := provideCA(cfg, nil, nil, closing(t))
 	require.NoError(t, err)
@@ -598,7 +600,7 @@ func TestLoadKeyProviders(t *testing.T) {
 		},
 		{
 			name:   "type",
-			change: func(c *config.CA) { c.KeyProviders[0].Types = []string{"Leaf"} },
+			change: func(c *config.CA) { c.KeyProviders[0].AuthorityTypes = []string{"Leaf"} },
 			exp:    "ca.key_providers: key provider issuing: invalid authority type: Leaf",
 		},
 		{

@@ -686,14 +686,16 @@ func (s *testSuiteGrpc) Test_KeyProvidersCmd() {
 	s.MockAdmin.SetResponse(&pb.KeyProvidersResponse{
 		Providers: []*pb.KeyProvider{
 			{
-				Name:        "issuing",
-				Description: "KMS of the issuing authorities",
-				Kind:        pb.KeyProviderKind_KMS,
-				Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Issuing, pb.AuthorityType_Shaken},
+				Name:           "issuing",
+				Description:    "KMS of the issuing authorities",
+				Kind:           pb.KeyProviderKind_KMS,
+				Manufacturer:   "AWSKMS",
+				AuthorityTypes: []pb.AuthorityType_Enum{pb.AuthorityType_Issuing, pb.AuthorityType_Shaken},
 			},
 			{
-				Name: "inmem",
-				Kind: pb.KeyProviderKind_Software,
+				Name:         "inmem",
+				Kind:         pb.KeyProviderKind_Software,
+				Manufacturer: "inmem",
 			},
 		},
 	})
@@ -728,7 +730,23 @@ func (s *testSuiteGrpc) Test_MetadataCmd() {
 		},
 		OrgKeyProviders: &pb.OrgKeyProvidersMetadata{
 			Enabled: true,
-			AWSRole: true,
+			Providers: []*pb.OrgKeyProviderOption{
+				{
+					Cloud:        pb.KeyProviderCloud_AWS,
+					Manufacturer: "AWSKMS",
+					Forms: []pb.KeyProviderCredentialForm_Enum{
+						pb.KeyProviderCredentialForm_Role,
+						pb.KeyProviderCredentialForm_AccessKey,
+					},
+				},
+				{
+					Cloud:        pb.KeyProviderCloud_GCP,
+					Manufacturer: "GCPKMS",
+					Forms: []pb.KeyProviderCredentialForm_Enum{
+						pb.KeyProviderCredentialForm_ServiceAccountKey,
+					},
+				},
+			},
 		},
 	})
 	cmd := &admin.MetadataCmd{Org: "5"}

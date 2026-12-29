@@ -235,9 +235,10 @@ message RegisterKeyProviderRequest {
     // KeyRing of a Google Cloud provider:
     // projects/{project}/locations/{location}/keyRings/{ring}
     string KeyRing = 6 [json_name = "KeyRing"];
-    // Types lists the authority types whose keys the provider takes; empty
-    // takes every type
-    repeated pb.AuthorityType.Enum Types = 7 [json_name = "Types"];
+    // AuthorityTypes lists the authority types whose keys the provider
+    // takes; empty takes every type
+    repeated pb.AuthorityType.Enum AuthorityTypes = 7
+        [json_name = "AuthorityTypes"];
     // Credentials of the account. They may be left out, to learn the
     // external ID and the trust policy before the role is made;
     // UpdateKeyProvider sets them.

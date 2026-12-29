@@ -391,7 +391,7 @@ type ProvideSchedulerFn func() (tasks.Scheduler, error)
 ```
 
 <a name="StandIn"></a>
-## type [StandIn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L1211-L1227>)
+## type [StandIn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L1230-L1246>)
 
 StandIn is what a dry run of the app does in the place of building some types of the container, whose constructor connects or loads a crypto provider when it is called.
 
@@ -416,7 +416,7 @@ type StandIn struct {
 ```
 
 <a name="DryRun"></a>
-### func [DryRun](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L1267>)
+### func [DryRun](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L1291>)
 
 ```go
 func DryRun(cfg *config.Configuration) []StandIn
@@ -429,7 +429,7 @@ DryRun returns the stand\-ins of a dry run under the configuration, for the cons
 - the cache and the authorizer over it, under \`cache.provider: redis\`: the client of a Redis can dial when it is built. Its settings are checked \(checkCache, checkRedis\);
 - the issuer registry of the CA, always: it loads the key providers of \`ca.key\_providers\`. What it checks before it loads them is checked \(checkCA\), and of the key providers what needs none loaded \(loadKeys\): their token configuration files, names, authority types and orgs, and that no two are the same. Its caches start goroutines, which the closer stops, as it stops the cleaning of the memory cache.
 
-The functions named here are the ones that the constructors run. Where one loads a crypto provider, it is given the function that does so \(providerLoader\), and the one of a dry run describes the provider by its token configuration instead \(describeProvider\). So what the loader of a provider refuses is not checked: a manufacturer without a loader, the settings of a KMS or of a PKCS\#11 module, a missing credential.
+The functions named here are the ones that the constructors run. Where one loads a crypto provider, it is given the function that does so \(providerLoader\), and the one of a dry run describes the provider by its token configuration instead \(describeProvider\), after it checked that a start has a loader for its manufacturer at that moment \(dryRunLoaders\): a provider of the build, or a PKCS\#11 token whose vendor a \`pkcs11\_manufacturers\` lists that the start has registered by then. The names of these lists are checked as a start checks them \(registerPKCS11\), and registered with nothing of the process. What the loader of a provider refuses is not checked: the settings of a KMS or of a PKCS\#11 module, a missing credential.
 
 The other constructors are called as in a start. Of them only the one of the DB connects; the memory cache starts its cleaning, which the closer stops. The stand\-ins take the place of the types whatever constructor the factory was given for them \(With\*Provider\). A stand\-in registers nothing with the closer: a dry run builds no crypto provider and no registry, so it has none to close.
 

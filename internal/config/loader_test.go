@@ -71,9 +71,9 @@ func TestLoadConfig(t *testing.T) {
 	require.Len(t, c.CA.KeyProviders, 2)
 	issuing, root := c.CA.KeyProviders[0], c.CA.KeyProviders[1]
 	assert.Equal(t, "issuing", issuing.Name)
-	assert.Equal(t, []string{"Issuing", "Shaken", "ShakenDelegated"}, issuing.Types)
+	assert.Equal(t, []string{"Issuing", "Shaken", "ShakenDelegated"}, issuing.AuthorityTypes)
 	assert.Equal(t, "root", root.Name)
-	assert.Equal(t, []string{"Root", "Intermediate"}, root.Types)
+	assert.Equal(t, []string{"Root", "Intermediate"}, root.AuthorityTypes)
 	for _, kp := range c.CA.KeyProviders {
 		assert.NotEmpty(t, kp.Description, kp.Name)
 		assert.FileExists(t, kp.Config, kp.Name)
@@ -191,6 +191,31 @@ func TestLoadYAML(t *testing.T) {
 	assert.Equal(t, Task{Name: "crl_renewal", Schedule: "every 10 minutes"}, c.Tasks[0])
 	assert.Equal(t, Task{Name: "cert_status", Schedule: "every 1 hour"}, c.Tasks[1])
 	assert.Equal(t, Task{Name: "key_provider_check", Schedule: "every 1 hour"}, c.Tasks[2])
+}
+
+// TestLoadKeyProviderTypes covers the authority types of a key provider of
+// the authorities, and the former name of their key, which is read apart so
+// that a start can refuse it: the loader skips a key that it does not know,
+// and the provider would take the keys of every type
+func TestLoadKeyProviderTypes(t *testing.T) {
+	file := filepath.Join(t.TempDir(), ConfigFileName)
+	content := "---\nca:\n  key_providers:\n" +
+		"    - name: root\n      config: inmem\n      authority_types: [Root, Intermediate]\n" +
+		"    - name: issuing\n      config: inmem\n      types: [Issuing]\n"
+	require.NoError(t, os.WriteFile(file, []byte(content), 0600))
+
+	f, err := DefaultFactory()
+	require.NoError(t, err)
+	var c Configuration
+	_, err = f.Load(file, &c)
+	require.NoError(t, err)
+
+	require.Len(t, c.CA.KeyProviders, 2)
+	root, issuing := c.CA.KeyProviders[0], c.CA.KeyProviders[1]
+	assert.Equal(t, []string{"Root", "Intermediate"}, root.AuthorityTypes)
+	assert.Empty(t, root.Types)
+	assert.Empty(t, issuing.AuthorityTypes)
+	assert.Equal(t, []string{"Issuing"}, issuing.Types)
 }
 
 func TestLoadYAMLOverrideByHostname(t *testing.T) {
@@ -323,7 +348,7 @@ func TestLoadCitestOverride(t *testing.T) {
 		Enabled:     true,
 		AWSEndpoint: "http://kms.local.trustyca.io:54551",
 	}, c.CA.OrgKeyProviders)
-	assert.Empty(t, kms.Types)
+	assert.Empty(t, kms.AuthorityTypes)
 	assert.Empty(t, kms.Orgs)
 	assert.Empty(t, c.CryptoProv.Default)
 	// the profile catalog is the one of the dev configuration
@@ -424,7 +449,7 @@ func TestLoadCitestOfflineOverride(t *testing.T) {
 		Enabled:     true,
 		AWSEndpoint: "http://kms-offline.local.trustyca.io:54551",
 	}, c.CA.OrgKeyProviders)
-	assert.Equal(t, []string{"Root", "Intermediate"}, kms.Types)
+	assert.Equal(t, []string{"Root", "Intermediate"}, kms.AuthorityTypes)
 	assert.Empty(t, kms.Orgs)
 	assert.False(t, c.CA.AllowSoftwareKeys)
 	assert.DirExists(t, c.CA.ProfileCatalog)

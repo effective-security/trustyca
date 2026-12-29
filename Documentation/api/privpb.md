@@ -488,6 +488,7 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(m \*RegisterIssuerRequest\) Validate\(ctx context.Context\) error](<#RegisterIssuerRequest.Validate>)
 - [type RegisterKeyProviderRequest](<#RegisterKeyProviderRequest>)
   - [func \(\*RegisterKeyProviderRequest\) Descriptor\(\) \(\[\]byte, \[\]int\)](<#RegisterKeyProviderRequest.Descriptor>)
+  - [func \(x \*RegisterKeyProviderRequest\) GetAuthorityTypes\(\) \[\]pb.AuthorityType\_Enum](<#RegisterKeyProviderRequest.GetAuthorityTypes>)
   - [func \(x \*RegisterKeyProviderRequest\) GetCloud\(\) pb.KeyProviderCloud\_Enum](<#RegisterKeyProviderRequest.GetCloud>)
   - [func \(x \*RegisterKeyProviderRequest\) GetCredentials\(\) \*pb.KeyProviderCredentials](<#RegisterKeyProviderRequest.GetCredentials>)
   - [func \(x \*RegisterKeyProviderRequest\) GetDescription\(\) string](<#RegisterKeyProviderRequest.GetDescription>)
@@ -495,7 +496,6 @@ Package privpb defines the operator Admin API and the internal Backend API.
   - [func \(x \*RegisterKeyProviderRequest\) GetName\(\) string](<#RegisterKeyProviderRequest.GetName>)
   - [func \(x \*RegisterKeyProviderRequest\) GetOrgID\(\) string](<#RegisterKeyProviderRequest.GetOrgID>)
   - [func \(x \*RegisterKeyProviderRequest\) GetRegion\(\) string](<#RegisterKeyProviderRequest.GetRegion>)
-  - [func \(x \*RegisterKeyProviderRequest\) GetTypes\(\) \[\]pb.AuthorityType\_Enum](<#RegisterKeyProviderRequest.GetTypes>)
   - [func \(msg \*RegisterKeyProviderRequest\) MarshalJSON\(\) \(\[\]byte, error\)](<#RegisterKeyProviderRequest.MarshalJSON>)
   - [func \(\*RegisterKeyProviderRequest\) ProtoMessage\(\)](<#RegisterKeyProviderRequest.ProtoMessage>)
   - [func \(x \*RegisterKeyProviderRequest\) ProtoReflect\(\) protoreflect.Message](<#RegisterKeyProviderRequest.ProtoReflect>)
@@ -4677,17 +4677,19 @@ of an Issuer`,
             SearchType:      "integer",
             SearchOptions:   api.SearchOption_Sortable,
             EnumDescription: pb.KeyProviderKind_Enum_EnumDescription,
-            Documentation:   `Kind of the provider`,
+            Documentation: `Kind of the provider: a cloud key management service, a PKCS#11
+token, or software. It does not depend on a vendor.`,
         },
         {
-            Name:            "Types",
-            FullName:        "pb.KeyProvider.Types",
+            Name:            "AuthorityTypes",
+            FullName:        "pb.KeyProvider.AuthorityTypes",
+            Display:         "Authority Types",
             Type:            "[]int32",
             SearchType:      "integer",
             SearchOptions:   api.SearchOption_Sortable,
             EnumDescription: pb.AuthorityType_Enum_EnumDescription,
-            Documentation: `Types lists the authority types whose keys the provider takes; empty
-when it takes every type`,
+            Documentation: `AuthorityTypes lists the authority types whose keys the provider
+takes; empty when it takes every type`,
         },
         {
             Name:          "ID",
@@ -4697,6 +4699,17 @@ when it takes every type`,
             SearchOptions: api.SearchOption_Sortable,
             Documentation: `ID of a provider of the org (OrgKeyProvider); empty for a provider of
 the deployment`,
+        },
+        {
+            Name:          "Manufacturer",
+            FullName:      "pb.KeyProvider.Manufacturer",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `Manufacturer names what holds the keys: AWSKMS, GCPKMS, inmem for
+the software provider, or the vendor name of a PKCS#11 token, such as
+SoftHSM. It is the manufacturer attribute of the URI of a key in the
+provider.`,
         },
     },
 }
@@ -5533,6 +5546,53 @@ var OCSPResponse_MessageDescription = &api.MessageDescription{
 }
 ```
 
+<a name="OrgKeyProviderOption_MessageDescription"></a>
+
+```go
+var OrgKeyProviderOption_MessageDescription = &api.MessageDescription{
+    Name:     "OrgKeyProviderOption",
+    Display:  "Org Key Provider Option",
+    FullName: "pb.OrgKeyProviderOption",
+    Documentation: `OrgKeyProviderOption describes one cloud key management service that the
+deployment takes from an org, with the forms of the credentials it admits
+for it. It is the build of the server and its configuration, the same for
+every org.`,
+    Fields: []*api.FieldMeta{
+        {
+            Name:            "Cloud",
+            FullName:        "pb.OrgKeyProviderOption.Cloud",
+            Type:            "int32",
+            SearchType:      "integer",
+            SearchOptions:   api.SearchOption_Sortable,
+            EnumDescription: pb.KeyProviderCloud_Enum_EnumDescription,
+            Documentation:   `Cloud of the account: the Cloud of a RegisterKeyProviderRequest`,
+        },
+        {
+            Name:          "Manufacturer",
+            FullName:      "pb.OrgKeyProviderOption.Manufacturer",
+            Type:          "string",
+            SearchType:    "keyword",
+            SearchOptions: api.SearchOption_Sortable,
+            Documentation: `Manufacturer of the providers of this cloud, as KeyProvider and
+OrgKeyProvider have it`,
+        },
+        {
+            Name:            "Forms",
+            FullName:        "pb.OrgKeyProviderOption.Forms",
+            Type:            "[]int32",
+            SearchType:      "integer",
+            SearchOptions:   api.SearchOption_Sortable,
+            EnumDescription: pb.KeyProviderCredentialForm_Enum_EnumDescription,
+            Documentation: `Forms lists the forms of the credentials that the deployment admits
+for the cloud, the one to prefer first. An AWS role is one of them
+only when the operator configured the principal that the trust policy
+of the role names (OrgKeyProvider.TrustPolicy): without it an AWS
+provider takes an access key only.`,
+        },
+    },
+}
+```
+
 <a name="OrgKeyProvider_MessageDescription"></a>
 
 ```go
@@ -5597,14 +5657,15 @@ RegisterIssuerRequest, of an ImportIssuerRequest and of an Issuer`,
             Documentation:   `Status of the provider`,
         },
         {
-            Name:            "Types",
-            FullName:        "pb.OrgKeyProvider.Types",
+            Name:            "AuthorityTypes",
+            FullName:        "pb.OrgKeyProvider.AuthorityTypes",
+            Display:         "Authority Types",
             Type:            "[]int32",
             SearchType:      "integer",
             SearchOptions:   api.SearchOption_Sortable,
             EnumDescription: pb.AuthorityType_Enum_EnumDescription,
-            Documentation: `Types lists the authority types whose keys the provider takes; empty
-when it takes every type`,
+            Documentation: `AuthorityTypes lists the authority types whose keys the provider
+takes; empty when it takes every type`,
         },
         {
             Name:          "Region",
@@ -5747,17 +5808,13 @@ service (OrgKeyProvider). It is the configuration of the server
 RegisterKeyProvider is refused otherwise.`,
         },
         {
-            Name:          "AWSRole",
-            FullName:      "pb.OrgKeyProvidersMetadata.AWSRole",
-            Display:       "AWS Role",
-            Type:          "bool",
-            SearchType:    "boolean",
-            SearchOptions: api.SearchOption_Sortable,
-            Documentation: `AWSRole says that the deployment admits an AWS role as the
-credentials of a provider (KeyProviderCredentials.RoleARN): its
-operator configured the principal that the trust policy of the role
-names (OrgKeyProvider.TrustPolicy). Without it an AWS provider takes
-an access key only. False when Enabled is false.`,
+            Name:       "Providers",
+            FullName:   "pb.OrgKeyProvidersMetadata.Providers",
+            Type:       "[]struct",
+            StructName: "pb.OrgKeyProviderOption",
+            SearchType: "flat_object",
+            Documentation: `Providers lists what an org can register, in the order to offer;
+empty when Enabled is false. A cloud that is not listed is refused.`,
         },
     },
 }
@@ -6291,14 +6348,15 @@ refused.`,
 projects/{project}/locations/{location}/keyRings/{ring}`,
         },
         {
-            Name:            "Types",
-            FullName:        "privpb.RegisterKeyProviderRequest.Types",
+            Name:            "AuthorityTypes",
+            FullName:        "privpb.RegisterKeyProviderRequest.AuthorityTypes",
+            Display:         "Authority Types",
             Type:            "[]int32",
             SearchType:      "integer",
             SearchOptions:   api.SearchOption_Sortable,
             EnumDescription: pb.AuthorityType_Enum_EnumDescription,
-            Documentation: `Types lists the authority types whose keys the provider takes; empty
-takes every type`,
+            Documentation: `AuthorityTypes lists the authority types whose keys the provider
+takes; empty takes every type`,
         },
         {
             Name:       "Credentials",
@@ -7547,7 +7605,7 @@ var X509Subject_MessageDescription = &api.MessageDescription{
 ```
 
 <a name="CreateMessage"></a>
-## func [CreateMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6278>)
+## func [CreateMessage](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6334>)
 
 ```go
 func CreateMessage(fullname string) any
@@ -7565,7 +7623,7 @@ func GetAdminMethodsInfo() map[string]*MethodInfo
 GetAdminMethodsInfo returns the methods info for the admin service. It filters out the methods that are not prefixed with "/privpb.Admin/".
 
 <a name="GetMessageDescription"></a>
-## func [GetMessageDescription](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6286>)
+## func [GetMessageDescription](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6342>)
 
 ```go
 func GetMessageDescription(fullname string) *api.MessageDescription
@@ -7574,7 +7632,7 @@ func GetMessageDescription(fullname string) *api.MessageDescription
 
 
 <a name="GetMessageDescriptions"></a>
-## func [GetMessageDescriptions](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6262>)
+## func [GetMessageDescriptions](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6318>)
 
 ```go
 func GetMessageDescriptions() map[string]*api.MessageDescription
@@ -7785,7 +7843,7 @@ func (msg *ActivateIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ActivateIssuerRequest.Validate"></a>
-### func \(\*ActivateIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6126>)
+### func \(\*ActivateIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6182>)
 
 ```go
 func (m *ActivateIssuerRequest) Validate(ctx context.Context) error
@@ -8189,7 +8247,7 @@ func (msg *ApproveCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ApproveCeremonyRequest.Validate"></a>
-### func \(\*ApproveCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6129>)
+### func \(\*ApproveCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6185>)
 
 ```go
 func (m *ApproveCeremonyRequest) Validate(ctx context.Context) error
@@ -8580,7 +8638,7 @@ func (msg *CancelCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="CancelCeremonyRequest.Validate"></a>
-### func \(\*CancelCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6132>)
+### func \(\*CancelCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6188>)
 
 ```go
 func (m *CancelCeremonyRequest) Validate(ctx context.Context) error
@@ -8791,7 +8849,7 @@ func (msg *CreateCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="CreateCeremonyRequest.Validate"></a>
-### func \(\*CreateCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6135>)
+### func \(\*CreateCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6191>)
 
 ```go
 func (m *CreateCeremonyRequest) Validate(ctx context.Context) error
@@ -8911,7 +8969,7 @@ func (msg *DeleteIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="DeleteIssuerRequest.Validate"></a>
-### func \(\*DeleteIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6138>)
+### func \(\*DeleteIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6194>)
 
 ```go
 func (m *DeleteIssuerRequest) Validate(ctx context.Context) error
@@ -9018,7 +9076,7 @@ func (msg *DeleteKeyProviderRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="DeleteKeyProviderRequest.Validate"></a>
-### func \(\*DeleteKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6141>)
+### func \(\*DeleteKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6197>)
 
 ```go
 func (m *DeleteKeyProviderRequest) Validate(ctx context.Context) error
@@ -9138,7 +9196,7 @@ func (msg *DeleteProfileRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="DeleteProfileRequest.Validate"></a>
-### func \(\*DeleteProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6144>)
+### func \(\*DeleteProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6200>)
 
 ```go
 func (m *DeleteProfileRequest) Validate(ctx context.Context) error
@@ -9256,7 +9314,7 @@ func (msg *ExecuteCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ExecuteCeremonyRequest.Validate"></a>
-### func \(\*ExecuteCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6147>)
+### func \(\*ExecuteCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6203>)
 
 ```go
 func (m *ExecuteCeremonyRequest) Validate(ctx context.Context) error
@@ -9374,7 +9432,7 @@ func (msg *GetCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetCeremonyRequest.Validate"></a>
-### func \(\*GetCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6150>)
+### func \(\*GetCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6206>)
 
 ```go
 func (m *GetCeremonyRequest) Validate(ctx context.Context) error
@@ -9514,7 +9572,7 @@ func (msg *GetCertificateRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetCertificateRequest.Validate"></a>
-### func \(\*GetCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6153>)
+### func \(\*GetCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6209>)
 
 ```go
 func (m *GetCertificateRequest) Validate(ctx context.Context) error
@@ -9621,7 +9679,7 @@ func (msg *GetCrlRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetCrlRequest.Validate"></a>
-### func \(\*GetCrlRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6156>)
+### func \(\*GetCrlRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6212>)
 
 ```go
 func (m *GetCrlRequest) Validate(ctx context.Context) error
@@ -9761,7 +9819,7 @@ func (msg *GetIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetIssuerRequest.Validate"></a>
-### func \(\*GetIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6159>)
+### func \(\*GetIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6215>)
 
 ```go
 func (m *GetIssuerRequest) Validate(ctx context.Context) error
@@ -9879,7 +9937,7 @@ func (msg *GetKeyProvidersRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetKeyProvidersRequest.Validate"></a>
-### func \(\*GetKeyProvidersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6162>)
+### func \(\*GetKeyProvidersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6218>)
 
 ```go
 func (m *GetKeyProvidersRequest) Validate(ctx context.Context) error
@@ -9975,7 +10033,7 @@ func (msg *GetOrgKeyProvidersRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetOrgKeyProvidersRequest.Validate"></a>
-### func \(\*GetOrgKeyProvidersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6165>)
+### func \(\*GetOrgKeyProvidersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6221>)
 
 ```go
 func (m *GetOrgKeyProvidersRequest) Validate(ctx context.Context) error
@@ -10082,7 +10140,7 @@ func (msg *GetPolicyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetPolicyRequest.Validate"></a>
-### func \(\*GetPolicyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6168>)
+### func \(\*GetPolicyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6224>)
 
 ```go
 func (m *GetPolicyRequest) Validate(ctx context.Context) error
@@ -10211,7 +10269,7 @@ func (msg *GetProfileRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetProfileRequest.Validate"></a>
-### func \(\*GetProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6171>)
+### func \(\*GetProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6227>)
 
 ```go
 func (m *GetProfileRequest) Validate(ctx context.Context) error
@@ -10306,7 +10364,7 @@ func (msg *GetProfileTemplatesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetProfileTemplatesRequest.Validate"></a>
-### func \(\*GetProfileTemplatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6174>)
+### func \(\*GetProfileTemplatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6230>)
 
 ```go
 func (m *GetProfileTemplatesRequest) Validate(ctx context.Context) error
@@ -10402,7 +10460,7 @@ func (msg *GetServerMetadataRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetServerMetadataRequest.Validate"></a>
-### func \(\*GetServerMetadataRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6177>)
+### func \(\*GetServerMetadataRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6233>)
 
 ```go
 func (m *GetServerMetadataRequest) Validate(ctx context.Context) error
@@ -10510,7 +10568,7 @@ func (msg *GetSummaryRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="GetSummaryRequest.Validate"></a>
-### func \(\*GetSummaryRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6180>)
+### func \(\*GetSummaryRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6236>)
 
 ```go
 func (m *GetSummaryRequest) Validate(ctx context.Context) error
@@ -10618,7 +10676,7 @@ func (msg *ImportCrlRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ImportCrlRequest.Validate"></a>
-### func \(\*ImportCrlRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6183>)
+### func \(\*ImportCrlRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6239>)
 
 ```go
 func (m *ImportCrlRequest) Validate(ctx context.Context) error
@@ -10843,7 +10901,7 @@ func (msg *ImportIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ImportIssuerRequest.Validate"></a>
-### func \(\*ImportIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6186>)
+### func \(\*ImportIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6242>)
 
 ```go
 func (m *ImportIssuerRequest) Validate(ctx context.Context) error
@@ -11019,7 +11077,7 @@ func (msg *ListAllCertificatesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListAllCertificatesRequest.Validate"></a>
-### func \(\*ListAllCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6189>)
+### func \(\*ListAllCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6245>)
 
 ```go
 func (m *ListAllCertificatesRequest) Validate(ctx context.Context) error
@@ -11208,7 +11266,7 @@ func (msg *ListAllIssuersRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListAllIssuersRequest.Validate"></a>
-### func \(\*ListAllIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6192>)
+### func \(\*ListAllIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6248>)
 
 ```go
 func (m *ListAllIssuersRequest) Validate(ctx context.Context) error
@@ -11363,7 +11421,7 @@ func (msg *ListCeremoniesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListCeremoniesRequest.Validate"></a>
-### func \(\*ListCeremoniesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6195>)
+### func \(\*ListCeremoniesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6251>)
 
 ```go
 func (m *ListCeremoniesRequest) Validate(ctx context.Context) error
@@ -11540,7 +11598,7 @@ func (msg *ListCertificatesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListCertificatesRequest.Validate"></a>
-### func \(\*ListCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6198>)
+### func \(\*ListCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6254>)
 
 ```go
 func (m *ListCertificatesRequest) Validate(ctx context.Context) error
@@ -11718,7 +11776,7 @@ func (msg *ListIssuersRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListIssuersRequest.Validate"></a>
-### func \(\*ListIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6201>)
+### func \(\*ListIssuersRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6257>)
 
 ```go
 func (m *ListIssuersRequest) Validate(ctx context.Context) error
@@ -11838,7 +11896,7 @@ func (msg *ListOrgsRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListOrgsRequest.Validate"></a>
-### func \(\*ListOrgsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6204>)
+### func \(\*ListOrgsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6260>)
 
 ```go
 func (m *ListOrgsRequest) Validate(ctx context.Context) error
@@ -12003,7 +12061,7 @@ func (msg *ListProfilesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListProfilesRequest.Validate"></a>
-### func \(\*ListProfilesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6207>)
+### func \(\*ListProfilesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6263>)
 
 ```go
 func (m *ListProfilesRequest) Validate(ctx context.Context) error
@@ -12134,7 +12192,7 @@ func (msg *ListProjectsRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListProjectsRequest.Validate"></a>
-### func \(\*ListProjectsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6210>)
+### func \(\*ListProjectsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6266>)
 
 ```go
 func (m *ListProjectsRequest) Validate(ctx context.Context) error
@@ -12276,7 +12334,7 @@ func (msg *ListRevokedCertificatesRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListRevokedCertificatesRequest.Validate"></a>
-### func \(\*ListRevokedCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6213>)
+### func \(\*ListRevokedCertificatesRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6269>)
 
 ```go
 func (m *ListRevokedCertificatesRequest) Validate(ctx context.Context) error
@@ -12395,7 +12453,7 @@ func (msg *ListRootsRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="ListRootsRequest.Validate"></a>
-### func \(\*ListRootsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6216>)
+### func \(\*ListRootsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6272>)
 
 ```go
 func (m *ListRootsRequest) Validate(ctx context.Context) error
@@ -12404,7 +12462,7 @@ func (m *ListRootsRequest) Validate(ctx context.Context) error
 
 
 <a name="MessageAllocator"></a>
-## type [MessageAllocator](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5909>)
+## type [MessageAllocator](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L5963>)
 
 MessageAllocator defines constructor to allocate Protobuf message
 
@@ -12570,7 +12628,7 @@ func (msg *PublishCrlsRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="PublishCrlsRequest.Validate"></a>
-### func \(\*PublishCrlsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6219>)
+### func \(\*PublishCrlsRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6275>)
 
 ```go
 func (m *PublishCrlsRequest) Validate(ctx context.Context) error
@@ -12809,7 +12867,7 @@ func (msg *RegisterIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RegisterIssuerRequest.Validate"></a>
-### func \(\*RegisterIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6222>)
+### func \(\*RegisterIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6278>)
 
 ```go
 func (m *RegisterIssuerRequest) Validate(ctx context.Context) error
@@ -12841,9 +12899,9 @@ type RegisterKeyProviderRequest struct {
     // KeyRing of a Google Cloud provider:
     // projects/{project}/locations/{location}/keyRings/{ring}
     KeyRing string `protobuf:"bytes,6,opt,name=KeyRing,proto3" json:"KeyRing,omitempty"`
-    // Types lists the authority types whose keys the provider takes; empty
-    // takes every type
-    Types []pb.AuthorityType_Enum `protobuf:"varint,7,rep,packed,name=Types,proto3,enum=pb.AuthorityType_Enum" json:"Types,omitempty"`
+    // AuthorityTypes lists the authority types whose keys the provider
+    // takes; empty takes every type
+    AuthorityTypes []pb.AuthorityType_Enum `protobuf:"varint,7,rep,packed,name=AuthorityTypes,proto3,enum=pb.AuthorityType_Enum" json:"AuthorityTypes,omitempty"`
     // Credentials of the account. They may be left out, to learn the
     // external ID and the trust policy before the role is made;
     // UpdateKeyProvider sets them.
@@ -12860,6 +12918,15 @@ func (*RegisterKeyProviderRequest) Descriptor() ([]byte, []int)
 ```
 
 Deprecated: Use RegisterKeyProviderRequest.ProtoReflect.Descriptor instead.
+
+<a name="RegisterKeyProviderRequest.GetAuthorityTypes"></a>
+### func \(\*RegisterKeyProviderRequest\) [GetAuthorityTypes](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L363>)
+
+```go
+func (x *RegisterKeyProviderRequest) GetAuthorityTypes() []pb.AuthorityType_Enum
+```
+
+
 
 <a name="RegisterKeyProviderRequest.GetCloud"></a>
 ### func \(\*RegisterKeyProviderRequest\) [GetCloud](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L342>)
@@ -12924,15 +12991,6 @@ func (x *RegisterKeyProviderRequest) GetRegion() string
 
 
 
-<a name="RegisterKeyProviderRequest.GetTypes"></a>
-### func \(\*RegisterKeyProviderRequest\) [GetTypes](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.pb.go#L363>)
-
-```go
-func (x *RegisterKeyProviderRequest) GetTypes() []pb.AuthorityType_Enum
-```
-
-
-
 <a name="RegisterKeyProviderRequest.MarshalJSON"></a>
 ### func \(\*RegisterKeyProviderRequest\) [MarshalJSON](<https://github.com/effective-security/trustyca/blob/main/privpb/backend.json.pb.go#L27>)
 
@@ -12988,7 +13046,7 @@ func (msg *RegisterKeyProviderRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RegisterKeyProviderRequest.Validate"></a>
-### func \(\*RegisterKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6225>)
+### func \(\*RegisterKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6281>)
 
 ```go
 func (m *RegisterKeyProviderRequest) Validate(ctx context.Context) error
@@ -13120,7 +13178,7 @@ func (msg *RegisterProfileRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RegisterProfileRequest.Validate"></a>
-### func \(\*RegisterProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6228>)
+### func \(\*RegisterProfileRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6284>)
 
 ```go
 func (m *RegisterProfileRequest) Validate(ctx context.Context) error
@@ -13238,7 +13296,7 @@ func (msg *RegisterRootRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RegisterRootRequest.Validate"></a>
-### func \(\*RegisterRootRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6231>)
+### func \(\*RegisterRootRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6287>)
 
 ```go
 func (m *RegisterRootRequest) Validate(ctx context.Context) error
@@ -13367,7 +13425,7 @@ func (msg *RejectCeremonyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RejectCeremonyRequest.Validate"></a>
-### func \(\*RejectCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6234>)
+### func \(\*RejectCeremonyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6290>)
 
 ```go
 func (m *RejectCeremonyRequest) Validate(ctx context.Context) error
@@ -13541,7 +13599,7 @@ func (msg *RevokeCertificateRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="RevokeCertificateRequest.Validate"></a>
-### func \(\*RevokeCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6237>)
+### func \(\*RevokeCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6293>)
 
 ```go
 func (m *RevokeCertificateRequest) Validate(ctx context.Context) error
@@ -13674,7 +13732,7 @@ func (msg *SetPolicyRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="SetPolicyRequest.Validate"></a>
-### func \(\*SetPolicyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6240>)
+### func \(\*SetPolicyRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6296>)
 
 ```go
 func (m *SetPolicyRequest) Validate(ctx context.Context) error
@@ -13907,7 +13965,7 @@ func (msg *SignCertificateRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="SignCertificateRequest.Validate"></a>
-### func \(\*SignCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6243>)
+### func \(\*SignCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6299>)
 
 ```go
 func (m *SignCertificateRequest) Validate(ctx context.Context) error
@@ -14088,7 +14146,7 @@ func (msg *SignIssuerCertificateRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="SignIssuerCertificateRequest.Validate"></a>
-### func \(\*SignIssuerCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6246>)
+### func \(\*SignIssuerCertificateRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6302>)
 
 ```go
 func (m *SignIssuerCertificateRequest) Validate(ctx context.Context) error
@@ -15012,7 +15070,7 @@ func (msg *UpdateCertificateLabelRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="UpdateCertificateLabelRequest.Validate"></a>
-### func \(\*UpdateCertificateLabelRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6249>)
+### func \(\*UpdateCertificateLabelRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6305>)
 
 ```go
 func (m *UpdateCertificateLabelRequest) Validate(ctx context.Context) error
@@ -15154,7 +15212,7 @@ func (msg *UpdateIssuerRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="UpdateIssuerRequest.Validate"></a>
-### func \(\*UpdateIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6252>)
+### func \(\*UpdateIssuerRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6308>)
 
 ```go
 func (m *UpdateIssuerRequest) Validate(ctx context.Context) error
@@ -15272,7 +15330,7 @@ func (msg *UpdateKeyProviderRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="UpdateKeyProviderRequest.Validate"></a>
-### func \(\*UpdateKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6255>)
+### func \(\*UpdateKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6311>)
 
 ```go
 func (m *UpdateKeyProviderRequest) Validate(ctx context.Context) error
@@ -15379,7 +15437,7 @@ func (msg *VerifyKeyProviderRequest) UnmarshalJSON(b []byte) error
 UnmarshalJSON implements json.Unmarshaler
 
 <a name="VerifyKeyProviderRequest.Validate"></a>
-### func \(\*VerifyKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6258>)
+### func \(\*VerifyKeyProviderRequest\) [Validate](<https://github.com/effective-security/trustyca/blob/main/privpb/messages.pb.go#L6314>)
 
 ```go
 func (m *VerifyKeyProviderRequest) Validate(ctx context.Context) error

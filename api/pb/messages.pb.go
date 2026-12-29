@@ -4188,17 +4188,19 @@ of an Issuer`,
 			SearchType:      "integer",
 			SearchOptions:   api.SearchOption_Sortable,
 			EnumDescription: KeyProviderKind_Enum_EnumDescription,
-			Documentation:   `Kind of the provider`,
+			Documentation: `Kind of the provider: a cloud key management service, a PKCS#11
+token, or software. It does not depend on a vendor.`,
 		},
 		{
-			Name:            "Types",
-			FullName:        "pb.KeyProvider.Types",
+			Name:            "AuthorityTypes",
+			FullName:        "pb.KeyProvider.AuthorityTypes",
+			Display:         "Authority Types",
 			Type:            "[]int32",
 			SearchType:      "integer",
 			SearchOptions:   api.SearchOption_Sortable,
 			EnumDescription: AuthorityType_Enum_EnumDescription,
-			Documentation: `Types lists the authority types whose keys the provider takes; empty
-when it takes every type`,
+			Documentation: `AuthorityTypes lists the authority types whose keys the provider
+takes; empty when it takes every type`,
 		},
 		{
 			Name:          "ID",
@@ -4208,6 +4210,17 @@ when it takes every type`,
 			SearchOptions: api.SearchOption_Sortable,
 			Documentation: `ID of a provider of the org (OrgKeyProvider); empty for a provider of
 the deployment`,
+		},
+		{
+			Name:          "Manufacturer",
+			FullName:      "pb.KeyProvider.Manufacturer",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Manufacturer names what holds the keys: AWSKMS, GCPKMS, inmem for
+the software provider, or the vendor name of a PKCS#11 token, such as
+SoftHSM. It is the manufacturer attribute of the URI of a key in the
+provider.`,
 		},
 	},
 }
@@ -5223,14 +5236,15 @@ RegisterIssuerRequest, of an ImportIssuerRequest and of an Issuer`,
 			Documentation:   `Status of the provider`,
 		},
 		{
-			Name:            "Types",
-			FullName:        "pb.OrgKeyProvider.Types",
+			Name:            "AuthorityTypes",
+			FullName:        "pb.OrgKeyProvider.AuthorityTypes",
+			Display:         "Authority Types",
 			Type:            "[]int32",
 			SearchType:      "integer",
 			SearchOptions:   api.SearchOption_Sortable,
 			EnumDescription: AuthorityType_Enum_EnumDescription,
-			Documentation: `Types lists the authority types whose keys the provider takes; empty
-when it takes every type`,
+			Documentation: `AuthorityTypes lists the authority types whose keys the provider
+takes; empty when it takes every type`,
 		},
 		{
 			Name:          "Region",
@@ -5350,6 +5364,49 @@ RFC3339 format; empty when it was not`,
 	},
 }
 
+var OrgKeyProviderOption_MessageDescription = &api.MessageDescription{
+	Name:     "OrgKeyProviderOption",
+	Display:  "Org Key Provider Option",
+	FullName: "pb.OrgKeyProviderOption",
+	Documentation: `OrgKeyProviderOption describes one cloud key management service that the
+deployment takes from an org, with the forms of the credentials it admits
+for it. It is the build of the server and its configuration, the same for
+every org.`,
+	Fields: []*api.FieldMeta{
+		{
+			Name:            "Cloud",
+			FullName:        "pb.OrgKeyProviderOption.Cloud",
+			Type:            "int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: KeyProviderCloud_Enum_EnumDescription,
+			Documentation:   `Cloud of the account: the Cloud of a RegisterKeyProviderRequest`,
+		},
+		{
+			Name:          "Manufacturer",
+			FullName:      "pb.OrgKeyProviderOption.Manufacturer",
+			Type:          "string",
+			SearchType:    "keyword",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `Manufacturer of the providers of this cloud, as KeyProvider and
+OrgKeyProvider have it`,
+		},
+		{
+			Name:            "Forms",
+			FullName:        "pb.OrgKeyProviderOption.Forms",
+			Type:            "[]int32",
+			SearchType:      "integer",
+			SearchOptions:   api.SearchOption_Sortable,
+			EnumDescription: KeyProviderCredentialForm_Enum_EnumDescription,
+			Documentation: `Forms lists the forms of the credentials that the deployment admits
+for the cloud, the one to prefer first. An AWS role is one of them
+only when the operator configured the principal that the trust policy
+of the role names (OrgKeyProvider.TrustPolicy): without it an AWS
+provider takes an access key only.`,
+		},
+	},
+}
+
 var OrgKeyProvidersMetadata_MessageDescription = &api.MessageDescription{
 	Name:     "OrgKeyProvidersMetadata",
 	Display:  "Org Key Providers Metadata",
@@ -5369,17 +5426,13 @@ service (OrgKeyProvider). It is the configuration of the server
 RegisterKeyProvider is refused otherwise.`,
 		},
 		{
-			Name:          "AWSRole",
-			FullName:      "pb.OrgKeyProvidersMetadata.AWSRole",
-			Display:       "AWS Role",
-			Type:          "bool",
-			SearchType:    "boolean",
-			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `AWSRole says that the deployment admits an AWS role as the
-credentials of a provider (KeyProviderCredentials.RoleARN): its
-operator configured the principal that the trust policy of the role
-names (OrgKeyProvider.TrustPolicy). Without it an AWS provider takes
-an access key only. False when Enabled is false.`,
+			Name:       "Providers",
+			FullName:   "pb.OrgKeyProvidersMetadata.Providers",
+			Type:       "[]struct",
+			StructName: "pb.OrgKeyProviderOption",
+			SearchType: "flat_object",
+			Documentation: `Providers lists what an org can register, in the order to offer;
+empty when Enabled is false. A cloud that is not listed is refused.`,
 		},
 	},
 }
@@ -5792,14 +5845,15 @@ refused.`,
 projects/{project}/locations/{location}/keyRings/{ring}`,
 		},
 		{
-			Name:            "Types",
-			FullName:        "pb.RegisterKeyProviderRequest.Types",
+			Name:            "AuthorityTypes",
+			FullName:        "pb.RegisterKeyProviderRequest.AuthorityTypes",
+			Display:         "Authority Types",
 			Type:            "[]int32",
 			SearchType:      "integer",
 			SearchOptions:   api.SearchOption_Sortable,
 			EnumDescription: AuthorityType_Enum_EnumDescription,
-			Documentation: `Types lists the authority types whose keys the provider takes; empty
-takes every type`,
+			Documentation: `AuthorityTypes lists the authority types whose keys the provider
+takes; empty takes every type`,
 		},
 		{
 			Name:       "Credentials",
@@ -7480,6 +7534,7 @@ var (
 		"pb.Org":                                         Org_MessageDescription,
 		"pb.OrgAccess":                                   OrgAccess_MessageDescription,
 		"pb.OrgKeyProvider":                              OrgKeyProvider_MessageDescription,
+		"pb.OrgKeyProviderOption":                        OrgKeyProviderOption_MessageDescription,
 		"pb.OrgKeyProvidersMetadata":                     OrgKeyProvidersMetadata_MessageDescription,
 		"pb.OrgKeyProvidersResponse":                     OrgKeyProvidersResponse_MessageDescription,
 		"pb.ProfileTemplatesResponse":                    ProfileTemplatesResponse_MessageDescription,
@@ -7634,6 +7689,7 @@ var (
 		"pb.Org":                                         func() any { return new(Org) },
 		"pb.OrgAccess":                                   func() any { return new(OrgAccess) },
 		"pb.OrgKeyProvider":                              func() any { return new(OrgKeyProvider) },
+		"pb.OrgKeyProviderOption":                        func() any { return new(OrgKeyProviderOption) },
 		"pb.OrgKeyProvidersMetadata":                     func() any { return new(OrgKeyProvidersMetadata) },
 		"pb.OrgKeyProvidersResponse":                     func() any { return new(OrgKeyProvidersResponse) },
 		"pb.ProfileTemplatesResponse":                    func() any { return new(ProfileTemplatesResponse) },

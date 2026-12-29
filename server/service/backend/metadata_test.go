@@ -442,7 +442,8 @@ func TestService_IssuerURLs_Ceremony(t *testing.T) {
 
 // TestService_GetServerMetadata_OrgKeyProviders covers what the metadata says
 // of the key providers of orgs, so that a console offers their registration,
-// and the role form, only where the deployment takes them
+// the clouds and the forms of their credentials, the role one too, only where
+// the deployment takes them
 func TestService_GetServerMetadata_OrgKeyProviders(t *testing.T) {
 	t.Parallel()
 	const principal = "arn:aws:iam::210987654321:role/trustyca-signer"
@@ -461,13 +462,47 @@ func TestService_GetServerMetadata_OrgKeyProviders(t *testing.T) {
 			},
 			exp: &pb.OrgKeyProvidersMetadata{
 				Enabled: true,
-				AWSRole: true,
+				Providers: []*pb.OrgKeyProviderOption{
+					{
+						Cloud:        pb.KeyProviderCloud_AWS,
+						Manufacturer: "AWSKMS",
+						Forms: []pb.KeyProviderCredentialForm_Enum{
+							pb.KeyProviderCredentialForm_Role,
+							pb.KeyProviderCredentialForm_AccessKey,
+						},
+					},
+					{
+						Cloud:        pb.KeyProviderCloud_GCP,
+						Manufacturer: "GCPKMS",
+						Forms: []pb.KeyProviderCredentialForm_Enum{
+							pb.KeyProviderCredentialForm_ServiceAccountKey,
+						},
+					},
+				},
 			},
 		},
 		{
 			name: "access keys only",
 			cfg:  core.OrgKeyProvidersConfig{Enabled: true},
-			exp:  &pb.OrgKeyProvidersMetadata{Enabled: true},
+			exp: &pb.OrgKeyProvidersMetadata{
+				Enabled: true,
+				Providers: []*pb.OrgKeyProviderOption{
+					{
+						Cloud:        pb.KeyProviderCloud_AWS,
+						Manufacturer: "AWSKMS",
+						Forms: []pb.KeyProviderCredentialForm_Enum{
+							pb.KeyProviderCredentialForm_AccessKey,
+						},
+					},
+					{
+						Cloud:        pb.KeyProviderCloud_GCP,
+						Manufacturer: "GCPKMS",
+						Forms: []pb.KeyProviderCredentialForm_Enum{
+							pb.KeyProviderCredentialForm_ServiceAccountKey,
+						},
+					},
+				},
+			},
 		},
 		{
 			name: "off",

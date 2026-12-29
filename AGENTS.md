@@ -362,6 +362,10 @@ Start here instead of grepping the tree.
   accepted redesign, built in PLAN.md phases 11 to 18: authorities owned by
   orgs, tiers that exchange files, key providers, the profile catalog and
   ceremonies with approvals. PLAN.md says which phases are done.
+- **[`Documentation/design/kms_isolation.md`](Documentation/design/kms_isolation.md)** —
+  proposed design, PLAN.md phases 22 to 24: what keeps the keys of one org
+  from another in the key providers, what the API tells about them, and what
+  is postponed.
 - **[`Documentation/PLAN.md`](Documentation/PLAN.md)** — implementation
   phases of the design and their status.
 - **[`ROADMAP.md`](ROADMAP.md)** — planned work of a larger scope.

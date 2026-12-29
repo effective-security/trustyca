@@ -44,14 +44,14 @@ func (a *KeyProviderRegisterCmd) Run(app App) error {
 		return err
 	}
 	res, err := client.RegisterKeyProvider(app.Context(), &privpb.RegisterKeyProviderRequest{
-		OrgID:       a.Org,
-		Name:        a.Name,
-		Description: a.Description,
-		Cloud:       cloud,
-		Region:      a.Region,
-		KeyRing:     a.KeyRing,
-		Types:       types,
-		Credentials: credentials,
+		OrgID:          a.Org,
+		Name:           a.Name,
+		Description:    a.Description,
+		Cloud:          cloud,
+		Region:         a.Region,
+		KeyRing:        a.KeyRing,
+		AuthorityTypes: types,
+		Credentials:    credentials,
 	})
 	if err != nil {
 		return err

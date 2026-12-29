@@ -899,6 +899,14 @@ ceremony, which belong to the tier that holds the key.
   method 1): the SKID the CA puts in the certificates it issues, the IKID of
   the certificates the key signs, and the issuer key hash of their OCSP
   requests.
+- The key that an issuer is loaded with must be the key of its certificate.
+  The reference of a key in a provider can come to name another key: an alias
+  that is moved, a key that gets a new version
+  ([kms_isolation.md](kms_isolation.md) section 7). An issuer whose key is
+  another one is not loaded and signs nothing, no certificate, no CRL and no
+  OCSP response, until the reference names its key again; no other key is
+  tried. A request gets `Internal`, the `crl_renewal` task counts the issuer
+  as failed, and both log the ID of the issuer.
 - `Destroyed` calls `KeyManager.DestroyKey` where the provider
   manages keys and clears `key_protected`; a provider key that cannot be
   destroyed is logged for the operator.
@@ -1001,12 +1009,17 @@ as `IssuerURLs`, one entry per address with a mode:
 
 The metadata also says what the deployment takes of the key providers of
 the orgs (`OrgKeyProviders`, [authorities.md](authorities.md) section 6.3):
-`Enabled` is `ca.org_key_providers.enabled`, and `AWSRole` says that an
-AWS provider may sign in with a role, which needs the `aws_principal` of the
-deployment and is false while the feature is off. The entry is always
-returned, so a console offers the registration of a provider, and the role
-form, only where the request would be taken, and tells a server that takes
-none from one that does not report it.
+`Enabled` is `ca.org_key_providers.enabled`, and `Providers` lists what an
+org can register: one option for each cloud whose provider the server was
+built with, with its `Manufacturer` (`AWSKMS`, `GCPKMS`) and the `Forms` of
+the credentials that the server admits for it, the one to prefer first. `Role`
+is a form of AWS only where the deployment has an `aws_principal`;
+`AccessKey`, and `ServiceAccountKey` for Google Cloud, need nothing more. The
+list is empty while the feature is off, and a provider of a cloud that is not
+listed is refused when it is registered. The entry is always returned, so a
+console offers the registration of a provider, the clouds and the forms, only
+where the request would be taken, and tells a server that takes none from one
+that does not report it.
 - A configured template is an absolute `http` or `https` URL without
   credentials once the issuer is in place; another one refuses the start
   of the signing pod, as a `default` that is not `allowed` does.
@@ -1404,11 +1417,11 @@ ca:
     - name: issuing # the KeyProvider of a request and of an issuer row
       description: KMS of the issuing authorities
       config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.yaml # the token configuration of the crypto provider
-      types: [Issuing, Shaken, ShakenDelegated] # authority types it takes; empty takes all
+      authority_types: [Issuing, Shaken, ShakenDelegated] # authority types it takes; empty takes all
     - name: root
       description: KMS of the root and intermediate authorities
       config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms2.yaml
-      types: [Root, Intermediate]
+      authority_types: [Root, Intermediate]
       orgs: [] # IDs of the orgs that may use it; empty admits all
   org_key_providers: # the cloud KMS accounts the orgs bring (section 5.3); off when left out
     enabled: true

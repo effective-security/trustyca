@@ -653,12 +653,13 @@ const allAuthorityTypes = "any"
 
 func (r *KeyProvidersResponse) Print(w io.Writer) {
 	table := createTable(w)
-	table.Header([]string{"Name", "Kind", "Types", "Description"})
+	table.Header([]string{"Name", "Kind", "Manufacturer", "Authority Types", "Description"})
 	for _, p := range r.Providers {
 		_ = table.Append([]string{
 			p.Name,
 			p.Kind.DisplayName(),
-			authorityTypes(p.Types),
+			p.Manufacturer,
+			authorityTypes(p.AuthorityTypes),
 			p.Description,
 		})
 	}
@@ -686,7 +687,7 @@ func (r *OrgKeyProvider) Print(w io.Writer) {
 	_ = table.Append([]string{"Description", r.Description})
 	_ = table.Append([]string{"Cloud", r.Cloud.DisplayName()})
 	_ = table.Append([]string{"Status", r.Status.DisplayName()})
-	_ = table.Append([]string{"Types", authorityTypes(r.Types)})
+	_ = table.Append([]string{"Authority Types", authorityTypes(r.AuthorityTypes)})
 	_ = table.Append([]string{"Location", cmp.Or(r.Region, r.KeyRing)})
 	_ = table.Append([]string{"Identity", r.Identity})
 	if r.ExternalID != "" {
@@ -715,7 +716,7 @@ func (r *OrgKeyProvidersResponse) Print(w io.Writer) {
 	checked := stdslices.ContainsFunc(r.Providers, func(p *OrgKeyProvider) bool {
 		return p.CheckedAt != ""
 	})
-	header := []string{"ID", "Name", "Cloud", "Status", "Types", "Location", "Identity", "Verified"}
+	header := []string{"ID", "Name", "Cloud", "Status", "Authority Types", "Location", "Identity", "Verified"}
 	if checked {
 		header = append(header, "Role Check", "Checked")
 	}
@@ -727,7 +728,7 @@ func (r *OrgKeyProvidersResponse) Print(w io.Writer) {
 			p.Name,
 			p.Cloud.DisplayName(),
 			p.Status.DisplayName(),
-			authorityTypes(p.Types),
+			authorityTypes(p.AuthorityTypes),
 			cmp.Or(p.Region, p.KeyRing),
 			p.Identity,
 			format.Time(p.VerifiedAt),
@@ -798,11 +799,28 @@ func (r *ServerMetadata) Print(w io.Writer) {
 	if p := r.GetOrgKeyProviders(); p != nil {
 		providers := createTableSimple(w)
 		_ = providers.Append([]string{orgKeyProvidersName, enabledName(p.Enabled)})
-		if p.Enabled {
-			_ = providers.Append([]string{"AWS Role", acceptedName(p.AWSRole)})
-		}
 		_ = providers.Render()
 		fmt.Fprintln(w)
+		// what an org can register: a cloud in each row, with the forms of
+		// the credentials that the server admits for it, the preferred one
+		// first
+		if len(p.Providers) > 0 {
+			options := createTable(w)
+			options.Header([]string{"Cloud", "Manufacturer", "Credentials"})
+			for _, o := range p.Providers {
+				forms := make([]string, 0, len(o.Forms))
+				for _, f := range o.Forms {
+					forms = append(forms, f.DisplayName())
+				}
+				_ = options.Append([]string{
+					o.Cloud.DisplayName(),
+					o.Manufacturer,
+					strings.Join(forms, ", "),
+				})
+			}
+			_ = options.Render()
+			fmt.Fprintln(w)
+		}
 	}
 }
 
@@ -820,14 +838,6 @@ func enabledName(on bool) string {
 		return "enabled"
 	}
 	return "disabled"
-}
-
-// acceptedName says whether the deployment takes a form of credentials
-func acceptedName(on bool) string {
-	if on {
-		return "accepted"
-	}
-	return "not accepted"
 }
 
 func (r *RootCertificate) Print(w io.Writer) {

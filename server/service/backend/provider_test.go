@@ -127,21 +127,24 @@ func TestService_GetKeyProviders(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []*pb.KeyProvider{
 		{
-			Name:        "root",
-			Description: "the root provider",
-			Kind:        pb.KeyProviderKind_KMS,
-			Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate},
+			Name:           "root",
+			Description:    "the root provider",
+			Kind:           pb.KeyProviderKind_KMS,
+			Manufacturer:   "TEST-root",
+			AuthorityTypes: []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate},
 		},
 		{
-			Name:        "issuing",
-			Description: "the issuing provider",
-			Kind:        pb.KeyProviderKind_KMS,
-			Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Issuing, pb.AuthorityType_Shaken, pb.AuthorityType_ShakenDelegated},
+			Name:           "issuing",
+			Description:    "the issuing provider",
+			Kind:           pb.KeyProviderKind_KMS,
+			Manufacturer:   "TEST-issuing",
+			AuthorityTypes: []pb.AuthorityType_Enum{pb.AuthorityType_Issuing, pb.AuthorityType_Shaken, pb.AuthorityType_ShakenDelegated},
 		},
 		{
-			Name:        core.SoftwareKeyProvider,
-			Description: "software keys",
-			Kind:        pb.KeyProviderKind_Software,
+			Name:         core.SoftwareKeyProvider,
+			Description:  "software keys",
+			Kind:         pb.KeyProviderKind_Software,
+			Manufacturer: "inmem",
 		},
 	}, res.Providers)
 

@@ -277,9 +277,9 @@ type RegisterKeyProviderRequest struct {
 	// KeyRing of a Google Cloud provider:
 	// projects/{project}/locations/{location}/keyRings/{ring}
 	KeyRing string `protobuf:"bytes,6,opt,name=KeyRing,proto3" json:"KeyRing,omitempty"`
-	// Types lists the authority types whose keys the provider takes; empty
-	// takes every type
-	Types []pb.AuthorityType_Enum `protobuf:"varint,7,rep,packed,name=Types,proto3,enum=pb.AuthorityType_Enum" json:"Types,omitempty"`
+	// AuthorityTypes lists the authority types whose keys the provider
+	// takes; empty takes every type
+	AuthorityTypes []pb.AuthorityType_Enum `protobuf:"varint,7,rep,packed,name=AuthorityTypes,proto3,enum=pb.AuthorityType_Enum" json:"AuthorityTypes,omitempty"`
 	// Credentials of the account. They may be left out, to learn the
 	// external ID and the trust policy before the role is made;
 	// UpdateKeyProvider sets them.
@@ -360,9 +360,9 @@ func (x *RegisterKeyProviderRequest) GetKeyRing() string {
 	return ""
 }
 
-func (x *RegisterKeyProviderRequest) GetTypes() []pb.AuthorityType_Enum {
+func (x *RegisterKeyProviderRequest) GetAuthorityTypes() []pb.AuthorityType_Enum {
 	if x != nil {
-		return x.Types
+		return x.AuthorityTypes
 	}
 	return nil
 }
@@ -3537,15 +3537,15 @@ const file_backend_proto_rawDesc = "" +
 	"\x16GetKeyProvidersRequest\x12\x14\n" +
 	"\x05OrgID\x18\x01 \x01(\tR\x05OrgID\x12\x1c\n" +
 	"\tProjectID\x18\x02 \x01(\tR\tProjectID\x12*\n" +
-	"\x04Type\x18\x03 \x01(\x0e2\x16.pb.AuthorityType.EnumR\x04Type\"\xd4\x02\n" +
+	"\x04Type\x18\x03 \x01(\x0e2\x16.pb.AuthorityType.EnumR\x04Type\"\xe6\x02\n" +
 	"\x1aRegisterKeyProviderRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x1c\n" +
 	"\x04Name\x18\x02 \x01(\tB\b\xe8\xf3\x18\x01\x80\xf4\x18@R\x04Name\x12'\n" +
 	"\vDescription\x18\x03 \x01(\tB\x05\x80\xf4\x18\x80\bR\vDescription\x125\n" +
 	"\x05Cloud\x18\x04 \x01(\x0e2\x19.pb.KeyProviderCloud.EnumB\x04\xe8\xf3\x18\x01R\x05Cloud\x12\x16\n" +
 	"\x06Region\x18\x05 \x01(\tR\x06Region\x12\x18\n" +
-	"\aKeyRing\x18\x06 \x01(\tR\aKeyRing\x12,\n" +
-	"\x05Types\x18\a \x03(\x0e2\x16.pb.AuthorityType.EnumR\x05Types\x12<\n" +
+	"\aKeyRing\x18\x06 \x01(\tR\aKeyRing\x12>\n" +
+	"\x0eAuthorityTypes\x18\a \x03(\x0e2\x16.pb.AuthorityType.EnumR\x0eAuthorityTypes\x12<\n" +
 	"\vCredentials\x18\b \x01(\v2\x1a.pb.KeyProviderCredentialsR\vCredentials\"L\n" +
 	"\x18VerifyKeyProviderRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
@@ -3934,7 +3934,7 @@ var file_backend_proto_depIdxs = []int32{
 	47, // 4: privpb.RegisterIssuerRequest.Extensions:type_name -> pb.X509Extension
 	43, // 5: privpb.GetKeyProvidersRequest.Type:type_name -> pb.AuthorityType.Enum
 	48, // 6: privpb.RegisterKeyProviderRequest.Cloud:type_name -> pb.KeyProviderCloud.Enum
-	43, // 7: privpb.RegisterKeyProviderRequest.Types:type_name -> pb.AuthorityType.Enum
+	43, // 7: privpb.RegisterKeyProviderRequest.AuthorityTypes:type_name -> pb.AuthorityType.Enum
 	49, // 8: privpb.RegisterKeyProviderRequest.Credentials:type_name -> pb.KeyProviderCredentials
 	49, // 9: privpb.UpdateKeyProviderRequest.Credentials:type_name -> pb.KeyProviderCredentials
 	43, // 10: privpb.ImportIssuerRequest.Type:type_name -> pb.AuthorityType.Enum

@@ -204,6 +204,27 @@ message KeyProviderCloud {
     }
 }
 
+message KeyProviderCredentialForm {
+    // KeyProviderCredentialForm defines a form of the credentials that the
+    // service signs in to the cloud account of an org with: which fields of
+    // KeyProviderCredentials a registration sets
+    enum Enum {
+        // Unknown indicates that the form is unknown
+        Unknown = 0;
+        // Role indicates an AWS IAM role that the service assumes with the
+        // external ID of the provider (RoleARN): the service stores no
+        // secret of the org
+        Role = 1;
+        // AccessKey indicates the access key of an AWS IAM user
+        // (AccessKeyID and SecretAccessKey)
+        AccessKey = 2 [(es.api.enum_display) = "Access Key"];
+        // ServiceAccountKey indicates the key of a Google Cloud service
+        // account (ServiceAccountKey)
+        ServiceAccountKey = 3
+            [(es.api.enum_display) = "Service Account Key"];
+    }
+}
+
 message KeyProviderStatus {
     // KeyProviderStatus defines the status of the key provider of an org
     enum Enum {
@@ -644,14 +665,21 @@ message KeyProvider {
     string Name = 1 [json_name = "Name"];
     // Description of the provider, as the operator wrote it
     string Description = 2 [json_name = "Description"];
-    // Kind of the provider
+    // Kind of the provider: a cloud key management service, a PKCS#11
+    // token, or software. It does not depend on a vendor.
     KeyProviderKind.Enum Kind = 3 [json_name = "Kind"];
-    // Types lists the authority types whose keys the provider takes; empty
-    // when it takes every type
-    repeated AuthorityType.Enum Types = 4 [json_name = "Types"];
+    // AuthorityTypes lists the authority types whose keys the provider
+    // takes; empty when it takes every type
+    repeated AuthorityType.Enum AuthorityTypes = 4
+        [json_name = "AuthorityTypes"];
     // ID of a provider of the org (OrgKeyProvider); empty for a provider of
     // the deployment
     string ID = 5 [json_name = "ID"];
+    // Manufacturer names what holds the keys: AWSKMS, GCPKMS, inmem for
+    // the software provider, or the vendor name of a PKCS#11 token, such as
+    // SoftHSM. It is the manufacturer attribute of the URI of a key in the
+    // provider.
+    string Manufacturer = 6 [json_name = "Manufacturer"];
 }
 
 // KeyProviderCredentials are what the service signs in to the cloud account
@@ -690,9 +718,10 @@ message OrgKeyProvider {
     KeyProviderCloud.Enum Cloud = 5 [json_name = "Cloud"];
     // Status of the provider
     KeyProviderStatus.Enum Status = 6 [json_name = "Status"];
-    // Types lists the authority types whose keys the provider takes; empty
-    // when it takes every type
-    repeated AuthorityType.Enum Types = 7 [json_name = "Types"];
+    // AuthorityTypes lists the authority types whose keys the provider
+    // takes; empty when it takes every type
+    repeated AuthorityType.Enum AuthorityTypes = 7
+        [json_name = "AuthorityTypes"];
     // Region of an AWS provider
     string Region = 8 [json_name = "Region"];
     // KeyRing of a Google Cloud provider:

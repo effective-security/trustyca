@@ -23,9 +23,9 @@ type KeyProvider struct {
 	Name string
 	// Description of the provider, as the operator wrote it
 	Description string
-	// Types lists the authority types whose keys the provider takes; empty
-	// takes every type
-	Types []pb.AuthorityType_Enum
+	// AuthorityTypes lists the authority types whose keys the provider
+	// takes; empty takes every type
+	AuthorityTypes []pb.AuthorityType_Enum
 	// Orgs lists the IDs of the orgs that may use the provider; empty admits
 	// every org
 	Orgs []uint64
@@ -36,6 +36,9 @@ type KeyProvider struct {
 	// RowID is the ID of the key_provider row of a provider of an org; zero
 	// for a provider of the deployment
 	RowID uint64
+	// manufacturer is the one of a provider of an org that is described and
+	// has no crypto provider (Manufacturer)
+	manufacturer string
 	// Version is the updated_at of the row the provider was loaded from
 	Version time.Time
 	// retired is set when a provider of an org was replaced or dropped: what
@@ -79,8 +82,8 @@ func NewKeyProvider(name, description string, prov cryptoprov.Provider, types, o
 		if typ == pb.AuthorityType_Unknown {
 			return nil, errors.Errorf("key provider %s: invalid authority type: %s", name, val)
 		}
-		if !slices.Contains(p.Types, typ) {
-			p.Types = append(p.Types, typ)
+		if !slices.Contains(p.AuthorityTypes, typ) {
+			p.AuthorityTypes = append(p.AuthorityTypes, typ)
 		}
 	}
 	for _, val := range orgs {
@@ -103,7 +106,7 @@ func (p *KeyProvider) AdmitsOrg(orgID xdb.ID) bool {
 // TakesType reports whether the provider takes the keys of the authority
 // type; Unknown asks for no type
 func (p *KeyProvider) TakesType(typ pb.AuthorityType_Enum) bool {
-	return typ == pb.AuthorityType_Unknown || len(p.Types) == 0 || slices.Contains(p.Types, typ)
+	return typ == pb.AuthorityType_Unknown || len(p.AuthorityTypes) == 0 || slices.Contains(p.AuthorityTypes, typ)
 }
 
 // Admits reports whether the org may keep a key of the authority type in the
@@ -129,14 +132,28 @@ func (p *KeyProvider) Kind() pb.KeyProviderKind_Enum {
 	return pb.KeyProviderKind_Unknown
 }
 
-// Pb returns the API message of the provider: its name, description, kind
-// and types, the ID of one of an org, and nothing of its configuration
+// Manufacturer returns what holds the keys of the provider, as the API
+// reports it and as the URI of a key in the provider names it: the
+// manufacturer of its crypto provider (AWSKMS, GCPKMS, inmem, or the vendor
+// name of a PKCS#11 token), or the one of the cloud of a provider of an org
+// that is only described
+func (p *KeyProvider) Manufacturer() string {
+	if p.Provider != nil {
+		return p.Provider.Manufacturer()
+	}
+	return p.manufacturer
+}
+
+// Pb returns the API message of the provider: its name, description, kind,
+// manufacturer and authority types, the ID of one of an org, and nothing
+// else of its configuration
 func (p *KeyProvider) Pb() *pb.KeyProvider {
 	res := &pb.KeyProvider{
-		Name:        p.Name,
-		Description: p.Description,
-		Kind:        p.Kind(),
-		Types:       slices.Clone(p.Types),
+		Name:           p.Name,
+		Description:    p.Description,
+		Kind:           p.Kind(),
+		Manufacturer:   p.Manufacturer(),
+		AuthorityTypes: slices.Clone(p.AuthorityTypes),
 	}
 	if p.RowID != 0 {
 		res.ID = xdb.NewID(p.RowID).String()

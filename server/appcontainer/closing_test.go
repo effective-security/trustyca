@@ -876,7 +876,7 @@ func TestProvideCA_ClosesUnused(t *testing.T) {
 		{
 			name: "the limits of the second provider are refused",
 			change: func(_ *closeFixture, cfg *config.Configuration) {
-				cfg.CA.KeyProviders[1].Types = []string{"nosuchtype"}
+				cfg.CA.KeyProviders[1].AuthorityTypes = []string{"nosuchtype"}
 			},
 			err: "ca.key_providers: key provider root: invalid authority type: nosuchtype",
 			exp: []string{caRoot, caIssuing},

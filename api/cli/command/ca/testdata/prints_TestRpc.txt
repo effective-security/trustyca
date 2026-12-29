@@ -792,7 +792,7 @@ MIIBroot
 	"Description": "the KMS of the org",
 	"Cloud": 1,
 	"Status": 2,
-	"Types": [
+	"AuthorityTypes": [
 		1,
 		3
 	],
@@ -808,20 +808,20 @@ MIIBroot
 }
 
 - TestRpc/Test_KeyProviderCmd/txt:
- ID          │ 70                                      
- Org ID      │ 5                                       
- Name        │ own-kms                                 
- Description │ the KMS of the org                      
- Cloud       │ AWS                                     
- Status      │ Active                                  
- Types       │ Root, Issuing                           
- Location    │ us-west-2                               
- Identity    │ arn:aws:iam::123456789012:role/trustyca 
- External ID │ 0a1b2c3d                                
- Key URI     │ manufacturer=AWSKMS;model=kp-70         
- Verified    │ 2026-01-02T00:00:00Z                    
- Created     │ 2026-01-01T00:00:00Z                    
- Updated     │ 2026-01-02T00:00:00Z                    
+ ID              │ 70                                      
+ Org ID          │ 5                                       
+ Name            │ own-kms                                 
+ Description     │ the KMS of the org                      
+ Cloud           │ AWS                                     
+ Status          │ Active                                  
+ Authority Types │ Root, Issuing                           
+ Location        │ us-west-2                               
+ Identity        │ arn:aws:iam::123456789012:role/trustyca 
+ External ID     │ 0a1b2c3d                                
+ Key URI         │ manufacturer=AWSKMS;model=kp-70         
+ Verified        │ 2026-01-02T00:00:00Z                    
+ Created         │ 2026-01-01T00:00:00Z                    
+ Updated         │ 2026-01-02T00:00:00Z                    
 
 Trust policy of the role:
 {
@@ -830,11 +830,11 @@ Trust policy of the role:
 
 
 - TestRpc/Test_KeyProviderCmd/txt#2:
-┌────┬─────────┬───────┬────────┬───────────────┬───────────┬─────────────────────────────────────────┬──────────────────────┐
-│ ID │  NAME   │ CLOUD │ STATUS │     TYPES     │ LOCATION  │                IDENTITY                 │       VERIFIED       │
-├────┼─────────┼───────┼────────┼───────────────┼───────────┼─────────────────────────────────────────┼──────────────────────┤
-│ 70 │ own-kms │ AWS   │ Active │ Root, Issuing │ us-west-2 │ arn:aws:iam::123456789012:role/trustyca │ 2026-01-02T00:00:00Z │
-└────┴─────────┴───────┴────────┴───────────────┴───────────┴─────────────────────────────────────────┴──────────────────────┘
+┌────┬─────────┬───────┬────────┬─────────────────┬───────────┬─────────────────────────────────────────┬──────────────────────┐
+│ ID │  NAME   │ CLOUD │ STATUS │ AUTHORITY TYPES │ LOCATION  │                IDENTITY                 │       VERIFIED       │
+├────┼─────────┼───────┼────────┼─────────────────┼───────────┼─────────────────────────────────────────┼──────────────────────┤
+│ 70 │ own-kms │ AWS   │ Active │ Root, Issuing   │ us-west-2 │ arn:aws:iam::123456789012:role/trustyca │ 2026-01-02T00:00:00Z │
+└────┴─────────┴───────┴────────┴─────────────────┴───────────┴─────────────────────────────────────────┴──────────────────────┘
 
 
 - TestRpc/Test_KeyProvidersCmd/json:
@@ -844,20 +844,21 @@ Trust policy of the role:
 			"Name": "root",
 			"Description": "KMS of the root and intermediate authorities",
 			"Kind": 1,
-			"Types": [
+			"AuthorityTypes": [
 				1,
 				2
-			]
+			],
+			"Manufacturer": "AWSKMS"
 		}
 	]
 }
 
 - TestRpc/Test_KeyProvidersCmd/txt:
-┌──────┬──────┬────────────────────┬──────────────────────────────────────────────┐
-│ NAME │ KIND │       TYPES        │                 DESCRIPTION                  │
-├──────┼──────┼────────────────────┼──────────────────────────────────────────────┤
-│ root │ KMS  │ Root, Intermediate │ KMS of the root and intermediate authorities │
-└──────┴──────┴────────────────────┴──────────────────────────────────────────────┘
+┌──────┬──────┬──────────────┬────────────────────┬──────────────────────────────────────────────┐
+│ NAME │ KIND │ MANUFACTURER │  AUTHORITY TYPES   │                 DESCRIPTION                  │
+├──────┼──────┼──────────────┼────────────────────┼──────────────────────────────────────────────┤
+│ root │ KMS  │ AWSKMS       │ Root, Intermediate │ KMS of the root and intermediate authorities │
+└──────┴──────┴──────────────┴────────────────────┴──────────────────────────────────────────────┘
 
 
 - TestRpc/Test_MetadataCmd/json:
@@ -880,7 +881,23 @@ Trust policy of the role:
 		}
 	},
 	"OrgKeyProviders": {
-		"Enabled": true
+		"Enabled": true,
+		"Providers": [
+			{
+				"Cloud": 1,
+				"Manufacturer": "AWSKMS",
+				"Forms": [
+					2
+				]
+			},
+			{
+				"Cloud": 2,
+				"Manufacturer": "GCPKMS",
+				"Forms": [
+					3
+				]
+			}
+		]
 	}
 }
 
@@ -894,8 +911,14 @@ Trust policy of the role:
 │ CRL URL  │ Suggested    │ http://localhost:8888/v1/crl/:ISSUER_ID  │ *       │
 └──────────┴──────────────┴──────────────────────────────────────────┴─────────┘
 
- Key Providers of Orgs │ enabled      
- AWS Role              │ not accepted 
+ Key Providers of Orgs │ enabled 
+
+┌───────┬──────────────┬─────────────────────┐
+│ CLOUD │ MANUFACTURER │     CREDENTIALS     │
+├───────┼──────────────┼─────────────────────┤
+│ AWS   │ AWSKMS       │ Access Key          │
+│ GCP   │ GCPKMS       │ Service Account Key │
+└───────┴──────────────┴─────────────────────┘
 
 
 - TestRpc/Test_PolicyCmds/json:

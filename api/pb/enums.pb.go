@@ -12,179 +12,184 @@ import (
 )
 
 const (
-	Display_ApprovalDecision_Unknown             = "Unknown"
-	Display_ApprovalDecision_Approved            = "Approved"
-	Display_ApprovalDecision_Rejected            = "Rejected"
-	Display_AuthorityType_Unknown                = "Unknown"
-	Display_AuthorityType_Root                   = "Root"
-	Display_AuthorityType_Intermediate           = "Intermediate"
-	Display_AuthorityType_Issuing                = "Issuing"
-	Display_AuthorityType_Shaken                 = "Shaken"
-	Display_AuthorityType_ShakenDelegated        = "Shaken Delegated"
-	Display_CeremonyStatus_Unknown               = "Unknown"
-	Display_CeremonyStatus_Pending               = "Pending"
-	Display_CeremonyStatus_Approved              = "Approved"
-	Display_CeremonyStatus_Rejected              = "Rejected"
-	Display_CeremonyStatus_Canceled              = "Canceled"
-	Display_CeremonyStatus_Expired               = "Expired"
-	Display_CeremonyStatus_Executed              = "Executed"
-	Display_CeremonyStatus_Failed                = "Failed"
-	Display_CeremonyType_Unknown                 = "Unknown"
-	Display_CeremonyType_IssuerKey               = "Issuer Key"
-	Display_CeremonyType_IssuerCertificate       = "Issuer Certificate"
-	Display_CeremonyType_IssuerActivation        = "Issuer Activation"
-	Display_CeremonyType_IssuerImport            = "Issuer Import"
-	Display_CeremonyType_IssuerDestruction       = "Issuer Destruction"
-	Display_CeremonyType_PolicyChange            = "Policy Change"
-	Display_CertificateStatus_Unknown            = "Unknown"
-	Display_CertificateStatus_Active             = "Active"
-	Display_CertificateStatus_Expired            = "Expired"
-	Display_CertificateStatus_Revoked            = "Revoked"
-	Display_EncodingFormat_PEM                   = "PEM"
-	Display_EncodingFormat_DER                   = "DER"
-	Display_EncodingFormat_PKCS7                 = "PKCS7"
-	Display_EventType_Unknown                    = "Unknown"
-	Display_EventType_OrgCreated                 = "Org Created"
-	Display_EventType_OrgUpdated                 = "Org Updated"
-	Display_EventType_OrgDeleted                 = "Org Deleted"
-	Display_EventType_OrgMemberAdded             = "Org Member Added"
-	Display_EventType_OrgMemberRemoved           = "Org Member Removed"
-	Display_EventType_OrgMemberRoleChanged       = "Org Member Role Changed"
-	Display_EventType_OrgMemberInvited           = "Org Member Invited"
-	Display_EventType_OrgMemberAccepted          = "Org Member Accepted"
-	Display_EventType_ProjectCreated             = "Project Created"
-	Display_EventType_ProjectUpdated             = "Project Updated"
-	Display_EventType_ProjectDeleted             = "Project Deleted"
-	Display_EventType_ProjectMemberAdded         = "Project Member Added"
-	Display_EventType_ProjectMemberRemoved       = "Project Member Removed"
-	Display_EventType_ProjectMemberRoleChanged   = "Project Member Role Changed"
-	Display_EventType_ProjectMemberInvited       = "Project Member Invited"
-	Display_EventType_ProjectMemberAccepted      = "Project Member Accepted"
-	Display_EventType_OrgMemberInviteDeleted     = "Org Member Invite Deleted"
-	Display_EventType_ProjectMemberInviteDeleted = "Project Member Invite Deleted"
-	Display_EventType_UserSignup                 = "User Signup"
-	Display_EventType_UserSignedOut              = "User Signed Out"
-	Display_EventType_UserSignedIn               = "User Signed In"
-	Display_EventType_UserDisabled               = "User Disabled"
-	Display_EventType_UserEnabled                = "User Enabled"
-	Display_EventType_TokenRevoked               = "Token Revoked"
-	Display_EventType_APIKeyCreated              = "API Key Created"
-	Display_EventType_APIKeyDeleted              = "API Key Deleted"
-	Display_EventType_APIKeyLogin                = "API Key Login"
-	Display_EventType_OrganizationDisabled       = "Organization Disabled"
-	Display_EventType_OrganizationEnabled        = "Organization Enabled"
-	Display_EventType_IssuerRegistered           = "Issuer Registered"
-	Display_EventType_IssuerActivated            = "Issuer Activated"
-	Display_EventType_IssuerUpdated              = "Issuer Updated"
-	Display_EventType_ProfileRegistered          = "Profile Registered"
-	Display_EventType_ProfileDeleted             = "Profile Deleted"
-	Display_EventType_CertificateIssued          = "Certificate Issued"
-	Display_EventType_CertificateRevoked         = "Certificate Revoked"
-	Display_EventType_CrlPublished               = "Crl Published"
-	Display_EventType_RootRegistered             = "Root Registered"
-	Display_EventType_IssuerDeleted              = "Issuer Deleted"
-	Display_EventType_CeremonyCreated            = "Ceremony Created"
-	Display_EventType_CeremonyApproved           = "Ceremony Approved"
-	Display_EventType_CeremonyRejected           = "Ceremony Rejected"
-	Display_EventType_CeremonyExecuted           = "Ceremony Executed"
-	Display_EventType_CeremonyCanceled           = "Ceremony Canceled"
-	Display_EventType_PolicyChanged              = "Policy Changed"
-	Display_EventType_CrlImported                = "Crl Imported"
-	Display_EventType_KeyProviderRegistered      = "Key Provider Registered"
-	Display_EventType_KeyProviderVerified        = "Key Provider Verified"
-	Display_EventType_KeyProviderUpdated         = "Key Provider Updated"
-	Display_EventType_KeyProviderDeleted         = "Key Provider Deleted"
-	Display_EventType_KeyProviderCheckFailed     = "Key Provider Check Failed"
-	Display_EventType_KeyProviderCheckPassed     = "Key Provider Check Passed"
-	Display_IDP_Undefined                        = "undefined"
-	Display_IDP_Google                           = "google"
-	Display_IDP_Github                           = "github"
-	Display_IDP_Gitlab                           = "gitlab"
-	Display_IDP_Local                            = "local"
-	Display_IssuerStatus_Unknown                 = "Unknown"
-	Display_IssuerStatus_Pending                 = "Pending"
-	Display_IssuerStatus_Active                  = "Active"
-	Display_IssuerStatus_Archived                = "Archived"
-	Display_IssuerStatus_Destroyed               = "Destroyed"
-	Display_IssuerStatus_External                = "External"
-	Display_IssuerURLField_Unknown               = "Unknown"
-	Display_IssuerURLField_AiaURL                = "Aia URL"
-	Display_IssuerURLField_OcspURL               = "Ocsp URL"
-	Display_IssuerURLField_CrlURL                = "Crl URL"
-	Display_IssuerURLMode_Unknown                = "Unknown"
-	Display_IssuerURLMode_Unconfigured           = "Unconfigured"
-	Display_IssuerURLMode_Suggested              = "Suggested"
-	Display_IssuerURLMode_Restricted             = "Restricted"
-	Display_ItemStatus_Unknown                   = "Unknown"
-	Display_ItemStatus_Inactive                  = "Inactive"
-	Display_ItemStatus_Active                    = "Active"
-	Display_ItemStatus_Invalid                   = "Invalid"
-	Display_KeyProviderCheck_Unknown             = "Unknown"
-	Display_KeyProviderCheck_Passed              = "Passed"
-	Display_KeyProviderCheck_Open                = "Open"
-	Display_KeyProviderCheck_Denied              = "Denied"
-	Display_KeyProviderCloud_Unknown             = "Unknown"
-	Display_KeyProviderCloud_AWS                 = "AWS"
-	Display_KeyProviderCloud_GCP                 = "GCP"
-	Display_KeyProviderKind_Unknown              = "Unknown"
-	Display_KeyProviderKind_KMS                  = "KMS"
-	Display_KeyProviderKind_PKCS11               = "PKCS#11"
-	Display_KeyProviderKind_Software             = "Software"
-	Display_KeyProviderStatus_Unknown            = "Unknown"
-	Display_KeyProviderStatus_Pending            = "Pending"
-	Display_KeyProviderStatus_Active             = "Active"
-	Display_ReasonCode_Unspecified               = "Unspecified"
-	Display_ReasonCode_KeyCompromise             = "Key Compromise"
-	Display_ReasonCode_CACompromise              = "CA Compromise"
-	Display_ReasonCode_AffiliationChanged        = "Affiliation Changed"
-	Display_ReasonCode_Superseded                = "Superseded"
-	Display_ReasonCode_CessationOfOperation      = "Cessation of Operation"
-	Display_ReasonCode_CertificateHold           = "Certificate Hold"
-	Display_ReasonCode_RemoveFromCRL             = "Remove From CRL"
-	Display_ReasonCode_PrivilegeWithdrawn        = "Privilege Withdrawn"
-	Display_ReasonCode_AACompromise              = "AA Compromise"
-	Display_Role_None                            = "None"
-	Display_Role_APIKey                          = "API Key"
-	Display_Role_Viewer                          = "Viewer"
-	Display_Role_User                            = "User"
-	Display_Role_Support                         = "Support"
-	Display_Role_Billing                         = "Billing"
-	Display_Role_Security                        = "Security"
-	Display_Role_Admin                           = "Admin"
-	Display_Role_Owner                           = "Owner"
-	Display_RoleSource_Unknown                   = "Unknown"
-	Display_RoleSource_Direct                    = "Direct"
-	Display_RoleSource_Project                   = "Project"
-	Display_Scope_Undefined                      = "Undefined"
-	Display_Scope_Org                            = "Org"
-	Display_Scope_Project                        = "Project"
-	Display_Trust_Any                            = "Any"
-	Display_Trust_Public                         = "Public"
-	Display_Trust_Private                        = "Private"
+	Display_ApprovalDecision_Unknown                    = "Unknown"
+	Display_ApprovalDecision_Approved                   = "Approved"
+	Display_ApprovalDecision_Rejected                   = "Rejected"
+	Display_AuthorityType_Unknown                       = "Unknown"
+	Display_AuthorityType_Root                          = "Root"
+	Display_AuthorityType_Intermediate                  = "Intermediate"
+	Display_AuthorityType_Issuing                       = "Issuing"
+	Display_AuthorityType_Shaken                        = "Shaken"
+	Display_AuthorityType_ShakenDelegated               = "Shaken Delegated"
+	Display_CeremonyStatus_Unknown                      = "Unknown"
+	Display_CeremonyStatus_Pending                      = "Pending"
+	Display_CeremonyStatus_Approved                     = "Approved"
+	Display_CeremonyStatus_Rejected                     = "Rejected"
+	Display_CeremonyStatus_Canceled                     = "Canceled"
+	Display_CeremonyStatus_Expired                      = "Expired"
+	Display_CeremonyStatus_Executed                     = "Executed"
+	Display_CeremonyStatus_Failed                       = "Failed"
+	Display_CeremonyType_Unknown                        = "Unknown"
+	Display_CeremonyType_IssuerKey                      = "Issuer Key"
+	Display_CeremonyType_IssuerCertificate              = "Issuer Certificate"
+	Display_CeremonyType_IssuerActivation               = "Issuer Activation"
+	Display_CeremonyType_IssuerImport                   = "Issuer Import"
+	Display_CeremonyType_IssuerDestruction              = "Issuer Destruction"
+	Display_CeremonyType_PolicyChange                   = "Policy Change"
+	Display_CertificateStatus_Unknown                   = "Unknown"
+	Display_CertificateStatus_Active                    = "Active"
+	Display_CertificateStatus_Expired                   = "Expired"
+	Display_CertificateStatus_Revoked                   = "Revoked"
+	Display_EncodingFormat_PEM                          = "PEM"
+	Display_EncodingFormat_DER                          = "DER"
+	Display_EncodingFormat_PKCS7                        = "PKCS7"
+	Display_EventType_Unknown                           = "Unknown"
+	Display_EventType_OrgCreated                        = "Org Created"
+	Display_EventType_OrgUpdated                        = "Org Updated"
+	Display_EventType_OrgDeleted                        = "Org Deleted"
+	Display_EventType_OrgMemberAdded                    = "Org Member Added"
+	Display_EventType_OrgMemberRemoved                  = "Org Member Removed"
+	Display_EventType_OrgMemberRoleChanged              = "Org Member Role Changed"
+	Display_EventType_OrgMemberInvited                  = "Org Member Invited"
+	Display_EventType_OrgMemberAccepted                 = "Org Member Accepted"
+	Display_EventType_ProjectCreated                    = "Project Created"
+	Display_EventType_ProjectUpdated                    = "Project Updated"
+	Display_EventType_ProjectDeleted                    = "Project Deleted"
+	Display_EventType_ProjectMemberAdded                = "Project Member Added"
+	Display_EventType_ProjectMemberRemoved              = "Project Member Removed"
+	Display_EventType_ProjectMemberRoleChanged          = "Project Member Role Changed"
+	Display_EventType_ProjectMemberInvited              = "Project Member Invited"
+	Display_EventType_ProjectMemberAccepted             = "Project Member Accepted"
+	Display_EventType_OrgMemberInviteDeleted            = "Org Member Invite Deleted"
+	Display_EventType_ProjectMemberInviteDeleted        = "Project Member Invite Deleted"
+	Display_EventType_UserSignup                        = "User Signup"
+	Display_EventType_UserSignedOut                     = "User Signed Out"
+	Display_EventType_UserSignedIn                      = "User Signed In"
+	Display_EventType_UserDisabled                      = "User Disabled"
+	Display_EventType_UserEnabled                       = "User Enabled"
+	Display_EventType_TokenRevoked                      = "Token Revoked"
+	Display_EventType_APIKeyCreated                     = "API Key Created"
+	Display_EventType_APIKeyDeleted                     = "API Key Deleted"
+	Display_EventType_APIKeyLogin                       = "API Key Login"
+	Display_EventType_OrganizationDisabled              = "Organization Disabled"
+	Display_EventType_OrganizationEnabled               = "Organization Enabled"
+	Display_EventType_IssuerRegistered                  = "Issuer Registered"
+	Display_EventType_IssuerActivated                   = "Issuer Activated"
+	Display_EventType_IssuerUpdated                     = "Issuer Updated"
+	Display_EventType_ProfileRegistered                 = "Profile Registered"
+	Display_EventType_ProfileDeleted                    = "Profile Deleted"
+	Display_EventType_CertificateIssued                 = "Certificate Issued"
+	Display_EventType_CertificateRevoked                = "Certificate Revoked"
+	Display_EventType_CrlPublished                      = "Crl Published"
+	Display_EventType_RootRegistered                    = "Root Registered"
+	Display_EventType_IssuerDeleted                     = "Issuer Deleted"
+	Display_EventType_CeremonyCreated                   = "Ceremony Created"
+	Display_EventType_CeremonyApproved                  = "Ceremony Approved"
+	Display_EventType_CeremonyRejected                  = "Ceremony Rejected"
+	Display_EventType_CeremonyExecuted                  = "Ceremony Executed"
+	Display_EventType_CeremonyCanceled                  = "Ceremony Canceled"
+	Display_EventType_PolicyChanged                     = "Policy Changed"
+	Display_EventType_CrlImported                       = "Crl Imported"
+	Display_EventType_KeyProviderRegistered             = "Key Provider Registered"
+	Display_EventType_KeyProviderVerified               = "Key Provider Verified"
+	Display_EventType_KeyProviderUpdated                = "Key Provider Updated"
+	Display_EventType_KeyProviderDeleted                = "Key Provider Deleted"
+	Display_EventType_KeyProviderCheckFailed            = "Key Provider Check Failed"
+	Display_EventType_KeyProviderCheckPassed            = "Key Provider Check Passed"
+	Display_IDP_Undefined                               = "undefined"
+	Display_IDP_Google                                  = "google"
+	Display_IDP_Github                                  = "github"
+	Display_IDP_Gitlab                                  = "gitlab"
+	Display_IDP_Local                                   = "local"
+	Display_IssuerStatus_Unknown                        = "Unknown"
+	Display_IssuerStatus_Pending                        = "Pending"
+	Display_IssuerStatus_Active                         = "Active"
+	Display_IssuerStatus_Archived                       = "Archived"
+	Display_IssuerStatus_Destroyed                      = "Destroyed"
+	Display_IssuerStatus_External                       = "External"
+	Display_IssuerURLField_Unknown                      = "Unknown"
+	Display_IssuerURLField_AiaURL                       = "Aia URL"
+	Display_IssuerURLField_OcspURL                      = "Ocsp URL"
+	Display_IssuerURLField_CrlURL                       = "Crl URL"
+	Display_IssuerURLMode_Unknown                       = "Unknown"
+	Display_IssuerURLMode_Unconfigured                  = "Unconfigured"
+	Display_IssuerURLMode_Suggested                     = "Suggested"
+	Display_IssuerURLMode_Restricted                    = "Restricted"
+	Display_ItemStatus_Unknown                          = "Unknown"
+	Display_ItemStatus_Inactive                         = "Inactive"
+	Display_ItemStatus_Active                           = "Active"
+	Display_ItemStatus_Invalid                          = "Invalid"
+	Display_KeyProviderCheck_Unknown                    = "Unknown"
+	Display_KeyProviderCheck_Passed                     = "Passed"
+	Display_KeyProviderCheck_Open                       = "Open"
+	Display_KeyProviderCheck_Denied                     = "Denied"
+	Display_KeyProviderCloud_Unknown                    = "Unknown"
+	Display_KeyProviderCloud_AWS                        = "AWS"
+	Display_KeyProviderCloud_GCP                        = "GCP"
+	Display_KeyProviderCredentialForm_Unknown           = "Unknown"
+	Display_KeyProviderCredentialForm_Role              = "Role"
+	Display_KeyProviderCredentialForm_AccessKey         = "Access Key"
+	Display_KeyProviderCredentialForm_ServiceAccountKey = "Service Account Key"
+	Display_KeyProviderKind_Unknown                     = "Unknown"
+	Display_KeyProviderKind_KMS                         = "KMS"
+	Display_KeyProviderKind_PKCS11                      = "PKCS#11"
+	Display_KeyProviderKind_Software                    = "Software"
+	Display_KeyProviderStatus_Unknown                   = "Unknown"
+	Display_KeyProviderStatus_Pending                   = "Pending"
+	Display_KeyProviderStatus_Active                    = "Active"
+	Display_ReasonCode_Unspecified                      = "Unspecified"
+	Display_ReasonCode_KeyCompromise                    = "Key Compromise"
+	Display_ReasonCode_CACompromise                     = "CA Compromise"
+	Display_ReasonCode_AffiliationChanged               = "Affiliation Changed"
+	Display_ReasonCode_Superseded                       = "Superseded"
+	Display_ReasonCode_CessationOfOperation             = "Cessation of Operation"
+	Display_ReasonCode_CertificateHold                  = "Certificate Hold"
+	Display_ReasonCode_RemoveFromCRL                    = "Remove From CRL"
+	Display_ReasonCode_PrivilegeWithdrawn               = "Privilege Withdrawn"
+	Display_ReasonCode_AACompromise                     = "AA Compromise"
+	Display_Role_None                                   = "None"
+	Display_Role_APIKey                                 = "API Key"
+	Display_Role_Viewer                                 = "Viewer"
+	Display_Role_User                                   = "User"
+	Display_Role_Support                                = "Support"
+	Display_Role_Billing                                = "Billing"
+	Display_Role_Security                               = "Security"
+	Display_Role_Admin                                  = "Admin"
+	Display_Role_Owner                                  = "Owner"
+	Display_RoleSource_Unknown                          = "Unknown"
+	Display_RoleSource_Direct                           = "Direct"
+	Display_RoleSource_Project                          = "Project"
+	Display_Scope_Undefined                             = "Undefined"
+	Display_Scope_Org                                   = "Org"
+	Display_Scope_Project                               = "Project"
+	Display_Trust_Any                                   = "Any"
+	Display_Trust_Public                                = "Public"
+	Display_Trust_Private                               = "Private"
 )
 
 var EnumNameTypes = map[string]reflect.Type{
-	"pb.ApprovalDecision.Enum":  reflect.TypeOf(ApprovalDecision_Enum(0)),
-	"pb.AuthorityType.Enum":     reflect.TypeOf(AuthorityType_Enum(0)),
-	"pb.CeremonyStatus.Enum":    reflect.TypeOf(CeremonyStatus_Enum(0)),
-	"pb.CeremonyType.Enum":      reflect.TypeOf(CeremonyType_Enum(0)),
-	"pb.CertificateStatus.Enum": reflect.TypeOf(CertificateStatus_Enum(0)),
-	"pb.EncodingFormat.Enum":    reflect.TypeOf(EncodingFormat_Enum(0)),
-	"pb.EventType.Enum":         reflect.TypeOf(EventType_Enum(0)),
-	"pb.IDP.Enum":               reflect.TypeOf(IDP_Enum(0)),
-	"pb.IssuerStatus.Enum":      reflect.TypeOf(IssuerStatus_Enum(0)),
-	"pb.IssuerURLField.Enum":    reflect.TypeOf(IssuerURLField_Enum(0)),
-	"pb.IssuerURLMode.Enum":     reflect.TypeOf(IssuerURLMode_Enum(0)),
-	"pb.ItemStatus.Enum":        reflect.TypeOf(ItemStatus_Enum(0)),
-	"pb.KeyProviderCheck.Enum":  reflect.TypeOf(KeyProviderCheck_Enum(0)),
-	"pb.KeyProviderCloud.Enum":  reflect.TypeOf(KeyProviderCloud_Enum(0)),
-	"pb.KeyProviderKind.Enum":   reflect.TypeOf(KeyProviderKind_Enum(0)),
-	"pb.KeyProviderStatus.Enum": reflect.TypeOf(KeyProviderStatus_Enum(0)),
-	"pb.ReasonCode.Enum":        reflect.TypeOf(ReasonCode_Enum(0)),
-	"pb.Role.Enum":              reflect.TypeOf(Role_Enum(0)),
-	"pb.RoleSource.Enum":        reflect.TypeOf(RoleSource_Enum(0)),
-	"pb.Scope.Enum":             reflect.TypeOf(Scope_Enum(0)),
-	"pb.Trust.Enum":             reflect.TypeOf(Trust_Enum(0)),
+	"pb.ApprovalDecision.Enum":          reflect.TypeOf(ApprovalDecision_Enum(0)),
+	"pb.AuthorityType.Enum":             reflect.TypeOf(AuthorityType_Enum(0)),
+	"pb.CeremonyStatus.Enum":            reflect.TypeOf(CeremonyStatus_Enum(0)),
+	"pb.CeremonyType.Enum":              reflect.TypeOf(CeremonyType_Enum(0)),
+	"pb.CertificateStatus.Enum":         reflect.TypeOf(CertificateStatus_Enum(0)),
+	"pb.EncodingFormat.Enum":            reflect.TypeOf(EncodingFormat_Enum(0)),
+	"pb.EventType.Enum":                 reflect.TypeOf(EventType_Enum(0)),
+	"pb.IDP.Enum":                       reflect.TypeOf(IDP_Enum(0)),
+	"pb.IssuerStatus.Enum":              reflect.TypeOf(IssuerStatus_Enum(0)),
+	"pb.IssuerURLField.Enum":            reflect.TypeOf(IssuerURLField_Enum(0)),
+	"pb.IssuerURLMode.Enum":             reflect.TypeOf(IssuerURLMode_Enum(0)),
+	"pb.ItemStatus.Enum":                reflect.TypeOf(ItemStatus_Enum(0)),
+	"pb.KeyProviderCheck.Enum":          reflect.TypeOf(KeyProviderCheck_Enum(0)),
+	"pb.KeyProviderCloud.Enum":          reflect.TypeOf(KeyProviderCloud_Enum(0)),
+	"pb.KeyProviderCredentialForm.Enum": reflect.TypeOf(KeyProviderCredentialForm_Enum(0)),
+	"pb.KeyProviderKind.Enum":           reflect.TypeOf(KeyProviderKind_Enum(0)),
+	"pb.KeyProviderStatus.Enum":         reflect.TypeOf(KeyProviderStatus_Enum(0)),
+	"pb.ReasonCode.Enum":                reflect.TypeOf(ReasonCode_Enum(0)),
+	"pb.Role.Enum":                      reflect.TypeOf(Role_Enum(0)),
+	"pb.RoleSource.Enum":                reflect.TypeOf(RoleSource_Enum(0)),
+	"pb.Scope.Enum":                     reflect.TypeOf(Scope_Enum(0)),
+	"pb.Trust.Enum":                     reflect.TypeOf(Trust_Enum(0)),
 }
 
 //
@@ -3685,6 +3690,208 @@ var KeyProviderCloud_Enum_Meta = map[KeyProviderCloud_Enum]*api.EnumMeta{
 	KeyProviderCloud_Unknown: KeyProviderCloud_Enum_EnumDescription.Enums[0],
 	KeyProviderCloud_AWS:     KeyProviderCloud_Enum_EnumDescription.Enums[1],
 	KeyProviderCloud_GCP:     KeyProviderCloud_Enum_EnumDescription.Enums[2],
+}
+
+//
+// KeyProviderCredentialForm_Enum
+//
+
+type KeyProviderCredentialForm_EnumSlice []KeyProviderCredentialForm_Enum
+
+const KeyProviderCredentialForm_Enum_SupportedNamesHelp = "Unknown,Role,AccessKey,ServiceAccountKey"
+
+// ValuesMap returns a map of enum values
+func (s KeyProviderCredentialForm_Enum) ValuesMap() map[string]int32 {
+	return KeyProviderCredentialForm_Enum_value
+}
+
+// NamesMap returns map of enum names
+func (s KeyProviderCredentialForm_Enum) NamesMap() map[int32]string {
+	return KeyProviderCredentialForm_Enum_name
+}
+
+// DisplayNamesMap returns a map of enum display names
+func (s KeyProviderCredentialForm_Enum) DisplayNamesMap() map[int32]string {
+	return KeyProviderCredentialForm_Enum_displayName
+}
+
+// SupportedNames returns string of supported Enum name concatenated by ","
+func (s KeyProviderCredentialForm_Enum) SupportedNames() string {
+	return enum.SupportedNames[KeyProviderCredentialForm_Enum]()
+}
+
+// ValueNames returns list of Enum value names
+func (s KeyProviderCredentialForm_Enum) ValueNames() []string {
+	return enum.FlagNames(s)
+}
+
+// ValueString returns string of Enum value names concatenated by ","
+func (s KeyProviderCredentialForm_Enum) ValueString() string {
+	return strings.Join(s.ValueNames(), ",")
+}
+
+// Flags returns list of Enum values
+func (s KeyProviderCredentialForm_Enum) Flags() []KeyProviderCredentialForm_Enum {
+	return enum.Flags(s)
+}
+
+// FlagsInt returns list of Enum values as int32
+func (s KeyProviderCredentialForm_Enum) FlagsInt() []int32 {
+	return enum.FlagsInt(s)
+}
+
+// UnmarshalYAML unmarshals Enum from YAML
+func (s *KeyProviderCredentialForm_Enum) UnmarshalYAML(unmarshal func(any) error) error {
+	// Try to unmarshal as an integer
+	var valInt int32
+	if err := unmarshal(&valInt); err == nil {
+		*s = KeyProviderCredentialForm_Enum(valInt)
+		return nil
+	}
+
+	// Try to unmarshal as a string
+	var valStr string
+	if err := unmarshal(&valStr); err == nil {
+		*s = enum.Parse[KeyProviderCredentialForm_Enum](valStr)
+		return nil
+	}
+
+	// If both attempts fail, set to default
+	*s = 0
+	return nil
+}
+
+// UnmarshalJSON unmarshals Enum from JSON
+func (s *KeyProviderCredentialForm_Enum) UnmarshalJSON(b []byte) error {
+	var val any
+	if err := json.Unmarshal(b, &val); err != nil {
+		return err
+	}
+	*s = KeyProviderCredentialForm_Enum(0).Parse(val)
+	return nil
+}
+
+// DisplayNames returns display names of Enum bitflag value
+func (s KeyProviderCredentialForm_Enum) DisplayNames() []string {
+	flags := enum.Flags(s)
+	count := len(flags)
+	if count == 0 {
+		return []string{s.String()}
+	}
+	if count == 1 {
+		return []string{KeyProviderCredentialForm_Enum_DisplayName[flags[0]]}
+	}
+	var names []string
+	for _, flag := range flags {
+		names = append(names, KeyProviderCredentialForm_Enum_DisplayName[flag])
+	}
+	return names
+}
+
+// DisplayName returns display name of Enum value
+func (s KeyProviderCredentialForm_Enum) DisplayName() string {
+	if val, ok := KeyProviderCredentialForm_Enum_DisplayName[s]; ok {
+		return val
+	}
+	return s.String()
+}
+
+// Meta returns Enum meta information
+func (s KeyProviderCredentialForm_Enum) Meta() *api.EnumMeta {
+	return KeyProviderCredentialForm_Enum_Meta[s]
+}
+
+// Describe returns Enum meta information for all values
+func (s KeyProviderCredentialForm_Enum) Describe() map[KeyProviderCredentialForm_Enum]*api.EnumMeta {
+	return KeyProviderCredentialForm_Enum_Meta
+}
+
+// GetDescription returns Enum description
+func (s KeyProviderCredentialForm_Enum) GetDescription() *api.EnumDescription {
+	return KeyProviderCredentialForm_Enum_EnumDescription
+}
+
+// Parse returns Enum value parsed from val
+func (_ KeyProviderCredentialForm_Enum) Parse(val any) KeyProviderCredentialForm_Enum {
+	return KeyProviderCredentialForm_Enum_EnumDescription.ParseEnum[KeyProviderCredentialForm_Enum](val)
+}
+
+var KeyProviderCredentialForm_Enum_Name = map[KeyProviderCredentialForm_Enum]string{
+	KeyProviderCredentialForm_Unknown:           "Unknown",
+	KeyProviderCredentialForm_Role:              "Role",
+	KeyProviderCredentialForm_AccessKey:         "AccessKey",
+	KeyProviderCredentialForm_ServiceAccountKey: "ServiceAccountKey",
+}
+
+var KeyProviderCredentialForm_Enum_Value = map[string]KeyProviderCredentialForm_Enum{
+	"Unknown":           KeyProviderCredentialForm_Unknown,
+	"Role":              KeyProviderCredentialForm_Role,
+	"AccessKey":         KeyProviderCredentialForm_AccessKey,
+	"ServiceAccountKey": KeyProviderCredentialForm_ServiceAccountKey,
+}
+
+var KeyProviderCredentialForm_Enum_DisplayName = map[KeyProviderCredentialForm_Enum]string{
+	KeyProviderCredentialForm_Unknown:           Display_KeyProviderCredentialForm_Unknown,
+	KeyProviderCredentialForm_Role:              Display_KeyProviderCredentialForm_Role,
+	KeyProviderCredentialForm_AccessKey:         Display_KeyProviderCredentialForm_AccessKey,
+	KeyProviderCredentialForm_ServiceAccountKey: Display_KeyProviderCredentialForm_ServiceAccountKey,
+}
+
+var KeyProviderCredentialForm_Enum_displayName = map[int32]string{
+	0: Display_KeyProviderCredentialForm_Unknown,
+	1: Display_KeyProviderCredentialForm_Role,
+	2: Display_KeyProviderCredentialForm_AccessKey,
+	3: Display_KeyProviderCredentialForm_ServiceAccountKey,
+}
+
+var KeyProviderCredentialForm_Enum_EnumDescription = &api.EnumDescription{
+	Name:      "KeyProviderCredentialForm_Enum",
+	FullName:  "pb.KeyProviderCredentialForm.Enum",
+	IsBitmask: false,
+	Enums: []*api.EnumMeta{
+		{
+			Value:         0,
+			Name:          "Unknown",
+			FullName:      "pb.KeyProviderCredentialForm.Unknown",
+			Display:       Display_KeyProviderCredentialForm_Unknown,
+			Documentation: `Unknown indicates that the form is unknown`,
+		},
+		{
+			Value:    1,
+			Name:     "Role",
+			FullName: "pb.KeyProviderCredentialForm.Role",
+			Display:  Display_KeyProviderCredentialForm_Role,
+			Documentation: `Role indicates an AWS IAM role that the service assumes with the
+external ID of the provider (RoleARN): the service stores no
+secret of the org`,
+		},
+		{
+			Value:    2,
+			Name:     "AccessKey",
+			FullName: "pb.KeyProviderCredentialForm.AccessKey",
+			Display:  Display_KeyProviderCredentialForm_AccessKey,
+			Documentation: `AccessKey indicates the access key of an AWS IAM user
+(AccessKeyID and SecretAccessKey)`,
+		},
+		{
+			Value:    3,
+			Name:     "ServiceAccountKey",
+			FullName: "pb.KeyProviderCredentialForm.ServiceAccountKey",
+			Display:  Display_KeyProviderCredentialForm_ServiceAccountKey,
+			Documentation: `ServiceAccountKey indicates the key of a Google Cloud service
+account (ServiceAccountKey)`,
+		},
+	},
+	Documentation: `KeyProviderCredentialForm defines a form of the credentials that the
+service signs in to the cloud account of an org with: which fields of
+KeyProviderCredentials a registration sets`,
+}
+
+var KeyProviderCredentialForm_Enum_Meta = map[KeyProviderCredentialForm_Enum]*api.EnumMeta{
+	KeyProviderCredentialForm_Unknown:           KeyProviderCredentialForm_Enum_EnumDescription.Enums[0],
+	KeyProviderCredentialForm_Role:              KeyProviderCredentialForm_Enum_EnumDescription.Enums[1],
+	KeyProviderCredentialForm_AccessKey:         KeyProviderCredentialForm_Enum_EnumDescription.Enums[2],
+	KeyProviderCredentialForm_ServiceAccountKey: KeyProviderCredentialForm_Enum_EnumDescription.Enums[3],
 }
 
 //
