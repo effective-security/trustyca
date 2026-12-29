@@ -332,8 +332,11 @@ locally. Pushes to `main` that change `.VERSION` create a tag
   - The two files may cite each other's IDs. Code, comments and other docs
     never cite a finding ID, since the entry goes when the bug is fixed:
     state the constraint itself.
-  - The repository is public: put no exploitable security detail in either
-    file. Report it to the maintainers privately.
+  - The repository is public and nothing is deployed yet, so security
+    observations are recorded in the open, in the NOTES of `FINDINGS.md`,
+    until one is taken up as a finding. Once there is a deployment, put no
+    exploitable security detail in either file: report it to the maintainers
+    privately. Secrets and credentials are never written to either.
 
 #### Keep `Documentation/codemap.md` current
 
