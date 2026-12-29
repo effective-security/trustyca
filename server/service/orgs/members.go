@@ -226,6 +226,11 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 			Role:      req.Role,
 		})
 		if err != nil {
+			if db.IsNotFound(err) {
+				// the org or the project was deleted after its status was
+				// read: the DB creates no invitation for it
+				return nil, s.inviteScopeDeleted(ctx, orgID, projectID)
+			}
 			return nil, shared.CallError(ctx, err, "request failed")
 		}
 		res.Invite = invite.Pb()
@@ -245,6 +250,22 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 	}
 
 	return &res, nil
+}
+
+// inviteScopeDeleted returns the answer of an invitation that the DB did not
+// create because its org is deleted or its project is not an Active one of
+// the org (db.CreateInvite): the one of a request that came after the
+// deletion. The org is read again to tell which: a deleted org is a
+// precondition failure, and otherwise the project is not found.
+func (s *Service) inviteScopeDeleted(ctx context.Context, orgID, projectID xdb.ID) error {
+	_, err := s.getActiveOrg(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	if projectID.UInt64() != 0 {
+		return projectNotFound(ctx)
+	}
+	return preconditionFailed(ctx, "org is deleted")
 }
 
 // memberEvent selects the org or project event type for the scope

@@ -183,14 +183,14 @@ type OrgKeyProviders struct {
 	// loaded has the providers by the ID of the row; its goroutine runs
 	// until Close
 	loaded *ttlCache[uint64, *KeyProvider]
-	// gens are the generations of the key providers of the orgs, each picked
-	// by genStripe: Forget and Refresh raise the one of the org of the
-	// provider, and a lookup that read the DB under another one does not keep
-	// what it loads. A generation is of an org and not of a provider: a
-	// lookup by name (Keys.Provider) reads the providers of the org before it
-	// knows which one it loads. Two providers of an org, and two orgs with
-	// one generation, cost each other a provider that is loaded again.
-	gens [genStripes]atomic.Uint64
+	// gens are the generations of the key providers of the orgs: Forget and
+	// Refresh raise the one of the org of the provider, and a lookup that
+	// read the DB under another one does not keep what it loads. A
+	// generation is of an org and not of a provider: a lookup by name
+	// (Keys.Provider) reads the providers of the org before it knows which
+	// one it loads. Two providers of an org cost each other a provider that
+	// is loaded again; two orgs cost each other nothing.
+	gens generations
 	// mu serializes the changes that the lookups, Refresh and Forget make of
 	// loaded, and makes each one step with the change or the comparison of a
 	// generation. It is held while a provider is loaded, which makes no
@@ -411,9 +411,7 @@ func (o *OrgKeyProviders) close() error {
 	o.closed.Store(true)
 	// every provider in memory leaves it, which retires it
 	o.loaded.Close()
-	for i := range o.gens {
-		o.gens[i].Add(1)
-	}
+	o.gens.raiseAll()
 	// the retired providers until now, those with a timer among them, and
 	// the loads on their way; a load that ends from here on retires its
 	// provider into the new list, for the last take
@@ -734,7 +732,7 @@ func (o *OrgKeyProviders) generation(orgID uint64) uint64 {
 	if o == nil {
 		return 0
 	}
-	return o.gens[genStripe(orgID)].Load()
+	return o.gens.of(orgID)
 }
 
 // load returns the key provider of a row that a lookup read from the DB
@@ -787,7 +785,7 @@ func (o *OrgKeyProviders) load(ctx context.Context, gen uint64, row *model.KeyPr
 	o.loaded.Remove(kp.RowID)
 	status := "key_provider_loaded"
 	// the memory of closed providers keeps nothing
-	if o.gens[genStripe(row.OrgID.UInt64())].Load() != gen || !o.loaded.Add(kp.RowID, kp) {
+	if o.gens.of(row.OrgID.UInt64()) != gen || !o.loaded.Add(kp.RowID, kp) {
 		o.retire(kp.RowID, kp)
 		status = "key_provider_not_kept"
 	}
@@ -864,7 +862,7 @@ func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) e
 	current, ok := o.loaded.Peek(kp.RowID)
 	if ok && !kp.Version.After(current.Version) {
 		// the provider stays, and what a lookup read before does not follow it
-		o.gens[genStripe(orgID)].Add(1)
+		o.gens.raise(orgID)
 		return nil
 	}
 	o.drop(orgID, kp.RowID)
@@ -931,7 +929,7 @@ func (o *OrgKeyProviders) Forget(orgID, id uint64) {
 // the caller holds mu
 func (o *OrgKeyProviders) drop(orgID, id uint64) {
 	o.loaded.Remove(id)
-	o.gens[genStripe(orgID)].Add(1)
+	o.gens.raise(orgID)
 }
 
 // retire marks a provider that left the memory, or that a lookup does not

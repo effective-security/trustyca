@@ -31,6 +31,30 @@ func CreateInvite(args ...any) (string, string) {
 	})
 }
 
+// LockInviteOrg returns the statement that holds, until its transaction ends,
+// a share lock of the row of an org that is not deleted, and returns no row
+// for any other: its parameters are the ID of the org and the Inactive status.
+// The deletion of the org changes that row, so it waits for the invitation
+// that holds the lock, and an invitation that comes second finds the org
+// deleted.
+func LockInviteOrg() string {
+	return "SELECT " + schema.Org.ID.Name +
+		" FROM " + schema.OrgTableInfo.SchemaName +
+		" WHERE " + schema.Org.ID.Name + " = $1" +
+		" AND " + schema.Org.Status.Name + " <> $2 FOR SHARE"
+}
+
+// LockInviteProject is LockInviteOrg for the project of an invitation: the
+// row of an Active project of the org. Its parameters are the IDs of the org
+// and of the project, and the Active status.
+func LockInviteProject() string {
+	return "SELECT " + schema.Project.ID.Name +
+		" FROM " + schema.ProjectTableInfo.SchemaName +
+		" WHERE " + schema.Project.OrgID.Name + " = $1" +
+		" AND " + schema.Project.ID.Name + " = $2" +
+		" AND " + schema.Project.Status.Name + " = $3 FOR SHARE"
+}
+
 // GetInviteRequest defines request to get an invite by org, scope and email.
 // ProjectID 0 is the Org scope invite.
 type GetInviteRequest struct {

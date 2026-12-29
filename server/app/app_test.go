@@ -1111,6 +1111,57 @@ func Test_App_ServerTLS_Unread(t *testing.T) {
 	}
 }
 
+// Test_App_ServerTLS_NoRegularFile covers a file of the TLS of a listener
+// that is a pipe: porto reads the file by its name as the listener starts, and
+// would wait for a writer without end, so the configuration is refused when
+// it is loaded, by a start and by a dry run, with the setting and not the
+// path
+func Test_App_ServerTLS_NoRegularFile(t *testing.T) {
+	testutils.SetDataProtectionSeed(t)
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
+	require.NoError(t, err, "unable to determine config file")
+	dir := t.TempDir()
+	pipe := filepath.Join(dir, "pipe.pem")
+	require.NoError(t, syscall.Mkfifo(pipe, 0o600))
+
+	for _, setting := range []string{"cert", "key", "trusted_ca", "client_ca"} {
+		for _, dryRun := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s_dry_run_%t", setting, dryRun), func(t *testing.T) {
+				override := filepath.Join(t.TempDir(), "override.yaml")
+				require.NoError(t, os.WriteFile(override, []byte(noMigrations+
+					"tasks: []\n"+
+					"servers: {wfe: {services: [status], server_tls: {"+setting+": '"+pipe+"'}}}\n"), 0600))
+				args := []string{
+					"--cfg", cfgFile,
+					"--cfg-override", override,
+					"--wfe-listen-url", testutils.CreateURL("https", "localhost"),
+					"--backend-listen-url", "none",
+					"--aia-listen-url", "none",
+				}
+				if dryRun {
+					args = append(args, "--dry-run")
+				}
+				app := NewApp(args)
+				done := make(chan error, 1)
+				go func() { done <- app.Run(nil) }()
+				select {
+				case err := <-done:
+					require.EqualError(t, err, "servers.wfe.server_tls."+setting+": the file is a pipe or a device")
+					assert.NotContains(t, fmt.Sprintf("%+v", err), dir)
+					assert.NoError(t, app.Close())
+				case <-time.After(10 * time.Second):
+					// a writer ends the wait of the start
+					w, err := os.OpenFile(pipe, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+					if err == nil {
+						_ = w.Close()
+					}
+					require.FailNow(t, "the start waits for the pipe")
+				}
+			})
+		}
+	}
+}
+
 // Test_App_RefusedListeners covers two enabled listeners that are both
 // refused: the dry run and the start name the same one, the first by its
 // name, every time

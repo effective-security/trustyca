@@ -11,6 +11,9 @@ Package config loads listener, service client and application settings.
 ## Index
 
 - [Constants](<#constants>)
+- [func CheckFile\(file PathSetting, limit int64\) error](<#CheckFile>)
+- [func CheckFiles\(files \[\]PathSetting, limit int64\) error](<#CheckFiles>)
+- [func CheckFolder\(folder PathSetting, limit int64, reads func\(name string\) bool\) error](<#CheckFolder>)
 - [func CheckPath\(setting, value string\) error](<#CheckPath>)
 - [func CheckPaths\(settings \[\]PathSetting\) error](<#CheckPaths>)
 - [func CheckRedirectDomains\(domains \[\]string\) error](<#CheckRedirectDomains>)
@@ -23,6 +26,8 @@ Package config loads listener, service client and application settings.
 - [func MapsEmails\(m \*roles.JWTIdentityMap\) bool](<#MapsEmails>)
 - [func NormalEmail\(email string\) string](<#NormalEmail>)
 - [func ProviderIDs\(\) \[\]string](<#ProviderIDs>)
+- [func ReadFile\(file PathSetting, limit int\) \(\[\]byte, error\)](<#ReadFile>)
+- [func ReadValueFile\(name string\) \(\[\]byte, error\)](<#ReadValueFile>)
 - [func UnreadPathError\(settings \[\]PathSetting, err error\) error](<#UnreadPathError>)
 - [type AIA](<#AIA>)
 - [type Auth](<#Auth>)
@@ -88,11 +93,46 @@ const (
 )
 ```
 
+<a name="MaxFile"></a>MaxFile is the longest file of the configuration that is read by its name, in bytes: the limit that configloader has for a file of a file:// value. No file of the configuration comes near it, and a file that does not end is not read as far as there is memory.
+
+```go
+const MaxFile = 16 << 20
+```
+
 <a name="MaxPathLen"></a>MaxPathLen is the longest value of a setting that names a file or a folder, in bytes: the usual limit of a path of a file system
 
 ```go
 const MaxPathLen = 4096
 ```
+
+<a name="CheckFile"></a>
+## func [CheckFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L45>)
+
+```go
+func CheckFile(file PathSetting, limit int64) error
+```
+
+CheckFile returns why the file of a setting must not be read by its name, as a library reads it: it is a pipe or a device, whose open or read can wait without end or never ends, another file that is not a regular one, or a file that is longer than limit bytes, which a reader that takes the file whole would hold in memory. The error has the name of the setting and never the path.
+
+A setting without a value, a file that is not there or cannot be looked at, and a folder pass: the reader has its own error for them. The file is found as the reader finds it, through a link. It is a check before the read, so a file that is replaced between the two is not checked; the operator names these files, and the process does not replace them. ReadFile is for a file that the caller reads itself.
+
+<a name="CheckFiles"></a>
+## func [CheckFiles](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L58>)
+
+```go
+func CheckFiles(files []PathSetting, limit int64) error
+```
+
+CheckFiles runs CheckFile on the settings in their order, and returns the error of the first one that is refused
+
+<a name="CheckFolder"></a>
+## func [CheckFolder](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L74>)
+
+```go
+func CheckFolder(folder PathSetting, limit int64, reads func(name string) bool) error
+```
+
+CheckFolder runs CheckFile on the files of the folder of a setting that its reader reads: reads tells them by their names. The error names the setting of the folder and the file in it, without the path of the folder. The folders in it are not looked into. A setting without a value and what is not a folder that can be listed pass: the reader has its own error for them, and does not open what is not a folder.
 
 <a name="CheckPath"></a>
 ## func [CheckPath](<https://github.com/effective-security/trustyca/blob/main/internal/config/path.go#L49>)
@@ -141,7 +181,7 @@ CheckRoles refuses an identity map that does not give the roles it lists: one wi
 The aws map may have the short form of an identity \(account:type/name\) and a full ARN of it under different roles. The listener looks for the short form first, so the role is always the one of the short form, and the entry with the ARN is not used.
 
 <a name="DefaultFactory"></a>
-## func [DefaultFactory](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L21>)
+## func [DefaultFactory](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L36>)
 
 ```go
 func DefaultFactory() (*configloader.Factory, error)
@@ -150,31 +190,31 @@ func DefaultFactory() (*configloader.Factory, error)
 DefaultFactory returns default configuration factory
 
 <a name="LoadForHostName"></a>
-## func [LoadForHostName](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L58>)
+## func [LoadForHostName](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L75>)
 
 ```go
 func LoadForHostName(configFile, hostnameOverride string, config any) error
 ```
 
-LoadForHostName will load the configuration from the named config file for specified host name, apply any overrides, and resolve relative directory locations.
+LoadForHostName will load the configuration from the named config file for specified host name, apply any overrides, and resolve relative directory locations. The files are checked before they are read \(checkConfigFiles\), and a file that a value names with file:// is read by ReadValueFile.
 
 <a name="LoadOAuth2Clients"></a>
-## func [LoadOAuth2Clients](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L50>)
+## func [LoadOAuth2Clients](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L72>)
 
 ```go
 func LoadOAuth2Clients(file string) (*oauth2client.Config, error)
 ```
 
-LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients, with their emails and domains in the form of NormalEmail, however the file writes them: oauth2client.Provider compares them exactly with the address of a login. Two enabled clients that list one entry, in whatever spelling, are an error, and so is a client, enabled or not, whose provider\_id is not one of ProviderIDs. An empty file name has no clients, and a name that cannot be a path is refused before it is read \(CheckPath\). The error of a file that cannot be read has the setting and the cause without the name \(UnreadPathError\): the file has the secrets of the clients, and one written where its name belongs can be one line.
+LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients, with their emails and domains in the form of NormalEmail, however the file writes them: oauth2client.Provider compares them exactly with the address of a login. Two enabled clients that list one entry, in whatever spelling, are an error, and so is a client, enabled or not, whose provider\_id is not one of ProviderIDs. An empty file name has no clients, and a name that cannot be a path is refused before it is read \(CheckPath\), as is a file that is a pipe or a device or longer than MaxFile \(CheckFile\). The error of a file that cannot be read has the setting and the cause without the name \(UnreadPathError\): the file has the secrets of the clients, and one written where its name belongs can be one line.
 
 <a name="LoadWithOverride"></a>
-## func [LoadWithOverride](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L72>)
+## func [LoadWithOverride](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L97>)
 
 ```go
 func LoadWithOverride(configFile, configOverride string, config any, sc configloader.SecretProvider) error
 ```
 
-LoadWithOverride will load the configuration from the named config and optional override file
+LoadWithOverride will load the configuration from the named config and optional override file. The files are checked before they are read \(checkConfigFiles\), and a file that a value names with file:// is read by ReadValueFile: a start and a dry run wait for no pipe, and read no file that does not end.
 
 <a name="LowerHost"></a>
 ## func [LowerHost](<https://github.com/effective-security/trustyca/blob/main/internal/config/redirect.go#L36>)
@@ -195,7 +235,7 @@ func MapsEmails(m *roles.JWTIdentityMap) bool
 MapsEmails reports whether a login method gives roles by the email of a token: it is enabled, and its role claim is the email, which is the default of the listener \(roles.New\) too.
 
 <a name="NormalEmail"></a>
-## func [NormalEmail](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L21>)
+## func [NormalEmail](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L22>)
 
 ```go
 func NormalEmail(email string) string
@@ -204,13 +244,31 @@ func NormalEmail(email string) string
 NormalEmail returns the one form in which the service compares an email address or the domain of one: in lower case, without the white space around it. A login by email takes its address to it. The addresses of tokens, users and invitations are in lower case; one that comes from an identity provider is not trimmed.
 
 <a name="ProviderIDs"></a>
-## func [ProviderIDs](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L29>)
+## func [ProviderIDs](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L30>)
 
 ```go
 func ProviderIDs() []string
 ```
 
 ProviderIDs returns the provider IDs that a client of auth.oauth2\_clients can have, sorted: the names of the identity providers of the API \(pb.IDP\) in lower case, which is how a login names its provider and how the service finds the client of one.
+
+<a name="ReadFile"></a>
+## func [ReadFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L107>)
+
+```go
+func ReadFile(file PathSetting, limit int) ([]byte, error)
+```
+
+ReadFile reads the file of a setting. It is opened once, without a wait for the writer of a pipe, and must be a regular file of limit bytes at most: no more than one byte after the limit is read, also of a file that grows. The error has the name of the setting and the cause, never the path and nothing of the file.
+
+<a name="ReadValueFile"></a>
+## func [ReadValueFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L156>)
+
+```go
+func ReadValueFile(name string) ([]byte, error)
+```
+
+ReadValueFile reads the file that a value of the configuration names with file://, as ReadFile does and MaxFile at most. It is the reader of such values for configloader \(Factory.WithFileReader, Expander.ReadFile\), whose own reader waits for a pipe. The reader is not told the setting, so the error names the reference, with the path that the value has.
 
 <a name="UnreadPathError"></a>
 ## func [UnreadPathError](<https://github.com/effective-security/trustyca/blob/main/internal/config/path.go#L77>)
@@ -412,7 +470,7 @@ type Configuration struct {
 ```
 
 <a name="Load"></a>
-### func [Load](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L47>)
+### func [Load](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L62>)
 
 ```go
 func Load(configFile string) (*Configuration, error)

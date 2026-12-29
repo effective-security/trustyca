@@ -249,7 +249,7 @@ func TestRegistry_Close_Goroutines(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, f.registry.Len())
 	require.Equal(t, 1, f.cloud.open())
-	assert.Equal(t, before+4, cacheGoroutines(t), "the three caches of the registry and the one of the key providers")
+	assert.Equal(t, before+5, cacheGoroutines(t), "the four caches of the registry and the one of the key providers")
 
 	require.NoError(t, f.registry.Close())
 	requireCacheGoroutines(t, before, "the goroutines of the caches remain")

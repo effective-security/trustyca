@@ -234,12 +234,13 @@ func TestRegistry_LabelChangedElsewhere(t *testing.T) {
 		advance(heldTTL + time.Second)
 
 		// the DB names the row that memory had: the failure of its build
-		// is the answer, and it is not built a second time
-		for builds := 2; builds <= 3; builds++ {
+		// is the answer, and it is not built a second time, by this request
+		// or by the next one
+		for range 2 {
 			f.db.ResetCalls()
 			_, err = f.resolve()
 			require.ErrorContains(t, err, "is not found")
-			assert.Equal(t, builds, f.builds(), "one build for a request")
+			assert.Equal(t, 2, f.builds(), "one build, which failed")
 			assert.Equal(t, 1, f.db.Calls(readFindIssuer), "one read of the label")
 		}
 	})

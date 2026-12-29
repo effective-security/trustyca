@@ -1,17 +1,22 @@
 package ca_test
 
 import (
+	"context"
 	"crypto"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db/model"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/authority"
+	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -339,12 +344,13 @@ func TestRegistry_NotKept_RetiredStays(t *testing.T) {
 	}
 }
 
-// TestRegistry_FailedBuild covers the requests that wait for the build of an
-// issuer that fails, here for the profile of its responder, which is gone.
-// The failure is the one of the request that built: it wakes one of the
-// requests that wait, which builds for itself and fails for itself, while the
-// others still wait. So no two builds run at once, and no request gets the
-// failure of another one, which may be of that request alone.
+// TestRegistry_FailedBuild covers the build of an issuer that fails, here for
+// the profile of its responder, which is gone. The failure is remembered for
+// a short time, for the row: the requests that waited for the build get it and
+// build nothing, and so do the lookups that follow, so the key provider and
+// the DB are not asked again for each of them. What may have changed the
+// outcome forgets the failure, and the next request builds: an invalidation
+// of the issuer, or of a profile of its org.
 func TestRegistry_FailedBuild(t *testing.T) {
 	t.Parallel()
 	const requests = 8
@@ -355,17 +361,13 @@ func TestRegistry_FailedBuild(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.db.DeleteProfile(f.ctx, f.org.UInt64(), profile.ID.UInt64())
 	require.NoError(t, err)
+	const notFound = "is not found"
 
 	joined := f.joined()
-	// every build reads the profile, and finds none: the read of the build
-	// that is on its way is held
+	// the build reads the profile, and finds none: its read is held
 	build := f.held.hold(1, readFindProfile, ocspProfile)
-	release := func() {}
-	defer func() { release() }()
-	hold := func(h *heldReads) {
-		release = sync.OnceFunc(func() { close(h.release) })
-	}
-	hold(build)
+	release := sync.OnceFunc(func() { close(build.release) })
+	defer release()
 	returned := make(chan error, requests)
 	for range requests {
 		go func() {
@@ -374,22 +376,363 @@ func TestRegistry_FailedBuild(t *testing.T) {
 		}()
 	}
 	awaitRequests(t, joined, requests, returned)
-	for i := 1; i <= requests; i++ {
-		requireHeld(t, build, returned)
-		require.Equal(t, i, f.builds(), "one build at a time")
-		require.Equal(t, requests-i+1, f.registry.BuildRequests(id), "the other requests still wait")
-		end := release
-		if i < requests {
-			build = f.held.hold(1, readFindProfile, ocspProfile)
-			hold(build)
-		}
-		end()
-		err := <-returned
-		require.ErrorContains(t, err, "is not found", "the request has the failure of its own build")
+	requireHeld(t, build, returned)
+	release()
+	for range requests {
+		require.ErrorContains(t, <-returned, notFound, "the failure of the one build")
 	}
-	assert.Equal(t, requests, f.builds(), "every request built once")
+	assert.Equal(t, 1, f.builds(), "the requests that waited built nothing")
 	assert.Zero(t, f.registry.Builds())
 	assert.Zero(t, f.registry.Len())
+
+	// the lookups that follow, by the row and by its label: the row of a
+	// caller is read, since it says what the issuer is now, and nothing else
+	rowReads := f.held.count(readGetIssuer, idArg(id))
+	_, err = f.registry.Issuer(f.ctx, row)
+	require.ErrorContains(t, err, notFound)
+	_, err = f.resolve()
+	require.ErrorContains(t, err, notFound)
+	assert.Equal(t, 1, f.builds(), "the profile of the responder is not read again")
+	assert.Equal(t, rowReads+1, f.held.count(readGetIssuer, idArg(id)), "one read of the row of the caller")
+
+	// an invalidation of the issuer: the next lookup builds, and fails
+	f.registry.InvalidateIssuer(row)
+	_, err = f.registry.Issuer(f.ctx, row)
+	require.ErrorContains(t, err, notFound)
+	assert.Equal(t, 2, f.builds())
+	_, err = f.registry.Issuer(f.ctx, row)
+	require.ErrorContains(t, err, notFound)
+	assert.Equal(t, 2, f.builds())
+
+	// the profile is there again: its invalidation forgets the failure
+	f.profile(f.org, xdb.ID(0), ocspProfileDef(ocspProfile))
+	f.registry.InvalidateProfile(f.org, xdb.ID(0), ocspProfile)
+	issuer, err := f.registry.Issuer(f.ctx, row)
+	require.NoError(t, err)
+	require.NotNil(t, issuer)
+	assert.Equal(t, 3, f.builds())
+	assert.Equal(t, 1, f.registry.Len())
+}
+
+// TestRegistry_FailedBuild_RequestEnded covers a build that fails for a
+// request whose context has ended: the failure may be of that request alone,
+// so it is not remembered, and the next request builds for itself
+func TestRegistry_FailedBuild_RequestEnded(t *testing.T) {
+	t.Parallel()
+	f := newHeldFixture(t)
+	row := f.responder()
+	profile, err := f.db.FindProfile(f.ctx, f.org.UInt64(), 0, ocspProfile)
+	require.NoError(t, err)
+	_, err = f.db.DeleteProfile(f.ctx, f.org.UInt64(), profile.ID.UInt64())
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(f.ctx)
+	defer cancel()
+	f.held.during(t, readFindProfile, ocspProfile, func() {
+		_, err := f.registry.Issuer(ctx, row)
+		assert.ErrorContains(t, err, "is not found")
+	}, cancel)
+	require.Equal(t, 1, f.builds())
+
+	_, err = f.registry.Issuer(f.ctx, row)
+	require.ErrorContains(t, err, "is not found")
+	assert.Equal(t, 2, f.builds(), "the next request builds")
+	_, err = f.registry.Issuer(f.ctx, row)
+	require.ErrorContains(t, err, "is not found")
+	assert.Equal(t, 2, f.builds(), "and its failure is remembered")
+}
+
+// TestRegistry_FailedBuild_Forgotten covers what ends the memory of a build
+// that failed, beside the invalidations of the issuer and of a profile
+// (TestRegistry_FailedBuild): its time, a later version of the row, and
+// Purge. The next lookup builds then.
+func TestRegistry_FailedBuild_Forgotten(t *testing.T) {
+	t.Parallel()
+	const notFound = "is not found"
+	// failed returns a registry that remembers the failure of the build of
+	// the issuer of the row
+	failed := func(t *testing.T) (f *heldFixture, row *model.Issuer, advance func(time.Duration)) {
+		f = newHeldFixture(t)
+		advance = f.registry.ClockFailures()
+		row = f.responder()
+		f.deleteResponderProfile(t)
+		for range 2 {
+			_, err := f.registry.Issuer(f.ctx, row)
+			require.ErrorContains(t, err, notFound)
+		}
+		require.Equal(t, 1, f.builds(), "the failure is remembered")
+		return f, row, advance
+	}
+
+	t.Run("its time", func(t *testing.T) {
+		t.Parallel()
+		f, row, advance := failed(t)
+		advance(ca.BuildFailureTTL - time.Second)
+		_, err := f.registry.Issuer(f.ctx, row)
+		require.ErrorContains(t, err, notFound)
+		assert.Equal(t, 1, f.builds(), "not yet")
+		advance(2 * time.Second)
+		_, err = f.registry.Issuer(f.ctx, row)
+		require.ErrorContains(t, err, notFound)
+		assert.Equal(t, 2, f.builds())
+	})
+
+	t.Run("a later version of the row", func(t *testing.T) {
+		t.Parallel()
+		f, row, _ := failed(t)
+		// another instance changed the row, and nothing was invalidated here
+		later, err := f.db.UpdateIssuer(f.ctx, &query.UpdateIssuerRequest{
+			ID:     row.ID.UInt64(),
+			OrgID:  row.OrgID.UInt64(),
+			Status: pb.IssuerStatus_Active,
+		})
+		require.NoError(t, err)
+		require.True(t, later.UpdatedAt.UTC().After(row.UpdatedAt.UTC()))
+		_, err = f.registry.Issuer(f.ctx, later)
+		require.ErrorContains(t, err, notFound)
+		assert.Equal(t, 2, f.builds(), "the later row is built")
+		_, err = f.registry.Issuer(f.ctx, row)
+		require.ErrorContains(t, err, notFound)
+		assert.Equal(t, 2, f.builds(), "the row before it has the failure of the later one")
+	})
+
+	t.Run("purge", func(t *testing.T) {
+		t.Parallel()
+		f, row, _ := failed(t)
+		f.registry.Purge()
+		_, err := f.registry.Issuer(f.ctx, row)
+		require.ErrorContains(t, err, notFound)
+		assert.Equal(t, 2, f.builds())
+	})
+
+	// a later version of the row was built and kept: the failure of the
+	// version before it is over, also when that issuer has left memory
+	t.Run("a later version that was built", func(t *testing.T) {
+		t.Parallel()
+		f := newHeldFixture(t)
+		expire := f.registry.ClockIssuers(heldTTL)
+		row := f.responder()
+		f.deleteResponderProfile(t)
+		_, err := f.registry.Issuer(f.ctx, row)
+		require.ErrorContains(t, err, notFound)
+		require.Equal(t, 1, f.builds())
+
+		f.profile(f.org, xdb.ID(0), ocspProfileDef(ocspProfile))
+		later, err := f.db.UpdateIssuer(f.ctx, &query.UpdateIssuerRequest{
+			ID:     row.ID.UInt64(),
+			OrgID:  row.OrgID.UInt64(),
+			Status: pb.IssuerStatus_Active,
+		})
+		require.NoError(t, err)
+		_, err = f.registry.Issuer(f.ctx, later)
+		require.NoError(t, err)
+		require.Equal(t, 2, f.builds())
+
+		expire(heldTTL + time.Second)
+		_, err = f.registry.Issuer(f.ctx, row)
+		require.NoError(t, err, "the row is read and built again")
+		assert.Equal(t, 3, f.builds())
+	})
+
+	// the failure is of the issuer of an org: a row with the ID and another
+	// org is not answered with it
+	t.Run("the row of another org", func(t *testing.T) {
+		t.Parallel()
+		f, row, _ := failed(t)
+		forged := *row
+		forged.OrgID = xdb.NewID(row.OrgID.UInt64() + 1)
+		_, err := f.registry.Issuer(f.ctx, &forged)
+		require.ErrorIs(t, err, ca.ErrIssuerNotFound)
+		assert.Equal(t, 1, f.builds())
+	})
+}
+
+// TestRegistry_FailedBuild_Invalidated covers a build that fails while an
+// invalidation of the issuer ends beside it: what it read may be older than
+// the mutation, so its failure is not remembered, as its issuer would not be
+// kept, and the next lookup builds
+func TestRegistry_FailedBuild_Invalidated(t *testing.T) {
+	t.Parallel()
+	const notFound = "is not found"
+	f := newHeldFixture(t)
+	row := f.responder()
+	f.deleteResponderProfile(t)
+
+	f.held.during(t, readFindProfile, ocspProfile, func() {
+		_, err := f.registry.Issuer(f.ctx, row)
+		assert.ErrorContains(t, err, notFound)
+	}, func() {
+		f.registry.InvalidateIssuer(row)
+	})
+	require.Equal(t, 1, f.builds())
+
+	_, err := f.registry.Issuer(f.ctx, row)
+	require.ErrorContains(t, err, notFound)
+	assert.Equal(t, 2, f.builds(), "the next lookup builds")
+}
+
+// deniedClient is the client of a key provider whose account refuses the
+// read of a key
+type deniedClient struct {
+	*cloudClient
+}
+
+func (c *deniedClient) GetKey(context.Context, string) (crypto.PrivateKey, error) {
+	return nil, errors.WithStack(&cloudError{code: kmsDeniedCode})
+}
+
+// TestRegistry_FailedBuild_ProviderChanged covers an issuer whose build
+// failed with the key provider of its org, when the provider is changed
+// here: the failure was of the provider before, so the lookup that follows
+// builds with the new one, as it did before failures were remembered
+func TestRegistry_FailedBuild_ProviderChanged(t *testing.T) {
+	const (
+		org = 1
+		id  = 11
+	)
+	var denied atomic.Bool
+	f := newOrgFixture(t, func(cfg *ca.OrgKeyProvidersConfig) {
+		load := cfg.Load
+		cfg.RetireDelay = time.Hour
+		cfg.Load = func(tc cryptoprov.TokenConfig, creds *cryptoprov.Credentials) (cryptoprov.Provider, error) {
+			prov, err := load(tc, creds)
+			if err != nil || !denied.Load() {
+				return prov, err
+			}
+			return &deniedClient{cloudClient: prov.(*cloudClient)}, nil
+		}
+	})
+	row := f.provider(id, org, ownKMS, accountA)
+	issuer := f.ownRoot(org, ownKMS, ownLabel)
+	// fail returns the error of a lookup of the issuer with a provider that
+	// the account refuses, which the registry remembers
+	fail := func() {
+		t.Helper()
+		denied.Store(true)
+		row = f.active(row, accessKey(accountANext))
+		require.NoError(t, f.orgs.Refresh(f.ctx, row))
+		for range 2 {
+			_, err := f.registry.Issuer(f.ctx, issuer)
+			require.ErrorContains(t, err, "cloud says no")
+		}
+		denied.Store(false)
+	}
+
+	// the credentials are replaced by ones that the account takes
+	fail()
+	row = f.active(row, accessKey(accountA))
+	require.NoError(t, f.orgs.Refresh(f.ctx, row))
+	built, err := f.registry.Issuer(f.ctx, issuer)
+	require.NoError(t, err, "the failure was of the provider before")
+	require.NotNil(t, built)
+
+	// the provider is forgotten, and loaded again from its row
+	fail()
+	f.orgs.Forget(org, id)
+	_, err = f.registry.Issuer(f.ctx, issuer)
+	require.NoError(t, err, "the failure was of the provider before")
+}
+
+// TestRegistry_FailedBuild_RowChangedElsewhere covers an issuer whose build
+// failed and that another instance archives, destroys or deletes then, with
+// nothing invalidated here: a caller with the row from before is answered by
+// the row that the DB has, as without a failure, and not by the failure
+func TestRegistry_FailedBuild_RowChangedElsewhere(t *testing.T) {
+	t.Parallel()
+	failed := func(t *testing.T) (*heldFixture, *model.Issuer) {
+		f := newHeldFixture(t)
+		row := f.responder()
+		f.deleteResponderProfile(t)
+		_, err := f.registry.Issuer(f.ctx, row)
+		require.ErrorContains(t, err, "is not found")
+		require.Equal(t, 1, f.builds())
+		return f, row
+	}
+
+	t.Run("destroyed", func(t *testing.T) {
+		t.Parallel()
+		f, row := failed(t)
+		f.db.setIssuerStatus(row.ID, pb.IssuerStatus_Destroyed)
+		_, err := f.registry.Issuer(f.ctx, row)
+		require.ErrorIs(t, err, ca.ErrIssuerNotActive)
+		assert.Equal(t, 1, f.builds())
+	})
+
+	t.Run("archived", func(t *testing.T) {
+		t.Parallel()
+		f, row := failed(t)
+		f.archivedElsewhere(row)
+		_, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{
+			OrgID:   f.org,
+			Profile: responderPeer,
+			Issuer:  row,
+		})
+		require.ErrorIs(t, err, ca.ErrIssuerNotActive, "an Archived issuer does not sign")
+		assert.Equal(t, 1, f.builds())
+	})
+
+	t.Run("deleted", func(t *testing.T) {
+		t.Parallel()
+		f, row := failed(t)
+		f.db.deleteIssuer(row.ID)
+		_, err := f.registry.Issuer(f.ctx, row)
+		require.ErrorIs(t, err, ca.ErrIssuerNotFound)
+		assert.Equal(t, 1, f.builds())
+	})
+}
+
+// TestRegistry_BuildWait_Context covers a request that waits for the build of
+// an issuer when its context ends: it returns with the error of its context
+// and leaves the build, which goes on for the request that builds
+func TestRegistry_BuildWait_Context(t *testing.T) {
+	t.Parallel()
+	f := newHeldFixture(t)
+	row := f.responder()
+	id := row.ID.UInt64()
+
+	joined := f.joined()
+	build := f.held.hold(1, readFindProfile, ocspProfile)
+	release := sync.OnceFunc(func() { close(build.release) })
+	defer release()
+	built := make(chan error, 1)
+	go func() {
+		_, err := f.registry.Issuer(f.ctx, row)
+		built <- err
+	}()
+	requireHeld(t, build, built)
+
+	ctx, cancel := context.WithCancel(f.ctx)
+	defer cancel()
+	waited := make(chan error, 1)
+	go func() {
+		_, err := f.registry.Issuer(ctx, row)
+		waited <- err
+	}()
+	awaitRequests(t, joined, 2, waited)
+	cancel()
+	var ended error
+	require.Eventually(t, func() bool {
+		select {
+		case ended = <-waited:
+			return true
+		default:
+			return false
+		}
+	}, 5*time.Second, time.Millisecond, "the request waits for the build after its context ended")
+	require.ErrorIs(t, ended, context.Canceled)
+	assert.Equal(t, 1, f.registry.BuildRequests(id), "the request left the build")
+
+	release()
+	require.NoError(t, <-built)
+	assert.Equal(t, 1, f.builds())
+	assert.Equal(t, 1, f.registry.Len())
+	assert.Zero(t, f.registry.Builds())
+
+	// a context that has ended builds nothing either
+	f.registry.InvalidateIssuer(row)
+	_, err := f.registry.Issuer(ctx, row)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, 1, f.builds())
 }
 
 // TestRegistry_CallerRow covers the lookups with a row that the caller of

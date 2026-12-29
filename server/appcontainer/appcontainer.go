@@ -23,6 +23,7 @@ import (
 	"github.com/effective-security/trustyca/api/client"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/ca"
+	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/x/configloader"
@@ -709,14 +710,21 @@ func clientTLSFiles(index int, cfg *client.Config) []config.PathSetting {
 
 // provideClientFactory returns the factory of the service clients of
 // `clients`. A client reads its files when a service dials with it, at the
-// first request that needs it, so only the form of their names is checked
-// here (config.CheckPath). It is checked for every client, also for one that
+// first request that needs it, so the form of their names is checked here
+// (config.CheckPath), and that a file that is there is no pipe, no device and
+// no longer than config.MaxFile (config.CheckFile): a file that is not there
+// is the error of the dial. It is checked for every client, also for one that
 // reads no file, since no service of the process dials with it or its servers
 // have no TLS: an entry that is not valid is refused where it is written. A
 // dry run calls it too.
 func provideClientFactory(cfg *config.Configuration) (client.Factory, error) {
 	for i := range cfg.Clients {
-		err := config.CheckPaths(clientTLSFiles(i, &cfg.Clients[i]))
+		files := clientTLSFiles(i, &cfg.Clients[i])
+		err := config.CheckPaths(files)
+		if err != nil {
+			return nil, err
+		}
+		err = config.CheckFiles(files, config.MaxFile)
 		if err != nil {
 			return nil, err
 		}
@@ -792,7 +800,9 @@ func redisTLSFiles(tls *tlsconfig.ClientTLS) []config.PathSetting {
 
 // checkCache checks the provider of the cache: its name, that a Redis has
 // its settings, and that the files of its `client_tls` are named by what
-// can be a path (config.CheckPath), before porto reads them. provideCache
+// can be a path (config.CheckPath) and are no pipe, no device and no longer
+// than config.MaxFile (config.CheckFile), before porto reads them by their
+// names. provideCache
 // runs it before it builds, and a dry run in the place of building a Redis
 // (DryRun), so these refusals are the same in both.
 func checkCache(cfg *config.Configuration) error {
@@ -803,7 +813,12 @@ func checkCache(cfg *config.Configuration) error {
 			return errors.New("invalid redis config")
 		}
 		if rcfg.ClientTLS != nil {
-			err := config.CheckPaths(redisTLSFiles(rcfg.ClientTLS))
+			files := redisTLSFiles(rcfg.ClientTLS)
+			err := config.CheckPaths(files)
+			if err != nil {
+				return err
+			}
+			err = config.CheckFiles(files, config.MaxFile)
 			if err != nil {
 				return err
 			}
@@ -1476,6 +1491,12 @@ type caSettings struct {
 	urls *ca.IssuerURLs
 }
 
+// isProfileFile tells whether the loader of the profile catalog reads a file
+// of its folder, by its name (pbconv.LoadProfiles)
+func isProfileFile(name string) bool {
+	return slices.Contains(pbconv.ProfileFileExtensions, filepath.Ext(name))
+}
+
 // checkCA checks what provideCA refuses of the `ca` section before it loads a
 // key provider, and builds nothing that runs: what the prod environment does
 // not allow, the form of what names a folder or a file (the profile catalog
@@ -1525,6 +1546,14 @@ func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb
 		}
 	}
 	if dir := cfg.CA.ProfileCatalog; dir != "" {
+		// the loader reads the profiles by their names
+		err = config.CheckFolder(config.PathSetting{
+			Name: settingProfileCatalog,
+			Path: dir,
+		}, config.MaxFile, isProfileFile)
+		if err != nil {
+			return nil, err
+		}
 		settings.catalog, err = ca.LoadCatalog(dir)
 		if err != nil {
 			return nil, errors.WithMessagef(err, settingProfileCatalog+": %s", dir)

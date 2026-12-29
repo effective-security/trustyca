@@ -155,24 +155,27 @@ func TestRegistry_Close_Generations(t *testing.T) {
 	keys.SetOrgProviders(orgs)
 	r := NewRegistry(noIssuers{}, keys, Options{})
 
-	// an org of each counter
-	before := make([]uint64, genStripes)
-	own := make([]uint64, genStripes)
-	found := 0
-	for id := uint64(1); found < genStripes; id++ {
-		stripe := genStripe(id)
-		if own[stripe] != 0 {
-			continue
+	// orgs with a generation of their own, and one that has none yet
+	const closedOrgs = 16
+	before := make([]uint64, closedOrgs)
+	own := make([]uint64, closedOrgs)
+	for i := range own {
+		id := uint64(i + 1)
+		own[i] = id
+		if i > 0 {
+			r.InvalidateIssuer(&model.Issuer{
+				ID:    xdb.NewID(id),
+				OrgID: xdb.NewID(id),
+			})
+			orgs.Forget(id, id)
 		}
-		own[stripe] = id
-		before[stripe] = r.generation(id)
-		require.Equal(t, before[stripe], orgs.generation(id))
-		found++
+		before[i] = r.generation(id)
+		require.Equal(t, before[i], orgs.generation(id))
 	}
 	require.NoError(t, r.Close())
-	for stripe, id := range own {
-		assert.Greater(t, r.generation(id), before[stripe], "the registry, org %d", id)
-		assert.Greater(t, orgs.generation(id), before[stripe], "the key providers, org %d", id)
+	for i, id := range own {
+		assert.Greater(t, r.generation(id), before[i], "the registry, org %d", id)
+		assert.Greater(t, orgs.generation(id), before[i], "the key providers, org %d", id)
 	}
 	// a resolution that was read under a former generation is not kept, and
 	// one that is read now is not either
@@ -182,13 +185,50 @@ func TestRegistry_Close_Generations(t *testing.T) {
 	assert.Zero(t, r.profiles.Len())
 }
 
-// otherStripe returns an org whose generation is not the one of the org
-func otherStripe(org uint64) uint64 {
-	id := org + 1
-	for genStripe(id) == genStripe(org) {
-		id++
+// TestGenerations_OfOrg covers the generation of an org in the registry and
+// in the key providers of the orgs: it is of that org alone. The
+// invalidations of other orgs, however many, leave it, so what a lookup of
+// the org builds or loads beside them is kept.
+func TestGenerations_OfOrg(t *testing.T) {
+	t.Parallel()
+	const (
+		org    = 1
+		id     = 7
+		others = 1000
+	)
+	dp, err := dataprotection.NewSymmetric([]byte("generations-of-org"))
+	require.NoError(t, err)
+	keys, err := NewKeys(nil, dp)
+	require.NoError(t, err)
+	orgs, err := NewOrgKeyProviders(noRows{}, dp, OrgKeyProvidersConfig{})
+	require.NoError(t, err)
+	keys.SetOrgProviders(orgs)
+	r := NewRegistry(noIssuers{}, keys, Options{})
+	t.Cleanup(func() { assert.NoError(t, r.Close()) })
+
+	gen, loaded := r.generation(org), orgs.generation(org)
+	at := r.reading(org)
+	var all readings
+	r.readAll(&all)
+	for other := uint64(org + 1); other <= org+others; other++ {
+		r.InvalidateIssuer(&model.Issuer{
+			ID:    xdb.NewID(other),
+			OrgID: xdb.NewID(other),
+		})
+		orgs.Forget(other, id)
 	}
-	return id
+	assert.Equal(t, gen, r.generation(org), "the registry")
+	assert.Equal(t, loaded, orgs.generation(org), "the key providers")
+	entry := func() *issuerEntry {
+		return &issuerEntry{
+			row: &model.Issuer{
+				ID:    xdb.NewID(id),
+				OrgID: xdb.NewID(org),
+			},
+		}
+	}
+	assert.True(t, r.keepIssuer(at, entry()), "an issuer of a lookup of the org")
+	assert.True(t, r.keepIssuer(r.at(&all, org), entry()), "an issuer of a lookup that learned the org from its row")
 }
 
 // TestRegistry_KeepIssuer covers the addition of a built issuer under the
@@ -202,7 +242,7 @@ func TestRegistry_KeepIssuer(t *testing.T) {
 		org = 1
 		id  = 7
 	)
-	other := otherStripe(org)
+	const other = org + 1
 	noProject := xdb.ID(0)
 	own := func(r *Registry) reading { return r.reading(org) }
 	entry := func() *issuerEntry {
@@ -232,7 +272,7 @@ func TestRegistry_KeepIssuer(t *testing.T) {
 			at: func(r *Registry) reading {
 				var all readings
 				r.readAll(&all)
-				return all.of(org)
+				return r.at(&all, org)
 			},
 			kept: true,
 		},
@@ -270,7 +310,7 @@ func TestRegistry_KeepIssuer(t *testing.T) {
 			at: func(r *Registry) reading {
 				var all readings
 				r.readAll(&all)
-				return all.of(org)
+				return r.at(&all, org)
 			},
 			change: func(r *Registry) {
 				r.InvalidateProfile(xdb.NewID(org), noProject, expiredLabel)
@@ -341,25 +381,46 @@ func TestReading_Covers(t *testing.T) {
 	}{
 		{
 			name:  "the same generation",
-			build: reading{stripe: 3, gen: 5},
-			asked: reading{stripe: 3, gen: 5},
+			build: reading{orgID: 3, gen: 5},
+			asked: reading{orgID: 3, gen: 5},
 			exp:   true,
 		},
 		{
 			name:  "a later build",
-			build: reading{stripe: 3, gen: 6},
-			asked: reading{stripe: 3, gen: 5},
+			build: reading{orgID: 3, gen: 6},
+			asked: reading{orgID: 3, gen: 5},
 			exp:   true,
 		},
 		{
 			name:  "asked after an invalidation",
-			build: reading{stripe: 3, gen: 5},
-			asked: reading{stripe: 3, gen: 6},
+			build: reading{orgID: 3, gen: 5},
+			asked: reading{orgID: 3, gen: 6},
 		},
 		{
 			name:  "another org",
-			build: reading{stripe: 4, gen: 5},
-			asked: reading{stripe: 3, gen: 5},
+			build: reading{orgID: 4, gen: 5},
+			asked: reading{orgID: 3, gen: 5},
+		},
+		{
+			// read before an invalidation that ended before the org was
+			// known: how old the build is is not known
+			name: "a build under a superseded reading",
+			build: reading{
+				orgID:      3,
+				gen:        5,
+				superseded: true,
+			},
+			asked: reading{orgID: 3, gen: 5},
+		},
+		{
+			name:  "asked under a superseded reading",
+			build: reading{orgID: 3, gen: 6},
+			asked: reading{
+				orgID:      3,
+				gen:        5,
+				superseded: true,
+			},
+			exp: true,
 		},
 	}
 	for _, tc := range tests {

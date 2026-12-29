@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/xdb"
@@ -422,4 +423,95 @@ func Test_AcceptInvites_GrantFails(t *testing.T) {
 	pending, err = provider.GetUserInvites(ctx, inviteeEmail)
 	require.NoError(t, err)
 	assert.Empty(t, pending)
+}
+
+// Test_Invite_DeletedScope covers an invitation to an org or to a project
+// that is deleted: none is created, also by a request that began before the
+// deletion was committed, which waits for it
+func Test_Invite_DeletedScope(t *testing.T) {
+	owner, org := setupOwnerAndOrg(t, "Test_Invite_DeletedScope")
+	project, err := provider.RegisterProject(ctx, &model.Project{OrgID: org.ID, Name: "Invited"})
+	require.NoError(t, err)
+	_, other := setupOwnerAndOrg(t, "Test_Invite_DeletedScope Other")
+
+	invitation := func(orgID, projectID xdb.ID) *model.Invite {
+		return &model.Invite{
+			OrgID:     orgID,
+			ProjectID: projectID,
+			InviterID: owner.ID,
+			Email:     provider.NextID().String() + "@example.com",
+			Role:      pb.Role_User,
+		}
+	}
+	// refused checks that the scope is not found and that nothing is stored
+	refused := func(t *testing.T, invite *model.Invite, err error) {
+		t.Helper()
+		require.Error(t, err)
+		assert.True(t, db.IsNotFound(err), "%v", err)
+		list, err := provider.GetUserInvites(ctx, invite.Email)
+		require.NoError(t, err)
+		assert.Empty(t, list)
+	}
+	// duringDeletion creates the invitation while a transaction that deleted
+	// the scope is not committed yet, and returns the error of the creation
+	duringDeletion := func(t *testing.T, invite *model.Invite, deletion func(tx db.Provider) error) error {
+		t.Helper()
+		holder, err := provider.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		defer func() { _ = holder.Close() }()
+		var pid int
+		require.NoError(t, holder.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&pid))
+		require.NoError(t, deletion(holder.(db.Provider)))
+
+		done := make(chan error, 1)
+		go func() {
+			_, err := provider.CreateInvite(ctx, invite)
+			done <- err
+		}()
+		require.Eventually(t, func() bool {
+			var waiting bool
+			err := provider.QueryRowContext(ctx, blockedByQuery, pid).Scan(&waiting)
+			return err == nil && waiting
+		}, 10*time.Second, 5*time.Millisecond, "the invitation waits for the deletion")
+		require.NoError(t, holder.Commit())
+		return <-done
+	}
+
+	// a project of another org is no project of the invitation
+	invite := invitation(other.ID, project.ID)
+	_, err = provider.CreateInvite(ctx, invite)
+	refused(t, invite, err)
+
+	// the project is deleted beside its invitation, and stays deleted
+	invite = invitation(org.ID, project.ID)
+	err = duringDeletion(t, invite, func(tx db.Provider) error {
+		_, err := tx.UpdateProject(ctx, &query.UpdateProjectRequest{
+			ID:     project.ID.UInt64(),
+			Status: pb.ItemStatus_Inactive,
+		})
+		return err
+	})
+	refused(t, invite, err)
+	invite = invitation(org.ID, project.ID)
+	_, err = provider.CreateInvite(ctx, invite)
+	refused(t, invite, err)
+
+	// the org still invites
+	invite = invitation(org.ID, xdb.ID(0))
+	_, err = provider.CreateInvite(ctx, invite)
+	require.NoError(t, err)
+
+	// the org is deleted beside an invitation, and stays deleted
+	invite = invitation(org.ID, xdb.ID(0))
+	err = duringDeletion(t, invite, func(tx db.Provider) error {
+		_, err := tx.UpdateOrg(ctx, &query.UpdateOrgRequest{
+			ID:     org.ID.UInt64(),
+			Status: pb.ItemStatus_Inactive,
+		})
+		return err
+	})
+	refused(t, invite, err)
+	invite = invitation(org.ID, xdb.ID(0))
+	_, err = provider.CreateInvite(ctx, invite)
+	refused(t, invite, err)
 }

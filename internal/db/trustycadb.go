@@ -124,7 +124,10 @@ type OrgsDb interface {
 	DeleteMember(ctx context.Context, r *query.DeleteMemberRequest) (int64, error)
 
 	// CreateInvite creates or updates an invite for a user to join an org
-	// (empty ProjectID) or a project
+	// (empty ProjectID) or a project. The org must not be Inactive, and the
+	// project must be Active and of the org: otherwise the error is not
+	// found (IsNotFound) and nothing is stored, also when the scope is
+	// deleted beside the call (DeactivateOrg, DeactivateProject).
 	CreateInvite(ctx context.Context, invite *model.Invite) (*model.Invite, error)
 	// DeleteInviteByID deletes an invite by ID
 	DeleteInviteByID(ctx context.Context, id uint64) (int64, error)

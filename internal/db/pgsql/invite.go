@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/db/schema"
@@ -19,7 +20,13 @@ import (
 const DefaultInviteExpiry = 14 * 24 * time.Hour
 
 // CreateInvite creates or updates an invite for a user to join an org
-// (empty ProjectID) or a project
+// (empty ProjectID) or a project. An org that is deleted, and a project that
+// is not an Active one of the org, is not found, and nothing is created: the
+// invitation holds a share lock of the rows of its org and of its project
+// until it is stored (query.LockInviteOrg), so the deletion of either, which
+// removes the pending invitations in its transaction (DeactivateOrg,
+// DeactivateProject), comes before it or after it, and no invitation outlives
+// its scope.
 func (p *Provider) CreateInvite(ctx context.Context, invite *model.Invite) (*model.Invite, error) {
 	id := invite.ID
 	if id.UInt64() == 0 {
@@ -40,21 +47,35 @@ func (p *Provider) CreateInvite(ctx context.Context, invite *model.Invite) (*mod
 	q, name := query.CreateInvite()
 	defer DbMeasureQuerySince(name, time.Now())
 
-	res, err := xdb.QueryRow[model.Invite](ctx, p,
-		q,
-		id.UInt64(),
-		inv.OrgID,
-		inv.ProjectID,
-		inv.InviterID,
-		inv.Email,
-		inv.Role,
-		inv.ExpiresAt,
-	)
-	if err != nil {
-		p.CheckErrIDConflict(ctx, err, id.UInt64())
-		return nil, err
-	}
-	return res, nil
+	return withAuthorityWrite(ctx, p, func(tx *Provider) (*model.Invite, error) {
+		orgID, projectID := inv.OrgID.UInt64(), inv.ProjectID.UInt64()
+		var locked uint64
+		err := tx.QueryRowContext(ctx, query.LockInviteOrg(), orgID, pb.ItemStatus_Inactive).Scan(&locked)
+		if err != nil {
+			return nil, query.NotFound(err, schema.OrgTableInfo.Name, orgID)
+		}
+		if projectID != 0 {
+			err = tx.QueryRowContext(ctx, query.LockInviteProject(), orgID, projectID, pb.ItemStatus_Active).Scan(&locked)
+			if err != nil {
+				return nil, query.NotFound(err, schema.ProjectTableInfo.Name, projectID)
+			}
+		}
+		res, err := xdb.QueryRow[model.Invite](ctx, tx,
+			q,
+			id.UInt64(),
+			inv.OrgID,
+			inv.ProjectID,
+			inv.InviterID,
+			inv.Email,
+			inv.Role,
+			inv.ExpiresAt,
+		)
+		if err != nil {
+			p.CheckErrIDConflict(ctx, err, id.UInt64())
+			return nil, err
+		}
+		return res, nil
+	})
 }
 
 // GetInvite returns an invite by ID
