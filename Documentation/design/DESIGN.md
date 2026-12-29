@@ -911,7 +911,8 @@ ceremony, which belong to the tier that holds the key.
   as failed, and both log the ID of the issuer.
 - An import stores a reference that names one key: the ID of a key of AWS
   KMS where the URI of the caller has an alias (the ARN of a key stays, since
-  it names one key and its account), the version of a key of Google Cloud KMS
+  it names one key and its account, and it is what the ARN of an alias of a
+  key of another account gives), the version of a key of Google Cloud KMS
   where it has the name of the key, and the ID of the object of a PKCS#11
   token, in the URI that the provider exports for a key it makes. The scope of the key and its match with the certificate are
   checked on the key that this reference gives.

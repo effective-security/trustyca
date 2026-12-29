@@ -569,7 +569,8 @@ the rest of phase 24.
    (`Keys.importKey`, `reportedKey`). AWS KMS identifies the signer of an
    alias by the alias, so the ID is the one of the description of the key
    (`KeyManager.KeyInfo`); the ARN of a key stays, since a key of another
-   account is reached by nothing else. The scope and the certificate are
+   account is reached by nothing else, and the ARN of an alias of such a key
+   gives the ARN of the key. The scope and the certificate are
    checked on the key that the stored reference gives (`scopedKey`), loaded
    by it. `ImportKey` stores the same reference.
 3. Done: the build of an issuer compares the public key of the signer with

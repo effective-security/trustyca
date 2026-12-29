@@ -711,9 +711,10 @@ type providerKey struct {
 // can name a key by a reference that comes to give another key: an alias of
 // AWS KMS, which can be moved, or the name of a key of Google Cloud KMS, which
 // gives its newest version. The reference that is returned does not: it has
-// the ID of the key of AWS KMS, the version of Google Cloud KMS and the ID of
-// the object of a PKCS#11 token, in the URI that the provider exports for a
-// key it makes, with nothing else the caller wrote. The label and the signer
+// the ID of the key of AWS KMS, or its ARN when the key is of another
+// account, the version of Google Cloud KMS and the ID of the object of a
+// PKCS#11 token, in the URI that the provider exports for a key it makes,
+// with nothing else the caller wrote. The label and the signer
 // are those of the key that this reference gives, loaded by it: a name that
 // moved while it was resolved gives its new key here, and that key is the one
 // that is checked.
@@ -722,9 +723,12 @@ type providerKey struct {
 // describes its keys (cryptoprov.KeyManager): AWS KMS identifies the signer
 // of an alias by the alias. A key that was loaded by its full name, the ARN
 // of a key of AWS KMS, keeps it: it gives that key only, and a key of another
-// account is reached by nothing else. A provider that exports no URI for the
-// key keeps no key outside this process (the in-memory provider of tests):
-// the URI of the caller stays, and must name the key by its ID.
+// account is reached by nothing else. So a name of a key that the provider
+// does not have under its ID, the ARN of an alias of a key of another
+// account, gives the full name of the description. A provider that exports
+// no URI for the key keeps no key outside this process (the in-memory
+// provider of tests): the URI of the caller stays, and must name the key by
+// its ID.
 func reportedKey(ctx context.Context, prov cryptoprov.Provider, puri cryptoprov.PrivateKeyURI, keyURI string) (*providerKey, error) {
 	priv, err := cryptoprov.LoadPrivateKeyFrom(ctx, prov, keyURI)
 	if err != nil {
@@ -734,6 +738,8 @@ func reportedKey(ctx context.Context, prov cryptoprov.Provider, puri cryptoprov.
 	if err != nil {
 		return nil, errors.WithMessage(err, "unable to identify key")
 	}
+	// fullName is the full name of a key that was loaded by another reference
+	var fullName string
 	if km, ok := prov.(cryptoprov.KeyManager); ok {
 		// no group of fields: the ID and the name are all that is asked
 		ki, err := km.KeyInfo(ctx, keyID, 0)
@@ -742,9 +748,14 @@ func reportedKey(ctx context.Context, prov cryptoprov.Provider, puri cryptoprov.
 		}
 		if ki.Name != keyID {
 			keyID = ki.ID
+			fullName = ki.Name
 		}
 	}
 	uri, _, err := prov.ExportKey(ctx, keyID)
+	if fullName != "" && errors.Is(err, cryptoprov.ErrKeyNotFound) {
+		// the provider does not have the key under its ID
+		uri, _, err = prov.ExportKey(ctx, fullName)
+	}
 	if err != nil {
 		return nil, errors.WithMessage(err, "unable to export the reference of the key")
 	}

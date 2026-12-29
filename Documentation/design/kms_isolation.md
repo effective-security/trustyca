@@ -297,7 +297,7 @@ of the provider. What the URI names depends on who wrote it:
 | --- | ------- | ---------------- |
 | Made by the service | The ID of the key, which never names another key | `K/cryptoKeyVersions/N`, one version |
 | Imported, as the caller wrote the URI | A key ID, an ARN, or an alias, which can be moved to another key | A version, or `K` alone, which is the newest enabled version at each load |
-| Imported, as the row has it since 2026-12-29 | The ID of the key, or its ARN where the caller wrote it: both name one key, and a key of another account is reached by its ARN only | `K/cryptoKeyVersions/N`, the version that the name gave at the import |
+| Imported, as the row has it since 2026-12-29 | The ID of the key, or its ARN where the caller wrote it or wrote the ARN of an alias of a key of another account: both name one key, and a key of another account is reached by its ARN only | `K/cryptoKeyVersions/N`, the version that the name gave at the import |
 
 A reference that can move is T6. The key is compared with the certificate
 when an issuer is imported and when the credentials of a provider are
@@ -322,7 +322,9 @@ Proposed:
   (`reportedKey`): the key is loaded by the URI of the caller and identified
   (`IdentifyKey`), then described where the provider describes its keys
   (`KeyInfo`), since AWS KMS identifies the signer of an alias by the alias.
-  A key that was loaded by its full name, the ARN of the key, keeps it.
+  A key that was loaded by its full name, the ARN of the key, keeps it, and
+  a key that the provider does not have under its ID, which the ARN of an
+  alias of another account gives, gets the full name of its description.
   The row gets the URI that the provider exports for that ID (`ExportKey`),
   the form it has for a key that the service made, with nothing else that the
   caller wrote. The scope of the key and its match with the certificate are

@@ -321,6 +321,52 @@ func TestKeys_ImportIssuer_KeyFullName(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// TestKeys_ImportIssuer_KeyNameOfAnotherAccount covers a name of a key that
+// the provider does not reach by its ID, as the ARN of an alias of a key of
+// another account of AWS KMS: the row has the full name of the key, and the
+// issuer keeps its key when the name comes to give another one
+func TestKeys_ImportIssuer_KeyNameOfAnotherAccount(t *testing.T) {
+	t.Parallel()
+	const name = "alias/byo"
+	prov := newNamedKeys(true)
+	f := newFixtureOver(t, prov)
+	org, none := xdbID(1), xdb.ID(0)
+	keyLabel := ca.KeyLabel(org, none, importedLabel)
+	key, keyID := prov.newKey(t, keyLabel)
+	_, movedTo := prov.newKey(t, keyLabel)
+	prov.foreign[keyID] = true
+	prov.foreign[movedTo] = true
+	prov.give(name, keyID)
+	cert := newSelfSignedCA(t, key, "Imported Root")
+
+	m, err := importByName(f, org, inmemURI(prov, name), cert)
+	require.NoError(t, err)
+	assert.Equal(t, inmemURI(prov, fullName(keyID)), m.KeyID, "the full name of the key, not its name")
+	registerRoot(t, f, m)
+	f.profile(org, none, peerProfileDef(peerProfile, importedLabel, "1h"))
+	crt, err := certutil.ParseFromPEM([]byte(cert))
+	require.NoError(t, err)
+
+	prov.give(name, movedTo)
+	res, err := f.registry.Resolve(f.ctx, &ca.ResolveRequest{OrgID: org, Profile: peerProfile})
+	require.NoError(t, err)
+	leaf, _, err := res.Issuer.Sign(t.Context(), csr.SignRequest{
+		Request: newCSR(t, "leaf"),
+		Profile: res.ProfileName,
+	})
+	require.NoError(t, err)
+	require.NoError(t, leaf.CheckSignatureFrom(crt))
+
+	// a name of a key of another org, which the provider does not reach by
+	// its ID either, is of no scope of this org
+	other := xdbID(2)
+	otherKey, otherID := prov.newKey(t, ca.KeyLabel(other, none, importedLabel))
+	prov.foreign[otherID] = true
+	prov.give(name, otherID)
+	_, err = importByName(f, org, inmemURI(prov, name), newSelfSignedCA(t, otherKey, "Other Root"))
+	require.ErrorIs(t, err, ca.ErrKeyNotInScope)
+}
+
 // TestKeys_ImportIssuer_KeyReferenceMoves covers a name that comes to give
 // the key of another org while an import resolves it: the key that is
 // checked is the one of the reference that would be stored

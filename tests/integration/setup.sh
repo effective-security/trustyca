@@ -12,7 +12,8 @@
 #   ITEST_KEEP_UP       leave the stack running after the suite, for debugging
 #
 # It installs SoftHSM and a token for the offline instance in a folder of the
-# user, ~/.<project>/softhsm (install_softhsm below).
+# user, ~/.<project>/softhsm (install_softhsm below). It runs for no project
+# and for no folder that are not its own (check_owner below).
 
 set -euo pipefail
 
@@ -23,6 +24,9 @@ export ITEST_TESTER_IMAGE="${ITEST_TESTER_IMAGE:-effective-security/trustyca-tes
 export ITEST_IMAGE_TAG="${ITEST_IMAGE_TAG:-main}"
 
 PROJECT="${ITEST_PROJECT:-trustyca-ci}"
+# the compose project of the development stack (`make start-localstack`),
+# whose folder ~/.trustyca has the token of `make hsmconfig`
+DEV_PROJECT="trustyca"
 PROJ_ROOT="$(cd ../.. && pwd)"
 CITEST_DIR="$(pwd)/.citest"
 CERT_DIR="${CITEST_DIR}/certs"
@@ -43,6 +47,28 @@ PODS=(trustyca-ca trustyca trustyca-offline)
 
 compose() {
     docker compose -f docker-compose.tester.yml -p "$PROJECT" "$@"
+}
+
+# ---------------------------------------------------------------------------
+# what the suite replaces
+#
+# The suite takes its compose project down with its volumes and its orphans,
+# and installs its token with `--force`, which erases the keys of the folder.
+# Neither is done to what the suite did not make: the project of the
+# development stack, whose containers have the database of the developer and
+# whose folder has the root keys of that stack, and a folder that has
+# anything but the token of an earlier run. This runs before anything else.
+# ---------------------------------------------------------------------------
+check_owner() {
+    if [[ "$PROJECT" == "$DEV_PROJECT" ]]; then
+        echo "*** ITEST_PROJECT=${PROJECT} is the compose project of the development stack: the suite would remove its containers and erase the keys of ${SOFTHSM_DIR}" >&2
+        exit 1
+    fi
+    if [[ -n "$(ls -A "$SOFTHSM_DIR" 2>/dev/null)" ]] &&
+        ! grep -Eqs "\"TokenLabel\"[[:space:]]*:[[:space:]]*\"${SOFTHSM_TOKEN}\"" "${SOFTHSM_DIR}/token.json"; then
+        echo "*** ${SOFTHSM_DIR} does not have the token ${SOFTHSM_TOKEN} of this suite: its keys are kept. Run with another ITEST_PROJECT, or remove the folder when nothing needs it" >&2
+        exit 1
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -138,12 +164,14 @@ dump_logs() {
 teardown() {
     if [[ -n "${ITEST_KEEP_UP:-}" ]]; then
         echo "*** ITEST_KEEP_UP set, leaving the '${PROJECT}' stack running"
-        echo "*** tear it down with: docker compose -p ${PROJECT} down -v"
+        echo "*** tear it down with: docker compose -f $(pwd)/docker-compose.tester.yml -p ${PROJECT} down -v"
         return
     fi
     echo "*** trustyca: stopping the test environment"
     compose down -v --remove-orphans >/dev/null 2>&1 || true
 }
+
+check_owner
 
 echo "*** trustyca: integration tests"
 echo "***   project: ${PROJECT}"

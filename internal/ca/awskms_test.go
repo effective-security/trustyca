@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,6 +32,8 @@ const (
 	kmsEmulatorSecret = "notusedbyemulator"
 	// the prefix of the alias that AWS KMS has for the label of a key
 	kmsAliasPrefix = "alias/"
+	// the resource of a key in its ARN, before its ID
+	kmsKeyResource = "key/"
 )
 
 // kmsEmulator returns the AWS KMS provider of the emulator of
@@ -123,6 +126,22 @@ func TestKeys_ImportIssuer_AWSKMSAlias(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, keyURI, m.KeyID, "the ID of the key, not its alias")
+	// the ARN of the key names its account, and the ARN of the alias too: it
+	// gives the ID of a key that the provider has under it
+	described, err := km.KeyInfo(f.ctx, keyID, 0)
+	require.NoError(t, err)
+	require.True(t, strings.HasSuffix(described.Name, kmsKeyResource+keyID), "the ARN of the key: %s", described.Name)
+	aliasARNURI, _, err := prov.ExportKey(f.ctx, strings.TrimSuffix(described.Name, kmsKeyResource+keyID)+alias)
+	require.NoError(t, err)
+	byAliasARN, err := f.keys.ImportIssuer(f.ctx, &ca.ImportRequest{
+		OrgID:       org,
+		Label:       label,
+		Type:        pb.AuthorityType_Root,
+		Certificate: cert,
+		KeyURI:      aliasARNURI,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, keyURI, byAliasARN.KeyID, "the ID of the key, not the ARN of its alias")
 	row := registerRoot(t, f, m)
 	f.profile(org, none, peerProfileDef(peerProfile, label, "1h"))
 	crt, err := certutil.ParseFromPEM([]byte(cert))
@@ -151,9 +170,6 @@ func TestKeys_ImportIssuer_AWSKMSAlias(t *testing.T) {
 	parseCRL(t, crl, row)
 
 	// the ARN of the key gives that key only, and names its account: it stays
-	described, err := km.KeyInfo(f.ctx, keyID, 0)
-	require.NoError(t, err)
-	require.Contains(t, described.Name, keyID, "the ARN of the key")
 	arnURI, _, err := prov.ExportKey(f.ctx, described.Name)
 	require.NoError(t, err)
 	byARN, err := f.keys.ImportIssuer(f.ctx, &ca.ImportRequest{

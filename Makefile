@@ -342,8 +342,11 @@ docker-push: docker
 
 # docker-citest builds both images and runs the integration suite of
 # tests/integration in its own compose stack, with its own throw-away PKI
-# (tests/integration/README.md); it never touches ~/.trustyca or the dev DB
+# (tests/integration/README.md); it never touches ~/.trustyca or the dev DB.
+# The Go tests of tests/integration, which `make test` leaves out with the
+# rest of tests/, check first that setup.sh refuses what is not of the suite.
 docker-citest: docker docker-tester
+	go test -count=1 ./tests/integration
 	cd ./tests/integration && ./setup.sh
 
 proto: proto-pub proto-priv

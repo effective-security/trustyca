@@ -10,7 +10,8 @@ locally and in GitHub CI:
 make docker-citest
 ```
 
-It builds both images (`make docker docker-tester`) and runs `setup.sh`. It
+It builds both images (`make docker docker-tester`), runs the Go tests of
+`setup.sh` (`setup_test.go`) and then `setup.sh`. It
 needs Docker with compose v2, `hsm-tool` (`make tools`) and the Go module
 cache of a `make build`: `make docker-build` compiles the binaries in a
 `golang` container from that cache, offline. The host is x86-64 Linux with
@@ -23,6 +24,7 @@ instance ([SoftHSM](#softhsm)).
 | --------------------------- | ------------------------------------------------------------------------------ |
 | `docker-compose.tester.yml` | the stack: two instances of the service (below) and the `test-runner`          |
 | `setup.sh`                  | issues the PKI, installs SoftHSM, brings the stack up, runs the suite, tears it down |
+| `setup_test.go`             | Go tests of what `setup.sh` refuses to replace, over stubs of `docker` and `hsm-tool` |
 | `tests/run.sh`              | the driver: runs each `test_*.sh` and prints a summary                         |
 | `tests/lib.sh`              | assertions, the CLI helpers (`login`, `trustyca_as`, `on_offline`) and the browser helpers |
 | `tests/browser/xdg-open`    | headless stand-in for the browser `trustyca auth login` opens                  |
@@ -90,6 +92,13 @@ The folder is `~/.<project>/softhsm`, `~/.trustyca-ci/softhsm` by default,
 and not `.citest`: the tool refuses a folder that other users can replace,
 and a checkout is writable by its group under the usual umask of 002. Each
 run replaces the token of the one before and erases its keys (`--force`).
+So `setup.sh` replaces only what the suite made, and checks it before it
+runs anything (`check_owner`): `ITEST_PROJECT=trustyca` is refused, since
+it is the compose project of the development stack, whose containers the
+suite would remove and whose folder `~/.trustyca/softhsm` has the token of
+`make hsmconfig`; and so is a folder that has anything but the token
+`trustyca-citest` of an earlier run. `setup_test.go` covers both, and
+`make docker-citest` runs it first: `make test` leaves out `tests/`.
 `setup.sh` gives the folder to the compose file (`ITEST_SOFTHSM_DIR`), whose
 default is the folder of the project `trustyca-ci`: a command that is run by
 hand on a stack that was kept needs the variable only with another project.
