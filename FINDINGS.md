@@ -4,36 +4,40 @@ Active defects and verification gaps. Use stable IDs in reviews; IDs are
 never reused. Update or remove an item in the same change that resolves it.
 Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
-This file is tracked and the repository is public: no exploitable security
-detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-150.
+This file is tracked and the repository is public. Nothing is deployed yet,
+so security observations are recorded here in the open ([NOTES](#notes)); once
+there is a deployment, exploitable detail goes to the maintainers privately.
+Only ROADMAP.md cites these IDs; code and other docs do not, since an item is
+removed when it is fixed. The next free ID is F-150.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
+A Needs Decision item ends with its question, the options, what is proposed
+and a `Decision:` line: write the answer there in place of `_pending_`.
 
 ## Index
 
-| ID    | Package / location                                                                                                                | Title                                                                               | Type        | Severity | Status         |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------- | -------- | -------------- |
-| F-011 | internal/ca: Registry.FindProfile, FindIssuer                                                                                     | Failed resolutions are not cached, so an unknown label costs DB lookups per request | performance | LOW      | Accepted       |
-| F-032 | internal/db/pgsql: ListMemberships; server/service/orgs: GetMembers, findMember, checkLastOwner; internal/authctx: getMemberships | The membership reads are capped at the default page (500 rows) without a next page  | correctness | LOW      | Accepted       |
-| F-039 | tests/integration/docker-compose.tester.yml: TRUSTYCA_SQL_CONN                                                                    | The integration test stack connects to PostgreSQL without a client certificate      | test gap    | LOW      | Accepted       |
-| F-040 | .project/gen_certs.sh --ec-ca, --store; etc/dev/infra/csr                                                                         | The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA                    | config      | LOW      | Open           |
-| F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
-| F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb | The extensions of a registration are not limited to a list | security    | MEDIUM   | Open           |
-| F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign | A signing parses the request and verifies its signature twice | performance | LOW      | Open           |
-| F-120 | server/appcontainer: provideDb; lib/pq: Connector.open | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open           |
-| F-123 | server/appcontainer: provideJwt; porto/pkg/revocation: Validate; porto/gserver/roles | A token whose revocation cannot be read is answered as an invalid one | correctness | LOW      | Open           |
-| F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider | The read and the removal of a one-time code are two calls of the cache | correctness | LOW      | Open           |
-| F-125 | internal/db: New; xdb/migrate: Migrate | A migration that fails with the words "no change" in its error is taken for a DB that is up to date | correctness | LOW      | Open           |
-| F-127 | internal/ca: Registry.gens, genStripe, keepIssuer | Orgs that share a generation cost each other the build of an issuer | performance | LOW      | Open           |
-| F-128 | internal/ca: Registry.entry, issuerBuild | A request that waits for the build of an issuer does not end with its context | correctness | LOW      | Open           |
-| F-130 | server/service/auth: handleToken, exchangeCode, grantRefused; golang.org/x/oauth2: Config.Exchange | A code exchange that fails is sent to the token endpoint twice | correctness | LOW      | Open           |
-| F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open | A file of the DB connection that is replaced after its check is not seen | correctness | LOW      | Open           |
-| F-138 | porto/gserver: Server.resolveDependencies | A listener whose identity map has no token method builds the token parser, and only logs its error | correctness | LOW      | Open           |
-| F-139 | x/configloader; internal/config: LoadOAuth2Clients; internal/ca/pbconv: LoadProfile; server/appcontainer: checkRedis, checkSQL | The dry run and the start read some files of the configuration without a check of their kind or size | correctness | LOW      | Open           |
-| F-146 | api/pb, privpb: RegisterKeyProviderRequest; server/service/backend: RegisterKeyProvider | A JSON request with the former name `Types` registers a key provider for every authority type | api | LOW      | Accepted       |
-| F-147 | internal/ca: Registry.build, entry | An issuer that cannot be built is built again for each lookup | performance | LOW      | Open           |
+| ID    | Package / location                                                                                                                | Title                                                                                                    | Type        | Severity | Status         |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------- | -------- | -------------- |
+| F-011 | internal/ca: Registry.FindProfile, FindIssuer                                                                                     | Failed resolutions are not cached, so an unknown label costs DB lookups per request                      | performance | LOW      | Accepted       |
+| F-032 | internal/db/pgsql: ListMemberships; server/service/orgs: GetMembers, findMember, checkLastOwner; internal/authctx: getMemberships | The membership reads are capped at the default page (500 rows) without a next page                       | correctness | LOW      | Accepted       |
+| F-039 | tests/integration/docker-compose.tester.yml: TRUSTYCA_SQL_CONN                                                                    | The integration test stack connects to PostgreSQL without a client certificate                           | test gap    | LOW      | Accepted       |
+| F-040 | .project/gen_certs.sh --ec-ca, --store; etc/dev/infra/csr                                                                         | The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA                                         | config      | LOW      | Open           |
+| F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate                                                              | Closing the DB leaves the connection of its migrations open                                              | correctness | LOW      | Open           |
+| F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb                                                      | The extensions of a registration are not limited to a list                                               | security    | MEDIUM   | Open           |
+| F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign                    | A signing parses the request and verifies its signature twice                                            | performance | LOW      | Open           |
+| F-120 | server/appcontainer: provideDb; lib/pq: Connector.open                                                                            | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it        | correctness | LOW      | Open           |
+| F-123 | server/appcontainer: provideJwt; porto/pkg/revocation: Validate; porto/gserver/roles                                              | A token whose revocation cannot be read is answered as an invalid one                                    | correctness | LOW      | Open           |
+| F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider                                                                      | The read and the removal of a one-time code are two calls of the cache                                   | correctness | LOW      | Open           |
+| F-125 | internal/db: New; xdb/migrate: Migrate                                                                                            | A migration that fails with the words "no change" in its error is taken for a DB that is up to date      | correctness | LOW      | Open           |
+| F-127 | internal/ca: Registry.gens, genStripe, keepIssuer                                                                                 | Orgs that share a generation cost each other the build of an issuer                                      | performance | LOW      | Open           |
+| F-128 | internal/ca: Registry.entry, issuerBuild                                                                                          | A request that waits for the build of an issuer does not end with its context                            | correctness | LOW      | Open           |
+| F-130 | server/service/auth: handleToken, exchangeCode, grantRefused; golang.org/x/oauth2: Config.Exchange                                | A code exchange that fails is sent to the token endpoint twice                                           | correctness | LOW      | Open           |
+| F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open                                        | A file of the DB connection that is replaced after its check is not seen                                 | correctness | LOW      | Open           |
+| F-138 | porto/gserver: Server.resolveDependencies                                                                                         | A listener whose identity map has no token method builds the token parser, and only logs its error       | correctness | LOW      | Open           |
+| F-139 | x/configloader; internal/config: LoadOAuth2Clients; internal/ca/pbconv: LoadProfile; server/appcontainer: checkRedis, checkSQL    | The dry run and the start read some files of the configuration without a check of their kind or size     | correctness | LOW      | Open           |
+| F-146 | api/pb, privpb: RegisterKeyProviderRequest; server/service/backend: RegisterKeyProvider                                           | A JSON request with the former name `Types` registers a key provider for every authority type            | api         | LOW      | Accepted       |
+| F-147 | internal/ca: Registry.build, entry                                                                                                | An issuer that cannot be built is built again for each lookup                                            | performance | LOW      | Open           |
 | F-148 | internal/db/pgsql: DeactivateOrg, DeactivateProject, CreateInvite; server/service/orgs: AddMember | An invitation created while its org or project is deleted is kept | correctness | LOW      | Open           |
 | F-149 | server/service/backend: UpdateIssuer, removeKey; internal/db/pgsql: DeleteKeyProvider | An issuer whose key provider refuses for good stays Archived, and its key provider with it | correctness | LOW      | Needs Decision |
 
@@ -372,3 +376,46 @@ Proposed: 1 with 2. Destroyed stays a statement about the key, made by the
 provider or by the person who destroys it.
 
 Decision: _pending_
+
+## NOTES
+
+The 21 left
+
+- Need your decision (1): F-149.
+- Accepted (4): F-011, F-032, F-039, F-146.
+- Need a change outside this repo (10):
+  - F-040: a Go release.
+  - F-065, F-125: xdb.
+  - F-104, F-130: xpki.
+  - F-120, F-135: lib/pq.
+  - F-123, F-124, F-138: porto.
+- Needs a product decision (1): F-087 (MEDIUM), marked Open.
+- Fixable here, small (5): F-127, F-128, F-139, F-147, F-148.
+
+Security observations
+
+Nothing is deployed yet, so these are recorded here in the open. They have no
+ID until one is taken up. Most serious first:
+
+1. SignCertificate with a profile that lists no AllowedExtensions accepts an authority key identifier from the caller (confirmed with a real run). The stored issuer key ID is then not the issuer's, so a revoked certificate is missing from the CRL and OCSP answers unknown. Raw key usage and raw SAN pass the same way. Suggested fix: refuse subject and authority key identifiers from requests and store the issuer's own.
+2. The SAN field of a sign request bypasses the profile's name patterns, and the Subject field fills the subject even when the profile does not take it from the CSR.
+3. The login callback does not refuse an address the provider marks unverified. A reviewer's run got a token that way. Accounts and invitations are matched by address.
+4. porto's cache cleans .. segments in keys. This service is closed against it since #80; porto itself still needs the fix.
+5. orgs.DeleteInvite has no grant check.
+6. Lesser items:
+   - An empty auth.allowed_redirect_domains turns the redirect check off, and the scheme is not checked.
+   - API-key verification timing differs for a refused key.
+   - Addresses that differ only in look-alike letters are both accepted.
+   - xpki still logs a PIN file reference at WARNING in its own loader.
+   - lib/pq has several TLS-fallback behaviours worth a look.
+
+### Decisions that may want to reverse
+
+- #87: the start now refuses a token configuration, PIN file or auth.jwt_provider file that is a pipe, a device or over 64 KiB. Mounted secrets work as before.
+- #85:
+  - A provider answer that is not valid UTF-8 anywhere in the body fails the login with 503.
+  - An address, name or ID with control or hidden characters is refused with 403.
+  - OAuth error descriptions are no longer logged.
+- #84: database-service errors name where a value came from and never print it.
+- #83: the database count is the last check of an API-key login. I declined Codex's point about a project deleted between the check and the count.
+- #86: I declined one Codex point: an older issuer stays in memory when a newer build is not kept, which is what the original finding asked to preserve.
