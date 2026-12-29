@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
@@ -92,7 +93,7 @@ func TestRegistry_KeyNotOfCertificate(t *testing.T) {
 			assert.ErrorContains(t, err, "unable to create issuer "+xdb.IDString(f.row.ID.UInt64()))
 			assert.False(t, ca.IsProviderError(err), "it is not a failure of the provider, which a retry may pass")
 			assert.Equal(t, built, f.registry.Len(), "the issuer is not kept")
-			require.ErrorIs(t, lookup(f), ca.ErrKeyNotOfCertificate, "the next lookup builds it again, and fails as well")
+			require.ErrorIs(t, lookup(f), ca.ErrKeyNotOfCertificate, "the next lookup fails as well")
 
 			// the row names the key of the certificate again, and its writer
 			// tells the registry, which may hold the row under its label
@@ -175,6 +176,15 @@ type movedKeys struct {
 	mu sync.Mutex
 	// moved has the ID of the key that a reference gives now
 	moved map[string]string
+	// gets counts the keys that were asked for
+	gets int
+}
+
+// asked returns the number of the keys that the provider was asked for
+func (p *movedKeys) asked() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.gets
 }
 
 // move makes the reference of the key of one URI give the key of another
@@ -193,6 +203,7 @@ func (p *movedKeys) move(t *testing.T, uri, to string) {
 
 func (p *movedKeys) GetKey(ctx context.Context, keyID string) (crypto.PrivateKey, error) {
 	p.mu.Lock()
+	p.gets++
 	if to, ok := p.moved[keyID]; ok {
 		keyID = to
 	}
@@ -203,7 +214,8 @@ func (p *movedKeys) GetKey(ctx context.Context, keyID string) (crypto.PrivateKey
 // TestRegistry_KeyReferenceMoved covers an issuer whose key reference comes
 // to name another key in its provider, with no change of its row: it signs
 // nothing while it does, and signs again when the reference names its key,
-// with no invalidation, since an issuer that is not built is not kept
+// with no invalidation: an issuer that is not built is not kept, and the
+// failure of its build is remembered for a short time only
 func TestRegistry_KeyReferenceMoved(t *testing.T) {
 	t.Parallel()
 	prov := &movedKeys{
@@ -211,6 +223,7 @@ func TestRegistry_KeyReferenceMoved(t *testing.T) {
 		moved:           map[string]string{},
 	}
 	f := newFixtureOver(t, prov)
+	advance := f.registry.ClockFailures()
 	org := xdb.NewID(1)
 	h := f.org(org)
 	other := f.child(h.root, caProfile, org, xdb.ID(0), "L3", pb.AuthorityType_Issuing, nil)
@@ -236,6 +249,12 @@ func TestRegistry_KeyReferenceMoved(t *testing.T) {
 	parseCRL(t, crl, other)
 
 	prov.move(t, h.issuer.KeyID, h.issuer.KeyID)
+	// nothing tells the registry: it answers with the failure it remembers
+	asked := prov.asked()
+	_, err = resolve()
+	require.ErrorIs(t, err, ca.ErrKeyNotOfCertificate)
+	assert.Equal(t, asked, prov.asked(), "the provider is not asked for the key meanwhile")
+	advance(ca.BuildFailureTTL + time.Second)
 	res, err := resolve()
 	require.NoError(t, err)
 	crt, _, err := res.Issuer.Sign(t.Context(), csr.SignRequest{

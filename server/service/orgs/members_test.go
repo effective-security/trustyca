@@ -370,6 +370,77 @@ func TestService_AddMember(t *testing.T) {
 	assert.Len(t, auth.admitted, 2)
 }
 
+// TestService_AddMember_ScopeDeleted invites an address to an org or a
+// project that is deleted between the read of its status and the creation of
+// the invitation, which the DB then refuses: the answer is the one of a scope
+// that was deleted before, nothing is admitted and there is no event
+func TestService_AddMember_ScopeDeleted(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	db := mocktrustycadb.NewMockOrgsDb(ctrl)
+	events := recordEvents(db)
+	az := newFakeAuthorizer(orgGrant(42, pb.Role_Owner))
+	auth := &fakeAuth{}
+	svc := Service{db: db, authorizer: az, server: newFakeServer(t, auth)}
+	owner := testCtx("42", "1")
+	deleted := *testOrg
+	deleted.Status = pb.ItemStatus_Inactive
+	// gone is the refusal of the DB for the scope of an invitation
+	gone := func(table string, id uint64) func(any, *model.Invite) (*model.Invite, error) {
+		return func(_ any, inv *model.Invite) (*model.Invite, error) {
+			assert.Equal(t, "new@example.com", inv.Email)
+			return nil, xdb.NewErrorNotFound(sql.ErrNoRows, table, id)
+		}
+	}
+
+	tcs := []struct {
+		name      string
+		projectID string
+		refusal   func(any, *model.Invite) (*model.Invite, error)
+		org       *model.Org
+		exp       string
+	}{
+		{
+			name:    "org",
+			refusal: gone("org", 1),
+			org:     &deleted,
+			exp:     "conflict: org is deleted",
+		},
+		{
+			name:      "org_of_project",
+			projectID: "201",
+			refusal:   gone("org", 1),
+			org:       &deleted,
+			exp:       "conflict: org is deleted",
+		},
+		{
+			name:      "project",
+			projectID: "201",
+			refusal:   gone("project", 201),
+			org:       testOrg,
+			exp:       "not_found: project not found",
+		},
+	}
+	for _, tc := range tcs {
+		// the org is Active when the request reads it, and is read again
+		// after the refusal
+		db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
+		db.EXPECT().GetUserByEmail(gomock.Any(), "new@example.com").Return(nil, sql.ErrNoRows)
+		db.EXPECT().CreateInvite(gomock.Any(), gomock.Any()).DoAndReturn(tc.refusal)
+		db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(tc.org, nil)
+		_, err := svc.AddMember(owner, &pb.AddMemberRequest{
+			Email:     "new@example.com",
+			Role:      pb.Role_User,
+			ProjectID: tc.projectID,
+		})
+		assert.EqualError(t, err, tc.exp, tc.name)
+	}
+	events.requireNone(t)
+	assert.Empty(t, auth.admitted)
+}
+
 // TestService_AddMember_UserReadFailed fails the read of the user: the
 // request fails, and nobody is invited. The mock refuses the calls that
 // would create an invitation or a grant.

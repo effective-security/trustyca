@@ -8,7 +8,7 @@ This file is tracked and the repository is public. Nothing is deployed yet,
 so security observations are recorded here in the open ([NOTES](#notes)); once
 there is a deployment, exploitable detail goes to the maintainers privately.
 Only ROADMAP.md cites these IDs; code and other docs do not, since an item is
-removed when it is fixed. The next free ID is F-150.
+removed when it is fixed. The next free ID is F-151.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -17,29 +17,25 @@ and a `Decision:` line: write the answer there in place of `_pending_`.
 
 ## Index
 
-| ID    | Package / location                                                                                                                | Title                                                                                                    | Type        | Severity | Status         |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------- | -------- | -------------- |
-| F-011 | internal/ca: Registry.FindProfile, FindIssuer                                                                                     | Failed resolutions are not cached, so an unknown label costs DB lookups per request                      | performance | LOW      | Accepted       |
-| F-032 | internal/db/pgsql: ListMemberships; server/service/orgs: GetMembers, findMember, checkLastOwner; internal/authctx: getMemberships | The membership reads are capped at the default page (500 rows) without a next page                       | correctness | LOW      | Accepted       |
-| F-039 | tests/integration/docker-compose.tester.yml: TRUSTYCA_SQL_CONN                                                                    | The integration test stack connects to PostgreSQL without a client certificate                           | test gap    | LOW      | Accepted       |
-| F-040 | .project/gen_certs.sh --ec-ca, --store; etc/dev/infra/csr                                                                         | The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA                                         | config      | LOW      | Open           |
-| F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate                                                              | Closing the DB leaves the connection of its migrations open                                              | correctness | LOW      | Open           |
-| F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb                                                      | The extensions of a registration are not limited to a list                                               | security    | MEDIUM   | Open           |
-| F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign                    | A signing parses the request and verifies its signature twice                                            | performance | LOW      | Open           |
-| F-120 | server/appcontainer: provideDb; lib/pq: Connector.open                                                                            | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it        | correctness | LOW      | Open           |
-| F-123 | server/appcontainer: provideJwt; porto/pkg/revocation: Validate; porto/gserver/roles                                              | A token whose revocation cannot be read is answered as an invalid one                                    | correctness | LOW      | Open           |
-| F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider                                                                      | The read and the removal of a one-time code are two calls of the cache                                   | correctness | LOW      | Open           |
-| F-125 | internal/db: New; xdb/migrate: Migrate                                                                                            | A migration that fails with the words "no change" in its error is taken for a DB that is up to date      | correctness | LOW      | Open           |
-| F-127 | internal/ca: Registry.gens, genStripe, keepIssuer                                                                                 | Orgs that share a generation cost each other the build of an issuer                                      | performance | LOW      | Open           |
-| F-128 | internal/ca: Registry.entry, issuerBuild                                                                                          | A request that waits for the build of an issuer does not end with its context                            | correctness | LOW      | Open           |
-| F-130 | server/service/auth: handleToken, exchangeCode, grantRefused; golang.org/x/oauth2: Config.Exchange                                | A code exchange that fails is sent to the token endpoint twice                                           | correctness | LOW      | Open           |
-| F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open                                        | A file of the DB connection that is replaced after its check is not seen                                 | correctness | LOW      | Open           |
-| F-138 | porto/gserver: Server.resolveDependencies                                                                                         | A listener whose identity map has no token method builds the token parser, and only logs its error       | correctness | LOW      | Open           |
-| F-139 | x/configloader; internal/config: LoadOAuth2Clients; internal/ca/pbconv: LoadProfile; server/appcontainer: checkRedis, checkSQL    | The dry run and the start read some files of the configuration without a check of their kind or size     | correctness | LOW      | Open           |
-| F-146 | api/pb, privpb: RegisterKeyProviderRequest; server/service/backend: RegisterKeyProvider                                           | A JSON request with the former name `Types` registers a key provider for every authority type            | api         | LOW      | Accepted       |
-| F-147 | internal/ca: Registry.build, entry                                                                                                | An issuer that cannot be built is built again for each lookup                                            | performance | LOW      | Open           |
-| F-148 | internal/db/pgsql: DeactivateOrg, DeactivateProject, CreateInvite; server/service/orgs: AddMember | An invitation created while its org or project is deleted is kept | correctness | LOW      | Open           |
-| F-149 | server/service/backend: UpdateIssuer, removeKey; internal/db/pgsql: DeleteKeyProvider | An issuer whose key provider refuses for good stays Archived, and its key provider with it | correctness | LOW      | Needs Decision |
+| ID    | Package / location                                                                                                                | Title                                                                                                | Type        | Severity | Status         |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------- | -------- | -------------- |
+| F-011 | internal/ca: Registry.FindProfile, FindIssuer                                                                                     | Failed resolutions are not cached, so an unknown label costs DB lookups per request                  | performance | LOW      | Accepted       |
+| F-032 | internal/db/pgsql: ListMemberships; server/service/orgs: GetMembers, findMember, checkLastOwner; internal/authctx: getMemberships | The membership reads are capped at the default page (500 rows) without a next page                   | correctness | LOW      | Accepted       |
+| F-039 | tests/integration/docker-compose.tester.yml: TRUSTYCA_SQL_CONN                                                                    | The integration test stack connects to PostgreSQL without a client certificate                       | test gap    | LOW      | Accepted       |
+| F-040 | .project/gen_certs.sh --ec-ca, --store; etc/dev/infra/csr                                                                         | The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA                                     | config      | LOW      | Open           |
+| F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate                                                              | Closing the DB leaves the connection of its migrations open                                          | correctness | LOW      | Open           |
+| F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb                                                      | The extensions of a registration are not limited to a list                                           | security    | MEDIUM   | Open           |
+| F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign                    | A signing parses the request and verifies its signature twice                                        | performance | LOW      | Open           |
+| F-120 | server/appcontainer: provideDb; lib/pq: Connector.open                                                                            | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it    | correctness | LOW      | Open           |
+| F-123 | server/appcontainer: provideJwt; porto/pkg/revocation: Validate; porto/gserver/roles                                              | A token whose revocation cannot be read is answered as an invalid one                                | correctness | LOW      | Open           |
+| F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider                                                                      | The read and the removal of a one-time code are two calls of the cache                               | correctness | LOW      | Open           |
+| F-125 | internal/db: New; xdb/migrate: Migrate                                                                                            | A migration that fails with the words "no change" in its error is taken for a DB that is up to date  | correctness | LOW      | Open           |
+| F-130 | server/service/auth: handleToken, exchangeCode, grantRefused; golang.org/x/oauth2: Config.Exchange                                | A code exchange that fails is sent to the token endpoint twice                                       | correctness | LOW      | Open           |
+| F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open                                        | A file of the DB connection that is replaced after its check is not seen                             | correctness | LOW      | Open           |
+| F-138 | porto/gserver: Server.resolveDependencies                                                                                         | A listener whose identity map has no token method builds the token parser, and only logs its error   | correctness | LOW      | Open           |
+| F-146 | api/pb, privpb: RegisterKeyProviderRequest; server/service/backend: RegisterKeyProvider                                           | A JSON request with the former name `Types` registers a key provider for every authority type        | api         | LOW      | Accepted       |
+| F-149 | server/service/backend: UpdateIssuer, removeKey; internal/db/pgsql: DeleteKeyProvider                                             | An issuer whose key provider refuses for good stays Archived, and its key provider with it           | correctness | LOW      | Open           |
+| F-150 | internal/config: CheckFile, CheckFolder; x/configloader; porto/pkg/tlsconfig; golang-migrate: source/file                         | A file of the configuration that is replaced after its check is read as it is                        | correctness | LOW      | Open           |
 
 ## Details
 
@@ -204,33 +200,6 @@ identity (`errors.Is` of the standard library); then update the module. Read
 in the source of xdb and of golang-migrate v4.20.1, not reproduced: it needs a
 DB of its own.
 
-### F-127: Orgs that share a generation cost each other the build of an issuer
-
-The registry has `genStripes` (256) generations for all the orgs (`genStripe`).
-An invalidation raises the generation of its org, and an issuer that a lookup
-builds meanwhile is returned and not kept (`keepIssuer`), so the next lookup
-builds it again: its key is loaded again, and the certificate of a delegated
-OCSP responder is issued again. For two orgs with one generation, the
-invalidations of one have that cost for the issuers of the other that are not
-in memory yet; an issuer in memory is not affected. For the resolutions of the
-labels the same sharing costs a row that is read again, and for the CRL
-publisher a page that is listed again from a due issuer of the other org, one
-list and one read of its current CRLs (`CrlPublisher.listPage`); the row of
-an issuer is read alone only after `pageRestarts` such listings of a run.
-Fix: a generation for each org, in a map under `mu`, or one for each
-issuer for `InvalidateIssuer`.
-
-### F-128: A request that waits for the build of an issuer does not end with its context
-
-One request builds an issuer at a time, and the others wait for its lock
-(`issuerBuild.mu`), which a context does not end: a request whose context is
-cancelled or past its deadline still waits until the builds before it have
-ended, each for as long as its own key provider answers, and then builds with
-its ended context. The lock that the builds shared before had the same wait.
-Fix: wait for a build on a channel together with the context, and keep the two
-things the lock gives: one build at a time, and a failed build that wakes one
-of the requests that wait.
-
 ### F-130: A code exchange that fails is sent to the token endpoint twice
 
 `handleToken` makes the `oauth2.Config` of a login for every callback and names
@@ -284,28 +253,6 @@ error that the container recorded (`appcontainer.ParserFailure`), can go then
 with that record; the dry run keeps its own question until porto has the
 function of RM-018.
 
-### F-139: The dry run and the start read some files of the configuration without a check of their kind or size
-
-The files of the crypto providers and of the token provider are opened without a
-wait and must be regular files of a limited length (`readTokenFile`). Other files
-are read by a library by their name, so the start and the dry run wait for one
-that is a pipe, and read a device or a very long file as far as there is memory:
-
-- the configuration file, its overrides and its `.hostmap` file;
-- a file that a value of the configuration, of `auth.oauth2_clients` or
-  `sql.data_source` names with `file://`, which is read up to 16 MiB, but can be
-  a pipe;
-- the file of `auth.oauth2_clients` (`oauth2client.LoadConfig`);
-- the files of the folders `ca.profile_catalog` (`LoadProfile`) and
-  `sql.migrations_dir` (xdb);
-- the `cert`, `key` and `trusted_ca` of `cache.redis.client_tls`.
-
-The files of the TLS and of the passwords of the DB connection are checked before
-the driver reads them, but for their length. The operator writes these settings,
-so a wrong one is the only cause. Fix: check each file as `loadTokenFile` does, or
-give `configloader` a reader with the check (`Expander.ReadFile` has one for
-`file://` only).
-
 ### F-146: A JSON request with the former name `Types` registers a key provider for every authority type
 
 `RegisterKeyProviderRequest.Types` became `AuthorityTypes` (`pb.CA`,
@@ -320,29 +267,6 @@ is refused at the start for the same reason.
 Decision: nothing in the server (2026-12-29). Nothing is deployed, so a change
 of a name of the API breaks no client that is in use; the console follows with
 step 8 of phase 22 of PLAN.md before a release.
-
-### F-147: An issuer that cannot be built is built again for each lookup
-
-`Registry.build` keeps no failure. A lookup of an issuer whose build fails (a
-key provider that does not answer, a key that is not the key of the certificate,
-a delegated OCSP profile that is gone) reads the row and asks the key provider
-again each time, and logs the error each time. The lookups of one issuer share a
-build while it runs, and the next lookup starts another one. Fix: remember the
-failure of a build for a short time, for the version of the row, and forget it
-with `InvalidateIssuer`; F-011 is the same question for a label that is not
-found.
-
-### F-148: An invitation created while its org or project is deleted is kept
-
-`DeactivateOrg` and `DeactivateProject` delete the pending invitations in the
-transaction that sets the status Inactive. `AddMember` reads the status of the
-org and of the project (`getActiveOrg`, `getProject`) in a statement of its
-own, before it creates the invitation: the invitation of a request that read
-the status before the deletion committed, and wrote after it, stays until it
-expires. Both requests are of members of the org, with the roles to invite and
-to delete. Fix: create the invitation in a statement that requires the Active
-status of the org and of the project, or leave the invitations of an Inactive
-one out of `GetUserInvites` and `IsEmailAdmitted`.
 
 ### F-149: An issuer whose key provider refuses for good cannot be destroyed
 
@@ -375,22 +299,45 @@ Options:
 Proposed: 1 with 2. Destroyed stays a statement about the key, made by the
 provider or by the person who destroys it.
 
-Decision: _pending_
+Decision: agree.
+
+### F-150: A file of the configuration that is replaced after its check is read as it is
+
+A start and a dry run check the files that a library reads by their names
+before it reads them (`config.CheckFile`, `CheckFolder`): the configuration
+file, its hostmap and its overrides (`configloader.Factory`), the file of
+`auth.oauth2_clients` (`configloader.Unmarshal`), the profiles of
+`ca.profile_catalog` (`pbconv.LoadProfile`), the migrations of
+`sql.migrations_dir` (golang-migrate, under xdb), and the files of the TLS of
+the listeners, of the service clients and of Redis (porto). The library opens
+the file again by its name, so a file that is replaced between the check and
+that open is not checked: the read waits when the new file is a pipe, and takes
+a file of any length. A client reads its files at each dial, and the listener
+of a TLS reads them again when they change, long after the check. The process
+does not replace these files itself, and the operator names them, as for the
+files of the DB connection (F-135). The files that the service reads itself are
+not affected: the files of the `file://` values (`config.ReadValueFile`) and
+the ones of the crypto providers and of the token provider (`readTokenFile`)
+are opened once, without a wait, and read to a limit. Fix: readers that take a
+file that is open already, or its content: in `configloader` for the
+configuration files and `Unmarshal`, in porto for the files of a TLS, and a
+source of golang-migrate over checked files; `pbconv.LoadProfile` can then read
+through `config.ReadFile`.
 
 ## NOTES
 
-The 21 left
+The 17 left
 
-- Need your decision (1): F-149.
+- Decided, not implemented (1): F-149 (options 1 with 2).
 - Accepted (4): F-011, F-032, F-039, F-146.
-- Need a change outside this repo (10):
+- Need a change outside this repo (11):
   - F-040: a Go release.
-  - F-065, F-125: xdb.
-  - F-104, F-130: xpki.
-  - F-120, F-135: lib/pq.
+  - F-065, F-125: xdb. (IN PROGRESS)
+  - F-104, F-130: xpki. (IN PROGRESS)
+  - F-120, F-135: lib/pq. (IN PROGRESS)
   - F-123, F-124, F-138: porto.
+  - F-150: x (configloader), porto and a source of golang-migrate.
 - Needs a product decision (1): F-087 (MEDIUM), marked Open.
-- Fixable here, small (5): F-127, F-128, F-139, F-147, F-148.
 
 Security observations
 
@@ -411,6 +358,10 @@ ID until one is taken up. Most serious first:
 
 ### Decisions that may want to reverse
 
+- #91:
+  - The start and the dry run refuse a file of the configuration that is a pipe, a device or over 16 MiB: the configuration file, its hostmap and overrides, the OAuth2 clients file, a profile of the catalog, a migration, and a TLS file of a listener, of a service client or of Redis; a TLS file of the DB connection over 16 MiB too. Mounted secrets work as before.
+  - A build of an issuer that fails is remembered for 10 seconds. After a key provider answers again with nothing changed here, its issuers keep the failure for up to that long; an invalidation of the issuer or of a profile of its org, and a change of a key provider of the org on this instance, end it at once.
+  - A request that waits for the build of an issuer ends with its context, and a request that ended builds nothing.
 - #87: the start now refuses a token configuration, PIN file or auth.jwt_provider file that is a pipe, a device or over 64 KiB. Mounted secrets work as before.
 - #85:
   - A provider answer that is not valid UTF-8 anywhere in the body fails the login with 503.

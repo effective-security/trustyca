@@ -699,9 +699,14 @@ func (a *App) loadConfig() error {
 			if err != nil {
 				return errors.WithMessagef(err, "invalid configuration of the %s server", name)
 			}
-			// before porto reads the files as the listener starts, which a
-			// dry run does not do
-			err = config.CheckPaths(serverTLSFiles(name, httpCfg.ServerTLS))
+			// before porto reads the files by their names as the listener
+			// starts, which a dry run does not do: a pipe would be waited for
+			files := serverTLSFiles(name, httpCfg.ServerTLS)
+			err = config.CheckPaths(files)
+			if err != nil {
+				return err
+			}
+			err = config.CheckFiles(files, config.MaxFile)
 			if err != nil {
 				return err
 			}

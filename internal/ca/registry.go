@@ -45,19 +45,11 @@ const (
 	// issuer cache: an issuer is reached from several scopes and profiles
 	labelCacheFactor = 4
 
-	// genStripeBits is the binary logarithm of genStripes
-	genStripeBits = 8
-	// genStripes is the number of generations the orgs share. Two orgs with
-	// one generation cost each other what an invalidation of the org itself
-	// costs the lookups beside it, and nothing else: a resolution that is
-	// read again, an issuer that is built and not kept, and for the CRL
-	// publisher a page that is listed again, with its current CRLs.
-	genStripes = 1 << genStripeBits
-	// genSpread is 2^64 divided by the golden ratio: the upper bits of its
-	// product with an ID depend on every bit of the ID. The lower bits of an
-	// ID name the machine that made it, so they alone would give the orgs of
-	// a deployment one generation.
-	genSpread = 0x9E3779B97F4A7C15
+	// buildFailureTTL is the time for which the registry remembers that the
+	// build of an issuer failed, and answers its lookups with that failure:
+	// short, since nothing tells the registry of what ends such a failure
+	// outside the DB, as a key provider that answers again
+	buildFailureTTL = 10 * time.Second
 )
 
 // Options configure a Registry
@@ -173,16 +165,17 @@ type Options struct {
 //     of its label; the resolutions of the label of the profile and the rows
 //     that name it as their responder) and retired the issuers in memory
 //     that were built with it (those with the profile as their responder).
-//   - A lookup takes the generation of the org, with no lock, before it gets
+//   - A lookup takes the generation of the org, without mu, before it gets
 //     what it will put into memory or build an issuer from: FindIssuer and
 //     readProfile before they read the DB (generation); Resolve before the
 //     label of the issuer is looked up, in memory or in the DB, and entryOf
 //     before it reads the row of an ID (reading); IssuerBySKID, which learns
 //     the org from the row, and the CRL publisher, which lists the issuers
-//     of a page, take the generation of every org before they read
-//     (readAll). What the build of an issuer gets comes after that:
-//     the profile of its responder, and the row of a retired issuer in
-//     memory.
+//     of a page, take the number of the last invalidation of any org before
+//     they read (readAll), and with the org of a row the generation that
+//     this org had then (at). What the build of an issuer gets comes after
+//     that: the profile of its responder, and the row of a retired issuer
+//     in memory.
 //   - A resolution and a built issuer are added under mu, and only while the
 //     generation is the one that was taken (keep, keepIssuer).
 //
@@ -192,10 +185,9 @@ type Options struct {
 // after it finds another generation and is not added, unless its lookup took
 // the generation after the invalidation: that lookup got everything
 // afterwards, from the DB, where the mutation was committed before it was
-// invalidated, or from memory, which had nothing older by this rule. The
-// orgs share genStripes generations, so an invalidation of another org may
-// cost a lookup an addition, and the CRL publisher the listing of a page,
-// and nothing else.
+// invalidated, or from memory, which had nothing older by this rule. Each
+// org has a generation of its own (generations), so an invalidation of one
+// org costs the lookups of another nothing.
 //
 // Two things raise no generation. A built issuer holds the key provider of
 // its org and asks it at every use whether it was replaced or forgotten
@@ -212,12 +204,26 @@ type Options struct {
 // for the requests that wait: they take it when their generation is not newer
 // than the one of the build, since they asked before the invalidation ended
 // that kept it out of memory. A request that asked later builds again, so
-// nothing outlives that invalidation. A build that fails is the failure of
-// its request alone, which may have been cancelled: the lock wakes one of the
-// requests that wait, and that one builds for itself. An issuer that is not
-// kept changes nothing in memory: a retired issuer of its row stays there,
-// since only an issuer in memory says which row a hash of an OCSP request
-// names.
+// nothing outlives that invalidation. A request waits for its turn only as
+// long as its context lasts, and builds nothing once it has ended. An issuer
+// that is not kept changes nothing in memory: a retired issuer of its row
+// stays there, since only an issuer in memory says which row a hash of an
+// OCSP request names.
+//
+// A build that fails is remembered for buildFailureTTL, for the row it was of
+// (failures): the requests that waited for it and the lookups that follow get
+// that failure, and neither the key provider nor the profile of a responder
+// is asked again for each of them. The row of a caller is still read, by its
+// ID: what the DB has decides first, so an issuer that was archived,
+// destroyed or deleted since is answered as without a failure. A later
+// version of the row is built, and so is the row once a key provider of its
+// org was replaced or forgotten (OrgKeyProviders.Refresh, Forget): the
+// failure may have been the one of that provider. The failure is added as an
+// issuer is, only under the generation that was taken, and the invalidations
+// forget it: of the issuer, and of any profile of its org, which may be the
+// one of its responder. A build that fails for a request whose context has
+// ended, or beside Close, is the failure of that request alone: nothing is
+// remembered, and the next request builds for itself.
 //
 // Close ends the registry: it stops the caches, which each run a goroutine,
 // drops what they hold and closes the key providers of the orgs that its
@@ -241,6 +247,9 @@ type Registry struct {
 	issuerLabels *ttlCache[scopeKey, *model.Issuer]
 	// profiles caches the profile a scope and label resolve to
 	profiles *ttlCache[scopeKey, *model.CertificateProfile]
+	// failures are the builds that failed, by row ID, each for
+	// buildFailureTTL
+	failures *ttlCache[uint64, *buildFailure]
 	// builds are the builds of the issuers that requests run or wait for, by
 	// row ID: one request builds an issuer at a time, so a burst of cold
 	// requests loads its key once. buildsMu guards the map and the number of
@@ -257,11 +266,11 @@ type Registry struct {
 	// before it does anything with the row
 	listed func()
 
-	// gens are the generations of the orgs, each picked by genStripe: an
-	// invalidation raises the one of its org, and a lookup that got a
-	// resolution or the row of an issuer under another one keeps neither
-	// the resolution nor the issuer it builds
-	gens [genStripes]atomic.Uint64
+	// gens are the generations of the orgs: an invalidation raises the one
+	// of its org, and a lookup that got a resolution or the row of an issuer
+	// under another one keeps neither the resolution nor the issuer it
+	// builds
+	gens generations
 	// mu makes an invalidation (invalidate, Purge, Close) and the comparison
 	// of the generation with the addition of a resolution or of a built
 	// issuer (keep, keepIssuer) exclude each other. It is not held over a
@@ -304,37 +313,79 @@ type issuerEntry struct {
 }
 
 // issuerBuild is the turn of the requests for an issuer that memory does not
-// serve: the one that holds mu builds, the others wait for it. It lives from
-// the first of those requests to the last, in Registry.builds.
+// serve: the one that has the turn builds, the others wait for it. It lives
+// from the first of those requests to the last, in Registry.builds.
 type issuerBuild struct {
-	// mu is held by the request that builds, or that takes what was built
-	mu sync.Mutex
-	// requests is the number of the requests that hold mu or wait for it;
-	// Registry.buildsMu guards it
+	// turn holds one value while a request has the turn: the one that
+	// builds, or that takes what was built. A request waits for it together
+	// with its context (take), and the one that gives it back wakes one of
+	// the requests that wait.
+	turn chan struct{}
+	// requests is the number of the requests that have the turn or wait for
+	// it; Registry.buildsMu guards it
 	requests int
-	// last is the issuer that was built last under mu when it was not kept
-	// in memory, and at is the generation of the request that built it: the
+	// last is the issuer that was built last when it was not kept in
+	// memory, and at is the generation of the request that built it: the
 	// requests that wait and asked under a generation that at covers take
 	// it, and no other request finds it. It is nil before the first build
 	// and after a build that was kept: memory has that issuer, and is the
-	// one place that says for how long. mu guards both.
+	// one place that says for how long. The request that has the turn reads
+	// and writes both.
 	last *issuerEntry
 	at   reading
+}
+
+// take waits for the turn of the build, for as long as the context lasts:
+// the error is the one of a request that ended first, and has no turn
+func (b *issuerBuild) take(ctx context.Context) error {
+	select {
+	case b.turn <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return requestEnded(ctx)
+	}
+}
+
+// requestEnded returns the error of a lookup whose request ended before its
+// issuer was built: the error of the context
+func requestEnded(ctx context.Context) error {
+	return errors.WithMessage(ctx.Err(), "the request ended before its issuer was built")
+}
+
+// buildFailure is the failure of the build of an issuer, as the registry
+// remembers it: the row that was built, which says for which version of the
+// issuer it stands, and the error of the build
+type buildFailure struct {
+	row *model.Issuer
+	err error
+	// providers is the generation of the key providers of the org of the
+	// row before the build (providersGeneration): the failure may be the
+	// one of a provider that was replaced or forgotten since
+	providers uint64
 }
 
 // reading is the generation of an org at the moment a lookup took it: before
 // the lookup got the row that an issuer is built from. Only the registry
 // makes one.
 type reading struct {
-	// stripe is the index of the generation among Registry.gens
-	stripe int
-	// gen is the value it had
+	// orgID is the org
+	orgID uint64
+	// gen is the value its generation had
 	gen uint64
+	// superseded is set when an invalidation of the org had ended before
+	// the org was known (Registry.at): gen is then a value that the
+	// generation of that moment was not above. Nothing that was got under
+	// such a reading is kept, and an issuer built under it serves no
+	// request that waited.
+	superseded bool
 }
 
-// readings are the generations of every org at the moment a lookup took
-// them, for a lookup that learns the org from the row it reads
-type readings [genStripes]uint64
+// readings is the moment a lookup took the generations of every org, for a
+// lookup that learns the org from the row it reads: the number of the last
+// invalidation of any org then (generations.sequence)
+type readings struct {
+	seq uint64
+}
 
 // use is what a lookup wants an issuer for. It is the rule of the statuses,
 // in one place (allows): an issuer is built from a row, and a built one is
@@ -417,6 +468,7 @@ func NewRegistry(caDb db.CaReadonlyDb, keys *Keys, opts Options) *Registry {
 		issuers:      newTTLCache[uint64, *issuerEntry](size, nil, ttl),
 		issuerLabels: newTTLCache[scopeKey, *model.Issuer](size*labelCacheFactor, nil, ttl),
 		profiles:     newTTLCache[scopeKey, *model.CertificateProfile](size*labelCacheFactor, nil, ttl),
+		failures:     newTTLCache[uint64, *buildFailure](size, nil, buildFailureTTL),
 		builds:       map[uint64]*issuerBuild{},
 	}
 }
@@ -455,9 +507,8 @@ func (r *Registry) Close() error {
 		r.issuers.Close()
 		r.issuerLabels.Close()
 		r.profiles.Close()
-		for i := range r.gens {
-			r.gens[i].Add(1)
-		}
+		r.failures.Close()
+		r.gens.raiseAll()
 		r.mu.Unlock()
 		r.closeErr = r.keys.OrgProviders().Close()
 	})
@@ -762,9 +813,9 @@ func (r *Registry) issuerListed(ctx context.Context, row *model.Issuer, all *rea
 	if !toAnswer.allows(row.Status) {
 		return nil, false, errors.WithStack(ErrIssuerNotActive)
 	}
-	at := all.of(row.OrgID.UInt64())
+	at := r.at(all, row.OrgID.UInt64())
 	var entry *issuerEntry
-	if r.gens[at.stripe].Load() == at.gen {
+	if r.current(at) {
 		if r.listed != nil {
 			r.listed()
 		}
@@ -842,7 +893,7 @@ func (r *Registry) IssuerBySKID(ctx context.Context, skid string) (*authority.Is
 		}
 		return nil, nil, errors.WithMessage(err, "unable to find issuer")
 	}
-	entry, err := r.entry(ctx, row, all.of(row.OrgID.UInt64()), toAnswer)
+	entry, err := r.entry(ctx, row, r.at(&all, row.OrgID.UInt64()), toAnswer)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -917,6 +968,7 @@ func (r *Registry) InvalidateIssuer(row *model.Issuer) {
 	}
 	r.invalidate(row.OrgID.UInt64(), func() {
 		r.issuers.Remove(row.ID.UInt64())
+		r.failures.Remove(row.ID.UInt64())
 		invalidateLabel(r.issuerLabels, row.OrgID, row.ProjectID, row.Label)
 	})
 }
@@ -961,6 +1013,12 @@ func (r *Registry) InvalidateProfile(orgID, projectID xdb.ID, label string) {
 	org, project := orgID.UInt64(), projectID.UInt64()
 	r.invalidate(org, func() {
 		invalidateLabel(r.profiles, orgID, projectID, label)
+		// a build of the org may have failed for this profile
+		for _, id := range r.failures.Keys() {
+			if f, ok := r.failures.Peek(id); ok && f.row.OrgID.UInt64() == org {
+				r.failures.Remove(id)
+			}
+		}
 		retired := map[uint64]bool{}
 		for _, e := range r.built() {
 			if e.respondsWith(org, project, label) {
@@ -1014,9 +1072,8 @@ func (r *Registry) Purge() {
 	r.issuers.Purge()
 	r.issuerLabels.Purge()
 	r.profiles.Purge()
-	for i := range r.gens {
-		r.gens[i].Add(1)
-	}
+	r.failures.Purge()
+	r.gens.raiseAll()
 }
 
 // invalidate removes entries of the org from memory with drop and then
@@ -1026,55 +1083,57 @@ func (r *Registry) invalidate(orgID uint64, drop func()) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	drop()
-	r.gens[genStripe(orgID)].Add(1)
-}
-
-// genStripe returns the index of the generation of the org
-func genStripe(orgID uint64) int {
-	return int((orgID * genSpread) >> (64 - genStripeBits))
+	r.gens.raise(orgID)
 }
 
 // generation returns the generation of the org, for a lookup that is about
 // to read a label of the org from the DB
 func (r *Registry) generation(orgID uint64) uint64 {
-	return r.gens[genStripe(orgID)].Load()
+	return r.gens.of(orgID)
 }
 
 // reading returns the generation of the org for a lookup that is about to get
 // what it builds an issuer from: the row of a label or of an ID
 func (r *Registry) reading(orgID uint64) reading {
-	stripe := genStripe(orgID)
 	return reading{
-		stripe: stripe,
-		gen:    r.gens[stripe].Load(),
+		orgID: orgID,
+		gen:   r.gens.of(orgID),
 	}
 }
 
-// readAll takes the generation of every org, for a lookup that is about to
-// read a row whose org it does not know yet. They are read one after another:
-// each is the one of its orgs before the read, which is all that a lookup
-// asks of it.
+// readAll takes the moment of the generations of every org, for a lookup
+// that is about to read a row whose org it does not know yet: at gives the
+// generation of the org of that row
 func (r *Registry) readAll(all *readings) {
-	for i := range r.gens {
-		all[i] = r.gens[i].Load()
+	all.seq = r.gens.sequence()
+}
+
+// at returns the generation that the org had when readAll took all. When an
+// invalidation of the org ended since, that generation is not known any
+// more, and the reading is superseded: what was read under it may be older
+// than that invalidation.
+func (r *Registry) at(all *readings, orgID uint64) reading {
+	gen, same := r.gens.at(all.seq, orgID)
+	return reading{
+		orgID:      orgID,
+		gen:        gen,
+		superseded: !same,
 	}
 }
 
-// of returns the generation of the org among those that readAll took
-func (all *readings) of(orgID uint64) reading {
-	stripe := genStripe(orgID)
-	return reading{
-		stripe: stripe,
-		gen:    all[stripe],
-	}
+// current reports whether no invalidation of the org of the reading ended
+// since it was taken
+func (r *Registry) current(at reading) bool {
+	return !at.superseded && r.gens.of(at.orgID) == at.gen
 }
 
 // covers reports whether an issuer that was built under the generation
 // answers a request that took the generation asked: both are of one org, and
 // no invalidation of the org ended between the two, or the build is the
-// later one
+// later one. A build under a superseded reading answers its own request
+// only: how old it is is not known.
 func (at reading) covers(asked reading) bool {
-	return at.stripe == asked.stripe && at.gen >= asked.gen
+	return !at.superseded && at.orgID == asked.orgID && at.gen >= asked.gen
 }
 
 // keep adds the resolution of a label that a lookup read from the DB under
@@ -1087,7 +1146,7 @@ func (at reading) covers(asked reading) bool {
 func keep[V any](r *Registry, gen uint64, c *ttlCache[scopeKey, V], key scopeKey, value V) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.gens[genStripe(key.orgID)].Load() == gen {
+	if r.gens.of(key.orgID) == gen {
 		c.Add(key, value)
 		return
 	}
@@ -1116,9 +1175,12 @@ func (r *Registry) Len() int {
 // a request that waited takes it when the generation of that build is not
 // older than its own, since it asked before the invalidation ended that kept
 // the issuer out of memory. A request with a newer generation asked after an
-// invalidation that the build may not have seen, and builds again. A build
-// that fails is returned to its request only, and the next request that
-// waits builds.
+// invalidation that the build may not have seen, and builds again. A request
+// whose context ends while it waits returns the error of its context, and one
+// whose context has ended builds nothing. A build that fails is remembered
+// for the row (keepFailure): the requests that waited and the lookups that
+// follow get its error (failed), unless the request that built had ended,
+// when the next request that waits builds.
 func (r *Registry) entry(ctx context.Context, row *model.Issuer, at reading, to use) (*issuerEntry, error) {
 	err := r.check()
 	if err != nil {
@@ -1131,9 +1193,17 @@ func (r *Registry) entry(ctx context.Context, row *model.Issuer, at reading, to 
 	if e, ok := r.issuers.Get(id); ok && e.serves(row) {
 		return e.answers(to)
 	}
+	err = r.failed(row)
+	if err != nil {
+		return nil, err
+	}
 	b := r.joinBuild(id)
-	b.mu.Lock()
-	defer r.leaveBuild(id, b)
+	err = b.take(ctx)
+	if err != nil {
+		r.leaveBuild(id, b, false)
+		return nil, err
+	}
+	defer r.leaveBuild(id, b, true)
 	if e, ok := r.issuers.Get(id); ok {
 		if e.serves(row) {
 			return e.answers(to)
@@ -1152,8 +1222,22 @@ func (r *Registry) entry(ctx context.Context, row *model.Issuer, at reading, to 
 		// the row of the retired issuer: no other row gets here
 		return nil, errors.WithStack(ErrIssuerNotActive)
 	}
+	// the build that this request waited for may have failed
+	err = r.failed(row)
+	if err != nil {
+		return nil, err
+	}
+	if ctx.Err() != nil {
+		return nil, requestEnded(ctx)
+	}
+	providers := r.providersGeneration(row.OrgID.UInt64())
 	e, err := r.build(ctx, row)
 	if err != nil {
+		r.keepFailure(ctx, at, &buildFailure{
+			row:       row,
+			err:       err,
+			providers: providers,
+		})
 		return nil, err
 	}
 	if r.keepIssuer(at, e) {
@@ -1241,14 +1325,14 @@ func (r *Registry) readRow(ctx context.Context, row *model.Issuer) (*model.Issue
 }
 
 // joinBuild returns the build of the issuer with the row ID, for a request
-// that is about to wait for its lock: the one that other requests of the
-// issuer hold or wait for, or a new one
+// that is about to wait for its turn: the one that other requests of the
+// issuer have or wait for, or a new one
 func (r *Registry) joinBuild(id uint64) *issuerBuild {
 	r.buildsMu.Lock()
 	defer r.buildsMu.Unlock()
 	b, ok := r.builds[id]
 	if !ok {
-		b = new(issuerBuild)
+		b = &issuerBuild{turn: make(chan struct{}, 1)}
 		r.builds[id] = b
 	}
 	b.requests++
@@ -1258,19 +1342,70 @@ func (r *Registry) joinBuild(id uint64) *issuerBuild {
 	return b
 }
 
-// leaveBuild ends the turn of a request that holds the lock of the build:
-// it leaves the build, which goes with its last request, and then unlocks
-// it, so the request that gets the lock next finds the number of the
-// requests without this one. A request that comes when the build is gone
-// begins a new one, beside a request that has nothing left to do but unlock.
-func (r *Registry) leaveBuild(id uint64, b *issuerBuild) {
+// leaveBuild ends the part of a request in a build: it leaves the build,
+// which goes with its last request, and then gives the turn back when it has
+// it (turn), so the request that gets the turn next finds the number of the
+// requests without this one. A request whose context ended while it waited
+// has no turn to give. A request that comes when the build is gone begins a
+// new one, beside a request that has nothing left to do but give its turn
+// back.
+func (r *Registry) leaveBuild(id uint64, b *issuerBuild, turn bool) {
 	r.buildsMu.Lock()
 	b.requests--
 	if b.requests == 0 {
 		delete(r.builds, id)
 	}
 	r.buildsMu.Unlock()
-	b.mu.Unlock()
+	if turn {
+		<-b.turn
+	}
+}
+
+// failed returns the error of the build of the issuer of the row when the
+// registry remembers one for this version of the row or for a later one, and
+// nil otherwise: a row that is newer than the one that failed is built, and
+// so is the row when a key provider of its org was replaced or forgotten
+// since that build began, which may have been what failed. The row is one
+// that the registry read, not the one of a caller: the status and the tenant
+// of what the DB has are checked before a failure answers (entryOf, entry).
+func (r *Registry) failed(row *model.Issuer) error {
+	f, ok := r.failures.Peek(row.ID.UInt64())
+	if !ok || newer(row, f.row) || f.providers != r.providersGeneration(row.OrgID.UInt64()) {
+		return nil
+	}
+	return f.err
+}
+
+// providersGeneration returns the generation of the key providers of the
+// org (OrgKeyProviders: Forget and Refresh raise it), or zero for keys
+// without key providers of orgs
+func (r *Registry) providersGeneration(orgID uint64) uint64 {
+	if r.keys == nil || r.keys.orgs == nil {
+		return 0
+	}
+	return r.keys.orgs.generation(orgID)
+}
+
+// keepFailure remembers that the build of the row failed, for
+// buildFailureTTL, as keepIssuer keeps an issuer: only while the generation
+// is the one that the lookup took, since the row, or the profile of its
+// responder, may otherwise be older than a mutation that was invalidated. A
+// failure of a request whose context has ended, or of a registry or of key
+// providers that are closed, says nothing of the issuer and is not
+// remembered.
+func (r *Registry) keepFailure(ctx context.Context, at reading, f *buildFailure) {
+	if ctx.Err() != nil ||
+		errors.Is(f.err, context.Canceled) ||
+		errors.Is(f.err, context.DeadlineExceeded) ||
+		errors.Is(f.err, ErrOrgKeyProvidersClosed) {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed.Load() || at.orgID != f.row.OrgID.UInt64() || !r.current(at) {
+		return
+	}
+	r.failures.Add(f.row.ID.UInt64(), f)
 }
 
 // keepIssuer adds an issuer that a lookup built under the generation at,
@@ -1285,9 +1420,11 @@ func (r *Registry) leaveBuild(id uint64, b *issuerBuild) {
 func (r *Registry) keepIssuer(at reading, e *issuerEntry) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if at.stripe != genStripe(e.row.OrgID.UInt64()) || r.gens[at.stripe].Load() != at.gen {
+	if at.orgID != e.row.OrgID.UInt64() || !r.current(at) {
 		return false
 	}
+	// what failed before is over
+	r.failures.Remove(e.row.ID.UInt64())
 	return r.issuers.Add(e.row.ID.UInt64(), e)
 }
 

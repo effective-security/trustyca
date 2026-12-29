@@ -57,14 +57,14 @@ func (r *Registry) ClockIssuers(ttl time.Duration) (advance func(d time.Duration
 
 // JoinBuild joins the build of the issuer with the row ID as a request does
 // that is about to wait for it, and returns what that request does once it
-// has waited and found the issuer in memory: it takes the lock of the build
+// has waited and found the issuer in memory: it takes the turn of the build
 // and leaves it. Until then the build lives, whatever the other requests of
 // the issuer do.
 func (r *Registry) JoinBuild(id uint64) (leave func()) {
 	b := r.joinBuild(id)
 	return func() {
-		b.mu.Lock()
-		r.leaveBuild(id, b)
+		b.turn <- struct{}{}
+		r.leaveBuild(id, b, true)
 	}
 }
 
@@ -77,7 +77,22 @@ func (r *Registry) BuildHolds(id uint64) bool {
 	if !ok {
 		return false
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
+	b.turn <- struct{}{}
+	defer func() { <-b.turn }()
 	return b.last != nil
 }
+
+// ClockFailures gives the registry a memory of the builds that failed with a
+// clock that only the test moves, with the function it returns, and no
+// goroutine: a failure in it is over when the clock is past
+// BuildFailureTTL. Call it before the first lookup of the registry.
+func (r *Registry) ClockFailures() (advance func(d time.Duration)) {
+	clock := newTestClock()
+	r.failures.Close()
+	r.failures = newClockedCache[uint64, *buildFailure](0, nil, buildFailureTTL, clock.Now, 0)
+	return clock.Advance
+}
+
+// BuildFailureTTL is the time for which the registry remembers the failure
+// of a build
+const BuildFailureTTL = buildFailureTTL

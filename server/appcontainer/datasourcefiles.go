@@ -38,7 +38,8 @@ const (
 const passfileName = ".pgpass"
 
 // errFileWaits marks the error of a file that the driver opens and can wait for
-// without end: the DB is not opened with it, whatever the driver goes on without
+// without end, or reads whole whatever its length: the DB is not opened with it,
+// whatever the driver goes on without
 var errFileWaits = errors.New("the open of the file can wait without end")
 
 // errFileEmpty marks the error of a file that cannot be used and that the driver
@@ -54,6 +55,7 @@ const dbFileNotUsed = "db_file_not_used"
 const (
 	fileNotRegular      = "%s: the file is not a regular file"
 	fileWaits           = "%s: the file is a pipe or a device: the open of the DB can wait for it without end"
+	fileLong            = "%s: the file is longer than %d bytes: the driver reads a file of the TLS whole"
 	keyModeRefused      = "%s: the mode of the file is wider than 0600, or than 0640 for a file of root"
 	passfileModeRefused = "%s: the mode of the file is refused: 0600 is expected, and the group can read or write the file, others have a right to it, or its owner can execute it"
 	keyWithoutCert      = "%s: there is no certificate for the key: " + paramCert + " is not set, and "
@@ -208,7 +210,7 @@ func checkNamedRoot(params *pq.Config) error {
 	if params.SSLRootCert == "" || params.SSLRootCert == systemRoots {
 		return nil
 	}
-	return checkOpens(dataSourceFile(paramRoot, params.SSLRootCert))
+	return checkWhole(dataSourceFile(paramRoot, params.SSLRootCert))
 }
 
 // checkDefaultRoot checks that the driver does not wait for its default root
@@ -220,7 +222,7 @@ func checkDefaultRoot(params *pq.Config, home string) error {
 		return nil
 	}
 	root := dataSourceFile(paramRoot, params.SSLRootCert)
-	return onlyWaits(checkOpens(defaultFile(root, home, defaultRoot)))
+	return onlyWaits(checkWhole(defaultFile(root, home, defaultRoot)))
 }
 
 // clientCertificateError returns why the driver does not use the certificate
@@ -260,14 +262,14 @@ func clientCertificateError(params *pq.Config, home string) (missing bool, err e
 			return false, err
 		}
 	}
-	certErr := checkOpens(cert)
+	certErr := checkWhole(cert)
 	if certErr != nil && !errors.Is(certErr, errFileEmpty) {
 		return false, certErr
 	}
 	if key.Path == "" {
 		return false, errors.Errorf(noFolderForKey, cert.Name)
 	}
-	err = checkOpens(key)
+	err = checkWhole(key)
 	if err != nil {
 		return false, err
 	}
@@ -345,6 +347,30 @@ func checkOpens(file config.PathSetting) error {
 		return err
 	}
 	return closeFile(file, f)
+}
+
+// checkWhole is checkOpens for a file that the driver reads whole before it
+// looks at the content, as it does a file of the TLS: one that is longer than
+// config.MaxFile is not given to it. That error is marked with errFileWaits,
+// since the driver does not go on without such a file before it has read it.
+// The file of the passwords is not such a file: the driver reads it line by
+// line.
+func checkWhole(file config.PathSetting) error {
+	f, err := openFile(file)
+	if err != nil {
+		return err
+	}
+	info, err := f.Stat()
+	closeErr := closeFile(file, f)
+	switch {
+	case err != nil:
+		return unreadFile(file, err)
+	case closeErr != nil:
+		return closeErr
+	case info.Size() > config.MaxFile:
+		return errors.Mark(errors.Errorf(fileLong, file.Name, config.MaxFile), errFileWaits)
+	}
+	return nil
 }
 
 // openFile opens a file that the driver opens, or returns why the driver cannot

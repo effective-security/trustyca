@@ -177,8 +177,8 @@ func TestRegistry_AnswersUse(t *testing.T) {
 				got, err := r.entry(ctx, earlier(row), at, to)
 				requireUse(t, to, status, e, got, err)
 			}
-			b.mu.Lock()
-			r.leaveBuild(useIssuer, b)
+			require.NoError(t, b.take(ctx))
+			r.leaveBuild(useIssuer, b, true)
 			assert.Zero(t, r.Builds())
 			assert.Zero(t, r.Len())
 		})
@@ -202,7 +202,7 @@ func TestRegistry_AnswersUse(t *testing.T) {
 				// a request builds the issuer, and another one, which has
 				// the row before the change of its status, waits for it
 				b := r.joinBuild(useIssuer)
-				b.mu.Lock()
+				require.NoError(t, b.take(ctx))
 				done := make(chan answer, 1)
 				go func() {
 					got, err := r.entry(ctx, earlier(row), at, to)
@@ -215,7 +215,7 @@ func TestRegistry_AnswersUse(t *testing.T) {
 				// the build is kept: the request that waited finds the
 				// issuer in memory when it looks again
 				require.True(t, r.issuers.Add(useIssuer, e))
-				r.leaveBuild(useIssuer, b)
+				r.leaveBuild(useIssuer, b, true)
 				got := <-done
 				requireUse(t, to, status, e, got.entry, got.err)
 				assert.Zero(t, r.Builds())
@@ -263,7 +263,7 @@ func TestRegistry_Invalidate_Order(t *testing.T) {
 	})
 	require.True(t, dropped)
 	after := r.reading(useOrg)
-	assert.Equal(t, before.stripe, after.stripe)
+	assert.Equal(t, before.orgID, after.orgID)
 	assert.Equal(t, before.gen+1, after.gen, "and raised once")
 	if assert.True(t, r.mu.TryLock(), "the lock is released") {
 		r.mu.Unlock()

@@ -118,7 +118,7 @@ var (
 ```
 
 <a name="InvalidValue"></a>
-## func [InvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L497>)
+## func [InvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L507>)
 
 ```go
 func InvalidValue(err error) error
@@ -127,7 +127,7 @@ func InvalidValue(err error) error
 InvalidValue marks the error of a write as a value of the caller that the DB does not store; nil stays nil. The DB marks what it refuses: only a fake of the DB calls it.
 
 <a name="IsCanceled"></a>
-## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L525>)
+## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L535>)
 
 ```go
 func IsCanceled(ctx context.Context, err error) bool
@@ -136,7 +136,7 @@ func IsCanceled(ctx context.Context, err error) bool
 IsCanceled reports whether the call of the DB failed because its context ended, canceled or past its deadline; ctx is the one of the call. A failure of the DB after the context ended is not, nor is a statement that the DB canceled on its own.
 
 <a name="IsInvalidValue"></a>
-## func [IsInvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L503>)
+## func [IsInvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L513>)
 
 ```go
 func IsInvalidValue(err error) bool
@@ -145,7 +145,7 @@ func IsInvalidValue(err error) bool
 IsInvalidValue reports whether the DB refused a value of the caller: the model does not take it, or it is a text the encoding of the DB does not have
 
 <a name="IsNotFound"></a>
-## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L517>)
+## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L527>)
 
 ```go
 func IsNotFound(err error) bool
@@ -154,7 +154,7 @@ func IsNotFound(err error) bool
 IsNotFound reports whether the DB has no such row, by the type of its error and never by its text, as xdb.IsNotFoundError does
 
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L490>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L500>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
@@ -163,7 +163,7 @@ func IsUniqueViolation(err error, prefix string) bool
 IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix \(empty for any\), so that a caller maps a conflict without parsing the message
 
 <a name="NotFound"></a>
-## func [NotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L511>)
+## func [NotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L521>)
 
 ```go
 func NotFound(err error, table string, id any) error
@@ -172,7 +172,7 @@ func NotFound(err error, table string, id any) error
 NotFound returns the error of a read of one row as the provider returns it: the not\-found error of the table and the ID for sql.ErrNoRows, and any other error as it is, whatever its text says; nil stays nil. A service that reads a list for one row makes the error of a row that is not there with it.
 
 <a name="AuthorityTx"></a>
-## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L301>)
+## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L304>)
 
 AuthorityTx exposes the writes that can commit with a ceremony result.
 
@@ -181,7 +181,7 @@ type AuthorityTx = pgsql.AuthorityTx
 ```
 
 <a name="CaDb"></a>
-## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L312-L469>)
+## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L315-L479>)
 
 CaDb defines an interface for CRUD operations on the CA tables. Every mutation of an existing row names the org of the row, so a row of another org is not found or not deleted. State changes that must agree are one transaction: a certificate and its issue event, a root issuer and its trust anchor, a revocation and the certificate status, a CRL and the issuer's CRL number.
 
@@ -221,6 +221,13 @@ type CaDb interface {
     // DeleteIssuer deletes an issuer and its current CRL; the certificates
     // it issued are kept
     DeleteIssuer(ctx context.Context, orgID, id uint64) (int64, error)
+    // LockIssuerKeys holds, until the transaction of WithAuthorityTx ends,
+    // the locks of the key identifiers and of the keys of the rows: an
+    // operation that registers an issuer and its upstream CAs calls it
+    // first with all of them, so that two operations that need the same
+    // keys take the locks in one order and do not wait for each other. It
+    // fails outside a transaction
+    LockIssuerKeys(ctx context.Context, rows []*model.Issuer) error
     // RegisterUpstreamIssuers stores the upstream CAs of an org, the CAs
     // above one of its issuers whose keys are not in the deployment, as
     // External rows, and returns the ones it inserted; inside
@@ -347,7 +354,7 @@ type CaDb interface {
 ```
 
 <a name="CaReadonlyDb"></a>
-## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L169-L298>)
+## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L172-L301>)
 
 CaReadonlyDb defines an interface for Read operations on the CA tables: issuers, trust anchors, profiles, certificates, revocations and CRLs. Every row belongs to an org \(org\_id is NOT NULL\). A Get by ID returns the row of any scope and the caller verifies its org and project; a Find by label requires the org \(ErrOrgRequired\); a List names its org scope \(OrgID or AllOrgs\) or fails with ErrOrgScopeRequired.
 
@@ -485,7 +492,7 @@ type CaReadonlyDb interface {
 ```
 
 <a name="OrgsDb"></a>
-## type [OrgsDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L84-L161>)
+## type [OrgsDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L84-L164>)
 
 OrgsDb defines an interface for CRUD operations on Orgs
 
@@ -533,7 +540,10 @@ type OrgsDb interface {
     DeleteMember(ctx context.Context, r *query.DeleteMemberRequest) (int64, error)
 
     // CreateInvite creates or updates an invite for a user to join an org
-    // (empty ProjectID) or a project
+    // (empty ProjectID) or a project. The org must not be Inactive, and the
+    // project must be Active and of the org: otherwise the error is not
+    // found (IsNotFound) and nothing is stored, also when the scope is
+    // deleted beside the call (DeactivateOrg, DeactivateProject).
     CreateInvite(ctx context.Context, invite *model.Invite) (*model.Invite, error)
     // DeleteInviteByID deletes an invite by ID
     DeleteInviteByID(ctx context.Context, id uint64) (int64, error)
@@ -637,7 +647,7 @@ type OrgsReadonlyDb interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L576-L581>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L586-L591>)
 
 Provider provides complete DB access
 
@@ -651,7 +661,7 @@ type Provider interface {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L584>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L594>)
 
 ```go
 func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)
@@ -660,7 +670,7 @@ func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int,
 New creates a Provider instance
 
 <a name="StaleCrlError"></a>
-## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L305>)
+## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L308>)
 
 StaleCrlError is the ErrStaleCrlNumber of ImportCrl, with the number and the time of the last CRL that was imported for the upstream CA
 

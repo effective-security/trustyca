@@ -107,6 +107,8 @@ The CA lists order by id DESC, the events and the API keys by \(created\_at, id\
 - [func ListUnreportedCrls\(args ...any\) \(string, string\)](<#ListUnreportedCrls>)
 - [func LocationsArg\(locations \[\]string\) pq.StringArray](<#LocationsArg>)
 - [func LockAuthorityPolicy\(exclusive bool\) string](<#LockAuthorityPolicy>)
+- [func LockInviteOrg\(\) string](<#LockInviteOrg>)
+- [func LockInviteProject\(\) string](<#LockInviteProject>)
 - [func LockIssuerKey\(\) string](<#LockIssuerKey>)
 - [func LockIssuerSpki\(\) string](<#LockIssuerSpki>)
 - [func LockPendingCeremony\(args ...any\) \(string, string\)](<#LockPendingCeremony>)
@@ -465,7 +467,7 @@ func DeleteExpiredCertificates(args ...any) (string, string)
 DeleteExpiredCertificates returns SQL query to delete a batch of certificates that expired before a time; the revocations follow by cascade. The arguments are the time and the batch limit.
 
 <a name="DeleteInvite"></a>
-## func [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L132>)
+## func [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L156>)
 
 ```go
 func DeleteInvite(args ...any) (string, string)
@@ -636,7 +638,7 @@ func GetCrlsByIKIDs(args ...any) (string, string)
 GetCrlsByIKIDs returns SQL query to find the current CRLs of the issuers with the key identifiers; the argument is the array of IKIDs
 
 <a name="GetInvite"></a>
-## func [GetInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L52>)
+## func [GetInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L76>)
 
 ```go
 func GetInvite(args ...any) (string, string)
@@ -717,7 +719,7 @@ func GetNextUpstreamIssuer(args ...any) (string, string)
 GetNextUpstreamIssuer returns SQL query to list the rows other orgs have of an upstream CA, oldest first: the first one keeps the CRL when a row is removed. The arguments are the key identifier and the ID of the row that goes.
 
 <a name="GetOrgInvites"></a>
-## func [GetOrgInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L66>)
+## func [GetOrgInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L90>)
 
 ```go
 func GetOrgInvites(args ...any) (string, string)
@@ -807,7 +809,7 @@ func GetUserBy(args ...any) (string, string)
 GetUserBy returns SQL query with where clause by column name
 
 <a name="GetUserInvites"></a>
-## func [GetUserInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L84>)
+## func [GetUserInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L108>)
 
 ```go
 func GetUserInvites(args ...any) (string, string)
@@ -1048,6 +1050,24 @@ func LockAuthorityPolicy(exclusive bool) string
 ```
 
 LockAuthorityPolicy locks the org before reading either policy. Operations can share the lock, but a change of what they check, a policy, a key provider or a profile, requires exclusive access.
+
+<a name="LockInviteOrg"></a>
+## func [LockInviteOrg](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L40>)
+
+```go
+func LockInviteOrg() string
+```
+
+LockInviteOrg returns the statement that holds, until its transaction ends, a share lock of the row of an org that is not deleted, and returns no row for any other: its parameters are the ID of the org and the Inactive status. The deletion of the org changes that row, so it waits for the invitation that holds the lock, and an invitation that comes second finds the org deleted.
+
+<a name="LockInviteProject"></a>
+## func [LockInviteProject](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L50>)
+
+```go
+func LockInviteProject() string
+```
+
+LockInviteProject is LockInviteOrg for the project of an invitation: the row of an Active project of the org. Its parameters are the IDs of the org and of the project, and the Active status.
 
 <a name="LockIssuerKey"></a>
 ## func [LockIssuerKey](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/upstream.go#L29>)
@@ -1322,7 +1342,7 @@ func SyncUpstreamCrlNumber() string
 SyncUpstreamCrlNumber returns SQL query to give the new row of an upstream CA the number of the CRL the deployment has of it. The argument is the issuer ID.
 
 <a name="TakeInvite"></a>
-## func [TakeInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L96>)
+## func [TakeInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L120>)
 
 ```go
 func TakeInvite(args ...any) (string, string)
@@ -1730,7 +1750,7 @@ func (r *DeleteExpiredCertificatesRequest) Validate() error
 Validate returns error if the request is not valid
 
 <a name="DeleteInviteRequest"></a>
-## type [DeleteInviteRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L110-L115>)
+## type [DeleteInviteRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L134-L139>)
 
 DeleteInviteRequest defines request to delete invites. ProjectID deletes the Project scope invite of the project; Scope Org deletes the Org scope invite only; otherwise invites of all scopes matching OrgID and Email are deleted.
 
@@ -1744,7 +1764,7 @@ type DeleteInviteRequest struct {
 ```
 
 <a name="DeleteInviteRequest.QueryParams"></a>
-### func \(\*DeleteInviteRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L118>)
+### func \(\*DeleteInviteRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L142>)
 
 ```go
 func (r *DeleteInviteRequest) QueryParams() xdb.QueryParams
@@ -1902,7 +1922,7 @@ func (r *GetCeremonyApprovalsRequest) Validate() error
 Validate requires an org unless the caller explicitly selected every org.
 
 <a name="GetInviteRequest"></a>
-## type [GetInviteRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L36-L40>)
+## type [GetInviteRequest](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L60-L64>)
 
 GetInviteRequest defines request to get an invite by org, scope and email. ProjectID 0 is the Org scope invite.
 
@@ -1915,7 +1935,7 @@ type GetInviteRequest struct {
 ```
 
 <a name="GetInviteRequest.QueryParams"></a>
-### func \(\*GetInviteRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L43>)
+### func \(\*GetInviteRequest\) [QueryParams](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/query/invite.go#L67>)
 
 ```go
 func (r *GetInviteRequest) QueryParams() xdb.QueryParams

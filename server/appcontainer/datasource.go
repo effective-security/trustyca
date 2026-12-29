@@ -69,8 +69,21 @@ type dataSource struct {
 	misplaced bool
 }
 
+// sourceValues returns what resolves the source of the address of the DB: as
+// configloader.ResolveValue does, but a file that the source names with
+// file:// is not waited for and is a regular one of config.MaxFile at most
+// (config.ReadValueFile)
+func sourceValues() *configloader.Expander {
+	return &configloader.Expander{
+		SecretProvider: configloader.SecretProviderInstance,
+		ReadFile:       config.ReadValueFile,
+	}
+}
+
 // checkSQL checks what the `sql` section names before the DB is opened: the
-// form of the name of the folder of the migrations (config.CheckPath), and
+// form of the name of the folder of the migrations (config.CheckPath), that
+// its migrations, which a library reads by their names, are no pipe, no
+// device and no longer than config.MaxFile (config.CheckFolder), and
 // that the address of the DB is one that the driver accepts, with files that
 // have the form of a path and that the driver can use (checkConnectionFiles,
 // which logs the ones that the driver goes on without). A service that it names
@@ -83,13 +96,23 @@ func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 	if err != nil {
 		return nil, err
 	}
+	// the migrations are read by their names
+	err = config.CheckFolder(config.PathSetting{
+		Name: settingMigrationsDir,
+		Path: cfg.SQL.MigrationsDir,
+	}, config.MaxFile, source.Regex.MatchString)
+	if err != nil {
+		return nil, err
+	}
 	// as xdb.Open does, which reads a source that gives the name of another
-	// one; for the address that is returned it has nothing to read
-	value, err := configloader.ResolveValue(cfg.SQL.DataSource)
+	// one; for the address that is returned it has nothing to read. A file
+	// that a source names is read with the check of config.ReadValueFile.
+	sources := sourceValues()
+	value, err := sources.ResolveValue(cfg.SQL.DataSource)
 	if err != nil {
 		return nil, errors.WithMessage(err, settingDataSource)
 	}
-	value, err = configloader.ResolveValue(trimDataSource(value))
+	value, err = sources.ResolveValue(trimDataSource(value))
 	if err != nil {
 		return nil, errors.WithMessage(err, settingDataSource)
 	}

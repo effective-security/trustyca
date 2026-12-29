@@ -633,6 +633,8 @@ func (f *fakeDb) setIssuerKey(id xdb.ID, key *model.Issuer) {
 	m := f.issuers[id.UInt64()]
 	m.KeyID = key.KeyID
 	m.KeyProtected = key.KeyProtected
+	// a later version of the row, as every update of the DB makes
+	m.UpdatedAt = xdb.UTC(m.UpdatedAt.UTC().Add(time.Millisecond))
 }
 
 // setIssuerStatus changes the status of a stored issuer

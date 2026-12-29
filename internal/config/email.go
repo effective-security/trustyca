@@ -7,6 +7,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 )
 
@@ -37,13 +38,34 @@ func ProviderIDs() []string {
 	return ids
 }
 
+// loadOAuth2Config reads the file of the OAuth2 clients as
+// oauth2client.LoadConfig does, with one difference: a file that a value of
+// it names with file:// is read by ReadValueFile, which does not wait for a
+// pipe. The caller checked the file itself (CheckFile).
+func loadOAuth2Config(file string) (*oauth2client.Config, error) {
+	cfg := new(oauth2client.Config)
+	if file == "" {
+		return cfg, nil
+	}
+	values := &configloader.Expander{
+		SecretProvider: configloader.SecretProviderInstance,
+		ReadFile:       ReadValueFile,
+	}
+	err := values.UnmarshalAndExpand(file, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
 // LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients,
 // with their emails and domains in the form of NormalEmail, however the file
 // writes them: oauth2client.Provider compares them exactly with the address of
 // a login. Two enabled clients that list one entry, in whatever spelling, are an
 // error, and so is a client, enabled or not, whose provider_id is not one of
 // ProviderIDs. An empty file name has no clients, and a name that cannot be a path
-// is refused before it is read (CheckPath). The error of a file that cannot
+// is refused before it is read (CheckPath), as is a file that is a pipe or a
+// device or longer than MaxFile (CheckFile). The error of a file that cannot
 // be read has the setting and the cause without the name (UnreadPathError):
 // the file has the secrets of the clients, and one written where its name
 // belongs can be one line.
@@ -52,7 +74,14 @@ func LoadOAuth2Clients(file string) (*oauth2client.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := oauth2client.LoadConfig(file)
+	err = CheckFile(PathSetting{
+		Name: oauth2ClientsSetting,
+		Path: file,
+	}, MaxFile)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := loadOAuth2Config(file)
 	if err != nil {
 		var perr *fs.PathError
 		if errors.As(err, &perr) && perr.Path == file {
