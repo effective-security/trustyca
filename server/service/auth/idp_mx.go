@@ -70,15 +70,18 @@ var mxProviders = []struct {
 // idpFromMX returns the identity provider that receives the mail of the
 // domain of the address: the one of its most preferred mail exchanger that
 // belongs to a provider of mxProviders. pb.IDP_Undefined with no error says
-// that none of the mail exchangers of the domain is of a known provider, or
-// that the DNS says it has none (net.DNSError.IsNotFound). An error is a DNS
+// that none of the mail exchangers of the domain is of a known provider, that
+// the DNS says it has none (net.DNSError.IsNotFound), or that the text is no
+// address and names no domain to ask for (emailDomain). An error is a DNS
 // that did not answer the question: a resolver that fails or does not answer,
-// or the limit of the query. The query is bounded by mxLookupTimeout; a nil lookup is the
-// resolver of the host.
+// or the limit of the query. The query is bounded by mxLookupTimeout; a nil
+// lookup is the resolver of the host.
 func idpFromMX(ctx context.Context, lookup mxLookup, email string) (pb.IDP_Enum, error) {
 	domain, err := emailDomain(email)
 	if err != nil {
-		return pb.IDP_Undefined, err
+		// no address names no domain, and no provider receives its mail:
+		// the DNS was not asked, so this is no failure of a lookup
+		return pb.IDP_Undefined, nil
 	}
 	if lookup == nil {
 		lookup = resolveMX
@@ -154,8 +157,9 @@ func (s *Service) mxClients() map[pb.IDP_Enum]*oauth2client.Client {
 
 // clientForMX returns the client of the identity provider that receives the
 // mail of the domain of the address, or nil: the mail is with no known
-// provider, the domain has no mail exchangers, or the provider is not
-// configured or is limited to the domains of its own configuration. A lookup
+// provider, the domain has no mail exchangers, the text is no address, or the
+// provider is not configured or is limited to the domains of its own
+// configuration. A lookup
 // that failed says nothing of the domain: it is errLoginUnavailable
 // (admissionUnavailable), as a DB that cannot say whether the address is
 // admitted, and nothing is remembered for the address, so the next login

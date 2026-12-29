@@ -8,6 +8,8 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
+	"github.com/effective-security/trustyca/internal/db"
+	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/privpb"
 	"github.com/effective-security/trustyca/server/service/backend"
@@ -115,4 +117,55 @@ func TestService_DestroyKeyFirst_EndToEnd(t *testing.T) {
 		archivedEvent,
 		`issuer "` + keptRootLabel + `" updated: status Destroyed; its key was removed from the key provider "` + keptKMSName + `"`,
 	}, updates())
+}
+
+// poolWatch is the database of an instance that counts the reads of a key
+// provider that are made on the connections of the pool while one of its
+// authority transactions is open: such a read waits for a second connection
+// while the transaction holds the first, so with a pool that has a limit the
+// operations that run together wait for each other
+type poolWatch struct {
+	db.Provider
+	open  atomic.Int32
+	reads atomic.Int32
+}
+
+func (w *poolWatch) WithAuthorityTx(ctx context.Context, orgID uint64, exclusive bool, run func(db.AuthorityTx) error) error {
+	return w.Provider.WithAuthorityTx(ctx, orgID, exclusive, func(tx db.AuthorityTx) error {
+		w.open.Add(1)
+		defer w.open.Add(-1)
+		return run(tx)
+	})
+}
+
+func (w *poolWatch) GetKeyProvider(ctx context.Context, orgID, id uint64) (*model.KeyProvider, error) {
+	if w.open.Load() > 0 {
+		w.reads.Add(1)
+	}
+	return w.Provider.GetKeyProvider(ctx, orgID, id)
+}
+
+// TestService_DestroyKey_ProviderBeforeTx destroys an issuer whose key is in
+// a key provider of its org, on an instance that does not have the provider
+// in memory: the row of the provider is read before the transaction of the
+// operation, not on another connection while it is open
+func TestService_DestroyKey_ProviderBeforeTx(t *testing.T) {
+	e := newOrgProvidersEnv(t)
+	first := e.instance(t, true)
+	o := e.org(t, first, "Cold Keys")
+	own := awsProvider(t, first, o, ownProvider, accountAKey)
+	root, err := first.RegisterIssuer(o.ctx, rootRequest("COLD_ROOT", ownProvider))
+	require.NoError(t, err)
+	require.Equal(t, own.ID, root.KeyProviderID)
+	_, err = first.UpdateIssuer(o.ctx, &privpb.UpdateIssuerRequest{ID: root.ID, Status: pb.IssuerStatus_Archived})
+	require.NoError(t, err)
+
+	watched := *e
+	watch := &poolWatch{Provider: e.provider}
+	watched.provider = watch
+	cold := watched.instance(t, true)
+	destroyed, err := cold.UpdateIssuer(o.ctx, &privpb.UpdateIssuerRequest{ID: root.ID, Status: pb.IssuerStatus_Destroyed})
+	require.NoError(t, err)
+	assert.Equal(t, pb.IssuerStatus_Destroyed, destroyed.Status)
+	assert.Zero(t, watch.reads.Load(), "reads of the key provider beside an open transaction")
 }

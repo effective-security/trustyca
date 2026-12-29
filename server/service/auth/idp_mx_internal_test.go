@@ -197,8 +197,12 @@ func Test_idpFromMX(t *testing.T) {
 			assert.Fail(t, "nothing to look up")
 			return nil, nil
 		}
-		idp, err := idpFromMX(t.Context(), lookup, "example.com")
-		assert.EqualError(t, err, "invalid email")
-		assert.Equal(t, pb.IDP_Undefined, idp)
+		// no address: it names no domain to ask the DNS for, which is no
+		// failure of a lookup
+		for _, email := range []string{"example.com", "@example.com", "a@b@example.com"} {
+			idp, err := idpFromMX(t.Context(), lookup, email)
+			assert.NoError(t, err, email)
+			assert.Equal(t, pb.IDP_Undefined, idp, email)
+		}
 	})
 }

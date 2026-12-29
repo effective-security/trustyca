@@ -86,7 +86,9 @@ type issuerKeyUse struct {
 // locks are taken in one order whatever the order of the rows: the key
 // identifiers first, then the keys, each in the order of its values, so two
 // transactions that take the locks of the same rows do not wait for each
-// other. A lock that the transaction has is taken again at no cost.
+// other. That holds for the first locks of a transaction: one that needs the
+// locks of more rows later takes them all at first (LockIssuerKeys). A lock
+// that the transaction has is taken again at no cost.
 func (p *Provider) lockIssuerKeys(ctx context.Context, rows ...*model.Issuer) error {
 	skids := make([]string, len(rows))
 	spkis := make([]string, len(rows))
@@ -115,6 +117,24 @@ func (p *Provider) lockIssuerKeys(ctx context.Context, rows ...*model.Issuer) er
 		}
 	}
 	return nil
+}
+
+// LockIssuerKeys holds the locks of the key identifiers and of the keys of
+// the rows until the transaction of the provider ends. An operation that
+// registers an issuer and the CAs above it takes the locks of all of them
+// here, before the first one is registered: RegisterIssuer, ActivateIssuer
+// and RegisterUpstreamIssuers each take the locks of their own rows in the
+// one order (lockIssuerKeys), and taken apart the key of the issuer is held
+// when the key identifiers of the CAs above it are asked for, which is the
+// other order. Two operations that need the same keys, as the ones of a CA
+// and of a CA below it whose chain names its key by another identifier,
+// would then wait for each other until the database ends one of them. It
+// fails outside a transaction, where the locks would be released at once.
+func (p *Provider) LockIssuerKeys(ctx context.Context, rows []*model.Issuer) error {
+	if p.tx == nil {
+		return errors.New("the locks of issuer keys are held by a transaction")
+	}
+	return p.lockIssuerKeys(ctx, rows...)
 }
 
 // lockIssuerKey holds the locks of the key identifier and of the key of the

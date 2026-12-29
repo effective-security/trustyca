@@ -267,6 +267,31 @@ func TestAuthProviderForEmail_MX(t *testing.T) {
 		assert.Equal(t, 1, mx.count(domain))
 	})
 
+	t.Run("no_address", func(t *testing.T) {
+		registerGoogle(t, shared)
+		domain := newDomain()
+		allowDomains(t, domain)
+		mx.set(domain, googleMX)
+
+		// what was typed names an allowed domain and is no address: the DNS
+		// is not asked, and it is a refusal as any other, not a failure for
+		// the caller to repeat
+		for _, email := range []string{"@" + domain, "a@b@" + domain} {
+			_, err := service.GetProviders(t.Context(), &pb.AuthProvidersRequest{Email: email})
+			assert.EqualError(t, err, noProvider(email), email)
+
+			w := httptest.NewRecorder()
+			service.AuthorizeHandler()(w, httptest.NewRequest(http.MethodGet, authorizeURL(url.Values{
+				"idpuser.email": {email},
+				"redirect_uri":  {consoleRedirect},
+				"response_type": {pb.OAuthResponseTypeToken},
+			}), nil), nil)
+			assert.Equal(t, http.StatusForbidden, w.Code, "%s: %s", email, w.Body.String())
+			assert.Contains(t, w.Body.String(), restrictedLogin)
+		}
+		assert.Zero(t, mx.count(domain))
+	})
+
 	t.Run("not_admitted", func(t *testing.T) {
 		registerGoogle(t, shared)
 		domain := newDomain()

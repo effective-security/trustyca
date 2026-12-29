@@ -344,6 +344,13 @@ type CaDb interface {
 	// DeleteIssuer deletes an issuer and its current CRL; the certificates
 	// it issued are kept
 	DeleteIssuer(ctx context.Context, orgID, id uint64) (int64, error)
+	// LockIssuerKeys holds, until the transaction of WithAuthorityTx ends,
+	// the locks of the key identifiers and of the keys of the rows: an
+	// operation that registers an issuer and its upstream CAs calls it
+	// first with all of them, so that two operations that need the same
+	// keys take the locks in one order and do not wait for each other. It
+	// fails outside a transaction
+	LockIssuerKeys(ctx context.Context, rows []*model.Issuer) error
 	// RegisterUpstreamIssuers stores the upstream CAs of an org, the CAs
 	// above one of its issuers whose keys are not in the deployment, as
 	// External rows, and returns the ones it inserted; inside

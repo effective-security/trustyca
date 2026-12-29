@@ -95,6 +95,60 @@ func expectActivate(tca *testCA, times int) {
 		}).Times(times)
 }
 
+// TestService_Upstream_KeysLockedFirst covers the order of an operation that
+// registers an issuer under the CAs of another tier: the locks of the keys of
+// the issuer and of those CAs are taken together, before the issuer is
+// stored. Taken by each registration apart, the locks of two operations that
+// need the same keys are asked for in two orders.
+func TestService_Upstream_KeysLockedFirst(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	tca := newTestCA(t, ctrl)
+	svc := tca.service()
+	admin := testCtx(orgAdminUser, "1")
+	// locked checks the locks when the issuer under the tier is stored
+	locked := func(tier *offlineTier) func(m *model.Issuer) {
+		return func(m *model.Issuer) {
+			assert.True(t, tca.rows.keysLocked(
+				m.Skid,
+				certutil.GetSubjectKeyID(tier.l1.Cert),
+				certutil.GetSubjectKeyID(tier.root.Cert),
+			), "the keys of %s and of the CAs above it are locked", m.Label)
+		}
+	}
+
+	activated := newOfflineTier(t, "Locked Activation")
+	check := locked(activated)
+	pending := tca.newPending(t, testOrgID(), xdb.ID(0), "LOCKED")
+	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, m *model.Issuer) (*model.Issuer, error) {
+			check(m)
+			return tca.rows.update(m.ID, func(r *model.Issuer) {
+				*r = *m
+				r.Status = pb.IssuerStatus_Active
+				r.CsrPem = ""
+			}), nil
+		})
+	_, err := svc.ActivateIssuer(admin, activated.activation(t, pending))
+	require.NoError(t, err)
+	assert.Len(t, tca.rows.upstream(testOrgID()), 2)
+
+	imported := newOfflineTier(t, "Locked Import")
+	issuing := testutils.NewTestCA(t, "Locked Import Issuing", imported.l1)
+	storeIssuer(tca, locked(imported))
+	_, err = svc.ImportIssuer(admin, &privpb.ImportIssuerRequest{
+		Label:         "LOCKED_BYO",
+		Type:          pb.AuthorityType_Issuing,
+		Certificate:   testutils.CertPEM(issuing.Cert),
+		Intermediates: testutils.CertPEM(imported.l1.Cert),
+		Root:          testutils.CertPEM(imported.root.Cert),
+		KeyPem:        keyPEM(t, issuing.Key),
+	})
+	require.NoError(t, err)
+	assert.Len(t, tca.rows.upstream(testOrgID()), 4)
+}
+
 // TestService_Upstream_Activate covers the upstream CAs of an org: the CAs
 // above an issuer it activates whose keys the deployment does not have are
 // registered with it, once for the org, and orgs under the same CA have a

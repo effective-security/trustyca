@@ -3,6 +3,7 @@ package pgsql_test
 import (
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db"
@@ -158,4 +159,64 @@ func Test_UpstreamIssuers_KeyRace(t *testing.T) {
 		_, err := provider.GetIssuerBySKID(ctx, rows[lost].Skid)
 		assert.ErrorContains(t, err, "record not found", "one certificate for the key")
 	}
+}
+
+// Test_LockIssuerKeys covers the locks that an operation takes for an issuer
+// and the CAs above it before it registers either: its transaction holds
+// them, so another one that registers one of the keys waits for it to end
+func Test_LockIssuerKeys(t *testing.T) {
+	_, org := setupOwnerAndOrg(t, "Test_LockIssuerKeys")
+	_, other := setupOwnerAndOrg(t, "Test_LockIssuerKeys Other")
+
+	root := testutils.NewTestCA(t, "Lock Keys Root", nil)
+	l1 := testutils.NewTestCA(t, "Lock Keys L1", root)
+	rows := []*model.Issuer{
+		newTestIssuer(org.ID, xdb.ID(0), "LOCKED_KEYS", l1, pb.AuthorityType_Intermediate, xdb.ID(0)),
+		newUpstreamIssuer(org.ID, root),
+	}
+
+	// the locks last as long as a transaction: there is none here
+	err := provider.LockIssuerKeys(ctx, rows)
+	assert.EqualError(t, err, "the locks of issuer keys are held by a transaction")
+
+	done := make(chan error, 1)
+	var stored []*model.Issuer
+	t.Cleanup(func() {
+		for _, row := range stored {
+			_, _ = provider.DeleteIssuer(ctx, row.OrgID.UInt64(), row.ID.UInt64())
+		}
+	})
+	err = provider.WithAuthorityTx(ctx, org.ID.UInt64(), false, func(tx db.AuthorityTx) error {
+		var pid int
+		err := tx.(db.Provider).QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&pid)
+		if err != nil {
+			return err
+		}
+		err = tx.LockIssuerKeys(ctx, rows)
+		if err != nil {
+			return err
+		}
+		// taken again by the registrations of the operation, at no cost
+		err = tx.LockIssuerKeys(ctx, rows[1:])
+		if err != nil {
+			return err
+		}
+
+		// another org registers the root as its upstream CA
+		go func() {
+			var err error
+			stored, err = provider.RegisterUpstreamIssuers(ctx, []*model.Issuer{newUpstreamIssuer(other.ID, root)})
+			done <- err
+		}()
+		require.Eventually(t, func() bool {
+			var waiting bool
+			err := provider.QueryRowContext(ctx, blockedByQuery, pid).Scan(&waiting)
+			return err == nil && waiting
+		}, 10*time.Second, 5*time.Millisecond, "the registration waits for the key of the root")
+		return nil
+	})
+	require.NoError(t, err)
+	require.NoError(t, <-done)
+	require.Len(t, stored, 1)
+	assert.Equal(t, rows[1].Skid, stored[0].Skid)
 }

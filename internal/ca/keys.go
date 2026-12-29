@@ -806,27 +806,50 @@ func gcpLabel(prefix string) string {
 // says that the key is still in the provider: ErrKeysNotManaged for a
 // provider that removes no keys, else the failure of the provider.
 func (k *Keys) Destroy(ctx context.Context, m *model.Issuer) error {
+	remove, err := k.Removal(ctx, m)
+	if err != nil || remove == nil {
+		return err
+	}
+	return remove(ctx)
+}
+
+// KeyRemoval removes the key of an issuer from the crypto provider that
+// Keys.Removal found for it, with the errors of Keys.Destroy. It asks the
+// provider only: it reads no row.
+type KeyRemoval func(ctx context.Context) error
+
+// Removal finds the crypto provider that has the key of an issuer and returns
+// the removal of the key from it, which is what Destroy runs; nil for a
+// software key. A key provider of an org that is not in memory is read from
+// its row here, so a caller that removes the key inside a transaction asks
+// for the removal before it opens one: the read would take another
+// connection while the transaction holds its own. The errors are those of
+// Destroy for a provider that is not found or removes no keys
+// (ErrKeysNotManaged).
+func (k *Keys) Removal(ctx context.Context, m *model.Issuer) (KeyRemoval, error) {
 	if !IsKeyURI(m.KeyID) {
-		return nil
+		return nil, nil
 	}
 	puri, err := cryptoprov.ParsePrivateKeyURI(m.KeyID)
 	if err != nil {
-		return errors.WithMessagef(err, "invalid key URI of issuer %s", idString(m.ID))
+		return nil, errors.WithMessagef(err, "invalid key URI of issuer %s", idString(m.ID))
 	}
 	prov, err := k.cryptoProviderOf(ctx, m, puri)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	km, err := keyManager(prov)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	keyID := puri.ID()
-	err = km.DestroyKey(ctx, keyID)
-	if err != nil && !keyGone(ctx, km, keyID, err) {
-		return errors.WithMessagef(err, "unable to destroy key of issuer %s", idString(m.ID))
-	}
-	return nil
+	keyID, issuerID := puri.ID(), idString(m.ID)
+	return func(ctx context.Context) error {
+		err := km.DestroyKey(ctx, keyID)
+		if err != nil && !keyGone(ctx, km, keyID, err) {
+			return errors.WithMessagef(err, "unable to destroy key of issuer %s", issuerID)
+		}
+		return nil
+	}, nil
 }
 
 // keyGone reports whether a key that the provider did not destroy, for the

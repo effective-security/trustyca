@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -62,6 +63,23 @@ func upstreamIssuers(ctx context.Context, row *model.Issuer) ([]*model.Issuer, e
 // another method, which a certificate that was signed elsewhere may have
 func issuerKeyTaken(err error) bool {
 	return db.IsUniqueViolation(err, db.UniqueIssuerSkid) || db.IsUniqueViolation(err, db.UniqueIssuerSpki)
+}
+
+// lockIssuerKeys takes the locks of the keys of an issuer and of its upstream
+// CAs together, first in the transaction of the operation that registers
+// them: taken by each registration apart, the locks of two operations that
+// need the same keys are asked for in two orders, and the database ends one
+// of the operations (db.LockIssuerKeys). An issuer with no upstream CA takes
+// its locks when it is registered.
+func lockIssuerKeys(ctx context.Context, tx db.AuthorityTx, row *model.Issuer, upstream []*model.Issuer) error {
+	if len(upstream) == 0 {
+		return nil
+	}
+	err := tx.LockIssuerKeys(ctx, slices.Concat([]*model.Issuer{row}, upstream))
+	if err != nil {
+		return shared.CallError(ctx, err, "failed to lock the keys of the issuer")
+	}
+	return nil
 }
 
 // registerUpstream stores the upstream CAs of an issuer in the transaction
