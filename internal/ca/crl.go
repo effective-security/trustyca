@@ -595,7 +595,8 @@ func renewalOf(id xdb.ID, label string, cfg *pb.IssuerConfig) (time.Duration, er
 // entries: the revocations of the certificates of the issuer that are still
 // valid at the time, with their reason codes. The CRL is valid for the CRL
 // expiry of the issuer settings, capped at the expiry of the issuer
-// certificate.
+// certificate. A CRL that the certificate of the issuer does not verify is
+// not returned (checkCrlSignature).
 func (p *CrlPublisher) buildCrl(ctx context.Context, issuer *authority.Issuer, row *model.Issuer, number int64, now time.Time) (*model.Crl, int, error) {
 	entries, err := p.crlEntries(ctx, row.Skid, now)
 	if err != nil {
@@ -619,6 +620,10 @@ func (p *CrlPublisher) buildCrl(ctx context.Context, issuer *authority.Issuer, r
 	if err != nil {
 		return nil, 0, errors.WithMessagef(err, "unable to sign CRL of issuer %s", idString(row.ID))
 	}
+	err = checkCrlSignature(der, cert)
+	if err != nil {
+		return nil, 0, errors.WithMessagef(err, "CRL of issuer %s", idString(row.ID))
+	}
 	return &model.Crl{
 		OrgID:      row.OrgID,
 		ProjectID:  row.ProjectID,
@@ -630,6 +635,25 @@ func (p *CrlPublisher) buildCrl(ctx context.Context, issuer *authority.Issuer, r
 		Issuer:     row.Subject,
 		Pem:        string(pem.EncodeToMemory(&pem.Block{Type: CrlPEMType, Bytes: der})),
 	}, len(entries), nil
+}
+
+// checkCrlSignature verifies a CRL that was just signed with the key of the
+// certificate of its issuer; a CRL that it does not verify is
+// ErrKeyNotOfCertificate. The build of an issuer compares the key of its
+// signer with its certificate (createIssuer), and an issuer in memory keeps
+// that signer: one that signs by a reference signs with another key when the
+// reference comes to give one, and the standard library checks a signature
+// with the public key that the signer has, not with the certificate.
+func checkCrlSignature(der []byte, cert *x509.Certificate) error {
+	list, err := x509.ParseRevocationList(der)
+	if err != nil {
+		return errors.WithMessage(err, "unable to parse the signed CRL")
+	}
+	err = cert.CheckSignature(list.SignatureAlgorithm, list.RawTBSRevocationList, list.Signature)
+	if err != nil {
+		return errors.Wrapf(ErrKeyNotOfCertificate, "the signature does not verify: %s", err.Error())
+	}
+	return nil
 }
 
 // crlEntries lists the revocations of the issuer whose certificate is valid

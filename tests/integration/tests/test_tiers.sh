@@ -31,6 +31,9 @@ CEREMONY_EXECUTED=6
 ISSUER_PENDING=1
 ISSUER_ACTIVE=2
 ISSUER_ARCHIVED=3
+# pb.KeyProviderKind
+KEY_PROVIDER_KMS=1
+KEY_PROVIDER_PKCS11=2
 ISSUER_EXTERNAL=5
 # the mode of an address the server configures nothing for
 TIER_URL_UNCONFIGURED=1
@@ -80,10 +83,12 @@ assert_eq "$ROOT_ORG" "$(on_offline org_of viewer)" "org after accepting the inv
 on_offline login viewer || return 1
 assert_eq "$ROOT_ORG" "$(on_offline org_of viewer)" "org of a returning member"
 
-info "the key provider of the offline instance takes the keys of the tiers that sign CAs"
+info "the key providers of the offline instance take the keys of the tiers that sign CAs: a PKCS#11 token, then its KMS"
 providers=$(offline_ctl operator --o json ca providers --org "$ROOT_ORG" 2>&1) ||
     fail "ca providers on the offline instance failed: ${providers}"
-assert_eq "offline" "$(jq -r '[.Providers[].Name] | join(",")' <<<"$providers")" "the key providers of the offline instance"
+assert_eq "hsm,offline" "$(jq -r '[.Providers[].Name] | join(",")' <<<"$providers")" "the key providers of the offline instance"
+assert_eq "SoftHSM,AWSKMS" "$(jq -r '[.Providers[].Manufacturer] | join(",")' <<<"$providers")" "what holds the keys of the key providers"
+assert_eq "$KEY_PROVIDER_PKCS11,$KEY_PROVIDER_KMS" "$(jq -r '[.Providers[].Kind] | map(tostring) | join(",")' <<<"$providers")" "the kinds of the key providers"
 assert_fails_with "the key of an issuing CA on the offline instance" "key provider" \
     offline_ctl operator ca issuer register --org "$ROOT_ORG" --label issuing --type Issuing --cn "CI Misplaced CA"
 
@@ -171,7 +176,7 @@ assert_eq "$(email_of operator)" "$(jq -r '.Approvals[0].Email' <<<"$ceremony")"
 # what a reviewer compares: the certificate that would be signed
 assert_contains "$(jq -r '.Preview.Subject' <<<"$ceremony")" "CN=CI Offline Root CA" "the subject of the preview"
 assert_eq "true" "$(jq -r '.Preview.IsCA' <<<"$ceremony")" "the preview of a CA"
-assert_eq "offline" "$(jq -r '.Preview.KeyProvider' <<<"$ceremony")" "the key provider of the preview"
+assert_eq "hsm" "$(jq -r '.Preview.KeyProvider' <<<"$ceremony")" "the key provider of the preview"
 # nothing was made
 issuers=$(offline_ctl operator --o json ca issuer list --org "$ROOT_ORG")
 assert_eq "0" "$(jq -r '.Issuers // [] | length' <<<"$issuers")" "issuers before the ceremony is executed"
@@ -197,7 +202,7 @@ ROOT_SKID=$(jq -r '.Issuer.SKID' <<<"$executed")
 ROOT_SHA256=$(jq -r '.Issuer.Sha256' <<<"$executed")
 assert_eq "$ROOT_ID" "$(jq -r '.Ceremony.RefID' <<<"$executed")" "what the ceremony made"
 assert_eq "$ISSUER_ACTIVE" "$(jq -r '.Issuer.Status' <<<"$executed")" "the status of the root"
-assert_eq "offline" "$(jq -r '.Issuer.KeyProvider' <<<"$executed")" "the key provider of the root"
+assert_eq "hsm" "$(jq -r '.Issuer.KeyProvider' <<<"$executed")" "the key provider of the root"
 assert_fails_with "a second execution" "the ceremony is Executed" \
     offline_ctl operator ca ceremony execute --org "$ROOT_ORG" "$ROOT_CEREMONY"
 
@@ -225,6 +230,7 @@ executed=$(approve_and_execute "$ceremony" 2>&1) || fail "the ceremony of the L1
 L1_ID=$(jq -r '.Issuer.ID' <<<"$executed")
 L1_SKID=$(jq -r '.Issuer.SKID' <<<"$executed")
 assert_eq "$ISSUER_ACTIVE" "$(jq -r '.Issuer.Status' <<<"$executed")" "the status of the L1 CA"
+assert_eq "hsm" "$(jq -r '.Issuer.KeyProvider' <<<"$executed")" "the key provider of the L1 CA"
 
 # ---------------------------------------------------------------------------
 # the online instance: the issuing CA of a tenant asks for its certificate

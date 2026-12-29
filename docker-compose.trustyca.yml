@@ -129,10 +129,12 @@ services:
   # SoftHSM v2 with the post-quantum algorithms ML-DSA, ML-KEM and SLH-DSA
   # (https://github.com/effective-security/softhsm2pqc). A PKCS#11 module is
   # loaded into the process that uses it, so this is not a service to connect
-  # to and it is never started: scripts/config-softhsm.sh runs it once to copy
-  # the module and softhsm2-util out of the image into ~/.xpki/softhsm2pqc and
-  # creates the token there. The profile keeps `docker compose up` from
-  # starting it.
+  # to and it is never started: `make hsmconfig` copies the module and
+  # softhsm2-util out of this image into ~/.trustyca/softhsm and creates a
+  # token there, with `hsm-tool softhsm install` (README.md, SoftHSM), and
+  # tests/integration/setup.sh does the same for its offline instance. The
+  # entry is the one place that names the version. The profile keeps
+  # `docker compose up` from starting it.
   softhsm:
     image: effectivesecurity/softhsm2pqc:0.1.6
     profiles:

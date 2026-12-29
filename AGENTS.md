@@ -239,7 +239,11 @@ Package boundaries and direct internal imports are listed in
   a disposable local database with `make drop-sql start-sql`. `make test`
   does not start dependencies, and `-short` does not bypass every package
   setup. Tests load `etc/dev/trustyca-config.unittest.yaml` through
-  `testutils.LoadConfig("UNIT_TEST")`.
+  `testutils.LoadConfig("UNIT_TEST")`. The tests of a PKCS#11 token need
+  the SoftHSM of `make hsmconfig` (`testutils.RequireSoftHSM`): they are
+  skipped without it, and fail without it in CI
+  (`TRUSTYCA_INTEGRATION=required`). The tests of the KMS emulator in
+  `internal/ca` follow the same rule (`kmsEmulator`).
 - Cover shared state with a test that actually races, and run
   `make test RACE=true` before proposing a change to shared state
   (authorizer caches, schema metadata, port allocation, CLI globals,
@@ -262,6 +266,9 @@ Package boundaries and direct internal imports are listed in
 
 - `make tools` : install lint, coverage, docs, PKI, schema, migrate and mock
   tools listed in `Makefile` (govulncheck is installed separately)
+- `make hsmconfig` : install SoftHSM and a token in `~/.trustyca/softhsm`
+  for the PKCS#11 key provider `hsm` and its tests (Docker, x86-64 Linux,
+  glibc 2.38); `make hsmconfig-reset` erases the keys of the token
 - `make generate version` : regenerate the gitignored mocks and
   `api/version/current.go`
 - `make fmt` : apply go fmt with the project rewrites
@@ -280,8 +287,9 @@ Package boundaries and direct internal imports are listed in
   the container integration tests of `tests/integration` (the CLIs, the
   cookie session of the Web UI, and a hierarchy over two instances: a web
   and a signing pod, and an offline instance with the root) in a compose
-  stack of their own; run it when the server, a CLI or the configuration of
-  a listener change
+  stack of their own, with a SoftHSM token for the offline instance in
+  `~/.trustyca-ci/softhsm`; run it when the server, a CLI or the
+  configuration of a listener change
 
 If the proto changes and needs to be updated `make proto` for types and `make proto generate` for services.
 

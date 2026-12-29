@@ -10,6 +10,9 @@
 #   ITEST_IMAGE_TAG     tag of both,       default main
 #   ITEST_PROJECT       compose project,   default trustyca-ci
 #   ITEST_KEEP_UP       leave the stack running after the suite, for debugging
+#
+# It installs SoftHSM and a token for the offline instance in a folder of the
+# user, ~/.<project>/softhsm (install_softhsm below).
 
 set -euo pipefail
 
@@ -23,6 +26,13 @@ PROJECT="${ITEST_PROJECT:-trustyca-ci}"
 PROJ_ROOT="$(cd ../.. && pwd)"
 CITEST_DIR="$(pwd)/.citest"
 CERT_DIR="${CITEST_DIR}/certs"
+# the SoftHSM of the offline instance, which its pod mounts at this path
+# (docker-compose.tester.yml). It is under the home directory and not in
+# .citest: hsm-tool refuses a folder that other users can replace, and a
+# checkout is writable by its group under the usual umask of 002.
+SOFTHSM_DIR="${HOME}/.${PROJECT}/softhsm"
+SOFTHSM_TOKEN="trustyca-citest"
+export ITEST_SOFTHSM_DIR="$SOFTHSM_DIR"
 # the compose network aliases the clients verify the pods of the service,
 # Redis and PostgreSQL by, on top of localhost and the host name that
 # gen_certs.sh always adds
@@ -84,6 +94,39 @@ gen_certs() {
     echo "*** issued $(ls "$CERT_DIR" | wc -l) certificate files in ${CERT_DIR}"
 }
 
+# ---------------------------------------------------------------------------
+# SoftHSM
+#
+# The offline instance keeps the root and the L1 CA in a PKCS#11 token (the
+# key provider `hsm` of trustyca-config.citest-offline.yaml). A PKCS#11
+# module is loaded into the process that uses it, so the module and a token
+# are installed here, on the host, out of the image of the `softhsm` service
+# of the dev stack, and the pod mounts the folder at the same path: the
+# configuration of the token has absolute paths. `--force` replaces the token
+# of an earlier run and erases its keys.
+#
+# The tool makes the files for this user only, and the service runs as
+# nonroot: this throw-away token, its PIN and its module are opened to every
+# user, and the token directory for writing too, since a key is a file there.
+# ---------------------------------------------------------------------------
+install_softhsm() {
+    local image
+    image="$(awk '/^  softhsm:/ {found=1} found && $1 == "image:" {print $2; exit}' "${PROJ_ROOT}/docker-compose.trustyca.yml")"
+
+    hsm-tool softhsm install --force \
+        --dir "$SOFTHSM_DIR" \
+        --token "$SOFTHSM_TOKEN" \
+        --image "$image" \
+        >"${CITEST_DIR}/softhsm.log" 2>&1 || {
+        echo "*** hsm-tool softhsm install failed; it needs Docker, x86-64 Linux, glibc 2.38 and the hsm-tool of 'make tools':" >&2
+        cat "${CITEST_DIR}/softhsm.log" >&2
+        exit 1
+    }
+    chmod -R a+rX "$SOFTHSM_DIR"
+    chmod -R a+rwX "${SOFTHSM_DIR}/tokens"
+    echo "*** installed SoftHSM from ${image} and the token ${SOFTHSM_TOKEN} in ${SOFTHSM_DIR}"
+}
+
 dump_logs() {
     local pod
     for pod in "${PODS[@]}"; do
@@ -95,7 +138,7 @@ dump_logs() {
 teardown() {
     if [[ -n "${ITEST_KEEP_UP:-}" ]]; then
         echo "*** ITEST_KEEP_UP set, leaving the '${PROJECT}' stack running"
-        echo "*** tear it down with: docker compose -f $(pwd)/docker-compose.tester.yml -p ${PROJECT} down -v"
+        echo "*** tear it down with: docker compose -p ${PROJECT} down -v"
         return
     fi
     echo "*** trustyca: stopping the test environment"
@@ -111,6 +154,7 @@ echo "***   tester : ${ITEST_TESTER_IMAGE}:${ITEST_IMAGE_TAG}"
 compose down -v --remove-orphans >/dev/null 2>&1 || true
 
 gen_certs
+install_softhsm
 
 trap teardown EXIT
 

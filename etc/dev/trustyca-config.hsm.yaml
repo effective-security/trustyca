@@ -1,0 +1,42 @@
+---
+# Override applied on top of trustyca-config.yaml to keep the keys of the
+# roots and the L1 CAs of a development instance in a PKCS#11 token: the
+# SoftHSM that `make hsmconfig` installs in ~/.trustyca/softhsm
+# (README.md, SoftHSM). The module reads SOFTHSM2_CONF when it is loaded, so
+# the service is started with the one of that folder:
+#
+#   SOFTHSM2_CONF=~/.trustyca/softhsm/softhsm2.conf bin/trustycasvc \
+#     --cfg-override trustyca-config.hsm.yaml
+#
+# The file is found next to the base file, by its name.
+# The provider is here and not in the base file: a provider that does not
+# load stops the start, and SoftHSM needs Docker, x86-64 Linux and glibc
+# 2.38, which the rest of the dev configuration does not.
+
+ca:
+  # The list replaces the one of the base file, so it has its providers too.
+  # The order is the preference: `hsm` is before `root`, so a root or an L1
+  # CA that names no provider gets its key in the token, and an issuer that
+  # has its key in `root` keeps it there.
+  key_providers:
+    - name: issuing
+      description: KMS of the issuing authorities
+      config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.yaml
+      authority_types:
+        - Issuing
+        - Shaken
+        - ShakenDelegated
+    - name: hsm
+      description: SoftHSM token of the root and intermediate authorities
+      # the token configuration that `hsm-tool softhsm install` wrote: it
+      # names the module, the token and its PIN
+      config: ${HOME}/.trustyca/softhsm/token.json
+      authority_types:
+        - Root
+        - Intermediate
+    - name: root
+      description: KMS of the root and intermediate authorities
+      config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms2.yaml
+      authority_types:
+        - Root
+        - Intermediate

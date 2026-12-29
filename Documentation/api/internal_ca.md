@@ -590,7 +590,7 @@ func CloseCrypto(prov cryptoprov.Provider) (err error)
 CloseCrypto ends the client of a crypto provider, when it has one, and returns its error, for what loaded the provider and closes it. A Close that panics is an error too, so that the caller goes on with its other providers: the error says that it panicked and with a value of which Go type, and has nothing of the value.
 
 <a name="CrlDue"></a>
-## func [CrlDue](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L687>)
+## func [CrlDue](<https://github.com/effective-security/trustyca/blob/main/internal/ca/crl.go#L711>)
 
 ```go
 func CrlDue(current *model.Crl, renewal time.Duration, now time.Time) bool
@@ -626,7 +626,7 @@ func IsProviderError(err error) bool
 IsProviderError reports whether the error is a failure of a key provider: a key that did not load \(ErrKeyUnavailable\), an answer of a cloud to a request to make a key or to sign, or a registry or key providers of orgs that are closed \(ErrRegistryClosed, ErrOrgKeyProvidersClosed\), which give no key any more. The caller did not cause it, whatever its message says, and does not get the message: it can name the account and the identity of the service.
 
 <a name="IsSelfSigned"></a>
-## func [IsSelfSigned](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L581>)
+## func [IsSelfSigned](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L579>)
 
 ```go
 func IsSelfSigned(crt *x509.Certificate) bool
@@ -689,7 +689,7 @@ func PreviewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *Resolu
 PreviewSignedIssuer returns the certificate the parent would sign for the issuer NewSignedIssuer makes, after the checks of NewSignedIssuer, without a signature: the key of the parent is not used and no key is made in the provider of the request. A key of the previews \(previewKeys\), of the algorithm and size of the request, takes the place of the key of the issuer, so the public key and the subject key identifier are placeholders; the serial number and validity are those of the time of the call \(authority.Issuer.Preview\). The row NewSignedIssuer would return for the certificate is checked as the registry checks it before it stores it \(registrable\).
 
 <a name="PublicKeysEqual"></a>
-## func [PublicKeysEqual](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L795>)
+## func [PublicKeysEqual](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L898>)
 
 ```go
 func PublicKeysEqual(a, b crypto.PublicKey) bool
@@ -698,7 +698,7 @@ func PublicKeysEqual(a, b crypto.PublicKey) bool
 PublicKeysEqual reports whether the two public keys are the same key
 
 <a name="SubjectKeyID"></a>
-## func [SubjectKeyID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L821>)
+## func [SubjectKeyID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L924>)
 
 ```go
 func SubjectKeyID(pub crypto.PublicKey) (string, error)
@@ -1399,7 +1399,7 @@ func NewKeys(providers []*KeyProvider, dp dataprotection.Provider) (*Keys, error
 NewKeys returns the key management over the key providers of the authorities, in their order of preference, and the data protection provider; either may be empty when the deployment has none, and the operations that need it fail. Two providers with one name, or with the manufacturer and model of each other, are refused: a key URI names its provider by them. Software keys are allowed until DisableSoftwareKeys.
 
 <a name="Keys.ActivatedIssuer"></a>
-### func \(\*Keys\) [ActivatedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L542>)
+### func \(\*Keys\) [ActivatedIssuer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/issuer.go#L540>)
 
 ```go
 func (k *Keys) ActivatedIssuer(ctx context.Context, row *model.Issuer, certPEM, intermediates, rootPEM string) (*model.Issuer, error)
@@ -1417,7 +1417,7 @@ func (k *Keys) AvailableProviders(typ pb.AuthorityType_Enum) []*KeyProvider
 AvailableProviders lists usable providers across orgs for operator discovery. It does not select a provider for a key operation.
 
 <a name="Keys.Destroy"></a>
-### func \(\*Keys\) [Destroy](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L688>)
+### func \(\*Keys\) [Destroy](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L791>)
 
 ```go
 func (k *Keys) Destroy(ctx context.Context, m *model.Issuer) error
@@ -1453,13 +1453,15 @@ func (k *Keys) ImportIssuer(ctx context.Context, req *ImportRequest) (*model.Iss
 ImportIssuer verifies the certificate chain and the key of an imported issuer and returns its Active row; the chain and root columns hold the verified chain. An org imports a provider key of its own scope only, from a key provider that admits it and takes the authority type \(ErrKeyNotInScope\). The subject key identifier of the certificate becomes the key identifier of the issuer, of which the deployment has one: it must be derived from the key \(KeyIDDerived\), so that a certificate does not take the identifier of the key of another CA.
 
 <a name="Keys.ImportKey"></a>
-### func \(\*Keys\) [ImportKey](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L551>)
+### func \(\*Keys\) [ImportKey](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L555>)
 
 ```go
 func (k *Keys) ImportKey(ctx context.Context, kp *KeyProvider, keyURI string, keyPEM []byte, keyLabel string, pub crypto.PublicKey) (crypto.Signer, *KeyRef, error)
 ```
 
 ImportKey returns the signer and the reference of an existing key: by its URI in a crypto provider, or as PEM, which is wrapped. kp is the key provider of the org that has the key of the URI; nil is a provider of the deployment, which the URI names. The key must be the private key of the public key. Whose key it is is not checked here: ImportIssuer does it for an org. A provider that does not give the key is ErrKeyUnavailable.
+
+The reference of a key of a URI is the one that its provider reports for the key \(reportedKey\), not the URI: the URI can name the key by a reference that comes to give another key, and the reference of an issuer must not.
 
 <a name="Keys.KeyProviders"></a>
 ### func \(\*Keys\) [KeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L247>)

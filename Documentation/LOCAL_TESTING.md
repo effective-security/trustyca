@@ -43,7 +43,14 @@ bin/trustycasvc --cfg-override trustyca-config.dev.yaml
 ```
 
 The service looks for both files in `etc/dev`, next to `bin/`. The override
-points the service at the dev database. The wfe listens on
+points the service at the dev database.
+
+To keep the keys of the root and the L1 CA in a PKCS#11 token and not in the
+KMS emulator, install SoftHSM once with `make hsmconfig` and start the service
+with `SOFTHSM2_CONF` and the key providers of `trustyca-config.hsm.yaml`
+([README.md](../README.md#softhsm)): `trustyca ca providers --type Root` then
+lists `hsm` first, with the manufacturer `SoftHSM`, and the steps below are
+the same. The wfe listens on
 `https://localhost:8880` (`-s local`), the backend on `8881`, and the AIA
 on `http://localhost:8888`.
 
@@ -284,4 +291,5 @@ rm -f root.pem l1.* l2.* server.*
 ```
 
 The database forgets the issuers, but their keys stay in the KMS emulators
-of the local stack.
+of the local stack, and in the SoftHSM token if the service ran with it:
+`make hsmconfig-reset` makes a new token and erases them.

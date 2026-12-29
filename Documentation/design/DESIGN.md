@@ -698,7 +698,9 @@ scope only: the label the provider has for the key starts with
 org-wide issuer, and the provider admits the org and takes the authority type
 of the issuer. Whoever makes the key in the HSM or KMS gives it that label. A
 key of another scope, or in a provider that is not the org's, is answered as
-one that does not exist.
+one that does not exist. The row gets the reference that the provider reports
+for the key and not the URI of the caller, which can name the key by an alias
+or by a name that comes to give another key (section 5.3).
 
 The `chain_pem` of an issuer holds the CA certificates between the issuer
 and its root, never the root itself; `root_pem` holds the root, and a
@@ -907,6 +909,16 @@ ceremony, which belong to the tier that holds the key.
   OCSP response, until the reference names its key again; no other key is
   tried. A request gets `Internal`, the `crl_renewal` task counts the issuer
   as failed, and both log the ID of the issuer.
+- An import stores a reference that names one key: the ID of a key of AWS
+  KMS where the URI of the caller has an alias (the ARN of a key stays, since
+  it names one key and its account), the version of a key of Google Cloud KMS
+  where it has the name of the key, and the ID of the object of a PKCS#11
+  token, in the URI that the provider exports for a key it makes. The scope of the key and its match with the certificate are
+  checked on the key that this reference gives.
+- A CRL is verified with the certificate of its issuer before it is stored.
+  An issuer in memory keeps its signer, and a signer that signs by a
+  reference that moved signs with another key: such a CRL is not stored, the
+  CRL number of the issuer stays, and the run counts the issuer as failed.
 - `Destroyed` calls `KeyManager.DestroyKey` where the provider
   manages keys and clears `key_protected`; a provider key that cannot be
   destroyed is logged for the operator.

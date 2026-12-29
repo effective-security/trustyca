@@ -468,14 +468,14 @@ in ROADMAP.md: RM-019, RM-020 and RM-021.
 
 Order: step 3 of phase 24 came first, with its tests, since step 1 found that
 an issuer signed a CRL with a key that is not the one of its certificate.
-Phase 22 followed, whose names phase 23 prints and tests. Next is phase 23,
-then the rest of phase 24.
+Phase 22 followed, whose names phase 23 prints and tests, then phase 23, then
+the rest of phase 24.
 
 | Phase | Content | Design | Needs of `xpki` | Status |
 | ----- | ------- | ------ | ----------------- | ------ |
 | 22    | The vocabulary of the key providers and what an org can register | Section 6 | Nothing new | Steps 1 to 7 done, 2026-12-28; step 8 is the console |
-| 23    | SoftHSM in the local stack and in the container suite | Section 9 | `hsm-tool softhsm install`, there since v2.1.359 | Open |
-| 24    | The reference of a key and its check | Section 7 | Nothing new | Steps 1 and 3 done, 2026-12-28 |
+| 23    | SoftHSM in the local stack and in the container suite | Section 9 | `hsm-tool softhsm install`, there since v2.1.359 | Done, 2026-12-29 |
+| 24    | The reference of a key and its check | Section 7 | Nothing new | Done, 2026-12-29 |
 
 ### Phase 22: the vocabulary of the key providers
 
@@ -529,22 +529,33 @@ then the rest of phase 24.
    (`--dir`, `--token`, `--image`; `--force` only where the target says that
    it erases the keys). `make tools` installs `hsm-tool` in the `xpki`
    version of `go.mod`, not `@latest`. Everything goes to a folder of the
-   user. The comment of the service names the target.
+   user, `~/.trustyca/softhsm`. The comment of the service names the target.
+   An installation that is there is kept; `make hsmconfig-reset` is the
+   target that erases the keys.
 2. `etc/dev/trustyca-config.hsm.yaml`, merged with `--cfg-override`: the
    provider `hsm` for `Root` and `Intermediate`, before `root`. The dev
-   configuration starts without the fixture.
+   configuration starts without the fixture. The list of an override
+   replaces the one of the base file, so the file has its two providers too.
 3. The README and LOCAL_TESTING.md: the target, `SOFTHSM2_CONF` for the
    service, and a root in the token through `make dev-ca` or by hand.
 4. `tests/integration`: `setup.sh` installs the module and a token with the
-   tool into the folder of the suite, and the signing pod of the offline
-   instance mounts it at the same path, since the configuration of the token
-   has absolute paths. The tool makes the files for the user of the host
+   tool into a folder of the user for the suite, `~/.trustyca-ci/softhsm`,
+   and the signing pod of the offline instance mounts it at the same path,
+   since the configuration of the token has absolute paths. The folder of
+   the suite in the checkout does not serve: the tool refuses a folder that
+   other users can replace, and a checkout is writable by its group under
+   the usual umask of 002. The tool makes the files for the user of the host
    only, so the suite opens this throw-away token to the user of the
-   container. The root and the L1 CA of `test_tiers.sh` are made there.
+   container. The root and the L1 CA of `test_tiers.sh` are made there, in
+   the provider `hsm`, which is before the KMS of the instance.
 5. Tests: a suite of `internal/ca` on the token (generate, sign, import by
-   URI, the scope of a label, destroy), skipped without the fixture and
-   required in CI; the provider in `ca providers` of the container suite,
-   with its manufacturer.
+   URI, the scope of a label, destroy, and a root with an ML-DSA key),
+   skipped without the fixture and required in CI
+   (`testutils.RequireSoftHSM`: the workflow sets
+   `TRUSTYCA_INTEGRATION=required` and runs `make hsmconfig`); the key
+   providers of the override, loaded as a start loads them
+   (`server/appcontainer`); the provider in `ca providers` of the container
+   suite, with its manufacturer.
 
 ### Phase 24: the reference of a key and its check
 
@@ -552,9 +563,15 @@ then the rest of phase 24.
    design): an issuer whose reference names another key is built. The Go
    library then refuses each certificate, but a CRL is signed and stored, and
    does not verify. Step 3 is the fix and has the test.
-2. `ImportIssuer` stores the reference that the provider reports
+2. Done: `ImportIssuer` stores the reference that the provider reports
    (`IdentifyKey`, `ExportKey`): the ID of an AWS key in place of an alias,
-   the version of a Google Cloud key in place of its name.
+   the version of a Google Cloud key in place of its name
+   (`Keys.importKey`, `reportedKey`). AWS KMS identifies the signer of an
+   alias by the alias, so the ID is the one of the description of the key
+   (`KeyManager.KeyInfo`); the ARN of a key stays, since a key of another
+   account is reached by nothing else. The scope and the certificate are
+   checked on the key that the stored reference gives (`scopedKey`), loaded
+   by it. `ImportKey` stores the same reference.
 3. Done: the build of an issuer compares the public key of the signer with
    the certificate (`createIssuer`, `ErrKeyNotOfCertificate`). An issuer that
    fails it is not built and signs nothing; the error is logged with the ID
@@ -562,15 +579,23 @@ then the rest of phase 24.
    with the key of another one, for each lookup and for a CRL, and a
    reference that moves in its provider and back
    (`internal/ca/registry_key_test.go`).
-4. Tests of step 2: an alias moved to another key and a new version of a
-   Google Cloud key, on the emulators and the fakes of `xpki`; an import by
-   alias that stores the ID.
-5. The CRL publisher verifies a CRL with the certificate of its issuer before
-   it stores it. Step 3 compares the keys when an issuer is built, and an
-   issuer in memory keeps its signer: with a signer that signs by its
-   reference, a reference that moves is found only when the issuer is built
-   again. Test: a signer of a fake that follows its reference.
-6. Documents: DESIGN.md section 5, authorities.md section 6.3, the codemap.
+4. Done: the tests of step 2. On the KMS emulator, an import by alias that
+   stores the ID, and the alias moved to another key
+   (`internal/ca/awskms_test.go`; the test moves the alias with a client of
+   the AWS SDK, since the provider moves none). Google Cloud KMS has no
+   emulator and `xpki` exports no fake, so a new version is a provider of
+   the tests that names its keys both ways (`namedKeys` in
+   `internal/ca/keyref_test.go`): a name that its signer follows, and a name
+   that gives the key it names at the load. It also moves a name to the key
+   of another org while the import resolves it.
+5. Done: the CRL publisher verifies a CRL with the certificate of its issuer
+   before it stores it (`checkCrlSignature`, `ErrKeyNotOfCertificate`).
+   Step 3 compares the keys when an issuer is built, and an issuer in memory
+   keeps its signer: with a signer that signs by its reference, a reference
+   that moves is found only when the issuer is built again. Test: a signer
+   of a fake that follows its reference, with its public key
+   (`TestCrlPublisher_SignerFollowsReference`).
+6. Done: DESIGN.md section 5, authorities.md section 6.3, the codemap.
 
 ## Open work
 

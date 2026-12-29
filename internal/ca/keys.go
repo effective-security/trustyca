@@ -548,34 +548,42 @@ func (k *Keys) signer(ctx context.Context, kp *KeyProvider, m *model.Issuer) (cr
 // deployment, which the URI names. The key must be the private key of the
 // public key. Whose key it is is not checked here: ImportIssuer does it for
 // an org. A provider that does not give the key is ErrKeyUnavailable.
+//
+// The reference of a key of a URI is the one that its provider reports for
+// the key (reportedKey), not the URI: the URI can name the key by a reference
+// that comes to give another key, and the reference of an issuer must not.
 func (k *Keys) ImportKey(ctx context.Context, kp *KeyProvider, keyURI string, keyPEM []byte, keyLabel string, pub crypto.PublicKey) (crypto.Signer, *KeyRef, error) {
+	return k.importKey(ctx, kp, keyURI, keyPEM, keyLabel, pub, nil)
+}
+
+// keyScope is whose key an import takes by its URI: a key of the org and the
+// project, in a provider that takes the authority type
+type keyScope struct {
+	orgID     xdb.ID
+	projectID xdb.ID
+	typ       pb.AuthorityType_Enum
+}
+
+// importKey is ImportKey for a key of the scope, when one is given: the key
+// of a URI is checked to be of it before it is compared with the public key
+// (scopedKey), so that the key of another scope is not told from a key that
+// does not exist.
+func (k *Keys) importKey(ctx context.Context, kp *KeyProvider, keyURI string, keyPEM []byte, keyLabel string, pub crypto.PublicKey, scope *keyScope) (crypto.Signer, *KeyRef, error) {
 	var signer crypto.Signer
 	var ref *KeyRef
 	switch {
 	case keyURI != "":
-		keyURI = strings.TrimSpace(keyURI)
-		if !IsKeyURI(keyURI) {
-			return nil, nil, errors.New("invalid key URI")
-		}
-		if keyURIPinRE.MatchString(keyURI) {
-			return nil, nil, errors.WithStack(ErrKeyURIWithPIN)
-		}
-		puri, err := cryptoprov.ParsePrivateKeyURI(keyURI)
-		if err != nil {
-			return nil, nil, errors.WithMessage(err, "invalid key URI")
-		}
-		kp, err = k.providerOfURI(kp, puri)
+		var key *providerKey
+		var err error
+		kp, key, err = k.keyOfURI(ctx, kp, keyURI, scope)
 		if err != nil {
 			return nil, nil, err
 		}
-		signer, err = cryptoprov.NewSignerFrom(ctx, kp.Provider, keyURI)
-		if err != nil {
-			return nil, nil, &keyError{cause: errors.WithMessage(err, "unable to load key")}
-		}
+		signer = key.signer
 		ref = &KeyRef{
 			Provider:   kp.Name,
 			ProviderID: kp.RowID,
-			KeyID:      keyURI,
+			KeyID:      key.uri,
 		}
 	case len(keyPEM) > 0:
 		if kp != nil {
@@ -607,67 +615,162 @@ func (k *Keys) ImportKey(ctx context.Context, kp *KeyProvider, keyURI string, ke
 	return signer, ref, nil
 }
 
-// checkKeyScope checks that the key a URI references is of the org and the
-// project, in a provider the org may keep a key of the authority type in: its
-// label, as the provider has it and not as the URI says, is one of KeyLabel in
-// that scope. The providers are shared by the orgs, and a match with the
-// certificate says nothing of the owner. A key of another scope, a key the
-// provider does not have and a provider that does not admit the org or the
-// type are the same ErrKeyNotInScope, so that the keys and the providers of
-// others do not show. A provider that fails is ErrKeyUnavailable. The same holds for the provider kp of the org, when the
-// caller names one: its account can have the keys of other systems, and of
-// other projects.
-func (k *Keys) checkKeyScope(ctx context.Context, kp *KeyProvider, keyURI string, orgID, projectID xdb.ID, typ pb.AuthorityType_Enum) error {
+// keyOfURI returns the key that a URI references, as its provider reports it
+// (reportedKey), with the key provider that has it: kp, or the provider of
+// the deployment that the URI names when kp is nil (providerOfURI). With a
+// scope, the key must be of it (scopedKey). A provider that does not give the
+// key is ErrKeyUnavailable.
+func (k *Keys) keyOfURI(ctx context.Context, kp *KeyProvider, keyURI string, scope *keyScope) (*KeyProvider, *providerKey, error) {
 	keyURI = strings.TrimSpace(keyURI)
 	if !IsKeyURI(keyURI) {
-		return errors.New("invalid key URI")
+		return nil, nil, errors.New("invalid key URI")
 	}
 	if keyURIPinRE.MatchString(keyURI) {
-		return errors.WithStack(ErrKeyURIWithPIN)
+		return nil, nil, errors.WithStack(ErrKeyURIWithPIN)
 	}
 	puri, err := cryptoprov.ParsePrivateKeyURI(keyURI)
 	if err != nil {
-		return errors.WithMessage(err, "invalid key URI")
+		return nil, nil, errors.WithMessage(err, "invalid key URI")
 	}
-	scope := KeyLabel(orgID, projectID, "")
-	notInScope := func() error {
-		return errors.WithMessagef(ErrKeyNotInScope, "the label of the key in its provider must start with %s", scope)
+	if scope != nil {
+		return k.scopedKey(ctx, kp, puri, keyURI, scope)
 	}
 	kp, err = k.providerOfURI(kp, puri)
-	if err != nil || !kp.Admits(orgID, typ) {
+	if err != nil {
+		return nil, nil, err
+	}
+	key, err := reportedKey(ctx, kp.Provider, puri, keyURI)
+	if err != nil {
+		return nil, nil, &keyError{cause: err}
+	}
+	return kp, key, nil
+}
+
+// scopedKey returns the key that a URI references when it is of the org and
+// the project of the scope, in a provider the org may keep a key of the
+// authority type in: its label, as the provider has it and not as the URI
+// says, is one of KeyLabel in that scope. The label is the one of the key
+// that the stored reference gives (reportedKey), not of a key that the URI
+// named when it was read. The providers are shared by the orgs, and a match
+// with the certificate says nothing of the owner. A key of another scope, a
+// key the provider does not have and a provider that does not admit the org
+// or the type are the same ErrKeyNotInScope, so that the keys and the
+// providers of others do not show. A provider that fails is
+// ErrKeyUnavailable. The same holds for the provider kp of the org, when the
+// caller names one: its account can have the keys of other systems, and of
+// other projects.
+func (k *Keys) scopedKey(ctx context.Context, kp *KeyProvider, puri cryptoprov.PrivateKeyURI, keyURI string, scope *keyScope) (*KeyProvider, *providerKey, error) {
+	prefix := KeyLabel(scope.orgID, scope.projectID, "")
+	notInScope := func() error {
+		return errors.WithMessagef(ErrKeyNotInScope, "the label of the key in its provider must start with %s", prefix)
+	}
+	kp, err := k.providerOfURI(kp, puri)
+	if err != nil || !kp.Admits(scope.orgID, scope.typ) {
 		logger.ContextKV(ctx, xlog.WARNING,
 			"reason", "key_provider_not_admitted",
-			"org_id", idString(orgID),
-			"project_id", idString(projectID),
-			"type", typ.String())
-		return notInScope()
+			"org_id", idString(scope.orgID),
+			"project_id", idString(scope.projectID),
+			"type", scope.typ.String())
+		return nil, nil, notInScope()
 	}
-	prov := kp.Provider
-	priv, err := cryptoprov.LoadPrivateKeyFrom(ctx, prov, keyURI)
+	key, err := reportedKey(ctx, kp.Provider, puri, keyURI)
 	if err != nil {
 		if errors.Is(err, cryptoprov.ErrKeyNotFound) {
-			return notInScope()
+			return nil, nil, notInScope()
 		}
-		return &keyError{cause: errors.WithMessage(err, "unable to load key")}
+		return nil, nil, &keyError{cause: err}
+	}
+	stored := prefix
+	if kp.Provider.Type() == cryptoprov.ProviderTypeGCP {
+		stored = gcpLabel(prefix)
+	}
+	if !strings.HasPrefix(key.label, stored) {
+		logger.ContextKV(ctx, xlog.WARNING,
+			"reason", "key_not_in_scope",
+			"org_id", idString(scope.orgID),
+			"project_id", idString(scope.projectID),
+			"key_provider", kp.Name,
+			"key_label", key.label)
+		return nil, nil, notInScope()
+	}
+	return kp, key, nil
+}
+
+// providerKey is a key that a crypto provider keeps, as an import takes it
+type providerKey struct {
+	// uri is the reference of the key that the provider reports
+	uri string
+	// label is the label of the key in the provider
+	label string
+	// signer signs with the key of uri
+	signer crypto.Signer
+}
+
+// reportedKey loads the key that a URI references in the provider and returns
+// it by the reference that the provider reports for it. The URI of a caller
+// can name a key by a reference that comes to give another key: an alias of
+// AWS KMS, which can be moved, or the name of a key of Google Cloud KMS, which
+// gives its newest version. The reference that is returned does not: it has
+// the ID of the key of AWS KMS, the version of Google Cloud KMS and the ID of
+// the object of a PKCS#11 token, in the URI that the provider exports for a
+// key it makes, with nothing else the caller wrote. The label and the signer
+// are those of the key that this reference gives, loaded by it: a name that
+// moved while it was resolved gives its new key here, and that key is the one
+// that is checked.
+//
+// The ID is the one of the description of the key where the provider
+// describes its keys (cryptoprov.KeyManager): AWS KMS identifies the signer
+// of an alias by the alias. A key that was loaded by its full name, the ARN
+// of a key of AWS KMS, keeps it: it gives that key only, and a key of another
+// account is reached by nothing else. A provider that exports no URI for the
+// key keeps no key outside this process (the in-memory provider of tests):
+// the URI of the caller stays, and must name the key by its ID.
+func reportedKey(ctx context.Context, prov cryptoprov.Provider, puri cryptoprov.PrivateKeyURI, keyURI string) (*providerKey, error) {
+	priv, err := cryptoprov.LoadPrivateKeyFrom(ctx, prov, keyURI)
+	if err != nil {
+		return nil, errors.WithMessage(err, "unable to load key")
+	}
+	keyID, _, err := prov.IdentifyKey(ctx, priv)
+	if err != nil {
+		return nil, errors.WithMessage(err, "unable to identify key")
+	}
+	if km, ok := prov.(cryptoprov.KeyManager); ok {
+		// no group of fields: the ID and the name are all that is asked
+		ki, err := km.KeyInfo(ctx, keyID, 0)
+		if err != nil {
+			return nil, errors.WithMessage(err, "unable to describe key")
+		}
+		if ki.Name != keyID {
+			keyID = ki.ID
+		}
+	}
+	uri, _, err := prov.ExportKey(ctx, keyID)
+	if err != nil {
+		return nil, errors.WithMessage(err, "unable to export the reference of the key")
+	}
+	if uri == "" {
+		if keyID != puri.ID() {
+			return nil, errors.Errorf("key provider %s reports no reference of the key", prov.Manufacturer())
+		}
+		uri = keyURI
+	}
+	priv, err = cryptoprov.LoadPrivateKeyFrom(ctx, prov, uri)
+	if err != nil {
+		return nil, errors.WithMessage(err, "unable to load key")
 	}
 	_, label, err := prov.IdentifyKey(ctx, priv)
 	if err != nil {
-		return &keyError{cause: errors.WithMessage(err, "unable to identify key")}
+		return nil, errors.WithMessage(err, "unable to identify key")
 	}
-	prefix := scope
-	if prov.Type() == cryptoprov.ProviderTypeGCP {
-		prefix = gcpLabel(scope)
+	signer, ok := priv.(crypto.Signer)
+	if !ok {
+		return nil, errors.Errorf("loaded key of %T type does not sign", priv)
 	}
-	if !strings.HasPrefix(label, prefix) {
-		logger.ContextKV(ctx, xlog.WARNING,
-			"reason", "key_not_in_scope",
-			"org_id", idString(orgID),
-			"project_id", idString(projectID),
-			"key_provider", kp.Name,
-			"key_label", label)
-		return notInScope()
-	}
-	return nil
+	return &providerKey{
+		uri:    uri,
+		label:  label,
+		signer: signer,
+	}, nil
 }
 
 // gcpLabel returns the start of a key label as Google Cloud KMS stores it

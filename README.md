@@ -135,6 +135,49 @@ says how a root, an L1 CA and an issuing CA are made, in the service
 of key ceremonies, from the plans of `etc/dev/ceremony/root`, `l1` and
 `shaken`.
 
+### SoftHSM
+
+The PKCS#11 path of the key providers has a token for development:
+[softhsm2pqc](https://github.com/effective-security/softhsm2pqc), SoftHSM
+with ML-DSA. A PKCS#11 module is loaded into the process that uses it, so
+it is no service of the local stack:
+
+```sh
+make hsmconfig        # the module, a token and its configuration in ~/.trustyca/softhsm
+make hsmconfig-reset  # the same with a new token: it erases the keys of the token
+```
+
+`make hsmconfig` copies SoftHSM out of the image of the `softhsm` service of
+`docker-compose.trustyca.yml` and makes the token `trustyca-dev`, with
+`hsm-tool softhsm install` (`make tools` installs the tool in the `xpki`
+version of `go.mod`). It needs Docker, x86-64 Linux and glibc 2.38 or newer;
+nothing else of the dev environment needs it, and the dev configuration
+starts without it. An installation that is there is kept with its keys, and
+`make clean` removes it with the rest of `~/.trustyca`.
+
+The override `etc/dev/trustyca-config.hsm.yaml` adds the key provider `hsm`
+over the token, for the keys of the roots and the L1 CAs, before the
+provider `root`. The module reads the place of its tokens from
+`SOFTHSM2_CONF` when it is loaded, so the service is started with it:
+
+```sh
+SOFTHSM2_CONF=~/.trustyca/softhsm/softhsm2.conf bin/trustycasvc \
+    --cfg-override trustyca-config.hsm.yaml
+```
+
+`trustycactl ca providers` then lists `hsm` with the manufacturer `SoftHSM`,
+and a root or an L1 CA that names no provider (`make dev-ca`, or the steps of
+[LOCAL_TESTING.md](Documentation/LOCAL_TESTING.md)) gets its key in the
+token. The server takes one `--cfg-override`: to use the token with the dev
+database, copy the `ca.key_providers` of the override into
+`trustyca-config.dev.yaml` for the run. Without `SOFTHSM2_CONF` SoftHSM reads
+the tokens of another SoftHSM of the user, if there is one, and the start
+fails with a token that is not found.
+
+The tests of the token (`internal/ca`, `server/appcontainer`) find the
+folder themselves. They are skipped without it, and fail without it when
+`TRUSTYCA_INTEGRATION=required`, which CI sets.
+
 ## Compile protobuf
 
     make proto
@@ -153,8 +196,11 @@ a compose stack of its own: its own database, Redis, KMS emulator and a
 throw-away PKI, so `~/.trustyca` and the dev DB are never touched. The stack
 runs two instances: an online one as a web pod and a signing pod, and an
 offline one with the root and the L1 CA, whose ceremonies two operators
-approve; a request and a certificate travel between them as files. It needs
-Docker, `hsm-tool` (`make tools`) and the module cache of a `make build`.
+approve; a request and a certificate travel between them as files. The
+offline one keeps the keys of the root and the L1 CA in a SoftHSM token, which
+the suite installs in `~/.trustyca-ci/softhsm`. It needs Docker, x86-64 Linux
+with glibc 2.38 or newer, `hsm-tool` (`make tools`) and the module cache of a
+`make build`.
 `ITEST_KEEP_UP=1 make docker-citest` leaves the stack running for debugging.
 
 ## Web UI sessions
@@ -595,7 +641,8 @@ issuer that names no provider gets the first one that admits its org and
 takes its type. The dev configuration has two KMS emulators of the local
 stack: `issuing` (`kms1`) for the issuing and STIR/SHAKEN authorities, and
 `root` (`kms2`) for the root and intermediate ones, as a production
-deployment keeps the tiers that sign CA certificates apart.
+deployment keeps the tiers that sign CA certificates apart. A PKCS#11 token
+is a third one, `hsm`, in an override of its own ([SoftHSM](#softhsm)).
 `trustyca ca providers` lists what the selected org can use, and
 `trustycactl ca providers --org <id>` what any org can use.
 

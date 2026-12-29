@@ -60,7 +60,9 @@ tools:
 	go install github.com/princjef/gomarkdoc/cmd/gomarkdoc@latest
 	go install github.com/effective-security/cov-report/cmd/cov-report@latest
 	go install github.com/effective-security/xpkitui/cmd/xpkitui@latest
-	go install github.com/effective-security/xpki/v2/cmd/hsm-tool@latest
+	# in the xpki version of go.mod: the token configuration that
+	# `hsm-tool softhsm install` writes is read by the providers of this module
+	go install github.com/effective-security/xpki/v2/cmd/hsm-tool@$(XPKI_VERSION)
 	go install github.com/effective-security/xpki/v2/cmd/xpki-tool@latest
 	go install github.com/effective-security/xdb/cmd/xdbcli@latest
 	go install github.com/itchyny/gojq/cmd/gojq@latest
@@ -165,6 +167,45 @@ gen_test_certs: infra_root
 		--root-ca $(INFRA_ROOT).pem \
 		--root-ca-key $(INFRA_ROOT).key \
 		--ca --ec-ca --bundle --server --peer --client --ra --aia --store --force
+
+# XPKI_VERSION is the version of xpki in go.mod, for the tools that go with it
+XPKI_VERSION = $(shell go list -m -f '{{.Version}}' github.com/effective-security/xpki/v2)
+
+# SoftHSM for the PKCS#11 path of the key providers: the provider `hsm` of
+# etc/dev/trustyca-config.hsm.yaml and the token tests (testutils.RequireSoftHSM).
+# A PKCS#11 module is loaded into the process that uses it, so hsmconfig copies
+# the module out of the image of the `softhsm` service of
+# docker-compose.trustyca.yml and makes a token, with `hsm-tool softhsm install`.
+# It needs Docker, x86-64 Linux and glibc 2.38 or newer, and nothing else of
+# the dev environment needs it. Everything goes to SOFTHSM_DIR, a folder of the
+# user: it holds a PIN and a library that gets loaded. An installation that is
+# there is kept, with its keys; `make clean` removes it with PROJ_DATA_DIR.
+# A process that loads the module is started with SOFTHSM2_CONF (README.md).
+SOFTHSM_DIR := $(PROJ_DATA_DIR)/softhsm
+SOFTHSM_TOKEN := trustyca-dev
+SOFTHSM_IMAGE = $(shell awk '/^  softhsm:/ {found=1} found && $$1 == "image:" {print $$2; exit}' $(PROJ_ROOT)/docker-compose.trustyca.yml)
+
+hsmconfig:
+	echo "*** installing SoftHSM in $(SOFTHSM_DIR)"
+	if [ -f "$(SOFTHSM_DIR)/token.json" ]; then \
+		echo "*** $(SOFTHSM_DIR)/token.json exists: the token and its keys are kept (make hsmconfig-reset replaces them)"; \
+	else \
+		hsm-tool softhsm install \
+			--dir "$(SOFTHSM_DIR)" \
+			--token "$(SOFTHSM_TOKEN)" \
+			--image "$(SOFTHSM_IMAGE)"; \
+	fi
+	SOFTHSM2_CONF="$(SOFTHSM_DIR)/softhsm2.conf" hsm-tool --cfg "$(SOFTHSM_DIR)/token.json" hsm key list
+
+# hsmconfig-reset installs SoftHSM again with a new token. It ERASES the keys
+# of the token: an issuer of the dev database whose key was there signs no more.
+hsmconfig-reset:
+	echo "*** replacing SoftHSM and its token in $(SOFTHSM_DIR): the keys of the token are erased"
+	hsm-tool softhsm install --force \
+		--dir "$(SOFTHSM_DIR)" \
+		--token "$(SOFTHSM_TOKEN)" \
+		--image "$(SOFTHSM_IMAGE)"
+	SOFTHSM2_CONF="$(SOFTHSM_DIR)/softhsm2.conf" hsm-tool --cfg "$(SOFTHSM_DIR)/token.json" hsm key list
 
 # dev-ca makes the authority of the local instance in the service itself:
 # the orgs dev-root (the root and the L1 CA, in a project each) and dev (the

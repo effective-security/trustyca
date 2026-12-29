@@ -505,13 +505,11 @@ func (k *Keys) ImportIssuer(ctx context.Context, req *ImportRequest) (*model.Iss
 	if err != nil {
 		return nil, err
 	}
-	if req.KeyURI != "" {
-		err = k.checkKeyScope(ctx, req.Provider, req.KeyURI, req.OrgID, req.ProjectID, req.Type)
-		if err != nil {
-			return nil, err
-		}
-	}
-	signer, ref, err := k.ImportKey(ctx, req.Provider, req.KeyURI, []byte(req.KeyPEM), KeyLabel(req.OrgID, req.ProjectID, req.Label), crt.PublicKey)
+	signer, ref, err := k.importKey(ctx, req.Provider, req.KeyURI, []byte(req.KeyPEM), KeyLabel(req.OrgID, req.ProjectID, req.Label), crt.PublicKey, &keyScope{
+		orgID:     req.OrgID,
+		projectID: req.ProjectID,
+		typ:       req.Type,
+	})
 	if err != nil {
 		return nil, err
 	}

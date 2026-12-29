@@ -29,6 +29,9 @@ env:
   # the total coverage of `make covtest` above which the CovTest step
   # posts a success status; raise it as the coverage improves
   MIN_TESTCOV: 88
+  # a test of a fixture that is missing fails here instead of being skipped:
+  # the SoftHSM token of `make hsmconfig` (testutils.RequireSoftHSM)
+  TRUSTYCA_INTEGRATION: required
 
 jobs:
   detect-noop:
@@ -101,7 +104,7 @@ jobs:
         run: make vars tools folders generate version change_log
 
       - name: Build
-        run: make build gen_test_certs start-localstack drop-sql start-sql
+        run: make build gen_test_certs hsmconfig start-localstack drop-sql start-sql
 
       - name: Test
         if: github.event_name == 'push' && needs.detect-noop.outputs.should_skip != 'true'

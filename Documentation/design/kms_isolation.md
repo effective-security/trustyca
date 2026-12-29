@@ -57,7 +57,7 @@ Checked in the code on 2026-12-27, with `xpki` v2.1.350.
 | --------- | ----- | ------------- |
 | The keys of the authorities apart from those of the service | `crypto_provider` and `ca.key_providers`, `server/appcontainer` | A web pod loads no key provider of the authorities |
 | A provider limited by authority type and by org | `types` and `orgs` of an entry, `ca.KeyProvider.Admits` | A provider that does not admit the org or the type is answered as one that does not exist |
-| The label of a key has its scope | `trustyca/{org}/{project}/{label}`, `Keys.checkKeyScope` | An import of a key of another scope is refused, by the label the provider reports and not by what the URI says |
+| The label of a key has its scope | `trustyca/{org}/{project}/{label}`, `Keys.scopedKey` | An import of a key of another scope is refused, by the label the provider reports and not by what the URI says |
 | The row selects the provider of an org | `issuer.key_provider_id`, `Keys.orgProviderOf`, `cryptoprov.NewSignerFrom` | A key URI never reaches the provider of another org |
 | Credentials that are not those of the pod | `cryptoprov.LoadProviderWithCredentials` | A provider of an org is never loaded with the identity of the pod alone |
 | The external ID of a role, checked when it is verified and again by a task | `awskmscrypto.CheckRoleExternalID`, `key_provider_check` | A role that anyone who knows its ARN could use gets no new issuer |
@@ -297,6 +297,7 @@ of the provider. What the URI names depends on who wrote it:
 | --- | ------- | ---------------- |
 | Made by the service | The ID of the key, which never names another key | `K/cryptoKeyVersions/N`, one version |
 | Imported, as the caller wrote the URI | A key ID, an ARN, or an alias, which can be moved to another key | A version, or `K` alone, which is the newest enabled version at each load |
+| Imported, as the row has it since 2026-12-29 | The ID of the key, or its ARN where the caller wrote it: both name one key, and a key of another account is reached by its ARN only | `K/cryptoKeyVersions/N`, the version that the name gave at the import |
 
 A reference that can move is T6. The key is compared with the certificate
 when an issuer is imported and when the credentials of a provider are
@@ -317,7 +318,18 @@ Proposed:
 
 - **An import stores the reference the provider reports**, not the one the
   caller wrote: the ID of the key on AWS, the version on Google
-  (`IdentifyKey` and `ExportKey` of the provider).
+  (`IdentifyKey` and `ExportKey` of the provider). Built on 2026-12-29
+  (`reportedKey`): the key is loaded by the URI of the caller and identified
+  (`IdentifyKey`), then described where the provider describes its keys
+  (`KeyInfo`), since AWS KMS identifies the signer of an alias by the alias.
+  A key that was loaded by its full name, the ARN of the key, keeps it.
+  The row gets the URI that the provider exports for that ID (`ExportKey`),
+  the form it has for a key that the service made, with nothing else that the
+  caller wrote. The scope of the key and its match with the certificate are
+  checked on the key that this URI gives, loaded by it: a name that moves
+  while it is resolved is checked as what would be stored. A row that was
+  stored before keeps what the caller wrote, and the check of the build
+  covers it.
 - **Every build of an issuer compares the public key of its signer with its
   certificate** and refuses to sign otherwise. The certificate is the pin, so
   no column is added: the hash of the public key that the draft asked for is
@@ -326,6 +338,15 @@ Proposed:
   kept, so it signs again, with no invalidation, once the reference names its
   key. An issuer that is in memory when its reference moves keeps the signer
   it was built with until it leaves memory.
+- **The CRL publisher verifies a CRL with the certificate of its issuer
+  before it stores it.** A signer that signs by its reference signs with
+  another key once the reference gives one, and the issuer in memory is not
+  built again. The standard library checks a signature with the public key
+  that the signer has, which is the certificate only as long as the signer
+  keeps the key it was loaded with. Built on 2026-12-29
+  (`checkCrlSignature`, `ErrKeyNotOfCertificate`): the CRL is not stored and
+  the number of the issuer stays, and the next CRL is published once the
+  reference gives the key again.
 - A PKCS#11 key is named by its ID on the token of the provider. The label of
   an object is not a reference.
 
@@ -372,7 +393,7 @@ Open there, and nothing here waits for it:
 
 ## 9. The local stack and the tests
 
-Phase 23.
+Phase 23, built on 2026-12-29.
 
 - `make hsmconfig` installs SoftHSM from the image of the `softhsm` service
   and makes a token, with `hsm-tool softhsm install`. `make tools` installs
@@ -390,10 +411,16 @@ Phase 23.
   module and a token through a volume, and keeps the root and the L1 CA
   there. Its setup installs them with the tool on the host, and the pod
   mounts the folder at the same path, since the configuration of the token
-  has absolute paths. The tool makes the files for the user of the host only,
-  so the suite opens this throw-away token to the user of the container.
+  has absolute paths. The folder is one of the user for the suite
+  (`~/.trustyca-ci/softhsm`) and not one in the checkout: the tool refuses a
+  folder that other users can replace, and a checkout is writable by its
+  group under the usual umask of 002. The tool makes the files for the user
+  of the host only, so the suite opens this throw-away token to the user of
+  the container.
 - A test of `internal/ca` makes, signs with, imports and destroys a key on
-  the token. It is skipped without the fixture and required in CI.
+  the token. It is skipped without the fixture and required in CI: the
+  workflow sets `TRUSTYCA_INTEGRATION=required`, with which a fixture that
+  is missing fails a test.
 
 ## 10. Decisions
 

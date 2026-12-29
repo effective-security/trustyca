@@ -613,6 +613,10 @@ of an import.
   provider of the row (`cryptoprov.NewSignerFrom`), so a URI cannot reach the
   provider of another org. A URI whose manufacturer or model is not the one of
   the provider is refused before any request to a KMS.
+- The URI of an import only finds the key. The row keeps the reference that
+  the provider reports for it: the ID of the key where the caller wrote an
+  alias, the version where they wrote the name of a Google Cloud key
+  ([kms_isolation.md](kms_isolation.md) section 7).
 
 | Approach | Trade-off | |
 | -------- | --------- | - |
@@ -1095,7 +1099,7 @@ The first column is what the repository had when this design was accepted.
 | `etc/dev/ca-config.bootstrap.yaml`, `ca-config.shaken.local.yaml` | Gone; their profiles are in the catalog, the hierarchy in `etc/dev/ceremony/shaken/` | They were read by nothing |
 | `etc/dev/profiles/` | The same, larger | The catalog |
 | `etc/dev/kms/aws-dev-kms.yaml`, `aws-dev-kms2.yaml` | The same: the providers `issuing` and `root` | The two KMS emulators of the stack (`kms1`, `kms2`) |
-| The SoftHSM of the compose profile `softhsm` | A third provider, `hsm`, in a configuration of its own | The PKCS#11 path, for those who start the profile |
+| The SoftHSM of the compose service `softhsm` | A third provider, `hsm`, in a configuration of its own (`etc/dev/trustyca-config.hsm.yaml`) | The PKCS#11 path, for those who install the token with `make hsmconfig` |
 
 `gen_certs.sh` keeps making the infrastructure PKI with `hsm-tool`, with
 `--root`, `--ca`, `--ec-ca` and `--store` in the place of `--ca1`, `--ca2`

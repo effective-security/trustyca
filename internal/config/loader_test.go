@@ -421,6 +421,8 @@ func TestLoadCitestOfflineOverride(t *testing.T) {
 	t.Setenv("TRUSTYCA_HOSTNAME", "citest-offline")
 	const sqlConn = "postgres://trustyca@sql-offline.local.trustyca.io:55432?sslmode=verify-full&dbname=trustycadb"
 	t.Setenv("TRUSTYCA_SQL_CONN", sqlConn)
+	// the stack sets it to the folder of the SoftHSM that its setup installs
+	t.Setenv("TRUSTYCA_SOFTHSM_DIR", "/home/ci/.trustyca-ci/softhsm")
 
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+ConfigFileName, projFolder)
 	require.NoError(t, err)
@@ -438,10 +440,17 @@ func TestLoadCitestOfflineOverride(t *testing.T) {
 	// the cache of one process
 	assert.Equal(t, "memory", c.Cache.Provider)
 
-	// the KMS of the instance takes the keys of the tiers that sign CA
-	// certificates, and no key is kept outside it
-	require.Len(t, c.CA.KeyProviders, 1)
-	kms := c.CA.KeyProviders[0]
+	// the token and the KMS of the instance take the keys of the tiers that
+	// sign CA certificates, the token first, and no key is kept outside them
+	require.Len(t, c.CA.KeyProviders, 2)
+	assert.Equal(t, KeyProvider{
+		Name:           "hsm",
+		Description:    "SoftHSM token of the offline instance",
+		Config:         "/home/ci/.trustyca-ci/softhsm/token.json",
+		AuthorityTypes: []string{"Root", "Intermediate"},
+	}, c.CA.KeyProviders[0])
+	assert.Equal(t, []string{"SoftHSM"}, c.CA.PKCS11Manufacturers)
+	kms := c.CA.KeyProviders[1]
 	assert.Equal(t, "offline", kms.Name)
 	assert.FileExists(t, kms.Config)
 	assert.True(t, strings.HasSuffix(kms.Config, "/kms/aws-dev-kms.citest-offline.yaml"))
@@ -484,4 +493,43 @@ func TestLoadCitestOfflineOverride(t *testing.T) {
 			assert.False(t, srv.IdentityMap.DPoP.Enabled)
 		}
 	}
+}
+
+// TestLoadHSMOverride loads the override that keeps the keys of the roots and
+// the L1 CAs of a development instance in the SoftHSM token of
+// `make hsmconfig`
+func TestLoadHSMOverride(t *testing.T) {
+	t.Setenv("TRUSTYCA_HOSTNAME", "hsm")
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+
+	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+ConfigFileName, projFolder)
+	require.NoError(t, err)
+	overrideFile, err := configloader.GetAbsFilename("etc/dev/trustyca-config.hsm.yaml", projFolder)
+	require.NoError(t, err)
+
+	var base, c Configuration
+	require.NoError(t, LoadWithOverride(cfgFile, "", &base, nil))
+	require.NoError(t, LoadWithOverride(cfgFile, overrideFile, &c, nil))
+
+	// the list of the override replaces the list of the base file: it has
+	// the providers of the base file as they are there, and the token before
+	// the provider that takes the same authority types, so that a root or an
+	// L1 CA that names no provider gets its key in the token
+	require.Len(t, base.CA.KeyProviders, 2)
+	issuing, root := base.CA.KeyProviders[0], base.CA.KeyProviders[1]
+	hsm := KeyProvider{
+		Name:           "hsm",
+		Description:    "SoftHSM token of the root and intermediate authorities",
+		Config:         filepath.Join(home, ".trustyca/softhsm/token.json"),
+		AuthorityTypes: []string{"Root", "Intermediate"},
+	}
+	assert.Equal(t, []KeyProvider{issuing, hsm, root}, c.CA.KeyProviders)
+	assert.Equal(t, hsm.AuthorityTypes, root.AuthorityTypes)
+	// SoftHSM has its loader without an entry, and the base file names it
+	assert.Equal(t, base.CA.PKCS11Manufacturers, c.CA.PKCS11Manufacturers)
+
+	// nothing else differs from the dev configuration
+	c.CA.KeyProviders = base.CA.KeyProviders
+	assert.Equal(t, base, c)
 }
