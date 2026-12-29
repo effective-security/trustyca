@@ -501,6 +501,11 @@ ceremony as a file. It is not sealed: the sealed evidence is the one of an
 
 ## 6. Key providers
 
+[kms_isolation.md](kms_isolation.md), proposed 2026-12-27, has what keeps the
+keys of one org from another across the providers of this section, the
+changes it proposes to their API (`AuthorityTypes`, the manufacturer, what an
+org can register: PLAN.md phases 22 to 24), and what it postpones.
+
 ### 6.1 Two configurations
 
 | Section | Holds | Loaded by | Used for |
@@ -524,14 +529,27 @@ ca:
     - name: issuing        # the name the API, the issuer rows and the console use
       description: KMS of the issuing CAs
       config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms.yaml   # a token configuration of xpki
-      types: [Issuing, Shaken, ShakenDelegated]   # authority types whose keys it takes; empty takes all
+      authority_types: [Issuing, Shaken, ShakenDelegated]   # authority types whose keys it takes; empty takes all
     - name: root
       description: KMS of the roots and the L1 CAs
       config: ${TRUSTYCA_CONFIG_DIR}/kms/aws-dev-kms2.yaml
-      types: [Root, Intermediate]
+      authority_types: [Root, Intermediate]
       orgs: []             # IDs of the orgs that may use it; empty admits every org
   pkcs11_manufacturers: [SoftHSM]
 ```
+
+`authority_types` was `types`: an entry that still has `types` fails the
+start and the dry run, since the loader of the configuration skips a key that
+it does not know and the provider would take the keys of every type.
+
+`pkcs11_manufacturers` lists the vendor names of the PKCS#11 tokens: a token
+configuration with one of them as its manufacturer loads a PKCS#11 module
+(`SoftHSM` has its loader without an entry). Each section
+lists the vendors of its own providers: the loaders are of the process, so the
+names of one section serve the providers of the other one only where the start
+builds that one first. An empty name, the name of a provider that is
+no token (`AWSKMS`, `GCPKMS`, `inmem`), and a token configuration whose
+manufacturer has no loader fail the start and the dry run.
 
 `RegisterIssuerRequest.KeyProvider` is the name. Empty is the first
 provider of the list that admits the org and takes the type, so the order
@@ -547,8 +565,10 @@ provider and stored in the issuer row) is offered when
 
 `GetKeyProviders` (`Admin`) gives the providers the org may use, in that
 order, optionally for one authority type: name, description, kind (KMS,
-PKCS#11, software) and the types it takes. Nothing of the configuration: no
-endpoint, no path, no PIN. The list is the configuration's and short, so it
+PKCS#11, software), manufacturer (`AWSKMS`, `GCPKMS`, `inmem`, or the vendor
+of a token: what a key URI of the provider names) and the authority types it
+takes. Nothing else of the configuration: no model, no endpoint, no path, no
+PIN. The list is the configuration's and short, so it
 has no pages.
 
 ### 6.3 A provider of an org
@@ -647,6 +667,11 @@ pods reach the KMS and the STS of the regions of the orgs.
   the scope, as in section 6.2.
 - When the provider fails, the operation fails. No other provider is tried. The
   answer of the cloud is logged, and the caller gets `Internal` without it.
+- The key that the provider gives for an issuer must be the key of its
+  certificate, at every load and not only at the import. An org can move an
+  alias or add a version of a key in its account: the issuer then signs
+  nothing until the reference names its key again
+  ([kms_isolation.md](kms_isolation.md) section 7).
 - A ceremony binds the provider: its digest has the ID of the row. A provider
   that is replaced by another one of the same name after the approvals is
   refused at the execution. New credentials of the same provider are not, since
@@ -760,9 +785,11 @@ the wrapped software keys do under `ca.allow_software_keys: false`, and a
 provider can still be listed and deleted.
 
 `GetServerMetadata` reports both settings to every member of an org
-(`OrgKeyProviders.Enabled` and `AWSRole`, DESIGN.md section 5.6), so a
-console offers the registration, and the role form, only where the
-deployment takes them.
+(`OrgKeyProviders.Enabled`, and `Providers` with the clouds and the forms of
+their credentials: a role only with an `aws_principal`; DESIGN.md section
+5.6), so a console offers the registration, the clouds and the role form,
+only where the deployment takes them. A cloud whose provider the server was
+built without is not listed, and a provider of it is refused.
 
 ## 7. Profile catalog
 

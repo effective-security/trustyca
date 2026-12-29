@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-146.
+not, since an item is removed when it is fixed. The next free ID is F-148.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -40,10 +40,11 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-130 | server/service/auth: handleToken, exchangeCode, grantRefused; golang.org/x/oauth2: Config.Exchange | A code exchange that fails is sent to the token endpoint twice | correctness | LOW      | Open           |
 | F-131 | server/service/auth: clientForMX, providerForEmail | A login by email whose MX lookup fails is answered as an address with no provider | correctness | LOW      | Needs Decision |
 | F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open | A file of the DB connection that is replaced after its check is not seen | correctness | LOW      | Open           |
-| F-137 | server/appcontainer: describeProvider, loadProvider | A token configuration of a manufacturer without a loader passes the dry run | correctness | LOW      | Open           |
 | F-138 | porto/gserver: Server.resolveDependencies | A listener whose identity map has no token method builds the token parser, and only logs its error | correctness | LOW      | Open           |
 | F-139 | x/configloader; internal/config: LoadOAuth2Clients; internal/ca/pbconv: LoadProfile; server/appcontainer: checkRedis, checkSQL | The dry run and the start read some files of the configuration without a check of their kind or size | correctness | LOW      | Open           |
 | F-145 | server/service/auth: CallbackHandler, writeOauthError | The log of a login that the identity provider refused on the callback has the description of the request | correctness | LOW      | Needs Decision |
+| F-146 | api/pb, privpb: RegisterKeyProviderRequest; server/service/backend: RegisterKeyProvider | A JSON request with the former name `Types` registers a key provider for every authority type | api | LOW      | Needs Decision |
+| F-147 | internal/ca: Registry.build, entry | An issuer that cannot be built is built again for each lookup | performance | LOW      | Open           |
 
 ## Details
 
@@ -401,18 +402,6 @@ process does not replace these files itself. Fix: the driver would have to take
 files that are open already, or a limit of time for the open; lib/pq v1.12.3 has
 neither.
 
-### F-137: A token configuration of a manufacturer without a loader passes the dry run
-
-The dry run reads the token configuration files of `crypto_provider` and of
-`ca.key_providers` and loads no provider (`describeProvider`). A file whose
-`manufacturer` has no loader, such as one that is misspelled or a PKCS#11
-vendor that `pkcs11_manufacturers` does not list, passes it and fails the start
-with `provider not registered`. Fix: `describeProvider` refuses a manufacturer
-that neither `cryptoprov.Registered` has nor the constructor would register; the
-loaders are of the process, so a vendor of `crypto_provider.pkcs11_manufacturers`
-counts for `ca.key_providers` only when the start builds the crypto providers of
-the service first. What a loader itself refuses is RM-018.
-
 ### F-138: A listener whose identity map has no token method builds the token parser, and only logs its error
 
 `gserver.Start` (`resolveDependencies`) asks the container for the token parser
@@ -460,3 +449,41 @@ provider to the calls of the service are logged by their shape only (the
 endpoint, the status, the size, the class of the failure), and this text is not.
 Fix: log the code when it is one of `oauthErrorCodes` and the length of the
 description. Decision: whether the client still gets the description as it came.
+
+### F-146: A JSON request with the former name `Types` registers a key provider for every authority type
+
+`RegisterKeyProviderRequest.Types` became `AuthorityTypes` (`pb.CA`,
+`privpb.Backend`). The number of the field stays, so a gRPC client is not
+affected. A JSON client that still sends `Types` is answered without an error:
+the JSON of the API skips a name that it does not know (`DiscardUnknown`), and
+the provider takes the keys of every authority type, which its answer and the
+list show. The console (`trustyca-ui`) sends the old name until it follows
+(PLAN.md phase 22, step 8). The key `types` of an entry of `ca.key_providers`
+is refused at the start for the same reason.
+
+Question: does the server refuse the old name, or does the console follow before
+a deployment?
+
+Options:
+
+1. Nothing in the server: nothing is deployed, and the console changes with
+   step 8 of phase 22 before a release.
+2. A field `Types` that is marked deprecated in both requests and that the
+   services refuse when it is set, removed once the console has followed.
+3. The JSON of the API refuses every name that it does not know: a change of the
+   contract of all requests, for ROADMAP.md.
+
+Proposed: option 1, with step 8 done before the next release.
+
+Decision: _pending_
+
+### F-147: An issuer that cannot be built is built again for each lookup
+
+`Registry.build` keeps no failure. A lookup of an issuer whose build fails (a
+key provider that does not answer, a key that is not the key of the certificate,
+a delegated OCSP profile that is gone) reads the row and asks the key provider
+again each time, and logs the error each time. The lookups of one issuer share a
+build while it runs, and the next lookup starts another one. Fix: remember the
+failure of a build for a short time, for the version of the row, and forget it
+with `InvalidateIssuer`; F-011 is the same question for a label that is not
+found.

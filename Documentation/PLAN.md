@@ -1,8 +1,9 @@
 # Trusty CA Implementation Plan
 
 Execution plan for [DESIGN.md](design/DESIGN.md), from phase 11 for
-[authorities.md](design/authorities.md), and in phase 20 for
-[issuer-renewal.md](design/issuer-renewal.md). Phases are ordered by dependency;
+[authorities.md](design/authorities.md), in phase 20 for
+[issuer-renewal.md](design/issuer-renewal.md), and from phase 22 for
+[kms_isolation.md](design/kms_isolation.md). Phases are ordered by dependency;
 each phase ends with a green `make build test lint`. A finished phase keeps a
 one-line summary here: its steps, decisions and tests are in the git history
 of this file (`git log -p -- Documentation/PLAN.md`) and in the
@@ -457,6 +458,119 @@ again.
    `KeyProviderCheckFailed` and `KeyProviderCheckPassed`.
 5. Tests against the real AWS and Google services, which need an account and
    are skipped without one (README). They were not run (ROADMAP RM-013).
+
+## Phases 22 to 24: key provider isolation
+
+Design: [kms_isolation.md](design/kms_isolation.md), proposed 2026-12-27.
+`xpki` v2.1.359 has what the phases asked of it (section 8 of the design),
+and this module builds with it since 2026-12-28. What the design postpones is
+in ROADMAP.md: RM-019, RM-020 and RM-021.
+
+Order: step 3 of phase 24 came first, with its tests, since step 1 found that
+an issuer signed a CRL with a key that is not the one of its certificate.
+Phase 22 followed, whose names phase 23 prints and tests. Next is phase 23,
+then the rest of phase 24.
+
+| Phase | Content | Design | Needs of `xpki` | Status |
+| ----- | ------- | ------ | ----------------- | ------ |
+| 22    | The vocabulary of the key providers and what an org can register | Section 6 | Nothing new | Steps 1 to 7 done, 2026-12-28; step 8 is the console |
+| 23    | SoftHSM in the local stack and in the container suite | Section 9 | `hsm-tool softhsm install`, there since v2.1.359 | Open |
+| 24    | The reference of a key and its check | Section 7 | Nothing new | Steps 1 and 3 done, 2026-12-28 |
+
+### Phase 22: the vocabulary of the key providers
+
+1. Protos: `Types` becomes `AuthorityTypes` in every message of a key
+   provider (`KeyProvider`, `OrgKeyProvider`, the requests of `pb.CA` and
+   `privpb.Backend`); `KeyProvider.Manufacturer`;
+   `OrgKeyProvidersMetadata.Providers` with `OrgKeyProviderOption` and
+   `KeyProviderCredentialForm`, in place of `AWSRole`. `make proto generate`
+   and `make docs`.
+2. Configuration: `authority_types` of an entry of `ca.key_providers`, in
+   place of `types`, in the dev, test and container configurations. An entry
+   that still has `types` fails the start and the dry run (`checkCA`): the
+   loader skips a key that it does not know, and the provider would take the
+   keys of every type. Not done: the column `key_provider.types` and the
+   model keep their name, which is not of the API, so no schema is created
+   again.
+3. `internal/ca`: `KeyProvider.Pb` sets the manufacturer, also of a provider
+   of an org that is listed from its row; `OrgKeyProviders.Metadata` builds
+   the options from what the binary was built with (`ExcludedReason` of the
+   provider packages of `xpki`, which `loader.Providers` reports) and from
+   `aws_principal`. A provider of a cloud that the build has no provider of
+   is refused when it is registered.
+4. The PKCS#11 vendors of both settings are registered with
+   `loader.RegisterPKCS11` of `xpki`, and what it refuses (an empty name, the
+   name of a provider that is not a token) fails the start: the error was
+   dropped before. The dry run refuses the same names, and a token
+   configuration whose manufacturer has no loader when the start would load
+   it: the loaders are of the process, so the dry run registers the names of
+   each setting in a copy of the registry, in the order of the start
+   (`dryRunLoaders`).
+5. CLIs: `ca providers` of `trustyca` and `trustycactl` print the
+   manufacturer and the authority types, `ca metadata` the options with
+   their forms; the golden files are rewritten on purpose.
+6. Documents: authorities.md section 6 and 11, DESIGN.md section 5.6, the
+   README, the codemap and the generated references.
+7. Tests: the manufacturer of a KMS, a token and the software provider; the
+   options with and without `aws_principal`, with the feature off, and for a
+   build without a cloud; a vendor name that is refused; the dry run.
+8. Open, and due before a release: a JSON client that still sends `Types`
+   registers a provider of every authority type, since the JSON of the API
+   skips a name that it does not know. The console follows in `trustyca-ui`
+   (kms_isolation.md section 6.3): the
+   manufacturer in the list, the options and their forms in the registration,
+   the fields of a form required only while it is chosen, and a form that is
+   not available shown with its reason.
+
+### Phase 23: SoftHSM in the local stack and in the container suite
+
+1. `make hsmconfig`: SoftHSM from the image of the `softhsm` service of
+   `docker-compose.trustyca.yml` and a token, with `hsm-tool softhsm install`
+   (`--dir`, `--token`, `--image`; `--force` only where the target says that
+   it erases the keys). `make tools` installs `hsm-tool` in the `xpki`
+   version of `go.mod`, not `@latest`. Everything goes to a folder of the
+   user. The comment of the service names the target.
+2. `etc/dev/trustyca-config.hsm.yaml`, merged with `--cfg-override`: the
+   provider `hsm` for `Root` and `Intermediate`, before `root`. The dev
+   configuration starts without the fixture.
+3. The README and LOCAL_TESTING.md: the target, `SOFTHSM2_CONF` for the
+   service, and a root in the token through `make dev-ca` or by hand.
+4. `tests/integration`: `setup.sh` installs the module and a token with the
+   tool into the folder of the suite, and the signing pod of the offline
+   instance mounts it at the same path, since the configuration of the token
+   has absolute paths. The tool makes the files for the user of the host
+   only, so the suite opens this throw-away token to the user of the
+   container. The root and the L1 CA of `test_tiers.sh` are made there.
+5. Tests: a suite of `internal/ca` on the token (generate, sign, import by
+   URI, the scope of a label, destroy), skipped without the fixture and
+   required in CI; the provider in `ca providers` of the container suite,
+   with its manufacturer.
+
+### Phase 24: the reference of a key and its check
+
+1. Settled on 2026-12-28 by a run that was not kept (section 7 of the
+   design): an issuer whose reference names another key is built. The Go
+   library then refuses each certificate, but a CRL is signed and stored, and
+   does not verify. Step 3 is the fix and has the test.
+2. `ImportIssuer` stores the reference that the provider reports
+   (`IdentifyKey`, `ExportKey`): the ID of an AWS key in place of an alias,
+   the version of a Google Cloud key in place of its name.
+3. Done: the build of an issuer compares the public key of the signer with
+   the certificate (`createIssuer`, `ErrKeyNotOfCertificate`). An issuer that
+   fails it is not built and signs nothing; the error is logged with the ID
+   of the issuer, and a caller gets `Internal`. Tests: the row of an issuer
+   with the key of another one, for each lookup and for a CRL, and a
+   reference that moves in its provider and back
+   (`internal/ca/registry_key_test.go`).
+4. Tests of step 2: an alias moved to another key and a new version of a
+   Google Cloud key, on the emulators and the fakes of `xpki`; an import by
+   alias that stores the ID.
+5. The CRL publisher verifies a CRL with the certificate of its issuer before
+   it stores it. Step 3 compares the keys when an issuer is built, and an
+   issuer in memory keeps its signer: with a signer that signs by its
+   reference, a reference that moves is found only when the issuer is built
+   again. Test: a signer of a fake that follows its reference.
+6. Documents: DESIGN.md section 5, authorities.md section 6.3, the codemap.
 
 ## Open work
 

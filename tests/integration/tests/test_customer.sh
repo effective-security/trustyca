@@ -98,9 +98,16 @@ assert_eq "${TRUSTYCA_AIA_URL}/v1/cert/:ISSUER_ID" "$(jq -r '.IssuerURLs.AiaURL.
     "the AIA address the server offers"
 assert_eq "${TRUSTYCA_AIA_URL}/v1/crl/:ISSUER_ID" "$(jq -r '.IssuerURLs.CrlURL.Allowed | join(",")' <<<"$metadata")" \
     "the CRL addresses the server takes"
-# the stack takes the key providers of orgs, and has no principal for a role
+# the stack takes the key providers of orgs, of both clouds, and has no
+# principal for a role: an access key (2) is the one form of the credentials
+# of AWS, and the key of a service account (3) the one of Google Cloud
 assert_eq "true" "$(jq -r '.OrgKeyProviders.Enabled // false' <<<"$metadata")" "the key providers of orgs"
-assert_eq "false" "$(jq -r '.OrgKeyProviders.AWSRole // false' <<<"$metadata")" "an AWS role for a key provider"
+assert_eq "AWSKMS,GCPKMS" "$(jq -r '[.OrgKeyProviders.Providers[]?.Manufacturer] | join(",")' <<<"$metadata")" \
+    "the clouds of the key providers of orgs"
+assert_eq "2" "$(jq -r '[.OrgKeyProviders.Providers[]? | select(.Manufacturer == "AWSKMS") | .Forms[]] | join(",")' <<<"$metadata")" \
+    "the forms of the credentials of an AWS key provider"
+assert_eq "3" "$(jq -r '[.OrgKeyProviders.Providers[]? | select(.Manufacturer == "GCPKMS") | .Forms[]] | join(",")' <<<"$metadata")" \
+    "the forms of the credentials of a Google Cloud key provider"
 assert_fails_with "an address the server does not list" "AiaURL: the URL is not one of the URL templates the server allows" \
     alice ca issuer register --project "$ROOT_P" --label root --type Root \
     --cn "CI Customer Root CA" --organization CI --profile root_ca \

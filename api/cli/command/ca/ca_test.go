@@ -173,10 +173,11 @@ func (s *testSuiteGrpc) Test_ProfileCmds() {
 
 func (s *testSuiteGrpc) Test_KeyProvidersCmd() {
 	s.MockCA.SetResponse(&pb.KeyProvidersResponse{Providers: []*pb.KeyProvider{{
-		Name:        "root",
-		Description: "KMS of the root and intermediate authorities",
-		Kind:        pb.KeyProviderKind_KMS,
-		Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate},
+		Name:           "root",
+		Description:    "KMS of the root and intermediate authorities",
+		Kind:           pb.KeyProviderKind_KMS,
+		Manufacturer:   "AWSKMS",
+		AuthorityTypes: []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate},
 	}}})
 	cmd := &ca.KeyProvidersCmd{Scope: ca.Scope{Project: "7"}, Type: "Root"}
 	s.runPrinted(func() error { return cmd.Run(s.Ctl) }, &pb.GetKeyProvidersRequest{
@@ -206,7 +207,25 @@ func (s *testSuiteGrpc) Test_MetadataCmd() {
 			},
 		},
 		// key providers of orgs with access keys only
-		OrgKeyProviders: &pb.OrgKeyProvidersMetadata{Enabled: true},
+		OrgKeyProviders: &pb.OrgKeyProvidersMetadata{
+			Enabled: true,
+			Providers: []*pb.OrgKeyProviderOption{
+				{
+					Cloud:        pb.KeyProviderCloud_AWS,
+					Manufacturer: "AWSKMS",
+					Forms: []pb.KeyProviderCredentialForm_Enum{
+						pb.KeyProviderCredentialForm_AccessKey,
+					},
+				},
+				{
+					Cloud:        pb.KeyProviderCloud_GCP,
+					Manufacturer: "GCPKMS",
+					Forms: []pb.KeyProviderCredentialForm_Enum{
+						pb.KeyProviderCredentialForm_ServiceAccountKey,
+					},
+				},
+			},
+		},
 	})
 	s.runPrinted(func() error { return (&ca.MetadataCmd{}).Run(s.Ctl) }, &pb.GetServerMetadataRequest{})
 }

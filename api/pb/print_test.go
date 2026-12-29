@@ -171,20 +171,23 @@ func TestPrintPb(t *testing.T) {
 		capturePrint(&pb.KeyProvidersResponse{
 			Providers: []*pb.KeyProvider{
 				{
-					Name:        "root",
-					Description: "HSM of the root and intermediate authorities",
-					Kind:        pb.KeyProviderKind_PKCS11,
-					Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate},
+					Name:           "root",
+					Description:    "HSM of the root and intermediate authorities",
+					Kind:           pb.KeyProviderKind_PKCS11,
+					Manufacturer:   "SoftHSM",
+					AuthorityTypes: []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate},
 				},
 				{
-					Name:        "issuing",
-					Description: "KMS of the issuing authorities",
-					Kind:        pb.KeyProviderKind_KMS,
-					Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Issuing, pb.AuthorityType_ShakenDelegated},
+					Name:           "issuing",
+					Description:    "KMS of the issuing authorities",
+					Kind:           pb.KeyProviderKind_KMS,
+					Manufacturer:   "GCPKMS",
+					AuthorityTypes: []pb.AuthorityType_Enum{pb.AuthorityType_Issuing, pb.AuthorityType_ShakenDelegated},
 				},
 				{
-					Name: "inmem",
-					Kind: pb.KeyProviderKind_Software,
+					Name:         "inmem",
+					Kind:         pb.KeyProviderKind_Software,
+					Manufacturer: "inmem",
 				},
 			},
 		})
@@ -193,22 +196,22 @@ func TestPrintPb(t *testing.T) {
 	t.Run("OrgKeyProvider", func(t *testing.T) {
 		t.Parallel()
 		aws := &pb.OrgKeyProvider{
-			ID:           "70",
-			OrgID:        "5",
-			Name:         "own-kms",
-			Description:  "the KMS of the org",
-			Cloud:        pb.KeyProviderCloud_AWS,
-			Status:       pb.KeyProviderStatus_Active,
-			Types:        []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Issuing},
-			Region:       "us-west-2",
-			Identity:     "arn:aws:iam::123456789012:role/trustyca",
-			ExternalID:   "0a1b2c3d",
-			TrustPolicy:  "{\n  \"Version\": \"2012-10-17\"\n}",
-			Manufacturer: "AWSKMS",
-			Model:        "kp-70",
-			VerifiedAt:   "2026-01-02T00:00:00Z",
-			CreatedAt:    "2026-01-01T00:00:00Z",
-			UpdatedAt:    "2026-01-02T00:00:00Z",
+			ID:             "70",
+			OrgID:          "5",
+			Name:           "own-kms",
+			Description:    "the KMS of the org",
+			Cloud:          pb.KeyProviderCloud_AWS,
+			Status:         pb.KeyProviderStatus_Active,
+			AuthorityTypes: []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Issuing},
+			Region:         "us-west-2",
+			Identity:       "arn:aws:iam::123456789012:role/trustyca",
+			ExternalID:     "0a1b2c3d",
+			TrustPolicy:    "{\n  \"Version\": \"2012-10-17\"\n}",
+			Manufacturer:   "AWSKMS",
+			Model:          "kp-70",
+			VerifiedAt:     "2026-01-02T00:00:00Z",
+			CreatedAt:      "2026-01-01T00:00:00Z",
+			UpdatedAt:      "2026-01-02T00:00:00Z",
 		}
 		capturePrint(aws)
 		capturePrint(&pb.OrgKeyProvidersResponse{
@@ -261,7 +264,39 @@ func TestPrintPb(t *testing.T) {
 			},
 			OrgKeyProviders: &pb.OrgKeyProvidersMetadata{
 				Enabled: true,
-				AWSRole: true,
+				Providers: []*pb.OrgKeyProviderOption{
+					{
+						Cloud:        pb.KeyProviderCloud_AWS,
+						Manufacturer: "AWSKMS",
+						Forms: []pb.KeyProviderCredentialForm_Enum{
+							pb.KeyProviderCredentialForm_Role,
+							pb.KeyProviderCredentialForm_AccessKey,
+						},
+					},
+					{
+						Cloud:        pb.KeyProviderCloud_GCP,
+						Manufacturer: "GCPKMS",
+						Forms: []pb.KeyProviderCredentialForm_Enum{
+							pb.KeyProviderCredentialForm_ServiceAccountKey,
+						},
+					},
+				},
+			},
+		})
+		// a server without a principal for the roles, built without the
+		// provider of a cloud
+		capturePrint(&pb.ServerMetadata{
+			OrgKeyProviders: &pb.OrgKeyProvidersMetadata{
+				Enabled: true,
+				Providers: []*pb.OrgKeyProviderOption{
+					{
+						Cloud:        pb.KeyProviderCloud_AWS,
+						Manufacturer: "AWSKMS",
+						Forms: []pb.KeyProviderCredentialForm_Enum{
+							pb.KeyProviderCredentialForm_AccessKey,
+						},
+					},
+				},
 			},
 		})
 		// a server that takes no key providers of orgs says so, and one

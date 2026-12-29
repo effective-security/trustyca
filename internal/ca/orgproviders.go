@@ -177,6 +177,9 @@ type OrgKeyProviders struct {
 	store KeyProviderStore
 	dp    dataprotection.Provider
 	cfg   OrgKeyProvidersConfig
+	// clouds are the clouds an org can register an account of, with what
+	// the build has of each (orgProviderClouds); they do not change
+	clouds []orgProviderCloud
 	// loaded has the providers by the ID of the row; its goroutine runs
 	// until Close
 	loaded *ttlCache[uint64, *KeyProvider]
@@ -326,6 +329,7 @@ func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg 
 		store:    store,
 		dp:       dp,
 		cfg:      cfg,
+		clouds:   orgProviderClouds(),
 		retiring: map[*KeyProvider]*retiredProvider{},
 		loading:  map[*providerLoad]struct{}{},
 		after:    time.After,
@@ -577,16 +581,88 @@ func (o *OrgKeyProviders) check() error {
 	return nil
 }
 
-// Metadata returns what the deployment takes of the key providers of the
-// orgs, for the server metadata: whether an org can register one, and whether
-// with an AWS role, which needs the principal that its trust policy names. An
-// instance without them, a nil receiver, takes none.
-func (o *OrgKeyProviders) Metadata() *pb.OrgKeyProvidersMetadata {
-	enabled := o.CheckEnabled() == nil
-	return &pb.OrgKeyProvidersMetadata{
-		Enabled: enabled,
-		AWSRole: enabled && o.takesRoles(),
+// orgProviderCloud is a cloud whose key management service an org can
+// register an account of
+type orgProviderCloud struct {
+	cloud pb.KeyProviderCloud_Enum
+	// manufacturer of the crypto providers of the cloud (keyURINames)
+	manufacturer string
+	// excluded is why the binary was built without the provider of the
+	// cloud; empty when it has it
+	excluded string
+}
+
+// orgProviderClouds returns the clouds of the key providers of the orgs, in
+// the order in which they are offered, with what the build has of each
+func orgProviderClouds() []orgProviderCloud {
+	return []orgProviderCloud{
+		{
+			cloud:        pb.KeyProviderCloud_AWS,
+			manufacturer: awskmscrypto.ProviderName,
+			excluded:     awskmscrypto.ExcludedReason(),
+		},
+		{
+			cloud:        pb.KeyProviderCloud_GCP,
+			manufacturer: gcpkmscrypto.ProviderName,
+			excluded:     gcpkmscrypto.ExcludedReason(),
+		},
 	}
+}
+
+// orgProviderOptions returns what an org can register of the clouds: one
+// option for each cloud that the build has the provider of, with the forms
+// of the credentials that parseCredentials admits for it, the one to prefer
+// first. A role is a form of AWS only when the deployment takes roles.
+func orgProviderOptions(clouds []orgProviderCloud, roles bool) []*pb.OrgKeyProviderOption {
+	options := make([]*pb.OrgKeyProviderOption, 0, len(clouds))
+	for _, c := range clouds {
+		if c.excluded != "" {
+			continue
+		}
+		var forms []pb.KeyProviderCredentialForm_Enum
+		switch c.cloud {
+		case pb.KeyProviderCloud_AWS:
+			if roles {
+				forms = append(forms, pb.KeyProviderCredentialForm_Role)
+			}
+			forms = append(forms, pb.KeyProviderCredentialForm_AccessKey)
+		case pb.KeyProviderCloud_GCP:
+			forms = append(forms, pb.KeyProviderCredentialForm_ServiceAccountKey)
+		}
+		options = append(options, &pb.OrgKeyProviderOption{
+			Cloud:        c.cloud,
+			Manufacturer: c.manufacturer,
+			Forms:        forms,
+		})
+	}
+	return options
+}
+
+// Metadata returns what the deployment takes of the key providers of the
+// orgs, for the server metadata: whether an org can register one, and of
+// which clouds with which forms of credentials (orgProviderOptions). An AWS
+// role needs the principal that its trust policy names. An instance without
+// them, a nil receiver, takes none.
+func (o *OrgKeyProviders) Metadata() *pb.OrgKeyProvidersMetadata {
+	if o.CheckEnabled() != nil {
+		return new(pb.OrgKeyProvidersMetadata)
+	}
+	return &pb.OrgKeyProvidersMetadata{
+		Enabled:   true,
+		Providers: orgProviderOptions(o.clouds, o.takesRoles()),
+	}
+}
+
+// checkCloud refuses the cloud of a new provider when the binary was built
+// without the provider of that cloud: its credentials could never be
+// verified. The server metadata does not list such a cloud.
+func (o *OrgKeyProviders) checkCloud(cloud pb.KeyProviderCloud_Enum) error {
+	for _, c := range o.clouds {
+		if c.cloud == cloud && c.excluded != "" {
+			return invalidKeyProvider("the server takes no key provider of %s", cloud.DisplayName())
+		}
+	}
+	return nil
 }
 
 // CheckEnabled returns ErrOrgKeyProvidersDisabled when the deployment takes
@@ -614,13 +690,15 @@ func (o *OrgKeyProviders) rows(ctx context.Context, orgID xdb.ID) (model.KeyProv
 // describeOrgProvider returns the key provider of a row without its crypto
 // provider
 func describeOrgProvider(row *model.KeyProvider) *KeyProvider {
+	manufacturer, _ := keyURINames(row)
 	return &KeyProvider{
-		Name:        row.Name,
-		Description: row.Description,
-		Types:       row.GetTypes(),
-		Orgs:        []uint64{row.OrgID.UInt64()},
-		RowID:       row.ID.UInt64(),
-		Version:     row.UpdatedAt.UTC(),
+		Name:           row.Name,
+		Description:    row.Description,
+		AuthorityTypes: row.GetTypes(),
+		Orgs:           []uint64{row.OrgID.UInt64()},
+		RowID:          row.ID.UInt64(),
+		Version:        row.UpdatedAt.UTC(),
+		manufacturer:   manufacturer,
 	}
 }
 
@@ -1002,8 +1080,8 @@ type NewOrgKeyProviderRequest struct {
 	Region string
 	// KeyRing of a Google Cloud provider
 	KeyRing string
-	// Types are the authority types whose keys the provider takes
-	Types []pb.AuthorityType_Enum
+	// AuthorityTypes are the authority types whose keys the provider takes
+	AuthorityTypes []pb.AuthorityType_Enum
 	// Credentials of the account; nil when the org gives them later
 	Credentials *pb.KeyProviderCredentials
 }
@@ -1016,6 +1094,10 @@ func (o *OrgKeyProviders) NewRow(ctx context.Context, req *NewOrgKeyProviderRequ
 	if err != nil {
 		return nil, err
 	}
+	err = o.checkCloud(req.Cloud)
+	if err != nil {
+		return nil, err
+	}
 	row := &model.KeyProvider{
 		ID:          req.ID,
 		OrgID:       req.OrgID,
@@ -1024,7 +1106,7 @@ func (o *OrgKeyProviders) NewRow(ctx context.Context, req *NewOrgKeyProviderRequ
 		Cloud:       req.Cloud,
 		Status:      pb.KeyProviderStatus_Pending,
 	}
-	row.SetTypes(req.Types)
+	row.SetTypes(req.AuthorityTypes)
 	cfg := &model.KeyProviderConfig{
 		Region:  req.Region,
 		KeyRing: req.KeyRing,

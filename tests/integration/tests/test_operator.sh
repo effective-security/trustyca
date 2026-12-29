@@ -27,6 +27,7 @@ info "the key providers and the profile catalog of the deployment"
 providers=$(trustycactl_as operator --o json ca providers 2>&1) ||
     fail "ca providers failed: ${providers}"
 assert_eq "kms" "$(jq -r '.Providers[0].Name // empty' <<<"$providers")" "the key provider of the stack"
+assert_eq "AWSKMS" "$(jq -r '.Providers[0].Manufacturer // empty' <<<"$providers")" "what holds the keys of the key provider"
 # the catalog is the folder of ca.profile_catalog; a template is no profile
 # of the org until it is copied
 templates=$(trustycactl_as operator --o json ca profile templates 2>&1) ||

@@ -689,14 +689,17 @@ func TestLoadCrypto_Refused(t *testing.T) {
 	assert.EqualError(t, construct(t, cfg), exp)
 	assert.ElementsMatch(t, []string{svcDefault, svcOther, svcDefault}, f.log.list())
 
-	// what only a loader refuses, which a dry run does not find
+	// a manufacturer without a loader, which the dry run finds without the
+	// loaders of the others
 	f = newCloseFixture(t)
 	cfg = f.config(t)
 	unknown := filepath.Join(f.dir, "unknown.yaml")
 	require.NoError(t, os.WriteFile(unknown, []byte("manufacturer: nosuch\n"), 0600))
 	cfg.CryptoProv.Providers = append(cfg.CryptoProv.Providers, unknown)
-	assert.NoError(t, dryRunChecks(t, cfg))
-	assert.EqualError(t, construct(t, cfg), "crypto_provider.providers[1]: provider not registered: nosuch")
+	exp = "crypto_provider.providers[1]: provider not registered: nosuch"
+	assert.EqualError(t, dryRunChecks(t, cfg), exp)
+	assert.Zero(t, f.log.loads)
+	assert.EqualError(t, construct(t, cfg), exp)
 	assert.ElementsMatch(t, []string{svcDefault, svcOther}, f.log.list())
 }
 
@@ -734,13 +737,29 @@ func TestLoadKeys_DryRun(t *testing.T) {
 		},
 		{
 			name:   "type",
-			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders[0].Types = []string{"Leaf"} },
+			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders[0].AuthorityTypes = []string{"Leaf"} },
 			err:    "ca.key_providers: key provider issuing: invalid authority type: Leaf",
+		},
+		{
+			// the former key of the authority types: the provider would
+			// take the keys of every type
+			name:   "former_types",
+			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders[1].Types = []string{"Root"} },
+			err:    "ca.key_providers[1]: root: `types` is now `authority_types`: rename it, else the provider would take the keys of every authority type",
 		},
 		{
 			name:   "org",
 			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders[1].Orgs = []string{"acme"} },
 			err:    "ca.key_providers: key provider root: invalid org ID: acme",
+		},
+		{
+			name: "no_loader",
+			change: func(f *closeFixture, cfg *config.CA) {
+				file := filepath.Join(f.dir, "unknown.yaml")
+				_ = os.WriteFile(file, []byte("manufacturer: nosuch\nmodel: hsm\n"), 0600)
+				cfg.KeyProviders[1].Config = file
+			},
+			err: "ca.key_providers: unable to load root: provider not registered: nosuch",
 		},
 		{
 			name:   "duplicate_name",

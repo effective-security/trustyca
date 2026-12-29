@@ -317,13 +317,13 @@ The CA did not answer: the URLs of the issuers were not checked.
 
 - KeyProvidersResponse:
 
-┌─────────┬──────────┬───────────────────────────┬──────────────────────────────────────────────┐
-│  NAME   │   KIND   │           TYPES           │                 DESCRIPTION                  │
-├─────────┼──────────┼───────────────────────────┼──────────────────────────────────────────────┤
-│ root    │ PKCS#11  │ Root, Intermediate        │ HSM of the root and intermediate authorities │
-│ issuing │ KMS      │ Issuing, Shaken Delegated │ KMS of the issuing authorities               │
-│ inmem   │ Software │ any                       │                                              │
-└─────────┴──────────┴───────────────────────────┴──────────────────────────────────────────────┘
+┌─────────┬──────────┬──────────────┬───────────────────────────┬──────────────────────────────────────────────┐
+│  NAME   │   KIND   │ MANUFACTURER │      AUTHORITY TYPES      │                 DESCRIPTION                  │
+├─────────┼──────────┼──────────────┼───────────────────────────┼──────────────────────────────────────────────┤
+│ root    │ PKCS#11  │ SoftHSM      │ Root, Intermediate        │ HSM of the root and intermediate authorities │
+│ issuing │ KMS      │ GCPKMS       │ Issuing, Shaken Delegated │ KMS of the issuing authorities               │
+│ inmem   │ Software │ inmem        │ any                       │                                              │
+└─────────┴──────────┴──────────────┴───────────────────────────┴──────────────────────────────────────────────┘
 
 
 
@@ -380,20 +380,20 @@ Invites:
 
 - OrgKeyProvider:
 
- ID          │ 70                                      
- Org ID      │ 5                                       
- Name        │ own-kms                                 
- Description │ the KMS of the org                      
- Cloud       │ AWS                                     
- Status      │ Active                                  
- Types       │ Root, Issuing                           
- Location    │ us-west-2                               
- Identity    │ arn:aws:iam::123456789012:role/trustyca 
- External ID │ 0a1b2c3d                                
- Key URI     │ manufacturer=AWSKMS;model=kp-70         
- Verified    │ 2026-01-02T00:00:00Z                    
- Created     │ 2026-01-01T00:00:00Z                    
- Updated     │ 2026-01-02T00:00:00Z                    
+ ID              │ 70                                      
+ Org ID          │ 5                                       
+ Name            │ own-kms                                 
+ Description     │ the KMS of the org                      
+ Cloud           │ AWS                                     
+ Status          │ Active                                  
+ Authority Types │ Root, Issuing                           
+ Location        │ us-west-2                               
+ Identity        │ arn:aws:iam::123456789012:role/trustyca 
+ External ID     │ 0a1b2c3d                                
+ Key URI         │ manufacturer=AWSKMS;model=kp-70         
+ Verified        │ 2026-01-02T00:00:00Z                    
+ Created         │ 2026-01-01T00:00:00Z                    
+ Updated         │ 2026-01-02T00:00:00Z                    
 
 Trust policy of the role:
 {
@@ -404,43 +404,43 @@ Trust policy of the role:
 
 - OrgKeyProvider:
 
- ID          │ 72                                      
- Org ID      │                                         
- Name        │ open                                    
- Description │                                         
- Cloud       │ AWS                                     
- Status      │ Active                                  
- Types       │ any                                     
- Location    │ us-west-2                               
- Identity    │ arn:aws:iam::123456789012:role/trustyca 
- Key URI     │ manufacturer=;model=                    
- Verified    │ 2026-01-02T00:00:00Z                    
- Role Check  │ Open                                    
- Checked     │ 2026-01-03T00:00:00Z                    
- Created     │                                         
- Updated     │                                         
+ ID              │ 72                                      
+ Org ID          │                                         
+ Name            │ open                                    
+ Description     │                                         
+ Cloud           │ AWS                                     
+ Status          │ Active                                  
+ Authority Types │ any                                     
+ Location        │ us-west-2                               
+ Identity        │ arn:aws:iam::123456789012:role/trustyca 
+ Key URI         │ manufacturer=;model=                    
+ Verified        │ 2026-01-02T00:00:00Z                    
+ Role Check      │ Open                                    
+ Checked         │ 2026-01-03T00:00:00Z                    
+ Created         │                                         
+ Updated         │                                         
 
 
 
 - OrgKeyProvidersResponse:
 
-┌────┬─────────┬───────┬─────────┬───────────────┬────────────────────────────────────────────┬─────────────────────────────────────────┬──────────────────────┐
-│ ID │  NAME   │ CLOUD │ STATUS  │     TYPES     │                  LOCATION                  │                IDENTITY                 │       VERIFIED       │
-├────┼─────────┼───────┼─────────┼───────────────┼────────────────────────────────────────────┼─────────────────────────────────────────┼──────────────────────┤
-│ 70 │ own-kms │ AWS   │ Active  │ Root, Issuing │ us-west-2                                  │ arn:aws:iam::123456789012:role/trustyca │ 2026-01-02T00:00:00Z │
-│ 71 │ google  │ GCP   │ Pending │ any           │ projects/acme/locations/global/keyRings/ca │                                         │                      │
-└────┴─────────┴───────┴─────────┴───────────────┴────────────────────────────────────────────┴─────────────────────────────────────────┴──────────────────────┘
+┌────┬─────────┬───────┬─────────┬─────────────────┬────────────────────────────────────────────┬─────────────────────────────────────────┬──────────────────────┐
+│ ID │  NAME   │ CLOUD │ STATUS  │ AUTHORITY TYPES │                  LOCATION                  │                IDENTITY                 │       VERIFIED       │
+├────┼─────────┼───────┼─────────┼─────────────────┼────────────────────────────────────────────┼─────────────────────────────────────────┼──────────────────────┤
+│ 70 │ own-kms │ AWS   │ Active  │ Root, Issuing   │ us-west-2                                  │ arn:aws:iam::123456789012:role/trustyca │ 2026-01-02T00:00:00Z │
+│ 71 │ google  │ GCP   │ Pending │ any             │ projects/acme/locations/global/keyRings/ca │                                         │                      │
+└────┴─────────┴───────┴─────────┴─────────────────┴────────────────────────────────────────────┴─────────────────────────────────────────┴──────────────────────┘
 
 
 
 - OrgKeyProvidersResponse:
 
-┌────┬─────────┬───────┬────────┬───────────────┬───────────┬─────────────────────────────────────────┬──────────────────────┬────────────┬──────────────────────┐
-│ ID │  NAME   │ CLOUD │ STATUS │     TYPES     │ LOCATION  │                IDENTITY                 │       VERIFIED       │ ROLE CHECK │       CHECKED        │
-├────┼─────────┼───────┼────────┼───────────────┼───────────┼─────────────────────────────────────────┼──────────────────────┼────────────┼──────────────────────┤
-│ 70 │ own-kms │ AWS   │ Active │ Root, Issuing │ us-west-2 │ arn:aws:iam::123456789012:role/trustyca │ 2026-01-02T00:00:00Z │            │                      │
-│ 72 │ open    │ AWS   │ Active │ any           │ us-west-2 │ arn:aws:iam::123456789012:role/trustyca │ 2026-01-02T00:00:00Z │ Open       │ 2026-01-03T00:00:00Z │
-└────┴─────────┴───────┴────────┴───────────────┴───────────┴─────────────────────────────────────────┴──────────────────────┴────────────┴──────────────────────┘
+┌────┬─────────┬───────┬────────┬─────────────────┬───────────┬─────────────────────────────────────────┬──────────────────────┬────────────┬──────────────────────┐
+│ ID │  NAME   │ CLOUD │ STATUS │ AUTHORITY TYPES │ LOCATION  │                IDENTITY                 │       VERIFIED       │ ROLE CHECK │       CHECKED        │
+├────┼─────────┼───────┼────────┼─────────────────┼───────────┼─────────────────────────────────────────┼──────────────────────┼────────────┼──────────────────────┤
+│ 70 │ own-kms │ AWS   │ Active │ Root, Issuing   │ us-west-2 │ arn:aws:iam::123456789012:role/trustyca │ 2026-01-02T00:00:00Z │            │                      │
+│ 72 │ open    │ AWS   │ Active │ any             │ us-west-2 │ arn:aws:iam::123456789012:role/trustyca │ 2026-01-02T00:00:00Z │ Open       │ 2026-01-03T00:00:00Z │
+└────┴─────────┴───────┴────────┴─────────────────┴───────────┴─────────────────────────────────────────┴──────────────────────┴────────────┴──────────────────────┘
 
 
 
@@ -504,8 +504,34 @@ Trust policy of the role:
 │ CRL URL  │ Suggested    │ http://aia.example.com/v1/crl/:ISSUER_ID  │ *       │
 └──────────┴──────────────┴───────────────────────────────────────────┴─────────┘
 
- Key Providers of Orgs │ enabled  
- AWS Role              │ accepted 
+ Key Providers of Orgs │ enabled 
+
+┌───────┬──────────────┬─────────────────────┐
+│ CLOUD │ MANUFACTURER │     CREDENTIALS     │
+├───────┼──────────────┼─────────────────────┤
+│ AWS   │ AWSKMS       │ Role, Access Key    │
+│ GCP   │ GCPKMS       │ Service Account Key │
+└───────┴──────────────┴─────────────────────┘
+
+
+
+- ServerMetadata:
+
+┌──────────┬─────────┬──────────────┬─────────┐
+│ ADDRESS  │  MODE   │ URL TEMPLATE │ DEFAULT │
+├──────────┼─────────┼──────────────┼─────────┤
+│ AIA URL  │ Unknown │              │         │
+│ OCSP URL │ Unknown │              │         │
+│ CRL URL  │ Unknown │              │         │
+└──────────┴─────────┴──────────────┴─────────┘
+
+ Key Providers of Orgs │ enabled 
+
+┌───────┬──────────────┬─────────────┐
+│ CLOUD │ MANUFACTURER │ CREDENTIALS │
+├───────┼──────────────┼─────────────┤
+│ AWS   │ AWSKMS       │ Access Key  │
+└───────┴──────────────┴─────────────┘
 
 
 

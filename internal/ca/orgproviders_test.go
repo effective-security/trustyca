@@ -461,8 +461,9 @@ func TestOrgKeyProviders_Config(t *testing.T) {
 	require.NoError(t, valid.Validate())
 
 	// what the server metadata says of them: an org registers one where they
-	// are on, with a role where the deployment has a principal for its trust
-	// policy
+	// are on, of the clouds of the build, each with the forms of credentials
+	// that it takes, the preferred one first: a role where the deployment has
+	// a principal for its trust policy
 	for _, tc := range []struct {
 		name string
 		cfg  ca.OrgKeyProvidersConfig
@@ -476,13 +477,48 @@ func TestOrgKeyProviders_Config(t *testing.T) {
 			},
 			exp: &pb.OrgKeyProvidersMetadata{
 				Enabled: true,
-				AWSRole: true,
+				Providers: []*pb.OrgKeyProviderOption{
+					{
+						Cloud:        pb.KeyProviderCloud_AWS,
+						Manufacturer: "AWSKMS",
+						Forms: []pb.KeyProviderCredentialForm_Enum{
+							pb.KeyProviderCredentialForm_Role,
+							pb.KeyProviderCredentialForm_AccessKey,
+						},
+					},
+					{
+						Cloud:        pb.KeyProviderCloud_GCP,
+						Manufacturer: "GCPKMS",
+						Forms: []pb.KeyProviderCredentialForm_Enum{
+							pb.KeyProviderCredentialForm_ServiceAccountKey,
+						},
+					},
+				},
 			},
 		},
 		{
+			// an access key is the one form of AWS: the role is not offered
 			name: "on without a principal",
 			cfg:  ca.OrgKeyProvidersConfig{Enabled: true},
-			exp:  &pb.OrgKeyProvidersMetadata{Enabled: true},
+			exp: &pb.OrgKeyProvidersMetadata{
+				Enabled: true,
+				Providers: []*pb.OrgKeyProviderOption{
+					{
+						Cloud:        pb.KeyProviderCloud_AWS,
+						Manufacturer: "AWSKMS",
+						Forms: []pb.KeyProviderCredentialForm_Enum{
+							pb.KeyProviderCredentialForm_AccessKey,
+						},
+					},
+					{
+						Cloud:        pb.KeyProviderCloud_GCP,
+						Manufacturer: "GCPKMS",
+						Forms: []pb.KeyProviderCredentialForm_Enum{
+							pb.KeyProviderCredentialForm_ServiceAccountKey,
+						},
+					},
+				},
+			},
 		},
 		{
 			// the providers that are there keep loading, and none is added
@@ -864,11 +900,18 @@ func TestOrgKeyProviders_Selection(t *testing.T) {
 	list, err := f.keys.Providers(f.ctx, org, pb.AuthorityType_Issuing)
 	require.NoError(t, err)
 	assert.Equal(t, &pb.KeyProvider{
-		ID:    "11",
-		Name:  "issuing",
-		Kind:  pb.KeyProviderKind_KMS,
-		Types: []pb.AuthorityType_Enum{pb.AuthorityType_Issuing},
+		ID:             "11",
+		Name:           "issuing",
+		Kind:           pb.KeyProviderKind_KMS,
+		Manufacturer:   awskmscrypto.ProviderName,
+		AuthorityTypes: []pb.AuthorityType_Enum{pb.AuthorityType_Issuing},
 	}, list[0].Pb())
+	// the provider that is loaded says the same as the one that the list
+	// describes from its row
+	loaded, err := f.keys.Provider(f.ctx, "issuing", org, pb.AuthorityType_Issuing)
+	require.NoError(t, err)
+	require.NotNil(t, loaded.Provider)
+	assert.Equal(t, list[0].Pb(), loaded.Pb())
 
 	kp, err := f.keys.Provider(f.ctx, "", org, pb.AuthorityType_Root)
 	require.NoError(t, err)

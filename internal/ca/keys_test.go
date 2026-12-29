@@ -250,14 +250,45 @@ func TestNewKeyProvider(t *testing.T) {
 	kp, err := ca.NewKeyProvider(" root ", "offline tiers", prov, []string{"Root", "intermediate", "Root"}, []string{org.String(), " " + org.String()})
 	require.NoError(t, err)
 	assert.Equal(t, "root", kp.Name)
-	assert.Equal(t, []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate}, kp.Types)
+	assert.Equal(t, []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate}, kp.AuthorityTypes)
 	assert.Equal(t, []uint64{org.UInt64()}, kp.Orgs)
 	assert.Equal(t, &pb.KeyProvider{
-		Name:        "root",
-		Description: "offline tiers",
-		Kind:        pb.KeyProviderKind_Software,
-		Types:       []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate},
+		Name:           "root",
+		Description:    "offline tiers",
+		Kind:           pb.KeyProviderKind_Software,
+		Manufacturer:   inmemcrypto.ProviderName,
+		AuthorityTypes: []pb.AuthorityType_Enum{pb.AuthorityType_Root, pb.AuthorityType_Intermediate},
 	}, kp.Pb())
+
+	// what holds the keys is the manufacturer of the crypto provider, of
+	// every kind: the one a key URI of the provider names
+	for _, tc := range []struct {
+		name string
+		typ  cryptoprov.ProviderType
+		kind pb.KeyProviderKind_Enum
+	}{
+		{
+			name: "aws",
+			typ:  cryptoprov.ProviderTypeAWS,
+			kind: pb.KeyProviderKind_KMS,
+		},
+		{
+			name: "gcp",
+			typ:  cryptoprov.ProviderTypeGCP,
+			kind: pb.KeyProviderKind_KMS,
+		},
+		{
+			name: "token",
+			typ:  cryptoprov.ProviderTypePKCS11,
+			kind: pb.KeyProviderKind_PKCS11,
+		},
+	} {
+		res := newKeyProvider(t, tc.name, tc.typ, nil, nil).Pb()
+		assert.Equal(t, tc.kind, res.Kind, tc.name)
+		assert.Equal(t, "M-"+tc.name, res.Manufacturer, tc.name)
+	}
+	// a provider that is described has none until its cloud is known
+	assert.Empty(t, new(ca.KeyProvider).Manufacturer())
 
 	assert.True(t, kp.Admits(org, pb.AuthorityType_Root))
 	assert.True(t, kp.Admits(org, pb.AuthorityType_Unknown), "no type is asked for")
@@ -267,7 +298,7 @@ func TestNewKeyProvider(t *testing.T) {
 
 	open, err := ca.NewKeyProvider("any", "", prov, nil, nil)
 	require.NoError(t, err)
-	assert.Empty(t, open.Pb().Types)
+	assert.Empty(t, open.Pb().AuthorityTypes)
 	assert.True(t, open.Admits(xdbID(8), pb.AuthorityType_Shaken))
 	assert.True(t, open.Admits(xdb.ID(0), pb.AuthorityType_Root))
 
@@ -434,7 +465,7 @@ func TestKeys_ProvidersRace(t *testing.T) {
 			for range 200 {
 				p, err := keys.Provider(t.Context(), "", org, typ)
 				if assert.NoError(t, err) {
-					assert.Contains(t, p.Pb().Types, typ)
+					assert.Contains(t, p.Pb().AuthorityTypes, typ)
 				}
 				list, err := keys.Providers(t.Context(), org, pb.AuthorityType_Unknown)
 				assert.NoError(t, err)

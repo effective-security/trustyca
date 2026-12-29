@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/xpki/v2/cryptoprov"
 	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
+	"github.com/effective-security/xpki/v2/cryptoprov/loader"
 	"github.com/pelletier/go-toml/v2"
 	"gopkg.in/yaml.v3"
 )
@@ -62,6 +64,12 @@ const maxTokenFile = 1 << 16
 // addProviderFailed is said of a crypto provider that cannot be used beside
 // those before it, with the setting that names its file
 const addProviderFailed = "%s: unable to add the provider"
+
+// providerNotRegistered is said of a token configuration whose manufacturer
+// has no loader, in the words of the registry of xpki, so that a dry run and a
+// start refuse it with one error. The vendor of a PKCS#11 token gets its loader
+// from `pkcs11_manufacturers`.
+const providerNotRegistered = "provider not registered: %s"
 
 // errNotAsked is the answer of a describedProvider to what needs the provider
 var errNotAsked = errors.New("the crypto provider is described and not loaded")
@@ -279,6 +287,71 @@ type providerLoader func(location string, tc cryptoprov.TokenConfig) (cryptoprov
 func describeProvider(_ string, tc cryptoprov.TokenConfig) (cryptoprov.Provider, error) {
 	return &describedProvider{
 		tc: tc,
+	}, nil
+}
+
+// pkcs11Setting is a setting that lists the vendor names of PKCS#11 tokens
+type pkcs11Setting struct {
+	name    string
+	vendors []string
+}
+
+// cryptoPKCS11 returns the vendor names of the PKCS#11 tokens of the crypto
+// providers of the service
+func cryptoPKCS11(cfg *config.Configuration) pkcs11Setting {
+	return pkcs11Setting{
+		name:    settingCryptoPKCS11,
+		vendors: cfg.CryptoProv.PKCS11Manufacturers,
+	}
+}
+
+// keyProviderPKCS11 returns the vendor names of the PKCS#11 tokens of the key
+// providers of the authorities
+func keyProviderPKCS11(cfg *config.Configuration) pkcs11Setting {
+	return pkcs11Setting{
+		name:    settingKeyProviderPKCS11,
+		vendors: cfg.CA.PKCS11Manufacturers,
+	}
+}
+
+// dryRunLoaders has the manufacturers that a start has a loader for, at each
+// moment of a dry run: those of the process when the dry run began, which the
+// providers of the build register, and the vendor names of the PKCS#11 tokens
+// that the checks of the dry run have registered until then, each in the place
+// of its constructor (registerPKCS11). The loaders of a start are of the
+// process, so the names of one setting serve the providers of the other one
+// only when its constructor runs first, and a dry run runs the checks in the
+// order in which a start runs the constructors. The names are registered in a
+// copy of the registry of the process, which a dry run leaves as it was.
+type dryRunLoaders struct {
+	registry *cryptoprov.Registry
+}
+
+// newDryRunLoaders returns the loaders of the process, for one dry run
+func newDryRunLoaders() *dryRunLoaders {
+	return &dryRunLoaders{
+		registry: cryptoprov.NewRegistry(),
+	}
+}
+
+// describe registers the vendor names of the setting, as its constructor does,
+// and returns the providerLoader of the check that stands for the constructor:
+// describeProvider for a token configuration whose manufacturer has a loader
+// by now, and the error of the registry of xpki for any other, which the start
+// fails to load. A name that registerPKCS11 refuses is refused here, with the
+// setting.
+func (l *dryRunLoaders) describe(s pkcs11Setting) (providerLoader, error) {
+	err := loader.RegisterPKCS11With(l.registry, s.vendors...)
+	if err != nil {
+		return nil, errors.WithMessage(err, s.name)
+	}
+	return func(location string, tc cryptoprov.TokenConfig) (cryptoprov.Provider, error) {
+		// the manufacturer was checked for what cannot be printed
+		// (readTokenConfig)
+		if m := tc.Manufacturer(); !slices.Contains(l.registry.Registered(), m) {
+			return nil, errors.Errorf(providerNotRegistered, m)
+		}
+		return describeProvider(location, tc)
 	}, nil
 }
 

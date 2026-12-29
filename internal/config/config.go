@@ -188,7 +188,12 @@ type CryptoProv struct {
 	// Providers specifies the list of locations of the configuration files
 	Providers []string `json:"providers,omitempty" yaml:"providers,omitempty"`
 
-	// PKCS11Manufacturers specifies the list of supported manufactures of PKCS11 tokens
+	// PKCS11Manufacturers specifies the vendor names of the PKCS#11 tokens:
+	// a token configuration whose manufacturer is one of them loads a
+	// PKCS#11 module. An empty name, and the name of a provider that is no
+	// token (AWSKMS, GCPKMS, inmem), fail the start. The loaders are of the
+	// process: list here the vendors of the tokens of these providers, and
+	// do not count on the names of `ca.pkcs11_manufacturers`.
 	PKCS11Manufacturers []string `json:"pkcs11_manufacturers,omitempty" yaml:"pkcs11_manufacturers,omitempty"`
 }
 
@@ -206,8 +211,14 @@ type KeyProvider struct {
 	// crypto provider
 	Config string `json:"config" yaml:"config"`
 
-	// Types lists the authority types whose keys the provider takes: Root,
-	// Intermediate, Issuing, Shaken, ShakenDelegated. Empty takes every type.
+	// AuthorityTypes lists the authority types whose keys the provider
+	// takes: Root, Intermediate, Issuing, Shaken, ShakenDelegated. Empty
+	// takes every type.
+	AuthorityTypes []string `json:"authority_types,omitempty" yaml:"authority_types,omitempty"`
+
+	// Types is the former name of AuthorityTypes. An entry that still has
+	// it fails the start: the loader skips a key it does not know, and a
+	// provider without its limit would take the keys of every type.
 	Types []string `json:"types,omitempty" yaml:"types,omitempty"`
 
 	// Orgs lists the IDs of the orgs that may use the provider. Empty admits
@@ -249,8 +260,10 @@ type CA struct {
 	// accounts of a cloud key management service. Off by default.
 	OrgKeyProviders OrgKeyProviders `json:"org_key_providers" yaml:"org_key_providers"`
 
-	// PKCS11Manufacturers specifies the list of supported manufactures of
-	// the PKCS11 tokens of the key providers
+	// PKCS11Manufacturers specifies the vendor names of the PKCS#11 tokens
+	// of the key providers: a token configuration whose manufacturer is one
+	// of them loads a PKCS#11 module. An empty name, and the name of a
+	// provider that is no token (AWSKMS, GCPKMS, inmem), fail the start.
 	PKCS11Manufacturers []string `json:"pkcs11_manufacturers,omitempty" yaml:"pkcs11_manufacturers,omitempty"`
 
 	// ProfileCatalog specifies the folder of the profile catalog: one YAML

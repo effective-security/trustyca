@@ -173,6 +173,7 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
   - [func \(p \*KeyProvider\) Admits\(orgID xdb.ID, typ pb.AuthorityType\_Enum\) bool](<#KeyProvider.Admits>)
   - [func \(p \*KeyProvider\) AdmitsOrg\(orgID xdb.ID\) bool](<#KeyProvider.AdmitsOrg>)
   - [func \(p \*KeyProvider\) Kind\(\) pb.KeyProviderKind\_Enum](<#KeyProvider.Kind>)
+  - [func \(p \*KeyProvider\) Manufacturer\(\) string](<#KeyProvider.Manufacturer>)
   - [func \(p \*KeyProvider\) Pb\(\) \*pb.KeyProvider](<#KeyProvider.Pb>)
   - [func \(p \*KeyProvider\) Retired\(\) bool](<#KeyProvider.Retired>)
   - [func \(p \*KeyProvider\) TakesType\(typ pb.AuthorityType\_Enum\) bool](<#KeyProvider.TakesType>)
@@ -449,6 +450,13 @@ var (
     // (keyError), which can have details of the provider: it is for the log,
     // not for the caller (IsProviderError).
     ErrKeyUnavailable = errors.New("the key is not available")
+    // ErrKeyNotOfCertificate is returned when the key that the row of an
+    // issuer references is not the key of its certificate: the reference came
+    // to name another key (an alias that was moved, a new version of a key
+    // that the reference does not pin), or the row was changed. Such an issuer
+    // is not built: it signs no certificate, no CRL and no OCSP response,
+    // until its row names the key of its certificate again.
+    ErrKeyNotOfCertificate = errors.New("the key of the issuer is not the key of its certificate")
     // ErrRootNotSelfSigned is returned by Keys when the root of the chain of
     // an issuer certificate does not sign itself: the verification of a
     // chain takes the root the caller names as given, so only a root whose
@@ -573,7 +581,7 @@ func CheckResponderProfile(label string, cfg *pb.IssuerConfig, p *model.Certific
 CheckResponderProfile checks that the registry can load an issuer with the label and the settings, as far as its delegated OCSP responder goes: an issuer it cannot load signs nothing, not only no OCSP response. The profile is the one that the name of the responder resolves to in the scope of the issuer, or would after a change; nil is no profile, and an inactive one is none. The caller reads it from the DB: the registry may have an older one in memory. It binds as when the issuer is loaded, and the authority accepts it as the one of a responder. The issuer needs no certificate and no key yet. What the settings or the profile cause is ErrInvalidIssuerRequest.
 
 <a name="CloseCrypto"></a>
-## func [CloseCrypto](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L961>)
+## func [CloseCrypto](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1039>)
 
 ```go
 func CloseCrypto(prov cryptoprov.Provider) (err error)
@@ -609,7 +617,7 @@ func IsKeyURI(key string) bool
 IsKeyURI returns true when the key is a reference to a key in a crypto provider rather than key material
 
 <a name="IsProviderError"></a>
-## func [IsProviderError](<https://github.com/effective-security/trustyca/blob/main/internal/ca/errors.go#L217>)
+## func [IsProviderError](<https://github.com/effective-security/trustyca/blob/main/internal/ca/errors.go#L224>)
 
 ```go
 func IsProviderError(err error) bool
@@ -1150,7 +1158,7 @@ type IssuerURLsConfig struct {
 ```
 
 <a name="KeyProvider"></a>
-## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L21-L44>)
+## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L21-L47>)
 
 KeyProvider is a key provider of the authorities: a crypto provider under the name the API, the issuer rows and the console use, with the authority types whose keys it takes and the orgs that may use it. The providers of a deployment are a list in the order of preference \(Keys\), apart from the crypto providers of the service itself.
 
@@ -1160,9 +1168,9 @@ type KeyProvider struct {
     Name string
     // Description of the provider, as the operator wrote it
     Description string
-    // Types lists the authority types whose keys the provider takes; empty
-    // takes every type
-    Types []pb.AuthorityType_Enum
+    // AuthorityTypes lists the authority types whose keys the provider
+    // takes; empty takes every type
+    AuthorityTypes []pb.AuthorityType_Enum
     // Orgs lists the IDs of the orgs that may use the provider; empty admits
     // every org
     Orgs []uint64
@@ -1173,6 +1181,7 @@ type KeyProvider struct {
     // RowID is the ID of the key_provider row of a provider of an org; zero
     // for a provider of the deployment
     RowID uint64
+
     // Version is the updated_at of the row the provider was loaded from
     Version time.Time
     // contains filtered or unexported fields
@@ -1180,7 +1189,7 @@ type KeyProvider struct {
 ```
 
 <a name="NewKeyProvider"></a>
-### func [NewKeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L61>)
+### func [NewKeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L64>)
 
 ```go
 func NewKeyProvider(name, description string, prov cryptoprov.Provider, types, orgs []string) (*KeyProvider, error)
@@ -1189,7 +1198,7 @@ func NewKeyProvider(name, description string, prov cryptoprov.Provider, types, o
 NewKeyProvider returns the key provider of the crypto provider under the name, with the limits a configuration spells: the names of the authority types and the IDs of the orgs. An empty list does not limit.
 
 <a name="KeyProvider.Admits"></a>
-### func \(\*KeyProvider\) [Admits](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L111>)
+### func \(\*KeyProvider\) [Admits](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L114>)
 
 ```go
 func (p *KeyProvider) Admits(orgID xdb.ID, typ pb.AuthorityType_Enum) bool
@@ -1198,7 +1207,7 @@ func (p *KeyProvider) Admits(orgID xdb.ID, typ pb.AuthorityType_Enum) bool
 Admits reports whether the org may keep a key of the authority type in the provider
 
 <a name="KeyProvider.AdmitsOrg"></a>
-### func \(\*KeyProvider\) [AdmitsOrg](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L99>)
+### func \(\*KeyProvider\) [AdmitsOrg](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L102>)
 
 ```go
 func (p *KeyProvider) AdmitsOrg(orgID xdb.ID) bool
@@ -1207,7 +1216,7 @@ func (p *KeyProvider) AdmitsOrg(orgID xdb.ID) bool
 AdmitsOrg reports whether the org may use the provider
 
 <a name="KeyProvider.Kind"></a>
-### func \(\*KeyProvider\) [Kind](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L116>)
+### func \(\*KeyProvider\) [Kind](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L119>)
 
 ```go
 func (p *KeyProvider) Kind() pb.KeyProviderKind_Enum
@@ -1215,17 +1224,26 @@ func (p *KeyProvider) Kind() pb.KeyProviderKind_Enum
 
 Kind returns the kind of the provider, as the API reports it
 
+<a name="KeyProvider.Manufacturer"></a>
+### func \(\*KeyProvider\) [Manufacturer](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L140>)
+
+```go
+func (p *KeyProvider) Manufacturer() string
+```
+
+Manufacturer returns what holds the keys of the provider, as the API reports it and as the URI of a key in the provider names it: the manufacturer of its crypto provider \(AWSKMS, GCPKMS, inmem, or the vendor name of a PKCS\#11 token\), or the one of the cloud of a provider of an org that is only described
+
 <a name="KeyProvider.Pb"></a>
-### func \(\*KeyProvider\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L134>)
+### func \(\*KeyProvider\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L150>)
 
 ```go
 func (p *KeyProvider) Pb() *pb.KeyProvider
 ```
 
-Pb returns the API message of the provider: its name, description, kind and types, the ID of one of an org, and nothing of its configuration
+Pb returns the API message of the provider: its name, description, kind, manufacturer and authority types, the ID of one of an org, and nothing else of its configuration
 
 <a name="KeyProvider.Retired"></a>
-### func \(\*KeyProvider\) [Retired](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L49>)
+### func \(\*KeyProvider\) [Retired](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L52>)
 
 ```go
 func (p *KeyProvider) Retired() bool
@@ -1234,7 +1252,7 @@ func (p *KeyProvider) Retired() bool
 Retired reports whether the provider is no longer the one of its row in this instance: its credentials were replaced, or it left the memory. Its signers work for a short time only.
 
 <a name="KeyProvider.TakesType"></a>
-### func \(\*KeyProvider\) [TakesType](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L105>)
+### func \(\*KeyProvider\) [TakesType](<https://github.com/effective-security/trustyca/blob/main/internal/ca/providers.go#L108>)
 
 ```go
 func (p *KeyProvider) TakesType(typ pb.AuthorityType_Enum) bool
@@ -1552,7 +1570,7 @@ func (k *Keys) Signer(ctx context.Context, m *model.Issuer) (crypto.Signer, erro
 Signer returns the signer of an issuer row: the wrapped software key, or the key its URI references in the key provider of the org that the row names, or in the provider of the deployment that the URI names
 
 <a name="NewOrgKeyProviderRequest"></a>
-## type [NewOrgKeyProviderRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L990-L1009>)
+## type [NewOrgKeyProviderRequest](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1068-L1087>)
 
 NewOrgKeyProviderRequest describes a key provider an org registers
 
@@ -1572,8 +1590,8 @@ type NewOrgKeyProviderRequest struct {
     Region string
     // KeyRing of a Google Cloud provider
     KeyRing string
-    // Types are the authority types whose keys the provider takes
-    Types []pb.AuthorityType_Enum
+    // AuthorityTypes are the authority types whose keys the provider takes
+    AuthorityTypes []pb.AuthorityType_Enum
     // Credentials of the account; nil when the org gives them later
     Credentials *pb.KeyProviderCredentials
 }
@@ -1601,7 +1619,7 @@ type Options struct {
 ```
 
 <a name="OrgKeyProviders"></a>
-## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L176-L239>)
+## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L176-L242>)
 
 OrgKeyProviders loads the key providers the orgs bring: an account of AWS KMS or of Google Cloud KMS, signed in to with the credentials of the org and never with the identity of the process.
 
@@ -1624,7 +1642,7 @@ type OrgKeyProviders struct {
 ```
 
 <a name="NewOrgKeyProviders"></a>
-### func [NewOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L298>)
+### func [NewOrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L301>)
 
 ```go
 func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg OrgKeyProvidersConfig) (*OrgKeyProviders, error)
@@ -1633,7 +1651,7 @@ func NewOrgKeyProviders(store KeyProviderStore, dp dataprotection.Provider, cfg 
 NewOrgKeyProviders returns the key providers of the orgs over their rows. The data protection provider wraps their credentials. Its memory runs a goroutine until Close.
 
 <a name="OrgKeyProviders.CheckEnabled"></a>
-### func \(\*OrgKeyProviders\) [CheckEnabled](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L594>)
+### func \(\*OrgKeyProviders\) [CheckEnabled](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L670>)
 
 ```go
 func (o *OrgKeyProviders) CheckEnabled() error
@@ -1651,7 +1669,7 @@ func (o *OrgKeyProviders) CheckNewIssuer(row *model.KeyProvider) error
 CheckNewIssuer refuses an Active key provider for the key of a new issuer when the last check of its role did not pass: it is open \(ErrKeyProviderOpen\) or denied \(ErrKeyProviderDenied\), which does not show that it is denied to others too, while a loaded provider can still make keys. It also refuses a role when the deployment takes none any more \(ErrKeyProviderRoleOff\): it was verified before, and nothing would find it open.
 
 <a name="OrgKeyProviders.Close"></a>
-### func \(\*OrgKeyProviders\) [Close](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L391>)
+### func \(\*OrgKeyProviders\) [Close](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L395>)
 
 ```go
 func (o *OrgKeyProviders) Close() error
@@ -1668,7 +1686,7 @@ One rule says who reports the error of a retired provider, which is closed once 
 It returns the errors of the providers that did not close, each with the ID of its row; the others are closed all the same, also when the Close of one panics, which is its error. Later and concurrent calls wait for the first one and return what it returned. A nil value has nothing to close.
 
 <a name="OrgKeyProviders.Forget"></a>
-### func \(\*OrgKeyProviders\) [Forget](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L839>)
+### func \(\*OrgKeyProviders\) [Forget](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L917>)
 
 ```go
 func (o *OrgKeyProviders) Forget(orgID, id uint64)
@@ -1679,16 +1697,16 @@ Forget drops the key provider of the org from memory, after its row is deleted o
 The org is the one of the row, whose generation the lookups compare, and nothing checks it: with another org the provider is removed all the same and the generation of that org is raised, so a lookup of the right org that is on its way still adds what it read. Every caller passes the org of the row it read or stored. The row is not the argument: the caller may have found it deleted.
 
 <a name="OrgKeyProviders.Metadata"></a>
-### func \(\*OrgKeyProviders\) [Metadata](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L584>)
+### func \(\*OrgKeyProviders\) [Metadata](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L646>)
 
 ```go
 func (o *OrgKeyProviders) Metadata() *pb.OrgKeyProvidersMetadata
 ```
 
-Metadata returns what the deployment takes of the key providers of the orgs, for the server metadata: whether an org can register one, and whether with an AWS role, which needs the principal that its trust policy names. An instance without them, a nil receiver, takes none.
+Metadata returns what the deployment takes of the key providers of the orgs, for the server metadata: whether an org can register one, and of which clouds with which forms of credentials \(orgProviderOptions\). An AWS role needs the principal that its trust policy names. An instance without them, a nil receiver, takes none.
 
 <a name="OrgKeyProviders.NewRow"></a>
-### func \(\*OrgKeyProviders\) [NewRow](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1014>)
+### func \(\*OrgKeyProviders\) [NewRow](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1092>)
 
 ```go
 func (o *OrgKeyProviders) NewRow(ctx context.Context, req *NewOrgKeyProviderRequest) (*model.KeyProvider, error)
@@ -1697,7 +1715,7 @@ func (o *OrgKeyProviders) NewRow(ctx context.Context, req *NewOrgKeyProviderRequ
 NewRow returns the Pending row of a key provider an org registers, with its credentials wrapped. A provider of AWS gets the external ID of its roles, which stays with the row. A refused request is ErrInvalidKeyProvider.
 
 <a name="OrgKeyProviders.Pb"></a>
-### func \(\*OrgKeyProviders\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1454>)
+### func \(\*OrgKeyProviders\) [Pb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1536>)
 
 ```go
 func (o *OrgKeyProviders) Pb(row *model.KeyProvider) (*pb.OrgKeyProvider, error)
@@ -1706,7 +1724,7 @@ func (o *OrgKeyProviders) Pb(row *model.KeyProvider) (*pb.OrgKeyProvider, error)
 Pb returns the API message of the row, with the trust policy to install on a role and the attributes of the URI of a key. It has no secret.
 
 <a name="OrgKeyProviders.Refresh"></a>
-### func \(\*OrgKeyProviders\) [Refresh](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L769>)
+### func \(\*OrgKeyProviders\) [Refresh](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L847>)
 
 ```go
 func (o *OrgKeyProviders) Refresh(ctx context.Context, row *model.KeyProvider) error
@@ -1717,7 +1735,7 @@ Refresh tells the row that a change of this instance stored. When the provider i
 Once it has returned, with an error or without, the memory has no older version of the provider than the row, and no lookup that read a row of the org before adds one \(load\): the generation of the org is raised in every case, also when the memory stays as it is, since the provider in it can leave, by the size of the memory or by the TTL, before such a lookup goes on, which then has nothing to compare its row with. So every Refresh has the lookups of its org that are on their way load once more. A row that is not Active or does not load is an error, and leaves no provider in memory; a row of a provider that is not in memory is not loaded, so its error is the one of the next lookup. After Close the memory has no provider and gets none: Refresh returns ErrOrgKeyProvidersClosed, also one whose load had not ended when Close began \(endLoad\), whose provider is closed, or whose sign\-in failed. A Refresh that begins after Close does not wait for mu; one that waited for it when Close ran gets the error when it has mu. One that has nothing to load, since the memory has the row, a newer one or no provider of it, returns nil also when Close ran beside it: the memory has no older provider, which is what it promises.
 
 <a name="OrgKeyProviders.Verify"></a>
-### func \(\*OrgKeyProviders\) [Verify](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1306>)
+### func \(\*OrgKeyProviders\) [Verify](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1388>)
 
 ```go
 func (o *OrgKeyProviders) Verify(ctx context.Context, row *model.KeyProvider, issuer *model.Issuer) (*model.KeyProvider, error)
@@ -1726,7 +1744,7 @@ func (o *OrgKeyProviders) Verify(ctx context.Context, row *model.KeyProvider, is
 Verify checks the credentials of the row against its cloud account: the AWS account is the one of the first verification, a role is assumed with its external ID and with no other, one key is listed, and the key of the issuer, when there is one, is the one of its certificate. It returns the copy of the row to store, with the account. A refusal is ErrKeyProviderAccess with a reason for the org; the answer of the cloud is logged.
 
 <a name="OrgKeyProviders.WithCredentials"></a>
-### func \(\*OrgKeyProviders\) [WithCredentials](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1065>)
+### func \(\*OrgKeyProviders\) [WithCredentials](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L1147>)
 
 ```go
 func (o *OrgKeyProviders) WithCredentials(ctx context.Context, row *model.KeyProvider, req *pb.KeyProviderCredentials) (*model.KeyProvider, error)
@@ -1778,7 +1796,7 @@ type OrgKeyProvidersConfig struct {
 ```
 
 <a name="OrgKeyProvidersConfig.Validate"></a>
-### func \(\*OrgKeyProvidersConfig\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L285>)
+### func \(\*OrgKeyProvidersConfig\) [Validate](<https://github.com/effective-security/trustyca/blob/main/internal/ca/orgproviders.go#L288>)
 
 ```go
 func (cfg *OrgKeyProvidersConfig) Validate() error

@@ -56,15 +56,15 @@ func (s *Service) RegisterKeyProvider(ctx context.Context, req *privpb.RegisterK
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "key provider name is already used: %s", name)
 	}
 	row, err := providers.NewRow(ctx, &core.NewOrgKeyProviderRequest{
-		ID:          s.db.NextID(),
-		OrgID:       orgID,
-		Name:        name,
-		Description: req.Description,
-		Cloud:       req.Cloud,
-		Region:      req.Region,
-		KeyRing:     req.KeyRing,
-		Types:       req.Types,
-		Credentials: req.Credentials,
+		ID:             s.db.NextID(),
+		OrgID:          orgID,
+		Name:           name,
+		Description:    req.Description,
+		Cloud:          req.Cloud,
+		Region:         req.Region,
+		KeyRing:        req.KeyRing,
+		AuthorityTypes: req.AuthorityTypes,
+		Credentials:    req.Credentials,
 	})
 	if err != nil {
 		return nil, s.orgProviderError(ctx, err)

@@ -625,6 +625,16 @@ func (f *fakeDb) deleteIssuer(id xdb.ID) {
 	delete(f.issuers, id.UInt64())
 }
 
+// setIssuerKey gives a stored issuer the reference of the key of the row, as
+// a reference that came to name another key does
+func (f *fakeDb) setIssuerKey(id xdb.ID, key *model.Issuer) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m := f.issuers[id.UInt64()]
+	m.KeyID = key.KeyID
+	m.KeyProtected = key.KeyProtected
+}
+
 // setIssuerStatus changes the status of a stored issuer
 func (f *fakeDb) setIssuerStatus(id xdb.ID, status pb.IssuerStatus_Enum) {
 	f.mu.Lock()

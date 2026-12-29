@@ -212,7 +212,7 @@ func UnreadPathError(settings []PathSetting, err error) error
 UnreadPathError returns the error of what read the files of the settings. When err is the one of the operating system for the file of a setting, it is replaced by the name of the setting and the cause, without the path: the path of a file that was not read is the value of the setting as it is, and a secret written where the name of its file belongs, such as a key, is one line that passes CheckPath. Any other error is returned as it is.
 
 <a name="AIA"></a>
-## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L334-L340>)
+## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L347-L353>)
 
 AIA specifies the Authority Information Access service configuration: the public, read\-only service over plain HTTP that serves the issuer certificates, CRLs and OCSP responses the issued certificates point at. It holds no keys: OCSP requests are forwarded to the backend service, in process when it runs in the same process, else with the \`aia\` service client \(\`clients\`, \`server\_url.backend\`\).
 
@@ -272,7 +272,7 @@ type Auth struct {
 ```
 
 <a name="CA"></a>
-## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L240-L290>)
+## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L251-L303>)
 
 CA specifies the Certification Authority configuration
 
@@ -289,8 +289,10 @@ type CA struct {
     // accounts of a cloud key management service. Off by default.
     OrgKeyProviders OrgKeyProviders `json:"org_key_providers" yaml:"org_key_providers"`
 
-    // PKCS11Manufacturers specifies the list of supported manufactures of
-    // the PKCS11 tokens of the key providers
+    // PKCS11Manufacturers specifies the vendor names of the PKCS#11 tokens
+    // of the key providers: a token configuration whose manufacturer is one
+    // of them loads a PKCS#11 module. An empty name, and the name of a
+    // provider that is no token (AWSKMS, GCPKMS, inmem), fail the start.
     PKCS11Manufacturers []string `json:"pkcs11_manufacturers,omitempty" yaml:"pkcs11_manufacturers,omitempty"`
 
     // ProfileCatalog specifies the folder of the profile catalog: one YAML
@@ -409,7 +411,7 @@ func Load(configFile string) (*Configuration, error)
 Load will load the configuration from the named config file, apply any overrides, and resolve relative directory locations.
 
 <a name="CryptoProv"></a>
-## type [CryptoProv](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L183-L193>)
+## type [CryptoProv](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L183-L198>)
 
 CryptoProv specifies the configuration of the crypto providers of the service itself: the token signing key, when auth.jwt\_provider names a key of a provider. The keys of the issuers are not here: they are in the key providers of the authorities \(CA.KeyProviders\), which only a process with the backend service loads.
 
@@ -422,13 +424,18 @@ type CryptoProv struct {
     // Providers specifies the list of locations of the configuration files
     Providers []string `json:"providers,omitempty" yaml:"providers,omitempty"`
 
-    // PKCS11Manufacturers specifies the list of supported manufactures of PKCS11 tokens
+    // PKCS11Manufacturers specifies the vendor names of the PKCS#11 tokens:
+    // a token configuration whose manufacturer is one of them loads a
+    // PKCS#11 module. An empty name, and the name of a provider that is no
+    // token (AWSKMS, GCPKMS, inmem), fail the start. The loaders are of the
+    // process: list here the vendors of the tokens of these providers, and
+    // do not count on the names of `ca.pkcs11_manufacturers`.
     PKCS11Manufacturers []string `json:"pkcs11_manufacturers,omitempty" yaml:"pkcs11_manufacturers,omitempty"`
 }
 ```
 
 <a name="IssuerURLs"></a>
-## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L300-L309>)
+## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L313-L322>)
 
 IssuerURLs specifies the public addresses the issuers of the deployment put in the certificates they sign, one section per URL template of the settings of an issuer \(pb.IssuerConfig\). They are what GetServerMetadata answers and what RegisterIssuer, ImportIssuer and UpdateIssuer enforce, so the signing pod reads them; nothing of them is derived from a request or from a listener. The instance of an offline tier names the addresses of the online one that publishes its certificates and CRLs. A template that is no http or https URL fails the start.
 
@@ -446,7 +453,7 @@ type IssuerURLs struct {
 ```
 
 <a name="KeyProvider"></a>
-## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L198-L216>)
+## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L203-L227>)
 
 KeyProvider specifies a key provider of the authorities: a crypto provider that keeps issuer keys, under the name the API and the issuer rows use, with the authority types and the orgs it is for
 
@@ -462,8 +469,14 @@ type KeyProvider struct {
     // crypto provider
     Config string `json:"config" yaml:"config"`
 
-    // Types lists the authority types whose keys the provider takes: Root,
-    // Intermediate, Issuing, Shaken, ShakenDelegated. Empty takes every type.
+    // AuthorityTypes lists the authority types whose keys the provider
+    // takes: Root, Intermediate, Issuing, Shaken, ShakenDelegated. Empty
+    // takes every type.
+    AuthorityTypes []string `json:"authority_types,omitempty" yaml:"authority_types,omitempty"`
+
+    // Types is the former name of AuthorityTypes. An entry that still has
+    // it fails the start: the loader skips a key it does not know, and a
+    // provider without its limit would take the keys of every type.
     Types []string `json:"types,omitempty" yaml:"types,omitempty"`
 
     // Orgs lists the IDs of the orgs that may use the provider. Empty admits
@@ -473,7 +486,7 @@ type KeyProvider struct {
 ```
 
 <a name="OrgKeyProviders"></a>
-## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L220-L237>)
+## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L231-L248>)
 
 OrgKeyProviders specifies the key providers the orgs bring \(RegisterKeyProvider\)
 
@@ -513,7 +526,7 @@ type PathSetting struct {
 ```
 
 <a name="Retention"></a>
-## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L343-L348>)
+## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L356-L361>)
 
 Retention specifies the retention of expired certificates
 
@@ -600,7 +613,7 @@ type Task struct {
 ```
 
 <a name="URLTemplates"></a>
-## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L316-L326>)
+## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L329-L339>)
 
 URLTemplates specifies the URL templates of one public address of the issuers. A template names the issuer with \`:ISSUER\_ID\`, which the CA replaces with the Subject Key Identifier of the issuer; write it so, since the configuration loader expands \`$\{ISSUER\_ID\}\` as an environment variable.
 

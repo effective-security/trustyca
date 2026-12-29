@@ -50,7 +50,12 @@ type fixture struct {
 
 func newFixture(t testing.TB) *fixture {
 	t.Helper()
-	prov := inmemcrypto.NewProvider()
+	return newFixtureOver(t, inmemcrypto.NewProvider())
+}
+
+// newFixtureOver is newFixture with the crypto provider of the test
+func newFixtureOver(t testing.TB, prov cryptoprov.Provider) *fixture {
+	t.Helper()
 	dp, err := dataprotection.NewSymmetric([]byte(testDPSecret))
 	require.NoError(t, err)
 	fdb := newFakeDb()
