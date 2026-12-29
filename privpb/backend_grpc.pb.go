@@ -95,11 +95,12 @@ type BackendClient interface {
 	// issuer, which must be for the issuer's key (CA.ActivateIssuer)
 	ActivateIssuer(ctx context.Context, in *ActivateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
 	// UpdateIssuer updates the runtime configuration or the status of an
-	// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+	// issuer; Destroyed removes its key from the provider first, and fails
+	// while the provider does not remove it (CA.UpdateIssuer)
 	UpdateIssuer(ctx context.Context, in *UpdateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
 	// SignIssuerCertificate signs the certificate of a subordinate CA whose
-	// key is outside the scope with a CA profile of an issuer of the org
-	// (CA.SignIssuerCertificate)
+	// key is outside the scope with a CA profile of an issuer of the org;
+	// a request without a subject is refused (CA.SignIssuerCertificate)
 	SignIssuerCertificate(ctx context.Context, in *SignIssuerCertificateRequest, opts ...grpc.CallOption) (*pb.IssuerCertificateResponse, error)
 	// DeleteIssuer removes a Pending issuer and destroys its key, or an
 	// External issuer that no issuer of the org is under (CA.DeleteIssuer)
@@ -146,7 +147,8 @@ type BackendClient interface {
 	// DeleteProfile deletes a profile of the org (CA.DeleteProfile)
 	DeleteProfile(ctx context.Context, in *DeleteProfileRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// SignCertificate signs a certificate request with the issuer of the
-	// profile and registers the certificate (CA.SignCertificate)
+	// profile and registers the certificate; a request whose certificate
+	// would have no subject is refused (CA.SignCertificate)
 	SignCertificate(ctx context.Context, in *SignCertificateRequest, opts ...grpc.CallOption) (*pb.CertificateResponse, error)
 	// GetCertificate returns a certificate of the org by ID, SKID,
 	// Sha256 or issuer and serial number (CA.GetCertificate)
@@ -661,11 +663,12 @@ type BackendServer interface {
 	// issuer, which must be for the issuer's key (CA.ActivateIssuer)
 	ActivateIssuer(context.Context, *ActivateIssuerRequest) (*pb.Issuer, error)
 	// UpdateIssuer updates the runtime configuration or the status of an
-	// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+	// issuer; Destroyed removes its key from the provider first, and fails
+	// while the provider does not remove it (CA.UpdateIssuer)
 	UpdateIssuer(context.Context, *UpdateIssuerRequest) (*pb.Issuer, error)
 	// SignIssuerCertificate signs the certificate of a subordinate CA whose
-	// key is outside the scope with a CA profile of an issuer of the org
-	// (CA.SignIssuerCertificate)
+	// key is outside the scope with a CA profile of an issuer of the org;
+	// a request without a subject is refused (CA.SignIssuerCertificate)
 	SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error)
 	// DeleteIssuer removes a Pending issuer and destroys its key, or an
 	// External issuer that no issuer of the org is under (CA.DeleteIssuer)
@@ -712,7 +715,8 @@ type BackendServer interface {
 	// DeleteProfile deletes a profile of the org (CA.DeleteProfile)
 	DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error)
 	// SignCertificate signs a certificate request with the issuer of the
-	// profile and registers the certificate (CA.SignCertificate)
+	// profile and registers the certificate; a request whose certificate
+	// would have no subject is refused (CA.SignCertificate)
 	SignCertificate(context.Context, *SignCertificateRequest) (*pb.CertificateResponse, error)
 	// GetCertificate returns a certificate of the org by ID, SKID,
 	// Sha256 or issuer and serial number (CA.GetCertificate)

@@ -30,10 +30,27 @@ func LockIssuerKey() string {
 	return "SELECT pg_advisory_xact_lock(hashtextextended('" + issuerKeyLockPrefix + "' || $1, 0))"
 }
 
-// GetIssuerKeyUse returns SQL query to count the rows of a key identifier:
-// the issuers that have the key in the deployment, the upstream CAs, and
-// the upstream CAs with another certificate. The arguments are the key
-// identifier and the SHA-256 of the certificate to compare with.
+// issuerSpkiLockPrefix separates the advisory locks of the keys from the
+// ones of the key identifiers: a key identifier may be the SHA-256 of the
+// SubjectPublicKeyInfo, which is what names the key
+const issuerSpkiLockPrefix = "trustyca.issuer.spki:"
+
+// LockIssuerSpki returns SQL query to hold a lock on a key until the
+// transaction ends, as LockIssuerKey does on a key identifier: the rows of
+// a key agree with each other under every identifier that a certificate
+// gives it. A statement that takes both takes the locks of the key
+// identifiers first, then the ones of the keys, each kind in the order of
+// its values. The argument is the SHA-256 of the SubjectPublicKeyInfo.
+func LockIssuerSpki() string {
+	return "SELECT pg_advisory_xact_lock(hashtextextended('" + issuerSpkiLockPrefix + "' || $1, 0))"
+}
+
+// GetIssuerKeyUse returns SQL query to count the rows of a key, which are
+// the ones with its key identifier and the ones with the key itself under
+// another identifier: the issuers that have the key in the deployment, the
+// upstream CAs, and the upstream CAs with another certificate. The
+// arguments are the key identifier, the SHA-256 of the certificate to
+// compare with and the SHA-256 of the SubjectPublicKeyInfo.
 func GetIssuerKeyUse() string {
 	return "SELECT" +
 		" COUNT(*) FILTER (WHERE " + schema.Issuer.Status.Name + " <> " + externalStatus + ")," +
@@ -41,7 +58,8 @@ func GetIssuerKeyUse() string {
 		" COUNT(*) FILTER (WHERE " + schema.Issuer.Status.Name + " = " + externalStatus +
 		" AND " + schema.Issuer.Sha256.Name + " <> $2)" +
 		" FROM " + schema.IssuerTableInfo.SchemaName +
-		" WHERE " + schema.Issuer.Skid.Name + " = $1"
+		" WHERE " + schema.Issuer.Skid.Name + " = $1" +
+		" OR " + schema.Issuer.SpkiSha256.Name + " = $3"
 }
 
 // RegisterUpstreamIssuer returns SQL query to insert the row of an upstream
@@ -64,6 +82,7 @@ func RegisterUpstreamIssuer(args ...any) (string, string) {
 			Set(schema.Issuer.Status.Name, nil).
 			Set(schema.Issuer.ParentID.Name, nil).
 			Set(schema.Issuer.Skid.Name, nil).
+			Set(schema.Issuer.SpkiSha256.Name, nil).
 			Set(schema.Issuer.Ikid.Name, nil).
 			Set(schema.Issuer.SerialNumber.Name, nil).
 			Set(schema.Issuer.Subject.Name, nil).

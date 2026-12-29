@@ -28,8 +28,9 @@ const (
 	// googleAuthURL is the authorize end-point of the Google client the MX
 	// tests register
 	googleAuthURL = "https://accounts.google.test/o/oauth2/v2/auth"
-	// restrictedLogin is the refusal of an address nobody admitted
-	restrictedLogin = "login is restricted to invited users only"
+	// restrictedLogin is the refusal of a login by email, whatever refuses
+	// the address: nobody admitted it, or it has no provider
+	restrictedLogin = "login is not available for this address: ask the administrator of your org"
 )
 
 // mxStub answers the MX lookups of a test from its table and counts them. A
@@ -159,8 +160,10 @@ func TestAuthProviderForEmail_MX(t *testing.T) {
 	mx := newMXStub()
 	service := shared.WithMXLookup(mx.lookup)
 
-	noProvider := func(email string) string {
-		return "forbidden: no provider for email: " + email
+	// the refusal of an address with no provider says no more than the one
+	// of an address nobody admitted
+	noProvider := func(string) string {
+		return "forbidden: " + restrictedLogin
 	}
 
 	t.Run("allowed_domain", func(t *testing.T) {
@@ -238,16 +241,55 @@ func TestAuthProviderForEmail_MX(t *testing.T) {
 		allowDomains(t, domain)
 		mx.fail(domain, errors.New("i/o timeout"))
 
+		// the DNS did not say what the mail exchangers are: the login is
+		// unavailable, not refused, and the next one asks again
 		email := emailAt(domain)
 		for range 2 {
 			_, err := service.GetProviders(t.Context(), &pb.AuthProvidersRequest{Email: email})
-			assert.EqualError(t, err, noProvider(email))
+			assert.EqualError(t, err, "unavailable: "+loginUnavailable)
 		}
 		assert.Equal(t, 2, mx.count(domain))
 
-		// and neither is a failure of the DNS
 		mx.set(domain, googleMX)
 		requireProvider(t, service, email, pb.IDP_Google)
+	})
+
+	t.Run("no_mail_exchangers", func(t *testing.T) {
+		registerGoogle(t, shared)
+		// the stub has no records of the domain: the DNS says that it has
+		// none, which is an answer and not a failure
+		domain := newDomain()
+		allowDomains(t, domain)
+
+		email := emailAt(domain)
+		_, err := service.GetProviders(t.Context(), &pb.AuthProvidersRequest{Email: email})
+		assert.EqualError(t, err, noProvider(email))
+		assert.Equal(t, 1, mx.count(domain))
+	})
+
+	t.Run("no_address", func(t *testing.T) {
+		registerGoogle(t, shared)
+		domain := newDomain()
+		allowDomains(t, domain)
+		mx.set(domain, googleMX)
+
+		// what was typed names an allowed domain and is no address: the DNS
+		// is not asked, and it is a refusal as any other, not a failure for
+		// the caller to repeat
+		for _, email := range []string{"@" + domain, "a@b@" + domain} {
+			_, err := service.GetProviders(t.Context(), &pb.AuthProvidersRequest{Email: email})
+			assert.EqualError(t, err, noProvider(email), email)
+
+			w := httptest.NewRecorder()
+			service.AuthorizeHandler()(w, httptest.NewRequest(http.MethodGet, authorizeURL(url.Values{
+				"idpuser.email": {email},
+				"redirect_uri":  {consoleRedirect},
+				"response_type": {pb.OAuthResponseTypeToken},
+			}), nil), nil)
+			assert.Equal(t, http.StatusForbidden, w.Code, "%s: %s", email, w.Body.String())
+			assert.Contains(t, w.Body.String(), restrictedLogin)
+		}
+		assert.Zero(t, mx.count(domain))
 	})
 
 	t.Run("not_admitted", func(t *testing.T) {

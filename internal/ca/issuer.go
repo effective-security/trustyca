@@ -165,6 +165,10 @@ func (q *IssuerRequest) pendingRow(ref *KeyRef, pub crypto.PublicKey, csrPEM []b
 	if err != nil {
 		return nil, err
 	}
+	m.SpkiSha256, err = model.PublicKeySha256(pub)
+	if err != nil {
+		return nil, err
+	}
 	m.CsrPem = string(csrPEM)
 	name := q.Subject.Name()
 	m.Subject = name.String()

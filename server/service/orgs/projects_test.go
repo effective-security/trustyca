@@ -178,8 +178,9 @@ func TestService_Projects(t *testing.T) {
 	_, err = svc.ListProjects(ctx, &pb.ListProjectsRequest{Cursor: query.EncodeNameCursor("Test", xdb.NewID(math.MaxUint64))})
 	assert.EqualError(t, err, "bad_request: invalid cursor")
 
-	// delete deactivates
-	db.EXPECT().UpdateProject(gomock.Any(), &query.UpdateProjectRequest{ID: 201, Status: pb.ItemStatus_Inactive}).Return(&model.Project{
+	// delete deactivates the project of the org of the token, and its
+	// invitations go with it
+	db.EXPECT().DeactivateProject(gomock.Any(), uint64(1), uint64(201)).Return(&model.Project{
 		ID: xdb.NewID(201), OrgID: xdb.NewID(1), Alias: "test", Name: "Test", Status: pb.ItemStatus_Inactive,
 	}, nil)
 	project, err = svc.DeleteProject(ctx, &pb.DeleteProjectRequest{ProjectID: "201"})

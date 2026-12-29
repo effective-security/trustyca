@@ -411,7 +411,7 @@ func TestService_Upstream_EndToEnd(t *testing.T) {
 	// certificate of the intermediate CA is refused, and stays pending
 	pendingC := pending(c)
 	_, err = env.ra.ActivateIssuer(ctx, activation(c, pendingC, l1.Renew(t)))
-	requireStatus(t, err, codes.AlreadyExists, "another certificate is registered for the key identifier of a CA above the issuer: the deployment serves one certificate for a key identifier")
+	requireStatus(t, err, codes.AlreadyExists, "another certificate is registered for the key of a CA above the issuer: the deployment serves one certificate for a key and for a key identifier")
 	got, err = env.ra.GetIssuer(ctx, &privpb.GetIssuerRequest{OrgID: c, ID: pendingC.ID})
 	require.NoError(t, err)
 	assert.Equal(t, pb.IssuerStatus_Pending, got.Status, "the activation is rolled back")

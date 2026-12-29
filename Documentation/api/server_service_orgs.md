@@ -148,22 +148,22 @@ func (s *Service) DeleteMember(ctx context.Context, req *pb.DeleteMemberRequest)
 DeleteMember removes the grant at the requested scope: the project grant with ProjectID, otherwise the org\-wide grant. The caller must be allowed to grant the member's role at that scope.
 
 <a name="Service.DeleteOrg"></a>
-### func \(\*Service\) [DeleteOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L96>)
+### func \(\*Service\) [DeleteOrg](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/org.go#L98>)
 
 ```go
 func (s *Service) DeleteOrg(ctx context.Context, _ *emptypb.Empty) (*pb.Org, error)
 ```
 
-DeleteOrg deactivates the org selected in the token
+DeleteOrg deactivates the org selected in the token. The pending invitations of the org and of its projects are deleted with it \(db.DeactivateOrg\); memberships and the records of the org are kept.
 
 <a name="Service.DeleteProject"></a>
-### func \(\*Service\) [DeleteProject](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/projects.go#L260>)
+### func \(\*Service\) [DeleteProject](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/projects.go#L261>)
 
 ```go
 func (s *Service) DeleteProject(ctx context.Context, req *pb.DeleteProjectRequest) (*pb.Project, error)
 ```
 
-DeleteProject deactivates a project. Memberships, invites and records owned by the project are kept.
+DeleteProject deactivates a project. Its pending invitations are deleted with it \(db.DeactivateProject\); memberships and the records owned by the project are kept.
 
 <a name="Service.GetMembers"></a>
 ### func \(\*Service\) [GetMembers](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L82>)

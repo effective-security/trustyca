@@ -257,9 +257,11 @@ func (s *Service) SetAuthProvider(ctx context.Context, cfg *oauth2client.ClientC
 // provider it selected for an address, for emailProviderTTL, so that the
 // DNS is not asked for every login, and the refusal of an address that is
 // not admitted, for refusalTTL or until EmailAdmitted. An admitted address
-// with no provider is resolved again by the next call, so a failure of the
-// DNS does not deny it. Neither does a failure of the DB, which is
-// errLoginUnavailable and not a refusal.
+// with no provider is resolved again by the next call. A DB or a DNS that
+// cannot answer is errLoginUnavailable, not a refusal, and is not remembered.
+//
+// A refusal is errLoginRefused, whatever refuses the address
+// (providerForEmail).
 //
 // The address is taken to its one form first (normalEmail), however the
 // caller writes it, and that form is what is admitted, selects the provider
@@ -303,14 +305,44 @@ func validLoginEmail(ctx context.Context, email string) error {
 // one, or the invitation past its time, and nobody tells the service. So a
 // lookup that read the DB before a deletion and answers after it leaves
 // nothing that admits the address.
+//
+// An address that is refused is answered errLoginRefused, whatever refuses
+// it, and the reason is logged (reasonLoginRefused): the answer does not tell
+// an address that nobody admitted from one that has no provider. A DB or a
+// DNS that cannot answer is errLoginUnavailable, which is no refusal.
 func (s *Service) providerForEmail(ctx context.Context, email string) (*oauth2client.Client, error) {
 	if strings.HasPrefix(email, localEmailPrefix) && s.isLocal() {
 		return s.AuthProvider(ctx, pb.IDP_Local)
 	}
 
+	cl, err := s.selectProvider(ctx, email)
+	if err == nil {
+		return cl, nil
+	}
+	if errors.Is(err, errLoginUnavailable) {
+		return nil, err
+	}
+	refusal := statusNoProvider
+	if errors.Is(err, errRestrictedUsers) {
+		refusal = statusNotAdmitted
+	}
+	logger.ContextKV(ctx, xlog.INFO,
+		"reason", reasonLoginRefused,
+		"status", refusal,
+		"email", email,
+		"err", err.Error())
+	return nil, errLoginRefused
+}
+
+// selectProvider is providerForEmail with the reason of a refusal:
+// errRestrictedUsers for an address that nobody admitted, errNoProvider for
+// one that no provider serves, which is also the client of a provider that is
+// not an identity provider of the API by its name (config.ProviderIDs: the
+// load of the configuration refuses such a client).
+func (s *Service) selectProvider(ctx context.Context, email string) (*oauth2client.Client, error) {
 	refused, lookup := s.refusedEmails.lookup(email)
 	if refused {
-		return nil, errRestrictedUsers
+		return nil, errors.WithStack(errRestrictedUsers)
 	}
 
 	err := s.isEmailAllowedLogin(ctx, email)
@@ -326,14 +358,23 @@ func (s *Service) providerForEmail(ctx context.Context, email string) (*oauth2cl
 	cl := s.oauthProvider.ClientForEmail(email)
 	if cl == nil {
 		// no provider lists the address or its domain
-		cl = s.clientForMX(ctx, email)
+		cl, err = s.clientForMX(ctx, email)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if cl == nil {
-		return nil, httperror.Forbidden("no provider for email: %s", email)
+		return nil, errors.WithStack(errNoProvider)
+	}
+	if id := cl.Config().ProviderID; !slices.Contains(providerIDs, id) {
+		return nil, errors.Wrapf(errNoProvider, "client %q is not an identity provider of the API", id)
 	}
 	s.emailProviders.add(email, cl)
 	return cl, nil
 }
+
+// providerIDs are the provider IDs of the clients that a login selects
+var providerIDs = config.ProviderIDs()
 
 // EmailAdmitted tells the service that the address may now start a login by
 // email: it was invited, or it is a user. The service forgets that it
@@ -452,7 +493,7 @@ func (s *Service) isEmailAllowedLogin(ctx context.Context, email string) error {
 	// and fails the query that has one: no user and no invitee has such an
 	// address, and it is not a failure for a caller to repeat
 	if !utf8.ValidString(email) || strings.ContainsRune(email, 0) {
-		return errRestrictedUsers
+		return errors.WithStack(errRestrictedUsers)
 	}
 
 	admitted, err := s.db.IsEmailAdmitted(ctx, email)
@@ -469,13 +510,13 @@ func (s *Service) isEmailAllowedLogin(ctx context.Context, email string) error {
 		return nil
 	}
 
-	logger.ContextKV(ctx, xlog.DEBUG, "reason", "isEmailAllowedLogin", "email", email)
-	return errRestrictedUsers
+	return errors.WithStack(errRestrictedUsers)
 }
 
 // admissionUnavailable returns the answer of a login by email whose address
-// the DB could not check: errLoginUnavailable, HTTP 503, which says nothing
-// about the address or the failure. The cause is for the log, and it is
+// the DB could not check, or whose mail exchangers the DNS did not give:
+// errLoginUnavailable, HTTP 503, which says nothing about the address or the
+// failure. The cause is for the log, and it is
 // logged once, by what answers the request: marshal.WriteJSON, the log
 // interceptor of the gRPC server, writeOauthError.
 //

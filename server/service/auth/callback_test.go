@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -118,6 +119,80 @@ func TestGetUserInfo(t *testing.T) {
 	})
 }
 
+// TestCallbackHandler_IdPErrorLog covers the log of a login that the identity
+// provider refused on the callback: it has the code, when it is an OAuth
+// error code, and the sizes of the code and the description, which are text
+// of the request. It reads the log of the process: not parallel.
+func TestCallbackHandler_IdPErrorLog(t *testing.T) {
+	service := testServer.Service(auth.ServiceName).(*auth.Service)
+	h := service.CallbackHandler()
+	const (
+		redirect = "https://localhost:38989/landing"
+		forged   = "forged-line"
+		descr    = "first\nlevel=E " + forged
+	)
+	st, err := service.Protect(t.Context(), &auth.State{
+		ResponseType: pb.OAuthResponseTypeCode,
+		ResponseMode: "query",
+		RedirectURL:  redirect,
+		Provider:     pb.IDP_Github,
+		IssuedAt:     time.Now().Unix(),
+	})
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name  string
+		code  string
+		state string
+		// log is what the line of the log has
+		log string
+		// answer has the code and the description of the client
+		answer []string
+	}{
+		{
+			name:   "code",
+			code:   pb.OAuthErrorAccessDenied,
+			state:  st,
+			log:    fmt.Sprintf("description of %d bytes", len(descr)),
+			answer: []string{"error=access_denied", "error_description=the+identity+provider+refused+the+login%3A+access_denied"},
+		},
+		{
+			name:   "other code",
+			code:   forged + "-code",
+			state:  st,
+			log:    fmt.Sprintf("a code of %d bytes that is no OAuth error code, description of %d bytes", len(forged+"-code"), len(descr)),
+			answer: []string{"error=invalid_request", "error_description=the+identity+provider+refused+the+login"},
+		},
+		{
+			name:   "other code without state",
+			code:   forged + "-code",
+			log:    fmt.Sprintf("a code of %d bytes that is no OAuth error code, description of %d bytes", len(forged+"-code"), len(descr)),
+			answer: []string{`{"code":"invalid_request","message":"the identity provider refused the login"}`},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			capture := captureLog(t)
+			params := url.Values{
+				pb.OAuthParamError:            {tc.code},
+				pb.OAuthParamErrorDescription: {descr},
+				"state":                       {tc.state},
+			}
+			w := httptest.NewRecorder()
+			r, err := http.NewRequest(http.MethodGet, pb.PathForAuthCallback+"?"+params.Encode(), nil)
+			require.NoError(t, err)
+			h(w, r, nil)
+
+			answer := w.Header().Get(header.Location) + w.Body.String()
+			for _, exp := range tc.answer {
+				assert.Contains(t, answer, exp)
+			}
+			assert.NotContains(t, answer, forged)
+			assert.NotEmpty(t, capture.lines(tc.log), "the sizes of what the request had")
+			assert.Empty(t, capture.lines(forged), "no text of the request")
+		})
+	}
+}
+
 // TestCallbackHandler_ErrorRedirect checks that a login that fails after
 // its state is decoded lands on the redirect URI of the client, in the
 // response mode of the state, with the OAuth error code and description
@@ -147,8 +222,10 @@ func TestCallbackHandler_ErrorRedirect(t *testing.T) {
 				pb.OAuthParamErrorDescription: {"the user declined"},
 			},
 			exp: url.Values{
-				pb.OAuthParamError:            {pb.OAuthErrorAccessDenied},
-				pb.OAuthParamErrorDescription: {"OAuth provider error: the user declined"},
+				pb.OAuthParamError: {pb.OAuthErrorAccessDenied},
+				// the description of this service for the code, not the text
+				// of the request
+				pb.OAuthParamErrorDescription: {"the identity provider refused the login: access_denied"},
 			},
 		},
 		{
@@ -162,7 +239,7 @@ func TestCallbackHandler_ErrorRedirect(t *testing.T) {
 			},
 			exp: url.Values{
 				pb.OAuthParamError:            {pb.OAuthErrorInvalidRequest},
-				pb.OAuthParamErrorDescription: {"OAuth provider error: invalid_grant"},
+				pb.OAuthParamErrorDescription: {"the identity provider refused the login"},
 			},
 		},
 		{
@@ -255,6 +332,6 @@ func TestCallbackHandler_ErrorRedirect(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, w.Code)
 		assert.Empty(t, w.Header().Get(header.Location))
 		assert.True(t, strings.HasPrefix(w.Header().Get(header.ContentType), "application/json"), w.Header().Get(header.ContentType))
-		assert.Equal(t, `{"code":"access_denied","message":"OAuth provider error: access_denied"}`, w.Body.String())
+		assert.Equal(t, `{"code":"access_denied","message":"the identity provider refused the login: access_denied"}`, w.Body.String())
 	})
 }

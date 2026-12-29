@@ -140,9 +140,21 @@ func Test_idpFromMX(t *testing.T) {
 			exp:  pb.IDP_Undefined,
 		},
 		{
-			name:   "not_found",
-			err:    &net.DNSError{Err: "no such host", Name: "example.com", IsNotFound: true},
-			expErr: "failed to lookup MX records of example.com: lookup example.com: no such host",
+			// an answer of the DNS: the domain has no mail exchangers
+			name: "not_found",
+			err:  &net.DNSError{Err: "no such host", Name: "example.com", IsNotFound: true},
+			exp:  pb.IDP_Undefined,
+		},
+		{
+			// no answer of the DNS
+			name:   "timeout",
+			err:    &net.DNSError{Err: "i/o timeout", Name: "example.com", IsTimeout: true},
+			expErr: "failed to lookup MX records of example.com: lookup example.com: i/o timeout",
+		},
+		{
+			name:   "server_failure",
+			err:    &net.DNSError{Err: "server misbehaving", Name: "example.com", IsTemporary: true},
+			expErr: "failed to lookup MX records of example.com: lookup example.com: server misbehaving",
 		},
 		{
 			// the resolver drops the invalid records and returns the others
@@ -185,8 +197,12 @@ func Test_idpFromMX(t *testing.T) {
 			assert.Fail(t, "nothing to look up")
 			return nil, nil
 		}
-		idp, err := idpFromMX(t.Context(), lookup, "example.com")
-		assert.EqualError(t, err, "invalid email")
-		assert.Equal(t, pb.IDP_Undefined, idp)
+		// no address: it names no domain to ask the DNS for, which is no
+		// failure of a lookup
+		for _, email := range []string{"example.com", "@example.com", "a@b@example.com"} {
+			idp, err := idpFromMX(t.Context(), lookup, email)
+			assert.NoError(t, err, email)
+			assert.Equal(t, pb.IDP_Undefined, idp, email)
+		}
 	})
 }

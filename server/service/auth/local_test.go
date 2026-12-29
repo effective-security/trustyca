@@ -374,17 +374,30 @@ func Test_LocalProvider_NotLocal(t *testing.T) {
 	// the prefix is an ordinary address, of a user nobody invited
 	_, err = service.GetProviders(ctx, &pb.AuthProvidersRequest{Email: "local+" + newEmail()})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "login is restricted to invited users only")
+	assert.Contains(t, err.Error(), restrictedLogin)
 
-	for _, params := range []url.Values{
-		{"provider": {"local"}},
-		{"idpuser.email": {"local+" + newEmail()}},
+	for _, tc := range []struct {
+		params url.Values
+		status int
+		body   string
+	}{
+		{
+			params: url.Values{"provider": {"local"}},
+			status: http.StatusBadRequest,
+			body:   unsupportedIDPJSON,
+		},
+		{
+			// an address that is refused, as GetProviders answers it
+			params: url.Values{"idpuser.email": {"local+" + newEmail()}},
+			status: http.StatusForbidden,
+			body:   loginRefusedJSON,
+		},
 	} {
-		params.Set("redirect_uri", consoleRedirect)
+		tc.params.Set("redirect_uri", consoleRedirect)
 		w := httptest.NewRecorder()
-		service.AuthorizeHandler()(w, httptest.NewRequest(http.MethodGet, authorizeURL(params), nil), nil)
-		assert.Equal(t, http.StatusBadRequest, w.Code, params.Encode())
-		assert.Contains(t, w.Body.String(), "unsupported IDP", params.Encode())
+		service.AuthorizeHandler()(w, httptest.NewRequest(http.MethodGet, authorizeURL(tc.params), nil), nil)
+		assert.Equal(t, tc.status, w.Code, tc.params.Encode())
+		assert.Equal(t, tc.body, w.Body.String(), tc.params.Encode())
 	}
 
 	cb := url.Values{

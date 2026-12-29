@@ -306,6 +306,7 @@ func TestKeys_PendingAndActivate(t *testing.T) {
 	assert.Equal(t, "CN=Externally Signed,O=Org", pending.Subject)
 	assert.Empty(t, pending.Pem)
 	assert.NotEmpty(t, pending.Skid, "the key identifies the issuer")
+	assert.Len(t, pending.SpkiSha256, 64, "and names the key before its certificate does")
 	assert.Empty(t, pending.CaProfile, "the tier that signs the request chooses the profile")
 	require.NoError(t, pending.Validate())
 	pending, err = f.db.RegisterIssuer(f.ctx, pending, nil)
@@ -329,9 +330,11 @@ func TestKeys_PendingAndActivate(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, pending.Skid, certutil.GetSubjectKeyID(crt), "the external certificate keeps the key identifier")
+	assert.Equal(t, certutil.SHA256Hex(crt.RawSubjectPublicKeyInfo), pending.SpkiSha256, "the key of the request is the one of its certificate")
 
 	activated, err := f.keys.ActivatedIssuer(f.ctx, pending, string(certPEM), "", h.root.Pem)
 	require.NoError(t, err)
+	assert.Equal(t, pending.SpkiSha256, activated.SpkiSha256)
 	assert.Equal(t, pb.IssuerStatus_Pending, activated.Status, "the DB activates the row")
 	assert.Equal(t, pending.ID.UInt64(), activated.ID.UInt64())
 	assert.Equal(t, h.root.Skid, activated.Ikid)
@@ -464,6 +467,18 @@ func TestKeys_KeyIDDerived(t *testing.T) {
 		Certificate: testutils.CertPEM(claimed.Cert),
 		Root:        offlineRoot,
 		KeyPEM:      keyPEM(t, claimed.Key),
+	})
+	assert.EqualError(t, err, refused)
+	// an identifier of 60 bits of its key does not bind the CA to the key
+	short := caWithKeyID(t, "Imported Short", offline, shortKeyID)
+	require.Len(t, short.Cert.SubjectKeyId, 8)
+	_, err = f.keys.ImportIssuer(f.ctx, &ca.ImportRequest{
+		OrgID:       org,
+		Label:       "IMPORTED_SHORT",
+		Type:        pb.AuthorityType_Intermediate,
+		Certificate: testutils.CertPEM(short.Cert),
+		Root:        offlineRoot,
+		KeyPEM:      keyPEM(t, short.Key),
 	})
 	assert.EqualError(t, err, refused)
 	unnamed := caWithKeyID(t, "No Key ID", offline, func(_, _ []byte) []byte { return nil })

@@ -138,6 +138,16 @@ func forgedCA(t *testing.T, victim, signer *testutils.TestCA, selfIssued bool) *
 	return crt
 }
 
+// shortKeyID returns the key identifier of the second method of RFC 5280
+// section 4.2.1.2: 0100 and the least significant 60 bits of the SHA-1 of
+// the key bits
+func shortKeyID(_, keyBits []byte) []byte {
+	sum := sha1.Sum(keyBits)
+	short := append([]byte{}, sum[len(sum)-8:]...)
+	short[0] = 0x40 | short[0]&0x0f
+	return short
+}
+
 func TestKeyIDDerived(t *testing.T) {
 	t.Parallel()
 
@@ -152,12 +162,12 @@ func TestKeyIDDerived(t *testing.T) {
 			sum := sha1.Sum(bits)
 			return sum[:]
 		}, true},
-		{"60 bits of the sha1", func(_, bits []byte) []byte {
-			sum := sha1.Sum(bits)
-			short := append([]byte{}, sum[len(sum)-8:]...)
-			short[0] = 0x40 | short[0]&0x0f
-			return short
-		}, true},
+		// derived from the key, and too short to bind a CA to it: the second
+		// method of RFC 5280 section 4.2.1.2
+		{"60 bits of the sha1", shortKeyID, false},
+		{"60 bits of the sha1 of the key info", func(spki, _ []byte) []byte {
+			return shortKeyID(nil, spki)
+		}, false},
 		{"sha256 of the key bits", func(_, bits []byte) []byte {
 			sum := sha256.Sum256(bits)
 			return sum[:]

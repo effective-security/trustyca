@@ -255,8 +255,9 @@ func (s *Service) ListProjects(ctx context.Context, req *pb.ListProjectsRequest)
 	return res.Pb(), nil
 }
 
-// DeleteProject deactivates a project.
-// Memberships, invites and records owned by the project are kept.
+// DeleteProject deactivates a project. Its pending invitations are deleted
+// with it (db.DeactivateProject); memberships and the records owned by the
+// project are kept.
 func (s *Service) DeleteProject(ctx context.Context, req *pb.DeleteProjectRequest) (*pb.Project, error) {
 	orgID, err := tokenOrg(ctx)
 	if err != nil {
@@ -271,10 +272,7 @@ func (s *Service) DeleteProject(ctx context.Context, req *pb.DeleteProjectReques
 		return nil, err
 	}
 
-	project, err := s.db.UpdateProject(ctx, &query.UpdateProjectRequest{
-		ID:     projectID.UInt64(),
-		Status: pb.ItemStatus_Inactive,
-	})
+	project, err := s.db.DeactivateProject(ctx, orgID.UInt64(), projectID.UInt64())
 	if err != nil {
 		return nil, shared.CallError(ctx, err, "failed to update project status")
 	}

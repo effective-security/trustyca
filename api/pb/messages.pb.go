@@ -3332,7 +3332,9 @@ var Issuer_MessageDescription = &api.MessageDescription{
 	Name:     "Issuer",
 	FullName: "pb.Issuer",
 	Documentation: `Issuer provides issuing authority information.
-Private key material is never returned.`,
+Private key material is never returned.
+The profiles of an issuer are not part of it: ListProfiles with the label
+of the issuer lists the profiles that are bound to it.`,
 	Fields: []*api.FieldMeta{
 		{
 			Name:          "ID",
@@ -3535,14 +3537,6 @@ key; empty for a provider of the deployment`,
 			StructName:    "pb.IssuerConfig",
 			SearchType:    "flat_object",
 			Documentation: `Config provides runtime settings`,
-		},
-		{
-			Name:          "Profiles",
-			FullName:      "pb.Issuer.Profiles",
-			Type:          "[]string",
-			SearchType:    "keyword",
-			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `Profiles specifies the list of profile labels the issuer supports`,
 		},
 		{
 			Name:          "CrlNumber",

@@ -33,6 +33,11 @@ func (m *Issuer) Validate() error {
 	if err := validateLength("skid", m.Skid, MaxLenForLabel, true); err != nil {
 		return err
 	}
+	// of every status: the key is known before its certificate, and an
+	// upstream CA is told from another by its key, not by its identifier
+	if len(m.SpkiSha256) != MaxLenForSha256 {
+		return errors.New("invalid spki sha256 length")
+	}
 	if err := validateLength("CA profile", m.CaProfile, MaxLenForLabel, false); err != nil {
 		return err
 	}
@@ -97,6 +102,31 @@ func SignsCRL(crt *x509.Certificate) bool {
 	return crt.KeyUsage == 0 || crt.KeyUsage&x509.KeyUsageCRLSign != 0
 }
 
+// PublicKeySha256 returns the SHA-256 of the SubjectPublicKeyInfo of a
+// public key in hex: what names a key in the issuer table (spki_sha256).
+// A key has one, before and after its certificate and whatever key
+// identifier a certificate gives it, while a subject key identifier is of
+// the method its certificate was made with.
+func PublicKeySha256(pub crypto.PublicKey) (string, error) {
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	if err != nil {
+		return "", errors.WithMessage(err, "unable to encode public key")
+	}
+	return certutil.SHA256Hex(der), nil
+}
+
+// certificateKeySha256 is PublicKeySha256 of the key of a certificate. The
+// key is encoded again, so that one key has one digest whatever encoding a
+// certificate gives it; a key the standard library does not encode has the
+// digest of the encoding of the certificate.
+func certificateKeySha256(crt *x509.Certificate) string {
+	digest, err := PublicKeySha256(crt.PublicKey)
+	if err != nil {
+		return certutil.SHA256Hex(crt.RawSubjectPublicKeyInfo)
+	}
+	return digest
+}
+
 // digestSeparators are the characters people put between the bytes of a
 // digest they copy from a screen or a printed sheet
 const digestSeparators = ": \t\r\n"
@@ -125,11 +155,13 @@ func RequestSha256(csrPem string) string {
 }
 
 // SetCertificate sets the certificate columns from the parsed certificate and
-// the PEM encodings of the certificate, its intermediates and its root.
+// the PEM encodings of the certificate, its intermediates and its root, and
+// the digest of its key (PublicKeySha256).
 // The status is not changed: a Pending issuer is activated by the DB.
 func (m *Issuer) SetCertificate(crt *x509.Certificate, pem, chainPem, rootPem string) {
 	m.CrlSign = SignsCRL(crt)
 	m.Skid = certutil.GetSubjectKeyID(crt)
+	m.SpkiSha256 = certificateKeySha256(crt)
 	m.Ikid = certutil.GetAuthorityKeyID(crt)
 	m.SerialNumber = crt.SerialNumber.String()
 	m.Subject = crt.Subject.String()

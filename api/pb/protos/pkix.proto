@@ -99,8 +99,9 @@ message IssuerStatus {
         // Archived indicates that the issuer does not sign new certificates,
         // but still serves CRL and OCSP for the issued ones
         Archived = 3;
-        // Destroyed indicates that the private key is destroyed;
-        // CRL and OCSP are no longer produced
+        // Destroyed indicates that the private key is destroyed, or left
+        // with a key provider that removes no keys, which the event of the
+        // change says; CRL and OCSP are no longer produced
         Destroyed = 4;
         // External indicates an upstream CA of the org: a CA above one of
         // its issuers whose key is not in this deployment, as an offline
@@ -760,7 +761,11 @@ message OrgKeyProvider {
 
 // Issuer provides issuing authority information.
 // Private key material is never returned.
+// The profiles of an issuer are not part of it: ListProfiles with the label
+// of the issuer lists the profiles that are bound to it.
 message Issuer {
+    reserved 22;
+    reserved "Profiles";
     // ID of the issuer
     string ID = 1 [json_name = "ID"];
     // OrgID of the owning org
@@ -813,8 +818,6 @@ message Issuer {
     string KeyProviderID = 28 [json_name = "KeyProviderID"];
     // Config provides runtime settings
     IssuerConfig Config = 21 [json_name = "Config"];
-    // Profiles specifies the list of profile labels the issuer supports
-    repeated string Profiles = 22 [json_name = "Profiles"];
     // CrlNumber is the last published CRL number
     string CrlNumber = 23 [json_name = "CrlNumber"];
     // CrlSign says that the issuer signs its CRLs: its certificate has the

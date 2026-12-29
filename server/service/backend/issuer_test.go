@@ -331,10 +331,13 @@ func TestService_RegisterIssuer(t *testing.T) {
 		Return(nil, uniqueViolation("unique_issuer_org_project_label"))
 	_, err = svc.RegisterIssuer(ctx, req)
 	assert.EqualError(t, err, "conflict: issuer label is already registered: L6")
-	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).
-		Return(nil, uniqueViolation("unique_issuer_skid"))
-	_, err = svc.RegisterIssuer(ctx, req)
-	assert.EqualError(t, err, "conflict: issuer key is already registered")
+	// the key identifier, or the key itself under another identifier
+	for _, constraint := range []string{"unique_issuer_skid", "unique_issuer_spki"} {
+		tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).
+			Return(nil, uniqueViolation(constraint))
+		_, err = svc.RegisterIssuer(ctx, req)
+		assert.EqualError(t, err, "conflict: issuer key is already registered", constraint)
+	}
 	tca.cadb.EXPECT().RegisterIssuer(gomock.Any(), gomock.Any(), gomock.Nil()).Return(nil, errors.New("db down"))
 	_, err = svc.RegisterIssuer(ctx, req)
 	assert.EqualError(t, err, "unexpected: failed to register issuer")
@@ -629,10 +632,12 @@ func TestService_ActivateIssuer(t *testing.T) {
 	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).Return(nil, notFoundErr("issuer", p2.ID.UInt64()))
 	_, err = svc.ActivateIssuer(ctx, req2)
 	assert.EqualError(t, err, "conflict: issuer is not pending")
-	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).
-		Return(nil, uniqueViolation("unique_issuer_skid"))
-	_, err = svc.ActivateIssuer(ctx, req2)
-	assert.EqualError(t, err, "conflict: issuer key is already registered")
+	for _, constraint := range []string{"unique_issuer_skid", "unique_issuer_spki"} {
+		tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).
+			Return(nil, uniqueViolation(constraint))
+		_, err = svc.ActivateIssuer(ctx, req2)
+		assert.EqualError(t, err, "conflict: issuer key is already registered", constraint)
+	}
 	tca.cadb.EXPECT().ActivateIssuer(gomock.Any(), gomock.Any()).
 		Return(nil, uniqueViolation("unique_issuer_org_project_label"))
 	_, err = svc.ActivateIssuer(ctx, req2)

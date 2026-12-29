@@ -86,7 +86,13 @@ type CAClient interface {
 	// have these.
 	RegisterIssuer(ctx context.Context, in *RegisterIssuerRequest, opts ...grpc.CallOption) (*Issuer, error)
 	// UpdateIssuer updates the runtime configuration or status of an issuer.
-	// Status transitions: Active -> Archived -> Destroyed. An External
+	// Status transitions: Active -> Archived -> Destroyed. The key of an
+	// issuer is removed from its key provider before it is Destroyed: while
+	// the provider does not remove it the request fails as unavailable and
+	// the issuer stays Archived, and the request is to be repeated. A key
+	// that the provider has no more counts as removed. Where the provider
+	// removes no keys the issuer is Destroyed and the event of the change
+	// says that the key is left with the provider. An External
 	// issuer keeps its status and has one setting, CrlRenewal. The settings
 	// of an Active or Archived issuer are refused when their
 	// DelegatedOcspProfile is not found, does not bind to the issuer or is
@@ -120,7 +126,8 @@ type CAClient interface {
 	// takes there. It is the only method that signs with a CA profile for a
 	// key outside the scope: SignCertificate refuses one. The certificate is
 	// recorded in the scope of the signing issuer, so it is listed there and
-	// RevokeCertificate puts it on the CRL of the signing issuer.
+	// RevokeCertificate puts it on the CRL of the signing issuer. The
+	// certificate of a CA has a subject: a request without one is refused.
 	SignIssuerCertificate(ctx context.Context, in *SignIssuerCertificateRequest, opts ...grpc.CallOption) (*IssuerCertificateResponse, error)
 	// DeleteIssuer removes a Pending issuer: its key is destroyed in its
 	// provider and its label is free again. An issuer that was ever Active
@@ -204,7 +211,11 @@ type CAClient interface {
 	DeleteProfile(ctx context.Context, in *DeleteProfileRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// SignCertificate signs a certificate request with the profile's issuer.
 	// It signs end-entity certificates only: a CA profile is refused, since a
-	// CA certificate is signed with SignIssuerCertificate.
+	// CA certificate is signed with SignIssuerCertificate. Every certificate
+	// has a subject: a request whose certificate would have none, with its
+	// names in the subject alternative names only or with a profile that does
+	// not take the subject of the request, is refused before anything is
+	// signed.
 	SignCertificate(ctx context.Context, in *SignCertificateRequest, opts ...grpc.CallOption) (*CertificateResponse, error)
 	// GetCertificate returns the certificate by ID, SKID, Sha256 or
 	// issuer and serial number
@@ -732,7 +743,13 @@ type CAServer interface {
 	// have these.
 	RegisterIssuer(context.Context, *RegisterIssuerRequest) (*Issuer, error)
 	// UpdateIssuer updates the runtime configuration or status of an issuer.
-	// Status transitions: Active -> Archived -> Destroyed. An External
+	// Status transitions: Active -> Archived -> Destroyed. The key of an
+	// issuer is removed from its key provider before it is Destroyed: while
+	// the provider does not remove it the request fails as unavailable and
+	// the issuer stays Archived, and the request is to be repeated. A key
+	// that the provider has no more counts as removed. Where the provider
+	// removes no keys the issuer is Destroyed and the event of the change
+	// says that the key is left with the provider. An External
 	// issuer keeps its status and has one setting, CrlRenewal. The settings
 	// of an Active or Archived issuer are refused when their
 	// DelegatedOcspProfile is not found, does not bind to the issuer or is
@@ -766,7 +783,8 @@ type CAServer interface {
 	// takes there. It is the only method that signs with a CA profile for a
 	// key outside the scope: SignCertificate refuses one. The certificate is
 	// recorded in the scope of the signing issuer, so it is listed there and
-	// RevokeCertificate puts it on the CRL of the signing issuer.
+	// RevokeCertificate puts it on the CRL of the signing issuer. The
+	// certificate of a CA has a subject: a request without one is refused.
 	SignIssuerCertificate(context.Context, *SignIssuerCertificateRequest) (*IssuerCertificateResponse, error)
 	// DeleteIssuer removes a Pending issuer: its key is destroyed in its
 	// provider and its label is free again. An issuer that was ever Active
@@ -850,7 +868,11 @@ type CAServer interface {
 	DeleteProfile(context.Context, *DeleteProfileRequest) (*emptypb.Empty, error)
 	// SignCertificate signs a certificate request with the profile's issuer.
 	// It signs end-entity certificates only: a CA profile is refused, since a
-	// CA certificate is signed with SignIssuerCertificate.
+	// CA certificate is signed with SignIssuerCertificate. Every certificate
+	// has a subject: a request whose certificate would have none, with its
+	// names in the subject alternative names only or with a profile that does
+	// not take the subject of the request, is refused before anything is
+	// signed.
 	SignCertificate(context.Context, *SignCertificateRequest) (*CertificateResponse, error)
 	// GetCertificate returns the certificate by ID, SKID, Sha256 or
 	// issuer and serial number

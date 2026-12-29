@@ -13,6 +13,9 @@ import (
 type AuthorityTx interface {
 	// GetPolicy reads the applicable approval policy.
 	GetPolicy(ctx context.Context, orgID, projectID uint64) (*model.CaPolicy, error)
+	// LockIssuerKeys takes the locks of the keys of an issuer and of the
+	// CAs above it together, before either is registered.
+	LockIssuerKeys(ctx context.Context, rows []*model.Issuer) error
 	// RegisterIssuer stores the issuer and any root anchor.
 	RegisterIssuer(ctx context.Context, m *model.Issuer, anchor *model.RootCertificate) (*model.Issuer, error)
 	// UpdateIssuer changes issuer status or settings.

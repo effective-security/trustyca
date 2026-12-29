@@ -281,8 +281,9 @@ const (
 	// Archived indicates that the issuer does not sign new certificates,
 	// but still serves CRL and OCSP for the issued ones
 	IssuerStatus_Archived IssuerStatus_Enum = 3
-	// Destroyed indicates that the private key is destroyed;
-	// CRL and OCSP are no longer produced
+	// Destroyed indicates that the private key is destroyed, or left
+	// with a key provider that removes no keys, which the event of the
+	// change says; CRL and OCSP are no longer produced
 	IssuerStatus_Destroyed IssuerStatus_Enum = 4
 	// External indicates an upstream CA of the org: a CA above one of
 	// its issuers whose key is not in this deployment, as an offline
@@ -3692,6 +3693,8 @@ func (x *OrgKeyProvider) GetCheckedAt() string {
 
 // Issuer provides issuing authority information.
 // Private key material is never returned.
+// The profiles of an issuer are not part of it: ListProfiles with the label
+// of the issuer lists the profiles that are bound to it.
 type Issuer struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// ID of the issuer
@@ -3746,8 +3749,6 @@ type Issuer struct {
 	KeyProviderID string `protobuf:"bytes,28,opt,name=KeyProviderID,proto3" json:"KeyProviderID,omitempty"`
 	// Config provides runtime settings
 	Config *IssuerConfig `protobuf:"bytes,21,opt,name=Config,proto3" json:"Config,omitempty"`
-	// Profiles specifies the list of profile labels the issuer supports
-	Profiles []string `protobuf:"bytes,22,rep,name=Profiles,proto3" json:"Profiles,omitempty"`
 	// CrlNumber is the last published CRL number
 	CrlNumber string `protobuf:"bytes,23,opt,name=CrlNumber,proto3" json:"CrlNumber,omitempty"`
 	// CrlSign says that the issuer signs its CRLs: its certificate has the
@@ -3988,13 +3989,6 @@ func (x *Issuer) GetKeyProviderID() string {
 func (x *Issuer) GetConfig() *IssuerConfig {
 	if x != nil {
 		return x.Config
-	}
-	return nil
-}
-
-func (x *Issuer) GetProfiles() []string {
-	if x != nil {
-		return x.Profiles
 	}
 	return nil
 }
@@ -4389,7 +4383,7 @@ const file_pkix_proto_rawDesc = "" +
 	"\tCreatedAt\x18\x10 \x01(\tR\tCreatedAt\x12\x1c\n" +
 	"\tUpdatedAt\x18\x11 \x01(\tR\tUpdatedAt\x127\n" +
 	"\tRoleCheck\x18\x12 \x01(\x0e2\x19.pb.KeyProviderCheck.EnumR\tRoleCheck\x12\x1c\n" +
-	"\tCheckedAt\x18\x13 \x01(\tR\tCheckedAt\"\xac\b\n" +
+	"\tCheckedAt\x18\x13 \x01(\tR\tCheckedAt\"\xa0\b\n" +
 	"\x06Issuer\x12\x0e\n" +
 	"\x02ID\x18\x01 \x01(\tR\x02ID\x12\x14\n" +
 	"\x05OrgID\x18\x02 \x01(\tR\x05OrgID\x12\x1c\n" +
@@ -4414,8 +4408,7 @@ const file_pkix_proto_rawDesc = "" +
 	"\tCsrSha256\x18\x1b \x01(\tR\tCsrSha256\x12 \n" +
 	"\vKeyProvider\x18\x14 \x01(\tR\vKeyProvider\x12$\n" +
 	"\rKeyProviderID\x18\x1c \x01(\tR\rKeyProviderID\x12(\n" +
-	"\x06Config\x18\x15 \x01(\v2\x10.pb.IssuerConfigR\x06Config\x12\x1a\n" +
-	"\bProfiles\x18\x16 \x03(\tR\bProfiles\x12\x1c\n" +
+	"\x06Config\x18\x15 \x01(\v2\x10.pb.IssuerConfigR\x06Config\x12\x1c\n" +
 	"\tCrlNumber\x18\x17 \x01(\tR\tCrlNumber\x12\x18\n" +
 	"\aCrlSign\x18\x1a \x01(\bR\aCrlSign\x12\x1c\n" +
 	"\tCreatedAt\x18\x18 \x01(\tR\tCreatedAt\x12\x1c\n" +
@@ -4424,7 +4417,7 @@ const file_pkix_proto_rawDesc = "" +
 	"\tCAProfile\x18\x1e \x01(\tR\tCAProfile\x12%\n" +
 	"\aKeySpec\x18\x1f \x01(\v2\v.pb.KeySpecR\aKeySpec\x12A\n" +
 	"\x0fUninheritedURLs\x18  \x03(\x0e2\x17.pb.IssuerURLField.EnumR\x0fUninheritedURLs\x12.\n" +
-	"\x12KeySpecUnsupported\x18! \x01(\bR\x12KeySpecUnsupportedB/Z-github.com/effective-security/trustyca/api/pbb\x06proto3"
+	"\x12KeySpecUnsupported\x18! \x01(\bR\x12KeySpecUnsupportedJ\x04\b\x16\x10\x17R\bProfilesB/Z-github.com/effective-security/trustyca/api/pbb\x06proto3"
 
 var (
 	file_pkix_proto_rawDescOnce sync.Once

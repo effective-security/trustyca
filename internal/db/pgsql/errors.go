@@ -21,6 +21,9 @@ const (
 	UniqueIssuerLabel = "unique_issuer_org_project_label"
 	// UniqueIssuerSkid is the key identifier of an issuer, across the table
 	UniqueIssuerSkid = "unique_issuer_skid"
+	// UniqueIssuerSpki is the key of an issuer, across the table: the
+	// SHA-256 of its SubjectPublicKeyInfo, under every key identifier
+	UniqueIssuerSpki = "unique_issuer_spki"
 	// UniqueCertificatePrefix is the prefix of the unique constraints of the
 	// certificate table: the thumbprint, and the issuer and serial pair
 	UniqueCertificatePrefix = "unique_certificate"

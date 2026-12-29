@@ -22,6 +22,7 @@ Package config loads listener, service client and application settings.
 - [func LowerHost\(host string\) string](<#LowerHost>)
 - [func MapsEmails\(m \*roles.JWTIdentityMap\) bool](<#MapsEmails>)
 - [func NormalEmail\(email string\) string](<#NormalEmail>)
+- [func ProviderIDs\(\) \[\]string](<#ProviderIDs>)
 - [func UnreadPathError\(settings \[\]PathSetting, err error\) error](<#UnreadPathError>)
 - [type AIA](<#AIA>)
 - [type Auth](<#Auth>)
@@ -158,13 +159,13 @@ func LoadForHostName(configFile, hostnameOverride string, config any) error
 LoadForHostName will load the configuration from the named config file for specified host name, apply any overrides, and resolve relative directory locations.
 
 <a name="LoadOAuth2Clients"></a>
-## func [LoadOAuth2Clients](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L32>)
+## func [LoadOAuth2Clients](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L50>)
 
 ```go
 func LoadOAuth2Clients(file string) (*oauth2client.Config, error)
 ```
 
-LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients, with their emails and domains in the form of NormalEmail, however the file writes them: oauth2client.Provider compares them exactly with the address of a login. Two enabled clients that list one entry, in whatever spelling, are an error. An empty file name has no clients, and a name that cannot be a path is refused before it is read \(CheckPath\). The error of a file that cannot be read has the setting and the cause without the name \(UnreadPathError\): the file has the secrets of the clients, and one written where its name belongs can be one line.
+LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients, with their emails and domains in the form of NormalEmail, however the file writes them: oauth2client.Provider compares them exactly with the address of a login. Two enabled clients that list one entry, in whatever spelling, are an error, and so is a client, enabled or not, whose provider\_id is not one of ProviderIDs. An empty file name has no clients, and a name that cannot be a path is refused before it is read \(CheckPath\). The error of a file that cannot be read has the setting and the cause without the name \(UnreadPathError\): the file has the secrets of the clients, and one written where its name belongs can be one line.
 
 <a name="LoadWithOverride"></a>
 ## func [LoadWithOverride](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L72>)
@@ -194,13 +195,22 @@ func MapsEmails(m *roles.JWTIdentityMap) bool
 MapsEmails reports whether a login method gives roles by the email of a token: it is enabled, and its role claim is the email, which is the default of the listener \(roles.New\) too.
 
 <a name="NormalEmail"></a>
-## func [NormalEmail](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L19>)
+## func [NormalEmail](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L21>)
 
 ```go
 func NormalEmail(email string) string
 ```
 
 NormalEmail returns the one form in which the service compares an email address or the domain of one: in lower case, without the white space around it. A login by email takes its address to it. The addresses of tokens, users and invitations are in lower case; one that comes from an identity provider is not trimmed.
+
+<a name="ProviderIDs"></a>
+## func [ProviderIDs](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L29>)
+
+```go
+func ProviderIDs() []string
+```
+
+ProviderIDs returns the provider IDs that a client of auth.oauth2\_clients can have, sorted: the names of the identity providers of the API \(pb.IDP\) in lower case, which is how a login names its provider and how the service finds the client of one.
 
 <a name="UnreadPathError"></a>
 ## func [UnreadPathError](<https://github.com/effective-security/trustyca/blob/main/internal/config/path.go#L77>)

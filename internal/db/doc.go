@@ -39,12 +39,14 @@
 //
 // An issuer row with the status External is what an org has of an upstream
 // CA: a CA above one of its issuers whose key is in another tier. The
-// deployment serves one certificate and one CRL for a key identifier, so
-// the statements that decide between an issuer with a key and the upstream
-// CAs of orgs run under a lock of that key identifier:
-// RegisterUpstreamIssuers (ErrUpstreamCertificate for another certificate
-// of a registered key identifier), RegisterIssuer and ActivateIssuer
-// (ErrIssuerKeyConflict), ImportCrl (ErrStaleCrlNumber for a CRL that is
+// deployment serves one certificate and one CRL for a key identifier, and
+// has one certificate for a key (spki_sha256, the SHA-256 of its
+// SubjectPublicKeyInfo) under every identifier that a certificate gives it,
+// so the statements that decide between an issuer with a key and the
+// upstream CAs of orgs run under a lock of that key identifier and one of
+// that key: RegisterUpstreamIssuers (ErrUpstreamCertificate for another
+// certificate of a registered key or key identifier), RegisterIssuer and
+// ActivateIssuer (ErrIssuerKeyConflict), ImportCrl (ErrStaleCrlNumber for a CRL that is
 // not newer, as a StaleCrlError that names the last one) and DeleteUpstreamIssuer (ErrIssuerInUse while an issuer of
 // the org is under the CA). The CRL goes with the last row orgs have of the
 // CA and a record of it stays: ImportCrl then takes that same CRL again,

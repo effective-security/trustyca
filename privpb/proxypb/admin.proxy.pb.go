@@ -314,7 +314,8 @@ func (s *postproxyAdminClient) ActivateIssuer(ctx context.Context, req *privpb.A
 }
 
 // UpdateIssuer updates the runtime configuration or the status of an
-// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+// issuer; Destroyed removes its key from the provider first, and fails
+// while the provider does not remove it (CA.UpdateIssuer)
 func (s *proxyAdminServer) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -326,7 +327,8 @@ func (s *proxyAdminServer) UpdateIssuer(ctx context.Context, req *privpb.UpdateI
 }
 
 // UpdateIssuer updates the runtime configuration or the status of an
-// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+// issuer; Destroyed removes its key from the provider first, and fails
+// while the provider does not remove it (CA.UpdateIssuer)
 func (s *proxyAdminClient) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -338,7 +340,8 @@ func (s *proxyAdminClient) UpdateIssuer(ctx context.Context, req *privpb.UpdateI
 }
 
 // UpdateIssuer updates the runtime configuration or the status of an
-// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+// issuer; Destroyed removes its key from the provider first, and fails
+// while the provider does not remove it (CA.UpdateIssuer)
 func (s *postproxyAdminClient) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	var res pb.Issuer
 	path := privpb.Admin_UpdateIssuer_FullMethodName

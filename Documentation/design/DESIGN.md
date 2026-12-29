@@ -481,8 +481,8 @@ able to sign with.
 
 Lifecycle: `Pending -> Active -> Archived -> Destroyed`. Archived issuers do
 not sign new certificates but keep producing CRLs and OCSP. Destroyed issuers
-had their key removed from the provider; the last CRL stays published until
-`next_update`.
+had their key removed from the provider, unless the provider removes no keys
+(section 5.3); the last CRL stays published until `next_update`.
 
 `External` is outside that lifecycle: the certificate of a CA above an
 issuer of the org whose key is in another tier, with no key columns. An
@@ -920,9 +920,18 @@ ceremony, which belong to the tier that holds the key.
   An issuer in memory keeps its signer, and a signer that signs by a
   reference that moved signs with another key: such a CRL is not stored, the
   CRL number of the issuer stays, and the run counts the issuer as failed.
-- `Destroyed` calls `KeyManager.DestroyKey` where the provider
-  manages keys and clears `key_protected`; a provider key that cannot be
-  destroyed is logged for the operator.
+- `Destroyed` clears `key_protected` and removes a provider key
+  (`KeyManager.DestroyKey`) before the status is committed. A provider that
+  fails fails the request as unavailable and the status is rolled back: the
+  issuer stays `Archived` with its key, and the request is repeated. A key
+  that the provider has no more, or has scheduled for deletion, counts as
+  removed, so a request that removed the key and did not commit completes
+  when it is repeated; until then the issuer is `Archived` without a key
+  and signs no CRL. Where the provider removes no keys the issuer is
+  `Destroyed` and the event of the change says that the key is left with
+  the provider, for its operator to remove. A destruction that runs as a
+  ceremony fails as any execution does: the ceremony is `Failed`, and the
+  request is repeated with a new one.
 
 ### 5.4 Renewal
 
@@ -930,8 +939,10 @@ Renewing an issuer means making a new issuer with a new key (new SKID) under
 the label of the old one, which is archived in the same transaction
 ([issuer-renewal.md](issuer-renewal.md)). Reusing a key would give two
 certificates the same SKID and make `/v1/crl/{ikid}` ambiguous, so
-`UNIQUE (skid)` forbids it. A certificate that names the key of the replaced
-issuer by another identifier is refused too: destroying that issuer would
+`UNIQUE (skid)` forbids it. A certificate that names the key of an issuer by
+another identifier is refused too, in every registration, import and
+activation: the row has the SHA-256 of the SubjectPublicKeyInfo of its key
+(`spki_sha256`, `unique_issuer_spki`), and destroying one issuer would
 destroy the key of both.
 
 - In one scope a label has at most one `Active` and one `Pending` issuer, and
@@ -1161,7 +1172,9 @@ step 7 is built for it by the function that builds the row of the signed
 certificate, and validated as the database validates a row before it stores
 it. A certificate whose row is not stored is therefore not signed: one
 without a subject (its names in the subject alternative names only, or
-a profile that does not take the subject of the request), with a subject
+a profile that does not take the subject of the request; the service issues
+no certificate without a subject, though RFC 5280 section 4.1.2.6 allows an
+end-entity one, and ROADMAP RM-022 has a profile that would), with a subject
 longer than its column or with a NUL character, with a label or metadata
 that PostgreSQL does not hold as text, with a validity that is empty once it
 is encoded (a certificate keeps the seconds of its bounds), or with any
@@ -1558,7 +1571,9 @@ and a failed write is logged, not returned to the caller. An invitation that
 is accepted records `OrgMemberAccepted`/`ProjectMemberAccepted`, and one that
 `DeleteInvite` withdraws `OrgMemberInviteDeleted`/`ProjectMemberInviteDeleted`;
 a request that matches no invitation succeeds and records nothing. An
-invitation that expires records no event.
+invitation that expires records no event, and neither do the pending
+invitations of an org or a project that is deleted, which are deleted with it
+(`OrgDeleted`, `ProjectDeleted`).
 
 `Orgs.ListEvents` returns the events of the org selected in the token to its
 members (`Viewer,APIKey` with `org:read`), newest first and paged by cursor

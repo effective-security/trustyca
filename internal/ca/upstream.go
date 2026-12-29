@@ -220,13 +220,20 @@ func upstreamIssuer(orgID xdb.ID, ca *x509.Certificate, above []*x509.Certificat
 
 // KeyIDDerived reports whether the subject key identifier of a certificate
 // is derived from its public key by one of the methods in use: the SHA-1 of
-// the key bits or its 60 bits form (RFC 5280 section 4.2.1.2), a SHA-2 of
+// the key bits (RFC 5280 section 4.2.1.2, the first method), a SHA-2 of
 // the key bits truncated to 160 bits, the whole SHA-256, or the same hashes
 // of the whole SubjectPublicKeyInfo (RFC 7093 section 2). An identifier
 // that is derived from the key cannot be given to another key, which an
 // identifier chosen by the one who signs the certificate can. An identifier
 // longer than MaxKeyIDLen is not one the deployment keeps, whatever it is
 // derived from.
+//
+// The second method of RFC 5280 section 4.2.1.2, 0100 and the least
+// significant 60 bits of the SHA-1, is not taken: the deployment has one
+// certificate and one CRL for a key identifier, and 60 bits bind a CA to its
+// key far less than the 160 bits or more of the other forms. An upstream CA
+// with such an identifier gets no row, and an issuer with one is not
+// imported or activated.
 func KeyIDDerived(crt *x509.Certificate) bool {
 	id := crt.SubjectKeyId
 	if len(id) == 0 || len(id) > MaxKeyIDLen {
@@ -245,12 +252,8 @@ func KeyIDDerived(crt *x509.Certificate) bool {
 		s256 := sha256.Sum256(data)
 		s384 := sha512.Sum384(data)
 		s512 := sha512.Sum512(data)
-		// 0100 and the least significant 60 bits of the SHA-1
-		short := bytes.Clone(s1[len(s1)-8:])
-		short[0] = 0x40 | short[0]&0x0f
 		for _, sum := range [][]byte{
 			s1[:],
-			short,
 			s256[:],
 			s256[:keyIDLen],
 			s384[:keyIDLen],

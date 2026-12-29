@@ -123,7 +123,8 @@ func (m *MockAdminServer) ActivateIssuer(ctx context.Context, req *privpb.Activa
 }
 
 // UpdateIssuer updates the runtime configuration or the status of an
-// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+// issuer; Destroyed removes its key from the provider first, and fails
+// while the provider does not remove it (CA.UpdateIssuer)
 
 func (m *MockAdminServer) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	if m.Err != nil {

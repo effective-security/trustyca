@@ -106,7 +106,13 @@ func (s *postproxyCAClient) RegisterIssuer(ctx context.Context, req *pb.Register
 }
 
 // UpdateIssuer updates the runtime configuration or status of an issuer.
-// Status transitions: Active -> Archived -> Destroyed. An External
+// Status transitions: Active -> Archived -> Destroyed. The key of an
+// issuer is removed from its key provider before it is Destroyed: while
+// the provider does not remove it the request fails as unavailable and
+// the issuer stays Archived, and the request is to be repeated. A key
+// that the provider has no more counts as removed. Where the provider
+// removes no keys the issuer is Destroyed and the event of the change
+// says that the key is left with the provider. An External
 // issuer keeps its status and has one setting, CrlRenewal. The settings
 // of an Active or Archived issuer are refused when their
 // DelegatedOcspProfile is not found, does not bind to the issuer or is
@@ -122,7 +128,13 @@ func (s *proxyCAServer) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRe
 }
 
 // UpdateIssuer updates the runtime configuration or status of an issuer.
-// Status transitions: Active -> Archived -> Destroyed. An External
+// Status transitions: Active -> Archived -> Destroyed. The key of an
+// issuer is removed from its key provider before it is Destroyed: while
+// the provider does not remove it the request fails as unavailable and
+// the issuer stays Archived, and the request is to be repeated. A key
+// that the provider has no more counts as removed. Where the provider
+// removes no keys the issuer is Destroyed and the event of the change
+// says that the key is left with the provider. An External
 // issuer keeps its status and has one setting, CrlRenewal. The settings
 // of an Active or Archived issuer are refused when their
 // DelegatedOcspProfile is not found, does not bind to the issuer or is
@@ -138,7 +150,13 @@ func (s *proxyCAClient) UpdateIssuer(ctx context.Context, req *pb.UpdateIssuerRe
 }
 
 // UpdateIssuer updates the runtime configuration or status of an issuer.
-// Status transitions: Active -> Archived -> Destroyed. An External
+// Status transitions: Active -> Archived -> Destroyed. The key of an
+// issuer is removed from its key provider before it is Destroyed: while
+// the provider does not remove it the request fails as unavailable and
+// the issuer stays Archived, and the request is to be repeated. A key
+// that the provider has no more counts as removed. Where the provider
+// removes no keys the issuer is Destroyed and the event of the change
+// says that the key is left with the provider. An External
 // issuer keeps its status and has one setting, CrlRenewal. The settings
 // of an Active or Archived issuer are refused when their
 // DelegatedOcspProfile is not found, does not bind to the issuer or is
@@ -275,7 +293,8 @@ func (s *postproxyCAClient) ActivateIssuer(ctx context.Context, req *pb.Activate
 // takes there. It is the only method that signs with a CA profile for a
 // key outside the scope: SignCertificate refuses one. The certificate is
 // recorded in the scope of the signing issuer, so it is listed there and
-// RevokeCertificate puts it on the CRL of the signing issuer.
+// RevokeCertificate puts it on the CRL of the signing issuer. The
+// certificate of a CA has a subject: a request without one is refused.
 func (s *proxyCAServer) SignIssuerCertificate(ctx context.Context, req *pb.SignIssuerCertificateRequest, opts ...grpc.CallOption) (*pb.IssuerCertificateResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -294,7 +313,8 @@ func (s *proxyCAServer) SignIssuerCertificate(ctx context.Context, req *pb.SignI
 // takes there. It is the only method that signs with a CA profile for a
 // key outside the scope: SignCertificate refuses one. The certificate is
 // recorded in the scope of the signing issuer, so it is listed there and
-// RevokeCertificate puts it on the CRL of the signing issuer.
+// RevokeCertificate puts it on the CRL of the signing issuer. The
+// certificate of a CA has a subject: a request without one is refused.
 func (s *proxyCAClient) SignIssuerCertificate(ctx context.Context, req *pb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -313,7 +333,8 @@ func (s *proxyCAClient) SignIssuerCertificate(ctx context.Context, req *pb.SignI
 // takes there. It is the only method that signs with a CA profile for a
 // key outside the scope: SignCertificate refuses one. The certificate is
 // recorded in the scope of the signing issuer, so it is listed there and
-// RevokeCertificate puts it on the CRL of the signing issuer.
+// RevokeCertificate puts it on the CRL of the signing issuer. The
+// certificate of a CA has a subject: a request without one is refused.
 func (s *postproxyCAClient) SignIssuerCertificate(ctx context.Context, req *pb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
 	var res pb.IssuerCertificateResponse
 	path := pb.CA_SignIssuerCertificate_FullMethodName
@@ -1025,7 +1046,11 @@ func (s *postproxyCAClient) DeleteProfile(ctx context.Context, req *pb.DeletePro
 
 // SignCertificate signs a certificate request with the profile's issuer.
 // It signs end-entity certificates only: a CA profile is refused, since a
-// CA certificate is signed with SignIssuerCertificate.
+// CA certificate is signed with SignIssuerCertificate. Every certificate
+// has a subject: a request whose certificate would have none, with its
+// names in the subject alternative names only or with a profile that does
+// not take the subject of the request, is refused before anything is
+// signed.
 func (s *proxyCAServer) SignCertificate(ctx context.Context, req *pb.SignCertificateRequest, opts ...grpc.CallOption) (*pb.CertificateResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -1038,7 +1063,11 @@ func (s *proxyCAServer) SignCertificate(ctx context.Context, req *pb.SignCertifi
 
 // SignCertificate signs a certificate request with the profile's issuer.
 // It signs end-entity certificates only: a CA profile is refused, since a
-// CA certificate is signed with SignIssuerCertificate.
+// CA certificate is signed with SignIssuerCertificate. Every certificate
+// has a subject: a request whose certificate would have none, with its
+// names in the subject alternative names only or with a profile that does
+// not take the subject of the request, is refused before anything is
+// signed.
 func (s *proxyCAClient) SignCertificate(ctx context.Context, req *pb.SignCertificateRequest) (*pb.CertificateResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -1051,7 +1080,11 @@ func (s *proxyCAClient) SignCertificate(ctx context.Context, req *pb.SignCertifi
 
 // SignCertificate signs a certificate request with the profile's issuer.
 // It signs end-entity certificates only: a CA profile is refused, since a
-// CA certificate is signed with SignIssuerCertificate.
+// CA certificate is signed with SignIssuerCertificate. Every certificate
+// has a subject: a request whose certificate would have none, with its
+// names in the subject alternative names only or with a profile that does
+// not take the subject of the request, is refused before anything is
+// signed.
 func (s *postproxyCAClient) SignCertificate(ctx context.Context, req *pb.SignCertificateRequest) (*pb.CertificateResponse, error) {
 	var res pb.CertificateResponse
 	path := pb.CA_SignCertificate_FullMethodName

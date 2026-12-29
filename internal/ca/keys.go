@@ -796,30 +796,95 @@ func gcpLabel(prefix string) string {
 	}, strings.ToLower(prefix))
 }
 
-// Destroy removes the key of an issuer from its crypto provider, when the
-// provider manages keys. A software key has no provider copy: it is
-// destroyed when the row clears key_protected.
+// Destroy removes the key of an issuer from its crypto provider. A software
+// key has no provider copy: it is destroyed when the row clears
+// key_protected.
+//
+// No error says that the provider has the key no more: this call removed it
+// or scheduled its removal, as a cloud KMS does, or the key was not there,
+// so a caller that tries again after a failure completes (keyGone). An error
+// says that the key is still in the provider: ErrKeysNotManaged for a
+// provider that removes no keys, else the failure of the provider.
 func (k *Keys) Destroy(ctx context.Context, m *model.Issuer) error {
+	remove, err := k.Removal(ctx, m)
+	if err != nil || remove == nil {
+		return err
+	}
+	return remove(ctx)
+}
+
+// KeyRemoval removes the key of an issuer from the crypto provider that
+// Keys.Removal found for it, with the errors of Keys.Destroy. It asks the
+// provider only: it reads no row.
+type KeyRemoval func(ctx context.Context) error
+
+// Removal finds the crypto provider that has the key of an issuer and returns
+// the removal of the key from it, which is what Destroy runs; nil for a
+// software key. A key provider of an org that is not in memory is read from
+// its row here, so a caller that removes the key inside a transaction asks
+// for the removal before it opens one: the read would take another
+// connection while the transaction holds its own. The errors are those of
+// Destroy for a provider that is not found or removes no keys
+// (ErrKeysNotManaged).
+func (k *Keys) Removal(ctx context.Context, m *model.Issuer) (KeyRemoval, error) {
 	if !IsKeyURI(m.KeyID) {
-		return nil
+		return nil, nil
 	}
 	puri, err := cryptoprov.ParsePrivateKeyURI(m.KeyID)
 	if err != nil {
-		return errors.WithMessagef(err, "invalid key URI of issuer %s", idString(m.ID))
+		return nil, errors.WithMessagef(err, "invalid key URI of issuer %s", idString(m.ID))
 	}
 	prov, err := k.cryptoProviderOf(ctx, m, puri)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	km, err := keyManager(prov)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	err = km.DestroyKey(ctx, puri.ID())
+	keyID, issuerID := puri.ID(), idString(m.ID)
+	return func(ctx context.Context) error {
+		err := km.DestroyKey(ctx, keyID)
+		if err != nil && !keyGone(ctx, km, keyID, err) {
+			return errors.WithMessagef(err, "unable to destroy key of issuer %s", issuerID)
+		}
+		return nil
+	}, nil
+}
+
+// keyGone reports whether a key that the provider did not destroy, for the
+// reason of err, is one it has no more: it does not know the key, or it says
+// that the key is destroyed or scheduled to be, which a cloud KMS refuses to
+// schedule again. A provider that cannot say is one that still has the key.
+func keyGone(ctx context.Context, km cryptoprov.KeyManager, keyID string, err error) bool {
+	if errors.Is(err, cryptoprov.ErrKeyNotFound) {
+		return true
+	}
+	ki, err := km.KeyInfo(ctx, keyID, cryptoprov.KeyFieldState)
 	if err != nil {
-		return errors.WithMessagef(err, "unable to destroy key of issuer %s", idString(m.ID))
+		return errors.Is(err, cryptoprov.ErrKeyNotFound)
 	}
-	return nil
+	return ki.State == cryptoprov.KeyStatePendingDeletion || ki.State == cryptoprov.KeyStateDestroyed
+}
+
+// ErrKeysNotManaged is, for errors.Is, the error of Destroy for a key
+// provider that removes no keys (no cryptoprov.KeyManager): the key is left
+// with the provider, for its operator to remove
+var ErrKeysNotManaged = errors.New("the key provider does not manage keys")
+
+// keysNotManagedError is ErrKeysNotManaged with the name of the provider
+type keysNotManagedError struct {
+	provider string
+}
+
+// Error names the provider
+func (e *keysNotManagedError) Error() string {
+	return "key provider " + e.provider + " does not manage keys"
+}
+
+// Unwrap returns ErrKeysNotManaged
+func (e *keysNotManagedError) Unwrap() error {
+	return ErrKeysNotManaged
 }
 
 // keyManager returns the crypto provider as what destroys its keys; not every
@@ -827,7 +892,7 @@ func (k *Keys) Destroy(ctx context.Context, m *model.Issuer) error {
 func keyManager(prov cryptoprov.Provider) (cryptoprov.KeyManager, error) {
 	km, ok := prov.(cryptoprov.KeyManager)
 	if !ok {
-		return nil, errors.Errorf("key provider %s does not manage keys", prov.Manufacturer())
+		return nil, errors.WithStack(&keysNotManagedError{provider: prov.Manufacturer()})
 	}
 	return km, nil
 }

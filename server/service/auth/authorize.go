@@ -30,10 +30,20 @@ const (
 	localAuthCode = "local"
 
 	// unsupportedIDP is the answer to an authorize request that selects no
-	// provider: it names none and no address, names an unknown one or the
-	// local one on an instance that is not local, or its address is refused,
-	// has no provider or has a client whose provider is no pb.IDP value
+	// provider and has no address that could: it names none, names an
+	// unknown one or the local one on an instance that is not local
 	unsupportedIDP = "unsupported IDP"
+
+	// loginRefused is the answer to a login by email whose address is
+	// refused, on every route and whatever refuses it: nobody admitted the
+	// address, or it has no provider. It says nothing of the address; the
+	// reason is in the log (reasonLoginRefused).
+	loginRefused = "login is not available for this address: ask the administrator of your org"
+	// reasonLoginRefused is the reason of the log line of such a refusal,
+	// whose status is one of statusNotAdmitted and statusNoProvider
+	reasonLoginRefused = "login_refused"
+	statusNotAdmitted  = "not_admitted"
+	statusNoProvider   = "no_provider"
 
 	// loginUnavailable is the message of a login that the service cannot
 	// serve for now, whatever failed
@@ -41,7 +51,14 @@ const (
 )
 
 var (
-	errRestrictedUsers = httperror.Forbidden("login is restricted to invited users only. Please contact support@tbilicode.com")
+	// errLoginRefused is the refusal of an address of a login by email
+	// (loginRefused)
+	errLoginRefused = httperror.Forbidden(loginRefused)
+	// errRestrictedUsers and errNoProvider are why an address is refused,
+	// for the log and for what the instance remembers: nobody admitted it,
+	// or no provider serves it. A caller gets errLoginRefused for both.
+	errRestrictedUsers = errors.New("the address is not admitted")
+	errNoProvider      = errors.New("no provider for the address")
 	// errLoginUnavailable is, for errors.Is, the answer of a login by email
 	// when the DB cannot say whether the address is admitted
 	errLoginUnavailable = httperror.NewGrpc(codes.Unavailable, loginUnavailable)
@@ -50,9 +67,11 @@ var (
 // AuthorizeHandler handles pb.PathForAuthorize.
 //
 // The provider of the login is the one the request names, else the one of the
-// address in idpuser.email, which is looked up once. A request that selects
-// none is answered unsupportedIDP, whatever the reason, except for an address
-// that is longer than the API takes or that the DB cannot check.
+// address in idpuser.email, which is looked up once. An address is answered
+// as GetProviders answers it: one that is refused with loginRefused, one that
+// is longer than the API takes as invalid, and one that the DB or the DNS
+// cannot check as unavailable. A request that selects no provider and has no
+// address is answered unsupportedIDP.
 func (s *Service) AuthorizeHandler() restserver.Handle {
 	return func(w http.ResponseWriter, r *http.Request, _ restserver.Params) {
 		ctx := r.Context()
@@ -95,14 +114,12 @@ func (s *Service) AuthorizeHandler() restserver.Handle {
 				return
 			}
 			emailProv, err := s.providerForEmail(ctx, idpuserEmail)
-			if errors.Is(err, errLoginUnavailable) {
-				// not the refusal of an address
+			if err != nil {
+				// refused or unavailable: the answer of GetProviders
 				writeLoginError(w, r, err)
 				return
 			}
-			if err == nil {
-				req.Provider = pb.IDPFromString(emailProv.Config().ProviderID)
-			}
+			req.Provider = pb.IDPFromString(emailProv.Config().ProviderID)
 		}
 
 		switch req.Provider {

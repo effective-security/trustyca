@@ -494,8 +494,7 @@ func TestService_DeleteIssuer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, tca.events.count(pb.EventType_IssuerDeleted))
 
-	// a key the provider does not destroy, here one it no longer has, does
-	// not keep the row, and the record says that the key is left
+	// a key that the provider has no more is nothing to leave with it
 	lost := register("LOST")
 	lostRow, err := tca.rows.getIssuer(ctx, rowID(t, lost.ID))
 	require.NoError(t, err)
@@ -507,7 +506,7 @@ func TestService_DeleteIssuer(t *testing.T) {
 	evt = tca.events.last(pb.EventType_IssuerDeleted)
 	require.NotNil(t, evt)
 	assert.Equal(t, lostRow.ID.UInt64(), evt.ReferenceID.UInt64())
-	assert.Contains(t, evt.Description.String(), `pending issuer "LOST" deleted; its key was not destroyed and is left in the key provider "issuing"`)
+	assert.Equal(t, `pending issuer "LOST" deleted with its key`, evt.Description.String())
 
 	// races with the DB: activated, or deleted, since it was read
 	raced := register("RACED")

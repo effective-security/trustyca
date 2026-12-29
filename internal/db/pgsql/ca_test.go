@@ -9,6 +9,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -29,6 +30,12 @@ func newTestIssuer(orgID, projectID xdb.ID, label string, ca *testutils.TestCA, 
 	}
 	m.SetCertificate(ca.Cert, testutils.CertPEM(ca.Cert), ca.ChainPEM(), testutils.CertPEM(ca.Root().Cert))
 	return m
+}
+
+// keyDigest returns what names the key of the CA in the issuer table
+// (spki_sha256), for a row that a test builds without a certificate
+func keyDigest(ca *testutils.TestCA) string {
+	return certutil.SHA256Hex(ca.Cert.RawSubjectPublicKeyInfo)
 }
 
 // registerIssuer registers the issuer and deletes it after the test

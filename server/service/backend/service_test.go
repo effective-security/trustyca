@@ -337,6 +337,9 @@ type caRows struct {
 	serialErr error
 	// readCrls reads the CRLs the deployment serves, none when nil
 	readCrls func(ctx context.Context, ikids []string) ([]*model.Crl, error)
+	// lockedKeys are the key identifiers whose locks were taken together,
+	// of issuers and of their upstream CAs (lockIssuerKeys)
+	lockedKeys map[string]bool
 	// onRegisterUpstream runs when upstream CAs are registered, which waits
 	// for the locks of their key identifiers: an import that held one is done
 	onRegisterUpstream func()
@@ -695,6 +698,59 @@ func (r *caRows) getOrgIssuerBySKID(_ context.Context, orgID uint64, skid string
 	return nil, notFoundErr("issuer", skid)
 }
 
+// lockIssuerKeys takes the locks of the keys of an issuer and of its upstream
+// CAs as the DB does. An operation asks for them together, or two operations
+// that need the same keys could wait for each other: the rows are the issuer
+// and then the CAs above it
+func (r *caRows) lockIssuerKeys(_ context.Context, rows []*model.Issuer) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(rows) < 2 {
+		return errors.New("an issuer with no upstream CA takes its locks when it is registered")
+	}
+	if rows[0].Status == pb.IssuerStatus_External {
+		return errors.New("the first row is the issuer")
+	}
+	for _, m := range rows[1:] {
+		if m.Status != pb.IssuerStatus_External {
+			return errors.New("the rows after the issuer are its upstream CAs")
+		}
+	}
+	if r.lockedKeys == nil {
+		r.lockedKeys = make(map[string]bool)
+	}
+	for _, m := range rows {
+		r.lockedKeys[m.Skid] = true
+	}
+	return nil
+}
+
+// keysLocked says whether the locks of all the key identifiers were taken
+func (r *caRows) keysLocked(skids ...string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, skid := range skids {
+		if !r.lockedKeys[skid] {
+			return false
+		}
+	}
+	return true
+}
+
+// registerLockedUpstream is registerUpstream for an operation, which took
+// the locks of the keys of the rows with the ones of its issuer
+func (r *caRows) registerLockedUpstream(ctx context.Context, rows []*model.Issuer) ([]*model.Issuer, error) {
+	r.mu.Lock()
+	for _, m := range rows {
+		if !r.lockedKeys[m.Skid] {
+			r.mu.Unlock()
+			return nil, errors.Errorf("upstream CA %s is registered without the lock of its key", m.Skid)
+		}
+	}
+	r.mu.Unlock()
+	return r.registerUpstream(ctx, rows)
+}
+
 // registerUpstream stores the rows of the upstream CAs of an org as the DB
 // does, and returns the ones it inserted: a CA the org has, or whose key an
 // issuer has, is skipped, and another certificate for a registered key
@@ -963,7 +1019,8 @@ func newTestCA(t testing.TB, ctrl *gomock.Controller) *testCA {
 	cadb.EXPECT().GetCrls(gomock.Any(), gomock.Any()).DoAndReturn(rows.getCrls).AnyTimes()
 	// the CAs above an imported or activated issuer whose keys the rows do
 	// not have become the upstream CAs of its org
-	cadb.EXPECT().RegisterUpstreamIssuers(gomock.Any(), gomock.Any()).DoAndReturn(rows.registerUpstream).AnyTimes()
+	cadb.EXPECT().LockIssuerKeys(gomock.Any(), gomock.Any()).DoAndReturn(rows.lockIssuerKeys).AnyTimes()
+	cadb.EXPECT().RegisterUpstreamIssuers(gomock.Any(), gomock.Any()).DoAndReturn(rows.registerLockedUpstream).AnyTimes()
 	cadb.EXPECT().SetCrlReported(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	cadb.EXPECT().GetProfile(gomock.Any(), gomock.Any()).DoAndReturn(rows.getProfile).AnyTimes()
 	cadb.EXPECT().FindProfile(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(rows.findProfile).AnyTimes()

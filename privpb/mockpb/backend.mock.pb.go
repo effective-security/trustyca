@@ -83,7 +83,8 @@ func (m *MockBackendServer) ActivateIssuer(ctx context.Context, req *privpb.Acti
 }
 
 // UpdateIssuer updates the runtime configuration or the status of an
-// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+// issuer; Destroyed removes its key from the provider first, and fails
+// while the provider does not remove it (CA.UpdateIssuer)
 
 func (m *MockBackendServer) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	if m.Err != nil {
@@ -93,8 +94,8 @@ func (m *MockBackendServer) UpdateIssuer(ctx context.Context, req *privpb.Update
 }
 
 // SignIssuerCertificate signs the certificate of a subordinate CA whose
-// key is outside the scope with a CA profile of an issuer of the org
-// (CA.SignIssuerCertificate)
+// key is outside the scope with a CA profile of an issuer of the org;
+// a request without a subject is refused (CA.SignIssuerCertificate)
 
 func (m *MockBackendServer) SignIssuerCertificate(ctx context.Context, req *privpb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
 	if m.Err != nil {
@@ -267,7 +268,8 @@ func (m *MockBackendServer) DeleteProfile(ctx context.Context, req *privpb.Delet
 }
 
 // SignCertificate signs a certificate request with the issuer of the
-// profile and registers the certificate (CA.SignCertificate)
+// profile and registers the certificate; a request whose certificate
+// would have no subject is refused (CA.SignCertificate)
 
 func (m *MockBackendServer) SignCertificate(ctx context.Context, req *privpb.SignCertificateRequest) (*pb.CertificateResponse, error) {
 	if m.Err != nil {

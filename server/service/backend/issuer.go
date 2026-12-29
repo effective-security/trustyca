@@ -86,8 +86,12 @@ func (s *Service) ActivateIssuer(ctx context.Context, req *privpb.ActivateIssuer
 
 // UpdateIssuer replaces the runtime settings of an issuer of the org, or
 // moves it along its lifecycle: Active to Archived, Archived to Destroyed.
-// Destroying an issuer removes its key from the crypto provider when the
-// provider manages keys, and clears a wrapped software key. A request that
+// Destroying an issuer removes its key from the crypto provider before the
+// status is committed, and clears a wrapped software key: a provider that
+// does not remove the key fails the request as Unavailable and the issuer
+// stays Archived; a key that the provider has no more counts as removed, so
+// the request is repeated; where the provider removes no keys the issuer is
+// Destroyed and the event says that the key is left with it (removeKey). A request that
 // names a project changes an issuer of that project only. The destruction
 // is under the approval policy of the scope of the issuer: where it asks
 // for two or more approvals the call is refused, and the request is the
@@ -201,8 +205,8 @@ func registerIssuer(ctx context.Context, tx db.AuthorityTx, row *model.Issuer) (
 		switch {
 		case db.IsUniqueViolation(err, db.UniqueIssuerLabel):
 			return nil, labelTaken(ctx, row.Label)
-		case db.IsUniqueViolation(err, db.UniqueIssuerSkid):
-			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "issuer key is already registered")
+		case issuerKeyTaken(err):
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, issuerKeyTakenMsg)
 		case errors.Is(err, db.ErrIssuerKeyConflict):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, issuerKeyUpstreamMsg)
 		case errors.Is(err, db.ErrFormerUpstream):
