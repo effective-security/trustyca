@@ -24,6 +24,11 @@ const (
 	// issuerKeyUpstreamMsg refuses an issuer with its key in the deployment
 	// whose key identifier an org has as an upstream CA
 	issuerKeyUpstreamMsg = "issuer key is registered as an upstream CA: the deployment imports its CRL and cannot also publish it"
+	// issuerKeyTakenMsg refuses an issuer with the key of another issuer
+	issuerKeyTakenMsg = "issuer key is already registered"
+	// upstreamCertificateMsg refuses a CA above an issuer whose key, or
+	// whose key identifier, has another certificate here
+	upstreamCertificateMsg = "another certificate is registered for the key of a CA above the issuer: the deployment serves one certificate for a key and for a key identifier"
 	// issuerKeyFormerMsg refuses an issuer with the key of a CA that orgs had
 	// as an upstream CA, with a CRL
 	issuerKeyFormerMsg = "issuer key is the one of a former upstream CA: the deployment cannot continue the CRL it imported for it"
@@ -52,6 +57,13 @@ func upstreamIssuers(ctx context.Context, row *model.Issuer) ([]*model.Issuer, e
 	return rows, nil
 }
 
+// issuerKeyTaken reports the refusal of an issuer whose key another issuer
+// has: by its key identifier, or by the key itself under an identifier of
+// another method, which a certificate that was signed elsewhere may have
+func issuerKeyTaken(err error) bool {
+	return db.IsUniqueViolation(err, db.UniqueIssuerSkid) || db.IsUniqueViolation(err, db.UniqueIssuerSpki)
+}
+
 // registerUpstream stores the upstream CAs of an issuer in the transaction
 // of its operation and returns the rows it inserted
 func registerUpstream(ctx context.Context, tx db.AuthorityTx, rows []*model.Issuer) ([]*model.Issuer, error) {
@@ -61,8 +73,7 @@ func registerUpstream(ctx context.Context, tx db.AuthorityTx, rows []*model.Issu
 	inserted, err := tx.RegisterUpstreamIssuers(ctx, rows)
 	if err != nil {
 		if errors.Is(err, db.ErrUpstreamCertificate) {
-			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists,
-				"another certificate is registered for the key identifier of a CA above the issuer: the deployment serves one certificate for a key identifier")
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, upstreamCertificateMsg)
 		}
 		return nil, shared.CallError(ctx, err, "failed to register the upstream CAs")
 	}

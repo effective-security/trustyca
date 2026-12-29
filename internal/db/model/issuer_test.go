@@ -25,6 +25,27 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TestPublicKeySha256 covers the digest that names a key in the issuer
+// table: the SHA-256 of its SubjectPublicKeyInfo, which is what a
+// certificate of the key has, so a key has one digest before and after its
+// certificate, and under every key identifier
+func TestPublicKeySha256(t *testing.T) {
+	t.Parallel()
+	ca := testutils.NewTestCA(t, "Key Digest Root", nil)
+	digest, err := model.PublicKeySha256(ca.Key.Public())
+	require.NoError(t, err)
+	assert.Equal(t, certutil.SHA256Hex(ca.Cert.RawSubjectPublicKeyInfo), digest)
+	assert.Len(t, digest, 64)
+
+	other := testutils.NewTestCA(t, "Key Digest Other", nil)
+	otherDigest, err := model.PublicKeySha256(other.Key.Public())
+	require.NoError(t, err)
+	assert.NotEqual(t, digest, otherDigest)
+
+	_, err = model.PublicKeySha256(struct{}{})
+	assert.ErrorContains(t, err, "unable to encode public key")
+}
+
 func validIssuer(t *testing.T) (*model.Issuer, *testutils.TestCA) {
 	t.Helper()
 	root := testutils.NewTestCA(t, "Test Root", nil)
@@ -132,6 +153,7 @@ func Test_Issuer_Validate(t *testing.T) {
 	assert.Equal(t, "CN=Test L1,O=trustyca tests", m.Subject)
 	assert.Equal(t, "CN=Test Root,O=trustyca tests", m.Issuer)
 	assert.Equal(t, certutil.SHA256Hex(ca.Cert.Raw), m.Sha256)
+	assert.Equal(t, certutil.SHA256Hex(ca.Cert.RawSubjectPublicKeyInfo), m.SpkiSha256, "the key, whatever identifier the certificate gives it")
 	assert.Equal(t, ca.Cert.NotAfter.Truncate(time.Millisecond).UnixMilli(), m.NotAfter.UnixMilli())
 	assert.Equal(t, testutils.CertPEM(ca.Parent.Cert), m.ChainPem)
 	assert.True(t, m.CrlSign, "the certificate has the cRLSign key usage")
@@ -213,12 +235,19 @@ func Test_Issuer_Validate(t *testing.T) {
 		Type:        pb.AuthorityType_Issuing,
 		Status:      pb.IssuerStatus_Pending,
 		Skid:        "0102",
+		SpkiSha256:  m.SpkiSha256,
 		Subject:     "CN=pending",
 		KeyProvider: "inmem",
 		KeyID:       "trustyca/1/0/pending",
 		CsrPem:      "-----BEGIN CERTIFICATE REQUEST-----",
 	}
 	require.NoError(t, pending.Validate())
+	// the key of a pending issuer is known before its certificate is
+	keyless := *pending
+	keyless.SpkiSha256 = ""
+	require.EqualError(t, keyless.Validate(), "invalid spki sha256 length")
+	keyless.SpkiSha256 = "0102"
+	require.EqualError(t, keyless.Validate(), "invalid spki sha256 length")
 	pending.Subject = "CN=pend\x00ing"
 	require.EqualError(t, pending.Validate(), "invalid subject"+notText)
 
@@ -244,6 +273,7 @@ func Test_Issuer_Validate(t *testing.T) {
 		{"skid", func(m *model.Issuer) { m.Skid = "" }, "invalid skid: required"},
 		{"pem", func(m *model.Issuer) { m.Pem = "" }, "invalid pem: required"},
 		{"sha256", func(m *model.Issuer) { m.Sha256 = "" }, "invalid sha256 length"},
+		{"spki sha256", func(m *model.Issuer) { m.SpkiSha256 = "" }, "invalid spki sha256 length"},
 	} {
 		t.Run("external "+tc.name, func(t *testing.T) {
 			m := external()
@@ -301,7 +331,6 @@ func Test_Issuer_Config_Pb(t *testing.T) {
 	assert.Equal(t, "7", p.CrlNumber)
 	assert.Equal(t, "INTERMEDIATE_CA", p.CAProfile)
 	assert.Equal(t, []string{"peer"}, p.Config.AllowedProfiles)
-	assert.Empty(t, p.Profiles, "profiles are resolved by the service")
 
 	// the config is cleared with nil
 	require.NoError(t, m.SetConfig(nil))

@@ -21,8 +21,8 @@ func Test_UpstreamQuery(t *testing.T) {
 			// partial unique index of the upstream rows
 			query.RegisterUpstreamIssuer, nil,
 			`INSERT INTO trustyca.issuer 
-( id, org_id, project_id, label, type, status, parent_id, skid, ikid, serial_number, subject, issuer, sha256, not_before, not_after, pem, chain_pem, root_pem, csr_pem, key_provider_id, key_provider, key_id, key_protected, config, crl_number, crl_sign, created_at, updated_at 
-) VALUES ( $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, Now(), Now() 
+( id, org_id, project_id, label, type, status, parent_id, skid, spki_sha256, ikid, serial_number, subject, issuer, sha256, not_before, not_after, pem, chain_pem, root_pem, csr_pem, key_provider_id, key_provider, key_id, key_protected, config, crl_number, crl_sign, created_at, updated_at 
+) VALUES ( $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, Now(), Now() 
 ) 
 ON CONFLICT (org_id, skid) WHERE status = 5 DO NOTHING 
 RETURNING ` + schema.IssuerTableInfo.AllColumns(),
@@ -86,9 +86,12 @@ ON CONFLICT (ikid) DO UPDATE SET crl_number = EXCLUDED.crl_number, this_update =
 		"SELECT pg_advisory_xact_lock(hashtextextended('trustyca.issuer.skid:' || $1, 0))",
 		query.LockIssuerKey())
 	assert.Equal(t,
+		"SELECT pg_advisory_xact_lock(hashtextextended('trustyca.issuer.spki:' || $1, 0))",
+		query.LockIssuerSpki())
+	assert.Equal(t,
 		"SELECT COUNT(*) FILTER (WHERE status <> 5), COUNT(*) FILTER (WHERE status = 5),"+
 			" COUNT(*) FILTER (WHERE status = 5 AND sha256 <> $2)"+
-			" FROM trustyca.issuer WHERE skid = $1",
+			" FROM trustyca.issuer WHERE skid = $1 OR spki_sha256 = $3",
 		query.GetIssuerKeyUse())
 	assert.Equal(t,
 		"SELECT COUNT(*) FROM trustyca.issuer WHERE org_id = $1 AND id <> $3 AND status = ANY($4)"+

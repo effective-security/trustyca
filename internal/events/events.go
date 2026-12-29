@@ -73,7 +73,11 @@ func (e *Event) Description(format string, args ...any) *Event {
 	return e
 }
 
-// Meta adds a metadata entry; an empty value is skipped
+// Meta adds a metadata entry; an empty value is skipped. The name and the
+// value are text that the database holds, UTF-8 without a NUL character:
+// model.Event.Validate refuses the event otherwise, and an event that is
+// emitted in the background is then lost with a line in the log. Check a
+// value that a caller or an identity provider gave before it is passed.
 func (e *Event) Meta(key, value string) *Event {
 	if value == "" {
 		return e

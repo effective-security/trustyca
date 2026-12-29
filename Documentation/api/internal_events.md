@@ -36,7 +36,7 @@ events.New(ctx, ServiceName, pb.EventType_ProjectCreated, "Project created").
 
 
 <a name="ParseTimeRange"></a>
-## func [ParseTimeRange](<https://github.com/effective-security/trustyca/blob/main/internal/events/events.go#L100>)
+## func [ParseTimeRange](<https://github.com/effective-security/trustyca/blob/main/internal/events/events.go#L104>)
 
 ```go
 func ParseTimeRange(after, before string) (*time.Time, *time.Time, error)
@@ -83,7 +83,7 @@ func (e *Event) Email(email string) *Event
 Email overrides the actor's email, for flows where the caller identity does not carry it
 
 <a name="Event.Emit"></a>
-### func \(\*Event\) [Emit](<https://github.com/effective-security/trustyca/blob/main/internal/events/events.go#L94>)
+### func \(\*Event\) [Emit](<https://github.com/effective-security/trustyca/blob/main/internal/events/events.go#L98>)
 
 ```go
 func (e *Event) Emit(r Recorder)
@@ -92,16 +92,16 @@ func (e *Event) Emit(r Recorder)
 Emit records the event through r, in the background
 
 <a name="Event.Meta"></a>
-### func \(\*Event\) [Meta](<https://github.com/effective-security/trustyca/blob/main/internal/events/events.go#L77>)
+### func \(\*Event\) [Meta](<https://github.com/effective-security/trustyca/blob/main/internal/events/events.go#L81>)
 
 ```go
 func (e *Event) Meta(key, value string) *Event
 ```
 
-Meta adds a metadata entry; an empty value is skipped
+Meta adds a metadata entry; an empty value is skipped. The name and the value are text that the database holds, UTF\-8 without a NUL character: model.Event.Validate refuses the event otherwise, and an event that is emitted in the background is then lost with a line in the log. Check a value that a caller or an identity provider gave before it is passed.
 
 <a name="Event.Model"></a>
-### func \(\*Event\) [Model](<https://github.com/effective-security/trustyca/blob/main/internal/events/events.go#L89>)
+### func \(\*Event\) [Model](<https://github.com/effective-security/trustyca/blob/main/internal/events/events.go#L93>)
 
 ```go
 func (e *Event) Model() *model.Event

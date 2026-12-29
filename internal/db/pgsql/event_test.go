@@ -347,8 +347,9 @@ func requireNewestFirst(t *testing.T, events model.EventSlice) {
 // and over their limits, twice: through the provider, where the validation
 // of the model refuses an event before the insert, and with the insert
 // alone, which is the answer of the database. The two agree: what the model
-// refuses the database refuses, and what the model accepts is recorded as
-// it was given. A signing validates the issue event of a certificate with
+// refuses the database refuses, or records with another value than it was
+// given (metadata that is not UTF-8), and what the model accepts is recorded
+// as it was given. A signing validates the issue event of a certificate with
 // this model before the issuer signs. The provider differs from the insert
 // alone in a title that is longer than it keeps, which it cuts.
 func Test_Event_Storable(t *testing.T) {
@@ -357,10 +358,11 @@ func Test_Event_Storable(t *testing.T) {
 	p := provider.(*pgsql.Provider)
 	// insert is the insert of CreateEvent without its validation and
 	// without its cut of the title
-	insert := func(m *model.Event) error {
+	insert := func(m *model.Event) (uint64, error) {
 		q, _ := query.CreateEvent()
+		id := p.NextID().UInt64()
 		_, err := xdb.QueryRow[model.Event](ctx, p, q,
-			p.NextID().UInt64(),
+			id,
 			m.OrgID,
 			m.ProjectID,
 			m.Type,
@@ -371,7 +373,7 @@ func Test_Event_Storable(t *testing.T) {
 			m.Email,
 			m.Source,
 		)
-		return err
+		return id, err
 	}
 
 	for _, tc := range []struct {
@@ -381,9 +383,9 @@ func Test_Event_Storable(t *testing.T) {
 		err string
 		// title is the title that is recorded, when the provider cuts it
 		title string
-		// metadata is the metadata that is recorded, when it is not the one
-		// that was given
-		metadata xdb.Metadata
+		// altered is what the insert alone records for an event that the
+		// model refuses, when the database does not refuse it
+		altered xdb.Metadata
 	}{
 		{
 			name: "longest email",
@@ -478,7 +480,8 @@ func Test_Event_Storable(t *testing.T) {
 					"key": "a\xffb",
 				}
 			},
-			metadata: xdb.Metadata{
+			err: "invalid metadata" + notText,
+			altered: xdb.Metadata{
 				"key": "a\ufffdb",
 			},
 		},
@@ -489,7 +492,7 @@ func Test_Event_Storable(t *testing.T) {
 					"key": "a\x00b",
 				}
 			},
-			err: "invalid metadata: a NUL character",
+			err: "invalid metadata" + notText,
 		},
 		{
 			name: "metadata name with a NUL character",
@@ -498,7 +501,7 @@ func Test_Event_Storable(t *testing.T) {
 					"k\x00ey": "ab",
 				}
 			},
-			err: "invalid metadata: a NUL character",
+			err: "invalid metadata" + notText,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -517,7 +520,15 @@ func Test_Event_Storable(t *testing.T) {
 				require.EqualError(t, err, tc.err)
 				assert.Nil(t, res)
 				assert.EqualError(t, m.Validate(), tc.err, "the validation of the model is the refusal")
-				assert.Error(t, insert(m), "the database refuses the event too")
+				id, err := insert(m)
+				if tc.altered == nil {
+					assert.Error(t, err, "the database refuses the event too")
+					return
+				}
+				require.NoError(t, err)
+				got, err := provider.GetEvent(ctx, id)
+				require.NoError(t, err)
+				assert.Equal(t, tc.altered, got.Metadata, "the database records another value")
 				return
 			}
 			require.NoError(t, err)
@@ -527,9 +538,6 @@ func Test_Event_Storable(t *testing.T) {
 			assert.Equal(t, m.Email, got.Email)
 			assert.Equal(t, m.Source, got.Source)
 			want := m.Metadata
-			if tc.metadata != nil {
-				want = tc.metadata
-			}
 			if len(want) == 0 {
 				assert.Empty(t, got.Metadata)
 			} else {
@@ -540,7 +548,8 @@ func Test_Event_Storable(t *testing.T) {
 				return
 			}
 			assert.Equal(t, m.Title, got.Title)
-			assert.NoError(t, insert(m), "the database records the event as it is")
+			_, err = insert(m)
+			assert.NoError(t, err, "the database records the event as it is")
 		})
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -109,6 +110,53 @@ func (s *Service) destroyKey(ctx context.Context, row *model.Issuer) error {
 			"err", err.Error())
 	}
 	return err
+}
+
+// What the event of a destroyed issuer says of its key, after the status
+const (
+	keyRemovedNote = "; its key was removed from the key provider %q"
+	keyLeftNote    = "; the key provider %q removes no keys: the key is left with it"
+)
+
+// keyNotRemoved is the answer for an issuer whose key its provider did not
+// remove; the log has the reason
+const keyNotRemoved = "unable to remove the key of the issuer from its key provider: the issuer is still archived"
+
+// removeKey removes the key of an issuer that is being destroyed from its
+// provider, inside the transaction that changes the status and before it
+// commits, and returns what the event says of the key. A software key has
+// no provider copy and no note: the row clears it.
+//
+// A key that the provider has no more counts as removed (core.Keys.Destroy),
+// so the request is repeated after a failure: of the provider, which leaves
+// the issuer Archived with its key, or of the commit, which leaves it
+// Archived without one. A provider that removes no keys does not stop the
+// destruction: the event says that the key is left with it. Every other
+// failure is Unavailable, also a provider that this instance does not have.
+// The request bounds the call: a request that ended removes nothing.
+func (s *Service) removeKey(ctx context.Context, row *model.Issuer) (string, error) {
+	if !core.IsKeyURI(row.KeyID) {
+		return "", nil
+	}
+	err := s.registry.Keys().Destroy(ctx, row)
+	if err == nil {
+		return fmt.Sprintf(keyRemovedNote, row.KeyProvider), nil
+	}
+	level := xlog.ERROR
+	left := errors.Is(err, core.ErrKeysNotManaged)
+	if left {
+		level = xlog.WARNING
+	}
+	logger.ContextKV(ctx, level,
+		"reason", "destroy_key",
+		"issuer_id", row.ID.UnderscoreString(),
+		"issuer", row.Label,
+		"key_provider", row.KeyProvider,
+		"err", err.Error())
+	if left {
+		return fmt.Sprintf(keyLeftNote, row.KeyProvider), nil
+	}
+	return "", httperror.NewGrpcFromCtx(ctx, codes.Unavailable, keyNotRemoved)
 }
 
 // runOperation commits the mutation and its result together. A failed
@@ -843,8 +891,8 @@ func (op *activateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operat
 			return nil, labelTaken(ctx, op.row.Label)
 		case db.IsNotFound(err):
 			return nil, preconditionFailed(ctx, "issuer is not pending")
-		case db.IsUniqueViolation(err, db.UniqueIssuerSkid):
-			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, "issuer key is already registered")
+		case issuerKeyTaken(err):
+			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, issuerKeyTakenMsg)
 		case errors.Is(err, db.ErrIssuerKeyConflict):
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.AlreadyExists, issuerKeyUpstreamMsg)
 		case errors.Is(err, db.ErrFormerUpstream):
@@ -1015,7 +1063,10 @@ func (op *updateIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, err
 	return p, nil
 }
 
-// run changes the issuer; Destroyed removes its key from the provider
+// run changes the issuer. Destroyed removes its key from the provider before
+// the status is committed (removeKey): a provider that fails fails the
+// operation, which rolls the status back, so that no issuer is Destroyed
+// while its provider still has a key that it was asked to remove.
 func (op *updateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error) {
 	s := op.s
 	updated, err := tx.UpdateIssuer(ctx, op.update)
@@ -1031,12 +1082,16 @@ func (op *updateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operatio
 			return nil, err
 		}
 	}
-	return s.issuerResult(ctx, updated, func() {
-		if op.destroys() {
-			// the row no longer references a usable issuer: a key that is
-			// left in the provider is removed by the operator
-			_ = s.destroyKey(ctx, op.row)
+	var keyNote string
+	if op.destroys() {
+		// after the update, which found the row and holds it, and last: what
+		// is left of the transaction is its commit
+		keyNote, err = s.removeKey(ctx, op.row)
+		if err != nil {
+			return nil, err
 		}
+	}
+	return s.issuerResult(ctx, updated, func() {
 		s.registry.InvalidateIssuer(updated)
 		logger.ContextKV(ctx, xlog.NOTICE,
 			"status", "issuer_updated",
@@ -1048,7 +1103,7 @@ func (op *updateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operatio
 			Org(updated.OrgID).
 			Project(updated.ProjectID).
 			Reference(updated.ID).
-			Description("issuer %q updated: status %s", updated.Label, updated.Status.String()).
+			Description("issuer %q updated: status %s%s", updated.Label, updated.Status.String(), keyNote).
 			Emit(s.orgs)
 	})
 }

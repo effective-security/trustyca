@@ -2,9 +2,11 @@ package config
 
 import (
 	"io/fs"
+	"slices"
 	"strings"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 )
 
@@ -20,11 +22,27 @@ func NormalEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
 
+// ProviderIDs returns the provider IDs that a client of auth.oauth2_clients
+// can have, sorted: the names of the identity providers of the API (pb.IDP)
+// in lower case, which is how a login names its provider and how the service
+// finds the client of one.
+func ProviderIDs() []string {
+	ids := make([]string, 0, len(pb.IDP_Enum_name))
+	for value, name := range pb.IDP_Enum_name {
+		if pb.IDP_Enum(value) != pb.IDP_Undefined {
+			ids = append(ids, strings.ToLower(name))
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
 // LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients,
 // with their emails and domains in the form of NormalEmail, however the file
 // writes them: oauth2client.Provider compares them exactly with the address of
 // a login. Two enabled clients that list one entry, in whatever spelling, are an
-// error. An empty file name has no clients, and a name that cannot be a path
+// error, and so is a client, enabled or not, whose provider_id is not one of
+// ProviderIDs. An empty file name has no clients, and a name that cannot be a path
 // is refused before it is read (CheckPath). The error of a file that cannot
 // be read has the setting and the cause without the name (UnreadPathError):
 // the file has the secrets of the clients, and one written where its name
@@ -49,9 +67,14 @@ func LoadOAuth2Clients(file string) (*oauth2client.Config, error) {
 	}
 	emails := map[string]*oauth2client.ClientConfig{}
 	domains := map[string]*oauth2client.ClientConfig{}
+	ids := ProviderIDs()
 	for i, client := range cfg.Clients {
 		if client == nil {
 			return nil, errors.Errorf("auth.oauth2_clients: client %d is empty", i)
+		}
+		if !slices.Contains(ids, client.ProviderID) {
+			return nil, errors.Errorf("auth.oauth2_clients: client %d: provider_id %q is not one of %s",
+				i, client.ProviderID, strings.Join(ids, ", "))
 		}
 		for _, list := range []struct {
 			kind    string

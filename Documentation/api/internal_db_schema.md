@@ -530,9 +530,11 @@ idx_issuer_org_project_label: [org_id,project_id,label]
 idx_issuer_org_project_status: [org_id,project_id,status]
 idx_issuer_parent: [parent_id]
 idx_issuer_skid: [skid]
+idx_issuer_spki: [spki_sha256]
 issuer_pkey: PRIMARY UNIQUE [id]
 unique_issuer_org_project_label: UNIQUE [org_id,project_id,label,status]
 unique_issuer_skid: UNIQUE [skid]
+unique_issuer_spki: UNIQUE [spki_sha256]
 unique_issuer_upstream: UNIQUE [org_id,skid]
 ```
 
@@ -547,6 +549,7 @@ var Issuer = struct {
     Status        xdbschema.Column // status integer
     ParentID      xdbschema.Column // parent_id bigint
     Skid          xdbschema.Column // skid character varying
+    SpkiSha256    xdbschema.Column // spki_sha256 character varying
     Ikid          xdbschema.Column // ikid character varying
     SerialNumber  xdbschema.Column // serial_number character varying
     Subject       xdbschema.Column // subject character varying
@@ -578,27 +581,28 @@ var Issuer = struct {
     Status:        xdbschema.Column{Name: "status", Position: 6, Type: "integer", UdtType: "int4", Nullable: false},
     ParentID:      xdbschema.Column{Name: "parent_id", Position: 7, Type: "bigint", UdtType: "int8", Nullable: true},
     Skid:          xdbschema.Column{Name: "skid", Position: 8, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    Ikid:          xdbschema.Column{Name: "ikid", Position: 9, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    SerialNumber:  xdbschema.Column{Name: "serial_number", Position: 10, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    Subject:       xdbschema.Column{Name: "subject", Position: 11, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 260},
-    Issuer:        xdbschema.Column{Name: "issuer", Position: 12, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 260},
-    Sha256:        xdbschema.Column{Name: "sha256", Position: 13, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    NotBefore:     xdbschema.Column{Name: "not_before", Position: 14, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
-    NotAfter:      xdbschema.Column{Name: "not_after", Position: 15, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
-    Pem:           xdbschema.Column{Name: "pem", Position: 16, Type: "text", UdtType: "text", Nullable: false},
-    ChainPem:      xdbschema.Column{Name: "chain_pem", Position: 17, Type: "text", UdtType: "text", Nullable: false},
-    RootPem:       xdbschema.Column{Name: "root_pem", Position: 18, Type: "text", UdtType: "text", Nullable: false},
-    CsrPem:        xdbschema.Column{Name: "csr_pem", Position: 19, Type: "text", UdtType: "text", Nullable: false},
-    KeyProviderID: xdbschema.Column{Name: "key_provider_id", Position: 20, Type: "bigint", UdtType: "int8", Nullable: true},
-    KeyProvider:   xdbschema.Column{Name: "key_provider", Position: 21, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    KeyID:         xdbschema.Column{Name: "key_id", Position: 22, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 260},
-    KeyProtected:  xdbschema.Column{Name: "key_protected", Position: 23, Type: "text", UdtType: "text", Nullable: true},
-    Config:        xdbschema.Column{Name: "config", Position: 24, Type: "jsonb", UdtType: "jsonb", Nullable: false},
-    CrlNumber:     xdbschema.Column{Name: "crl_number", Position: 25, Type: "bigint", UdtType: "int8", Nullable: false},
-    CrlSign:       xdbschema.Column{Name: "crl_sign", Position: 26, Type: "boolean", UdtType: "bool", Nullable: false},
-    CaProfile:     xdbschema.Column{Name: "ca_profile", Position: 27, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
-    CreatedAt:     xdbschema.Column{Name: "created_at", Position: 28, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
-    UpdatedAt:     xdbschema.Column{Name: "updated_at", Position: 29, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    SpkiSha256:    xdbschema.Column{Name: "spki_sha256", Position: 9, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    Ikid:          xdbschema.Column{Name: "ikid", Position: 10, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    SerialNumber:  xdbschema.Column{Name: "serial_number", Position: 11, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    Subject:       xdbschema.Column{Name: "subject", Position: 12, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 260},
+    Issuer:        xdbschema.Column{Name: "issuer", Position: 13, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 260},
+    Sha256:        xdbschema.Column{Name: "sha256", Position: 14, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    NotBefore:     xdbschema.Column{Name: "not_before", Position: 15, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
+    NotAfter:      xdbschema.Column{Name: "not_after", Position: 16, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: true},
+    Pem:           xdbschema.Column{Name: "pem", Position: 17, Type: "text", UdtType: "text", Nullable: false},
+    ChainPem:      xdbschema.Column{Name: "chain_pem", Position: 18, Type: "text", UdtType: "text", Nullable: false},
+    RootPem:       xdbschema.Column{Name: "root_pem", Position: 19, Type: "text", UdtType: "text", Nullable: false},
+    CsrPem:        xdbschema.Column{Name: "csr_pem", Position: 20, Type: "text", UdtType: "text", Nullable: false},
+    KeyProviderID: xdbschema.Column{Name: "key_provider_id", Position: 21, Type: "bigint", UdtType: "int8", Nullable: true},
+    KeyProvider:   xdbschema.Column{Name: "key_provider", Position: 22, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    KeyID:         xdbschema.Column{Name: "key_id", Position: 23, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 260},
+    KeyProtected:  xdbschema.Column{Name: "key_protected", Position: 24, Type: "text", UdtType: "text", Nullable: true},
+    Config:        xdbschema.Column{Name: "config", Position: 25, Type: "jsonb", UdtType: "jsonb", Nullable: false},
+    CrlNumber:     xdbschema.Column{Name: "crl_number", Position: 26, Type: "bigint", UdtType: "int8", Nullable: false},
+    CrlSign:       xdbschema.Column{Name: "crl_sign", Position: 27, Type: "boolean", UdtType: "bool", Nullable: false},
+    CaProfile:     xdbschema.Column{Name: "ca_profile", Position: 28, Type: "character varying", UdtType: "varchar", Nullable: false, MaxLength: 64},
+    CreatedAt:     xdbschema.Column{Name: "created_at", Position: 29, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
+    UpdatedAt:     xdbschema.Column{Name: "updated_at", Position: 30, Type: "timestamp with time zone", UdtType: "timestamptz", Nullable: false},
 }
 ```
 
@@ -610,8 +614,8 @@ var IssuerTableInfo = xdbschema.TableInfo{
     Schema:     "trustyca",
     Name:       "issuer",
     PrimaryKey: "id",
-    Columns:    []string{"id", "org_id", "project_id", "label", "type", "status", "parent_id", "skid", "ikid", "serial_number", "subject", "issuer", "sha256", "not_before", "not_after", "pem", "chain_pem", "root_pem", "csr_pem", "key_provider_id", "key_provider", "key_id", "key_protected", "config", "crl_number", "crl_sign", "ca_profile", "created_at", "updated_at"},
-    Indexes:    []string{"idx_issuer_key_provider", "idx_issuer_notafter", "idx_issuer_org_project_label", "idx_issuer_org_project_status", "idx_issuer_parent", "idx_issuer_skid", "issuer_pkey", "unique_issuer_org_project_label", "unique_issuer_skid", "unique_issuer_upstream"},
+    Columns:    []string{"id", "org_id", "project_id", "label", "type", "status", "parent_id", "skid", "spki_sha256", "ikid", "serial_number", "subject", "issuer", "sha256", "not_before", "not_after", "pem", "chain_pem", "root_pem", "csr_pem", "key_provider_id", "key_provider", "key_id", "key_protected", "config", "crl_number", "crl_sign", "ca_profile", "created_at", "updated_at"},
+    Indexes:    []string{"idx_issuer_key_provider", "idx_issuer_notafter", "idx_issuer_org_project_label", "idx_issuer_org_project_status", "idx_issuer_parent", "idx_issuer_skid", "idx_issuer_spki", "issuer_pkey", "unique_issuer_org_project_label", "unique_issuer_skid", "unique_issuer_spki", "unique_issuer_upstream"},
     Dialect:    xsql.Postgres,
 }
 ```

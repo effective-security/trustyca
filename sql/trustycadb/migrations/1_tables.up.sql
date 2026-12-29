@@ -450,10 +450,15 @@ ALTER TABLE trustyca.key_provider
 -- issuers whose key is not in the deployment. The row is the certificate
 -- only: key_provider and key_id are empty, and crl_number is the number of
 -- the CRL that was imported last.
--- skid is unique among the issuers that have a key here, and an org has one
--- External row for a skid. Orgs under the same upstream CA have a row each,
--- with the same certificate: the service refuses another certificate for a
--- registered skid, and adds no External row for a skid that has a key here.
+-- spki_sha256 is the SHA-256 of the SubjectPublicKeyInfo of the key, in hex:
+-- what names the key, before and after its certificate, while skid is the
+-- identifier that a certificate gives it, by a method of its issuer. It is
+-- set with the key of a Pending issuer and with every certificate.
+-- skid and spki_sha256 are each unique among the issuers that have a key
+-- here, and an org has one External row for a skid. Orgs under the same
+-- upstream CA have a row each, with the same certificate: the service
+-- refuses another certificate for a registered skid or a registered key,
+-- and adds no External row for a skid or a key that has a key here.
 -- label is shared by an issuer and the ones it replaced: a scope has one
 -- Active (2), one Pending (1) and one External (5) issuer with a label, and
 -- any number of Archived and Destroyed ones.
@@ -468,6 +473,7 @@ CREATE TABLE IF NOT EXISTS trustyca.issuer
     status INTEGER NOT NULL,
     parent_id BIGINT NULL,
     skid VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
+    spki_sha256 VARCHAR(64) COLLATE pg_catalog."default" NOT NULL,
     ikid VARCHAR(64) COLLATE pg_catalog."default" NOT NULL DEFAULT '',
     serial_number VARCHAR(64) COLLATE pg_catalog."default" NOT NULL DEFAULT '',
     subject VARCHAR(260) COLLATE pg_catalog."default" NOT NULL,
@@ -521,6 +527,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS unique_issuer_skid
     (skid COLLATE pg_catalog."default")
     WHERE status <> 5;
 
+-- one issuer has a key, whatever key identifier a certificate gives it: an
+-- issuer that is destroyed removes its key from the provider
+CREATE UNIQUE INDEX IF NOT EXISTS unique_issuer_spki
+    ON trustyca.issuer USING btree
+    (spki_sha256 COLLATE pg_catalog."default")
+    WHERE status <> 5;
+
 CREATE UNIQUE INDEX IF NOT EXISTS unique_issuer_upstream
     ON trustyca.issuer USING btree
     (org_id, skid COLLATE pg_catalog."default")
@@ -531,6 +544,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS unique_issuer_upstream
 CREATE INDEX IF NOT EXISTS idx_issuer_skid
     ON trustyca.issuer USING btree
     (skid COLLATE pg_catalog."default");
+
+-- the rows of a key, whatever identifier their certificates give it: the
+-- check of a registration names no status
+CREATE INDEX IF NOT EXISTS idx_issuer_spki
+    ON trustyca.issuer USING btree
+    (spki_sha256 COLLATE pg_catalog."default");
 
 CREATE INDEX IF NOT EXISTS idx_issuer_org_project_status
     ON trustyca.issuer USING btree

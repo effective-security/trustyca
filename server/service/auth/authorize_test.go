@@ -29,9 +29,8 @@ func Test_AuthorizeHandler_Provider(t *testing.T) {
 		// anyDomain is a client that lists no domain
 		anyDomain = ""
 
-		restrictedJSON = `{"code":"forbidden","message":"` + restrictedLogin + `. Please contact support@tbilicode.com"}`
-		tooLongJSON    = `{"code":"bad_request","message":"Email: maximum length is 160"}`
-		noGitlabJSON   = `{"code":"invalid_request","message":"unsupported provider: Gitlab"}`
+		tooLongJSON  = `{"code":"bad_request","message":"Email: maximum length is 160"}`
+		noGitlabJSON = `{"code":"invalid_request","message":"unsupported provider: Gitlab"}`
 	)
 
 	mx := newMXStub()
@@ -78,9 +77,6 @@ func Test_AuthorizeHandler_Provider(t *testing.T) {
 	googleEmail := emailAt(googleDomain)
 	otherEmail := emailAt(otherDomain)
 	failedEmail := emailAt(failedDomain)
-	noProviderJSON := func(email string) string {
-		return `{"code":"forbidden","message":"no provider for email: ` + email + `"}`
-	}
 
 	for _, tc := range []struct {
 		name string
@@ -173,29 +169,30 @@ func Test_AuthorizeHandler_Provider(t *testing.T) {
 		{
 			name:            "address_refused",
 			email:           emailAt(newDomain()),
-			status:          http.StatusBadRequest,
-			body:            unsupportedIDPJSON,
+			status:          http.StatusForbidden,
+			body:            loginRefusedJSON,
 			reads:           1,
 			providersStatus: http.StatusForbidden,
-			providersBody:   restrictedJSON,
+			providersBody:   loginRefusedJSON,
 		},
 		{
 			name:            "address_without_provider",
 			email:           otherEmail,
-			status:          http.StatusBadRequest,
-			body:            unsupportedIDPJSON,
+			status:          http.StatusForbidden,
+			body:            loginRefusedJSON,
 			lookups:         1,
 			providersStatus: http.StatusForbidden,
-			providersBody:   noProviderJSON(otherEmail),
+			providersBody:   loginRefusedJSON,
 		},
 		{
+			// the DNS did not answer: unavailable, not a refusal
 			name:            "address_mx_failure",
 			email:           failedEmail,
-			status:          http.StatusBadRequest,
-			body:            unsupportedIDPJSON,
+			status:          http.StatusServiceUnavailable,
+			body:            loginUnavailableJSON,
 			lookups:         1,
-			providersStatus: http.StatusForbidden,
-			providersBody:   noProviderJSON(failedEmail),
+			providersStatus: http.StatusServiceUnavailable,
+			providersBody:   loginUnavailableJSON,
 		},
 		{
 			name:            "address_db_failure",
@@ -216,20 +213,22 @@ func Test_AuthorizeHandler_Provider(t *testing.T) {
 			providersBody:   tooLongJSON,
 		},
 		{
+			// a client that the load of the configuration refuses selects
+			// no login
 			name:            "address_of_unknown_provider",
 			email:           emailAt(unknownDomain),
-			status:          http.StatusBadRequest,
-			body:            unsupportedIDPJSON,
-			providersStatus: http.StatusOK,
-			providersBody:   "okta",
+			status:          http.StatusForbidden,
+			body:            loginRefusedJSON,
+			providersStatus: http.StatusForbidden,
+			providersBody:   loginRefusedJSON,
 		},
 		{
 			name:            "address_of_provider_not_found_by_name",
 			email:           emailAt(spelledDomain),
-			status:          http.StatusBadRequest,
-			body:            noGitlabJSON,
-			providersStatus: http.StatusOK,
-			providersBody:   "GitLab",
+			status:          http.StatusForbidden,
+			body:            loginRefusedJSON,
+			providersStatus: http.StatusForbidden,
+			providersBody:   loginRefusedJSON,
 		},
 		{
 			name:   "no_provider_no_address",

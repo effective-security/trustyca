@@ -876,18 +876,26 @@ addresses is the online one, which has no key of that CA.
   the deployment stores one CRL for that CA. A chain that brings another
   certificate for a key identifier that is registered is refused, and the
   activation or the import with it. A row is added only for a certificate
-  whose key identifier is derived from its key (the methods of RFC 5280
-  section 4.2.1.2 and of RFC 7093, of 32 bytes at most), so that a
+  whose key identifier is derived from its key (the first method of RFC 5280
+  section 4.2.1.2 and the methods of RFC 7093, of 32 bytes at most; the
+  60-bit form of RFC 5280 is not taken, since it binds a CA to its key far
+  less than the others), so that a
   certificate does not take the identifier of the key of another CA. A CA
   above the issuer whose identifier is not derived this way gets no row,
   which is logged, and its addresses do not answer. The rule is about the
-  identifier, not the key: two certificates of one key with identifiers of
-  two methods are two CAs to the deployment, each with its CRL.
-- **A key is here or elsewhere.** A key identifier belongs to an issuer the
-  deployment has a key for, in any org and any status, or to upstream CAs,
-  never to both: the first publishes its CRL, the others have theirs
-  imported. `RegisterIssuer`, `ImportIssuer` and `ActivateIssuer` refuse an
-  issuer whose key identifier orgs have as an upstream CA, and one that
+  key as well as the identifier: a row has the SHA-256 of the
+  SubjectPublicKeyInfo of its key (`spki_sha256`), and a certificate that
+  names a registered key by an identifier of another method, as one that was
+  issued again when its CA changed the method, is another certificate for
+  that key and is refused as one.
+- **A key is here or elsewhere.** A key, and a key identifier, belongs to an
+  issuer the deployment has a key for, in any org and any status, or to
+  upstream CAs, never to both: the first publishes its CRL, the others have
+  theirs imported. One issuer has a key (`unique_issuer_spki`), whatever
+  identifier a certificate gives it, so that no issuer loses its key when
+  another one is destroyed. `RegisterIssuer`, `ImportIssuer` and
+  `ActivateIssuer` refuse an issuer whose key, or whose key identifier, orgs
+  have as an upstream CA, and one that
   orgs had as an upstream CA with an imported CRL: the deployment knows the
   number of that CRL but not what it revoked, so it would publish a CRL that
   starts again where the imported one was served. A hierarchy that

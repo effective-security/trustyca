@@ -524,15 +524,14 @@ func TestKeys_ImportKey(t *testing.T) {
 	assert.EqualError(t, err, "key does not match the certificate")
 
 	// the inmem provider manages keys: a URI key is destroyed in it, and a
-	// second destroy finds no key
+	// second destroy finds no key, which is what it was asked for
 	row := &model.Issuer{ID: xdb.NewID(1)}
 	ref.Apply(row)
 	require.NoError(t, f.keys.Destroy(f.ctx, row))
 	_, _, err = f.keys.ImportKey(f.ctx, nil, uri, nil, "label", priv.(crypto.Signer).Public())
 	assert.ErrorContains(t, err, "unable to load key")
-	err = f.keys.Destroy(f.ctx, row)
-	assert.ErrorContains(t, err, "unable to destroy key of issuer 1")
 	assert.ErrorIs(t, err, cryptoprov.ErrKeyNotFound)
+	assert.NoError(t, f.keys.Destroy(f.ctx, row))
 	assert.NoError(t, f.keys.Destroy(f.ctx, &model.Issuer{KeyID: "trustyca/1/0/x"}), "a software key is destroyed by the row")
 	assert.ErrorContains(t, f.keys.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(2), KeyID: "pkcs11:manufacturer=x"}), "invalid key URI of issuer 2")
 	assert.ErrorContains(t, f.keys.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(3), KeyID: strings.Replace(uri, "manufacturer=inmem", "manufacturer=AWSKMS", 1)}), "key provider of issuer 3")

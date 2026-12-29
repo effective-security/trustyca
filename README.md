@@ -309,8 +309,7 @@ requires a DPoP login for this exemption.
 decides whether the address may start a login: its domain is in
 `auth.allowed_domains`, it is a `trustyca-admin` of the listener (the
 `jwt` or `jwt_dpop` email mapping), it is a user, or it has an invitation.
-Any other address is refused with `login is restricted to invited users
-only`. Then it chooses the identity provider:
+Any other address is refused. Then it chooses the identity provider:
 
 1. the client of `auth.oauth2_clients` that lists the address in `emails`
    or its domain in `domains`;
@@ -320,9 +319,21 @@ only`. Then it chooses the identity provider:
    without `domains`: one that lists domains serves only those. The server
    needs a resolver for public names; a query is given 3 seconds.
 
-An address with neither is refused with `no provider for email`: name the
-provider instead (`trustyca auth login google`). `trustyca auth providers
---email <email>` prints the provider the server chooses.
+An address with neither is refused: name the provider instead (`trustyca auth
+login google`). `trustyca auth providers --email <email>` prints the provider
+the server chooses.
+
+Every refusal of an address has one answer, HTTP 403 `login is not available
+for this address: ask the administrator of your org`, from `trustyca auth
+providers`, `trustyca auth login` and the console alike. It does not say
+whether the address is unknown or has no provider; the log of the server does
+(`reason=login_refused` with `status=not_admitted` or `status=no_provider`).
+A database or a resolver that does not answer is not a refusal: the login is
+`temporarily unavailable` (HTTP 503), and the next attempt asks again.
+
+A client of `auth.oauth2_clients` has one of the provider IDs `github`,
+`gitlab`, `google` and `local`, in lower case: the server does not start with
+another.
 
 The server compares an address in lower case, without the white space around
 it, however it is typed. A domain of `auth.allowed_domains` and the `emails`

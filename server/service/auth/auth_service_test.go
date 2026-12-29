@@ -666,7 +666,7 @@ func Test_DPoPCallbackHandlerError(t *testing.T) {
 
 		h(w, r, nil)
 		assert.Equal(t, http.StatusUnauthorized, w.Code)
-		assert.Equal(t, `{"code":"unauthorized_client","message":"OAuth provider error: invalid grant"}`, w.Body.String())
+		assert.Equal(t, `{"code":"unauthorized_client","message":"the identity provider refused the login: unauthorized_client"}`, w.Body.String())
 	})
 
 	t.Run("temporarily_unavailable", func(t *testing.T) {
@@ -677,7 +677,7 @@ func Test_DPoPCallbackHandlerError(t *testing.T) {
 
 		h(w, r, nil)
 		assert.Equal(t, http.StatusServiceUnavailable, w.Code)
-		assert.Equal(t, `{"code":"temporarily_unavailable","message":"OAuth provider error: try later"}`, w.Body.String())
+		assert.Equal(t, `{"code":"temporarily_unavailable","message":"the identity provider refused the login: temporarily_unavailable"}`, w.Body.String())
 	})
 
 	t.Run("server_error", func(t *testing.T) {
@@ -688,7 +688,7 @@ func Test_DPoPCallbackHandlerError(t *testing.T) {
 
 		h(w, r, nil)
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
-		assert.Equal(t, `{"code":"server_error","message":"OAuth provider error: try later"}`, w.Body.String())
+		assert.Equal(t, `{"code":"server_error","message":"the identity provider refused the login: server_error"}`, w.Body.String())
 	})
 }
 

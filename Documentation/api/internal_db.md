@@ -25,7 +25,7 @@ A ceremony changes only through moves that carry their condition in the statemen
 
 The key providers of an org change under a lock of the org that an authority operation shares \(WithAuthorityTx\), so none changes while an issuer is registered under it. UpdateKeyProvider stores credentials over the version of the row, and with the issuer, they were checked against. The profiles of an org change under the same exclusive lock, in the transaction that checks the issuers they serve \(ListResponderIssuers\).
 
-An issuer row with the status External is what an org has of an upstream CA: a CA above one of its issuers whose key is in another tier. The deployment serves one certificate and one CRL for a key identifier, so the statements that decide between an issuer with a key and the upstream CAs of orgs run under a lock of that key identifier: RegisterUpstreamIssuers \(ErrUpstreamCertificate for another certificate of a registered key identifier\), RegisterIssuer and ActivateIssuer \(ErrIssuerKeyConflict\), ImportCrl \(ErrStaleCrlNumber for a CRL that is not newer, as a StaleCrlError that names the last one\) and DeleteUpstreamIssuer \(ErrIssuerInUse while an issuer of the org is under the CA\). The CRL goes with the last row orgs have of the CA and a record of it stays: ImportCrl then takes that same CRL again, once, or a newer one, and an older or a different one is stale. The key of that CA is not taken into the deployment then \(ErrFormerUpstream\): the record has no revocations, so the CRL cannot be continued.
+An issuer row with the status External is what an org has of an upstream CA: a CA above one of its issuers whose key is in another tier. The deployment serves one certificate and one CRL for a key identifier, and has one certificate for a key \(spki\_sha256, the SHA\-256 of its SubjectPublicKeyInfo\) under every identifier that a certificate gives it, so the statements that decide between an issuer with a key and the upstream CAs of orgs run under a lock of that key identifier and one of that key: RegisterUpstreamIssuers \(ErrUpstreamCertificate for another certificate of a registered key or key identifier\), RegisterIssuer and ActivateIssuer \(ErrIssuerKeyConflict\), ImportCrl \(ErrStaleCrlNumber for a CRL that is not newer, as a StaleCrlError that names the last one\) and DeleteUpstreamIssuer \(ErrIssuerInUse while an issuer of the org is under the CA\). The CRL goes with the last row orgs have of the CA and a record of it stays: ImportCrl then takes that same CRL again, once, or a newer one, and an older or a different one is stale. The key of that CA is not taken into the deployment then \(ErrFormerUpstream\): the record has no revocations, so the CRL cannot be continued.
 
 ## Index
 
@@ -49,12 +49,13 @@ An issuer row with the status External is what an org has of an upstream CA: a C
 
 ## Constants
 
-<a name="UniqueIssuerLabel"></a>The unique constraints of the CA tables, as PostgreSQL names them in a violation: the label of an issuer in its scope, the key identifier of an issuer, and the prefix of the certificate constraints
+<a name="UniqueIssuerLabel"></a>The unique constraints of the CA tables, as PostgreSQL names them in a violation: the label of an issuer in its scope, the key identifier and the key of an issuer, and the prefix of the certificate constraints
 
 ```go
 const (
     UniqueIssuerLabel       = pgsql.UniqueIssuerLabel
     UniqueIssuerSkid        = pgsql.UniqueIssuerSkid
+    UniqueIssuerSpki        = pgsql.UniqueIssuerSpki
     UniqueCertificatePrefix = pgsql.UniqueCertificatePrefix
     // UniqueKeyProviderName is the name of a key provider in its org
     UniqueKeyProviderName = pgsql.UniqueKeyProviderName
@@ -81,11 +82,12 @@ var (
     // registered in another scope
     ErrRootConflict = pgsql.ErrRootConflict
     // ErrUpstreamCertificate is returned by RegisterUpstreamIssuers when
-    // another org has the upstream CA with another certificate
+    // an org has the upstream CA with another certificate, also one that
+    // names its key by another key identifier
     ErrUpstreamCertificate = pgsql.ErrUpstreamCertificate
-    // ErrIssuerKeyConflict is returned when a key identifier would be both
-    // the one of an issuer with its key in the deployment and the one of an
-    // upstream CA
+    // ErrIssuerKeyConflict is returned when a key, or a key identifier,
+    // would be both the one of an issuer with its key in the deployment and
+    // the one of an upstream CA
     ErrIssuerKeyConflict = pgsql.ErrIssuerKeyConflict
     // ErrFormerUpstream is returned by RegisterIssuer and ActivateIssuer
     // when the key identifier was the one of an upstream CA with an imported
@@ -116,7 +118,7 @@ var (
 ```
 
 <a name="InvalidValue"></a>
-## func [InvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L486>)
+## func [InvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L497>)
 
 ```go
 func InvalidValue(err error) error
@@ -125,7 +127,7 @@ func InvalidValue(err error) error
 InvalidValue marks the error of a write as a value of the caller that the DB does not store; nil stays nil. The DB marks what it refuses: only a fake of the DB calls it.
 
 <a name="IsCanceled"></a>
-## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L514>)
+## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L525>)
 
 ```go
 func IsCanceled(ctx context.Context, err error) bool
@@ -134,7 +136,7 @@ func IsCanceled(ctx context.Context, err error) bool
 IsCanceled reports whether the call of the DB failed because its context ended, canceled or past its deadline; ctx is the one of the call. A failure of the DB after the context ended is not, nor is a statement that the DB canceled on its own.
 
 <a name="IsInvalidValue"></a>
-## func [IsInvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L492>)
+## func [IsInvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L503>)
 
 ```go
 func IsInvalidValue(err error) bool
@@ -143,7 +145,7 @@ func IsInvalidValue(err error) bool
 IsInvalidValue reports whether the DB refused a value of the caller: the model does not take it, or it is a text the encoding of the DB does not have
 
 <a name="IsNotFound"></a>
-## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L506>)
+## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L517>)
 
 ```go
 func IsNotFound(err error) bool
@@ -152,7 +154,7 @@ func IsNotFound(err error) bool
 IsNotFound reports whether the DB has no such row, by the type of its error and never by its text, as xdb.IsNotFoundError does
 
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L479>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L490>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
@@ -161,7 +163,7 @@ func IsUniqueViolation(err error, prefix string) bool
 IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix \(empty for any\), so that a caller maps a conflict without parsing the message
 
 <a name="NotFound"></a>
-## func [NotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L500>)
+## func [NotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L511>)
 
 ```go
 func NotFound(err error, table string, id any) error
@@ -170,7 +172,7 @@ func NotFound(err error, table string, id any) error
 NotFound returns the error of a read of one row as the provider returns it: the not\-found error of the table and the ID for sql.ErrNoRows, and any other error as it is, whatever its text says; nil stays nil. A service that reads a list for one row makes the error of a row that is not there with it.
 
 <a name="AuthorityTx"></a>
-## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L293>)
+## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L301>)
 
 AuthorityTx exposes the writes that can commit with a ceremony result.
 
@@ -179,7 +181,7 @@ type AuthorityTx = pgsql.AuthorityTx
 ```
 
 <a name="CaDb"></a>
-## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L304-L459>)
+## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L312-L469>)
 
 CaDb defines an interface for CRUD operations on the CA tables. Every mutation of an existing row names the org of the row, so a row of another org is not found or not deleted. State changes that must agree are one transaction: a certificate and its issue event, a root issuer and its trust anchor, a revocation and the certificate status, a CRL and the issuer's CRL number.
 
@@ -195,9 +197,11 @@ type CaDb interface {
     // other status with its certificate. A root issuer requires its anchor,
     // its certificate as a trust anchor of its org, registered in the same
     // transaction as RegisterRoot does; any other issuer takes nil. The key
-    // identifier of an upstream CA fails with ErrIssuerKeyConflict, and the
-    // one of a former upstream CA with an imported CRL with
-    // ErrFormerUpstream.
+    // or the key identifier of an upstream CA fails with
+    // ErrIssuerKeyConflict, the key identifier of a former upstream CA with
+    // an imported CRL with ErrFormerUpstream, and a key that an issuer has,
+    // under any key identifier, with a violation of UniqueIssuerSkid or
+    // UniqueIssuerSpki.
     RegisterIssuer(ctx context.Context, m *model.Issuer, anchor *model.RootCertificate) (*model.Issuer, error)
     // UpdateIssuer changes the lifecycle status or the runtime settings of
     // an issuer; Destroyed also clears the protected key material
@@ -222,7 +226,7 @@ type CaDb interface {
     // External rows, and returns the ones it inserted; inside
     // WithAuthorityTx they commit with the issuer. A CA the org has, or
     // whose key an issuer of the deployment has, is skipped; another
-    // certificate for a registered key identifier fails with
+    // certificate for a registered key or key identifier fails with
     // ErrUpstreamCertificate
     RegisterUpstreamIssuers(ctx context.Context, rows []*model.Issuer) ([]*model.Issuer, error)
     // DeleteUpstreamIssuer deletes the row an org has of an upstream CA
@@ -343,7 +347,7 @@ type CaDb interface {
 ```
 
 <a name="CaReadonlyDb"></a>
-## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L161-L290>)
+## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L169-L298>)
 
 CaReadonlyDb defines an interface for Read operations on the CA tables: issuers, trust anchors, profiles, certificates, revocations and CRLs. Every row belongs to an org \(org\_id is NOT NULL\). A Get by ID returns the row of any scope and the caller verifies its org and project; a Find by label requires the org \(ErrOrgRequired\); a List names its org scope \(OrgID or AllOrgs\) or fails with ErrOrgScopeRequired.
 
@@ -481,7 +485,7 @@ type CaReadonlyDb interface {
 ```
 
 <a name="OrgsDb"></a>
-## type [OrgsDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L84-L153>)
+## type [OrgsDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L84-L161>)
 
 OrgsDb defines an interface for CRUD operations on Orgs
 
@@ -505,6 +509,10 @@ type OrgsDb interface {
     RegisterOrg(ctx context.Context, org *model.Org, ownerID uint64) (*model.Org, error)
     // UpdateOrg updates an org
     UpdateOrg(ctx context.Context, req *query.UpdateOrgRequest) (*model.Org, error)
+    // DeactivateOrg sets the status of an org Inactive and deletes the
+    // pending invitations of the org and of its projects, in one
+    // transaction: an invitation ends with its org
+    DeactivateOrg(ctx context.Context, id uint64) (*model.Org, error)
     // DeleteOrg deletes an org and all its projects and members
     DeleteOrg(ctx context.Context, id uint64) (map[string]int64, error)
 
@@ -512,6 +520,10 @@ type OrgsDb interface {
     RegisterProject(ctx context.Context, project *model.Project) (*model.Project, error)
     // UpdateProject updates a project's name, description or status
     UpdateProject(ctx context.Context, req *query.UpdateProjectRequest) (*model.Project, error)
+    // DeactivateProject sets the status of a project of the org Inactive and
+    // deletes its pending invitations, in one transaction. A project of
+    // another org is not found.
+    DeactivateProject(ctx context.Context, orgID, id uint64) (*model.Project, error)
 
     // AddMember adds a member to an org (empty ProjectID) or to a project
     AddMember(ctx context.Context, member *model.Membership) (*model.Membership, error)
@@ -625,7 +637,7 @@ type OrgsReadonlyDb interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L564-L569>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L576-L581>)
 
 Provider provides complete DB access
 
@@ -639,7 +651,7 @@ type Provider interface {
 ```
 
 <a name="New"></a>
-### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L572>)
+### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L584>)
 
 ```go
 func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)
@@ -648,7 +660,7 @@ func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int,
 New creates a Provider instance
 
 <a name="StaleCrlError"></a>
-## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L297>)
+## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L305>)
 
 StaleCrlError is the ErrStaleCrlNumber of ImportCrl, with the number and the time of the last CRL that was imported for the upstream CA
 

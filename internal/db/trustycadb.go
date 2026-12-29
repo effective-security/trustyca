@@ -100,6 +100,10 @@ type OrgsDb interface {
 	RegisterOrg(ctx context.Context, org *model.Org, ownerID uint64) (*model.Org, error)
 	// UpdateOrg updates an org
 	UpdateOrg(ctx context.Context, req *query.UpdateOrgRequest) (*model.Org, error)
+	// DeactivateOrg sets the status of an org Inactive and deletes the
+	// pending invitations of the org and of its projects, in one
+	// transaction: an invitation ends with its org
+	DeactivateOrg(ctx context.Context, id uint64) (*model.Org, error)
 	// DeleteOrg deletes an org and all its projects and members
 	DeleteOrg(ctx context.Context, id uint64) (map[string]int64, error)
 
@@ -107,6 +111,10 @@ type OrgsDb interface {
 	RegisterProject(ctx context.Context, project *model.Project) (*model.Project, error)
 	// UpdateProject updates a project's name, description or status
 	UpdateProject(ctx context.Context, req *query.UpdateProjectRequest) (*model.Project, error)
+	// DeactivateProject sets the status of a project of the org Inactive and
+	// deletes its pending invitations, in one transaction. A project of
+	// another org is not found.
+	DeactivateProject(ctx context.Context, orgID, id uint64) (*model.Project, error)
 
 	// AddMember adds a member to an org (empty ProjectID) or to a project
 	AddMember(ctx context.Context, member *model.Membership) (*model.Membership, error)
@@ -312,9 +320,11 @@ type CaDb interface {
 	// other status with its certificate. A root issuer requires its anchor,
 	// its certificate as a trust anchor of its org, registered in the same
 	// transaction as RegisterRoot does; any other issuer takes nil. The key
-	// identifier of an upstream CA fails with ErrIssuerKeyConflict, and the
-	// one of a former upstream CA with an imported CRL with
-	// ErrFormerUpstream.
+	// or the key identifier of an upstream CA fails with
+	// ErrIssuerKeyConflict, the key identifier of a former upstream CA with
+	// an imported CRL with ErrFormerUpstream, and a key that an issuer has,
+	// under any key identifier, with a violation of UniqueIssuerSkid or
+	// UniqueIssuerSpki.
 	RegisterIssuer(ctx context.Context, m *model.Issuer, anchor *model.RootCertificate) (*model.Issuer, error)
 	// UpdateIssuer changes the lifecycle status or the runtime settings of
 	// an issuer; Destroyed also clears the protected key material
@@ -339,7 +349,7 @@ type CaDb interface {
 	// External rows, and returns the ones it inserted; inside
 	// WithAuthorityTx they commit with the issuer. A CA the org has, or
 	// whose key an issuer of the deployment has, is skipped; another
-	// certificate for a registered key identifier fails with
+	// certificate for a registered key or key identifier fails with
 	// ErrUpstreamCertificate
 	RegisterUpstreamIssuers(ctx context.Context, rows []*model.Issuer) ([]*model.Issuer, error)
 	// DeleteUpstreamIssuer deletes the row an org has of an upstream CA
@@ -459,11 +469,12 @@ type CaDb interface {
 }
 
 // The unique constraints of the CA tables, as PostgreSQL names them in a
-// violation: the label of an issuer in its scope, the key identifier of an
-// issuer, and the prefix of the certificate constraints
+// violation: the label of an issuer in its scope, the key identifier and the
+// key of an issuer, and the prefix of the certificate constraints
 const (
 	UniqueIssuerLabel       = pgsql.UniqueIssuerLabel
 	UniqueIssuerSkid        = pgsql.UniqueIssuerSkid
+	UniqueIssuerSpki        = pgsql.UniqueIssuerSpki
 	UniqueCertificatePrefix = pgsql.UniqueCertificatePrefix
 	// UniqueKeyProviderName is the name of a key provider in its org
 	UniqueKeyProviderName = pgsql.UniqueKeyProviderName
@@ -527,11 +538,12 @@ var (
 	// registered in another scope
 	ErrRootConflict = pgsql.ErrRootConflict
 	// ErrUpstreamCertificate is returned by RegisterUpstreamIssuers when
-	// another org has the upstream CA with another certificate
+	// an org has the upstream CA with another certificate, also one that
+	// names its key by another key identifier
 	ErrUpstreamCertificate = pgsql.ErrUpstreamCertificate
-	// ErrIssuerKeyConflict is returned when a key identifier would be both
-	// the one of an issuer with its key in the deployment and the one of an
-	// upstream CA
+	// ErrIssuerKeyConflict is returned when a key, or a key identifier,
+	// would be both the one of an issuer with its key in the deployment and
+	// the one of an upstream CA
 	ErrIssuerKeyConflict = pgsql.ErrIssuerKeyConflict
 	// ErrFormerUpstream is returned by RegisterIssuer and ActivateIssuer
 	// when the key identifier was the one of an upstream CA with an imported

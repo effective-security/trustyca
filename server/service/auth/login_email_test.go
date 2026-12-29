@@ -3,6 +3,7 @@ package auth_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -40,9 +41,12 @@ const (
 	levelInfo  = "level=I"
 	// loginUnavailableJSON is that answer of a REST handler
 	loginUnavailableJSON = `{"code":"unavailable","message":"` + loginUnavailable + `"}`
-	// unsupportedIDPJSON is the answer of the authorize request for an
-	// address that is refused
+	// unsupportedIDPJSON is the answer of the authorize request that names
+	// no provider and no address, or a provider that is unknown
 	unsupportedIDPJSON = `{"code":"invalid_request","message":"unsupported IDP"}`
+	// loginRefusedJSON is the answer of a REST handler for an address that
+	// is refused, whatever refuses it
+	loginRefusedJSON = `{"code":"forbidden","message":"` + restrictedLogin + `"}`
 	// heldTimeout is how long a test waits for a read of the DB it holds,
 	// and for the answer of the login it held, before it fails
 	heldTimeout = 10 * time.Second
@@ -361,7 +365,7 @@ func TestAuthProviderForEmail_DbFailure(t *testing.T) {
 			"redirect_uri":  {consoleRedirect},
 			"response_type": {pb.OAuthResponseTypeToken},
 		}), nil), nil)
-		// not the "unsupported IDP" of an address nobody admitted
+		// not the refusal of an address nobody admitted
 		assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 		assert.Equal(t, loginUnavailableJSON, w.Body.String())
 	})
@@ -620,6 +624,71 @@ func TestAuthProviderForEmail_FailureLogged(t *testing.T) {
 	_, err := service.GetProviders(t.Context(), &pb.AuthProvidersRequest{Email: emailAt(domain)})
 	require.Error(t, err)
 	assert.Empty(t, capture.lines(cause))
+}
+
+// TestAuthProviderForEmail_RefusalLogged checks that the log says why an
+// address is refused, which the answer does not, and that a DNS that did not
+// answer is logged once, as an error, with its cause. It replaces the log
+// formatter of the process and changes auth.allowed_domains: not parallel.
+func TestAuthProviderForEmail_RefusalLogged(t *testing.T) {
+	capture := captureLog(t)
+	shared := testServer.Service(auth.ServiceName).(*auth.Service)
+	mx := newMXStub()
+	service := shared.WithMXLookup(mx.lookup)
+	registerGoogle(t, shared)
+
+	allowed, failed := newDomain(), newDomain()
+	allowDomains(t, allowed, failed)
+	mx.set(allowed, "mail."+allowed+".")
+	cause := "no resolver " + testDb.NextID().String()
+	mx.fail(failed, errors.New(cause))
+
+	for _, tc := range []struct {
+		name   string
+		email  string
+		status string
+	}{
+		{
+			name:   "not admitted",
+			email:  emailAt(newDomain()),
+			status: "not_admitted",
+		},
+		{
+			name:   "no provider",
+			email:  emailAt(allowed),
+			status: "no_provider",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := service.GetProviders(t.Context(), &pb.AuthProvidersRequest{Email: tc.email})
+			require.EqualError(t, err, "forbidden: "+restrictedLogin)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), tc.email)
+
+			lines := capture.lines(tc.email)
+			require.Len(t, lines, 1)
+			assert.Contains(t, lines[0], levelInfo)
+			assert.Contains(t, lines[0], "reason=login_refused")
+			assert.Contains(t, lines[0], "status="+tc.status)
+		})
+	}
+
+	t.Run("lookup fails", func(t *testing.T) {
+		email := emailAt(failed)
+		body := strings.NewReader(`{"Email":"` + email + `"}`)
+		w := httptest.NewRecorder()
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://"+apiHost+pb.PathForAuthProviders, body)
+		r.Header.Set(header.ContentType, header.ApplicationJSON)
+		service.AuthProvidersHandler()(w, r, nil)
+		require.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
+		assert.Equal(t, loginUnavailableJSON, w.Body.String())
+
+		lines := capture.lines(cause)
+		require.Len(t, lines, 1)
+		assert.Contains(t, lines[0], levelError)
+		// not a refusal of the address
+		assert.Empty(t, capture.lines("reason=login_refused email="+email))
+		assert.Empty(t, capture.lines("status=no_provider email="+email))
+	})
 }
 
 // TestAuthProviderForEmail_Admitted is an address that is refused, then
@@ -1033,8 +1102,8 @@ func TestAuthProviderForEmail_AdmissionEnded(t *testing.T) {
 				"redirect_uri":  {consoleRedirect},
 				"response_type": {pb.OAuthResponseTypeToken},
 			}), nil), nil)
-			assert.Equal(t, http.StatusBadRequest, w.Code)
-			assert.Equal(t, unsupportedIDPJSON, w.Body.String())
+			assert.Equal(t, http.StatusForbidden, w.Code)
+			assert.Equal(t, loginRefusedJSON, w.Body.String())
 			assert.Empty(t, w.Header().Get(header.Location))
 			assert.Equal(t, asked+1, edb.count(email))
 			assert.Equal(t, 2, mx.count(domain))

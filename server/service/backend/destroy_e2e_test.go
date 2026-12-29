@@ -1,0 +1,118 @@
+package backend_test
+
+import (
+	"context"
+	"sync/atomic"
+	"testing"
+
+	"github.com/cockroachdb/errors"
+	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/ca"
+	"github.com/effective-security/trustyca/internal/db/pgsql/query"
+	"github.com/effective-security/trustyca/privpb"
+	"github.com/effective-security/trustyca/server/service/backend"
+	"github.com/effective-security/xdb"
+	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+)
+
+const (
+	keptKMSName   = "kept"
+	keptRootLabel = "KEPT_ROOT"
+	// keptEvents is more than the events of the test
+	keptEvents = 10
+)
+
+// keptKMS is a provider that keeps its keys, as a KMS does, and removes
+// none while it refuses
+type keptKMS struct {
+	*inmemcrypto.Provider
+	refuses atomic.Bool
+}
+
+func (p *keptKMS) Manufacturer() string          { return keptKMSName }
+func (p *keptKMS) Type() cryptoprov.ProviderType { return cryptoprov.ProviderTypeAWS }
+
+func (p *keptKMS) ExportKey(_ context.Context, keyID string) (string, []byte, error) {
+	return "pkcs11:manufacturer=" + p.Manufacturer() + ";model=" + p.Model() + ";serial=1;type=private;id=" + keyID, nil, nil
+}
+
+func (p *keptKMS) DestroyKey(ctx context.Context, keyID string) error {
+	if p.refuses.Load() {
+		return errors.New("no permission to destroy")
+	}
+	return p.Provider.DestroyKey(ctx, keyID)
+}
+
+// TestService_DestroyKeyFirst_EndToEnd destroys an issuer over the
+// configured database, which is the one that rolls a status back: while the
+// provider refuses to remove the key the request fails, the stored issuer is
+// Archived and no event tells of a destruction; the same request completes
+// when the provider answers, and its event tells what became of the key
+func TestService_DestroyKeyFirst_EndToEnd(t *testing.T) {
+	e := newOrgProvidersEnv(t)
+	kms := &keptKMS{Provider: inmemcrypto.NewProvider()}
+	kp, err := ca.NewKeyProvider(keptKMSName, "", kms, nil, nil)
+	require.NoError(t, err)
+	keys, err := ca.NewKeys([]*ca.KeyProvider{kp}, e.dp)
+	require.NoError(t, err)
+	svc := backend.New(e.provider, e.provider, e.authorizer, backend.NewTestRegistry(t, e.provider, keys, ca.Options{}))
+	o := e.org(t, svc, "Kept Keys")
+
+	root, err := svc.RegisterIssuer(o.ctx, rootRequest(keptRootLabel, ""))
+	require.NoError(t, err)
+	id, err := xdb.ParseID(root.ID)
+	require.NoError(t, err)
+	stored := func() pb.IssuerStatus_Enum {
+		row, err := e.provider.GetIssuer(context.Background(), id.UInt64())
+		require.NoError(t, err)
+		return row.Status
+	}
+	// updates returns the descriptions of the events of the updates of the
+	// issuer, which are written in the background
+	updates := func() []string {
+		res, err := e.provider.ListEvents(context.Background(), &query.ListEventsRequest{
+			OrgID: o.id.UInt64(),
+			Type:  pb.EventType_IssuerUpdated,
+			Limit: keptEvents,
+		})
+		if err != nil {
+			return nil
+		}
+		var list []string
+		for _, evt := range res.Rows {
+			list = append(list, evt.Description.String())
+		}
+		return list
+	}
+	const archivedEvent = `issuer "` + keptRootLabel + `" updated: status Archived`
+	_, err = svc.UpdateIssuer(o.ctx, &privpb.UpdateIssuerRequest{ID: root.ID, Status: pb.IssuerStatus_Archived})
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(updates()) == 1 }, eventsWait, eventsTick)
+
+	destruction := &privpb.UpdateIssuerRequest{ID: root.ID, Status: pb.IssuerStatus_Destroyed}
+	kms.refuses.Store(true)
+	_, err = svc.UpdateIssuer(o.ctx, destruction)
+	requireStatus(t, err, codes.Unavailable, "unable to remove the key of the issuer from its key provider: the issuer is still archived")
+	assert.Equal(t, pb.IssuerStatus_Archived, stored())
+
+	kms.refuses.Store(false)
+	destroyed, err := svc.UpdateIssuer(o.ctx, destruction)
+	require.NoError(t, err)
+	assert.Equal(t, pb.IssuerStatus_Destroyed, destroyed.Status)
+	assert.Equal(t, pb.IssuerStatus_Destroyed, stored())
+	res, err := kms.ListKeys(context.Background(), &cryptoprov.ListKeysRequest{})
+	require.NoError(t, err)
+	assert.Empty(t, res.Keys, "the provider has the key no more")
+
+	// the events are those of the two changes that were committed: the
+	// refused destruction left none
+	require.Eventually(t, func() bool { return len(updates()) == 2 }, eventsWait, eventsTick)
+	assert.ElementsMatch(t, []string{
+		archivedEvent,
+		`issuer "` + keptRootLabel + `" updated: status Destroyed; its key was removed from the key provider "` + keptKMSName + `"`,
+	}, updates())
+}

@@ -190,7 +190,7 @@ func TestService_Upstream_Activate(t *testing.T) {
 	third := tca.newPending(t, xdb.NewID(2), xdb.ID(0), "ONLINE3")
 	expectActivate(tca, 1)
 	_, err = svc.ActivateIssuer(admin2, renewed.activation(t, third))
-	assert.EqualError(t, err, "conflict: another certificate is registered for the key identifier of a CA above the issuer: the deployment serves one certificate for a key identifier")
+	assert.EqualError(t, err, "conflict: another certificate is registered for the key of a CA above the issuer: the deployment serves one certificate for a key and for a key identifier")
 
 	// a failure of the DB
 	fourth := tca.newPending(t, xdb.NewID(3), xdb.ID(0), "ONLINE")

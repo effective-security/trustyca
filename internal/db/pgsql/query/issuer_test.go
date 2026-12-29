@@ -42,8 +42,8 @@ GROUP BY status`,
 		{
 			query.RegisterIssuer, nil,
 			`INSERT INTO trustyca.issuer 
-( id, org_id, project_id, label, type, status, parent_id, skid, ikid, serial_number, subject, issuer, sha256, not_before, not_after, pem, chain_pem, root_pem, csr_pem, key_provider_id, key_provider, key_id, key_protected, config, crl_number, crl_sign, ca_profile, created_at, updated_at 
-) VALUES ( $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, Now(), Now() 
+( id, org_id, project_id, label, type, status, parent_id, skid, spki_sha256, ikid, serial_number, subject, issuer, sha256, not_before, not_after, pem, chain_pem, root_pem, csr_pem, key_provider_id, key_provider, key_id, key_protected, config, crl_number, crl_sign, ca_profile, created_at, updated_at 
+) VALUES ( $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, Now(), Now() 
 ) 
 RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 		},
@@ -72,8 +72,8 @@ RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 		{
 			query.ActivateIssuer, nil,
 			`UPDATE trustyca.issuer 
-SET skid=$1, ikid=$2, serial_number=$3, subject=$4, issuer=$5, sha256=$6, not_before=$7, not_after=$8, pem=$9, chain_pem=$10, root_pem=$11, crl_sign=$12, csr_pem='', status=$13, updated_at=GREATEST(Now(), updated_at + INTERVAL '1 millisecond') 
-WHERE id = $14 AND status = $15 AND org_id = $16 
+SET skid=$1, spki_sha256=$2, ikid=$3, serial_number=$4, subject=$5, issuer=$6, sha256=$7, not_before=$8, not_after=$9, pem=$10, chain_pem=$11, root_pem=$12, crl_sign=$13, csr_pem='', status=$14, updated_at=GREATEST(Now(), updated_at + INTERVAL '1 millisecond') 
+WHERE id = $15 AND status = $16 AND org_id = $17 
 RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 		},
 		{

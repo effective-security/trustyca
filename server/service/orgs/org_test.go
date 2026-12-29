@@ -96,8 +96,9 @@ func TestService_Org(t *testing.T) {
 	assert.EqualError(t, err, "not_found: failed to update org")
 	events.requireNone(t)
 
-	// delete deactivates the org from the token
-	db.EXPECT().UpdateOrg(gomock.Any(), &query.UpdateOrgRequest{ID: 1, Status: pb.ItemStatus_Inactive}).Return(morg, nil)
+	// delete deactivates the org from the token, and its invitations go
+	// with it
+	db.EXPECT().DeactivateOrg(gomock.Any(), uint64(1)).Return(morg, nil)
 	org, err = svc.DeleteOrg(ctx, &emptypb.Empty{})
 	require.NoError(t, err)
 	assert.Equal(t, "1", org.ID)
@@ -112,7 +113,7 @@ func TestService_Org(t *testing.T) {
 	_, err = svc.DeleteOrg(noOrg, &emptypb.Empty{})
 	assert.EqualError(t, err, "forbidden: org not selected")
 
-	db.EXPECT().UpdateOrg(gomock.Any(), gomock.Any()).Return(nil, notFoundErr("org", 1))
+	db.EXPECT().DeactivateOrg(gomock.Any(), uint64(1)).Return(nil, notFoundErr("org", 1))
 	_, err = svc.DeleteOrg(ctx, &emptypb.Empty{})
 	assert.EqualError(t, err, "not_found: failed to update org status")
 	events.requireNone(t)

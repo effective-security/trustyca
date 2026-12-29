@@ -299,6 +299,7 @@ func Test_Issuer_Activate(t *testing.T) {
 		Type:        pb.AuthorityType_Issuing,
 		Status:      pb.IssuerStatus_Pending,
 		Skid:        certutil.GetSubjectKeyID(sub.Cert),
+		SpkiSha256:  keyDigest(sub),
 		Subject:     "CN=Pending Sub,O=trustyca tests",
 		KeyProvider: testKeyProvider,
 		KeyID:       "trustyca/" + org.ID.String() + "/0/ext",
@@ -339,6 +340,8 @@ func Test_Issuer_Activate(t *testing.T) {
 	assert.Equal(t, certutil.GetSubjectKeyID(root.Cert), active.Ikid)
 	assert.Equal(t, sub.Cert.NotAfter.UnixMilli(), active.NotAfter.UnixMilli())
 	assert.Equal(t, pending.Skid, active.Skid)
+	assert.Equal(t, keyDigest(sub), active.SpkiSha256, "the key of the certificate is the one of the request")
+	assert.Equal(t, pending.SpkiSha256, active.SpkiSha256)
 	assert.Equal(t, pending.KeyID, active.KeyID)
 	assert.True(t, active.CrlSign, "the certificate has the cRLSign key usage")
 	stored, err := provider.GetIssuer(ctx, active.ID.UInt64())
@@ -546,6 +549,7 @@ func Test_Issuer_DeletePending(t *testing.T) {
 			Type:        pb.AuthorityType_Issuing,
 			Status:      pb.IssuerStatus_Pending,
 			Skid:        certutil.GetSubjectKeyID(sub.Cert),
+			SpkiSha256:  keyDigest(sub),
 			Subject:     "CN=Delete Sub,O=trustyca tests",
 			KeyProvider: testKeyProvider,
 			KeyID:       "trustyca/" + org.ID.String() + "/0/given-up",

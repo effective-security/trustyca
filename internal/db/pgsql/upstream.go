@@ -19,16 +19,18 @@ import (
 
 var (
 	// ErrUpstreamCertificate is returned by RegisterUpstreamIssuers when
-	// another org has the upstream CA with another certificate: the
-	// deployment keeps one certificate for a key identifier, the one it
-	// serves
-	ErrUpstreamCertificate = errors.New("another certificate is registered for the key identifier of the upstream CA")
-	// ErrIssuerKeyConflict is returned when a key identifier would be both
-	// the one of an issuer with its key in the deployment and the one of an
-	// upstream CA: by RegisterIssuer and ActivateIssuer for an issuer whose
-	// key identifier an org has as an upstream CA, and by ImportCrl for a CA
-	// whose key the deployment has, which publishes its CRL
-	ErrIssuerKeyConflict = errors.New("the key identifier is registered both for an issuer with its key and for an upstream CA")
+	// an org has the upstream CA with another certificate: the deployment
+	// keeps one certificate for a key and for a key identifier, the one it
+	// serves. A certificate that names the key by another identifier, as one
+	// that was issued again with another method, is another certificate.
+	ErrUpstreamCertificate = errors.New("another certificate is registered for the key or the key identifier of the upstream CA")
+	// ErrIssuerKeyConflict is returned when a key, or a key identifier,
+	// would be both the one of an issuer with its key in the deployment and
+	// the one of an upstream CA: by RegisterIssuer and ActivateIssuer for an
+	// issuer whose key or key identifier an org has as an upstream CA, and
+	// by ImportCrl for a CA whose key the deployment has, which publishes
+	// its CRL
+	ErrIssuerKeyConflict = errors.New("the key or the key identifier is registered both for an issuer with its key and for an upstream CA")
 	// ErrFormerUpstream is returned by RegisterIssuer and ActivateIssuer for
 	// an issuer whose key identifier was the one of an upstream CA with an
 	// imported CRL, when no org has that CA any more: the CRL the deployment
@@ -79,37 +81,75 @@ type issuerKeyUse struct {
 	others int64
 }
 
-// lockIssuerKey holds the lock of the key identifier until the transaction
-// of the provider ends and returns what its rows are, compared with the
-// SHA-256 of a certificate
-func (p *Provider) lockIssuerKey(ctx context.Context, skid, sha256 string) (*issuerKeyUse, error) {
-	_, err := p.ExecContext(ctx, query.LockIssuerKey(), skid)
+// lockIssuerKeys holds the locks of the key identifiers and of the keys
+// (spki_sha256) of the rows until the transaction of the provider ends. The
+// locks are taken in one order whatever the order of the rows: the key
+// identifiers first, then the keys, each in the order of its values, so two
+// transactions that take the locks of the same rows do not wait for each
+// other. A lock that the transaction has is taken again at no cost.
+func (p *Provider) lockIssuerKeys(ctx context.Context, rows ...*model.Issuer) error {
+	skids := make([]string, len(rows))
+	spkis := make([]string, len(rows))
+	for i, m := range rows {
+		skids[i], spkis[i] = m.Skid, m.SpkiSha256
+	}
+	for _, locks := range []struct {
+		q      string
+		values []string
+	}{
+		{
+			q:      query.LockIssuerKey(),
+			values: skids,
+		},
+		{
+			q:      query.LockIssuerSpki(),
+			values: spkis,
+		},
+	} {
+		slices.Sort(locks.values)
+		for _, value := range slices.Compact(locks.values) {
+			_, err := p.ExecContext(ctx, locks.q, value)
+			if err != nil {
+				return errors.WithMessage(err, "unable to lock key")
+			}
+		}
+	}
+	return nil
+}
+
+// lockIssuerKey holds the locks of the key identifier and of the key of the
+// row until the transaction of the provider ends and returns what the rows
+// of the key are: the ones with the identifier and the ones with the key
+// under another identifier, compared with the SHA-256 of a certificate
+func (p *Provider) lockIssuerKey(ctx context.Context, m *model.Issuer, sha256 string) (*issuerKeyUse, error) {
+	err := p.lockIssuerKeys(ctx, m)
 	if err != nil {
-		return nil, errors.WithMessage(err, "unable to lock key identifier")
+		return nil, err
 	}
 	var use issuerKeyUse
-	err = p.QueryRowContext(ctx, query.GetIssuerKeyUse(), skid, sha256).Scan(&use.holders, &use.upstream, &use.others)
+	err = p.QueryRowContext(ctx, query.GetIssuerKeyUse(), m.Skid, sha256, m.SpkiSha256).Scan(&use.holders, &use.upstream, &use.others)
 	if err != nil {
-		return nil, errors.WithMessage(err, "unable to read the issuers of the key identifier")
+		return nil, errors.WithMessage(err, "unable to read the issuers of the key")
 	}
 	return &use, nil
 }
 
-// checkIssuerKey holds the lock of the key identifier of an issuer that has
-// its key in the deployment, and refuses one that an org has as an upstream
-// CA with ErrIssuerKeyConflict: the deployment would publish its CRL and
-// import it. One that no org has any more, of which a CRL was imported, is
+// checkIssuerKey holds the locks of the key identifier and of the key of an
+// issuer that has its key in the deployment, and refuses one that an org has
+// as an upstream CA, under that identifier or another, with
+// ErrIssuerKeyConflict: the deployment would publish its CRL and import it.
+// A key identifier that no org has any more, of which a CRL was imported, is
 // refused with ErrFormerUpstream: the deployment knows the number of that
 // CRL and not what it revoked, so it cannot publish the next one.
-func (p *Provider) checkIssuerKey(ctx context.Context, skid string) error {
-	use, err := p.lockIssuerKey(ctx, skid, "")
+func (p *Provider) checkIssuerKey(ctx context.Context, m *model.Issuer) error {
+	use, err := p.lockIssuerKey(ctx, m, "")
 	if err != nil {
 		return err
 	}
 	if use.upstream > 0 {
 		return errors.WithStack(ErrIssuerKeyConflict)
 	}
-	last, err := p.getLastCrl(ctx, skid)
+	last, err := p.getLastCrl(ctx, m.Skid)
 	if err != nil {
 		return err
 	}
@@ -169,6 +209,12 @@ func (p *Provider) RegisterUpstreamIssuers(ctx context.Context, rows []*model.Is
 	defer DbMeasureSince(time.Now())
 
 	return withAuthorityWrite(ctx, p, func(tx *Provider) ([]*model.Issuer, error) {
+		// every lock before the first row is read: the key of one row may
+		// sort after the key identifier of the next
+		err := tx.lockIssuerKeys(ctx, list...)
+		if err != nil {
+			return nil, err
+		}
 		var res []*model.Issuer
 		for _, im := range list {
 			row, err := tx.registerUpstreamIssuer(ctx, im)
@@ -186,7 +232,7 @@ func (p *Provider) RegisterUpstreamIssuers(ctx context.Context, rows []*model.Is
 // registerUpstreamIssuer inserts the validated row of an upstream CA in the
 // transaction of the provider; nil is returned when it is skipped
 func (p *Provider) registerUpstreamIssuer(ctx context.Context, im *model.Issuer) (*model.Issuer, error) {
-	use, err := p.lockIssuerKey(ctx, im.Skid, im.Sha256)
+	use, err := p.lockIssuerKey(ctx, im, im.Sha256)
 	if err != nil {
 		return nil, err
 	}
@@ -209,6 +255,7 @@ func (p *Provider) registerUpstreamIssuer(ctx context.Context, im *model.Issuer)
 		im.Status,
 		im.ParentID,
 		im.Skid,
+		im.SpkiSha256,
 		im.Ikid,
 		im.SerialNumber,
 		im.Subject,
@@ -418,7 +465,7 @@ func (p *Provider) DeleteUpstreamIssuer(ctx context.Context, orgID, id uint64) (
 		if err != nil {
 			return nil, query.NotFound(err, schema.IssuerTableInfo.Name, id)
 		}
-		_, err = tx.lockIssuerKey(ctx, row.Skid, row.Sha256)
+		_, err = tx.lockIssuerKey(ctx, row, row.Sha256)
 		if err != nil {
 			return nil, err
 		}
@@ -495,7 +542,7 @@ func (p *Provider) ImportCrl(ctx context.Context, m *model.Crl) (*model.Crl, err
 		if issuer.Skid != im.Ikid {
 			return nil, errors.Errorf("crl ikid %s does not match issuer %s", im.Ikid, im.IssuerID.String())
 		}
-		use, err := tx.lockIssuerKey(ctx, im.Ikid, issuer.Sha256)
+		use, err := tx.lockIssuerKey(ctx, issuer, issuer.Sha256)
 		if err != nil {
 			return nil, err
 		}

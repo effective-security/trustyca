@@ -61,7 +61,8 @@ service Admin {
     }
 
     // UpdateIssuer updates the runtime configuration or the status of an
-    // issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+    // issuer; Destroyed removes its key from the provider first, and fails
+    // while the provider does not remove it (CA.UpdateIssuer)
     rpc UpdateIssuer(UpdateIssuerRequest) returns (pb.Issuer) {
         option (es.api.cli_cmd) = "ca issuer archive";
     }

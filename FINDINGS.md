@@ -6,7 +6,7 @@ Larger contract or architecture work belongs in [ROADMAP.md](ROADMAP.md).
 
 This file is tracked and the repository is public: no exploitable security
 detail goes here. Only ROADMAP.md cites these IDs; code and other docs do
-not, since an item is removed when it is fixed. The next free ID is F-148.
+not, since an item is removed when it is fixed. The next free ID is F-150.
 
 Open = actionable work; Needs Decision = a compatibility or operational
 choice. Source symbols are stable references; line numbers are omitted.
@@ -15,22 +15,13 @@ choice. Source symbols are stable references; line numbers are omitted.
 
 | ID    | Package / location                                                                                                                | Title                                                                               | Type        | Severity | Status         |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------- | -------- | -------------- |
-| F-011 | internal/ca: Registry.FindProfile, FindIssuer                                                                                     | Failed resolutions are not cached, so an unknown label costs DB lookups per request | performance | LOW      | Needs Decision |
-| F-012 | server/service/backend: GetIssuer, model.Issuer.Pb                                                                                | `pb.Issuer.Profiles` is never populated                                             | api         | LOW      | Needs Decision |
-| F-013 | internal/ca: Keys.Destroy, discardKey; server/service/backend: UpdateIssuer                                                       | Destroying an issuer whose provider key cannot be removed only logs                 | correctness | LOW      | Needs Decision |
+| F-011 | internal/ca: Registry.FindProfile, FindIssuer                                                                                     | Failed resolutions are not cached, so an unknown label costs DB lookups per request | performance | LOW      | Accepted       |
 | F-032 | internal/db/pgsql: ListMemberships; server/service/orgs: GetMembers, findMember, checkLastOwner; internal/authctx: getMemberships | The membership reads are capped at the default page (500 rows) without a next page  | correctness | LOW      | Accepted       |
-| F-039 | tests/integration/docker-compose.tester.yml: TRUSTYCA_SQL_CONN                                                                    | The integration test stack connects to PostgreSQL without a client certificate      | test gap    | LOW      | Needs Decision |
+| F-039 | tests/integration/docker-compose.tester.yml: TRUSTYCA_SQL_CONN                                                                    | The integration test stack connects to PostgreSQL without a client certificate      | test gap    | LOW      | Accepted       |
 | F-040 | .project/gen_certs.sh --ec-ca, --store; etc/dev/infra/csr                                                                         | The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA                    | config      | LOW      | Open           |
-| F-051 | internal/ca, KeyIDDerived                                                                                                         | The 60-bit form of a key identifier binds an issuer to its key weakly               | security    | LOW      | Needs Decision |
-| F-053 | internal/db/pgsql: RegisterUpstreamIssuers, ImportCrl; internal/ca: KeyIDDerived                                                  | One key with identifiers of two methods is two upstream CAs with two CRLs           | correctness | LOW      | Needs Decision |
-| F-061 | server/service/backend: prepareImportIssuer; internal/ca: Keys.Destroy | Two issuers can have one key under two identifiers, and destroying one destroys the key of both | correctness | MEDIUM   | Needs Decision |
 | F-065 | internal/db: New; github.com/effective-security/xdb: migrate.Migrate | Closing the DB leaves the connection of its migrations open | correctness | LOW      | Open           |
-| F-079 | internal/db/pgsql: GetUserInvites, IsEmailAdmitted; server/service/orgs: DeleteOrg, DeleteProject | The invitations of a deleted org or project are kept | correctness | LOW      | Needs Decision |
 | F-087 | server/service/backend: RegisterIssuer; internal/ca/pbconv: ExtensionsFromPb | The extensions of a registration are not limited to a list | security    | MEDIUM   | Open           |
-| F-103 | server/service/backend: SignCertificate, SignIssuerCertificate; internal/db/model: Certificate.Validate | A certificate without a subject is refused | api | LOW      | Needs Decision |
 | F-104 | server/service/backend: SignCertificate; internal/ca: PreviewCertificate; xpki/authority: Issuer.Preview, Sign | A signing parses the request and verifies its signature twice | performance | LOW      | Open           |
-| F-105 | server/service/auth: AuthorizeHandler, GetProviders, AuthProvidersHandler | The authorize request and GetProviders answer the same address differently | api         | LOW      | Needs Decision |
-| F-111 | internal/db/model: Event.Validate; internal/db/pgsql: CreateEvent | Metadata of an event that is not UTF-8 is recorded with other text | correctness | LOW      | Needs Decision |
 | F-120 | server/appcontainer: provideDb; lib/pq: Connector.open | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open           |
 | F-123 | server/appcontainer: provideJwt; porto/pkg/revocation: Validate; porto/gserver/roles | A token whose revocation cannot be read is answered as an invalid one | correctness | LOW      | Open           |
 | F-124 | server/service/auth: ExchangeCode; porto/pkg/cache: Provider | The read and the removal of a one-time code are two calls of the cache | correctness | LOW      | Open           |
@@ -38,13 +29,13 @@ choice. Source symbols are stable references; line numbers are omitted.
 | F-127 | internal/ca: Registry.gens, genStripe, keepIssuer | Orgs that share a generation cost each other the build of an issuer | performance | LOW      | Open           |
 | F-128 | internal/ca: Registry.entry, issuerBuild | A request that waits for the build of an issuer does not end with its context | correctness | LOW      | Open           |
 | F-130 | server/service/auth: handleToken, exchangeCode, grantRefused; golang.org/x/oauth2: Config.Exchange | A code exchange that fails is sent to the token endpoint twice | correctness | LOW      | Open           |
-| F-131 | server/service/auth: clientForMX, providerForEmail | A login by email whose MX lookup fails is answered as an address with no provider | correctness | LOW      | Needs Decision |
 | F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open | A file of the DB connection that is replaced after its check is not seen | correctness | LOW      | Open           |
 | F-138 | porto/gserver: Server.resolveDependencies | A listener whose identity map has no token method builds the token parser, and only logs its error | correctness | LOW      | Open           |
 | F-139 | x/configloader; internal/config: LoadOAuth2Clients; internal/ca/pbconv: LoadProfile; server/appcontainer: checkRedis, checkSQL | The dry run and the start read some files of the configuration without a check of their kind or size | correctness | LOW      | Open           |
-| F-145 | server/service/auth: CallbackHandler, writeOauthError | The log of a login that the identity provider refused on the callback has the description of the request | correctness | LOW      | Needs Decision |
-| F-146 | api/pb, privpb: RegisterKeyProviderRequest; server/service/backend: RegisterKeyProvider | A JSON request with the former name `Types` registers a key provider for every authority type | api | LOW      | Needs Decision |
+| F-146 | api/pb, privpb: RegisterKeyProviderRequest; server/service/backend: RegisterKeyProvider | A JSON request with the former name `Types` registers a key provider for every authority type | api | LOW      | Accepted       |
 | F-147 | internal/ca: Registry.build, entry | An issuer that cannot be built is built again for each lookup | performance | LOW      | Open           |
+| F-148 | internal/db/pgsql: DeactivateOrg, DeactivateProject, CreateInvite; server/service/orgs: AddMember | An invitation created while its org or project is deleted is kept | correctness | LOW      | Open           |
+| F-149 | server/service/backend: UpdateIssuer, removeKey; internal/db/pgsql: DeleteKeyProvider | An issuer whose key provider refuses for good stays Archived, and its key provider with it | correctness | LOW      | Needs Decision |
 
 ## Details
 
@@ -57,31 +48,11 @@ DB one or two lookups per request. The authorizer does not cache negative
 results either; a short negative TTL with invalidation on `RegisterProfile`
 and `RegisterIssuer` is the fix if it shows up.
 
-### F-012: `pb.Issuer.Profiles` is empty
-
-`model.Issuer.Pb` does not fill `Profiles`, the list of profile labels the
-issuer serves (the profiles bound to its label plus the `*` profiles in its
-`AllowedProfiles`); `internal/db/model` issuer_test asserts it is empty
-("profiles are resolved by the service"), but no service resolves them.
-`GetIssuer` could compute it with `ListProfiles` by issuer label in the
-issuer's scope. Decide what the scope is first: a profile resolves in the
-project, then the org, and so does its issuer label, so an org-wide issuer
-also serves the project profiles bound to its label in every project
-without an issuer of that label, and an org-wide profile requested in a
-project with its own issuer of the label resolves to that project issuer.
-"The labels of the Active profiles that a request in the issuer's own
-scope resolves to it" is computable with one bounded list; the labels
-across the projects of the org are not.
-
-### F-013: A key that cannot be destroyed is only logged
-
-`UpdateIssuer(Status=Destroyed)` updates the row first, which clears
-`key_protected`, then calls `Keys.Destroy`; for a provider that does not
-implement `cryptoprov.KeyManager`, or when the provider call fails, the key
-stays in the provider and the service logs an error and returns the
-Destroyed issuer. `discardKey` logs the same for the key of an issuer that
-failed before it had a row. Decide whether the status change should fail
-instead, or the task that reconciles provider keys should own the retry.
+Decision: accepted as is (2026-12-29). An unknown label is a mistake of the
+client, a miss costs one or two reads by an index, and nothing has measured a
+problem. The item comes back with the numbers of a load test; a counter of the
+misses, by route and without the label, goes in when the metrics of the
+registry are next touched.
 
 ### F-032: Membership reads are capped at the default page
 
@@ -122,6 +93,12 @@ the connection string, or a `sql.client_tls` section that registers a
 `pq.RegisterTLSConfig` built by porto, which would also let `pg_hba.conf`
 require `clientcert=verify-full`.
 
+Decision: accepted (2026-12-29). A production deployment connects to the DB
+with the identity of the service, not with a client certificate; the
+certificate of the DB server only protects the traffic. The container suite
+verifies that certificate (`sslmode=verify-full`) and presents none, which is
+what it has to cover.
+
 ### F-040: The TLS certificate of Redis and PostgreSQL is ECDSA, not ML-DSA
 
 The dev PKI is ML-DSA except `trustyca_store` and `trusty_infra_ec_ca`, the
@@ -140,47 +117,6 @@ ML-DSA. When a Go release lists ML-DSA in `signature_algorithms_cert`, issue
 `trusty_infra_ec_ca`, and update `etc/dev/infra/README.md`, the READMEs and
 `Documentation/codemap.md`.
 
-### F-051: The 60-bit form of a key identifier binds an issuer to its key weakly
-
-`core.KeyIDDerived` accepts the second method of RFC 5280 section 4.2.1.2:
-`0100` and the least significant 60 bits of the SHA-1 of the key. The
-deployment has one certificate and one CRL for a key identifier, so the
-rule that an identifier is derived from the key is what keeps an org from
-taking the identifier of a CA of another org (`ImportIssuer`,
-`ActivatedIssuer`, `UpstreamIssuers`). For a CA that uses the 60-bit form,
-a key with the same identifier costs about 2^60 key derivations, which is
-far below the other forms (160 bits or more). What it would buy is the AIA
-and CRL addresses of that one CA, not a signature. Few CAs use this form.
-Decide whether to refuse it (such an upstream CA then gets no row, and an
-issuer with it is not imported) or to keep it for compatibility.
-
-### F-053: One certificate and one CRL per key identifier, not per key
-
-`RegisterUpstreamIssuers` and `ImportCrl` key on the subject key identifier.
-`KeyIDDerived` accepts several derivations (SHA-1, the 60-bit form, SHA-256
-whole or cut, SHA-384/512 cut, of the key bits or of the
-SubjectPublicKeyInfo), so two certificates of one CA key with identifiers of
-two methods are two upstream CAs: two rows, two CRL streams, and a CRL is
-attached to the one whose identifier its authority key identifier names. A
-CA that is re-issued with another identifier method (seen when a CA moves
-from SHA-1 to an RFC 7093 method) therefore looks like a new CA, and the
-"another certificate for the key of an upstream CA is refused" rule does not
-catch it. No org gains anything of another org by it. Fix, if wanted: a
-column with the SHA-256 of the SubjectPublicKeyInfo and the rule on it.
-ROADMAP RM-016 has the open item.
-
-### F-061: One key can be the key of two issuers
-
-`unique_issuer_skid` compares key identifiers, and `KeyIDDerived` accepts several
-for one key. An org can so import a key it already has an issuer for, with a
-certificate that names the key by another method, under another label or after the
-first issuer was archived. Both work, but `Keys.Destroy` of one removes the key in
-the provider, and the other signs nothing any more, not even its CRL. A renewal
-refuses it for the issuer it replaces (`checkNewKey`), and no other import does.
-Fix: a column with the SHA-256 of the SubjectPublicKeyInfo and a unique index on
-it, which F-053 needs too, or a lookup of every identifier of the key at the
-import. The first changes the schema.
-
 ### F-065: The connection of the migrations outlasts the DB
 
 `migrate.Migrate` of `xdb` v1.0.176 takes a connection of the pool for the
@@ -195,39 +131,12 @@ local PostgreSQL. Fix in `xdb`: run the migrations over a connection that
 error; `pgsql.Provider` refuses the call first, so nothing here reaches it, but
 `xdb` should return an error in the same change.
 
-### F-079: The invitations of a deleted org or project are kept
-
-`DeleteOrg` and `DeleteProject` set the status Inactive and keep the pending
-invitations, and `GetUserInvites` and `IsEmailAdmitted` do not look at that
-status. Such an invitation should end with its org or project. Fix: delete the
-invitations with the org or the project, or leave those of an Inactive one out
-of `GetUserInvites` and `IsEmailAdmitted`.
-
 ### F-087: The extensions of a registration are not limited to a list
 
 `RegisterIssuer` checks the extensions of a request against the CA profile, and
 has no list of its own of the extensions a registration may carry. Fix: define
 that list and refuse the others before the key is made. Details are with the
 maintainers.
-
-### F-103: A certificate without a subject is refused
-
-`SignCertificate` and `SignIssuerCertificate` refuse a request whose
-certificate would have no subject: one with its names in the subject
-alternative names only, or one signed with a profile that does not take the
-subject of the request. The refusal comes before the signature, from the
-validation of the row (`model.Certificate.Validate`: `invalid subject:
-required`). Such an end-entity certificate is valid X.509 (RFC 5280 section
-4.1.2.6, with a critical subject alternative name), and neither DESIGN.md nor
-the API says whether the service issues it. Decide. Storing it needs: the
-validation of the model to accept a row without a subject; a choice of what
-the `subject` column of `certificate` holds for it (the column is NOT NULL,
-and holds an empty string without a migration); and something else to show
-where a certificate is named by its subject: the lists and the record of a
-certificate in the UI and the CLI, the issue and revocation events, and the
-logs. No index and no filter of a list reads the subject. The certificate of
-a CA keeps its subject: DESIGN.md section 5.2 refuses the request of a
-subordinate without one.
 
 ### F-104: A signing parses the request and verifies its signature twice
 
@@ -243,39 +152,6 @@ verification of the signature of the request; no DB read, no signature of the
 issuer and no key generation is added. Fix: a call of xpki that prepares a
 request once, then previews and signs it, and its use in
 `core.PreviewCertificate` and `core.CheckedCertificate.Sign`.
-
-### F-105: The authorize request and GetProviders answer the same address differently
-
-A login by email that selects no provider is answered by `AuthorizeHandler`
-with HTTP 400 `unsupported IDP`, whatever the reason. `GetProviders` and
-`AuthProvidersHandler` answer HTTP 403 with the reason in the text. For an
-address of a client whose `provider_id` is not the lower-case name of a
-`pb.IDP` value they answer the name of the client, and `AuthorizeHandler`
-HTTP 400. The other answers are the same: an address that is too long, and a
-DB that cannot answer. `Test_AuthorizeHandler_Provider` pins both.
-
-The README ("Login by email") gives the texts of `GetProviders` for the CLI
-and the console alike; the proto and DESIGN.md name no status or text for
-either. The CLI asks for the provider before it opens the browser, so its user
-reads the reason; a client that starts at the authorize request does not.
-
-Decide on one answer, or document the two. To weigh: how much the answer of
-either route should say; what the user of a refused login needs to read; and
-the clients that depend on the status or the text of either route today. The
-README changes with the decision.
-
-### F-111: Metadata of an event that is not UTF-8 is recorded with other text
-
-`Event.Validate` refuses the text and the lengths that the table of the
-events does not hold, and accepts metadata whose names or values are not
-UTF-8: the encoding of the map for the jsonb column replaces such bytes with
-U+FFFD, so the event is recorded with a value it was not given. The row of a
-certificate refuses such metadata (`validateMetadata`). An event does not,
-since most events are written in the background (`TryCreateEvent`), where a
-refused event is lost with a line in the log. No writer is known to give
-such metadata. Decide whether such an event is refused or its metadata is
-recorded in a form that keeps the bytes, and check the writers of the auth,
-orgs and backend services first.
 
 ### F-120: An open of the DB with prefer-standby does not end when no host accepts it
 
@@ -375,19 +251,6 @@ that fails, one for each that works. Fix: name the auth style of each provider
 (a setting of `oauth2client.ClientConfig` in xpki), then answer the OAuth
 errors that are about the client as a failure of the server.
 
-### F-131: A login by email whose MX lookup fails is answered as an address with no provider
-
-`clientForMX` logs a failed lookup of the mail exchangers and returns no
-client, and `providerForEmail` answers Forbidden `no provider for email`
-(`AuthorizeHandler`: HTTP 400 `unsupported IDP`), as for a domain whose mail is
-with no known provider. A resolver that does not answer, or the limit of the
-query (`mxLookupTimeout`), refuses this attempt; the next one asks again. A DB
-that cannot say whether the address is admitted is Unavailable
-(`errLoginUnavailable`), and so is an identity provider that does not answer
-the callback (`idpUnavailable`). To decide, with F-105: whether a lookup that
-failed is Unavailable on each route, and what tells it from a domain without
-mail exchangers (`net.DNSError.IsNotFound`).
-
 ### F-135: A file of the DB connection that is replaced after its check is not seen
 
 The files of the connection to the DB (the ones of the TLS, the file of the
@@ -439,17 +302,6 @@ so a wrong one is the only cause. Fix: check each file as `loadTokenFile` does, 
 give `configloader` a reader with the check (`Expander.ReadFile` has one for
 `file://` only).
 
-### F-145: The log of a login that the identity provider refused on the callback has the description of the request
-
-`CallbackHandler` takes `error` and `error_description` from the request of the
-callback, which the browser of the user sends for the identity provider, and
-`writeOauthError` logs the description as it came (`reason` `login_failed`) and
-passes it on to the redirect URI of the client. The answers of an identity
-provider to the calls of the service are logged by their shape only (the
-endpoint, the status, the size, the class of the failure), and this text is not.
-Fix: log the code when it is one of `oauthErrorCodes` and the length of the
-description. Decision: whether the client still gets the description as it came.
-
 ### F-146: A JSON request with the former name `Types` registers a key provider for every authority type
 
 `RegisterKeyProviderRequest.Types` became `AuthorityTypes` (`pb.CA`,
@@ -461,21 +313,9 @@ list show. The console (`trustyca-ui`) sends the old name until it follows
 (PLAN.md phase 22, step 8). The key `types` of an entry of `ca.key_providers`
 is refused at the start for the same reason.
 
-Question: does the server refuse the old name, or does the console follow before
-a deployment?
-
-Options:
-
-1. Nothing in the server: nothing is deployed, and the console changes with
-   step 8 of phase 22 before a release.
-2. A field `Types` that is marked deprecated in both requests and that the
-   services refuse when it is set, removed once the console has followed.
-3. The JSON of the API refuses every name that it does not know: a change of the
-   contract of all requests, for ROADMAP.md.
-
-Proposed: option 1, with step 8 done before the next release.
-
-Decision: _pending_
+Decision: nothing in the server (2026-12-29). Nothing is deployed, so a change
+of a name of the API breaks no client that is in use; the console follows with
+step 8 of phase 22 of PLAN.md before a release.
 
 ### F-147: An issuer that cannot be built is built again for each lookup
 
@@ -487,3 +327,48 @@ build while it runs, and the next lookup starts another one. Fix: remember the
 failure of a build for a short time, for the version of the row, and forget it
 with `InvalidateIssuer`; F-011 is the same question for a label that is not
 found.
+
+### F-148: An invitation created while its org or project is deleted is kept
+
+`DeactivateOrg` and `DeactivateProject` delete the pending invitations in the
+transaction that sets the status Inactive. `AddMember` reads the status of the
+org and of the project (`getActiveOrg`, `getProject`) in a statement of its
+own, before it creates the invitation: the invitation of a request that read
+the status before the deletion committed, and wrote after it, stays until it
+expires. Both requests are of members of the org, with the roles to invite and
+to delete. Fix: create the invitation in a statement that requires the Active
+status of the org and of the project, or leave the invitations of an Inactive
+one out of `GetUserInvites` and `IsEmailAdmitted`.
+
+### F-149: An issuer whose key provider refuses for good cannot be destroyed
+
+`UpdateIssuer(Status=Destroyed)` removes the key from its provider first and
+commits the status only then (`removeKey`). A provider that removes no keys
+does not stop it, and a key that the provider has no more counts as removed.
+Every other failure is `Unavailable` and leaves the issuer Archived for
+another attempt. A failure that does not pass has no end: credentials without
+the right to remove a key, an account of the provider that was closed, a
+provider that the deployment has no more. The operator can remove the key at
+the provider, and the next attempt completes, but not where the provider cannot
+be asked. `DeleteKeyProvider` refuses a provider while an issuer that is not
+Destroyed names it, so the provider of the org stays too, and the answer keeps
+telling the caller to try again.
+
+Question: how does an issuer leave Archived when its provider will not remove
+or describe its key?
+
+Options:
+
+1. A field of the request by which the caller states that the key is out of
+   reach or was removed at the provider: the status changes without the
+   provider, under the policy of any destruction, and the event says so.
+2. Tell the failures apart: a refusal of the provider is `FailedPrecondition`
+   with its reason, and only a provider that does not answer is `Unavailable`.
+   The issuer stays Archived in both.
+3. As today: the operator restores the access of the provider, or removes the
+   key there.
+
+Proposed: 1 with 2. Destroyed stays a statement about the key, made by the
+provider or by the person who destroys it.
+
+Decision: _pending_

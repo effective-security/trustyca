@@ -162,6 +162,43 @@ func (p *Provider) GetUserOrgs(ctx context.Context, userID uint64) (model.OrgSli
 	return orgs, nil
 }
 
+// DeactivateOrg sets the status of an org Inactive and deletes the pending
+// invitations of the org and of its projects, in one transaction: an
+// invitation ends with its org, so it admits no address to a login and joins
+// nobody to an org that was deleted.
+func (p *Provider) DeactivateOrg(ctx context.Context, id uint64) (*model.Org, error) {
+	tx, err := p.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	defer func() {
+		err := tx.Close()
+		if err != nil {
+			logger.ContextKV(ctx, xlog.ERROR, "reason", "close", "err", err.Error())
+		}
+	}()
+
+	txProvider := tx.(*Provider)
+	res, err := txProvider.UpdateOrg(ctx, &query.UpdateOrgRequest{
+		ID:     id,
+		Status: pb.ItemStatus_Inactive,
+	})
+	if err != nil {
+		return nil, err
+	}
+	// of every scope: the org and its projects
+	_, err = txProvider.DeleteInvite(ctx, &query.DeleteInviteRequest{OrgID: id})
+	if err != nil {
+		return nil, errors.WithMessage(err, "unable to delete the invitations of the org")
+	}
+
+	err = tx.Commit()
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return res, nil
+}
+
 // DeleteOrg deletes an org and all its members
 func (p *Provider) DeleteOrg(ctx context.Context, id uint64) (map[string]int64, error) {
 	defer DbMeasureSince(time.Now())

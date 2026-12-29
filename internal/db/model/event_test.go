@@ -162,13 +162,23 @@ func TestEvent_Validate_Columns(t *testing.T) {
 			},
 		},
 		{
-			// recorded with U+FFFD in the place of the byte
-			name: "metadata that is not UTF-8",
+			// the insert would record U+FFFD in the place of the byte
+			name: "metadata value that is not UTF-8",
 			mod: func(m *model.Event) {
 				m.Metadata = xdb.Metadata{
 					"key": "a\xffb",
 				}
 			},
+			err: "invalid metadata" + notText,
+		},
+		{
+			name: "metadata name that is not UTF-8",
+			mod: func(m *model.Event) {
+				m.Metadata = xdb.Metadata{
+					"k\xffey": "ab",
+				}
+			},
+			err: "invalid metadata" + notText,
 		},
 		{
 			name: "metadata value with a NUL character",
@@ -177,7 +187,7 @@ func TestEvent_Validate_Columns(t *testing.T) {
 					"key": "a\x00b",
 				}
 			},
-			err: "invalid metadata: a NUL character",
+			err: "invalid metadata" + notText,
 		},
 		{
 			name: "metadata name with a NUL character",
@@ -186,7 +196,7 @@ func TestEvent_Validate_Columns(t *testing.T) {
 					"k\x00ey": "ab",
 				}
 			},
-			err: "invalid metadata: a NUL character",
+			err: "invalid metadata" + notText,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

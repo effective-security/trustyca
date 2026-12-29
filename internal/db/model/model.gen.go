@@ -778,9 +778,11 @@ func (p *InviteResult) GetTableInfo() *xdbschema.TableInfo {
 //	idx_issuer_org_project_status: [org_id,project_id,status]
 //	idx_issuer_parent: [parent_id]
 //	idx_issuer_skid: [skid]
+//	idx_issuer_spki: [spki_sha256]
 //	issuer_pkey: PRIMARY UNIQUE [id]
 //	unique_issuer_org_project_label: UNIQUE [org_id,project_id,label,status]
 //	unique_issuer_skid: UNIQUE [skid]
+//	unique_issuer_spki: UNIQUE [spki_sha256]
 //	unique_issuer_upstream: UNIQUE [org_id,skid]
 type Issuer struct {
 	// ID represents 'id' column of 'bigint'
@@ -799,6 +801,8 @@ type Issuer struct {
 	ParentID xdb.ID `db:"parent_id,int8,null,index" json:",omitempty"`
 	// Skid represents 'skid' column of 'character varying'
 	Skid string `db:"skid,varchar,max:64,index" json:",omitempty"`
+	// SpkiSha256 represents 'spki_sha256' column of 'character varying'
+	SpkiSha256 string `db:"spki_sha256,varchar,max:64,index" json:",omitempty"`
 	// Ikid represents 'ikid' column of 'character varying'
 	Ikid string `db:"ikid,varchar,max:64" json:",omitempty"`
 	// SerialNumber represents 'serial_number' column of 'character varying'
@@ -854,6 +858,7 @@ func (m *Issuer) ScanRow(rows xdb.Row) error {
 		&m.Status,
 		&m.ParentID,
 		&m.Skid,
+		&m.SpkiSha256,
 		&m.Ikid,
 		&m.SerialNumber,
 		&m.Subject,

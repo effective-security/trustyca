@@ -140,9 +140,21 @@ func Test_idpFromMX(t *testing.T) {
 			exp:  pb.IDP_Undefined,
 		},
 		{
-			name:   "not_found",
-			err:    &net.DNSError{Err: "no such host", Name: "example.com", IsNotFound: true},
-			expErr: "failed to lookup MX records of example.com: lookup example.com: no such host",
+			// an answer of the DNS: the domain has no mail exchangers
+			name: "not_found",
+			err:  &net.DNSError{Err: "no such host", Name: "example.com", IsNotFound: true},
+			exp:  pb.IDP_Undefined,
+		},
+		{
+			// no answer of the DNS
+			name:   "timeout",
+			err:    &net.DNSError{Err: "i/o timeout", Name: "example.com", IsTimeout: true},
+			expErr: "failed to lookup MX records of example.com: lookup example.com: i/o timeout",
+		},
+		{
+			name:   "server_failure",
+			err:    &net.DNSError{Err: "server misbehaving", Name: "example.com", IsTemporary: true},
+			expErr: "failed to lookup MX records of example.com: lookup example.com: server misbehaving",
 		},
 		{
 			// the resolver drops the invalid records and returns the others

@@ -2,14 +2,17 @@ package pgsql
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
 	"github.com/effective-security/trustyca/internal/db/schema"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/certutil"
 )
 
@@ -62,6 +65,49 @@ func (p *Provider) UpdateProject(ctx context.Context, req *query.UpdateProjectRe
 	res, err := xdb.QueryRow[model.Project](ctx, p, q, qp.Args()...)
 	if err != nil {
 		return nil, query.NotFound(err, schema.ProjectTableInfo.Name, req.ID)
+	}
+	return res, nil
+}
+
+// DeactivateProject sets the status of a project of the org Inactive and
+// deletes its pending invitations, in one transaction: an invitation ends
+// with its project. A project of another org is not found, and nothing
+// changes.
+func (p *Provider) DeactivateProject(ctx context.Context, orgID, id uint64) (*model.Project, error) {
+	tx, err := p.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	defer func() {
+		err := tx.Close()
+		if err != nil {
+			logger.ContextKV(ctx, xlog.ERROR, "reason", "close", "err", err.Error())
+		}
+	}()
+
+	txProvider := tx.(*Provider)
+	res, err := txProvider.UpdateProject(ctx, &query.UpdateProjectRequest{
+		ID:     id,
+		Status: pb.ItemStatus_Inactive,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if res.OrgID.UInt64() != orgID {
+		// the update is rolled back
+		return nil, query.NotFound(sql.ErrNoRows, schema.ProjectTableInfo.Name, id)
+	}
+	_, err = txProvider.DeleteInvite(ctx, &query.DeleteInviteRequest{
+		OrgID:     orgID,
+		ProjectID: id,
+	})
+	if err != nil {
+		return nil, errors.WithMessage(err, "unable to delete the invitations of the project")
+	}
+
+	err = tx.Commit()
+	if err != nil {
+		return nil, errors.WithStack(err)
 	}
 	return res, nil
 }

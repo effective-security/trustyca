@@ -180,7 +180,7 @@ func (s *Service) CallbackHandler() restserver.Handle {
 		}
 
 		if errCode != "" {
-			idpErr := httperror.FromOAuth(errCode, "OAuth provider error: "+cmp.Or(errDescr, errCode))
+			idpErr := idpRefusal(errCode, errDescr)
 			if stErr != nil {
 				// without the state the redirect URI of the client is unknown
 				marshal.WriteJSON(w, r, idpErr)
@@ -538,6 +538,27 @@ var oauthErrorCodes = []string{
 	pb.OAuthErrorInvalidScope,
 	pb.OAuthErrorServerError,
 	pb.OAuthErrorTemporarilyUnavailable,
+}
+
+// idpRefused describes, to the client, a login that the identity provider
+// refused on the callback; the code follows it when it is one of
+// oauthErrorCodes
+const idpRefused = "the identity provider refused the login"
+
+// idpRefusal returns the error of a login whose callback has an error code:
+// the identity provider refused it. The code and the description are text
+// of the request of the callback, which the browser of the user sends and
+// the service cannot check, so neither is passed on or logged as it came.
+// The client gets the code when it is one of oauthErrorCodes, else
+// invalid_request, with a description of this service (idpRefused); the log
+// gets that code and the sizes of what came, in the cause.
+func idpRefusal(code, descr string) *httperror.Error {
+	if !slices.Contains(oauthErrorCodes, code) {
+		return httperror.FromOAuth(pb.OAuthErrorInvalidRequest, idpRefused).
+			WithCause(errors.Errorf("a code of %d bytes that is no OAuth error code, description of %d bytes", len(code), len(descr)))
+	}
+	return httperror.FromOAuth(code, idpRefused+": "+code).
+		WithCause(errors.Errorf("description of %d bytes", len(descr)))
 }
 
 // oauthErrorCode returns the OAuth error code of a failed login: the code of

@@ -211,6 +211,7 @@ func Test_UpstreamIssuers(t *testing.T) {
 		Type:        pb.AuthorityType_Issuing,
 		Status:      pb.IssuerStatus_Pending,
 		Skid:        newUpstreamIssuer(orgB.ID, sub).Skid,
+		SpkiSha256:  keyDigest(sub),
 		Subject:     "CN=Pending Under Upstream,O=trustyca tests",
 		KeyProvider: testKeyProvider,
 		KeyID:       "trustyca/" + orgB.ID.String() + "/0/pending_sub",
@@ -631,6 +632,7 @@ func Test_Upstream_FormerKey(t *testing.T) {
 		Type:        pb.AuthorityType_Intermediate,
 		Status:      pb.IssuerStatus_Pending,
 		Skid:        pendingSkid,
+		SpkiSha256:  keyDigest(l1),
 		Subject:     l1.Cert.Subject.String(),
 		KeyProvider: testKeyProvider,
 		KeyID:       "trustyca/" + orgB.ID.String() + "/0/pending_former",
@@ -649,6 +651,12 @@ func Test_Upstream_FormerKey(t *testing.T) {
 	assert.Equal(t, pending.CsrPem, stored.CsrPem)
 	_, err = provider.GetIssuerBySKID(ctx, row.Skid)
 	assert.ErrorContains(t, err, "record not found", "nothing was stored")
+
+	// the pending issuer has the key, under another identifier: no org has
+	// it as an upstream CA meanwhile
+	assert.Empty(t, registerUpstream(t, orgA.ID, l1))
+	_, err = provider.DeletePendingIssuer(ctx, orgB.ID.UInt64(), pending.ID.UInt64())
+	require.NoError(t, err)
 
 	// while an org has the CA again, the refusal is the one of an upstream CA
 	again := upstreamRow(t, registerUpstream(t, orgA.ID, l1), l1)

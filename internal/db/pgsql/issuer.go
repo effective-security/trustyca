@@ -16,12 +16,13 @@ import (
 
 // RegisterIssuer inserts an issuer that has its key in the deployment. A
 // Pending issuer carries its CSR, any other status its certificate; the
-// label has one Pending and one Active issuer in its scope, and the SKID is
-// unique among the issuers with a key.
-// A key identifier that an org has as an upstream CA fails with
-// ErrIssuerKeyConflict, and one of a former upstream CA with an imported
-// CRL with ErrFormerUpstream; the row of an upstream CA is stored by
-// RegisterUpstreamIssuers. A root issuer requires its anchor, its own
+// label has one Pending and one Active issuer in its scope, and the SKID
+// and the key (spki_sha256) are each unique among the issuers with a key:
+// one issuer has a key, whatever identifier a certificate gives it.
+// A key or a key identifier that an org has as an upstream CA fails with
+// ErrIssuerKeyConflict, and a key identifier of a former upstream CA with
+// an imported CRL with ErrFormerUpstream; the row of an upstream CA is
+// stored by RegisterUpstreamIssuers. A root issuer requires its anchor, its own
 // certificate as a trust anchor of its org, which is registered as
 // RegisterRoot does in the transaction of the insert, so a root issuer is
 // never stored without it; any other issuer takes none. An anchor
@@ -55,7 +56,7 @@ func (p *Provider) RegisterIssuer(ctx context.Context, m *model.Issuer, anchor *
 	defer DbMeasureSince(time.Now())
 
 	return withAuthorityWrite(ctx, p, func(tx *Provider) (*model.Issuer, error) {
-		err := tx.checkIssuerKey(ctx, im.Skid)
+		err := tx.checkIssuerKey(ctx, &im)
 		if err != nil {
 			return nil, err
 		}
@@ -111,6 +112,7 @@ func (p *Provider) registerIssuer(ctx context.Context, im *model.Issuer) (*model
 		im.Status,
 		im.ParentID,
 		im.Skid,
+		im.SpkiSha256,
 		im.Ikid,
 		im.SerialNumber,
 		im.Subject,
@@ -175,9 +177,11 @@ func (p *Provider) UpdateIssuer(ctx context.Context, req *query.UpdateIssuerRequ
 // ActivateIssuer sets the certificate columns of a Pending issuer from the
 // model, clears its CSR and makes it Active. The issuer is reported as not
 // found when it does not exist, is not Pending or is not of the model's org.
-// A certificate whose key identifier an org has as an upstream CA fails
-// with ErrIssuerKeyConflict, and one of a former upstream CA with an imported
-// CRL with ErrFormerUpstream.
+// A certificate whose key or key identifier an org has as an upstream CA
+// fails with ErrIssuerKeyConflict, and one with the key identifier of a
+// former upstream CA with an imported CRL with ErrFormerUpstream. The key
+// of the row (spki_sha256) is set from the certificate, with its key
+// identifier.
 func (p *Provider) ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.Issuer, error) {
 	if m.ID.IsZero() {
 		return nil, errors.New("issuer ID is required")
@@ -195,12 +199,13 @@ func (p *Provider) ActivateIssuer(ctx context.Context, m *model.Issuer) (*model.
 	defer DbMeasureQuerySince(name, time.Now())
 
 	return withAuthorityWrite(ctx, p, func(tx *Provider) (*model.Issuer, error) {
-		err := tx.checkIssuerKey(ctx, im.Skid)
+		err := tx.checkIssuerKey(ctx, &im)
 		if err != nil {
 			return nil, err
 		}
 		res, err := xdb.QueryRow[model.Issuer](ctx, tx, q,
 			im.Skid,
+			im.SpkiSha256,
 			im.Ikid,
 			im.SerialNumber,
 			im.Subject,

@@ -10,7 +10,6 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
-	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
 )
 
@@ -71,8 +70,10 @@ var mxProviders = []struct {
 // idpFromMX returns the identity provider that receives the mail of the
 // domain of the address: the one of its most preferred mail exchanger that
 // belongs to a provider of mxProviders. pb.IDP_Undefined with no error says
-// that the domain has mail exchangers and none of them is of a known
-// provider. The query is bounded by mxLookupTimeout; a nil lookup is the
+// that none of the mail exchangers of the domain is of a known provider, or
+// that the DNS says it has none (net.DNSError.IsNotFound). An error is a DNS
+// that did not answer the question: a resolver that fails or does not answer,
+// or the limit of the query. The query is bounded by mxLookupTimeout; a nil lookup is the
 // resolver of the host.
 func idpFromMX(ctx context.Context, lookup mxLookup, email string) (pb.IDP_Enum, error) {
 	domain, err := emailDomain(email)
@@ -90,6 +91,12 @@ func idpFromMX(ctx context.Context, lookup mxLookup, email string) (pb.IDP_Enum,
 	// the resolver returns the valid records of an answer along with the
 	// error for the ones it dropped: only an answer with no record fails
 	if err != nil && len(records) == 0 {
+		var dnsErr *net.DNSError
+		if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+			// an answer of the DNS: the domain has no mail exchangers, or
+			// is not there
+			return pb.IDP_Undefined, nil
+		}
 		return pb.IDP_Undefined, errors.Wrapf(err, "failed to lookup MX records of %s", domain)
 	}
 
@@ -146,24 +153,24 @@ func (s *Service) mxClients() map[pb.IDP_Enum]*oauth2client.Client {
 }
 
 // clientForMX returns the client of the identity provider that receives the
-// mail of the domain of the address, or nil: the lookup failed, which is
-// logged, the mail is with no known provider, or the provider is not
-// configured or is limited to the domains of its own configuration. The
-// DNS is not asked when no answer selects a client (mxClients).
-func (s *Service) clientForMX(ctx context.Context, email string) *oauth2client.Client {
+// mail of the domain of the address, or nil: the mail is with no known
+// provider, the domain has no mail exchangers, or the provider is not
+// configured or is limited to the domains of its own configuration. A lookup
+// that failed says nothing of the domain: it is errLoginUnavailable
+// (admissionUnavailable), as a DB that cannot say whether the address is
+// admitted, and nothing is remembered for the address, so the next login
+// asks again. The DNS is not asked when no answer selects a client
+// (mxClients).
+func (s *Service) clientForMX(ctx context.Context, email string) (*oauth2client.Client, error) {
 	clients := s.mxClients()
 	if len(clients) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	idp, err := idpFromMX(ctx, s.lookupMX, email)
 	if err != nil {
-		logger.ContextKV(ctx, xlog.WARNING,
-			"reason", "mx_lookup",
-			"email", email,
-			"err", err.Error())
-		return nil
+		return nil, admissionUnavailable(ctx, errors.WithMessage(err, "unable to read the mail exchangers of a login by email"))
 	}
 	// nil for a provider that is not among the clients, and for none
-	return clients[idp]
+	return clients[idp], nil
 }

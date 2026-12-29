@@ -25,7 +25,8 @@ profile and client that names the old one has to change.
 **Not goals**
 
 - A new certificate for the same key. One key has one certificate here
-  (`unique_issuer_skid`).
+  (`unique_issuer_skid`, and `unique_issuer_spki` for a certificate that
+  names the key by another identifier).
 - Two Active issuers under one label, or a share of the signatures for each.
 - A scheduled or automatic renewal, or a reminder before an issuer expires.
 - Bringing an Archived issuer back (section 7).

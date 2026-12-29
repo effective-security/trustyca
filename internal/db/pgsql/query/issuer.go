@@ -28,6 +28,7 @@ func RegisterIssuer(args ...any) (string, string) {
 			Set(schema.Issuer.Status.Name, nil).
 			Set(schema.Issuer.ParentID.Name, nil).
 			Set(schema.Issuer.Skid.Name, nil).
+			Set(schema.Issuer.SpkiSha256.Name, nil).
 			Set(schema.Issuer.Ikid.Name, nil).
 			Set(schema.Issuer.SerialNumber.Name, nil).
 			Set(schema.Issuer.Subject.Name, nil).
@@ -120,6 +121,7 @@ func ActivateIssuer(args ...any) (string, string) {
 		return schema.IssuerTableInfo.
 			Update().
 			Set(schema.Issuer.Skid.Name, nil).
+			Set(schema.Issuer.SpkiSha256.Name, nil).
 			Set(schema.Issuer.Ikid.Name, nil).
 			Set(schema.Issuer.SerialNumber.Name, nil).
 			Set(schema.Issuer.Subject.Name, nil).

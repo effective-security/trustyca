@@ -285,27 +285,28 @@ Table: issuer
 │ 6   │ status          │ integer                  │ int4        │      │     │ YES   │                              │
 │ 7   │ parent_id       │ bigint                   │ int8        │ YES  │     │ YES   │                              │
 │ 8   │ skid            │ character varying        │ varchar     │      │ 64  │ YES   │                              │
-│ 9   │ ikid            │ character varying        │ varchar     │      │ 64  │       │                              │
-│ 10  │ serial_number   │ character varying        │ varchar     │      │ 64  │       │                              │
-│ 11  │ subject         │ character varying        │ varchar     │      │ 260 │       │                              │
-│ 12  │ issuer          │ character varying        │ varchar     │      │ 260 │       │                              │
-│ 13  │ sha256          │ character varying        │ varchar     │      │ 64  │       │                              │
-│ 14  │ not_before      │ timestamp with time zone │ timestamptz │ YES  │     │       │                              │
-│ 15  │ not_after       │ timestamp with time zone │ timestamptz │ YES  │     │ YES   │                              │
-│ 16  │ pem             │ text                     │ text        │      │     │       │                              │
-│ 17  │ chain_pem       │ text                     │ text        │      │     │       │                              │
-│ 18  │ root_pem        │ text                     │ text        │      │     │       │                              │
-│ 19  │ csr_pem         │ text                     │ text        │      │     │       │                              │
-│ 20  │ key_provider_id │ bigint                   │ int8        │ YES  │     │ YES   │ trustyca.key_provider.id     │
-│ 21  │ key_provider    │ character varying        │ varchar     │      │ 64  │       │                              │
-│ 22  │ key_id          │ character varying        │ varchar     │      │ 260 │       │                              │
-│ 23  │ key_protected   │ text                     │ text        │ YES  │     │       │                              │
-│ 24  │ config          │ jsonb                    │ jsonb       │      │     │       │                              │
-│ 25  │ crl_number      │ bigint                   │ int8        │      │     │       │                              │
-│ 26  │ crl_sign        │ boolean                  │ bool        │      │     │       │                              │
-│ 27  │ ca_profile      │ character varying        │ varchar     │      │ 64  │       │                              │
-│ 28  │ created_at      │ timestamp with time zone │ timestamptz │      │     │       │                              │
-│ 29  │ updated_at      │ timestamp with time zone │ timestamptz │      │     │       │                              │
+│ 9   │ spki_sha256     │ character varying        │ varchar     │      │ 64  │ YES   │                              │
+│ 10  │ ikid            │ character varying        │ varchar     │      │ 64  │       │                              │
+│ 11  │ serial_number   │ character varying        │ varchar     │      │ 64  │       │                              │
+│ 12  │ subject         │ character varying        │ varchar     │      │ 260 │       │                              │
+│ 13  │ issuer          │ character varying        │ varchar     │      │ 260 │       │                              │
+│ 14  │ sha256          │ character varying        │ varchar     │      │ 64  │       │                              │
+│ 15  │ not_before      │ timestamp with time zone │ timestamptz │ YES  │     │       │                              │
+│ 16  │ not_after       │ timestamp with time zone │ timestamptz │ YES  │     │ YES   │                              │
+│ 17  │ pem             │ text                     │ text        │      │     │       │                              │
+│ 18  │ chain_pem       │ text                     │ text        │      │     │       │                              │
+│ 19  │ root_pem        │ text                     │ text        │      │     │       │                              │
+│ 20  │ csr_pem         │ text                     │ text        │      │     │       │                              │
+│ 21  │ key_provider_id │ bigint                   │ int8        │ YES  │     │ YES   │ trustyca.key_provider.id     │
+│ 22  │ key_provider    │ character varying        │ varchar     │      │ 64  │       │                              │
+│ 23  │ key_id          │ character varying        │ varchar     │      │ 260 │       │                              │
+│ 24  │ key_protected   │ text                     │ text        │ YES  │     │       │                              │
+│ 25  │ config          │ jsonb                    │ jsonb       │      │     │       │                              │
+│ 26  │ crl_number      │ bigint                   │ int8        │      │     │       │                              │
+│ 27  │ crl_sign        │ boolean                  │ bool        │      │     │       │                              │
+│ 28  │ ca_profile      │ character varying        │ varchar     │      │ 64  │       │                              │
+│ 29  │ created_at      │ timestamp with time zone │ timestamptz │      │     │       │                              │
+│ 30  │ updated_at      │ timestamp with time zone │ timestamptz │      │     │       │                              │
 └─────┴─────────────────┴──────────────────────────┴─────────────┴──────┴─────┴───────┴──────────────────────────────┘
 
 Indexes:
@@ -318,9 +319,11 @@ Indexes:
 │ idx_issuer_org_project_status   │         │        │ org_id, project_id, status        │
 │ idx_issuer_parent               │         │        │ parent_id                         │
 │ idx_issuer_skid                 │         │        │ skid                              │
+│ idx_issuer_spki                 │         │        │ spki_sha256                       │
 │ issuer_pkey                     │ YES     │ YES    │ id                                │
 │ unique_issuer_org_project_label │         │ YES    │ org_id, project_id, label, status │
 │ unique_issuer_skid              │         │ YES    │ skid                              │
+│ unique_issuer_spki              │         │ YES    │ spki_sha256                       │
 │ unique_issuer_upstream          │         │ YES    │ org_id, skid                      │
 └─────────────────────────────────┴─────────┴────────┴───────────────────────────────────┘
 

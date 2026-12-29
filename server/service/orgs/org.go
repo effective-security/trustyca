@@ -92,14 +92,16 @@ func (s *Service) UpdateOrg(ctx context.Context, req *pb.UpdateOrgRequest) (*pb.
 	return org.Pb(), nil
 }
 
-// DeleteOrg deactivates the org selected in the token
+// DeleteOrg deactivates the org selected in the token. The pending
+// invitations of the org and of its projects are deleted with it
+// (db.DeactivateOrg); memberships and the records of the org are kept.
 func (s *Service) DeleteOrg(ctx context.Context, _ *emptypb.Empty) (*pb.Org, error) {
 	orgID, err := tokenOrg(ctx)
 	if err != nil {
 		return nil, err
 	}
 	userID := authctx.FromContext(ctx).UserID()
-	org, err := s.db.UpdateOrg(ctx, &query.UpdateOrgRequest{ID: orgID.UInt64(), Status: pb.ItemStatus_Inactive})
+	org, err := s.db.DeactivateOrg(ctx, orgID.UInt64())
 	if err != nil {
 		return nil, shared.CallError(ctx, err, "failed to update org status")
 	}

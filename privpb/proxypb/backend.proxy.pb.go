@@ -170,7 +170,8 @@ func (s *postproxyBackendClient) ActivateIssuer(ctx context.Context, req *privpb
 }
 
 // UpdateIssuer updates the runtime configuration or the status of an
-// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+// issuer; Destroyed removes its key from the provider first, and fails
+// while the provider does not remove it (CA.UpdateIssuer)
 func (s *proxyBackendServer) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -182,7 +183,8 @@ func (s *proxyBackendServer) UpdateIssuer(ctx context.Context, req *privpb.Updat
 }
 
 // UpdateIssuer updates the runtime configuration or the status of an
-// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+// issuer; Destroyed removes its key from the provider first, and fails
+// while the provider does not remove it (CA.UpdateIssuer)
 func (s *proxyBackendClient) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -194,7 +196,8 @@ func (s *proxyBackendClient) UpdateIssuer(ctx context.Context, req *privpb.Updat
 }
 
 // UpdateIssuer updates the runtime configuration or the status of an
-// issuer; Destroyed removes its key from the provider (CA.UpdateIssuer)
+// issuer; Destroyed removes its key from the provider first, and fails
+// while the provider does not remove it (CA.UpdateIssuer)
 func (s *postproxyBackendClient) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	var res pb.Issuer
 	path := privpb.Backend_UpdateIssuer_FullMethodName
@@ -206,8 +209,8 @@ func (s *postproxyBackendClient) UpdateIssuer(ctx context.Context, req *privpb.U
 }
 
 // SignIssuerCertificate signs the certificate of a subordinate CA whose
-// key is outside the scope with a CA profile of an issuer of the org
-// (CA.SignIssuerCertificate)
+// key is outside the scope with a CA profile of an issuer of the org;
+// a request without a subject is refused (CA.SignIssuerCertificate)
 func (s *proxyBackendServer) SignIssuerCertificate(ctx context.Context, req *privpb.SignIssuerCertificateRequest, opts ...grpc.CallOption) (*pb.IssuerCertificateResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -219,8 +222,8 @@ func (s *proxyBackendServer) SignIssuerCertificate(ctx context.Context, req *pri
 }
 
 // SignIssuerCertificate signs the certificate of a subordinate CA whose
-// key is outside the scope with a CA profile of an issuer of the org
-// (CA.SignIssuerCertificate)
+// key is outside the scope with a CA profile of an issuer of the org;
+// a request without a subject is refused (CA.SignIssuerCertificate)
 func (s *proxyBackendClient) SignIssuerCertificate(ctx context.Context, req *privpb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -232,8 +235,8 @@ func (s *proxyBackendClient) SignIssuerCertificate(ctx context.Context, req *pri
 }
 
 // SignIssuerCertificate signs the certificate of a subordinate CA whose
-// key is outside the scope with a CA profile of an issuer of the org
-// (CA.SignIssuerCertificate)
+// key is outside the scope with a CA profile of an issuer of the org;
+// a request without a subject is refused (CA.SignIssuerCertificate)
 func (s *postproxyBackendClient) SignIssuerCertificate(ctx context.Context, req *privpb.SignIssuerCertificateRequest) (*pb.IssuerCertificateResponse, error) {
 	var res pb.IssuerCertificateResponse
 	path := privpb.Backend_SignIssuerCertificate_FullMethodName
@@ -836,7 +839,8 @@ func (s *postproxyBackendClient) DeleteProfile(ctx context.Context, req *privpb.
 }
 
 // SignCertificate signs a certificate request with the issuer of the
-// profile and registers the certificate (CA.SignCertificate)
+// profile and registers the certificate; a request whose certificate
+// would have no subject is refused (CA.SignCertificate)
 func (s *proxyBackendServer) SignCertificate(ctx context.Context, req *privpb.SignCertificateRequest, opts ...grpc.CallOption) (*pb.CertificateResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -848,7 +852,8 @@ func (s *proxyBackendServer) SignCertificate(ctx context.Context, req *privpb.Si
 }
 
 // SignCertificate signs a certificate request with the issuer of the
-// profile and registers the certificate (CA.SignCertificate)
+// profile and registers the certificate; a request whose certificate
+// would have no subject is refused (CA.SignCertificate)
 func (s *proxyBackendClient) SignCertificate(ctx context.Context, req *privpb.SignCertificateRequest) (*pb.CertificateResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -860,7 +865,8 @@ func (s *proxyBackendClient) SignCertificate(ctx context.Context, req *privpb.Si
 }
 
 // SignCertificate signs a certificate request with the issuer of the
-// profile and registers the certificate (CA.SignCertificate)
+// profile and registers the certificate; a request whose certificate
+// would have no subject is refused (CA.SignCertificate)
 func (s *postproxyBackendClient) SignCertificate(ctx context.Context, req *privpb.SignCertificateRequest) (*pb.CertificateResponse, error) {
 	var res pb.CertificateResponse
 	path := privpb.Backend_SignCertificate_FullMethodName

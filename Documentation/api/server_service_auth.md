@@ -80,7 +80,7 @@ func Factory(server gserver.GServer) any
 Factory returns a factory of the service
 
 <a name="OTCState"></a>
-## type [OTCState](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L339-L344>)
+## type [OTCState](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L356-L361>)
 
 
 
@@ -94,7 +94,7 @@ type OTCState struct {
 ```
 
 <a name="Request"></a>
-## type [Request](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L293-L303>)
+## type [Request](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L310-L320>)
 
 Request specifies Authorization request
 
@@ -113,7 +113,7 @@ type Request struct {
 ```
 
 <a name="Request.Validate"></a>
-### func \(\*Request\) [Validate](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L306>)
+### func \(\*Request\) [Validate](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L323>)
 
 ```go
 func (c *Request) Validate() error
@@ -164,7 +164,7 @@ func (s *Service) AuthProvider(ctx context.Context, provider pb.IDP_Enum) (*oaut
 OAuthConfig returns oauth2client.Config, to be used in tests
 
 <a name="Service.AuthProviderForEmail"></a>
-### func \(\*Service\) [AuthProviderForEmail](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L268>)
+### func \(\*Service\) [AuthProviderForEmail](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L270>)
 
 ```go
 func (s *Service) AuthProviderForEmail(ctx context.Context, email string) (*oauth2client.Client, error)
@@ -174,7 +174,9 @@ AuthProviderForEmail checks if the email is allowed to login, and returns oauth2
 
 The provider of an admitted address \(isEmailAllowedLogin\) is the one whose configuration lists the address or its domain, else the one that receives the mail of the domain \(clientForMX\), when it is configured for every domain.
 
-The admission is asked on every call and is never remembered: an address whose invitation or user is gone is refused by the next call, on every instance, whatever removed it. What the instance remembers is the provider it selected for an address, for emailProviderTTL, so that the DNS is not asked for every login, and the refusal of an address that is not admitted, for refusalTTL or until EmailAdmitted. An admitted address with no provider is resolved again by the next call, so a failure of the DNS does not deny it. Neither does a failure of the DB, which is errLoginUnavailable and not a refusal.
+The admission is asked on every call and is never remembered: an address whose invitation or user is gone is refused by the next call, on every instance, whatever removed it. What the instance remembers is the provider it selected for an address, for emailProviderTTL, so that the DNS is not asked for every login, and the refusal of an address that is not admitted, for refusalTTL or until EmailAdmitted. An admitted address with no provider is resolved again by the next call. A DB or a DNS that cannot answer is errLoginUnavailable, not a refusal, and is not remembered.
+
+A refusal is errLoginRefused, whatever refuses the address \(providerForEmail\).
 
 The address is taken to its one form first \(normalEmail\), however the caller writes it, and that form is what is admitted, selects the provider and is remembered. One longer than the API takes is InvalidArgument \(validLoginEmail\).
 
@@ -208,7 +210,7 @@ func (s *Service) AuthenticateAPIKeyHandler() restserver.Handle
 AuthenticateAPIKeyHandler is the handler for the AuthenticateAPIKey endpoint It is used to authenticate API keys. It expects the following headers: Date: \<timestamp\> Authorization: APIKey \<key\_id\>:\<signature\>
 
 <a name="Service.AuthorizeHandler"></a>
-### func \(\*Service\) [AuthorizeHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L56>)
+### func \(\*Service\) [AuthorizeHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L75>)
 
 ```go
 func (s *Service) AuthorizeHandler() restserver.Handle
@@ -216,7 +218,7 @@ func (s *Service) AuthorizeHandler() restserver.Handle
 
 AuthorizeHandler handles pb.PathForAuthorize.
 
-The provider of the login is the one the request names, else the one of the address in idpuser.email, which is looked up once. A request that selects none is answered unsupportedIDP, whatever the reason, except for an address that is longer than the API takes or that the DB cannot check.
+The provider of the login is the one the request names, else the one of the address in idpuser.email, which is looked up once. An address is answered as GetProviders answers it: one that is refused with loginRefused, one that is longer than the API takes as invalid, and one that the DB or the DNS cannot check as unavailable. A request that selects no provider and has no address is answered unsupportedIDP.
 
 <a name="Service.CallbackHandler"></a>
 ### func \(\*Service\) [CallbackHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L135>)
@@ -255,7 +257,7 @@ func (s *Service) Db() db.OrgsDb
 Db returns OrgsDb for unit tests
 
 <a name="Service.EmailAdmitted"></a>
-### func \(\*Service\) [EmailAdmitted](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L345>)
+### func \(\*Service\) [EmailAdmitted](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/auth_service.go#L386>)
 
 ```go
 func (s *Service) EmailAdmitted(email string)
@@ -264,7 +266,7 @@ func (s *Service) EmailAdmitted(email string)
 EmailAdmitted tells the service that the address may now start a login by email: it was invited, or it is a user. The service forgets that it refused the address; the instances that are not told keep their refusal for refusalTTL at most, or until one of their logins reads the admission from the DB \(isEmailAllowedLogin\), which a remembered refusal keeps from asking. The address can be written in any way: it is taken to its one form \(normalEmail\).
 
 <a name="Service.ExchangeCode"></a>
-### func \(\*Service\) [ExchangeCode](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L1004>)
+### func \(\*Service\) [ExchangeCode](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L1025>)
 
 ```go
 func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest) (*pb.Token, error)
@@ -300,7 +302,7 @@ func (s *Service) GetProviders(ctx context.Context, req *pb.AuthProvidersRequest
 GetProviders returns the list of supported providers
 
 <a name="Service.GetUserInfo"></a>
-### func \(\*Service\) [GetUserInfo](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L836>)
+### func \(\*Service\) [GetUserInfo](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L857>)
 
 ```go
 func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oauth2client.ClientConfig, _ *oauth2.Config, token *oauth2.Token) (*pb.UserInfo, jwt.MapClaims, error)
@@ -455,7 +457,7 @@ func (s *Service) UserinfoHandler() restserver.Handle
 UserinfoHandler returns handler for returning the user info
 
 <a name="State"></a>
-## type [State](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L320-L337>)
+## type [State](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/authorize.go#L337-L354>)
 
 State is OAuth state provided by an authenticating client
 
