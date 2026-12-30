@@ -115,7 +115,8 @@ ca:
   # a process with the backend service, or with the crl_renewal or the
   # key_provider_check task, loads them.
   # The order is the preference: an issuer that names no provider gets the
-  # first one that admits its org and takes its type.
+  # first one that admits its org and takes its type. The name `inmem` is
+  # reserved for the software keys (allow_software_keys).
   key_providers:
     # the online tiers, in the KMS emulator kms1 of the local stack
     - name: issuing

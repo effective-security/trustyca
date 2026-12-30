@@ -767,12 +767,25 @@ func TestLoadKeys_DryRun(t *testing.T) {
 			err:    "ca.key_providers: duplicate key provider name: issuing",
 		},
 		{
-			name: "software_name_taken",
+			// the name of the software keys is not of a provider, also where
+			// the software provider is not in the list: an issuer whose
+			// provider has the name is taken for one with a software key
+			name:   "software_name",
+			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders[1].Name = ca.SoftwareKeyProvider },
+			err:    "ca.key_providers[1]: the name inmem is reserved for the software keys",
+		},
+		{
+			name:   "software_name_padded",
+			change: func(_ *closeFixture, cfg *config.CA) { cfg.KeyProviders[1].Name = " inmem " },
+			err:    "ca.key_providers[1]: the name inmem is reserved for the software keys",
+		},
+		{
+			name: "software_name_with_software_keys",
 			change: func(_ *closeFixture, cfg *config.CA) {
 				cfg.AllowSoftwareKeys = true
 				cfg.KeyProviders[0].Name = ca.SoftwareKeyProvider
 			},
-			err: "ca.key_providers: duplicate key provider name: inmem",
+			err: "ca.key_providers[0]: the name inmem is reserved for the software keys",
 		},
 		{
 			name:   "one_provider_twice",

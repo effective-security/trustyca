@@ -201,7 +201,9 @@ type CryptoProv struct {
 // provider that keeps issuer keys, under the name the API and the issuer
 // rows use, with the authority types and the orgs it is for
 type KeyProvider struct {
-	// Name of the provider: the KeyProvider of a request and of an issuer
+	// Name of the provider: the KeyProvider of a request and of an issuer.
+	// `inmem` is the name of the software keys: an entry with it fails the
+	// start, with or without CA.AllowSoftwareKeys.
 	Name string `json:"name" yaml:"name"`
 
 	// Description of the provider, shown to the admins of an org

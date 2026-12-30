@@ -352,7 +352,9 @@ const (
 	settingKeyProviderPKCS11 = "ca.pkcs11_manufacturers"
 	// with the index and the name of the key provider
 	settingKeyProviderTypes = "ca.key_providers[%d]: %s: `types` is now `authority_types`: rename it, else the provider would take the keys of every authority type"
-	settingDataSource       = "sql.data_source"
+	// with the index of the key provider and the reserved name
+	settingKeyProviderReserved = "ca.key_providers[%d]: the name %s is reserved for the software keys"
+	settingDataSource          = "sql.data_source"
 	// with the name of the parameter of the address
 	settingDataSourceFile = settingDataSource + ": %s"
 	// with the index of the client
@@ -1417,10 +1419,11 @@ func readProfile(file string) ([]byte, error) {
 // checkCA checks what provideCA refuses of the `ca` section before it loads a
 // key provider, and builds nothing that runs: what the prod environment does
 // not allow, the form of what names a folder or a file (the profile catalog
-// and the configuration of each key provider: config.CheckPath), the
-// settings of the key providers of the orgs, the templates of the profile
-// catalog and the public addresses of the issuers. provideCA runs it first,
-// and a dry run runs it alone (DryRun).
+// and the configuration of each key provider: config.CheckPath), a key
+// provider with the name of the software keys, the settings of the key
+// providers of the orgs, the templates of the profile catalog and the public
+// addresses of the issuers. provideCA runs it first, and a dry run runs it
+// alone (DryRun).
 func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb) (*caSettings, error) {
 	if cfg.CA.AllowSoftwareKeys && cfg.Service.Environment == config.EnvironmentProd {
 		return nil, errors.New("ca.allow_software_keys is not allowed in the prod environment: issuer keys must live in a crypto provider")
@@ -1439,6 +1442,11 @@ func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb
 		if len(kc.Types) > 0 {
 			// the name is not checked yet: the index says which entry
 			return nil, errors.Errorf(settingKeyProviderTypes, i, kc.Name)
+		}
+		if strings.TrimSpace(kc.Name) == ca.SoftwareKeyProvider {
+			// also without ca.allow_software_keys: an issuer names its
+			// provider, and one with this name is taken for a software key
+			return nil, errors.Errorf(settingKeyProviderReserved, i, ca.SoftwareKeyProvider)
 		}
 		err = config.CheckPath(fmt.Sprintf(settingKeyProviderConfig, i), kc.Config)
 		if err != nil {
