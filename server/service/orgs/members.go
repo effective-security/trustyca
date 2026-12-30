@@ -284,8 +284,10 @@ func (s *Service) inviteScopeDeleted(ctx context.Context, orgID, projectID xdb.I
 }
 
 // inviteKept returns the answer of a withdrawal that deleted no invitation: a
-// refusal when the address has one of a role that the caller may not grant, and
-// otherwise a success, since none was there
+// success when the address has none, and otherwise a refusal, since one is still
+// pending: of the role that the caller may not grant, or, when the invitation
+// was created or got another role beside the call, one the caller may resolve
+// with another call
 func (s *Service) inviteKept(ctx context.Context, orgID, projectID xdb.ID, email string, roles []pb.Role_Enum) (*emptypb.Empty, error) {
 	invite, err := s.db.GetInviteByOrgAndEmail(ctx, orgID.UInt64(), projectID.UInt64(), email)
 	if err != nil {
@@ -297,8 +299,7 @@ func (s *Service) inviteKept(ctx context.Context, orgID, projectID xdb.ID, email
 	if !slices.Contains(roles, invite.Role) {
 		return nil, inviteRefused(ctx)
 	}
-	// it was created after the withdrawal
-	return &emptypb.Empty{}, nil
+	return nil, preconditionFailed(ctx, "the pending invite changed during the request")
 }
 
 // memberEvent selects the org or project event type for the scope

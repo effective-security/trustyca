@@ -817,12 +817,12 @@ func TestService_DeleteInvite(t *testing.T) {
 	res, err = svc.DeleteInvite(ctx, &pb.DeleteInviteRequest{Email: "invitee@example.com"})
 	require.NoError(t, err)
 	require.NotNil(t, res)
-	// nor does one that was created after the withdrawal
+	// one that was created, or got a role the caller may grant, after the
+	// withdrawal is still pending: that is no success
 	db.EXPECT().DeleteInvite(gomock.Any(), projectScope).Return(model.InviteSlice{}, nil)
 	find(201).Return(projectInvite, nil)
-	res, err = svc.DeleteInvite(ctx, &pb.DeleteInviteRequest{Email: "invitee@example.com", ProjectID: "201"})
-	require.NoError(t, err)
-	require.NotNil(t, res)
+	_, err = svc.DeleteInvite(ctx, &pb.DeleteInviteRequest{Email: "invitee@example.com", ProjectID: "201"})
+	assert.EqualError(t, err, "conflict: the pending invite changed during the request")
 	events.requireNone(t)
 }
 

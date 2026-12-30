@@ -38,14 +38,20 @@ func rawExtension(t *testing.T, id asn1.ObjectIdentifier, value any) csr.X509Ext
 	}
 }
 
-// rawDNSNames returns the value of a subject alternative name extension
-func rawDNSNames(names ...string) []asn1.RawValue {
-	const tagDNSName = 2
+// the tags of the names of a subject alternative name extension
+const (
+	tagDNSName = 2
+	tagURI     = 6
+)
+
+// rawNames returns the value of a subject alternative name extension with
+// names of one kind
+func rawNames(tag int, names ...string) []asn1.RawValue {
 	res := make([]asn1.RawValue, 0, len(names))
 	for _, name := range names {
 		res = append(res, asn1.RawValue{
 			Class: asn1.ClassContextSpecific,
-			Tag:   tagDNSName,
+			Tag:   tag,
 			Bytes: []byte(name),
 		})
 	}
@@ -92,7 +98,7 @@ func TestPreviewCertificate_RequestExtensions(t *testing.T) {
 		{
 			name:    "raw names that are not listed",
 			profile: peerOpen,
-			ext:     rawExtension(t, oid.ExtensionSubjectAltName, rawDNSNames("raw.example.com")),
+			ext:     rawExtension(t, oid.ExtensionSubjectAltName, rawNames(tagDNSName, "raw.example.com")),
 			err:     "extension 2.5.29.17 is not allowed: the profile has to list it in its allowed extensions",
 		},
 		{
@@ -214,33 +220,43 @@ func TestPreviewCertificate_NamePatterns(t *testing.T) {
 		{
 			name: "DNS name of the caller",
 			san:  []string{"peer.example.com", "example.org"},
-			err:  "DNS name does not match the allowed pattern of the profile: example.org",
+			err:  "DNS name 2 does not match the allowed pattern of the profile",
 		},
 		{
 			name: "email of the caller",
 			san:  []string{"ops@example.org"},
-			err:  "email does not match the allowed pattern of the profile: ops@example.org",
+			err:  "email 1 does not match the allowed pattern of the profile",
 		},
 		{
 			name: "URI of the caller",
 			san:  []string{"spiffe://example.org/peer"},
-			err:  "URI does not match the allowed pattern of the profile: spiffe://example.org/peer",
+			err:  "URI 1 does not match the allowed pattern of the profile",
 		},
 		{
 			name: "raw extension",
-			ext:  []csr.X509Extension{rawExtension(t, oid.ExtensionSubjectAltName, rawDNSNames("raw.example.org"))},
-			err:  "DNS name does not match the allowed pattern of the profile: raw.example.org",
+			ext:  []csr.X509Extension{rawExtension(t, oid.ExtensionSubjectAltName, rawNames(tagDNSName, "raw.example.org"))},
+			err:  "DNS name 1 does not match the allowed pattern of the profile",
 		},
 		{
 			name: "raw extension that matches",
-			ext:  []csr.X509Extension{rawExtension(t, oid.ExtensionSubjectAltName, rawDNSNames("raw.example.com"))},
+			ext:  []csr.X509Extension{rawExtension(t, oid.ExtensionSubjectAltName, rawNames(tagDNSName, "raw.example.com"))},
+		},
+		{
+			name: "raw URI that matches",
+			ext:  []csr.X509Extension{rawExtension(t, oid.ExtensionSubjectAltName, rawNames(tagURI, "spiffe://example.com/peer"))},
+		},
+		{
+			// crypto/x509 reads it back with the scheme in lower case
+			name: "raw URI that matches only as it is parsed",
+			ext:  []csr.X509Extension{rawExtension(t, oid.ExtensionSubjectAltName, rawNames(tagURI, "SPIFFE://example.com/peer"))},
+			err:  "URI 1 does not match the allowed pattern of the profile",
 		},
 		{
 			// the names of the caller take the place of those of the request
 			name: "names of the caller over the ones of the request",
 			dns:  []string{"csr.example.com"},
 			san:  []string{"example.org"},
-			err:  "DNS name does not match the allowed pattern of the profile: example.org",
+			err:  "DNS name 1 does not match the allowed pattern of the profile",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

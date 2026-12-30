@@ -32,6 +32,9 @@ const (
 	// one of its resolution
 	otherProfileMsg = "request names a profile other than the resolved one"
 	noProfileMsg    = "profile of the resolution is required"
+	// uriNameTag is the tag of a URI in the subject alternative names
+	// (GeneralName, RFC 5280 section 4.2.1.6)
+	uriNameTag = 6
 )
 
 // ownedExtensions are the extensions the CA writes in a certificate itself,
@@ -87,11 +90,12 @@ func checkRequestExtensions(res *Resolution, extensions []csr.X509Extension) ([]
 // against the patterns of its profile. The authority checks the ones of the
 // certificate request only, before it puts the names of the caller, or a raw
 // extension with names, in their place. It checks the common name itself, after
-// the subject of the caller is applied.
+// the subject of the caller is applied. The refusal has the kind and the place
+// of the name and not its value, which may hold a secret and is logged.
 func checkNamePatterns(profile *authority.CertProfile, crt *x509.Certificate) error {
-	uris := make([]string, 0, len(crt.URIs))
-	for _, uri := range crt.URIs {
-		uris = append(uris, uri.String())
+	uris, err := encodedURIs(crt)
+	if err != nil {
+		return err
 	}
 	for _, names := range []struct {
 		kind    string
@@ -105,13 +109,35 @@ func checkNamePatterns(profile *authority.CertProfile, crt *x509.Certificate) er
 		if names.pattern == nil {
 			continue
 		}
-		for _, value := range names.values {
+		for i, value := range names.values {
 			if !names.pattern.MatchString(value) {
-				return invalidIssuerRequest("%s does not match the allowed pattern of the profile: %s", names.kind, value)
+				return invalidIssuerRequest("%s %d does not match the allowed pattern of the profile", names.kind, i+1)
 			}
 		}
 	}
 	return nil
+}
+
+// encodedURIs returns the URIs of the subject alternative names as the
+// certificate has them. The ones that crypto/x509 parsed may read otherwise:
+// url.URL writes the scheme in lower case and drops an empty fragment.
+func encodedURIs(crt *x509.Certificate) ([]string, error) {
+	raw := certutil.FindExtensionValue(crt.Extensions, oid.ExtensionSubjectAltName)
+	if raw == nil {
+		return nil, nil
+	}
+	var names []asn1.RawValue
+	_, err := asn1.Unmarshal(raw, &names)
+	if err != nil {
+		return nil, invalidIssuerRequest("invalid subject alternative names")
+	}
+	var uris []string
+	for _, name := range names {
+		if name.Class == asn1.ClassContextSpecific && name.Tag == uriNameTag {
+			uris = append(uris, string(name.Bytes))
+		}
+	}
+	return uris, nil
 }
 
 // CertificateRecord is what the record of a certificate has that the
