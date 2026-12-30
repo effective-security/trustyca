@@ -152,12 +152,11 @@ func TestCheckedCertificate_Validity(t *testing.T) {
 				Profile: res.ProfileName,
 			})
 			require.NoError(t, err)
-			time.Sleep(time.Minute)
-			// the issuer signs no validity that starts before the one it
-			// allows now
+			// the validity is the one of the time of the check
+			time.Sleep(authority.MaxPreparedAge + time.Nanosecond)
 			signed, err := checked.Sign(t.Context())
-			require.ErrorIs(t, err, csr.ErrInvalidRequest)
-			assert.ErrorContains(t, err, "is earlier than allowed")
+			require.ErrorIs(t, err, authority.ErrPreparedExpired)
+			assert.NotErrorIs(t, err, csr.ErrInvalidRequest, "the request is not what is wrong")
 			assert.Nil(t, signed)
 		})
 	})

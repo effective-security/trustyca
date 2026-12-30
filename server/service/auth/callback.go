@@ -48,10 +48,9 @@ const (
 	invitationRequired = "you are not invited to any org"
 	// invalidOTC is the answer to a one-time code that is not there
 	invalidOTC = "invalid otc"
-	// otcUnread and otcUnused are the messages of an exchange whose code the
-	// cache did not return, or did not remove
+	// otcUnread is the message of an exchange whose code the cache did not
+	// return
 	otcUnread = "unable to read otc"
-	otcUnused = "unable to use otc"
 	// otcKeyPrefix is the prefix of the cache key of a one-time code, which
 	// ends with the code
 	otcKeyPrefix = "/auth/otc/"
@@ -300,10 +299,9 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 			ClientSecret: o.ClientSecret,
 			RedirectURL:  urlutil.GetPublicEndpointURL(r, pb.PathForAuthCallback).String(),
 			Scopes:       o.Scopes, // TODO: scopes from the state?
-			Endpoint: oauth2.Endpoint{
-				AuthURL:  o.AuthURL,
-				TokenURL: o.TokenURL,
-			},
+			// with the auth style of the provider, when its configuration
+			// names one: an exchange that fails is sent once then
+			Endpoint: prov.Endpoint(),
 		}
 
 		// only an answer of the provider refuses the login: one that does
@@ -1019,9 +1017,12 @@ func isOTC(code string) bool {
 // is read: a code of another form is answered as one that is not there
 // (unknown, used, past its time), which is PermissionDenied. A cache that does
 // not answer refuses nothing: the error is the one of failedCheck, and no
-// token is returned. A code is deleted once it is read and before the verifier
-// is checked, so a later exchange does not find it; a failed read leaves it as
-// it was, for another try until its time ends.
+// token is returned. The cache returns a code and removes it in one operation
+// (cache.Provider.GetAndDelete), before the verifier is checked: of the
+// exchanges of a code, also on two processes at the same time, one gets it. A
+// code that the cache did not remove is there for another try until its time
+// ends; when only the answer of the cache was lost, it is gone and the login
+// starts again.
 func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest) (*pb.Token, error) {
 	if !isOTC(req.Code) {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidOTC)
@@ -1035,7 +1036,7 @@ func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest)
 	// deployment without Redis encodes a value by its type, and a string
 	// does not come back as bytes
 	var data string
-	err := s.cache.Get(ctx, key, &data)
+	err := s.cache.GetAndDelete(ctx, key, &data)
 	// errors.Is of the standard library compares by identity: the one of
 	// cockroachdb also takes another error of the same type and text
 	missing := stderrors.Is(err, cache.ErrNotFound)
@@ -1044,10 +1045,6 @@ func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest)
 	}
 	if missing || data == "" {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidOTC)
-	}
-	err = s.cache.Delete(ctx, key)
-	if err != nil {
-		return nil, failedCheck(ctx, otcCacheError(err), otcUnused)
 	}
 
 	var protectedToken OTCState

@@ -220,17 +220,17 @@ func TestCatalog_Race(t *testing.T) {
 func TestLoadCatalog(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	_, err := ca.LoadCatalog(dir)
+	_, err := ca.LoadCatalog(dir, nil)
 	assert.ErrorContains(t, err, "no profile files in")
 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "server.yaml"), []byte("expiry: 24h\nusages:\n  - signing\n"), 0600))
-	catalog, err := ca.LoadCatalog(dir)
+	catalog, err := ca.LoadCatalog(dir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, catalog.Len())
 
 	// a template that does not validate fails the catalog
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "bad.yaml"), []byte("expiry: 24h\nusages:\n  - flying\n"), 0600))
-	_, err = ca.LoadCatalog(dir)
+	_, err = ca.LoadCatalog(dir, nil)
 	assert.ErrorContains(t, err, "profile bad")
 }
 
@@ -238,7 +238,7 @@ func TestLoadCatalog(t *testing.T) {
 // validates, and each has the one purpose its name says
 func TestCatalog_Dev(t *testing.T) {
 	t.Parallel()
-	catalog, err := ca.LoadCatalog(devCatalogDir)
+	catalog, err := ca.LoadCatalog(devCatalogDir, nil)
 	require.NoError(t, err)
 
 	type shape struct {
@@ -333,7 +333,7 @@ func certOf(t *testing.T, row *model.Issuer) *x509.Certificate {
 func TestCatalog_Hierarchy(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	catalog, err := ca.LoadCatalog(devCatalogDir)
+	catalog, err := ca.LoadCatalog(devCatalogDir, nil)
 	require.NoError(t, err)
 	org := xdbID(1)
 
@@ -423,7 +423,7 @@ func TestCatalog_Hierarchy(t *testing.T) {
 func TestCatalog_Timestamp(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	catalog, err := ca.LoadCatalog(devCatalogDir)
+	catalog, err := ca.LoadCatalog(devCatalogDir, nil)
 	require.NoError(t, err)
 	org := xdbID(1)
 	f.catalogRoot(catalog, org, "root_ca", "root", pb.AuthorityType_Root)
@@ -466,7 +466,7 @@ func findExtension(crt *x509.Certificate, id asn1.ObjectIdentifier) []byte {
 func TestCatalog_Shaken(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	catalog, err := ca.LoadCatalog(devCatalogDir)
+	catalog, err := ca.LoadCatalog(devCatalogDir, nil)
 	require.NoError(t, err)
 	org := xdbID(1)
 	const (

@@ -11,6 +11,10 @@ clients:
     response_type: code
     auth_url: https://github.com/login/oauth/authorize
     token_url: https://github.com/login/oauth/access_token
+    # how the client ID and secret are sent to token_url: header or params (the
+    # body). Without it both are tried, so an exchange that fails is sent twice
+    # and the answer to the second request hides why the first one failed
+    auth_style: params
     userinfo_url: https://api.github.com/user
   - provider_id: google
     client_id: env://TRUSTYCA_GOOGLE_CLIENT_ID
@@ -22,6 +26,7 @@ clients:
     response_type: code
     auth_url: https://accounts.google.com/o/oauth2/v2/auth
     token_url: https://oauth2.googleapis.com/token
+    auth_style: params
     userinfo_url: https://openidconnect.googleapis.com/v1/userinfo
     domains:
       # if domains is set then the caller can not use `google` as provider_id,

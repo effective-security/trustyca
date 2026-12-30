@@ -1,7 +1,6 @@
 package config
 
 import (
-	"io/fs"
 	"slices"
 	"strings"
 
@@ -39,21 +38,33 @@ func ProviderIDs() []string {
 }
 
 // loadOAuth2Config reads the file of the OAuth2 clients as
-// oauth2client.LoadConfig does, with one difference: a file that a value of
-// it names with file:// is read by ReadValueFile, which does not wait for a
-// pipe. The caller checked the file itself (CheckFile).
+// oauth2client.LoadConfig does, with one difference: the file is read by
+// ReadFile, and one that a value of it names with file:// by ReadValueFile,
+// which do not wait for a pipe. The error of the file has the setting and the
+// cause without the name.
 func loadOAuth2Config(file string) (*oauth2client.Config, error) {
 	cfg := new(oauth2client.Config)
 	if file == "" {
 		return cfg, nil
 	}
+	content, err := ReadFile(PathSetting{
+		Name: oauth2ClientsSetting,
+		Path: file,
+	}, MaxFile)
+	if err != nil {
+		return nil, err
+	}
+	err = configloader.UnmarshalData(file, content, cfg)
+	if err != nil {
+		return nil, errors.WithMessage(err, oauth2ClientsSetting)
+	}
 	values := &configloader.Expander{
 		SecretProvider: configloader.SecretProviderInstance,
 		ReadFile:       ReadValueFile,
 	}
-	err := values.UnmarshalAndExpand(file, cfg)
+	err = values.ExpandAll(cfg)
 	if err != nil {
-		return nil, err
+		return nil, errors.WithMessage(err, oauth2ClientsSetting)
 	}
 	return cfg, nil
 }
@@ -65,8 +76,8 @@ func loadOAuth2Config(file string) (*oauth2client.Config, error) {
 // error, and so is a client, enabled or not, whose provider_id is not one of
 // ProviderIDs. An empty file name has no clients, and a name that cannot be a path
 // is refused before it is read (CheckPath), as is a file that is a pipe or a
-// device or longer than MaxFile (CheckFile). The error of a file that cannot
-// be read has the setting and the cause without the name (UnreadPathError):
+// device or longer than MaxFile (ReadFile). The error of a file that cannot
+// be read has the setting and the cause without the name:
 // the file has the secrets of the clients, and one written where its name
 // belongs can be one line.
 func LoadOAuth2Clients(file string) (*oauth2client.Config, error) {
@@ -74,25 +85,9 @@ func LoadOAuth2Clients(file string) (*oauth2client.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = CheckFile(PathSetting{
-		Name: oauth2ClientsSetting,
-		Path: file,
-	}, MaxFile)
-	if err != nil {
-		return nil, err
-	}
 	cfg, err := loadOAuth2Config(file)
 	if err != nil {
-		var perr *fs.PathError
-		if errors.As(err, &perr) && perr.Path == file {
-			return nil, UnreadPathError([]PathSetting{
-				{
-					Name: oauth2ClientsSetting,
-					Path: file,
-				},
-			}, err)
-		}
-		return nil, errors.WithMessage(err, oauth2ClientsSetting)
+		return nil, err
 	}
 	emails := map[string]*oauth2client.ClientConfig{}
 	domains := map[string]*oauth2client.ClientConfig{}

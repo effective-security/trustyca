@@ -25,11 +25,11 @@ type Catalog struct {
 
 // LoadCatalog reads the catalog of a folder: one profile per file, in the
 // YAML shape of the profiles of a ca-config file, named after its template
-// (pbconv.LoadProfiles). A folder without profiles and a template that does
+// (pbconv.LoadProfiles), read with read (nil is os.ReadFile). A folder without profiles and a template that does
 // not validate are errors, so that a deployment starts with the catalog it
 // was given or not at all.
-func LoadCatalog(dir string) (*Catalog, error) {
-	templates, err := pbconv.LoadProfiles(dir)
+func LoadCatalog(dir string, read pbconv.FileReader) (*Catalog, error) {
+	templates, err := pbconv.LoadProfiles(dir, read)
 	if err != nil {
 		return nil, err
 	}

@@ -3,10 +3,7 @@ package ca
 import (
 	"context"
 	"crypto/x509"
-	"encoding/hex"
 	"maps"
-	"math/big"
-	"slices"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -30,9 +27,6 @@ const (
 	// otherProfileMsg refuses a request that names another profile than the
 	// one of its resolution
 	otherProfileMsg = "request names a profile other than the resolved one"
-	// hexValuePrefix starts the value of an extension that is written in
-	// hex (csr.X509Extension.Value)
-	hexValuePrefix = "hex:"
 )
 
 // CertificateRecord is what the record of a certificate has that the
@@ -80,10 +74,11 @@ func (r *CertificateRecord) Row(issuer *authority.Issuer, crt *x509.Certificate,
 // has a NUL character, a label or metadata with one, a validity that is
 // empty once it is encoded, and any other column that the model refuses.
 // The certificate has the subject, the names, the extensions and the
-// validity of the signed one when the issuer signs the validity of the
-// preview (CheckedCertificate.Sign, SubordinateRequest.Pinned), so the row
-// differs from the stored one only in what a signature makes anew: the
-// serial number, the digest and the PEM. What refuses the row is of the
+// validity of the signed one when the issuer signs the preview itself
+// (CheckedCertificate.Sign) or its validity (SubordinateRequest.Pinned), so
+// the row differs from the stored one only in what a signature makes anew:
+// the digest and the PEM, and for a subordinate CA the serial number. What
+// refuses the row is of the
 // request: ErrInvalidIssuerRequest for errors.Is, with the message of the
 // validation, which names the column and not its value. A record, an issuer
 // or a certificate that is missing is an error that is not of the request.
@@ -106,25 +101,24 @@ func (r *CertificateRecord) PreviewRow(issuer *authority.Issuer, crt *x509.Certi
 	return m, nil
 }
 
-// CheckedCertificate is a request of a certificate that PreviewCertificate
-// checked: the row of the certificate the issuer would sign, and what signs
-// that certificate and no other (Sign). It is made by PreviewCertificate
-// only, so no certificate is signed here without a record whose row was
-// checked. It holds the record and the request as they were checked, in
-// copies of its own (ownRequest, ownRecord): what the caller does with its
-// record, with its request or with Row after the check changes neither the
-// certificate that is signed nor its row.
+// CheckedCertificate is a certificate that PreviewCertificate built and
+// checked: its row, and what signs that certificate and no other (Sign). It is
+// made by PreviewCertificate only, so no certificate is signed here without a
+// record whose row was checked. The issuer keeps nothing of the request
+// (authority.Issuer.Prepare), and the record is a copy (ownRecord): what the
+// caller does with its record, with its request or with Row after the check
+// changes neither the certificate that is signed nor its row.
 type CheckedCertificate struct {
 	// Row is the row of the certificate, built without a signature: the
-	// stored one has another serial number, digest and PEM, and is the same
-	// in the rest. It is the caller's: Sign does not read it.
+	// stored one has another digest and PEM, and is the same in the rest,
+	// with the serial number. It is the caller's: Sign does not read it.
 	Row *model.Certificate
 
 	issuer *authority.Issuer
 	// rec is the record that was checked
 	rec CertificateRecord
-	// req is the request that was checked, with the validity of the preview
-	req csr.SignRequest
+	// prepared is the certificate that was checked
+	prepared *authority.PreparedCertificate
 }
 
 // ownRecord returns the record with metadata that no caller holds
@@ -134,49 +128,10 @@ func ownRecord(rec *CertificateRecord) CertificateRecord {
 	return own
 }
 
-// ownRequest returns the request of a certificate with nothing that its
-// caller holds, for a check and a signature that happen at two times: the
-// names, the subject with its names, the serial number and the extensions
-// with their identifiers are copied; the request, the profile and the
-// bounds are values. The typed content of an extension is a value of the
-// caller that has no copy, so it is encoded here, once, and the extension
-// keeps the encoding (csr.X509Extension.GetValue gives the issuer the same
-// bytes for both forms). A content that does not encode refuses the
-// request, also for an extension that the profile would leave out.
-func ownRequest(req csr.SignRequest) (csr.SignRequest, error) {
-	req.SAN = slices.Clone(req.SAN)
-	if req.Subject != nil {
-		subject := *req.Subject
-		subject.Names = slices.Clone(subject.Names)
-		req.Subject = &subject
-	}
-	if req.SerialNumber != nil {
-		req.SerialNumber = new(big.Int).Set(req.SerialNumber)
-	}
-	if req.Extensions == nil {
-		return req, nil
-	}
-	extensions := make([]csr.X509Extension, len(req.Extensions))
-	for i, ext := range req.Extensions {
-		ext.ID = slices.Clone(ext.ID)
-		if ext.Content != nil {
-			der, err := ext.GetValue()
-			if err != nil {
-				return req, &issuerRequestError{cause: errors.WithStack(err)}
-			}
-			ext.Value = hexValuePrefix + hex.EncodeToString(der)
-			ext.Content = nil
-		}
-		extensions[i] = ext
-	}
-	req.Extensions = extensions
-	return req, nil
-}
-
 // PreviewCertificate checks the request of a certificate before its
 // signature and returns the row CheckedCertificate.Sign would return for it,
 // without a signature: the issuer builds the certificate it would sign with
-// the profile of the resolution (authority.Issuer.Preview, which runs the
+// the profile of the resolution (authority.Issuer.Prepare, which runs the
 // code of the signature up to the key), and its row is checked as the DB
 // checks it (PreviewRow). The key of the issuer is not used, no key is made
 // and nothing is read: the public key is the one of the request. A request
@@ -189,15 +144,9 @@ func ownRequest(req csr.SignRequest) (csr.SignRequest, error) {
 // has every profile that was resolved for it, so the request would be
 // signed with a profile that the record does not name.
 //
-// The validity of the preview is the one that is signed (pinnedValidity):
-// the issuer computes a validity from the time of each call, so a signature
-// that computed its own could have another one than the row that was
-// checked, and one that is empty once it is encoded.
-//
-// The record and the request are copied before they are checked
-// (ownRecord, ownRequest), and the copies are what is checked and what
-// Sign signs and records: the map, the slices and the subject the caller
-// gave stay the caller's, and so does the row that is returned.
+// The certificate that is checked is the one that is signed, with its serial
+// number and its validity: the request is parsed and its signature is
+// verified once, here.
 func PreviewCertificate(res *Resolution, rec *CertificateRecord, req csr.SignRequest) (*CheckedCertificate, error) {
 	if res == nil || res.Issuer == nil {
 		return nil, errors.New(noSigningIssuerMsg)
@@ -213,37 +162,32 @@ func PreviewCertificate(res *Resolution, rec *CertificateRecord, req csr.SignReq
 		rec:    ownRecord(rec),
 	}
 	var err error
-	checked.req, err = ownRequest(req)
-	if err != nil {
-		return nil, err
-	}
-	crt, err := checked.issuer.Preview(checked.req)
+	checked.prepared, err = checked.issuer.Prepare(req)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	checked.Row, err = checked.rec.PreviewRow(checked.issuer, crt)
+	checked.Row, err = checked.rec.PreviewRow(checked.issuer, checked.prepared.Certificate())
 	if err != nil {
 		return nil, err
 	}
-	checked.req.NotBefore, checked.req.NotAfter = pinnedValidity(checked.req.NotBefore, crt)
 	return checked, nil
 }
 
-// Sign signs the certificate of the checked request with the issuer and the
-// profile it was checked with, and returns its row, which the caller
-// stores: the row that was checked, with the serial number, the digest and
-// the PEM of the signed certificate. It reads the copies the check made
-// and not Row, which the caller may have changed. The validity is the one
-// of the preview, so the issuer refuses a signature that starts more than
-// half a minute after it, with the words of a NotBefore that is too early:
-// the caller checks the request again. An error the request causes is
-// csr.ErrInvalidRequest for errors.Is; a value that PreviewCertificate did
-// not return is an error and signs nothing.
+// Sign signs the certificate that was checked and returns its row, which the
+// caller stores: the row that was checked, with the digest and the PEM of the
+// signed certificate. It does not read Row, which the caller may have changed.
+//
+// It succeeds once: another call is refused with authority.ErrPreparedSigned,
+// since it would sign a second certificate with the serial number. One that is
+// called more than authority.MaxPreparedAge after the check is refused with
+// authority.ErrPreparedExpired: the caller checks the request again. Neither is
+// an error of the request, and a value that PreviewCertificate did not return
+// is an error too, and signs nothing.
 func (c *CheckedCertificate) Sign(ctx context.Context) (*model.Certificate, error) {
 	if c == nil || c.issuer == nil {
 		return nil, errors.New(noCheckedCertificateMsg)
 	}
-	crt, crtPEM, err := c.issuer.Sign(ctx, c.req)
+	crt, crtPEM, err := c.prepared.Sign(ctx)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

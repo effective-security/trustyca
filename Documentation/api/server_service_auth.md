@@ -181,7 +181,7 @@ A refusal is errLoginRefused, whatever refuses the address \(providerForEmail\).
 The address is taken to its one form first \(normalEmail\), however the caller writes it, and that form is what is admitted, selects the provider and is remembered. One longer than the API takes is InvalidArgument \(validLoginEmail\).
 
 <a name="Service.AuthProvidersHandler"></a>
-### func \(\*Service\) [AuthProvidersHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L98>)
+### func \(\*Service\) [AuthProvidersHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L97>)
 
 ```go
 func (s *Service) AuthProvidersHandler() restserver.Handle
@@ -221,7 +221,7 @@ AuthorizeHandler handles pb.PathForAuthorize.
 The provider of the login is the one the request names, else the one of the address in idpuser.email, which is looked up once. An address is answered as GetProviders answers it: one that is refused with loginRefused, one that is longer than the API takes as invalid, and one that the DB or the DNS cannot check as unavailable. A request that selects no provider and has no address is answered unsupportedIDP.
 
 <a name="Service.CallbackHandler"></a>
-### func \(\*Service\) [CallbackHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L135>)
+### func \(\*Service\) [CallbackHandler](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L134>)
 
 ```go
 func (s *Service) CallbackHandler() restserver.Handle
@@ -266,13 +266,13 @@ func (s *Service) EmailAdmitted(email string)
 EmailAdmitted tells the service that the address may now start a login by email: it was invited, or it is a user. The service forgets that it refused the address; the instances that are not told keep their refusal for refusalTTL at most, or until one of their logins reads the admission from the DB \(isEmailAllowedLogin\), which a remembered refusal keeps from asking. The address can be written in any way: it is taken to its one form \(normalEmail\).
 
 <a name="Service.ExchangeCode"></a>
-### func \(\*Service\) [ExchangeCode](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L1025>)
+### func \(\*Service\) [ExchangeCode](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L1026>)
 
 ```go
 func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest) (*pb.Token, error)
 ```
 
-ExchangeCode returns the token of a login for its one\-time code and the verifier of its challenge. The form of the code is checked before the cache is read: a code of another form is answered as one that is not there \(unknown, used, past its time\), which is PermissionDenied. A cache that does not answer refuses nothing: the error is the one of failedCheck, and no token is returned. A code is deleted once it is read and before the verifier is checked, so a later exchange does not find it; a failed read leaves it as it was, for another try until its time ends.
+ExchangeCode returns the token of a login for its one\-time code and the verifier of its challenge. The form of the code is checked before the cache is read: a code of another form is answered as one that is not there \(unknown, used, past its time\), which is PermissionDenied. A cache that does not answer refuses nothing: the error is the one of failedCheck, and no token is returned. The cache returns a code and removes it in one operation \(cache.Provider.GetAndDelete\), before the verifier is checked: of the exchanges of a code, also on two processes at the same time, one gets it. A code that the cache did not remove is there for another try until its time ends; when only the answer of the cache was lost, it is gone and the login starts again.
 
 <a name="Service.GetAllowedMethods"></a>
 ### func \(\*Service\) [GetAllowedMethods](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/userinfo.go#L209>)
@@ -293,7 +293,7 @@ func (s *Service) GetCallerScope(ctx context.Context, req *emptypb.Empty) (*pb.C
 GetCallerScope returns the caller's resolved scope and the method access rules
 
 <a name="Service.GetProviders"></a>
-### func \(\*Service\) [GetProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L73>)
+### func \(\*Service\) [GetProviders](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L72>)
 
 ```go
 func (s *Service) GetProviders(ctx context.Context, req *pb.AuthProvidersRequest) (*pb.AuthProvidersResponse, error)
@@ -302,7 +302,7 @@ func (s *Service) GetProviders(ctx context.Context, req *pb.AuthProvidersRequest
 GetProviders returns the list of supported providers
 
 <a name="Service.GetUserInfo"></a>
-### func \(\*Service\) [GetUserInfo](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L857>)
+### func \(\*Service\) [GetUserInfo](<https://github.com/effective-security/trustyca/blob/main/server/service/auth/callback.go#L855>)
 
 ```go
 func (s *Service) GetUserInfo(ctx context.Context, idpType pb.IDP_Enum, cl *oauth2client.ClientConfig, _ *oauth2.Config, token *oauth2.Token) (*pb.UserInfo, jwt.MapClaims, error)

@@ -1852,8 +1852,8 @@ func Test_App_DryRun_ServiceSettings(t *testing.T) {
 }
 
 // Test_checkParser covers the listeners that need the token parser: only one with
-// a token method in its identity map is asked about, by the dry run and after a
-// start that failed for the parser, and never before gserver.Start
+// a token method in its identity map is asked about, by the dry run, and a start
+// leaves it to gserver.Start
 func Test_checkParser(t *testing.T) {
 	assert.False(t, parsesTokens(nil))
 	assert.False(t, parsesTokens(new(roles.IdentityMap)))
@@ -1883,37 +1883,6 @@ func Test_checkParser(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, asked)
 
-	// noParser is the text of porto
-	for _, idm := range []*roles.IdentityMap{jwtMap, dpopMap} {
-		_, err = roles.New(idm, nil)
-		require.Error(t, err)
-		assert.True(t, strings.HasSuffix(err.Error(), noParser), "%v", err)
-	}
-
-	// the error of a start is kept when the container has no record of the
-	// parser, or nothing in it, and any other error always
-	other := errors.New("address already in use")
-	missing := errors.New("unable to create roles AuthZ: jwt" + noParser)
-	app := new(App)
-	app.container = dig.New()
-	assert.Equal(t, missing, app.parserError(config.AIAServerName, missing))
-	asks := 0
-	app.container, err = appcontainer.NewContainerFactory(app).
-		WithConfigurationProvider(func() (*config.Configuration, error) {
-			asks++
-			return nil, refused
-		}).
-		CreateContainerWithDependencies()
-	require.NoError(t, err)
-	assert.Equal(t, missing, app.parserError(config.AIAServerName, missing))
-	assert.Zero(t, asks)
-	// the build that gserver.Start makes
-	assert.Error(t, app.invoke(func(jwt.Parser) {}))
-	assert.Equal(t, other, app.parserError(config.AIAServerName, other))
-	err = app.parserError(config.AIAServerName, missing)
-	assert.ErrorIs(t, err, refused)
-	assert.ErrorContains(t, err, "token parser of the aia server: ")
-	assert.Equal(t, 1, asks)
 }
 
 // vendorProvider is a crypto provider of a vendor of the test, whose signing
@@ -1934,9 +1903,8 @@ func (p *vendorProvider) GetKey(context.Context, string) (stdcrypto.PrivateKey, 
 // constructor of the issuer registry registers.
 //
 // An earlier listener whose identity map has no token method changes nothing of
-// it: gserver.Start asks for the parser for that one too, before the vendor is
-// registered, and goes on without it, and the container builds the parser when
-// the listener that needs it asks again.
+// it: gserver.Start does not ask for the parser for that one, whose vendor is not
+// registered yet.
 func Test_App_Start_ParserAfterServices(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
@@ -2044,10 +2012,9 @@ func Test_App_Start_ParserAfterServices(t *testing.T) {
 
 // Test_App_Start_ParserError covers a start that fails for the token parser of a
 // listener without the auth service. It loads the crypto provider of the key of
-// the tokens as often as gserver.Start asks for the parser and no more, since a
-// load is a login: once for each listener with an identity map, up to the one
-// that fails. The error is the one of the last of these loads, while a next one
-// would succeed or fail for another reason.
+// the tokens once, since a load is a login: gserver.Start asks for the parser for the
+// first listener with a token method, and for none before it. The error is the
+// one of that load, while a next one would succeed or fail for another reason.
 func Test_App_Start_ParserError(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
@@ -2055,25 +2022,20 @@ func Test_App_Start_ParserError(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		aia  string
-		// loads is how often a start loads the provider
-		loads int
-		// succeeds is set when a load after these would succeed
+		// succeeds is set when a second load would succeed
 		succeeds bool
 	}{
 		{
 			name:     "next_succeeds",
-			loads:    1,
 			succeeds: true,
 		},
 		{
-			name:  "next_fails",
-			loads: 1,
+			name: "next_fails",
 		},
 		{
 			// the identity map of the first listener has no token method
 			name:     "second_listener",
 			aia:      "aia: {services: [status], identity_map: {debug_logs: true}}, ",
-			loads:    2,
 			succeeds: true,
 		},
 	} {
@@ -2082,7 +2044,7 @@ func Test_App_Start_ParserError(t *testing.T) {
 			loads := 0
 			require.NoError(t, cryptoprov.Register(manufacturer, func(cfg cryptoprov.TokenConfig) (cryptoprov.Provider, error) {
 				loads++
-				if loads <= tc.loads || !tc.succeeds {
+				if loads == 1 || !tc.succeeds {
 					return nil, errors.Errorf("load %d failed", loads)
 				}
 				return &closedProvider{
@@ -2113,9 +2075,9 @@ func Test_App_Start_ParserError(t *testing.T) {
 			})
 			defer func() { assert.NoError(t, app.Close()) }()
 			err := app.Run(nil)
-			assert.Equal(t, tc.loads, loads)
-			assert.ErrorContains(t, err, "token parser of the wfe server: ")
-			assert.EqualError(t, dig.RootCause(err), fmt.Sprintf("crypto_provider.default: load %d failed", tc.loads))
+			assert.Equal(t, 1, loads)
+			assert.ErrorContains(t, err, "identity_map: unable to get the token parser: ")
+			assert.EqualError(t, dig.RootCause(err), "crypto_provider.default: load 1 failed")
 		})
 	}
 }

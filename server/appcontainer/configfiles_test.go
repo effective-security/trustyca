@@ -65,8 +65,7 @@ func longFile(t *testing.T, dir, name string, mode os.FileMode) string {
 	return long
 }
 
-// TestCheckCA_CatalogFiles covers the files of the profile catalog, which a
-// library reads by their names: a pipe or a long file among the profiles
+// TestCheckCA_CatalogFiles covers the files of the profile catalog: a pipe or a long file among the profiles
 // refuses the start and the dry run, with the name of the file, and is not
 // waited for. A file of the folder that is no profile is not looked at.
 func TestCheckCA_CatalogFiles(t *testing.T) {
@@ -83,15 +82,16 @@ func TestCheckCA_CatalogFiles(t *testing.T) {
 	require.NoError(t, endsSoon(t, notes, check))
 
 	pipe := makePipe(t, dir, "client.yml")
+	refused := "ca.profile_catalog: " + dir + ": unable to read profile client: client.yml" + cfgFileWaits
 	err := endsSoon(t, pipe, check)
-	require.EqualError(t, err, "ca.profile_catalog: client.yml"+cfgFileWaits)
+	require.EqualError(t, err, refused)
 	_, err = provideCA(cfg, nil, nil, closing(t))
-	require.EqualError(t, err, "ca.profile_catalog: client.yml"+cfgFileWaits)
+	require.EqualError(t, err, refused)
 	require.NoError(t, os.Remove(pipe))
 
 	longFile(t, dir, "long.yaml", 0o600)
 	err = check()
-	require.EqualError(t, err, "ca.profile_catalog: long.yaml"+fmt.Sprintf(cfgFileLong, config.MaxFile))
+	require.EqualError(t, err, "ca.profile_catalog: "+dir+": unable to read profile long: long.yaml"+fmt.Sprintf(cfgFileLong, config.MaxFile))
 }
 
 // TestCheckCache_Files covers the files of the client_tls of a Redis, which

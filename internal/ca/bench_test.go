@@ -153,8 +153,8 @@ func BenchmarkRegistry_Sign(b *testing.B) {
 
 // BenchmarkPreviewCertificate measures the check of a request before its
 // signature: the certificate the issuer would sign, built without a
-// signature, and the validation of its row. It is what a SignCertificate
-// adds to the cost of BenchmarkRegistry_Sign.
+// signature, and the validation of its row. The signature after it does not
+// parse the request again.
 func BenchmarkPreviewCertificate(b *testing.B) {
 	f, csrPEM := benchFixture(b)
 	orgID := xdb.NewID(1)

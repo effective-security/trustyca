@@ -473,7 +473,7 @@ the rest of phase 24.
 
 | Phase | Content | Design | Needs of `xpki` | Status |
 | ----- | ------- | ------ | ----------------- | ------ |
-| 22    | The vocabulary of the key providers and what an org can register | Section 6 | Nothing new | Steps 1 to 7 done, 2026-12-28; step 8 is the console |
+| 22    | The vocabulary of the key providers and what an org can register | Section 6 | Nothing new | Done: steps 1 to 7 on 2026-12-28, step 8, the console, on 2026-12-29 |
 | 23    | SoftHSM in the local stack and in the container suite | Section 9 | `hsm-tool softhsm install`, there since v2.1.359 | Done, 2026-12-29 |
 | 24    | The reference of a key and its check | Section 7 | Nothing new | Done, 2026-12-29 |
 
@@ -514,13 +514,13 @@ the rest of phase 24.
 7. Tests: the manufacturer of a KMS, a token and the software provider; the
    options with and without `aws_principal`, with the feature off, and for a
    build without a cloud; a vendor name that is refused; the dry run.
-8. Open, and due before a release: a JSON client that still sends `Types`
-   registers a provider of every authority type, since the JSON of the API
-   skips a name that it does not know. The console follows in `trustyca-ui`
-   (kms_isolation.md section 6.3): the
-   manufacturer in the list, the options and their forms in the registration,
-   the fields of a form required only while it is chosen, and a form that is
-   not available shown with its reason.
+8. The console, in `trustyca-ui` (kms_isolation.md section 6.3): the
+   manufacturer and the authority types in the list, with the providers of the
+   deployment beside those of the org, the options and their forms in the
+   registration, the fields of a form required only while it is chosen, and a
+   form that is not available shown with its reason. A JSON client that still
+   sends `Types` registers a provider of every authority type, since the JSON of
+   the API skips a name that it does not know; the console sends the new name.
 
 ### Phase 23: SoftHSM in the local stack and in the container suite
 

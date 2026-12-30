@@ -390,9 +390,9 @@ func TestCheckFolder(t *testing.T) {
 }
 
 // TestLoad_NoRegularFile covers the files that the loader of the
-// configuration reads by their names: the configuration file, its hostmap,
-// the overrides that the hostmap names and the one of the caller, and a file
-// that a value names with file://. A pipe in the place of one is refused,
+// configuration reads: the configuration file, its hostmap, the override that
+// the hostmap names for the host and the one of the caller, and a file that a
+// value names with file://. A pipe in the place of one is refused,
 // and not waited for.
 func TestLoad_NoRegularFile(t *testing.T) {
 	t.Parallel()
@@ -463,8 +463,13 @@ func TestLoad_NoRegularFile(t *testing.T) {
 		cfgFile, pipe := folder(t, valid)
 		hostmap := "---\noverride:\n  no-such-host: missing.yaml\n  other-host: " + pipeName + "\n"
 		require.NoError(t, os.WriteFile(cfgFile+".hostmap", []byte(hostmap), 0o600))
-		_, err := load(t, pipe, cfgFile, "")
-		require.ErrorContains(t, err, "configuration hostmap: override of other-host"+fileWaits)
+		err := returns(t, pipe, func() error {
+			return config.LoadForHostName(cfgFile, "other-host", new(config.Configuration))
+		})
+		require.ErrorContains(t, err, "configuration hostmap: override of the host"+fileWaits)
+		// the override of another host is not read
+		_, err = load(t, pipe, cfgFile, "")
+		require.NoError(t, err)
 	})
 
 	t.Run("the file of a value", func(t *testing.T) {

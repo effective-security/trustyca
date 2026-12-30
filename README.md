@@ -79,7 +79,9 @@ the deployment ([etc/dev/infra](etc/dev/infra/README.md)). They are ML-DSA
   (`signature_algorithms_cert`), and OpenSSL then refuses to present a
   certificate that an ML-DSA CA issued.
 - Redis requires a client certificate and the password. The service presents
-  the ML-DSA `trustyca_client` (`cache.redis.client_tls`).
+  the ML-DSA `trustyca_client` (`cache.redis.client_tls`). A Redis of your
+  own is version 6.2 or later, and its ACL admits `GETDEL`: every login of a
+  bearer client needs it, and the start does not check for it.
 - PostgreSQL authenticates every role with its password (`scram-sha-256`,
   `sql/trustycadb/pg_hba.conf`). It does not require a client certificate,
   but refuses one that the infrastructure root did not issue; the service
@@ -333,7 +335,10 @@ A database or a resolver that does not answer is not a refusal: the login is
 
 A client of `auth.oauth2_clients` has one of the provider IDs `github`,
 `gitlab`, `google` and `local`, in lower case: the server does not start with
-another.
+another. Its `auth_style` says how the token endpoint takes the client ID and
+secret: `header` (HTTP Basic) or `params` (the body of the request). Set it: a
+client without one tries both, so a code exchange that fails is sent twice, and
+a client that the provider refuses looks like a refused login.
 
 The server compares an address in lower case, without the white space around
 it, however it is typed. A domain of `auth.allowed_domains` and the `emails`

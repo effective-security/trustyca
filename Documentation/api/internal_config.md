@@ -181,7 +181,7 @@ CheckRoles refuses an identity map that does not give the roles it lists: one wi
 The aws map may have the short form of an identity \(account:type/name\) and a full ARN of it under different roles. The listener looks for the short form first, so the role is always the one of the short form, and the entry with the ARN is not used.
 
 <a name="DefaultFactory"></a>
-## func [DefaultFactory](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L36>)
+## func [DefaultFactory](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L34>)
 
 ```go
 func DefaultFactory() (*configloader.Factory, error)
@@ -190,31 +190,31 @@ func DefaultFactory() (*configloader.Factory, error)
 DefaultFactory returns default configuration factory
 
 <a name="LoadForHostName"></a>
-## func [LoadForHostName](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L75>)
+## func [LoadForHostName](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L73>)
 
 ```go
 func LoadForHostName(configFile, hostnameOverride string, config any) error
 ```
 
-LoadForHostName will load the configuration from the named config file for specified host name, apply any overrides, and resolve relative directory locations. The files are checked before they are read \(checkConfigFiles\), and a file that a value names with file:// is read by ReadValueFile.
+LoadForHostName will load the configuration from the named config file for specified host name, apply any overrides, and resolve relative directory locations. The files are checked as they are read \(configReader\), and a file that a value names with file:// is read by ReadValueFile.
 
 <a name="LoadOAuth2Clients"></a>
-## func [LoadOAuth2Clients](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L72>)
+## func [LoadOAuth2Clients](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L83>)
 
 ```go
 func LoadOAuth2Clients(file string) (*oauth2client.Config, error)
 ```
 
-LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients, with their emails and domains in the form of NormalEmail, however the file writes them: oauth2client.Provider compares them exactly with the address of a login. Two enabled clients that list one entry, in whatever spelling, are an error, and so is a client, enabled or not, whose provider\_id is not one of ProviderIDs. An empty file name has no clients, and a name that cannot be a path is refused before it is read \(CheckPath\), as is a file that is a pipe or a device or longer than MaxFile \(CheckFile\). The error of a file that cannot be read has the setting and the cause without the name \(UnreadPathError\): the file has the secrets of the clients, and one written where its name belongs can be one line.
+LoadOAuth2Clients returns the clients of the file of Auth.OAuth2Clients, with their emails and domains in the form of NormalEmail, however the file writes them: oauth2client.Provider compares them exactly with the address of a login. Two enabled clients that list one entry, in whatever spelling, are an error, and so is a client, enabled or not, whose provider\_id is not one of ProviderIDs. An empty file name has no clients, and a name that cannot be a path is refused before it is read \(CheckPath\), as is a file that is a pipe or a device or longer than MaxFile \(ReadFile\). The error of a file that cannot be read has the setting and the cause without the name: the file has the secrets of the clients, and one written where its name belongs can be one line.
 
 <a name="LoadWithOverride"></a>
-## func [LoadWithOverride](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L97>)
+## func [LoadWithOverride](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L91>)
 
 ```go
 func LoadWithOverride(configFile, configOverride string, config any, sc configloader.SecretProvider) error
 ```
 
-LoadWithOverride will load the configuration from the named config and optional override file. The files are checked before they are read \(checkConfigFiles\), and a file that a value names with file:// is read by ReadValueFile: a start and a dry run wait for no pipe, and read no file that does not end.
+LoadWithOverride will load the configuration from the named config and optional override file. The files are checked as they are read \(configReader\), and a file that a value names with file:// is read by ReadValueFile: a start and a dry run wait for no pipe, and read no file that does not end.
 
 <a name="LowerHost"></a>
 ## func [LowerHost](<https://github.com/effective-security/trustyca/blob/main/internal/config/redirect.go#L36>)
@@ -235,7 +235,7 @@ func MapsEmails(m *roles.JWTIdentityMap) bool
 MapsEmails reports whether a login method gives roles by the email of a token: it is enabled, and its role claim is the email, which is the default of the listener \(roles.New\) too.
 
 <a name="NormalEmail"></a>
-## func [NormalEmail](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L22>)
+## func [NormalEmail](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L21>)
 
 ```go
 func NormalEmail(email string) string
@@ -244,7 +244,7 @@ func NormalEmail(email string) string
 NormalEmail returns the one form in which the service compares an email address or the domain of one: in lower case, without the white space around it. A login by email takes its address to it. The addresses of tokens, users and invitations are in lower case; one that comes from an identity provider is not trimmed.
 
 <a name="ProviderIDs"></a>
-## func [ProviderIDs](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L30>)
+## func [ProviderIDs](<https://github.com/effective-security/trustyca/blob/main/internal/config/email.go#L29>)
 
 ```go
 func ProviderIDs() []string
@@ -470,7 +470,7 @@ type Configuration struct {
 ```
 
 <a name="Load"></a>
-### func [Load](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L62>)
+### func [Load](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L60>)
 
 ```go
 func Load(configFile string) (*Configuration, error)

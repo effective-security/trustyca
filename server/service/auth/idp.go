@@ -110,7 +110,7 @@ var logMediaTypes = []string{
 // code exchange. Any other one is otherText: add a code here to see it.
 var oauthErrors = []string{
 	pb.OAuthErrorInvalidRequest,
-	"invalid_client",
+	oauthInvalidClient,
 	"invalid_grant",
 	pb.OAuthErrorUnauthorizedClient,
 	"unsupported_grant_type",
@@ -126,10 +126,26 @@ var oauthErrors = []string{
 	"invalid_dpop_proof",
 	"use_dpop_nonce",
 	"bad_verification_code",
-	"incorrect_client_credentials",
+	githubInvalidClient,
 	"redirect_uri_mismatch",
 	"unverified_user_email",
 	"slow_down",
+}
+
+const (
+	// oauthInvalidClient is the code of RFC 6749 section 5.2 for a client
+	// that the token endpoint does not accept, and githubInvalidClient the
+	// one that GitHub has for it
+	oauthInvalidClient  = "invalid_client"
+	githubInvalidClient = "incorrect_client_credentials"
+)
+
+// clientErrors are the OAuth error codes with which a token endpoint refuses
+// the client and not the code of an exchange (clientRefused)
+var clientErrors = []string{
+	oauthInvalidClient,
+	githubInvalidClient,
+	pb.OAuthErrorUnauthorizedClient,
 }
 
 // libraryFailures are the texts with which golang.org/x/oauth2 starts the
@@ -513,7 +529,7 @@ func exchangeCode(ctx context.Context, client *http.Client, conf *oauth2.Config,
 	// the exchange uses the client of the context
 	token, err := conf.Exchange(context.WithValue(ctx, oauth2.HTTPClient, exchangeClient(client)), code)
 	if err != nil {
-		return nil, exchangeFailure(ctx, conf.Endpoint.TokenURL, err)
+		return nil, exchangeFailure(ctx, conf.Endpoint, err)
 	}
 	if !token.Valid() {
 		return nil, idpUnavailable(ctx,
@@ -571,8 +587,9 @@ func (e *answerTooLongError) Error() string {
 //
 // It is the transport of one exchange, and after an answer that is longer
 // than the limit it sends nothing more and fails every request with the error
-// of that answer: the library sends an exchange that failed again, with the
-// credentials of the client in the body (oauth2.AuthStyleAutoDetect), and
+// of that answer: for a provider whose auth style is not configured
+// (oauth2.AuthStyleAutoDetect) the library sends an exchange that failed again,
+// with the credentials of the client in the body, and
 // the provider, which spent the code for the answer that was too long, would
 // refuse the second request. The exchange had an answer that is none, which
 // is Unavailable, and not that refusal.
@@ -623,7 +640,9 @@ func (b *boundedAnswers) RoundTrip(req *http.Request) (*http.Response, error) {
 //
 //   - an *oauth2.RetrieveError that carries an OAuth error code is an answer
 //     of the provider that refuses the exchange (grantRefused): Forbidden,
-//     access_denied on the redirect URI;
+//     access_denied on the redirect URI, or, when it refuses the client of
+//     this service and not the code (clientRefused), a failure of the server:
+//     HTTP 500, server_error, which the operator has to fix;
 //   - an *oauth2.RetrieveError of another kind is an answer that refuses
 //     nothing: a failure of the provider (HTTP 5xx, 429, 408, the codes
 //     server_error and temporarily_unavailable), or a status that is not a
@@ -649,7 +668,8 @@ func (b *boundedAnswers) RoundTrip(req *http.Request) (*http.Response, error) {
 // failure and the types of the error (callFailure). Nothing of the provider
 // is in it, so nothing of the request that a provider repeats is: the code
 // and the secret of the client need no replacement.
-func exchangeFailure(ctx context.Context, tokenURL string, err error) error {
+func exchangeFailure(ctx context.Context, endpoint oauth2.Endpoint, err error) error {
+	tokenURL := endpoint.TokenURL
 	var answer *oauth2.RetrieveError
 	if !stderrors.As(err, &answer) {
 		cause := callFailure(callToken, tokenURL, err)
@@ -671,6 +691,9 @@ func exchangeFailure(ctx context.Context, tokenURL string, err error) error {
 	}
 	cause := exchangeAnswer(tokenURL, answer)
 	if grantRefused(answer) {
+		if clientRefused(endpoint.AuthStyle, answer) {
+			return httperror.Unexpected(exchangeUnavailable).WithCause(cause).WithContext(ctx)
+		}
 		return httperror.Forbidden(exchangeRefused).WithCause(cause).WithContext(ctx)
 	}
 	return idpUnavailable(ctx, cause, exchangeUnavailable)
@@ -685,11 +708,8 @@ func exchangeFailure(ctx context.Context, tokenURL string, err error) error {
 // to the exchange, which follows none (exchangeClient), whatever its body
 // says.
 //
-// Every other code refuses the login, not only invalid_grant: the library
-// tries both ways of sending the credentials of the client for every exchange
-// (oauth2.AuthStyleAutoDetect, and the oauth2.Config of a login is new) and
-// returns the error of the second one, which for a code that is not valid may
-// be another code, as invalid_client, of a provider that takes one way only.
+// Every other code refuses the login, not only invalid_grant. Which of them
+// are about the client and not about the code, clientRefused tells.
 func grantRefused(answer *oauth2.RetrieveError) bool {
 	switch answer.ErrorCode {
 	case "", pb.OAuthErrorServerError, pb.OAuthErrorTemporarilyUnavailable:
@@ -702,6 +722,20 @@ func grantRefused(answer *oauth2.RetrieveError) bool {
 	return status < http.StatusInternalServerError &&
 		status != http.StatusTooManyRequests &&
 		status != http.StatusRequestTimeout
+}
+
+// clientRefused reports whether an answer that refuses an exchange
+// (grantRefused) refuses the client of this service, with one of
+// clientErrors: its ID or its secret is wrong, or it may not do this. The user
+// cannot fix that with another login.
+//
+// It is known only for a provider whose auth style is configured. For the
+// others the library tries both ways of sending the credentials of the client
+// for every exchange (oauth2.AuthStyleAutoDetect, and the oauth2.Config of a
+// login is new) and returns the error of the second one, which for a code that
+// is not valid may be invalid_client, of a provider that takes one way only.
+func clientRefused(style oauth2.AuthStyle, answer *oauth2.RetrieveError) bool {
+	return style != oauth2.AuthStyleAutoDetect && slices.Contains(clientErrors, answer.ErrorCode)
 }
 
 // answerStatus returns the HTTP status of the answer of a token endpoint

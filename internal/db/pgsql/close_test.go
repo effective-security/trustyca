@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"fmt"
+	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -14,6 +17,7 @@ import (
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/pgsql"
 	"github.com/effective-security/trustyca/tests/testutils"
+	"github.com/effective-security/x/configloader"
 	"github.com/effective-security/x/flake"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
@@ -32,6 +36,38 @@ func openProvider(t *testing.T) db.Provider {
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, p.Close(), "closed again") })
 	return p
+}
+
+// TestNew_MigrationConnection opens the DB with its migrations and closes it:
+// the connection of the migrations goes back to the pool, and is not left open
+// after the close
+func TestNew_MigrationConnection(t *testing.T) {
+	cfg, err := testutils.LoadConfig("UNIT_TEST")
+	require.NoError(t, err)
+	source, err := configloader.ResolveValue(cfg.SQL.DataSource)
+	require.NoError(t, err)
+	u, err := url.Parse(strings.TrimSpace(source))
+	require.NoError(t, err)
+	name := fmt.Sprintf("migrations-%d", flake.DefaultIDGenerator.NextID())
+	params := u.Query()
+	params.Set("application_name", name)
+	u.RawQuery = params.Encode()
+
+	observer := openProvider(t)
+	connections := func() int {
+		var count int
+		require.NoError(t, observer.DB().QueryRowContext(ctx,
+			"SELECT count(*) FROM pg_stat_activity WHERE application_name = $1", name).Scan(&count))
+		return count
+	}
+	p, err := db.New(u.String(), cfg.SQL.MigrationsDir, 0, 0, flake.DefaultIDGenerator)
+	require.NoError(t, err)
+	pool := p.DB().(*sql.DB)
+	require.NoError(t, pool.PingContext(ctx))
+	assert.Zero(t, pool.Stats().InUse, "taken from the pool and not returned")
+	require.NoError(t, p.Close())
+	// the server ends the session of a closed connection a little later
+	assert.Eventually(t, func() bool { return connections() == 0 }, 10*time.Second, 10*time.Millisecond)
 }
 
 // TestProvider_Close_Concurrent closes a provider while goroutines begin
