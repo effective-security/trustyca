@@ -42,7 +42,7 @@ const csrPEMType = "CERTIFICATE REQUEST"
 // them (core.PreviewCertificate, checkIssued): a request whose certificate
 // the profile or the row refuses is an invalid argument, and nothing is
 // signed, counted as issued or stored for it. The check uses no key and
-// reads nothing, and the issuer signs the validity that was checked
+// reads nothing, and the issuer signs the certificate that was checked
 // (core.CheckedCertificate.Sign). After it, the registration fails only on
 // what the database alone knows: a certificate that is registered already,
 // an org or a project that was removed since, or a database that does not

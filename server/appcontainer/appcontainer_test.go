@@ -4,13 +4,13 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -18,8 +18,10 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver"
 	"github.com/effective-security/porto/pkg/cache"
+	"github.com/effective-security/porto/pkg/revocation"
 	"github.com/effective-security/porto/pkg/tasks"
 	"github.com/effective-security/porto/pkg/tlsconfig"
+	"github.com/effective-security/porto/xhttp/httperror"
 	"github.com/effective-security/trustyca/api/client"
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
@@ -2087,166 +2089,6 @@ func TestCheckCache(t *testing.T) {
 	assert.NoError(t, checkRedis(valid.Redis))
 }
 
-// TestParserFailure covers the record of why the token parser was not built: it
-// has the error of the last call of the constructor that failed, of the parser or
-// of what the parser takes, and nothing once that one succeeded. The container
-// calls the constructors as it does without the record: one that failed again,
-// each time its types are asked for again, and reading the record none.
-func TestParserFailure(t *testing.T) {
-	var calls []string
-	// the errors of the next calls, by the constructor
-	results := make(map[string][]error)
-	call := func(name string) error {
-		calls = append(calls, name)
-		next := results[name]
-		if len(next) == 0 {
-			return nil
-		}
-		results[name] = next[1:]
-		return next[0]
-	}
-	newContainer := func() *dig.Container {
-		container, err := NewContainerFactory(nil).
-			WithConfigurationProvider(func() (*config.Configuration, error) {
-				return new(config.Configuration), nil
-			}).
-			WithDataprotectionProvider(func() (dataprotection.Provider, error) { return nil, nil }).
-			WithCacheProvider(func(*config.Configuration, CloseRegistrator) (cache.Provider, error) {
-				return nil, call("cache")
-			}).
-			WithCryptoProvider(func(*config.Configuration, CloseRegistrator) (*cryptoprov.Crypto, error) {
-				return nil, call("crypto")
-			}).
-			WithJwtProvider(func(*config.Configuration, dataprotection.Provider, cache.Provider, *cryptoprov.Crypto) (jwt.Parser, jwt.Signer, error) {
-				return nil, nil, call("jwt")
-			}).
-			WithOAuth2ClientsProvider(func(*config.Configuration) (*oauth2client.Provider, error) {
-				return nil, call("clients")
-			}).
-			CreateContainerWithDependencies()
-		require.NoError(t, err)
-		return container
-	}
-	recorded := func(container *dig.Container) error {
-		var res error
-		require.NoError(t, container.Invoke(func(failure *ParserFailure) {
-			res = failure.Err()
-		}))
-		return res
-	}
-	parser := func(jwt.Parser) {}
-	container := newContainer()
-	other := newContainer()
-	assert.NoError(t, recorded(container))
-
-	first, second, third := errors.New("first"), errors.New("second"), errors.New("third")
-	results["cache"] = []error{first}
-	results["crypto"] = []error{first, second}
-	results["jwt"] = []error{third}
-	results["clients"] = []error{errors.New("clients")}
-	for i, step := range []struct {
-		ask   any
-		calls []string
-		// err is what the request returns, and recorded what the record has then
-		err      error
-		recorded error
-	}{
-		{
-			ask:      parser,
-			calls:    []string{"cache"},
-			err:      first,
-			recorded: first,
-		},
-		{
-			// not for the parser
-			ask:      func(*oauth2client.Provider) {},
-			calls:    []string{"clients"},
-			err:      results["clients"][0],
-			recorded: first,
-		},
-		{
-			ask:      parser,
-			calls:    []string{"cache", "crypto"},
-			err:      first,
-			recorded: first,
-		},
-		{
-			ask:      func(jwt.Signer) {},
-			calls:    []string{"crypto"},
-			err:      second,
-			recorded: second,
-		},
-		{
-			ask:      parser,
-			calls:    []string{"crypto", "jwt"},
-			err:      third,
-			recorded: third,
-		},
-		{
-			ask:   parser,
-			calls: []string{"jwt"},
-		},
-		{
-			ask: parser,
-		},
-	} {
-		calls = nil
-		err := container.Invoke(step.ask)
-		assert.Equal(t, step.err, dig.RootCause(err), "step %d", i)
-		got := recorded(container)
-		assert.Equal(t, step.recorded, dig.RootCause(got), "step %d", i)
-		if step.recorded != nil && step.recorded == step.err {
-			assert.ErrorContains(t, err, got.Error(), "step %d: the record is not of the request", i)
-		}
-		assert.Equal(t, step.calls, calls, "step %d", i)
-	}
-	// the record is of one container
-	assert.NoError(t, recorded(other))
-}
-
-// TestParserFailure_Parallel covers the lock of the record
-func TestParserFailure_Parallel(t *testing.T) {
-	failure := new(ParserFailure)
-	refused := errors.New("refused")
-	var wg sync.WaitGroup
-	for i := range 8 {
-		record := failure.record(i)
-		wg.Go(func() {
-			for range 100 {
-				record(dig.CallbackInfo{Error: refused})
-				err := failure.Err()
-				assert.True(t, err == nil || errors.Is(err, refused), "%v", err)
-				record(dig.CallbackInfo{})
-			}
-		})
-	}
-	wg.Wait()
-	// the last error was cleared by the constructor that gave it
-	assert.NoError(t, failure.Err())
-}
-
-// TestParserConstructors covers which constructors of the container the record
-// of the token parser is of
-func TestParserConstructors(t *testing.T) {
-	constructors := NewContainerFactory(nil).
-		WithConfigurationProvider(func() (*config.Configuration, error) { return nil, nil }).
-		constructors()
-	var got []reflect.Type
-	for i, called := range parserConstructors(constructors) {
-		if called {
-			got = append(got, reflect.TypeOf(constructors[i]).Out(0))
-		}
-	}
-	assert.ElementsMatch(t, []reflect.Type{
-		reflect.TypeFor[*config.Configuration](),
-		reflect.TypeFor[CloseRegistrator](),
-		reflect.TypeFor[jwt.Parser](),
-		reflect.TypeFor[dataprotection.Provider](),
-		reflect.TypeFor[cache.Provider](),
-		reflect.TypeFor[*cryptoprov.Crypto](),
-	}, got)
-}
-
 // TestLoadTokenFile compares what loadTokenFile returns for a file of a token
 // provider with what jwt.LoadProviderConfig does, whose place it takes
 func TestLoadTokenFile(t *testing.T) {
@@ -2289,4 +2131,52 @@ func TestLoadTokenFile(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, []byte("kid: file://"+long+"\n"), 0600))
 	_, err = loadTokenFile(file)
 	assert.EqualError(t, err, fmt.Sprintf(tokenFileUnresolved, file))
+}
+
+// unreadCache is a cache that does not answer
+type unreadCache struct {
+	cache.Provider
+	err error
+}
+
+func (c *unreadCache) ListKeys(context.Context, string, string, int) ([]string, string, error) {
+	return nil, "", c.err
+}
+
+// TestProvideJwt_Revocation covers a token whose revocation the parser checks:
+// one that was revoked is refused, and one that cannot be checked, since the
+// cache does not answer, is HTTP 503 and not an invalid token
+func TestProvideJwt_Revocation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dp, err := dataprotection.NewSymmetric([]byte("a-seed-of-the-test"))
+	require.NoError(t, err)
+	mem := cache.NewMemoryProvider("/revocation-test")
+	t.Cleanup(func() { _ = mem.Close() })
+	cfg := new(config.Configuration)
+	parser, signer, err := provideJwt(cfg, dp, mem, nil)
+	require.NoError(t, err)
+	claims := jwt.MapClaims{
+		"jti": "id-of-the-token",
+		"sub": "1",
+		"exp": time.Now().Add(time.Hour).Unix(),
+	}
+	token, err := signer.Sign(ctx, claims)
+	require.NoError(t, err)
+	_, err = parser.ParseToken(ctx, token, nil)
+	require.NoError(t, err)
+
+	down := errors.New("the cache is down")
+	unread, _, err := provideJwt(cfg, dp, &unreadCache{Provider: mem, err: down}, nil)
+	require.NoError(t, err)
+	_, err = unread.ParseToken(ctx, token, nil)
+	require.ErrorIs(t, err, down)
+	assert.NotErrorIs(t, err, revocation.ErrRevoked)
+	var he *httperror.Error
+	require.True(t, errors.As(err, &he), "an httperror: %v", err)
+	assert.Equal(t, http.StatusServiceUnavailable, he.HTTPStatus)
+
+	require.NoError(t, parser.GetRevocation().Revoke(ctx, token, claims))
+	_, err = parser.ParseToken(ctx, token, nil)
+	require.ErrorIs(t, err, revocation.ErrRevoked)
 }

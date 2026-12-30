@@ -1469,7 +1469,7 @@ func Test_exchangeCode_Secrets(t *testing.T) {
 			},
 		}
 		for _, tc := range tcs {
-			he := requireAnswer(t, exchangeFailure(t.Context(), conf.Endpoint.TokenURL, tc.failure),
+			he := requireAnswer(t, exchangeFailure(t.Context(), conf.Endpoint, tc.failure),
 				http.StatusServiceUnavailable, codes.Unavailable, exchangeUnavailable, append(secrets, "idp.test", "x509")...)
 			assert.Equal(t, "token endpoint "+conf.Endpoint.TokenURL+" did not answer: "+tc.class, he.Cause().Error())
 			// the cause is a text: it has no error of the client in it
@@ -1643,6 +1643,106 @@ func Test_idpUnavailable(t *testing.T) {
 			assert.Equal(t, http.StatusServiceUnavailable, he.HTTPStatus)
 			assert.Equal(t, codes.Unavailable, status.Code(err))
 		})
+	}
+}
+
+// Test_exchangeCode_AuthStyle checks the exchange with a provider whose auth
+// style is configured: one that fails is sent once, with the credentials of the
+// client where the style has them, so the answer of the login is the one to the
+// request that spent the code, and a refusal of the client is a failure of the
+// server. Without a style the exchange is sent twice and its second answer
+// decides, which cannot tell a refusal of the client from one of the code.
+func Test_exchangeCode_AuthStyle(t *testing.T) {
+	t.Parallel()
+	const code = "the-code-that-works-once"
+	styles := []oauth2.AuthStyle{oauth2.AuthStyleAutoDetect, oauth2.AuthStyleInHeader, oauth2.AuthStyleInParams}
+	for _, tc := range []struct {
+		name  string
+		first http.HandlerFunc
+		// status is the answer with a style, and msg its message
+		status int
+		rpc    codes.Code
+		msg    string
+		// detected is the answer without one
+		detected int
+	}{
+		{
+			// the first request spends the code, and then fails
+			name:     "failure_that_spends_the_code",
+			first:    answered(http.StatusBadGateway, header.TextPlain, "bad gateway"),
+			status:   http.StatusServiceUnavailable,
+			rpc:      codes.Unavailable,
+			msg:      exchangeUnavailable,
+			detected: http.StatusForbidden,
+		},
+		{
+			name:     "code_refused",
+			first:    answered(http.StatusBadRequest, header.ApplicationJSON, `{"error":"invalid_grant"}`),
+			status:   http.StatusForbidden,
+			rpc:      codes.PermissionDenied,
+			msg:      exchangeRefused,
+			detected: http.StatusForbidden,
+		},
+		{
+			name:     "client_refused",
+			first:    answered(http.StatusUnauthorized, header.ApplicationJSON, `{"error":"invalid_client"}`),
+			status:   http.StatusInternalServerError,
+			rpc:      codes.Internal,
+			msg:      exchangeUnavailable,
+			detected: http.StatusForbidden,
+		},
+		{
+			name:     "client_not_authorized",
+			first:    answered(http.StatusBadRequest, header.ApplicationJSON, `{"error":"unauthorized_client"}`),
+			status:   http.StatusInternalServerError,
+			rpc:      codes.Internal,
+			msg:      exchangeUnavailable,
+			detected: http.StatusForbidden,
+		},
+		{
+			// GitHub answers its errors with HTTP 200
+			name:     "client_refused_by_github",
+			first:    answered(http.StatusOK, header.ApplicationJSON, `{"error":"incorrect_client_credentials"}`),
+			status:   http.StatusInternalServerError,
+			rpc:      codes.Internal,
+			msg:      exchangeUnavailable,
+			detected: http.StatusForbidden,
+		},
+	} {
+		for _, style := range styles {
+			t.Run(fmt.Sprintf("%s/style_%d", tc.name, style), func(t *testing.T) {
+				t.Parallel()
+				endpoint := newTokenEndpoint(t)
+				conf := endpoint.config()
+				conf.Endpoint.AuthStyle = style
+				var spent atomic.Bool
+				endpoint.answer(func(w http.ResponseWriter, r *http.Request) {
+					if spent.Swap(true) {
+						answered(http.StatusBadRequest, header.ApplicationJSON, `{"error":"invalid_grant"}`)(w, r)
+						return
+					}
+					id, secret, inHeader := r.BasicAuth()
+					if !inHeader {
+						id, secret = r.PostFormValue("client_id"), r.PostFormValue("client_secret")
+					}
+					assert.Equal(t, style != oauth2.AuthStyleInParams, inHeader)
+					assert.Equal(t, conf.ClientID, id)
+					assert.Equal(t, conf.ClientSecret, secret)
+					tc.first(w, r)
+				})
+				token, err := exchangeCode(t.Context(), exchangeClientOf(t, idpWait), conf, code)
+				assert.Nil(t, token)
+				if style == oauth2.AuthStyleAutoDetect {
+					var he *httperror.Error
+					require.True(t, errors.As(err, &he), "an httperror: %v", err)
+					assert.Equal(t, tc.detected, he.HTTPStatus)
+					assert.Equal(t, 2, endpoint.requests())
+					return
+				}
+				requireAnswer(t, err, tc.status, tc.rpc, tc.msg, code, conf.ClientSecret)
+				assert.Equal(t, 1, endpoint.requests(), "the code is sent once")
+			})
+		}
 	}
 }
 

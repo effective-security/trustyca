@@ -41,11 +41,10 @@ import (
 )
 
 const (
-	// keyUnavailable, otcUnread and otcUnused are the messages of a login that
-	// the service could not check
+	// keyUnavailable and otcUnread are the messages of a login that the
+	// service could not check
 	keyUnavailable = "failed to read API key"
 	otcUnread      = "unable to read otc"
-	otcUnused      = "unable to use otc"
 	// keyRefused is the one answer to every API key that is refused
 	keyRefused = "forbidden: failed to authenticate API key"
 	otcRefused = "forbidden: invalid otc"
@@ -392,16 +391,16 @@ func Test_AuthenticateAPIKey_Listener(t *testing.T) {
 type otcCache struct {
 	cache.Provider
 
-	mu                     sync.Mutex
-	getErr, setErr, delErr error
-	keys                   []string
+	mu             sync.Mutex
+	getErr, setErr error
+	keys           []string
 }
 
 // fail makes the calls fail with the errors; nil is a call that works
-func (c *otcCache) fail(get, set, del error) {
+func (c *otcCache) fail(get, set error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.getErr, c.setErr, c.delErr = get, set, del
+	c.getErr, c.setErr = get, set
 }
 
 // failure returns the error of a call for the key
@@ -412,12 +411,17 @@ func (c *otcCache) failure(err *error, key string) error {
 	return errors.Wrapf(*err, "failed to call key: %s", key)
 }
 
-func (c *otcCache) Get(ctx context.Context, key string, v any) error {
+func (c *otcCache) GetAndDelete(ctx context.Context, key string, v any) error {
 	err := c.failure(&c.getErr, key)
 	if err != nil {
 		return err
 	}
-	return c.Provider.Get(ctx, key, v)
+	return c.Provider.GetAndDelete(ctx, key, v)
+}
+
+// Get fails the test: a read that leaves the code is not an exchange of it
+func (c *otcCache) Get(_ context.Context, key string, _ any) error {
+	return errors.Errorf("the code is read and kept: %s", key)
 }
 
 func (c *otcCache) Set(ctx context.Context, key string, v any, ttl time.Duration) error {
@@ -426,14 +430,6 @@ func (c *otcCache) Set(ctx context.Context, key string, v any, ttl time.Duration
 		return err
 	}
 	return c.Provider.Set(ctx, key, v, ttl)
-}
-
-func (c *otcCache) Delete(ctx context.Context, keys ...string) error {
-	err := c.failure(&c.delErr, strings.Join(keys, ","))
-	if err != nil {
-		return err
-	}
-	return c.Provider.Delete(ctx, keys...)
 }
 
 func newOTCCache(t *testing.T) *otcCache {
@@ -486,48 +482,74 @@ func Test_ExchangeCode_Unchecked(t *testing.T) {
 	// the text and the type of the error of a code that is not there
 	failures = append(failures, errors.New(cache.ErrNotFound.Error()))
 
-	for _, tc := range []struct {
-		name string
-		msg  string
-		fail func(error)
-	}{
-		{"read", otcUnread, func(err error) { otc.fail(err, nil, nil) }},
-		{"delete", otcUnused, func(err error) { otc.fail(nil, nil, err) }},
+	code := codeLogin(t, service).Get(pb.OAuthResponseTypeCode)
+	require.NotEmpty(t, code)
+	for _, failure := range failures {
+		otc.fail(failure, nil)
+		token, err := exchange(t.Context(), service, code)
+		assert.Nil(t, token)
+		var he *httperror.Error
+		require.True(t, errors.As(err, &he), "an httperror: %v", err)
+		assert.Equal(t, http.StatusInternalServerError, he.HTTPStatus, "%v", failure)
+		assert.Equal(t, otcUnread, he.Message)
+		assert.Equal(t, codes.Internal, status.Code(err))
+		// the cause has the failure and not the code, in any format
+		require.Error(t, he.Cause())
+		assert.Contains(t, he.Cause().Error(), failure.Error())
+		assert.NotContains(t, fmt.Sprintf("%+v %#v", he.Cause(), he.Cause().Error()), code)
+	}
+	for _, ended := range []error{context.Canceled, context.DeadlineExceeded} {
+		otc.fail(ended, nil)
+		token, err := exchange(t.Context(), service, code)
+		assert.Nil(t, token)
+		requireRequestEnded(t, err, otcUnread)
+	}
+
+	otc.fail(nil, nil)
+	token, err := exchange(t.Context(), service, code)
+	require.NoError(t, err)
+	assert.NotEmpty(t, token.AccessToken)
+	token, err = exchange(t.Context(), service, code)
+	assert.Nil(t, token)
+	assert.Equal(t, otcRefused, errorOf(t, err))
+	assert.Equal(t, codes.PermissionDenied, status.Code(err))
+}
+
+// Test_ExchangeCode_Once checks simultaneous exchanges of one code, with the
+// memory cache and with Redis: one gets the token, and the others are refused
+// as for a code that is not there
+func Test_ExchangeCode_Once(t *testing.T) {
+	t.Parallel()
+	shared := testServer.Service(auth.ServiceName).(*auth.Service)
+	for name, service := range map[string]*auth.Service{
+		"memory": shared.WithCache(newOTCCache(t)),
+		"redis":  shared,
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			otc.fail(nil, nil, nil)
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			const clients = 16
 			code := codeLogin(t, service).Get(pb.OAuthResponseTypeCode)
 			require.NotEmpty(t, code)
-
-			for _, failure := range failures {
-				tc.fail(failure)
-				token, err := exchange(t.Context(), service, code)
-				assert.Nil(t, token)
-				var he *httperror.Error
-				require.True(t, errors.As(err, &he), "an httperror: %v", err)
-				assert.Equal(t, http.StatusInternalServerError, he.HTTPStatus, "%v", failure)
-				assert.Equal(t, tc.msg, he.Message)
-				assert.Equal(t, codes.Internal, status.Code(err))
-				// the cause has the failure and not the code, in any format
-				require.Error(t, he.Cause())
-				assert.Contains(t, he.Cause().Error(), failure.Error())
-				assert.NotContains(t, fmt.Sprintf("%+v %#v", he.Cause(), he.Cause().Error()), code)
+			start := make(chan struct{})
+			errs := make([]error, clients)
+			var wg sync.WaitGroup
+			for i := range clients {
+				wg.Go(func() {
+					<-start
+					_, errs[i] = exchange(t.Context(), service, code)
+				})
 			}
-			for _, ended := range []error{context.Canceled, context.DeadlineExceeded} {
-				tc.fail(ended)
-				token, err := exchange(t.Context(), service, code)
-				assert.Nil(t, token)
-				requireRequestEnded(t, err, tc.msg)
+			close(start)
+			wg.Wait()
+			tokens := 0
+			for _, err := range errs {
+				if err == nil {
+					tokens++
+					continue
+				}
+				assert.Equal(t, otcRefused, errorOf(t, err))
 			}
-
-			otc.fail(nil, nil, nil)
-			token, err := exchange(t.Context(), service, code)
-			require.NoError(t, err)
-			assert.NotEmpty(t, token.AccessToken)
-			token, err = exchange(t.Context(), service, code)
-			assert.Nil(t, token)
-			assert.Equal(t, otcRefused, errorOf(t, err))
-			assert.Equal(t, codes.PermissionDenied, status.Code(err))
+			assert.Equal(t, 1, tokens)
 		})
 	}
 }
@@ -574,7 +596,7 @@ func Test_ExchangeCode_Form(t *testing.T) {
 		})
 	}
 
-	// a code of the right form that nobody was given: one read, no removal
+	// a code of the right form that nobody was given: one call
 	token, err := exchange(t.Context(), service, code)
 	assert.Nil(t, token)
 	assert.Equal(t, otcRefused, errorOf(t, err))
@@ -632,7 +654,7 @@ func Test_OTC_FailureLogged(t *testing.T) {
 
 	// the login fails, on the redirect URI of the client
 	cause := "dial tcp: connection refused " + testDb.NextID().String()
-	otc.fail(nil, errors.New(cause), nil)
+	otc.fail(nil, errors.New(cause))
 	assert.Equal(t, url.Values{
 		pb.OAuthParamError:            {pb.OAuthErrorServerError},
 		pb.OAuthParamErrorDescription: {http.StatusText(http.StatusInternalServerError)},
@@ -645,7 +667,7 @@ func Test_OTC_FailureLogged(t *testing.T) {
 	assert.Len(t, capture.lines(levelError), 1)
 	assert.Empty(t, capture.lines(unsent))
 
-	otc.fail(nil, nil, nil)
+	otc.fail(nil, nil)
 	for _, refused := range []string{"not-a-code", certutil.RandomString(32)} {
 		w := post(refused)
 		assert.Equal(t, http.StatusForbidden, w.Code)
@@ -658,7 +680,7 @@ func Test_OTC_FailureLogged(t *testing.T) {
 	code := codeLogin(t, service).Get(pb.OAuthResponseTypeCode)
 	require.NotEmpty(t, code)
 	cause = "dial tcp: connection refused " + testDb.NextID().String()
-	otc.fail(errors.New(cause), nil, nil)
+	otc.fail(errors.New(cause), nil)
 	w := post(code)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	assert.Contains(t, w.Body.String(), otcUnread)

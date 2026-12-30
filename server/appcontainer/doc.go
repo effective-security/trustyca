@@ -2,8 +2,7 @@
 // configuration, the DB, the cache, the token parser and signer, the
 // authorizer, the clients of the other services and the issuer registry of the
 // CA. A dependency is created when it is first asked for, and kept; one that
-// could not be created is tried again when it is asked for again, and the last
-// error of the token parser is kept for the start (ParserFailure). One that
+// could not be created is tried again when it is asked for again. One that
 // holds resources is registered with the closer, which closes them in the
 // reverse order: the DB, the cache, the crypto providers of the service, and
 // the issuer registry before the key providers of the authorities, which the

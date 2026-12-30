@@ -19,6 +19,7 @@ import (
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xpki/v2/authority"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/csr"
 	"github.com/effective-security/xpki/v2/oid"
@@ -70,9 +71,9 @@ func peerCSR(t testing.TB, tmpl *x509.CertificateRequest) string {
 
 // TestPreviewCertificate compares the row of a certificate that is not
 // signed with the row of the certificate the issuer signs for the same
-// request: they differ only in what a signature makes anew, the serial
-// number, the digest and the PEM, so the check of the first is the check of
-// the second
+// request: they differ only in what a signature makes anew, the digest and
+// the PEM, so the check of the first is the check of the second. The
+// certificate is signed once.
 func TestPreviewCertificate(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -111,17 +112,15 @@ func TestPreviewCertificate(t *testing.T) {
 	require.NoError(t, signed.Validate())
 
 	// what the signature makes anew
-	assert.NotEqual(t, signed.SerialNumber, preview.SerialNumber)
 	assert.NotEqual(t, signed.Sha256, preview.Sha256)
 	assert.NotEqual(t, signed.Pem, preview.Pem)
-	assert.LessOrEqual(t, len(preview.SerialNumber), serialDigits, "a serial number of the same range")
 	assert.LessOrEqual(t, len(signed.SerialNumber), serialDigits)
 	assert.Len(t, preview.Sha256, model.MaxLenForSha256)
 
-	// and the rest of the row, which is the same: the validity too, which
-	// the issuer signs as it was checked
+	// and the rest of the row, which is the same: the serial number and the
+	// validity too, which the issuer signs as they were checked
 	same := *preview
-	same.SerialNumber, same.Sha256, same.Pem = signed.SerialNumber, signed.Sha256, signed.Pem
+	same.Sha256, same.Pem = signed.Sha256, signed.Pem
 	same.CreatedAt = signed.CreatedAt
 	assert.Equal(t, signed, &same)
 	assert.Equal(t, preview.NotBefore, signed.NotBefore)
@@ -144,9 +143,7 @@ func TestPreviewCertificate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, unsigned.Signature)
 	assert.NotEmpty(t, crt.Signature)
-	assert.Equal(t, crt.RawSubject, unsigned.RawSubject)
-	assert.Equal(t, crt.RawSubjectPublicKeyInfo, unsigned.RawSubjectPublicKeyInfo)
-	assert.Equal(t, crt.Extensions, unsigned.Extensions)
+	assert.Equal(t, crt.RawTBSCertificate, unsigned.RawTBSCertificate)
 	assert.Equal(t, certutil.SHA256Hex(crt.Raw), signed.Sha256)
 
 	// Row is the builder of both
@@ -154,6 +151,12 @@ func TestPreviewCertificate(t *testing.T) {
 	require.NoError(t, err)
 	row.CreatedAt = signed.CreatedAt
 	assert.Equal(t, signed, row)
+
+	// another signature would be a second certificate with the serial number
+	again, err := checked.Sign(t.Context())
+	require.ErrorIs(t, err, authority.ErrPreparedSigned)
+	assert.NotErrorIs(t, err, csr.ErrInvalidRequest, "the request is not what is wrong")
+	assert.Nil(t, again)
 }
 
 // ownedCheck is a request of a certificate that was checked, with what its
@@ -353,7 +356,7 @@ func TestCheckedCertificate_Own(t *testing.T) {
 			require.NoError(t, signed.Validate(), "the row of the signed certificate is stored")
 
 			// the row of the check, with what the signature makes anew
-			want.SerialNumber, want.Sha256, want.Pem = signed.SerialNumber, signed.Sha256, signed.Pem
+			want.Sha256, want.Pem = signed.Sha256, signed.Pem
 			want.CreatedAt = signed.CreatedAt
 			assert.Equal(t, &want, signed)
 			assert.Equal(t, "CN=own.example.com,O=Example", signed.Subject)
@@ -390,17 +393,19 @@ func TestCheckedCertificate_Own(t *testing.T) {
 }
 
 // TestPreviewCertificate_Content refuses a request with an extension whose
-// typed content does not encode: the check keeps the encoding, which is
-// what the issuer signs
+// typed content does not encode, as an error of the request
 func TestPreviewCertificate_Content(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	orgID := xdb.NewID(1)
 	h := f.org(orgID)
-	res := f.signer(h.issuer, peerProfile)
+	def := peerProfileDef(peerOwn, issuerLabel, "168h")
+	def.AllowedExtensions = append(def.AllowedExtensions, oid.ExtensionTNAuthList.String())
+	f.profile(orgID, xdb.ID(0), def)
+	res := f.signer(h.issuer, peerOwn)
 	checked, err := ca.PreviewCertificate(res, &ca.CertificateRecord{
 		OrgID:   orgID,
-		Profile: peerProfile,
+		Profile: peerOwn,
 	}, csr.SignRequest{
 		Request: newCSR(t, "peer.example.com"),
 		Profile: res.ProfileName,
@@ -411,7 +416,7 @@ func TestPreviewCertificate_Content(t *testing.T) {
 			},
 		},
 	})
-	require.ErrorIs(t, err, ca.ErrInvalidIssuerRequest)
+	require.ErrorIs(t, err, csr.ErrInvalidRequest)
 	assert.ErrorContains(t, err, "tn auth list: no entries")
 	assert.Nil(t, checked)
 }

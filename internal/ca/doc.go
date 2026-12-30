@@ -42,7 +42,7 @@
 //
 // PreviewCertificate builds the certificate the issuer would sign, without a
 // signature, and validates the row that would be stored for it; Sign signs
-// that certificate, with the validity that was checked, and the caller
+// that certificate, once and within a minute, and the caller
 // stores the row it returns with its issue event
 // (db.CaDb.RegisterCertificate).
 //
@@ -104,7 +104,7 @@
 // resolves one; Catalog.Profile returns the definition of a copy, which the
 // service registers as a profile of the org:
 //
-//	catalog, err := ca.LoadCatalog("/etc/trustyca/profiles")
+//	catalog, err := ca.LoadCatalog("/etc/trustyca/profiles", nil)
 //	registry := ca.NewRegistry(caDb, keys, ca.Options{Catalog: catalog})
 //
 //	def, err := registry.Catalog().Profile("server", &pb.CertProfile{

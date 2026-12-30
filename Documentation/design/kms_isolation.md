@@ -276,7 +276,7 @@ names of section 8: `KeyProvider.Manufacturer`, `orgProviderOptions` of
 
 ### 6.3 The console
 
-In `trustyca-ui`, after phase 22:
+Built in `trustyca-ui` on 2026-12-29 (PLAN.md phase 22, step 8):
 
 - The list of the providers shows the manufacturer and the authority types.
 - The registration offers the entries of `Providers` by name, and for each

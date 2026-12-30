@@ -287,6 +287,33 @@ func Test_CallbackHandler_IdentityProvider(t *testing.T) {
 		})
 	}
 
+	// the auth style of the configuration reaches the exchange: one that fails
+	// is sent once, and a refusal of the client is a failure of the server
+	t.Run("client_refused_with_auth_style", func(t *testing.T) {
+		stub.works()
+		var requests atomic.Int32
+		stub.answer(idpTokenPath, func(w http.ResponseWriter, r *http.Request) {
+			requests.Add(1)
+			_, _, inHeader := r.BasicAuth()
+			assert.False(t, inHeader)
+			assert.Equal(t, stub.secret, r.PostFormValue("client_secret"))
+			idpAnswer(http.StatusUnauthorized, `{"error":"invalid_client"}`)(w, r)
+		})
+		styled := *client
+		styled.AuthStyle = oauth2client.AuthStyleParams
+		providers, err := oauth2client.NewProvider(&oauth2client.Config{
+			Clients: []*oauth2client.ClientConfig{&styled},
+		})
+		require.NoError(t, err)
+		email := newEmail()
+		assert.Equal(t,
+			idpError(pb.OAuthErrorServerError, http.StatusText(http.StatusInternalServerError)),
+			idpCallback(t.Context(), t, service.WithOAuthProvider(providers), email))
+		assert.Equal(t, int32(1), requests.Load(), "the code is sent once")
+		_, err = testDb.GetUserByEmail(t.Context(), email)
+		assert.True(t, db.IsNotFound(err), "nobody is signed in: %v", err)
+	})
+
 	t.Run("token_no_listener", func(t *testing.T) {
 		stub.works()
 		down := stub.service(t, "http://"+testutils.ClosedAddr(t)+idpTokenPath)

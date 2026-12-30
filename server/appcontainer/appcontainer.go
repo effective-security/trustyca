@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -23,7 +22,6 @@ import (
 	"github.com/effective-security/trustyca/api/client"
 	"github.com/effective-security/trustyca/internal/authctx"
 	"github.com/effective-security/trustyca/internal/ca"
-	"github.com/effective-security/trustyca/internal/ca/pbconv"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/x/configloader"
@@ -214,103 +212,18 @@ func (f *ContainerFactory) WithOAuth2ClientsProvider(p ProvideOAuth2ClientsFn) *
 // ProvideCacheFn defines Cache provider
 type ProvideCacheFn func(cfg *config.Configuration, closer CloseRegistrator) (cache.Provider, error)
 
-// CreateContainerWithDependencies returns an instance of Container. It has the
-// ParserFailure of the container beside what the constructors return.
+// CreateContainerWithDependencies returns an instance of Container
 func (f *ContainerFactory) CreateContainerWithDependencies() (*dig.Container, error) {
 	container := dig.New()
 
-	failure := new(ParserFailure)
-	constructors := f.constructors()
-	ofParser := parserConstructors(constructors)
-	for idx, c := range constructors {
-		var opts []dig.ProvideOption
-		if ofParser[idx] {
-			opts = append(opts, dig.WithProviderCallback(failure.record(idx)))
-		}
-		err := container.Provide(c, opts...)
+	for idx, c := range f.constructors() {
+		err := container.Provide(c)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to provide constructor %d: %T", idx, c)
 		}
 	}
-	err := container.Provide(func() *ParserFailure { return failure })
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to provide the record of the token parser")
-	}
 
 	return container, nil
-}
-
-// ParserFailure keeps why the container did not build the token parser when it
-// was last asked for it: the error of the constructor of the parser, or of the
-// constructor of what the parser takes, if that one failed. It is a record: it
-// changes nothing of what the container calls, and reading it calls nothing.
-//
-// gserver.Start logs this error and goes on without a parser, and the container
-// calls a constructor that failed again when its types are asked for again. So
-// who wants the error reads it here: asking for the parser again could load a
-// crypto provider again, and give another error, or none.
-type ParserFailure struct {
-	lock sync.Mutex
-	// by is the index of the constructor that returned err
-	by  int
-	err error
-}
-
-// Err returns the last error, or nothing when the constructor that returned it
-// succeeded later, or when none failed
-func (p *ParserFailure) Err() error {
-	p.lock.Lock()
-	defer p.lock.Unlock()
-	return p.err
-}
-
-// record returns what the container calls after each call of the constructor
-// with the index
-func (p *ParserFailure) record(idx int) dig.Callback {
-	return func(call dig.CallbackInfo) {
-		p.lock.Lock()
-		defer p.lock.Unlock()
-		switch {
-		case call.Error != nil:
-			p.by, p.err = idx, call.Error
-		case p.by == idx:
-			p.err = nil
-		}
-	}
-}
-
-// parserConstructors tells for each of the constructors whether the container
-// calls it to build the token parser: the one that returns the parser, and the
-// ones that return what such a constructor takes
-func parserConstructors(constructors []any) []bool {
-	needed := map[reflect.Type]bool{
-		reflect.TypeFor[jwt.Parser](): true,
-	}
-	called := make([]bool, len(constructors))
-	for more := true; more; {
-		more = false
-		for i, c := range constructors {
-			typ := reflect.TypeOf(c)
-			if called[i] || !returnsAny(typ, needed) {
-				continue
-			}
-			called[i], more = true, true
-			for in := range typ.Ins() {
-				needed[in] = true
-			}
-		}
-	}
-	return called
-}
-
-// returnsAny reports whether a function returns one of the types
-func returnsAny(fn reflect.Type, types map[reflect.Type]bool) bool {
-	for out := range fn.Outs() {
-		if types[out] {
-			return true
-		}
-	}
-	return false
 }
 
 func provideDiscovery() (discovery.Discovery, error) {
@@ -1491,10 +1404,14 @@ type caSettings struct {
 	urls *ca.IssuerURLs
 }
 
-// isProfileFile tells whether the loader of the profile catalog reads a file
-// of its folder, by its name (pbconv.LoadProfiles)
-func isProfileFile(name string) bool {
-	return slices.Contains(pbconv.ProfileFileExtensions, filepath.Ext(name))
+// readProfile reads a file of the profile catalog: no pipe, no device and no
+// file that is longer than config.MaxFile (config.ReadFile). Its error names the
+// file in the folder.
+func readProfile(file string) ([]byte, error) {
+	return config.ReadFile(config.PathSetting{
+		Name: filepath.Base(file),
+		Path: file,
+	}, config.MaxFile)
 }
 
 // checkCA checks what provideCA refuses of the `ca` section before it loads a
@@ -1546,15 +1463,7 @@ func checkCA(cfg *config.Configuration, dp dataprotection.Provider, caDb db.CaDb
 		}
 	}
 	if dir := cfg.CA.ProfileCatalog; dir != "" {
-		// the loader reads the profiles by their names
-		err = config.CheckFolder(config.PathSetting{
-			Name: settingProfileCatalog,
-			Path: dir,
-		}, config.MaxFile, isProfileFile)
-		if err != nil {
-			return nil, err
-		}
-		settings.catalog, err = ca.LoadCatalog(dir)
+		settings.catalog, err = ca.LoadCatalog(dir, readProfile)
 		if err != nil {
 			return nil, errors.WithMessagef(err, settingProfileCatalog+": %s", dir)
 		}

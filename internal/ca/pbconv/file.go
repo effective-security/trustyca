@@ -2,6 +2,7 @@ package pbconv
 
 import (
 	"encoding/base64"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,6 +21,11 @@ const base64ValuePrefix = "base64:"
 // directory of profiles
 var ProfileFileExtensions = []string{".yaml", ".yml"}
 
+// FileReader reads a file by its name, and returns its content. What a
+// deployment loads as it starts is read by one that checks the file as it
+// opens it; nil is os.ReadFile, for a file of the caller.
+type FileReader func(name string) ([]byte, error)
+
 // LoadProfile reads a profile definition from a file in the YAML shape of
 // the profiles of a ca-config file (authority.CertProfile), under the label,
 // or the file name without its extension when the label is empty. An
@@ -27,12 +33,24 @@ var ProfileFileExtensions = []string{".yaml", ".yml"}
 // carries the DER value only. The definition is validated as the authority
 // will sign with it.
 func LoadProfile(file, label string) (*pb.CertProfile, error) {
+	return loadProfile(file, label, nil)
+}
+
+// loadProfile is LoadProfile with the reader of the file
+func loadProfile(file, label string, read FileReader) (*pb.CertProfile, error) {
+	if read == nil {
+		read = os.ReadFile
+	}
 	if label == "" {
 		base := filepath.Base(file)
 		label = strings.TrimSuffix(base, filepath.Ext(base))
 	}
 	var profile authority.CertProfile
-	err := configloader.Unmarshal(file, &profile)
+	content, err := read(file)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "unable to read profile %s", label)
+	}
+	err = configloader.UnmarshalData(file, content, &profile)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "unable to read profile %s", label)
 	}
@@ -56,8 +74,8 @@ func LoadProfile(file, label string) (*pb.CertProfile, error) {
 }
 
 // LoadProfiles reads the profile files of a directory, one profile per file
-// named after its label, in file name order
-func LoadProfiles(dir string) ([]*pb.CertProfile, error) {
+// named after its label, in file name order, with the reader
+func LoadProfiles(dir string, read FileReader) ([]*pb.CertProfile, error) {
 	var files []string
 	for _, ext := range ProfileFileExtensions {
 		matches, err := filepath.Glob(filepath.Join(dir, "*"+ext))
@@ -72,7 +90,7 @@ func LoadProfiles(dir string) ([]*pb.CertProfile, error) {
 	slices.Sort(files)
 	res := make([]*pb.CertProfile, 0, len(files))
 	for _, file := range files {
-		def, err := LoadProfile(file, "")
+		def, err := loadProfile(file, "", read)
 		if err != nil {
 			return nil, err
 		}

@@ -118,7 +118,7 @@ func TestLoadProfiles(t *testing.T) {
 	writeProfile(t, dir, "notes.txt", "usages: {")
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "sub.yaml.d"), 0700))
 
-	defs, err := pbconv.LoadProfiles(dir)
+	defs, err := pbconv.LoadProfiles(dir, nil)
 	require.NoError(t, err)
 	labels := make([]string, 0, len(defs))
 	for _, def := range defs {
@@ -128,11 +128,11 @@ func TestLoadProfiles(t *testing.T) {
 
 	// one bad file fails the folder
 	writeProfile(t, dir, "d.yaml", "usages: {a: b}\n")
-	_, err = pbconv.LoadProfiles(dir)
+	_, err = pbconv.LoadProfiles(dir, nil)
 	assert.ErrorContains(t, err, "unable to read profile d")
 
-	_, err = pbconv.LoadProfiles(t.TempDir())
+	_, err = pbconv.LoadProfiles(t.TempDir(), nil)
 	assert.ErrorContains(t, err, "no profile files in")
-	_, err = pbconv.LoadProfiles(filepath.Join(dir, "missing"))
+	_, err = pbconv.LoadProfiles(filepath.Join(dir, "missing"), nil)
 	assert.ErrorContains(t, err, "no profile files in")
 }

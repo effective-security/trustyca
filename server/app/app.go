@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/signal"
 	"slices"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -290,7 +289,6 @@ func (a *App) Run(startedCh chan<- bool) error {
 		httpServer, err := gserver.Start(name, svcCfg, a.container, service.Factories, opts...)
 		if err != nil {
 			a.stopServers()
-			err = a.parserError(name, err)
 			// the key is the setting of a secret: the error of a file that
 			// cannot be read has the setting and not its value
 			return config.UnreadPathError(serverTLSFiles(name, svcCfg.ServerTLS), err)
@@ -423,10 +421,6 @@ func (a *App) serverOptions(name string, svcCfg *gserver.Config, invoke func(fn 
 	return opts, nil
 }
 
-// noParser is the end of the error of gserver.Start for a listener with a token
-// method when the container gave no token parser
-const noParser = ": JWT parser is required"
-
 // parserOfServer is said of the error of the token parser, with the listener
 // that needs it
 const parserOfServer = "token parser of the %s server"
@@ -437,11 +431,9 @@ const parserOfServer = "token parser of the %s server"
 // provider.
 //
 // gserver.Start asks for the parser itself, after the services of the listener
-// were made and its addresses opened, but logs the error of the constructor and
-// goes on without a parser, and then fails with an error that does not have the
-// cause. So a start does not ask here: it builds what gserver.Start does and no
-// more, and reads the error that the container kept (parserError). A dry run
-// asks where gserver.Start does, after the services.
+// were made and its addresses opened, and returns the error of the constructor.
+// So a start does not ask here: it builds what gserver.Start does and no more.
+// A dry run asks where gserver.Start does, after the services.
 func checkParser(name string, svcCfg *gserver.Config, invoke func(fn any) error) error {
 	if !parsesTokens(svcCfg.IdentityMap) {
 		return nil
@@ -451,26 +443,6 @@ func checkParser(name string, svcCfg *gserver.Config, invoke func(fn any) error)
 		return errors.WithMessagef(err, parserOfServer, name)
 	}
 	return nil
-}
-
-// parserError returns the error of the token parser in the place of the one of
-// gserver.Start that says only that there is none (noParser), and any other
-// error of it as it is. The error is the one of the build that gserver.Start
-// made: the container keeps it (appcontainer.ParserFailure), and nothing is
-// built here. Without one, as from a container of another factory, the error of
-// gserver.Start stands.
-func (a *App) parserError(name string, err error) error {
-	if !strings.HasSuffix(err.Error(), noParser) {
-		return err
-	}
-	var parserErr error
-	recordErr := a.container.Invoke(func(failure *appcontainer.ParserFailure) {
-		parserErr = failure.Err()
-	})
-	if recordErr != nil || parserErr == nil {
-		return err
-	}
-	return errors.WithMessagef(parserErr, parserOfServer, name)
 }
 
 // parsesTokens reports whether an identity map has a token method, which

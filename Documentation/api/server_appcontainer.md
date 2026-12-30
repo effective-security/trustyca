@@ -6,7 +6,7 @@
 import "github.com/effective-security/trustyca/server/appcontainer"
 ```
 
-Package appcontainer builds the dependency container of a process: the configuration, the DB, the cache, the token parser and signer, the authorizer, the clients of the other services and the issuer registry of the CA. A dependency is created when it is first asked for, and kept; one that could not be created is tried again when it is asked for again, and the last error of the token parser is kept for the start \(ParserFailure\). One that holds resources is registered with the closer, which closes them in the reverse order: the DB, the cache, the crypto providers of the service, and the issuer registry before the key providers of the authorities, which the container loads and so closes. The closer waits for the crypto providers of a setting to close for a limit only \(the longest timeout.shutdown of the listeners that are not disabled\): one that does not close in time is an error of the closer and is left behind, and what is closed after it is still closed. The owner of the closer stops what uses them first:
+Package appcontainer builds the dependency container of a process: the configuration, the DB, the cache, the token parser and signer, the authorizer, the clients of the other services and the issuer registry of the CA. A dependency is created when it is first asked for, and kept; one that could not be created is tried again when it is asked for again. One that holds resources is registered with the closer, which closes them in the reverse order: the DB, the cache, the crypto providers of the service, and the issuer registry before the key providers of the authorities, which the container loads and so closes. The closer waits for the crypto providers of a setting to close for a limit only \(the longest timeout.shutdown of the listeners that are not disabled\): one that does not close in time is an error of the closer and is left behind, and what is closed after it is still closed. The owner of the closer stops what uses them first:
 
 ```
 closer := appcontainer.NewCloser(4)
@@ -47,8 +47,6 @@ return container.Invoke(func(p db.Provider) error {
   - [func \(f \*ContainerFactory\) WithOAuth2ClientsProvider\(p ProvideOAuth2ClientsFn\) \*ContainerFactory](<#ContainerFactory.WithOAuth2ClientsProvider>)
   - [func \(f \*ContainerFactory\) WithSchedulerProvider\(p ProvideSchedulerFn\) \*ContainerFactory](<#ContainerFactory.WithSchedulerProvider>)
 - [type ContainerFactoryFn](<#ContainerFactoryFn>)
-- [type ParserFailure](<#ParserFailure>)
-  - [func \(p \*ParserFailure\) Err\(\) error](<#ParserFailure.Err>)
 - [type ProvideAuthorizerFn](<#ProvideAuthorizerFn>)
 - [type ProvideCAFn](<#ProvideCAFn>)
 - [type ProvideCacheFn](<#ProvideCacheFn>)
@@ -66,7 +64,7 @@ return container.Invoke(func(p db.Provider) error {
 
 
 <a name="CloseRegistrator"></a>
-## type [CloseRegistrator](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L91-L93>)
+## type [CloseRegistrator](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L89-L91>)
 
 CloseRegistrator provides interface to release resources on close
 
@@ -115,7 +113,7 @@ func (a *Closer) OnClose(closer io.Closer)
 OnClose adds a closer to be called when application exists
 
 <a name="ContainerFactory"></a>
-## type [ContainerFactory](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L96-L113>)
+## type [ContainerFactory](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L94-L111>)
 
 ContainerFactory is default implementation
 
@@ -126,7 +124,7 @@ type ContainerFactory struct {
 ```
 
 <a name="NewContainerFactory"></a>
-### func [NewContainerFactory](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L116>)
+### func [NewContainerFactory](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L114>)
 
 ```go
 func NewContainerFactory(closer CloseRegistrator) *ContainerFactory
@@ -135,16 +133,16 @@ func NewContainerFactory(closer CloseRegistrator) *ContainerFactory
 NewContainerFactory returns an instance of ContainerFactory
 
 <a name="ContainerFactory.CreateContainerWithDependencies"></a>
-### func \(\*ContainerFactory\) [CreateContainerWithDependencies](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L219>)
+### func \(\*ContainerFactory\) [CreateContainerWithDependencies](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L216>)
 
 ```go
 func (f *ContainerFactory) CreateContainerWithDependencies() (*dig.Container, error)
 ```
 
-CreateContainerWithDependencies returns an instance of Container. It has the ParserFailure of the container beside what the constructors return.
+CreateContainerWithDependencies returns an instance of Container
 
 <a name="ContainerFactory.WithAuthorizerProvider"></a>
-### func \(\*ContainerFactory\) [WithAuthorizerProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L203>)
+### func \(\*ContainerFactory\) [WithAuthorizerProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L201>)
 
 ```go
 func (f *ContainerFactory) WithAuthorizerProvider(p ProvideAuthorizerFn) *ContainerFactory
@@ -153,7 +151,7 @@ func (f *ContainerFactory) WithAuthorizerProvider(p ProvideAuthorizerFn) *Contai
 WithAuthorizerProvider allows to specify custom RoleChecker provider
 
 <a name="ContainerFactory.WithCAProvider"></a>
-### func \(\*ContainerFactory\) [WithCAProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L155>)
+### func \(\*ContainerFactory\) [WithCAProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L153>)
 
 ```go
 func (f *ContainerFactory) WithCAProvider(p ProvideCAFn) *ContainerFactory
@@ -162,7 +160,7 @@ func (f *ContainerFactory) WithCAProvider(p ProvideCAFn) *ContainerFactory
 WithCAProvider allows to specify a custom provider of the CA issuer registry
 
 <a name="ContainerFactory.WithCacheProvider"></a>
-### func \(\*ContainerFactory\) [WithCacheProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L161>)
+### func \(\*ContainerFactory\) [WithCacheProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L159>)
 
 ```go
 func (f *ContainerFactory) WithCacheProvider(p ProvideCacheFn) *ContainerFactory
@@ -171,7 +169,7 @@ func (f *ContainerFactory) WithCacheProvider(p ProvideCacheFn) *ContainerFactory
 WithCacheProvider allows to specify Cache provider
 
 <a name="ContainerFactory.WithClientFactoryProvider"></a>
-### func \(\*ContainerFactory\) [WithClientFactoryProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L179>)
+### func \(\*ContainerFactory\) [WithClientFactoryProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L177>)
 
 ```go
 func (f *ContainerFactory) WithClientFactoryProvider(p ProvideClientFactoryFn) *ContainerFactory
@@ -180,7 +178,7 @@ func (f *ContainerFactory) WithClientFactoryProvider(p ProvideClientFactoryFn) *
 WithClientFactoryProvider allows to specify custom client.Factory provider
 
 <a name="ContainerFactory.WithConfigurationProvider"></a>
-### func \(\*ContainerFactory\) [WithConfigurationProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L142>)
+### func \(\*ContainerFactory\) [WithConfigurationProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L140>)
 
 ```go
 func (f *ContainerFactory) WithConfigurationProvider(p ProvideConfigurationFn) *ContainerFactory
@@ -189,7 +187,7 @@ func (f *ContainerFactory) WithConfigurationProvider(p ProvideConfigurationFn) *
 WithConfigurationProvider allows to specify configuration
 
 <a name="ContainerFactory.WithCryptoProvider"></a>
-### func \(\*ContainerFactory\) [WithCryptoProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L148>)
+### func \(\*ContainerFactory\) [WithCryptoProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L146>)
 
 ```go
 func (f *ContainerFactory) WithCryptoProvider(p ProvideCryptoFn) *ContainerFactory
@@ -198,7 +196,7 @@ func (f *ContainerFactory) WithCryptoProvider(p ProvideCryptoFn) *ContainerFacto
 WithCryptoProvider allows to specify custom Crypto loader
 
 <a name="ContainerFactory.WithDataprotectionProvider"></a>
-### func \(\*ContainerFactory\) [WithDataprotectionProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L173>)
+### func \(\*ContainerFactory\) [WithDataprotectionProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L171>)
 
 ```go
 func (f *ContainerFactory) WithDataprotectionProvider(p ProvideDataprotectionFn) *ContainerFactory
@@ -207,7 +205,7 @@ func (f *ContainerFactory) WithDataprotectionProvider(p ProvideDataprotectionFn)
 WithDataprotectionProvider allows to specify Data protection provider
 
 <a name="ContainerFactory.WithDbProvider"></a>
-### func \(\*ContainerFactory\) [WithDbProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L191>)
+### func \(\*ContainerFactory\) [WithDbProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L189>)
 
 ```go
 func (f *ContainerFactory) WithDbProvider(p ProvideDbFn) *ContainerFactory
@@ -216,7 +214,7 @@ func (f *ContainerFactory) WithDbProvider(p ProvideDbFn) *ContainerFactory
 WithDbProvider allows to specify custom DB provider
 
 <a name="ContainerFactory.WithDiscoveryProvider"></a>
-### func \(\*ContainerFactory\) [WithDiscoveryProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L167>)
+### func \(\*ContainerFactory\) [WithDiscoveryProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L165>)
 
 ```go
 func (f *ContainerFactory) WithDiscoveryProvider(p ProvideDiscoveryFn) *ContainerFactory
@@ -225,7 +223,7 @@ func (f *ContainerFactory) WithDiscoveryProvider(p ProvideDiscoveryFn) *Containe
 WithDiscoveryProvider allows to specify Discovery
 
 <a name="ContainerFactory.WithJwtProvider"></a>
-### func \(\*ContainerFactory\) [WithJwtProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L185>)
+### func \(\*ContainerFactory\) [WithJwtProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L183>)
 
 ```go
 func (f *ContainerFactory) WithJwtProvider(p ProvideJwtFn) *ContainerFactory
@@ -234,7 +232,7 @@ func (f *ContainerFactory) WithJwtProvider(p ProvideJwtFn) *ContainerFactory
 WithJwtProvider allows to specify custom JWT provider
 
 <a name="ContainerFactory.WithOAuth2ClientsProvider"></a>
-### func \(\*ContainerFactory\) [WithOAuth2ClientsProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L209>)
+### func \(\*ContainerFactory\) [WithOAuth2ClientsProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L207>)
 
 ```go
 func (f *ContainerFactory) WithOAuth2ClientsProvider(p ProvideOAuth2ClientsFn) *ContainerFactory
@@ -243,7 +241,7 @@ func (f *ContainerFactory) WithOAuth2ClientsProvider(p ProvideOAuth2ClientsFn) *
 WithOAuth2ClientsProvider allows to specify custom OAuth2 clients provider
 
 <a name="ContainerFactory.WithSchedulerProvider"></a>
-### func \(\*ContainerFactory\) [WithSchedulerProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L197>)
+### func \(\*ContainerFactory\) [WithSchedulerProvider](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L195>)
 
 ```go
 func (f *ContainerFactory) WithSchedulerProvider(p ProvideSchedulerFn) *ContainerFactory
@@ -252,7 +250,7 @@ func (f *ContainerFactory) WithSchedulerProvider(p ProvideSchedulerFn) *Containe
 WithSchedulerProvider allows to specify custom Scheduler
 
 <a name="ContainerFactoryFn"></a>
-## type [ContainerFactoryFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L50>)
+## type [ContainerFactoryFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L48>)
 
 ContainerFactoryFn defines an app container factory interface
 
@@ -260,30 +258,8 @@ ContainerFactoryFn defines an app container factory interface
 type ContainerFactoryFn func() (*dig.Container, error)
 ```
 
-<a name="ParserFailure"></a>
-## type [ParserFailure](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L252-L257>)
-
-ParserFailure keeps why the container did not build the token parser when it was last asked for it: the error of the constructor of the parser, or of the constructor of what the parser takes, if that one failed. It is a record: it changes nothing of what the container calls, and reading it calls nothing.
-
-gserver.Start logs this error and goes on without a parser, and the container calls a constructor that failed again when its types are asked for again. So who wants the error reads it here: asking for the parser again could load a crypto provider again, and give another error, or none.
-
-```go
-type ParserFailure struct {
-    // contains filtered or unexported fields
-}
-```
-
-<a name="ParserFailure.Err"></a>
-### func \(\*ParserFailure\) [Err](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L261>)
-
-```go
-func (p *ParserFailure) Err() error
-```
-
-Err returns the last error, or nothing when the constructor that returned it succeeded later, or when none failed
-
 <a name="ProvideAuthorizerFn"></a>
-## type [ProvideAuthorizerFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L74>)
+## type [ProvideAuthorizerFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L72>)
 
 ProvideAuthorizerFn defines role checker provider
 
@@ -292,7 +268,7 @@ type ProvideAuthorizerFn func(trustycaDb db.OrgsDb, c cache.Provider) authctx.Au
 ```
 
 <a name="ProvideCAFn"></a>
-## type [ProvideCAFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L88>)
+## type [ProvideCAFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L86>)
 
 ProvideCAFn defines the provider of the CA issuer registry, with the key providers of the authorities \(ca.key\_providers\). It registers the key providers it loads and then the registry with the closer, when it is given one, so that the registry is closed first.
 
@@ -301,7 +277,7 @@ type ProvideCAFn func(cfg *config.Configuration, dp dataprotection.Provider, caD
 ```
 
 <a name="ProvideCacheFn"></a>
-## type [ProvideCacheFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L215>)
+## type [ProvideCacheFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L213>)
 
 ProvideCacheFn defines Cache provider
 
@@ -310,7 +286,7 @@ type ProvideCacheFn func(cfg *config.Configuration, closer CloseRegistrator) (ca
 ```
 
 <a name="ProvideClientFactoryFn"></a>
-## type [ProvideClientFactoryFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L68>)
+## type [ProvideClientFactoryFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L66>)
 
 ProvideClientFactoryFn defines client.Facroty provider
 
@@ -319,7 +295,7 @@ type ProvideClientFactoryFn func(cfg *config.Configuration) (client.Factory, err
 ```
 
 <a name="ProvideConfigurationFn"></a>
-## type [ProvideConfigurationFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L53>)
+## type [ProvideConfigurationFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L51>)
 
 ProvideConfigurationFn defines Configuration provider
 
@@ -328,7 +304,7 @@ type ProvideConfigurationFn func() (*config.Configuration, error)
 ```
 
 <a name="ProvideCryptoFn"></a>
-## type [ProvideCryptoFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L82>)
+## type [ProvideCryptoFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L80>)
 
 ProvideCryptoFn defines the provider of the crypto providers of the service itself \(crypto\_provider\); nil when the configuration has none. It registers the providers it loads with the closer, when it is given one.
 
@@ -337,7 +313,7 @@ type ProvideCryptoFn func(cfg *config.Configuration, closer CloseRegistrator) (*
 ```
 
 <a name="ProvideDataprotectionFn"></a>
-## type [ProvideDataprotectionFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L71>)
+## type [ProvideDataprotectionFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L69>)
 
 ProvideDataprotectionFn defines data protection provider
 
@@ -346,7 +322,7 @@ type ProvideDataprotectionFn func() (dataprotection.Provider, error)
 ```
 
 <a name="ProvideDbFn"></a>
-## type [ProvideDbFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L65>)
+## type [ProvideDbFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L63>)
 
 ProvideDbFn defines DB provider
 
@@ -355,7 +331,7 @@ type ProvideDbFn func(cfg *config.Configuration, closer CloseRegistrator) (db.Pr
 ```
 
 <a name="ProvideDiscoveryFn"></a>
-## type [ProvideDiscoveryFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L56>)
+## type [ProvideDiscoveryFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L54>)
 
 ProvideDiscoveryFn defines Discovery provider
 
@@ -364,7 +340,7 @@ type ProvideDiscoveryFn func() (discovery.Discovery, error)
 ```
 
 <a name="ProvideJwtFn"></a>
-## type [ProvideJwtFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L62>)
+## type [ProvideJwtFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L60>)
 
 ProvideJwtFn defines JWT provider
 
@@ -373,7 +349,7 @@ type ProvideJwtFn func(cfg *config.Configuration, dp dataprotection.Provider, ca
 ```
 
 <a name="ProvideOAuth2ClientsFn"></a>
-## type [ProvideOAuth2ClientsFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L77>)
+## type [ProvideOAuth2ClientsFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L75>)
 
 ProvideOAuth2ClientsFn defines OAuth2 clients provider
 
@@ -382,7 +358,7 @@ type ProvideOAuth2ClientsFn func(cfg *config.Configuration) (*oauth2client.Provi
 ```
 
 <a name="ProvideSchedulerFn"></a>
-## type [ProvideSchedulerFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L59>)
+## type [ProvideSchedulerFn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L57>)
 
 ProvideSchedulerFn defines Scheduler provider
 
@@ -391,7 +367,7 @@ type ProvideSchedulerFn func() (tasks.Scheduler, error)
 ```
 
 <a name="StandIn"></a>
-## type [StandIn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L1245-L1261>)
+## type [StandIn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L1158-L1174>)
 
 StandIn is what a dry run of the app does in the place of building some types of the container, whose constructor connects or loads a crypto provider when it is called.
 
@@ -416,7 +392,7 @@ type StandIn struct {
 ```
 
 <a name="DryRun"></a>
-### func [DryRun](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L1306>)
+### func [DryRun](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L1219>)
 
 ```go
 func DryRun(cfg *config.Configuration) []StandIn
