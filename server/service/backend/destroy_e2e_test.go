@@ -169,3 +169,105 @@ func TestService_DestroyKey_ProviderBeforeTx(t *testing.T) {
 	assert.Equal(t, pb.IssuerStatus_Destroyed, destroyed.Status)
 	assert.Zero(t, watch.reads.Load(), "reads of the key provider beside an open transaction")
 }
+
+// TestService_DestroyLeaveKey_EndToEnd destroys an issuer whose key provider
+// of the org is not asked: the key stays in the account, and the provider,
+// which the issuer held until then, can be deleted
+func TestService_DestroyLeaveKey_EndToEnd(t *testing.T) {
+	e := newOrgProvidersEnv(t)
+	svc := e.instance(t, true)
+	o := e.org(t, svc, "Left Keys")
+	own := awsProvider(t, svc, o, ownProvider, accountAKey)
+	root, err := svc.RegisterIssuer(o.ctx, rootRequest("LEFT_ROOT", ownProvider))
+	require.NoError(t, err)
+	id, err := xdb.ParseID(root.ID)
+	require.NoError(t, err)
+	row, err := e.provider.GetIssuer(context.Background(), id.UInt64())
+	require.NoError(t, err)
+	_, err = svc.UpdateIssuer(o.ctx, &privpb.UpdateIssuerRequest{ID: root.ID, Status: pb.IssuerStatus_Archived})
+	require.NoError(t, err)
+	deletion := &privpb.DeleteKeyProviderRequest{ID: own.ID}
+	_, err = svc.DeleteKeyProvider(o.ctx, deletion)
+	requireStatus(t, err, codes.FailedPrecondition, "the key provider has the key of an issuer that is not destroyed")
+
+	destroyed, err := svc.UpdateIssuer(o.ctx, &privpb.UpdateIssuerRequest{ID: root.ID, Status: pb.IssuerStatus_Destroyed, LeaveKey: true})
+	require.NoError(t, err)
+	assert.Equal(t, pb.IssuerStatus_Destroyed, destroyed.Status)
+	cfg, err := cryptoprov.ParseTokenConfig("account.json", []byte(`{"Manufacturer":"AWSKMS","Model":"left","Attributes":"Region=us-west-2"}`))
+	require.NoError(t, err)
+	account, err := e.accounts.load(cfg, &cryptoprov.Credentials{
+		AWS: &cryptoprov.AWSCredentials{
+			AccessKeyID:     accountAKey,
+			SecretAccessKey: accountSecret,
+		},
+	})
+	require.NoError(t, err)
+	uri, err := cryptoprov.ParsePrivateKeyURI(row.KeyID)
+	require.NoError(t, err)
+	manager, ok := account.(cryptoprov.KeyManager)
+	require.True(t, ok)
+	key, err := manager.KeyInfo(context.Background(), uri.ID(), cryptoprov.KeyFieldState)
+	require.NoError(t, err)
+	assert.Equal(t, cryptoprov.KeyStateEnabled, key.State, "the key is left in the account")
+	require.NoError(t, manager.DestroyKey(context.Background(), uri.ID()))
+	_, err = svc.DeleteKeyProvider(o.ctx, deletion)
+	require.NoError(t, err)
+}
+
+// racedDB is the database of an instance that runs a request of another one
+// between the check of an operation and its transaction, once
+type racedDB struct {
+	db.Provider
+	race atomic.Pointer[func()]
+}
+
+func (r *racedDB) WithAuthorityTx(ctx context.Context, orgID uint64, exclusive bool, run func(db.AuthorityTx) error) error {
+	if race := r.race.Swap(nil); race != nil {
+		(*race)()
+	}
+	return r.Provider.WithAuthorityTx(ctx, orgID, exclusive, run)
+}
+
+// TestService_DestroyTwice_EndToEnd destroys an issuer by two requests that
+// both found it Archived, one that leaves the key and one that does not: only
+// the first changes it, so that its event tells what became of the key
+func TestService_DestroyTwice_EndToEnd(t *testing.T) {
+	e := newOrgProvidersEnv(t)
+	for _, tc := range []struct {
+		name  string
+		first bool
+		keys  int
+	}{
+		{"the first leaves the key", true, 1},
+		{"the first removes the key", false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kms := &keptKMS{Provider: inmemcrypto.NewProvider()}
+			kp, err := ca.NewKeyProvider(keptKMSName, "", kms, nil, nil)
+			require.NoError(t, err)
+			keys, err := ca.NewKeys([]*ca.KeyProvider{kp}, e.dp)
+			require.NoError(t, err)
+			raced := &racedDB{Provider: e.provider}
+			svc := backend.New(raced, raced, e.authorizer, backend.NewTestRegistry(t, raced, keys, ca.Options{}))
+			o := e.org(t, svc, "Raced Keys")
+			root, err := svc.RegisterIssuer(o.ctx, rootRequest(keptRootLabel, ""))
+			require.NoError(t, err)
+			_, err = svc.UpdateIssuer(o.ctx, &privpb.UpdateIssuerRequest{ID: root.ID, Status: pb.IssuerStatus_Archived})
+			require.NoError(t, err)
+
+			destroy := func(leaveKey bool) error {
+				_, err := svc.UpdateIssuer(o.ctx, &privpb.UpdateIssuerRequest{ID: root.ID, Status: pb.IssuerStatus_Destroyed, LeaveKey: leaveKey})
+				return err
+			}
+			var firstErr error
+			race := func() { firstErr = destroy(tc.first) }
+			raced.race.Store(&race)
+			err = destroy(!tc.first)
+			require.NoError(t, firstErr)
+			requireStatus(t, err, codes.FailedPrecondition, "the status of the issuer is no longer Archived")
+			res, err := kms.ListKeys(context.Background(), &cryptoprov.ListKeysRequest{})
+			require.NoError(t, err)
+			assert.Len(t, res.Keys, tc.keys, "the key is as the first request left it")
+		})
+	}
+}

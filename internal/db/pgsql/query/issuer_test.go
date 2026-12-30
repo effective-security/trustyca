@@ -63,6 +63,14 @@ WHERE id = $3 AND org_id = $4
 RETURNING ` + schema.IssuerTableInfo.AllColumns(),
 		},
 		{
+			// the status the change was checked with is a condition
+			query.UpdateIssuer, []any{&query.UpdateIssuerRequest{ID: 1, Status: pb.IssuerStatus_Destroyed, FromStatus: pb.IssuerStatus_Archived}},
+			`UPDATE trustyca.issuer 
+SET status=$1, key_protected=NULL, updated_at=GREATEST(Now(), updated_at + INTERVAL '1 millisecond') 
+WHERE id = $2 AND org_id = $3 AND status = $4 
+RETURNING ` + schema.IssuerTableInfo.AllColumns(),
+		},
+		{
 			query.UpdateIssuer, []any{&query.UpdateIssuerRequest{ID: 1, Config: []byte(`{}`)}},
 			`UPDATE trustyca.issuer 
 SET config=$1, updated_at=GREATEST(Now(), updated_at + INTERVAL '1 millisecond') 

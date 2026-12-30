@@ -171,7 +171,8 @@ func (s *postproxyBackendClient) ActivateIssuer(ctx context.Context, req *privpb
 
 // UpdateIssuer updates the runtime configuration or the status of an
 // issuer; Destroyed removes its key from the provider first, and fails
-// while the provider does not remove it (CA.UpdateIssuer)
+// while the provider does not remove it, unless the request leaves the
+// key (CA.UpdateIssuer)
 func (s *proxyBackendServer) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -184,7 +185,8 @@ func (s *proxyBackendServer) UpdateIssuer(ctx context.Context, req *privpb.Updat
 
 // UpdateIssuer updates the runtime configuration or the status of an
 // issuer; Destroyed removes its key from the provider first, and fails
-// while the provider does not remove it (CA.UpdateIssuer)
+// while the provider does not remove it, unless the request leaves the
+// key (CA.UpdateIssuer)
 func (s *proxyBackendClient) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -197,7 +199,8 @@ func (s *proxyBackendClient) UpdateIssuer(ctx context.Context, req *privpb.Updat
 
 // UpdateIssuer updates the runtime configuration or the status of an
 // issuer; Destroyed removes its key from the provider first, and fails
-// while the provider does not remove it (CA.UpdateIssuer)
+// while the provider does not remove it, unless the request leaves the
+// key (CA.UpdateIssuer)
 func (s *postproxyBackendClient) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	var res pb.Issuer
 	path := privpb.Backend_UpdateIssuer_FullMethodName

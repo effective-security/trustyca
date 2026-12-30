@@ -1,6 +1,7 @@
 package appcontainer
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -21,10 +22,16 @@ func TestLoadKeys_SoftHSM(t *testing.T) {
 	tokenConfig := testutils.RequireSoftHSM(t)
 	// a host name without an entry in the hostmap
 	t.Setenv("TRUSTYCA_HOSTNAME", "hsm")
-	cfgFile, err := filepath.Abs("../../etc/dev/" + config.ConfigFileName)
-	require.NoError(t, err)
-	override, err := filepath.Abs("../../etc/dev/trustyca-config.hsm.yaml")
-	require.NoError(t, err)
+	// a copy of the dev configuration with the files of the databases, which
+	// the loader reads: only `make start-sql-dev` writes the one of the
+	// override, and the test opens no database
+	dir := t.TempDir()
+	require.NoError(t, os.CopyFS(dir, os.DirFS("../../etc/dev")))
+	for _, name := range []string{"sql-conn-trustycadb.unittest.txt", "sql-conn-trustycadb.dev.txt"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("none"), 0o600))
+	}
+	cfgFile := filepath.Join(dir, config.ConfigFileName)
+	override := filepath.Join(dir, "trustyca-config.hsm.yaml")
 	cfg := new(config.Configuration)
 	require.NoError(t, config.LoadWithOverride(cfgFile, override, cfg, nil))
 	dp, err := dataprotection.NewSymmetric([]byte("softhsm"))

@@ -214,6 +214,27 @@ func (e *keyError) Is(target error) bool {
 	return target == ErrKeyUnavailable
 }
 
+// noProviderError is a provider of a key that this deployment does not have.
+// It has the message of its cause and is ErrKeyProviderNotFound for errors.Is.
+type noProviderError struct {
+	cause error
+}
+
+// Error returns the message of the cause
+func (e *noProviderError) Error() string {
+	return e.cause.Error()
+}
+
+// Unwrap returns the cause
+func (e *noProviderError) Unwrap() error {
+	return e.cause
+}
+
+// Is reports whether the target is ErrKeyProviderNotFound
+func (e *noProviderError) Is(target error) bool {
+	return target == ErrKeyProviderNotFound
+}
+
 // IsProviderError reports whether the error is a failure of a key provider: a
 // key that did not load (ErrKeyUnavailable), an answer of a cloud to a
 // request to make a key or to sign, or a registry or key providers of orgs

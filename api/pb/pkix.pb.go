@@ -282,8 +282,9 @@ const (
 	// but still serves CRL and OCSP for the issued ones
 	IssuerStatus_Archived IssuerStatus_Enum = 3
 	// Destroyed indicates that the private key is destroyed, or left
-	// with a key provider that removes no keys, which the event of the
-	// change says; CRL and OCSP are no longer produced
+	// with its key provider, which removes no keys or was not asked to
+	// (UpdateIssuerRequest.LeaveKey), as the event of the change says;
+	// CRL and OCSP are no longer produced
 	IssuerStatus_Destroyed IssuerStatus_Enum = 4
 	// External indicates an upstream CA of the org: a CA above one of
 	// its issuers whose key is not in this deployment, as an offline

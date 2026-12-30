@@ -18,6 +18,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // refusingKeys destroys no key while it has an error to answer
@@ -140,7 +142,7 @@ func TestService_UpdateIssuer_DestroyKeyFirst(t *testing.T) {
 	// expectDestroyed is the one update of the status that a destruction
 	// commits
 	expectDestroyed := func(tca *testCA, row *model.Issuer) {
-		tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), &query.UpdateIssuerRequest{ID: row.ID.UInt64(), OrgID: 1, Status: pb.IssuerStatus_Destroyed}).DoAndReturn(
+		tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), &query.UpdateIssuerRequest{ID: row.ID.UInt64(), OrgID: 1, Status: pb.IssuerStatus_Destroyed, FromStatus: pb.IssuerStatus_Archived}).DoAndReturn(
 			func(_ context.Context, req *query.UpdateIssuerRequest) (*model.Issuer, error) {
 				return tca.rows.update(row.ID, func(m *model.Issuer) { m.Status = req.Status }), nil
 			})
@@ -237,4 +239,98 @@ func TestService_UpdateIssuer_DestroyKeyFirst(t *testing.T) {
 		require.NotNil(t, evt)
 		assert.Equal(t, `issuer "GONE" updated: status Destroyed; the key provider "root" removes no keys: the key is left with it`, evt.Description.String())
 	})
+
+	t.Run("the provider refuses", func(t *testing.T) {
+		t.Parallel()
+		inmem := inmemcrypto.NewProvider()
+		keys := &refusingKeys{KeyManager: inmem}
+		tca, _ := newCeremonyCA(t, gomock.NewController(t))
+		tca.withRootProvider(t, &uriProvider{
+			Provider:     inmem,
+			KeyManager:   keys,
+			manufacturer: "TEST-root",
+			kind:         cryptoprov.ProviderTypeGCP,
+		})
+		svc := tca.service()
+		row := archived(t, tca, svc)
+		tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), gomock.Any()).DoAndReturn(
+			func(_ context.Context, req *query.UpdateIssuerRequest) (*model.Issuer, error) {
+				uncommitted := *row
+				uncommitted.Status = req.Status
+				return &uncommitted, nil
+			})
+		keys.refuse(status.Error(codes.PermissionDenied, "signer@deployment has no permission"))
+		_, err := destroy(svc, row)
+		require.EqualError(t, err, "conflict: the key of the issuer is not removed from its key provider (PermissionDenied): the issuer is still archived")
+		assert.Equal(t, codes.FailedPrecondition, status.Code(err))
+		requireStatus(t, tca, row, pb.IssuerStatus_Archived)
+
+		// the caller answers for the key: the provider is not asked
+		expectDestroyed(tca, row)
+		updates := tca.events.count(pb.EventType_IssuerUpdated)
+		res, err := svc.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{ID: row.ID.String(), Status: pb.IssuerStatus_Destroyed, LeaveKey: true})
+		require.NoError(t, err)
+		assert.Equal(t, pb.IssuerStatus_Destroyed, res.Status)
+		_, err = tca.keys.Signer(ctx, row)
+		require.NoError(t, err, "the key is left with the provider")
+		assert.Equal(t, updates+1, tca.events.count(pb.EventType_IssuerUpdated))
+		evt := tca.events.last(pb.EventType_IssuerUpdated)
+		require.NotNil(t, evt)
+		assert.Equal(t, `issuer "GONE" updated: status Destroyed; its key is left in the key provider "root", which was not asked to remove it`, evt.Description.String())
+	})
+
+	t.Run("the deployment has the provider no more", func(t *testing.T) {
+		t.Parallel()
+		inmem := inmemcrypto.NewProvider()
+		tca, _ := newCeremonyCA(t, gomock.NewController(t))
+		tca.withRootProvider(t, &uriProvider{
+			Provider:     inmem,
+			KeyManager:   inmem,
+			manufacturer: "TEST-root",
+			kind:         cryptoprov.ProviderTypePKCS11,
+		})
+		row := archived(t, tca, tca.service())
+		tca.withRootProvider(t, &keptKeys{Provider: inmem})
+		svc := tca.service()
+
+		_, err := destroy(svc, row)
+		require.EqualError(t, err, "conflict: the key of the issuer is not removed from its key provider (key provider not found): the issuer is still archived")
+		requireStatus(t, tca, row, pb.IssuerStatus_Archived)
+
+		// in a ceremony, whose approvers see that the key is left
+		c, err := svc.CreateCeremony(ctx, &privpb.CreateCeremonyRequest{
+			IssuerDestruction: &privpb.UpdateIssuerRequest{ID: row.ID.String(), Status: pb.IssuerStatus_Destroyed, LeaveKey: true},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, true, frozen(t, c)["LeaveKey"])
+		expectDestroyed(tca, row)
+		done, err := svc.ExecuteCeremony(ctx, &privpb.ExecuteCeremonyRequest{ID: c.ID})
+		require.NoError(t, err)
+		assert.Equal(t, pb.IssuerStatus_Destroyed, done.Issuer.Status)
+	})
+}
+
+// TestService_UpdateIssuer_LeaveKeyInvalid covers the requests that LeaveKey
+// is not for: a change that destroys nothing, and an issuer whose key is in
+// its row, which the destruction clears
+func TestService_UpdateIssuer_LeaveKeyInvalid(t *testing.T) {
+	t.Parallel()
+	ctx := testCtx(orgAdminUser, "1")
+	tca := newTestCA(t, gomock.NewController(t))
+	svc := tca.service()
+	id := tca.issuer.ID
+	require.False(t, core.IsKeyURI(tca.issuer.KeyID), "a software key")
+
+	for _, req := range []*privpb.UpdateIssuerRequest{
+		{ID: id.String(), LeaveKey: true},
+		{ID: id.String(), LeaveKey: true, Config: &pb.IssuerConfig{}},
+		{ID: id.String(), LeaveKey: true, Status: pb.IssuerStatus_Archived},
+	} {
+		_, err := svc.UpdateIssuer(ctx, req)
+		assert.EqualError(t, err, "bad_request: LeaveKey is for the status Destroyed only")
+	}
+
+	tca.rows.update(id, func(m *model.Issuer) { m.Status = pb.IssuerStatus_Archived })
+	_, err := svc.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{ID: id.String(), LeaveKey: true, Status: pb.IssuerStatus_Destroyed})
+	assert.EqualError(t, err, "bad_request: LeaveKey is for a key in a key provider: the issuer has a software key")
 }

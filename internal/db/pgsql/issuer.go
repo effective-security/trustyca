@@ -142,7 +142,8 @@ func (p *Provider) registerIssuer(ctx context.Context, im *model.Issuer) (*model
 
 // UpdateIssuer changes the lifecycle status or the runtime settings of an
 // issuer of the exact org scope; the Destroyed status also clears the
-// protected key material. The config must be a pb.IssuerConfig document.
+// protected key material. With a FromStatus, an issuer that has another status
+// is not found. The config must be a pb.IssuerConfig document.
 // Every update of the settings, the certificate or the status of an issuer,
 // this one, ActivateIssuer and ArchiveIssuer, gives the row a greater
 // updated_at than it had, whatever the order in which the transactions

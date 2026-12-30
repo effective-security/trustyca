@@ -444,7 +444,12 @@ type IssuerArchiveCmd struct {
 
 // Run the command
 func (a *IssuerArchiveCmd) Run(app App) error {
-	return updateIssuerStatus(app, a.Org, a.Project, a.ID, pb.IssuerStatus_Archived)
+	return updateIssuer(app, &privpb.UpdateIssuerRequest{
+		OrgID:     a.Org,
+		ProjectID: a.Project,
+		ID:        a.ID,
+		Status:    pb.IssuerStatus_Archived,
+	})
 }
 
 // IssuerDestroyCmd destroys the key of an archived issuer; its CRL and OCSP
@@ -453,39 +458,36 @@ type IssuerDestroyCmd struct {
 	Org           string `required:"" help:"the ID of the org"`
 	Project       string `help:"the ID of the project the issuer belongs to; empty for any"`
 	ID            string `arg:"" help:"the ID of the issuer"`
+	LeaveKey      bool   `help:"do not ask the key provider to remove the key: it was removed there, or the provider refuses or is gone; the key is left for its operator to remove"`
 	CeremonyFlags `embed:""`
 }
 
 // Run the command
 func (a *IssuerDestroyCmd) Run(app App) error {
+	req := &privpb.UpdateIssuerRequest{
+		OrgID:     a.Org,
+		ProjectID: a.Project,
+		ID:        a.ID,
+		Status:    pb.IssuerStatus_Destroyed,
+		LeaveKey:  a.LeaveKey,
+	}
 	if a.Ceremony {
 		return a.create(app, &privpb.CreateCeremonyRequest{
-			OrgID:     a.Org,
-			ProjectID: a.Project,
-			IssuerDestruction: &privpb.UpdateIssuerRequest{
-				OrgID:     a.Org,
-				ProjectID: a.Project,
-				ID:        a.ID,
-				Status:    pb.IssuerStatus_Destroyed,
-			},
+			OrgID:             a.Org,
+			ProjectID:         a.Project,
+			IssuerDestruction: req,
 		})
 	}
-	return updateIssuerStatus(app, a.Org, a.Project, a.ID, pb.IssuerStatus_Destroyed)
+	return updateIssuer(app, req)
 }
 
-// updateIssuerStatus moves an issuer of the org, of the project when one is
-// named, to the status and prints it
-func updateIssuerStatus(app App, orgID, projectID, id string, status pb.IssuerStatus_Enum) error {
+// updateIssuer sends the change of the issuer and prints the issuer
+func updateIssuer(app App, req *privpb.UpdateIssuerRequest) error {
 	client, err := app.AdminClient()
 	if err != nil {
 		return err
 	}
-	res, err := client.UpdateIssuer(app.Context(), &privpb.UpdateIssuerRequest{
-		OrgID:     orgID,
-		ProjectID: projectID,
-		ID:        id,
-		Status:    status,
-	})
+	res, err := client.UpdateIssuer(app.Context(), req)
 	if err != nil {
 		return err
 	}

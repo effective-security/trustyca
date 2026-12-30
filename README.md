@@ -170,11 +170,11 @@ SOFTHSM2_CONF=~/.trustyca/softhsm/softhsm2.conf bin/trustycasvc \
 `trustycactl ca providers` then lists `hsm` with the manufacturer `SoftHSM`,
 and a root or an L1 CA that names no provider (`make dev-ca`, or the steps of
 [LOCAL_TESTING.md](Documentation/LOCAL_TESTING.md)) gets its key in the
-token. The server takes one `--cfg-override`: to use the token with the dev
-database, copy the `ca.key_providers` of the override into
-`trustyca-config.dev.yaml` for the run. Without `SOFTHSM2_CONF` SoftHSM reads
-the tokens of another SoftHSM of the user, if there is one, and the start
-fails with a token that is not found.
+token. The override uses the dev database, as `trustyca-config.dev.yaml`
+does, so run `make start-sql-dev` first; the server takes one
+`--cfg-override`. Without `SOFTHSM2_CONF` SoftHSM reads the tokens of
+another SoftHSM of the user, if there is one, and the start fails with a
+token that is not found.
 
 The tests of the token (`internal/ca`, `server/appcontainer`) find the
 folder themselves. They are skipped without it, and fail without it when
@@ -626,6 +626,16 @@ frozen request is then run:
 the approvals it removes. A ceremony waits seven days unless the policy
 sets another time (`--ttl`), is moved by people only (not by an API key),
 and counts a person once, the one who asks included.
+
+`ca issuer destroy` removes the key of an archived issuer from its key
+provider first, and the issuer stays archived while the provider refuses.
+Where the key was removed at the provider already, or the provider is gone
+or refuses for good, `--leave-key` destroys the issuer without asking it:
+
+    trustyca ca issuer destroy $ISSUER --leave-key
+
+A key that still exists is then left for the operator of the provider to
+remove: until then it can sign outside this service.
 
 A profile file has the shape of a `profiles` entry of an `xpki` CA
 configuration, one profile per file named after its label. The folder `ca.profile_catalog` of the

@@ -97,7 +97,8 @@ type AdminClient interface {
 	ActivateIssuer(ctx context.Context, in *ActivateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
 	// UpdateIssuer updates the runtime configuration or the status of an
 	// issuer; Destroyed removes its key from the provider first, and fails
-	// while the provider does not remove it (CA.UpdateIssuer)
+	// while the provider does not remove it, unless the request leaves the
+	// key (CA.UpdateIssuer)
 	UpdateIssuer(ctx context.Context, in *UpdateIssuerRequest, opts ...grpc.CallOption) (*pb.Issuer, error)
 	// SignIssuerCertificate signs the certificate of a subordinate CA whose
 	// key is outside the scope with a CA profile of an issuer of the org
@@ -629,7 +630,8 @@ type AdminServer interface {
 	ActivateIssuer(context.Context, *ActivateIssuerRequest) (*pb.Issuer, error)
 	// UpdateIssuer updates the runtime configuration or the status of an
 	// issuer; Destroyed removes its key from the provider first, and fails
-	// while the provider does not remove it (CA.UpdateIssuer)
+	// while the provider does not remove it, unless the request leaves the
+	// key (CA.UpdateIssuer)
 	UpdateIssuer(context.Context, *UpdateIssuerRequest) (*pb.Issuer, error)
 	// SignIssuerCertificate signs the certificate of a subordinate CA whose
 	// key is outside the scope with a CA profile of an issuer of the org

@@ -11,6 +11,8 @@ import (
 	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // statedProvider is a provider that keeps its keys and refuses to destroy
@@ -19,9 +21,14 @@ import (
 type statedProvider struct {
 	*keepingProvider
 	state cryptoprov.KeyState
+	// err is the answer to a request for the state; nil answers it
+	err error
 }
 
 func (p *statedProvider) KeyInfo(ctx context.Context, keyID string, fields cryptoprov.KeyFields) (*cryptoprov.KeyInfo, error) {
+	if p.err != nil {
+		return nil, p.err
+	}
 	ki, err := p.keepingProvider.KeyInfo(ctx, keyID, fields)
 	if err != nil {
 		return nil, err
@@ -93,6 +100,39 @@ func TestKeys_Destroy(t *testing.T) {
 				return
 			}
 			assert.ErrorIs(t, err, refused)
+		})
+	}
+
+	// the provider refuses to schedule the key again, and its state says
+	// whether it is gone: while the state cannot be read for a reason that may
+	// pass, the refusal is no answer either
+	invalidState := status.Error(codes.FailedPrecondition, "the key is scheduled for destruction")
+	for _, tc := range []struct {
+		name    string
+		err     error
+		refused bool
+	}{
+		{"unavailable", status.Error(codes.Unavailable, "try again"), false},
+		{"timeout", context.DeadlineExceeded, false},
+		{"no permission", status.Error(codes.PermissionDenied, "no permission to describe"), true},
+	} {
+		t.Run("refused, state not read: "+tc.name, func(t *testing.T) {
+			t.Parallel()
+			kept := newKept()
+			prov := &statedProvider{keepingProvider: kept, err: tc.err}
+			f := newFixtureOver(t, prov)
+			root := f.root(xdbID(1), xdb.ID(0), rootLabel, nil)
+			kept.destroyErr = invalidState
+
+			err := f.keys.Destroy(f.ctx, root)
+			require.ErrorContains(t, err, invalidState.Error())
+			reason, refuses := ca.ProviderRefusal(err)
+			assert.Equal(t, tc.refused, refuses)
+			if tc.refused {
+				assert.Equal(t, codes.FailedPrecondition.String(), reason, "of the removal, not of the state")
+			} else {
+				assert.ErrorIs(t, err, tc.err, "the log has why the state is not known")
+			}
 		})
 	}
 

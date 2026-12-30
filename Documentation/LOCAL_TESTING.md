@@ -47,8 +47,8 @@ points the service at the dev database.
 
 To keep the keys of the root and the L1 CA in a PKCS#11 token and not in the
 KMS emulator, install SoftHSM once with `make hsmconfig` and start the service
-with `SOFTHSM2_CONF` and the key providers of `trustyca-config.hsm.yaml`
-([README.md](../README.md#softhsm)): `trustyca ca providers --type Root` then
+with `SOFTHSM2_CONF` and `--cfg-override trustyca-config.hsm.yaml`, which
+uses the dev database too ([README.md](../README.md#softhsm)): `trustyca ca providers --type Root` then
 lists `hsm` first, with the manufacturer `SoftHSM`, and the steps below are
 the same. The wfe listens on
 `https://localhost:8880` (`-s local`), the backend on `8881`, and the AIA

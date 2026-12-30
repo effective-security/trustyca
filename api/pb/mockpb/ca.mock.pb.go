@@ -67,11 +67,14 @@ func (m *MockCAServer) RegisterIssuer(ctx context.Context, req *pb.RegisterIssue
 // UpdateIssuer updates the runtime configuration or status of an issuer.
 // Status transitions: Active -> Archived -> Destroyed. The key of an
 // issuer is removed from its key provider before it is Destroyed: while
-// the provider does not remove it the request fails as unavailable and
-// the issuer stays Archived, and the request is to be repeated. A key
-// that the provider has no more counts as removed. Where the provider
-// removes no keys the issuer is Destroyed and the event of the change
-// says that the key is left with the provider. An External
+// the provider does not remove it the request fails and the issuer stays
+// Archived. It fails as unavailable for a reason that may pass, and is
+// to be repeated; it fails as a precondition, with the reason, when the
+// provider refuses or the deployment does not have it, or when another
+// request changed the status first. A key that the provider has no more
+// counts as removed. Where the provider removes no keys, or the request
+// leaves the key (LeaveKey), the issuer is Destroyed and the event of
+// the change says that the key is left with the provider. An External
 // issuer keeps its status and has one setting, CrlRenewal. The settings
 // of an Active or Archived issuer are refused when their
 // DelegatedOcspProfile is not found, does not bind to the issuer or is

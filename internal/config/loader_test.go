@@ -503,10 +503,20 @@ func TestLoadHSMOverride(t *testing.T) {
 	home, err := os.UserHomeDir()
 	require.NoError(t, err)
 
-	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+ConfigFileName, projFolder)
-	require.NoError(t, err)
-	overrideFile, err := configloader.GetAbsFilename("etc/dev/trustyca-config.hsm.yaml", projFolder)
-	require.NoError(t, err)
+	// a copy of the dev configuration with the files that `make start-sql` and
+	// `make start-sql-dev` write: the loader reads them, and CI has no dev
+	// database
+	const devDatabase = "the dev database"
+	dir := t.TempDir()
+	require.NoError(t, os.CopyFS(dir, os.DirFS(projFolder+"etc/dev")))
+	for name, val := range map[string]string{
+		"sql-conn-trustycadb.unittest.txt": "the unittest database",
+		"sql-conn-trustycadb.dev.txt":      devDatabase,
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(val), 0o600))
+	}
+	cfgFile := filepath.Join(dir, ConfigFileName)
+	overrideFile := filepath.Join(dir, "trustyca-config.hsm.yaml")
 
 	var base, c Configuration
 	require.NoError(t, LoadWithOverride(cfgFile, "", &base, nil))
@@ -529,7 +539,11 @@ func TestLoadHSMOverride(t *testing.T) {
 	// SoftHSM has its loader without an entry, and the base file names it
 	assert.Equal(t, base.CA.PKCS11Manufacturers, c.CA.PKCS11Manufacturers)
 
-	// nothing else differs from the dev configuration
-	c.CA.KeyProviders = base.CA.KeyProviders
-	assert.Equal(t, base, c)
+	// the server takes one override, so this one uses the dev database too:
+	// nothing else differs from the configuration with the dev override
+	var dev Configuration
+	require.NoError(t, LoadWithOverride(cfgFile, filepath.Join(dir, "trustyca-config.dev.yaml"), &dev, nil))
+	assert.Equal(t, devDatabase, c.SQL.DataSource)
+	c.CA.KeyProviders = dev.CA.KeyProviders
+	assert.Equal(t, dev, c)
 }

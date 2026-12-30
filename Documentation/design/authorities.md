@@ -1039,7 +1039,7 @@ New and changed methods of `pb.CA`, each with its counterpart in
 | `RegisterIssuer` | `Admin` | Yes |
 | `SignIssuerCertificate` (new) | `Admin` (no API key) | Yes |
 | `ActivateIssuer`, `ImportIssuer` | `Admin` | Yes |
-| `UpdateIssuer` to `Destroyed` | `Admin` | Yes |
+| `UpdateIssuer` to `Destroyed`, with `LeaveKey` too | `Admin` | Yes |
 | `DeleteIssuer` (new, `Pending` only) | `Admin` | No |
 | `SignCertificate` | `User,APIKey` (`certs:issue`) | Refuses a CA profile |
 | `GetPolicy`, `SetPolicy` | `Viewer`; `Owner` | `SetPolicy`: yes |

@@ -1080,7 +1080,14 @@ type UpdateIssuerRequest struct {
 	// ProjectID of the issuer's project. A caller whose role is granted
 	// in the project only must name it, since the request is authorized at
 	// that scope; the issuer must belong to it.
-	ProjectID     string `protobuf:"bytes,5,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	ProjectID string `protobuf:"bytes,5,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	// LeaveKey destroys the issuer without asking its key provider, with
+	// the Status Destroyed only: the caller states that the key was removed
+	// at the provider, or that the provider cannot be reached or refuses for
+	// good. The key, if it still exists, is left for the operator of the
+	// provider to remove, and the event of the change says so. An issuer
+	// without a key in a provider (a software key) is refused.
+	LeaveKey      bool `protobuf:"varint,6,opt,name=LeaveKey,proto3" json:"LeaveKey,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1148,6 +1155,13 @@ func (x *UpdateIssuerRequest) GetProjectID() string {
 		return x.ProjectID
 	}
 	return ""
+}
+
+func (x *UpdateIssuerRequest) GetLeaveKey() bool {
+	if x != nil {
+		return x.LeaveKey
+	}
+	return false
 }
 
 // RegisterRootRequest registers an external trust anchor
@@ -3598,13 +3612,14 @@ const file_backend_proto_rawDesc = "" +
 	"\x05Limit\x18\x05 \x01(\rR\x05Limit\x12\x16\n" +
 	"\x06Cursor\x18\a \x01(\tR\x06Cursor\x12\x10\n" +
 	"\x03IDs\x18\b \x03(\tR\x03IDs\x12\x14\n" +
-	"\x05IKIDs\x18\t \x03(\tR\x05IKIDsJ\x04\b\x06\x10\aR\x06Offset\"\xbe\x01\n" +
+	"\x05IKIDs\x18\t \x03(\tR\x05IKIDsJ\x04\b\x06\x10\aR\x06Offset\"\xda\x01\n" +
 	"\x13UpdateIssuerRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x14\n" +
 	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12(\n" +
 	"\x06Config\x18\x03 \x01(\v2\x10.pb.IssuerConfigR\x06Config\x12-\n" +
 	"\x06Status\x18\x04 \x01(\x0e2\x15.pb.IssuerStatus.EnumR\x06Status\x12\x1c\n" +
-	"\tProjectID\x18\x05 \x01(\tR\tProjectID\"o\n" +
+	"\tProjectID\x18\x05 \x01(\tR\tProjectID\x12\x1a\n" +
+	"\bLeaveKey\x18\x06 \x01(\bR\bLeaveKey\"o\n" +
 	"\x13RegisterRootRequest\x12\x1a\n" +
 	"\x05OrgID\x18\x01 \x01(\tB\x04\xe8\xf3\x18\x01R\x05OrgID\x12\x16\n" +
 	"\x03Pem\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x03Pem\x12$\n" +

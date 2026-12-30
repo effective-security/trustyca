@@ -7023,6 +7023,20 @@ var UpdateIssuerRequest_MessageDescription = &api.MessageDescription{
 in the project only must name it, since the request is authorized at
 that scope; the issuer must belong to it.`,
 		},
+		{
+			Name:          "LeaveKey",
+			FullName:      "pb.UpdateIssuerRequest.LeaveKey",
+			Display:       "Leave Key",
+			Type:          "bool",
+			SearchType:    "boolean",
+			SearchOptions: api.SearchOption_Sortable,
+			Documentation: `LeaveKey destroys the issuer without asking its key provider, with
+the Status Destroyed only: the caller states that the key was removed
+at the provider, or that the provider cannot be reached or refuses for
+good. The key, if it still exists, is left for the operator of the
+provider to remove, and the event of the change says so. An issuer
+without a key in a provider (a software key) is refused.`,
+		},
 	},
 }
 

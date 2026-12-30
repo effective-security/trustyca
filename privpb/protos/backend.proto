@@ -34,7 +34,8 @@ service Backend {
     rpc ActivateIssuer(ActivateIssuerRequest) returns (pb.Issuer);
     // UpdateIssuer updates the runtime configuration or the status of an
     // issuer; Destroyed removes its key from the provider first, and fails
-    // while the provider does not remove it (CA.UpdateIssuer)
+    // while the provider does not remove it, unless the request leaves the
+    // key (CA.UpdateIssuer)
     rpc UpdateIssuer(UpdateIssuerRequest) returns (pb.Issuer);
     // SignIssuerCertificate signs the certificate of a subordinate CA whose
     // key is outside the scope with a CA profile of an issuer of the org;
@@ -416,6 +417,13 @@ message UpdateIssuerRequest {
     // in the project only must name it, since the request is authorized at
     // that scope; the issuer must belong to it.
     string ProjectID = 5 [json_name = "ProjectID"];
+    // LeaveKey destroys the issuer without asking its key provider, with
+    // the Status Destroyed only: the caller states that the key was removed
+    // at the provider, or that the provider cannot be reached or refuses for
+    // good. The key, if it still exists, is left for the operator of the
+    // provider to remove, and the event of the change says so. An issuer
+    // without a key in a provider (a software key) is refused.
+    bool LeaveKey = 6 [json_name = "LeaveKey"];
 }
 
 // RegisterRootRequest registers an external trust anchor

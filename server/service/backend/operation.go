@@ -114,13 +114,19 @@ func (s *Service) destroyKey(ctx context.Context, row *model.Issuer) error {
 
 // What the event of a destroyed issuer says of its key, after the status
 const (
-	keyRemovedNote = "; its key was removed from the key provider %q"
-	keyLeftNote    = "; the key provider %q removes no keys: the key is left with it"
+	keyRemovedNote  = "; its key was removed from the key provider %q"
+	keyLeftNote     = "; the key provider %q removes no keys: the key is left with it"
+	keyNotAskedNote = "; its key is left in the key provider %q, which was not asked to remove it"
 )
 
-// keyNotRemoved is the answer for an issuer whose key its provider did not
-// remove; the log has the reason
-const keyNotRemoved = "unable to remove the key of the issuer from its key provider: the issuer is still archived"
+const (
+	// keyNotRemoved is the answer for an issuer whose key its provider did
+	// not remove, for a reason that may pass; the log has it
+	keyNotRemoved = "unable to remove the key of the issuer from its key provider: the issuer is still archived"
+	// keyRefused is the answer for an issuer whose key its provider refuses
+	// to remove, with the reason (core.ProviderRefusal)
+	keyRefused = "the key of the issuer is not removed from its key provider (%s): the issuer is still archived"
+)
 
 // keyRemoval finds the provider that has the key of an issuer that is being
 // destroyed, before the transaction that changes the status is opened: a key
@@ -130,7 +136,7 @@ const keyNotRemoved = "unable to remove the key of the issuer from its key provi
 // of a key that is not removed. A software key has no provider copy and no
 // note: the row clears it. A provider that removes no keys does not stop the
 // destruction: the event says that the key is left with it. Every other
-// failure is Unavailable, also a provider that this instance does not have.
+// failure is the one of keyRemovalError.
 func (s *Service) keyRemoval(ctx context.Context, row *model.Issuer) (core.KeyRemoval, string, error) {
 	remove, err := s.registry.Keys().Removal(ctx, row)
 	if err == nil {
@@ -140,8 +146,21 @@ func (s *Service) keyRemoval(ctx context.Context, row *model.Issuer) (core.KeyRe
 		logKeyNotRemoved(ctx, xlog.WARNING, row, err)
 		return nil, fmt.Sprintf(keyLeftNote, row.KeyProvider), nil
 	}
+	return nil, "", keyRemovalError(ctx, row, err)
+}
+
+// keyRemovalError logs why the key of an issuer that is being destroyed stays
+// in its provider, and returns the answer. A refusal of the provider, or a
+// provider that this deployment does not have, is a precondition with its
+// reason: the same request fails until somebody changes something there, or
+// the caller answers for the key (UpdateIssuerRequest.LeaveKey). Any other
+// failure is Unavailable: the request is repeated.
+func keyRemovalError(ctx context.Context, row *model.Issuer, err error) error {
 	logKeyNotRemoved(ctx, xlog.ERROR, row, err)
-	return nil, "", httperror.NewGrpcFromCtx(ctx, codes.Unavailable, keyNotRemoved)
+	if reason, refused := core.ProviderRefusal(err); refused {
+		return preconditionFailed(ctx, keyRefused, reason)
+	}
+	return httperror.NewGrpcFromCtx(ctx, codes.Unavailable, keyNotRemoved)
 }
 
 // removeKey removes the key of an issuer that is being destroyed from its
@@ -151,13 +170,13 @@ func (s *Service) keyRemoval(ctx context.Context, row *model.Issuer) (core.KeyRe
 // A key that the provider has no more counts as removed (core.Keys.Destroy),
 // so the request is repeated after a failure: of the provider, which leaves
 // the issuer Archived with its key, or of the commit, which leaves it
-// Archived without one. A failure of the provider is Unavailable. The
-// request bounds the call: a request that ended removes nothing.
+// Archived without one. A failure of the provider is the one of
+// keyRemovalError. The request bounds the call: a request that ended removes
+// nothing.
 func (s *Service) removeKey(ctx context.Context, row *model.Issuer, remove core.KeyRemoval) (string, error) {
 	err := remove(ctx)
 	if err != nil {
-		logKeyNotRemoved(ctx, xlog.ERROR, row, err)
-		return "", httperror.NewGrpcFromCtx(ctx, codes.Unavailable, keyNotRemoved)
+		return "", keyRemovalError(ctx, row, err)
 	}
 	return fmt.Sprintf(keyRemovedNote, row.KeyProvider), nil
 }
@@ -975,6 +994,8 @@ type updateIssuerOp struct {
 	s      *Service
 	row    *model.Issuer
 	update *query.UpdateIssuerRequest
+	// leaveKey destroys the issuer without asking the provider of its key
+	leaveKey bool
 	// removal removes the key of an issuer that is destroyed from its
 	// provider; nil when the key is not removed
 	removal core.KeyRemoval
@@ -993,6 +1014,9 @@ func (s *Service) prepareUpdateIssuer(ctx context.Context, req *privpb.UpdateIss
 	err := s.requireCA(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if req.LeaveKey && req.Status != pb.IssuerStatus_Destroyed {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "LeaveKey is for the status Destroyed only")
 	}
 	if req.Config == nil && req.Status == pb.IssuerStatus_Unknown {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "nothing to update")
@@ -1018,6 +1042,11 @@ func (s *Service) prepareUpdateIssuer(ctx context.Context, req *privpb.UpdateIss
 			return nil, preconditionFailed(ctx, "issuer status %s cannot change to %s", row.Status.String(), req.Status.String())
 		}
 		update.Status = req.Status
+		// of the requests that found this status, one changes it
+		update.FromStatus = row.Status
+	}
+	if req.LeaveKey && !core.IsKeyURI(row.KeyID) {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "LeaveKey is for a key in a key provider: the issuer has a software key")
 	}
 	if req.Config != nil {
 		// the settings of an upstream CA are answered to every org under
@@ -1058,9 +1087,10 @@ func (s *Service) prepareUpdateIssuer(ctx context.Context, req *privpb.UpdateIss
 		update.Config = json.RawMessage(j)
 	}
 	return &updateIssuerOp{
-		s:      s,
-		row:    row,
-		update: update,
+		s:        s,
+		row:      row,
+		update:   update,
+		leaveKey: req.LeaveKey,
 	}, nil
 }
 
@@ -1105,9 +1135,13 @@ func (op *updateIssuerOp) preview(ctx context.Context) (*pb.CeremonyPreview, err
 }
 
 // beforeTx finds the provider of the key of an issuer that is destroyed
-// (keyRemoval)
+// (keyRemoval), unless the request leaves the key
 func (op *updateIssuerOp) beforeTx(ctx context.Context) error {
 	if !op.destroys() {
+		return nil
+	}
+	if op.leaveKey {
+		op.keyNote = fmt.Sprintf(keyNotAskedNote, op.row.KeyProvider)
 		return nil
 	}
 	var err error
@@ -1118,12 +1152,16 @@ func (op *updateIssuerOp) beforeTx(ctx context.Context) error {
 // run changes the issuer. Destroyed removes its key from the provider before
 // the status is committed (removeKey): a provider that fails fails the
 // operation, which rolls the status back, so that no issuer is Destroyed
-// while its provider still has a key that it was asked to remove.
+// while its provider still has a key that it was asked to remove. A request
+// that leaves the key does not ask it.
 func (op *updateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operationResult, error) {
 	s := op.s
 	updated, err := tx.UpdateIssuer(ctx, op.update)
 	if err != nil {
 		if db.IsNotFound(err) {
+			if op.update.FromStatus != pb.IssuerStatus_Unknown {
+				return nil, preconditionFailed(ctx, "the status of the issuer is no longer %s", op.update.FromStatus.String())
+			}
 			return nil, httperror.NewGrpcFromCtx(ctx, codes.NotFound, "issuer not found")
 		}
 		return nil, shared.CallError(ctx, err, "failed to update issuer")
@@ -1150,7 +1188,8 @@ func (op *updateIssuerOp) run(ctx context.Context, tx db.AuthorityTx) (*operatio
 			"issuer_id", updated.ID.UnderscoreString(),
 			"org_id", updated.OrgID.UnderscoreString(),
 			"issuer", updated.Label,
-			"issuer_status", updated.Status.String())
+			"issuer_status", updated.Status.String(),
+			"leave_key", op.leaveKey)
 		events.New(ctx, EventSource, pb.EventType_IssuerUpdated, "Issuer updated").
 			Org(updated.OrgID).
 			Project(updated.ProjectID).

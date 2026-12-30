@@ -190,7 +190,9 @@ func TestKeys_Signer(t *testing.T) {
 	_, _, err = none.ImportKey(f.ctx, nil, uri, nil, "label", signer.Public())
 	assert.ErrorIs(t, err, ca.ErrKeyProviderNotFound)
 	assert.NoError(t, none.Destroy(f.ctx, row), "a software key needs no provider")
-	assert.EqualError(t, none.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(7), KeyID: uri}), "crypto providers are not configured")
+	err = none.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(7), KeyID: uri})
+	assert.EqualError(t, err, "crypto providers are not configured")
+	assert.ErrorIs(t, err, ca.ErrKeyProviderNotFound, "a retry does not pass")
 }
 
 func TestKeys_Provider(t *testing.T) {
@@ -534,7 +536,9 @@ func TestKeys_ImportKey(t *testing.T) {
 	assert.NoError(t, f.keys.Destroy(f.ctx, row))
 	assert.NoError(t, f.keys.Destroy(f.ctx, &model.Issuer{KeyID: "trustyca/1/0/x"}), "a software key is destroyed by the row")
 	assert.ErrorContains(t, f.keys.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(2), KeyID: "pkcs11:manufacturer=x"}), "invalid key URI of issuer 2")
-	assert.ErrorContains(t, f.keys.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(3), KeyID: strings.Replace(uri, "manufacturer=inmem", "manufacturer=AWSKMS", 1)}), "key provider of issuer 3")
+	err = f.keys.Destroy(f.ctx, &model.Issuer{ID: xdb.NewID(3), KeyID: strings.Replace(uri, "manufacturer=inmem", "manufacturer=AWSKMS", 1)})
+	assert.ErrorContains(t, err, "key provider of issuer 3")
+	assert.ErrorIs(t, err, ca.ErrKeyProviderNotFound, "a retry does not pass")
 
 	_, err = f.keys.KeyRefFromExport(f.ctx, f.kp, "label", []byte("  "))
 	assert.EqualError(t, err, "exported key is empty")

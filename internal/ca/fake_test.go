@@ -254,7 +254,8 @@ func (f *fakeDb) UpdateIssuer(_ context.Context, req *query.UpdateIssuerRequest)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	m, ok := f.issuers[req.ID]
-	if !ok || m.OrgID.UInt64() != req.OrgID {
+	if !ok || m.OrgID.UInt64() != req.OrgID ||
+		req.FromStatus != pb.IssuerStatus_Unknown && m.Status != req.FromStatus {
 		return nil, notFound("issuer", req.ID)
 	}
 	if req.Status != pb.IssuerStatus_Unknown {
