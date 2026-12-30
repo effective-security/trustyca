@@ -562,6 +562,10 @@ the operator. The label of a key in its provider stays
 The software provider (`inmem`: a key wrapped by the data protection
 provider and stored in the issuer row) is offered when
 `ca.allow_software_keys` is set, which a production configuration refuses.
+The name is reserved with or without that setting: an entry of
+`ca.key_providers` named `inmem` fails the start and the dry run, since an
+issuer reports its provider by name and one of a KMS or an HSM would be taken
+for a software key.
 
 `GetKeyProviders` (`Admin`) gives the providers the org may use, in that
 order, optionally for one authority type: name, description, kind (KMS,

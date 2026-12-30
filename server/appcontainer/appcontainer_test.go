@@ -621,9 +621,9 @@ func TestLoadKeyProviders(t *testing.T) {
 			exp:    "ca.key_providers: key providers issuing and root are the same crypto provider: AWSKMS/issuing",
 		},
 		{
-			name:   "software name taken",
-			change: func(c *config.CA) { c.AllowSoftwareKeys = true; c.KeyProviders[0].Name = ca.SoftwareKeyProvider },
-			exp:    "ca.key_providers: duplicate key provider name: inmem",
+			name:   "software name",
+			change: func(c *config.CA) { c.KeyProviders[0].Name = ca.SoftwareKeyProvider },
+			exp:    "ca.key_providers[0]: the name inmem is reserved for the software keys",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
