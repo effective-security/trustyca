@@ -82,13 +82,16 @@ type OrgsClient interface {
 	// Scope Org only the org-wide grants are returned.
 	GetMembers(ctx context.Context, in *GetMembersRequest, opts ...grpc.CallOption) (*MembersResponse, error)
 	// AddMember grants a role to a user at org scope (empty ProjectID) or in
-	// a project. If the user does not exist yet, an invite is created.
+	// a project. If the user does not exist yet, an invite is created. It
+	// replaces the pending invite of the address at that scope, whose role the
+	// caller must be allowed to grant too.
 	AddMember(ctx context.Context, in *AddMemberRequest, opts ...grpc.CallOption) (*AddMemberResponse, error)
 	// ChangeMemberRole changes the role of an existing grant at the given scope
 	ChangeMemberRole(ctx context.Context, in *ChangeMemberRoleRequest, opts ...grpc.CallOption) (*Membership, error)
 	// DeleteMember removes the grant at the given scope
 	DeleteMember(ctx context.Context, in *DeleteMemberRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	// DeleteInvite removes the invite at the given scope
+	// DeleteInvite removes the invite at the given scope. The caller must be
+	// allowed to grant its role: only an Owner removes the invite of an Owner.
 	DeleteInvite(ctx context.Context, in *DeleteInviteRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// RegisterProject creates a project in the org selected in the token
 	RegisterProject(ctx context.Context, in *RegisterProjectRequest, opts ...grpc.CallOption) (*Project, error)
@@ -364,13 +367,16 @@ type OrgsServer interface {
 	// Scope Org only the org-wide grants are returned.
 	GetMembers(context.Context, *GetMembersRequest) (*MembersResponse, error)
 	// AddMember grants a role to a user at org scope (empty ProjectID) or in
-	// a project. If the user does not exist yet, an invite is created.
+	// a project. If the user does not exist yet, an invite is created. It
+	// replaces the pending invite of the address at that scope, whose role the
+	// caller must be allowed to grant too.
 	AddMember(context.Context, *AddMemberRequest) (*AddMemberResponse, error)
 	// ChangeMemberRole changes the role of an existing grant at the given scope
 	ChangeMemberRole(context.Context, *ChangeMemberRoleRequest) (*Membership, error)
 	// DeleteMember removes the grant at the given scope
 	DeleteMember(context.Context, *DeleteMemberRequest) (*emptypb.Empty, error)
-	// DeleteInvite removes the invite at the given scope
+	// DeleteInvite removes the invite at the given scope. The caller must be
+	// allowed to grant its role: only an Owner removes the invite of an Owner.
 	DeleteInvite(context.Context, *DeleteInviteRequest) (*emptypb.Empty, error)
 	// RegisterProject creates a project in the org selected in the token
 	RegisterProject(context.Context, *RegisterProjectRequest) (*Project, error)

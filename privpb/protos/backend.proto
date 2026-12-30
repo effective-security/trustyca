@@ -598,7 +598,8 @@ message SignCertificateRequest {
     pb.EncodingFormat.Enum RequestFormat = 5 [json_name = "RequestFormat"];
     // Request provides the PKCS#10 certificate request
     bytes Request = 6 [json_name = "Request", (es.api.required) = true];
-    // SAN specifies Subject Alternative Names to add or override
+    // SAN specifies the Subject Alternative Names that take the place of those
+    // of the request; the name patterns of the profile hold for them too
     repeated string SAN = 7 [json_name = "SAN"];
     // Subject overrides the subject name from the request
     pb.X509Subject Subject = 8 [json_name = "Subject"];
@@ -609,7 +610,8 @@ message SignCertificateRequest {
     // it must not exceed the profile expiry
     string NotAfter = 10 [json_name = "NotAfter"];
     // Extensions specifies additional extensions to include, subject to the
-    // profile's AllowedExtensions
+    // profile's AllowedExtensions. Basic constraints and the key identifiers
+    // are refused: the CA sets them.
     repeated pb.X509Extension Extensions = 11 [json_name = "Extensions"];
     // Label is provided by the client for search and display
     string Label = 12 [json_name = "Label", (es.api.max) = 260];

@@ -22,7 +22,7 @@ func inviteTo(t *testing.T, owner *model.User, orgID, projectID xdb.ID) string {
 		InviterID: owner.ID,
 		Email:     email,
 		Role:      pb.Role_User,
-	})
+	}, nil)
 	require.NoError(t, err)
 	return email
 }

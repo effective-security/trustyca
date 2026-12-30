@@ -244,14 +244,14 @@ func Test_ProjectMembership(t *testing.T) {
 	inviteeEmail := inviteeID.String() + "@example.com"
 	projectInvite, err := provider.CreateInvite(ctx, &model.Invite{
 		OrgID: org.ID, ProjectID: project1.ID, InviterID: owner.ID, Email: inviteeEmail, Role: pb.Role_User,
-	})
+	}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, pb.Scope_Project, projectInvite.Scope())
 	assert.False(t, projectInvite.ExpiresAt.IsZero(), "default expiry is set")
 
 	orgInvite, err := provider.CreateInvite(ctx, &model.Invite{
 		OrgID: org.ID, InviterID: owner.ID, Email: inviteeEmail, Role: pb.Role_Billing,
-	})
+	}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, pb.Scope_Org, orgInvite.Scope())
 	assert.NotEqual(t, projectInvite.ID.UInt64(), orgInvite.ID.UInt64())
@@ -261,7 +261,7 @@ func Test_ProjectMembership(t *testing.T) {
 	expired, err := provider.CreateInvite(ctx, &model.Invite{
 		OrgID: org.ID, InviterID: owner.ID, Email: expiredEmail, Role: pb.Role_User,
 		ExpiresAt: xdb.Time(time.Now().Add(-time.Hour)),
-	})
+	}, nil)
 	require.NoError(t, err)
 	pending, err := provider.GetUserInvites(ctx, expiredEmail)
 	require.NoError(t, err)

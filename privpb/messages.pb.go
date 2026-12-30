@@ -804,7 +804,11 @@ catalog`,
 			Type:          "[]string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `AllowedExtensions specifies OIDs of extensions allowed from the request`,
+			Documentation: `AllowedExtensions specifies OIDs of extensions allowed from the request.
+An empty list allows a request every extension that the CA does not
+write itself. A key usage, an extended key usage, a subject alternative
+name, certificate policies, authority information access, a CRL
+distribution point and OCSP no-check are allowed only when listed.`,
 		},
 		{
 			Name:          "AllowedNames",
@@ -5567,7 +5571,8 @@ otherwise it must match the profile's issuer`,
 			Type:          "[]string",
 			SearchType:    "keyword",
 			SearchOptions: api.SearchOption_Sortable,
-			Documentation: `SAN specifies Subject Alternative Names to add or override`,
+			Documentation: `SAN specifies the Subject Alternative Names that take the place of those
+of the request; the name patterns of the profile hold for them too`,
 		},
 		{
 			Name:          "Subject",
@@ -5604,7 +5609,8 @@ it must not exceed the profile expiry`,
 			StructName: "pb.X509Extension",
 			SearchType: "flat_object",
 			Documentation: `Extensions specifies additional extensions to include, subject to the
-profile's AllowedExtensions`,
+profile's AllowedExtensions. Basic constraints and the key identifiers
+are refused: the CA sets them.`,
 		},
 		{
 			Name:          "Label",

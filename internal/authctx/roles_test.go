@@ -202,3 +202,40 @@ func Test_Grantable(t *testing.T) {
 	assert.False(t, owner.CanGrantProjectRole(201, pb.Role_Owner), "Owner is not a project role")
 	assert.False(t, owner.CanGrantProjectRole(201, pb.Role_Billing), "Billing is not a project role")
 }
+
+func Test_Grants_GrantableRoles(t *testing.T) {
+	t.Parallel()
+
+	const projectID = 201
+	belowOwner := []pb.Role_Enum{
+		pb.Role_Viewer,
+		pb.Role_User,
+		pb.Role_Support,
+		pb.Role_Billing,
+		pb.Role_Security,
+		pb.Role_Admin,
+	}
+	projectAdmin := &authctx.Grants{
+		ProjectRoles: map[uint64]pb.Role_Enum{projectID: pb.Role_Admin},
+	}
+	for _, tc := range []struct {
+		name      string
+		grants    *authctx.Grants
+		projectID uint64
+		exp       []pb.Role_Enum
+	}{
+		{name: "owner", grants: &authctx.Grants{OrgRole: pb.Role_Owner}, exp: authctx.OrgRoles},
+		{name: "admin", grants: &authctx.Grants{OrgRole: pb.Role_Admin}, exp: belowOwner},
+		{name: "admin in project", grants: &authctx.Grants{OrgRole: pb.Role_Admin}, projectID: projectID, exp: authctx.ProjectRoles},
+		{name: "project admin", grants: projectAdmin, projectID: projectID, exp: authctx.ProjectRoles},
+		// empty, and not nil: a statement takes nil for no limit
+		{name: "project admin in org", grants: projectAdmin, exp: []pb.Role_Enum{}},
+		{name: "viewer", grants: &authctx.Grants{OrgRole: pb.Role_Viewer}, exp: []pb.Role_Enum{}},
+		{name: "no grants", exp: []pb.Role_Enum{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.exp, tc.grants.GrantableRoles(tc.projectID))
+		})
+	}
+}

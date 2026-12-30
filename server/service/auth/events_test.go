@@ -471,7 +471,7 @@ func Test_CallbackHandler_Events(t *testing.T) {
 			{OrgID: org.ID, InviterID: owner.ID, Email: email, Role: pb.Role_User},
 			{OrgID: org.ID, ProjectID: project.ID, InviterID: owner.ID, Email: email, Role: pb.Role_Admin},
 		} {
-			_, err := testDb.CreateInvite(ctx, inv)
+			_, err := testDb.CreateInvite(ctx, inv, nil)
 			require.NoError(t, err)
 		}
 

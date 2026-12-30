@@ -111,7 +111,7 @@ func TestRequireInvitations(t *testing.T) {
 		InviterID: owner.ID,
 		Email:     email,
 		Role:      pb.Role_User,
-	})
+	}, nil)
 	require.NoError(t, err)
 	// The first login accepts the project invitation, the next uses the grant.
 	for range 2 {

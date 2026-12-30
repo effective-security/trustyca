@@ -207,7 +207,7 @@ func Test_IsEmailAdmitted(t *testing.T) {
 			Email:     typed,
 			Role:      pb.Role_User,
 			ExpiresAt: xdb.Time(expiresAt),
-		})
+		}, nil)
 		require.NoError(t, err)
 	}
 

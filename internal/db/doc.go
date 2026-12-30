@@ -21,7 +21,8 @@
 // ErrStaleCrlNumber, ErrRootConflict, ErrCeremonyState, ErrOrgScopeRequired,
 // ErrOrgRequired, ErrUpstreamCertificate, ErrIssuerKeyConflict,
 // ErrFormerUpstream, ErrIssuerInUse, ErrKeyProviderChanged,
-// ErrKeyProviderInUse, ErrTooManyKeyProviders) are compared with errors.Is.
+// ErrKeyProviderInUse, ErrTooManyKeyProviders) are compared with errors.Is, and
+// so is ErrInviteRole of CreateInvite.
 //
 // A ceremony changes only through moves that carry their condition in the
 // statement: DecideCeremony counts the approvals of a pending ceremony in a

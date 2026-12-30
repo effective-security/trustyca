@@ -153,6 +153,26 @@ func (g *Grants) CanGrantOrgRole(role pb.Role_Enum) bool {
 	return role != pb.Role_Owner && CanAssumeRole(g.OrgRole, []string{pb.Role_Admin.String()})
 }
 
+// GrantableRoles returns the roles the user may grant (or revoke) at the scope:
+// CanGrantOrgRole at org scope (projectID 0), CanGrantProjectRole in a
+// project. It is empty, and never nil, for a user who grants none, so a caller
+// that limits a statement to the roles does not take it for no limit.
+func (g *Grants) GrantableRoles(projectID uint64) []pb.Role_Enum {
+	roles := []pb.Role_Enum{}
+	for _, role := range OrgRoles {
+		granted := false
+		if projectID == 0 {
+			granted = g.CanGrantOrgRole(role)
+		} else {
+			granted = g.CanGrantProjectRole(projectID, role)
+		}
+		if granted {
+			roles = append(roles, role)
+		}
+	}
+	return roles
+}
+
 // CanGrantProjectRole returns true if the user may grant (or revoke) the role
 // in the project: the role must be a project role and the user must be an
 // Admin in the project, org-wide or explicitly

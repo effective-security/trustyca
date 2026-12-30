@@ -203,6 +203,10 @@ func TestExtensionsFromPb(t *testing.T) {
 	assert.Equal(t, "base64:BQA=", list[0].Value)
 	_, err = pbconv.ExtensionsFromPb([]*pb.X509Extension{{ID: "nope"}})
 	assert.EqualError(t, err, "invalid extension OID: nope")
+	for _, id := range []string{"2.5.29.14", "2.5.29.35"} {
+		_, err = pbconv.ExtensionsFromPb([]*pb.X509Extension{{ID: id, Value: "base64:BQA="}})
+		assert.EqualError(t, err, "extension "+id+" is not allowed: the CA sets the key identifiers")
+	}
 	assert.Nil(t, pbconv.ExtensionsToPb(nil))
 	assert.Equal(t, fmt.Sprint([]*pb.X509Extension{{ID: "2.5.29.17", Critical: true, Value: "base64:BQA="}}), fmt.Sprint(pbconv.ExtensionsToPb(list)))
 }

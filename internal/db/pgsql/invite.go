@@ -19,6 +19,11 @@ import (
 // set ExpiresAt
 const DefaultInviteExpiry = 14 * 24 * time.Hour
 
+// ErrInviteRole is returned by CreateInvite when the scope has a pending
+// invite of the address with a role that is not one of those the caller may
+// take away
+var ErrInviteRole = errors.New("the role of the pending invite is not one the caller may take away")
+
 // CreateInvite creates or updates an invite for a user to join an org
 // (empty ProjectID) or a project. An org that is deleted, and a project that
 // is not an Active one of the org, is not found, and nothing is created: the
@@ -27,7 +32,12 @@ const DefaultInviteExpiry = 14 * 24 * time.Hour
 // removes the pending invitations in its transaction (DeactivateOrg,
 // DeactivateProject), comes before it or after it, and no invitation outlives
 // its scope.
-func (p *Provider) CreateInvite(ctx context.Context, invite *model.Invite) (*model.Invite, error) {
+//
+// replaces are the roles of a pending invite of the address there that the new
+// one may take the place of: any other stays as it is, with ErrInviteRole. The
+// statement that writes the invite has the condition, so it holds for the invite
+// that is there then. An expired one is always replaced, and nil is no limit.
+func (p *Provider) CreateInvite(ctx context.Context, invite *model.Invite, replaces []pb.Role_Enum) (*model.Invite, error) {
 	id := invite.ID
 	if id.UInt64() == 0 {
 		id = p.NextID()
@@ -69,8 +79,12 @@ func (p *Provider) CreateInvite(ctx context.Context, invite *model.Invite) (*mod
 			inv.Email,
 			inv.Role,
 			inv.ExpiresAt,
+			query.InviteRoles(replaces),
 		)
 		if err != nil {
+			if query.IsNoRows(err) {
+				return nil, errors.WithStack(ErrInviteRole)
+			}
 			p.CheckErrIDConflict(ctx, err, id.UInt64())
 			return nil, err
 		}
@@ -149,7 +163,9 @@ func (p *Provider) DeleteInviteByID(ctx context.Context, id uint64) (int64, erro
 }
 
 // DeleteInvite deletes invites at the requested scope and returns the
-// deleted rows; the result is empty, without an error, when none matched
+// deleted rows; the result is empty, without an error, when none matched. The
+// statement has the roles of the request as a condition, so it leaves an invite
+// that got another role after the caller read it.
 func (p *Provider) DeleteInvite(ctx context.Context, r *query.DeleteInviteRequest) (model.InviteSlice, error) {
 	if r.OrgID == 0 && r.Email == "" {
 		return nil, errors.New("orgID or email is required")

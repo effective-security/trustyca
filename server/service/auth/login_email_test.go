@@ -211,7 +211,7 @@ func inviteEmail(t *testing.T, email string) {
 		InviterID: owner.ID,
 		Email:     email,
 		Role:      pb.Role_User,
-	})
+	}, nil)
 	require.NoError(t, err)
 }
 
@@ -976,7 +976,7 @@ func TestAuthProviderForEmail_AdmissionEnded(t *testing.T) {
 			Email:     email,
 			Role:      pb.Role_User,
 			ExpiresAt: xdb.Time(until),
-		})
+		}, nil)
 		require.NoError(t, err)
 		return inv, owner
 	}
@@ -1021,7 +1021,7 @@ func TestAuthProviderForEmail_AdmissionEnded(t *testing.T) {
 				return func(t *testing.T) {
 					expired := *inv
 					expired.ExpiresAt = xdb.Time(time.Now().Add(-time.Hour))
-					_, err := testDb.CreateInvite(t.Context(), &expired)
+					_, err := testDb.CreateInvite(t.Context(), &expired, nil)
 					require.NoError(t, err)
 				}
 			},

@@ -513,7 +513,11 @@ message CertProfile {
     // Extensions specifies extensions to always add to the certificate
     repeated X509Extension Extensions = 12 [json_name = "Extensions"];
 
-    // AllowedExtensions specifies OIDs of extensions allowed from the request
+    // AllowedExtensions specifies OIDs of extensions allowed from the request.
+    // An empty list allows a request every extension that the CA does not
+    // write itself. A key usage, an extended key usage, a subject alternative
+    // name, certificate policies, authority information access, a CRL
+    // distribution point and OCSP no-check are allowed only when listed.
     repeated string AllowedExtensions = 13 [json_name = "AllowedExtensions"];
 
     // AllowedNames specifies a RegExp to check for allowed names.

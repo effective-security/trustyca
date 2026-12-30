@@ -117,7 +117,9 @@ func (m *MockOrgsServer) GetMembers(ctx context.Context, req *pb.GetMembersReque
 }
 
 // AddMember grants a role to a user at org scope (empty ProjectID) or in
-// a project. If the user does not exist yet, an invite is created.
+// a project. If the user does not exist yet, an invite is created. It
+// replaces the pending invite of the address at that scope, whose role the
+// caller must be allowed to grant too.
 
 func (m *MockOrgsServer) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.AddMemberResponse, error) {
 	if m.Err != nil {
@@ -144,7 +146,8 @@ func (m *MockOrgsServer) DeleteMember(ctx context.Context, req *pb.DeleteMemberR
 	return m.next().(*emptypb.Empty), nil
 }
 
-// DeleteInvite removes the invite at the given scope
+// DeleteInvite removes the invite at the given scope. The caller must be
+// allowed to grant its role: only an Owner removes the invite of an Owner.
 
 func (m *MockOrgsServer) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest) (*emptypb.Empty, error) {
 	if m.Err != nil {
