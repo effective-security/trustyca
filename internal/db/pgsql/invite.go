@@ -2,7 +2,6 @@ package pgsql
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -83,7 +82,7 @@ func (p *Provider) CreateInvite(ctx context.Context, invite *model.Invite, repla
 			query.InviteRoles(replaces),
 		)
 		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
+			if query.IsNoRows(err) {
 				return nil, errors.WithStack(ErrInviteRole)
 			}
 			p.CheckErrIDConflict(ctx, err, id.UInt64())
