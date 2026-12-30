@@ -319,7 +319,7 @@ func TestAuthProviderForEmail_MX(t *testing.T) {
 			InviterID: owner.ID,
 			Email:     email,
 			Role:      pb.Role_User,
-		})
+		}, nil)
 		require.NoError(t, err)
 		requireProvider(t, service, email, pb.IDP_Google)
 	})

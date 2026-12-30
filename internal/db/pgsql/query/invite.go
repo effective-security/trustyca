@@ -1,13 +1,43 @@
 package query
 
 import (
+	"database/sql/driver"
+
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/schema"
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xdb/xsql"
+	"github.com/lib/pq"
 )
 
-// CreateInvite returns SQL query to create or update an invite at its scope
+// InviteRoles is the parameter of a statement that takes away a pending invite
+// only when its role is one of the roles: NULL, which is no limit, for nil, and
+// an array for any other list, also for an empty one
+func InviteRoles(roles []pb.Role_Enum) driver.Valuer {
+	if roles == nil {
+		return pq.Int32Array(nil)
+	}
+	list := make(pq.Int32Array, 0, len(roles))
+	for _, role := range roles {
+		list = append(list, int32(role))
+	}
+	return list
+}
+
+// inviteRevocable is the condition of an invite that a caller limited to some
+// roles (InviteRoles, its one parameter) may take away: the invite has one of
+// them, or it has expired and grants nothing any more
+var inviteRevocable = "(" + inviteColumn + schema.Invite.Role.Name +
+	" = ANY(COALESCE(?::int[], ARRAY[" + inviteColumn + schema.Invite.Role.Name + "])) OR " +
+	inviteColumn + schema.Invite.ExpiresAt.Name + " <= " + exprNow + ")"
+
+// inviteColumn qualifies a column of the invite that a statement finds, which
+// an upsert has beside the one of EXCLUDED
+var inviteColumn = schema.InviteTableInfo.SchemaName + "."
+
+// CreateInvite returns SQL query to create or update an invite at its scope.
+// Its last parameter is InviteRoles: a pending invite with a role that is not
+// one of them is left as it is, and the statement returns no row.
 func CreateInvite(args ...any) (string, string) {
 	const key = "CreateInvite"
 	return xsql.Postgres.GetOrCreateQuery(key, func(name string) xsql.Builder {
@@ -16,7 +46,8 @@ func CreateInvite(args ...any) (string, string) {
 			Clause(`ON CONFLICT ON CONSTRAINT unique_invite_org_project_email DO UPDATE SET 
 	inviter_id = EXCLUDED.inviter_id, 
 	role = EXCLUDED.role, 
-	expires_at = EXCLUDED.expires_at`).
+	expires_at = EXCLUDED.expires_at 
+WHERE ` + inviteRevocable).
 			Returning(schema.InviteTableInfo.AllColumns())
 		q.NewRow().
 			Set(schema.Invite.ID.Name, nil).
@@ -131,11 +162,14 @@ func TakeInvite(args ...any) (string, string) {
 // ProjectID deletes the Project scope invite of the project;
 // Scope Org deletes the Org scope invite only;
 // otherwise invites of all scopes matching OrgID and Email are deleted.
+// Roles limits the deletion to the invites with one of the roles and to the
+// expired ones; nil is no limit, and an empty list leaves the expired only.
 type DeleteInviteRequest struct {
 	OrgID     uint64
 	ProjectID uint64
 	Email     string
 	Scope     pb.Scope_Enum
+	Roles     []pb.Role_Enum
 }
 
 // QueryParams returns the query params builder
@@ -146,6 +180,9 @@ func (r *DeleteInviteRequest) QueryParams() xdb.QueryParams {
 	}
 	if r.Email != "" {
 		b.Set(schema.Invite.Email.Position, r.Email)
+	}
+	if r.Roles != nil {
+		b.Set(schema.Invite.Role.Position, InviteRoles(r.Roles))
 	}
 	setProjectScope(b, schema.Invite.ProjectID.Position, r.ProjectID, r.Scope)
 	return b
@@ -167,6 +204,9 @@ func DeleteInvite(args ...any) (string, string) {
 		}
 		if p.IsSet(schema.Invite.Email.Position) {
 			q.Where(schema.Invite.Email.Name+" = ?", nil)
+		}
+		if p.IsSet(schema.Invite.Role.Position) {
+			q.Where(inviteRevocable, nil)
 		}
 		whereProjectScope(q, p, schema.Invite.ProjectID.Position)
 		return q

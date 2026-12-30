@@ -412,7 +412,9 @@ rules and back the CLI commands `auth allowed` and `auth scope`.
 - `DeleteInvite`, and `AddMember` for an address that has a pending invite at
   the scope, which the new one replaces, take the role of that invite away: the
   caller must be allowed to grant it, so an Admin neither withdraws nor lowers
-  the invite of an Owner. An expired invite grants nothing and is anyone's to
+  the invite of an Owner. The statement that changes the invite has the roles
+  as its condition, so an invite that becomes the one of an Owner beside the
+  call stays too. An expired invite grants nothing and is anyone's to
   replace.
 - Invites carry `expires_at` (14 days by default); expired invites are skipped
   at login and rejected on acceptance. Acceptance creates the explicit grant at

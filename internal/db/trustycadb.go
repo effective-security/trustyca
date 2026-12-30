@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 
+	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
@@ -128,11 +129,15 @@ type OrgsDb interface {
 	// project must be Active and of the org: otherwise the error is not
 	// found (IsNotFound) and nothing is stored, also when the scope is
 	// deleted beside the call (DeactivateOrg, DeactivateProject).
-	CreateInvite(ctx context.Context, invite *model.Invite) (*model.Invite, error)
+	// A pending invite of the address at the scope is replaced when its role
+	// is one of replaces (nil: any role) or it has expired, and otherwise
+	// stays as it is, with ErrInviteRole.
+	CreateInvite(ctx context.Context, invite *model.Invite, replaces []pb.Role_Enum) (*model.Invite, error)
 	// DeleteInviteByID deletes an invite by ID
 	DeleteInviteByID(ctx context.Context, id uint64) (int64, error)
 	// DeleteInvite deletes invites at the requested scope and returns the
-	// deleted rows; the result is empty, without an error, when none matched
+	// deleted rows; the result is empty, without an error, when none matched,
+	// also when an invite is there with a role the request does not name
 	DeleteInvite(ctx context.Context, r *query.DeleteInviteRequest) (model.InviteSlice, error)
 	// AcceptInvite accepts an org invite for a user
 	AcceptInvite(ctx context.Context, inviteID, userID uint64) (*model.Membership, error)
@@ -535,6 +540,10 @@ func IsNotFound(err error) bool {
 func IsCanceled(ctx context.Context, err error) bool {
 	return pgsql.IsCanceled(ctx, err)
 }
+
+// ErrInviteRole is returned by CreateInvite when the scope has a pending invite
+// of the address with a role that the caller may not take away
+var ErrInviteRole = pgsql.ErrInviteRole
 
 // Errors of the CA mutations that the caller resolves from the current state
 var (

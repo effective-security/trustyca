@@ -2,9 +2,10 @@ package orgs
 
 import (
 	"context"
+	"slices"
 	"strings"
-	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/xhttp/httperror"
 	pb "github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/authctx"
@@ -131,27 +132,10 @@ func (s *Service) checkGrantable(ctx context.Context, orgID, projectID xdb.ID, r
 	return grants, nil
 }
 
-// grantableInvite returns the invitation of the address at the scope, nil when
-// there is none, and verifies that the caller may take it away: that is to
-// revoke its role, which only a caller who may grant the role does
-// (checkGrantable). An invitation that has expired grants nothing, so any
-// caller of the methods that change it may.
-func (s *Service) grantableInvite(ctx context.Context, orgID, projectID xdb.ID, email string) (*model.Invite, error) {
-	invite, err := s.db.GetInviteByOrgAndEmail(ctx, orgID.UInt64(), projectID.UInt64(), email)
-	if err != nil {
-		if db.IsNotFound(err) {
-			return nil, nil
-		}
-		return nil, shared.CallError(ctx, err, "request failed")
-	}
-	if !invite.ExpiresAt.IsZero() && !invite.ExpiresAt.UTC().After(time.Now()) {
-		return invite, nil
-	}
-	_, err = s.checkGrantable(ctx, orgID, projectID, invite.Role)
-	if err != nil {
-		return nil, err
-	}
-	return invite, nil
+// inviteRefused returns the answer to a caller who would take away the pending
+// invitation of a role that it may not grant
+func inviteRefused(ctx context.Context) error {
+	return httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "not allowed to change the pending invite: its role is one the caller may not grant")
 }
 
 // AddMember grants a role org-wide (empty ProjectID) or in a project.
@@ -178,7 +162,7 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 	trustycaCtx := authctx.FromContext(ctx)
 	callerID := trustycaCtx.UserID()
 
-	_, err = s.checkGrantable(ctx, orgID, projectID, req.Role)
+	grants, err := s.checkGrantable(ctx, orgID, projectID, req.Role)
 	if err != nil {
 		return nil, err
 	}
@@ -244,19 +228,19 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 			return nil, shared.CallError(ctx, err, "request failed")
 		}
 
-		// the new invitation takes the place of the pending one of the address
-		_, err = s.grantableInvite(ctx, orgID, projectID, emailAddr)
-		if err != nil {
-			return nil, err
-		}
+		// the new invitation takes the place of the pending one of the address,
+		// whose role is then revoked
 		invite, err := s.db.CreateInvite(ctx, &model.Invite{
 			OrgID:     orgID,
 			ProjectID: projectID,
 			InviterID: callerID,
 			Email:     emailAddr,
 			Role:      req.Role,
-		})
+		}, grants.GrantableRoles(projectID.UInt64()))
 		if err != nil {
+			if errors.Is(err, db.ErrInviteRole) {
+				return nil, inviteRefused(ctx)
+			}
 			if db.IsNotFound(err) {
 				// the org or the project was deleted after its status was
 				// read: the DB creates no invitation for it
@@ -297,6 +281,24 @@ func (s *Service) inviteScopeDeleted(ctx context.Context, orgID, projectID xdb.I
 		return projectNotFound(ctx)
 	}
 	return preconditionFailed(ctx, "org is deleted")
+}
+
+// inviteKept returns the answer of a withdrawal that deleted no invitation: a
+// refusal when the address has one of a role that the caller may not grant, and
+// otherwise a success, since none was there
+func (s *Service) inviteKept(ctx context.Context, orgID, projectID xdb.ID, email string, roles []pb.Role_Enum) (*emptypb.Empty, error) {
+	invite, err := s.db.GetInviteByOrgAndEmail(ctx, orgID.UInt64(), projectID.UInt64(), email)
+	if err != nil {
+		if db.IsNotFound(err) {
+			return &emptypb.Empty{}, nil
+		}
+		return nil, shared.CallError(ctx, err, "request failed")
+	}
+	if !slices.Contains(roles, invite.Role) {
+		return nil, inviteRefused(ctx)
+	}
+	// it was created after the withdrawal
+	return &emptypb.Empty{}, nil
 }
 
 // memberEvent selects the org or project event type for the scope
@@ -494,21 +496,24 @@ func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest)
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "email is required")
 	}
 
-	invite, err := s.grantableInvite(ctx, orgID, projectID, email)
+	grants, err := s.authorizer.Grants(ctx, orgID, authctx.FromContext(ctx).UserID())
 	if err != nil {
-		return nil, err
+		return nil, shared.CallError(ctx, err, "failed to resolve access")
 	}
-	if invite == nil {
-		return &emptypb.Empty{}, nil
-	}
+	// to withdraw an invitation is to revoke its role
+	roles := grants.GrantableRoles(projectID.UInt64())
 	deleted, err := s.db.DeleteInvite(ctx, &query.DeleteInviteRequest{
 		OrgID:     orgID.UInt64(),
 		ProjectID: projectID.UInt64(),
 		Email:     email,
 		Scope:     model.ScopeOf(projectID),
+		Roles:     roles,
 	})
 	if err != nil {
 		return nil, shared.CallError(ctx, err, "request failed")
+	}
+	if len(deleted) == 0 {
+		return s.inviteKept(ctx, orgID, projectID, email, roles)
 	}
 
 	// an address has one invite at a scope, so this is one row or none

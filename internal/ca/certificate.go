@@ -54,17 +54,33 @@ var ownedExtensions = []asn1.ObjectIdentifier{
 // and the profile is what limits it. Any other extension is left to the
 // authority. The basic constraints and the key identifiers are of no request
 // (pbconv.ExtensionsFromPb).
-func checkRequestExtensions(profile *authority.CertProfile, extensions []csr.X509Extension) error {
-	if len(profile.AllowedExtensions) > 0 {
+//
+// It returns the extensions that the authority takes: an issuer with
+// OmitDisabledExtensions drops the ones that are not allowed, as the authority
+// does with a list, instead of the refusal.
+func checkRequestExtensions(res *Resolution, extensions []csr.X509Extension) ([]csr.X509Extension, error) {
+	if len(res.Profile.AllowedExtensions) > 0 {
 		// the authority checks the list
-		return nil
+		return extensions, nil
 	}
-	for _, ext := range extensions {
-		if slices.ContainsFunc(ownedExtensions, asn1.ObjectIdentifier(ext.ID).Equal) {
-			return invalidIssuerRequest("extension %s is not allowed: the profile has to list it in its allowed extensions", ext.ID.String())
+	owned := func(ext csr.X509Extension) bool {
+		return slices.ContainsFunc(ownedExtensions, asn1.ObjectIdentifier(ext.ID).Equal)
+	}
+	i := slices.IndexFunc(extensions, owned)
+	if i < 0 {
+		return extensions, nil
+	}
+	if res.Row != nil {
+		cfg, err := res.Row.GetConfig()
+		if err != nil {
+			return nil, err
+		}
+		if cfg.OmitDisabledExtensions {
+			// a copy: the extensions are of the caller
+			return slices.DeleteFunc(slices.Clone(extensions), owned), nil
 		}
 	}
-	return nil
+	return nil, invalidIssuerRequest("extension %s is not allowed: the profile has to list it in its allowed extensions", extensions[i].ID.String())
 }
 
 // checkNamePatterns checks the names of a certificate that is not signed yet
@@ -215,7 +231,8 @@ func ownRecord(rec *CertificateRecord) CertificateRecord {
 //
 // The limits of the profile hold for what the caller gives as for the
 // certificate request: its names match the patterns (checkNamePatterns), and an
-// extension that the CA writes itself is taken only when the profile lists it
+// extension that the CA writes itself is taken only when the profile lists it,
+// and otherwise refused, or dropped when the issuer omits what is not allowed
 // (checkRequestExtensions).
 //
 // The certificate that is checked is the one that is signed, with its serial
@@ -234,10 +251,11 @@ func PreviewCertificate(res *Resolution, rec *CertificateRecord, req csr.SignReq
 	if res.Profile == nil {
 		return nil, errors.New(noProfileMsg)
 	}
-	err := checkRequestExtensions(res.Profile, req.Extensions)
+	extensions, err := checkRequestExtensions(res, req.Extensions)
 	if err != nil {
 		return nil, err
 	}
+	req.Extensions = extensions
 	checked := &CheckedCertificate{
 		issuer: res.Issuer,
 		rec:    ownRecord(rec),

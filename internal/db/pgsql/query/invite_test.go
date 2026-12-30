@@ -22,6 +22,7 @@ ON CONFLICT ON CONSTRAINT unique_invite_org_project_email DO UPDATE SET
 	inviter_id = EXCLUDED.inviter_id, 
 	role = EXCLUDED.role, 
 	expires_at = EXCLUDED.expires_at 
+WHERE (trustyca.invite.role = ANY(COALESCE($8::int[], ARRAY[trustyca.invite.role])) OR trustyca.invite.expires_at <= Now()) 
 RETURNING ` + schema.InviteTableInfo.AllColumns(),
 		},
 		{
@@ -66,6 +67,12 @@ RETURNING ` + schema.InviteTableInfo.AllColumns(),
 			query.DeleteInvite, []any{&query.DeleteInviteRequest{OrgID: 1, Email: "a@example.com", Scope: pb.Scope_Org}},
 			`DELETE FROM trustyca.invite 
 WHERE org_id = $1 AND email = $2 AND project_id IS NULL 
+RETURNING ` + schema.InviteTableInfo.AllColumns(),
+		},
+		{
+			query.DeleteInvite, []any{&query.DeleteInviteRequest{OrgID: 1, ProjectID: 3, Email: "a@example.com", Roles: []pb.Role_Enum{pb.Role_User}}},
+			`DELETE FROM trustyca.invite 
+WHERE org_id = $1 AND email = $2 AND (trustyca.invite.role = ANY(COALESCE($3::int[], ARRAY[trustyca.invite.role])) OR trustyca.invite.expires_at <= Now()) AND project_id = $4 
 RETURNING ` + schema.InviteTableInfo.AllColumns(),
 		},
 		{

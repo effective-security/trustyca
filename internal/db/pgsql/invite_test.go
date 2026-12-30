@@ -25,7 +25,7 @@ func Test_Invite(t *testing.T) {
 		InviterID: owner.ID,
 		Email:     inviteeEmail,
 		Role:      pb.Role_User,
-	})
+	}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, inviteeEmail, invite.Email)
 	assert.Equal(t, pb.Role_User, invite.Role)
@@ -54,7 +54,7 @@ func Test_Invite(t *testing.T) {
 		InviterID: owner.ID,
 		Email:     inviteeEmail,
 		Role:      pb.Role_Admin,
-	})
+	}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, pb.Role_Admin, invite2.Role)
 
@@ -75,7 +75,7 @@ func Test_Invite(t *testing.T) {
 		InviterID: owner.ID,
 		Email:     inviteeEmail2,
 		Role:      pb.Role_User,
-	})
+	}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, pb.Role_User, invite3.Role)
 
@@ -112,7 +112,7 @@ func Test_DeleteInvite_Scopes(t *testing.T) {
 			InviterID: owner.ID,
 			Email:     email,
 			Role:      role,
-		})
+		}, nil)
 		require.NoError(t, err)
 		return invite
 	}
@@ -172,6 +172,111 @@ func Test_DeleteInvite_Scopes(t *testing.T) {
 	requireInvite(projectInvite, deleted[1])
 }
 
+// Test_Invite_Roles checks that a caller limited to some roles neither replaces
+// nor deletes a pending invite of another role, that an expired one is free,
+// and that nil is no limit while an empty list allows no role
+func Test_Invite_Roles(t *testing.T) {
+	owner, org := setupOwnerAndOrg(t, "Test_Invite_Roles")
+	orgID := org.ID.UInt64()
+	email := provider.NextID().String() + "@example.com"
+	below := []pb.Role_Enum{pb.Role_Viewer, pb.Role_Admin}
+
+	invite := func(role pb.Role_Enum, expiresAt time.Time, replaces []pb.Role_Enum) (*model.Invite, error) {
+		return provider.CreateInvite(ctx, &model.Invite{
+			OrgID:     org.ID,
+			InviterID: owner.ID,
+			Email:     email,
+			Role:      role,
+			ExpiresAt: xdb.Time(expiresAt),
+		}, replaces)
+	}
+	withdraw := func(roles []pb.Role_Enum) int {
+		t.Helper()
+		deleted, err := provider.DeleteInvite(ctx, &query.DeleteInviteRequest{
+			OrgID: orgID,
+			Email: email,
+			Scope: pb.Scope_Org,
+			Roles: roles,
+		})
+		require.NoError(t, err)
+		return len(deleted)
+	}
+	requireRole := func(role pb.Role_Enum) {
+		t.Helper()
+		got, err := provider.GetInviteByOrgAndEmail(ctx, orgID, 0, email)
+		require.NoError(t, err)
+		assert.Equal(t, role, got.Role)
+	}
+	later, before := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
+
+	// the first invite replaces none
+	_, err := invite(pb.Role_Owner, later, below)
+	require.NoError(t, err)
+	for _, roles := range [][]pb.Role_Enum{below, {}} {
+		_, err = invite(pb.Role_Viewer, later, roles)
+		require.ErrorIs(t, err, db.ErrInviteRole)
+		assert.Zero(t, withdraw(roles))
+		requireRole(pb.Role_Owner)
+	}
+
+	// a role of the list, and no limit
+	_, err = invite(pb.Role_Admin, later, nil)
+	require.NoError(t, err)
+	_, err = invite(pb.Role_Viewer, later, below)
+	require.NoError(t, err)
+	requireRole(pb.Role_Viewer)
+	assert.Equal(t, 1, withdraw(below))
+
+	// an expired invite grants nothing
+	_, err = invite(pb.Role_Owner, before, nil)
+	require.NoError(t, err)
+	_, err = invite(pb.Role_Viewer, before, below)
+	require.NoError(t, err)
+	_, err = invite(pb.Role_Owner, before, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 1, withdraw(below))
+}
+
+// Test_CreateInvite_RolesRace invites an address as an Owner beside callers who
+// may not take that role away: whatever the order, the invite of the Owner is
+// the one that stays
+func Test_CreateInvite_RolesRace(t *testing.T) {
+	owner, org := setupOwnerAndOrg(t, "Test_CreateInvite_RolesRace")
+	below := []pb.Role_Enum{pb.Role_Viewer, pb.Role_Admin}
+	const (
+		rounds  = 20
+		callers = 4
+	)
+	for range rounds {
+		email := provider.NextID().String() + "@example.com"
+		invite := func(role pb.Role_Enum, replaces []pb.Role_Enum) error {
+			_, err := provider.CreateInvite(ctx, &model.Invite{
+				OrgID:     org.ID,
+				InviterID: owner.ID,
+				Email:     email,
+				Role:      role,
+			}, replaces)
+			return err
+		}
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			assert.NoError(t, invite(pb.Role_Owner, nil))
+		})
+		for range callers {
+			wg.Go(func() {
+				err := invite(pb.Role_Viewer, below)
+				if err != nil {
+					assert.ErrorIs(t, err, db.ErrInviteRole)
+				}
+			})
+		}
+		wg.Wait()
+		got, err := provider.GetInviteByOrgAndEmail(ctx, org.ID.UInt64(), 0, email)
+		require.NoError(t, err)
+		require.Equal(t, pb.Role_Owner, got.Role)
+	}
+}
+
 func Test_Invite_InvalidRequests(t *testing.T) {
 	owner, org := setupOwnerAndOrg(t, "Test_Invite_Invalid")
 
@@ -179,7 +284,7 @@ func Test_Invite_InvalidRequests(t *testing.T) {
 		InviterID: owner.ID,
 		Email:     "someone@example.com",
 		Role:      pb.Role_User,
-	})
+	}, nil)
 	assert.EqualError(t, err, "invalid org_id")
 
 	_, err = provider.DeleteInvite(ctx, &query.DeleteInviteRequest{})
@@ -214,7 +319,7 @@ func Test_AcceptInvite(t *testing.T) {
 		InviterID: owner.ID,
 		Email:     invitee.Email,
 		Role:      pb.Role_Admin,
-	})
+	}, nil)
 	require.NoError(t, err)
 
 	membership, err := provider.AcceptInvite(ctx, invite.ID.UInt64(), invitee.ID.UInt64())
@@ -255,7 +360,7 @@ func Test_AcceptInvite_EmailMismatch(t *testing.T) {
 		InviterID: owner.ID,
 		Email:     "someone-else@example.com",
 		Role:      pb.Role_User,
-	})
+	}, nil)
 	require.NoError(t, err)
 	defer func() {
 		_, err := provider.DeleteInvite(ctx, &query.DeleteInviteRequest{OrgID: org.ID.UInt64(), Email: invite.Email})
@@ -301,7 +406,7 @@ func Test_AcceptInvite_Pending(t *testing.T) {
 			Email:     invitee.Email,
 			Role:      pb.Role_Admin,
 			ExpiresAt: xdb.Time(expiresAt),
-		})
+		}, nil)
 		require.NoError(t, err)
 		t.Cleanup(func() {
 			_, _ = provider.DeleteInviteByID(ctx, invite.ID.UInt64())
@@ -334,7 +439,7 @@ func Test_AcceptInvite_Pending(t *testing.T) {
 		InviterID: owner.ID,
 		Email:     invitee.Email,
 		Role:      pb.Role_Viewer,
-	})
+	}, nil)
 	require.NoError(t, err)
 
 	// concurrent acceptances of one invite: the delete locks the row, so
@@ -385,7 +490,7 @@ func Test_AcceptInvites_GrantFails(t *testing.T) {
 		InviterID: owner.ID,
 		Email:     inviteeEmail,
 		Role:      pb.Role_User,
-	})
+	}, nil)
 	require.NoError(t, err)
 
 	// the user is not registered: the grant violates its foreign key, and
@@ -465,7 +570,7 @@ func Test_Invite_DeletedScope(t *testing.T) {
 
 		done := make(chan error, 1)
 		go func() {
-			_, err := provider.CreateInvite(ctx, invite)
+			_, err := provider.CreateInvite(ctx, invite, nil)
 			done <- err
 		}()
 		require.Eventually(t, func() bool {
@@ -479,7 +584,7 @@ func Test_Invite_DeletedScope(t *testing.T) {
 
 	// a project of another org is no project of the invitation
 	invite := invitation(other.ID, project.ID)
-	_, err = provider.CreateInvite(ctx, invite)
+	_, err = provider.CreateInvite(ctx, invite, nil)
 	refused(t, invite, err)
 
 	// the project is deleted beside its invitation, and stays deleted
@@ -493,12 +598,12 @@ func Test_Invite_DeletedScope(t *testing.T) {
 	})
 	refused(t, invite, err)
 	invite = invitation(org.ID, project.ID)
-	_, err = provider.CreateInvite(ctx, invite)
+	_, err = provider.CreateInvite(ctx, invite, nil)
 	refused(t, invite, err)
 
 	// the org still invites
 	invite = invitation(org.ID, xdb.ID(0))
-	_, err = provider.CreateInvite(ctx, invite)
+	_, err = provider.CreateInvite(ctx, invite, nil)
 	require.NoError(t, err)
 
 	// the org is deleted beside an invitation, and stays deleted
@@ -512,6 +617,6 @@ func Test_Invite_DeletedScope(t *testing.T) {
 	})
 	refused(t, invite, err)
 	invite = invitation(org.ID, xdb.ID(0))
-	_, err = provider.CreateInvite(ctx, invite)
+	_, err = provider.CreateInvite(ctx, invite, nil)
 	refused(t, invite, err)
 }

@@ -5,11 +5,13 @@ import (
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/base64"
+	"slices"
 	"testing"
 
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/ca"
 	"github.com/effective-security/xdb"
+	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/csr"
 	"github.com/effective-security/xpki/v2/oid"
 	"github.com/stretchr/testify/assert"
@@ -133,6 +135,53 @@ func TestPreviewCertificate_RequestExtensions(t *testing.T) {
 			assert.Equal(t, h.issuer.Skid, signed.Ikid)
 		})
 	}
+}
+
+// TestPreviewCertificate_OmitExtensions checks that an issuer that omits what
+// is not allowed signs without the extension it would otherwise refuse, keeps
+// the others, and leaves the request of the caller as it was
+func TestPreviewCertificate_OmitExtensions(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	orgID := xdb.NewID(1)
+	h := f.org(orgID)
+	open := peerProfileDef(peerOpen, issuerLabel, "168h")
+	open.AllowedExtensions = nil
+	f.profile(orgID, xdb.ID(0), open)
+
+	res := f.signer(h.issuer, peerOpen)
+	row := *res.Row
+	cfg, err := row.GetConfig()
+	require.NoError(t, err)
+	cfg.OmitDisabledExtensions = true
+	require.NoError(t, row.SetConfig(cfg))
+	res.Row = &row
+
+	own, err := csr.ParseObjectIdentifier(unlistedExtension)
+	require.NoError(t, err)
+	extensions := []csr.X509Extension{
+		rawExtension(t, oid.ExtensionExtendedKeyUsage, []asn1.ObjectIdentifier{{1, 3, 6, 1, 5, 5, 7, 3, 9}}),
+		rawExtension(t, asn1.ObjectIdentifier(own), "value"),
+	}
+	checked, err := ca.PreviewCertificate(res, &ca.CertificateRecord{
+		OrgID:   orgID,
+		Profile: peerOpen,
+	}, csr.SignRequest{
+		Request:    newCSR(t, "peer.example.com"),
+		Profile:    res.ProfileName,
+		Extensions: extensions,
+	})
+	require.NoError(t, err)
+	signed, err := checked.Sign(t.Context())
+	require.NoError(t, err)
+	crt, err := certutil.ParseFromPEM([]byte(signed.Pem))
+	require.NoError(t, err)
+	assert.NotContains(t, crt.ExtKeyUsage, x509.ExtKeyUsageOCSPSigning)
+	assert.True(t, slices.ContainsFunc(crt.Extensions, func(e pkix.Extension) bool {
+		return e.Id.Equal(asn1.ObjectIdentifier(own))
+	}))
+	assert.Equal(t, csr.OID(oid.ExtensionExtendedKeyUsage), extensions[0].ID)
+	assert.Len(t, extensions, 2)
 }
 
 // TestPreviewCertificate_NamePatterns checks that the patterns of a profile

@@ -37,6 +37,7 @@ Package authctx carries caller identity and checks tenant access.
   - [func \(g \*Grants\) CanGrantOrgRole\(role pb.Role\_Enum\) bool](<#Grants.CanGrantOrgRole>)
   - [func \(g \*Grants\) CanGrantProjectRole\(projectID uint64, role pb.Role\_Enum\) bool](<#Grants.CanGrantProjectRole>)
   - [func \(g \*Grants\) CanListAllProjects\(\) bool](<#Grants.CanListAllProjects>)
+  - [func \(g \*Grants\) GrantableRoles\(projectID uint64\) \[\]pb.Role\_Enum](<#Grants.GrantableRoles>)
   - [func \(g \*Grants\) GrantedProjectIDs\(\) \[\]uint64](<#Grants.GrantedProjectIDs>)
   - [func \(g \*Grants\) HasProjectAccess\(projectID uint64\) bool](<#Grants.HasProjectAccess>)
   - [func \(g \*Grants\) HighestRole\(projectID uint64, allowedRoles \[\]string\) pb.Role\_Enum](<#Grants.HighestRole>)
@@ -466,7 +467,7 @@ func (g *Grants) CanGrantOrgRole(role pb.Role_Enum) bool
 CanGrantOrgRole returns true if the user may grant \(or revoke\) the role org\-wide. An org Admin may grant any org role except Owner; only an Owner may grant Owner. Project grants never allow org\-wide grants.
 
 <a name="Grants.CanGrantProjectRole"></a>
-### func \(\*Grants\) [CanGrantProjectRole](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/grants.go#L159>)
+### func \(\*Grants\) [CanGrantProjectRole](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/grants.go#L179>)
 
 ```go
 func (g *Grants) CanGrantProjectRole(projectID uint64, role pb.Role_Enum) bool
@@ -482,6 +483,15 @@ func (g *Grants) CanListAllProjects() bool
 ```
 
 CanListAllProjects returns true if the user may list every project of the org: any explicit org\-wide role. Project\-only members list their projects.
+
+<a name="Grants.GrantableRoles"></a>
+### func \(\*Grants\) [GrantableRoles](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/grants.go#L160>)
+
+```go
+func (g *Grants) GrantableRoles(projectID uint64) []pb.Role_Enum
+```
+
+GrantableRoles returns the roles the user may grant \(or revoke\) at the scope: CanGrantOrgRole at org scope \(projectID 0\), CanGrantProjectRole in a project. It is empty, and never nil, for a user who grants none, so a caller that limits a statement to the roles does not take it for no limit.
 
 <a name="Grants.GrantedProjectIDs"></a>
 ### func \(\*Grants\) [GrantedProjectIDs](<https://github.com/effective-security/trustyca/blob/main/internal/authctx/grants.go#L131>)
