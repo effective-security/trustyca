@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/asn1"
+	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -36,6 +37,10 @@ const (
 	// (GeneralName, RFC 5280 section 4.2.1.6)
 	uriNameTag = 6
 )
+
+// commonNameOID is the type of a common name in a subject (RFC 5280 appendix
+// A.1)
+var commonNameOID = asn1.ObjectIdentifier{2, 5, 4, 3}
 
 // ownedExtensions are the extensions the CA writes in a certificate itself,
 // from the profile, from the names of the request and from the settings of the
@@ -89,19 +94,24 @@ func checkRequestExtensions(res *Resolution, extensions []csr.X509Extension) ([]
 // checkNamePatterns checks the names of a certificate that is not signed yet
 // against the patterns of its profile. The authority checks the ones of the
 // certificate request only, before it puts the names of the caller, or a raw
-// extension with names, in their place. It checks the common name itself, after
-// the subject of the caller is applied. The refusal has the kind and the place
+// extension with names, in their place, and of the common names of the subject
+// the last one only, which is the one crypto/x509 names. The refusal has the kind and the place
 // of the name and not its value, which may hold a secret and is logged.
 func checkNamePatterns(profile *authority.CertProfile, crt *x509.Certificate) error {
-	uris, err := encodedURIs(crt)
-	if err != nil {
-		return err
+	var uris []string
+	if profile.AllowedURIRegex != nil {
+		var err error
+		uris, err = encodedURIs(crt)
+		if err != nil {
+			return err
+		}
 	}
 	for _, names := range []struct {
 		kind    string
 		pattern *regexp.Regexp
 		values  []string
 	}{
+		{kind: "common name", pattern: profile.AllowedNamesRegex, values: commonNames(crt)},
 		{kind: "DNS name", pattern: profile.AllowedDNSRegex, values: crt.DNSNames},
 		{kind: "email", pattern: profile.AllowedEmailRegex, values: crt.EmailAddresses},
 		{kind: "URI", pattern: profile.AllowedURIRegex, values: uris},
@@ -116,6 +126,17 @@ func checkNamePatterns(profile *authority.CertProfile, crt *x509.Certificate) er
 		}
 	}
 	return nil
+}
+
+// commonNames returns every common name of the subject of the certificate
+func commonNames(crt *x509.Certificate) []string {
+	var names []string
+	for _, attr := range crt.Subject.Names {
+		if attr.Type.Equal(commonNameOID) {
+			names = append(names, fmt.Sprint(attr.Value))
+		}
+	}
+	return names
 }
 
 // encodedURIs returns the URIs of the subject alternative names as the

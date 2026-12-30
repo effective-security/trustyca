@@ -199,6 +199,7 @@ func TestPreviewCertificate_NamePatterns(t *testing.T) {
 	orgID := xdb.NewID(1)
 	h := f.org(orgID)
 	def := peerProfileDef(peerListed, issuerLabel, "168h")
+	def.AllowedNames = `^[a-z.]+\.example\.com$`
 	def.AllowedDns = `^[a-z]+\.example\.com$`
 	def.AllowedEmail = `@example\.com$`
 	def.AllowedUri = `^spiffe://example\.com/`
@@ -209,9 +210,11 @@ func TestPreviewCertificate_NamePatterns(t *testing.T) {
 		name string
 		// dns are the names of the certificate request
 		dns []string
-		san []string
-		ext []csr.X509Extension
-		err string
+		// names are common names of the certificate request, before its own
+		names []string
+		san   []string
+		ext   []csr.X509Extension
+		err   string
 	}{
 		{
 			name: "names that match",
@@ -231,6 +234,16 @@ func TestPreviewCertificate_NamePatterns(t *testing.T) {
 			name: "URI of the caller",
 			san:  []string{"spiffe://example.org/peer"},
 			err:  "URI 1 does not match the allowed pattern of the profile",
+		},
+		{
+			// crypto/x509 reads the last one as the common name
+			name:  "another common name of the request",
+			names: []string{"peer.example.org"},
+			err:   "common name 1 does not match the allowed pattern of the profile",
+		},
+		{
+			name:  "common names that match",
+			names: []string{"other.example.com"},
 		},
 		{
 			name: "raw extension",
@@ -262,12 +275,22 @@ func TestPreviewCertificate_NamePatterns(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			res := f.signer(h.issuer, peerListed)
+			subject := pkix.Name{CommonName: "peer.example.com"}
+			if len(tc.names) > 0 {
+				subject = pkix.Name{}
+				for _, name := range append(slices.Clone(tc.names), "peer.example.com") {
+					subject.ExtraNames = append(subject.ExtraNames, pkix.AttributeTypeAndValue{
+						Type:  asn1.ObjectIdentifier{2, 5, 4, 3},
+						Value: name,
+					})
+				}
+			}
 			checked, err := ca.PreviewCertificate(res, &ca.CertificateRecord{
 				OrgID:   orgID,
 				Profile: peerListed,
 			}, csr.SignRequest{
 				Request: peerCSR(t, &x509.CertificateRequest{
-					Subject:  pkix.Name{CommonName: "peer.example.com"},
+					Subject:  subject,
 					DNSNames: tc.dns,
 				}),
 				Profile:    res.ProfileName,
