@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/xhttp/httperror"
@@ -301,6 +302,7 @@ func TestService_AddMember(t *testing.T) {
 	invite := &model.Invite{ID: xdb.NewID(20), OrgID: xdb.NewID(1), ProjectID: xdb.NewID(201), InviterID: xdb.NewID(7), Email: "new@example.com", Role: pb.Role_User}
 	db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
 	db.EXPECT().GetUserByEmail(gomock.Any(), "new@example.com").Return(nil, sql.ErrNoRows)
+	db.EXPECT().GetInviteByOrgAndEmail(gomock.Any(), uint64(1), uint64(201), "new@example.com").Return(nil, notFoundErr("invite", 1))
 	db.EXPECT().CreateInvite(gomock.Any(), gomock.Any()).DoAndReturn(func(_ any, inv *model.Invite) (*model.Invite, error) {
 		assert.Equal(t, uint64(201), inv.ProjectID.UInt64())
 		assert.Equal(t, uint64(7), inv.InviterID.UInt64())
@@ -328,6 +330,7 @@ func TestService_AddMember(t *testing.T) {
 	orgInvite := &model.Invite{ID: xdb.NewID(21), OrgID: xdb.NewID(1), InviterID: xdb.NewID(42), Email: "new@example.com", Role: pb.Role_Viewer}
 	db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
 	db.EXPECT().GetUserByEmail(gomock.Any(), "new@example.com").Return(nil, sql.ErrNoRows)
+	db.EXPECT().GetInviteByOrgAndEmail(gomock.Any(), uint64(1), uint64(0), "new@example.com").Return(nil, notFoundErr("invite", 1))
 	db.EXPECT().CreateInvite(gomock.Any(), gomock.Any()).Return(orgInvite, nil)
 	res, err = svc.AddMember(owner, &pb.AddMemberRequest{Email: " New@Example.com ", Role: pb.Role_Viewer})
 	require.NoError(t, err)
@@ -345,6 +348,7 @@ func TestService_AddMember(t *testing.T) {
 
 	db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
 	db.EXPECT().GetUserByEmail(gomock.Any(), "new@example.com").Return(nil, xdb.CheckNotFoundError(sql.ErrNoRows, "user", "new@example.com"))
+	db.EXPECT().GetInviteByOrgAndEmail(gomock.Any(), uint64(1), uint64(0), "new@example.com").Return(nil, notFoundErr("invite", 1))
 	db.EXPECT().CreateInvite(gomock.Any(), gomock.Any()).Return(nil, errors.New("db failed"))
 	_, err = svc.AddMember(owner, &pb.AddMemberRequest{Email: "new@example.com", Role: pb.Role_User})
 	assert.EqualError(t, err, "unexpected: request failed")
@@ -362,6 +366,7 @@ func TestService_AddMember(t *testing.T) {
 		svc.server = server
 		db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
 		db.EXPECT().GetUserByEmail(gomock.Any(), "new@example.com").Return(nil, sql.ErrNoRows)
+		db.EXPECT().GetInviteByOrgAndEmail(gomock.Any(), uint64(1), uint64(0), "new@example.com").Return(nil, notFoundErr("invite", 1))
 		db.EXPECT().CreateInvite(gomock.Any(), gomock.Any()).Return(orgInvite, nil)
 		res, err = svc.AddMember(owner, &pb.AddMemberRequest{Email: "new@example.com", Role: pb.Role_Viewer})
 		require.NoError(t, err)
@@ -428,6 +433,7 @@ func TestService_AddMember_ScopeDeleted(t *testing.T) {
 		// after the refusal
 		db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
 		db.EXPECT().GetUserByEmail(gomock.Any(), "new@example.com").Return(nil, sql.ErrNoRows)
+		db.EXPECT().GetInviteByOrgAndEmail(gomock.Any(), uint64(1), gomock.Any(), "new@example.com").Return(nil, notFoundErr("invite", 1))
 		db.EXPECT().CreateInvite(gomock.Any(), gomock.Any()).DoAndReturn(tc.refusal)
 		db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(tc.org, nil)
 		_, err := svc.AddMember(owner, &pb.AddMemberRequest{
@@ -755,15 +761,24 @@ func TestService_DeleteInvite(t *testing.T) {
 	_, err = svc.DeleteInvite(ctx, &pb.DeleteInviteRequest{Email: "a@b.c", ProjectID: "bad"})
 	assert.EqualError(t, err, "bad_request: invalid project ID")
 
+	orgInvite := &model.Invite{ID: xdb.NewID(20), OrgID: xdb.NewID(1), InviterID: xdb.NewID(43), Email: "invitee@example.com", Role: pb.Role_Viewer}
+	projectInvite := &model.Invite{ID: xdb.NewID(21), OrgID: xdb.NewID(1), ProjectID: xdb.NewID(201), InviterID: xdb.NewID(43), Email: "invitee@example.com", Role: pb.Role_User}
+	find := func(projectID uint64) *gomock.Call {
+		return db.EXPECT().GetInviteByOrgAndEmail(gomock.Any(), uint64(1), projectID, "invitee@example.com")
+	}
+
+	find(0).Return(nil, errors.New("db failed"))
+	_, err = svc.DeleteInvite(ctx, &pb.DeleteInviteRequest{Email: "invitee@example.com"})
+	assert.EqualError(t, err, "unexpected: request failed")
+	find(0).Return(orgInvite, nil)
 	db.EXPECT().DeleteInvite(gomock.Any(), orgScope).Return(nil, errors.New("db failed"))
 	_, err = svc.DeleteInvite(ctx, &pb.DeleteInviteRequest{Email: "invitee@example.com"})
 	assert.EqualError(t, err, "unexpected: request failed")
 	events.requireNone(t)
 
 	// the event has the address and the role of the deleted invitation
-	db.EXPECT().DeleteInvite(gomock.Any(), orgScope).Return(model.InviteSlice{
-		{ID: xdb.NewID(20), OrgID: xdb.NewID(1), InviterID: xdb.NewID(43), Email: "invitee@example.com", Role: pb.Role_Viewer},
-	}, nil)
+	find(0).Return(orgInvite, nil)
+	db.EXPECT().DeleteInvite(gomock.Any(), orgScope).Return(model.InviteSlice{orgInvite}, nil)
 	res, err := svc.DeleteInvite(ctx, &pb.DeleteInviteRequest{Email: " Invitee@example.com "})
 	require.NoError(t, err)
 	require.NotNil(t, res)
@@ -775,9 +790,8 @@ func TestService_DeleteInvite(t *testing.T) {
 		Description: "invite of invitee@example.com as Viewer deleted",
 	})
 
-	db.EXPECT().DeleteInvite(gomock.Any(), projectScope).Return(model.InviteSlice{
-		{ID: xdb.NewID(21), OrgID: xdb.NewID(1), ProjectID: xdb.NewID(201), InviterID: xdb.NewID(43), Email: "invitee@example.com", Role: pb.Role_User},
-	}, nil)
+	find(201).Return(projectInvite, nil)
+	db.EXPECT().DeleteInvite(gomock.Any(), projectScope).Return(model.InviteSlice{projectInvite}, nil)
 	res, err = svc.DeleteInvite(ctx, &pb.DeleteInviteRequest{Email: "invitee@example.com", ProjectID: "201"})
 	require.NoError(t, err)
 	require.NotNil(t, res)
@@ -791,15 +805,101 @@ func TestService_DeleteInvite(t *testing.T) {
 	})
 
 	// no invitation matched: the call succeeds and records nothing
-	db.EXPECT().DeleteInvite(gomock.Any(), orgScope).Return(nil, nil)
+	find(0).Return(nil, notFoundErr("invite", 1))
 	res, err = svc.DeleteInvite(ctx, &pb.DeleteInviteRequest{Email: "invitee@example.com"})
 	require.NoError(t, err)
 	require.NotNil(t, res)
+	// nor one that was withdrawn since it was read
+	find(201).Return(projectInvite, nil)
 	db.EXPECT().DeleteInvite(gomock.Any(), projectScope).Return(model.InviteSlice{}, nil)
 	res, err = svc.DeleteInvite(ctx, &pb.DeleteInviteRequest{Email: "invitee@example.com", ProjectID: "201"})
 	require.NoError(t, err)
 	require.NotNil(t, res)
 	events.requireNone(t)
+}
+
+// TestService_PendingInvite_Grantable checks that a pending invitation is
+// withdrawn, or replaced with one of another role, only by a caller who may
+// grant its role: an Admin does neither to the invitation of an Owner. The
+// mock refuses the calls that would change it.
+func TestService_PendingInvite_Grantable(t *testing.T) {
+	t.Parallel()
+
+	const email = "invitee@example.com"
+	pending := func(role pb.Role_Enum, expiresAt time.Time) *model.Invite {
+		return &model.Invite{
+			ID:        xdb.NewID(20),
+			OrgID:     xdb.NewID(1),
+			InviterID: xdb.NewID(42),
+			Email:     email,
+			Role:      role,
+			ExpiresAt: xdb.Time(expiresAt),
+		}
+	}
+	later, before := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
+
+	for _, tc := range []struct {
+		name   string
+		caller string
+		invite *model.Invite
+		err    string
+	}{
+		{
+			name:   "invitation of an Owner by an Admin",
+			caller: "43",
+			invite: pending(pb.Role_Owner, later),
+			err:    "forbidden: not allowed to grant role Owner org-wide",
+		},
+		{
+			name:   "invitation of an Owner by an Owner",
+			caller: "42",
+			invite: pending(pb.Role_Owner, later),
+		},
+		{
+			name:   "invitation of an Admin by an Admin",
+			caller: "43",
+			invite: pending(pb.Role_Admin, later),
+		},
+		{
+			// it grants nothing any more
+			name:   "expired invitation of an Owner by an Admin",
+			caller: "43",
+			invite: pending(pb.Role_Owner, before),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			db := mocktrustycadb.NewMockOrgsDb(gomock.NewController(t))
+			events := recordEvents(db)
+			svc := Service{
+				db:         db,
+				authorizer: newFakeAuthorizer(orgGrant(42, pb.Role_Owner), orgGrant(43, pb.Role_Admin)),
+				server:     newFakeServer(t),
+			}
+			ctx := testCtx(tc.caller, "1")
+			db.EXPECT().GetInviteByOrgAndEmail(gomock.Any(), uint64(1), uint64(0), email).Return(tc.invite, nil).Times(2)
+			db.EXPECT().GetOrg(gomock.Any(), uint64(1)).Return(testOrg, nil)
+			db.EXPECT().GetUserByEmail(gomock.Any(), email).Return(nil, sql.ErrNoRows)
+			if tc.err == "" {
+				db.EXPECT().DeleteInvite(gomock.Any(), gomock.Any()).Return(model.InviteSlice{tc.invite}, nil)
+				db.EXPECT().CreateInvite(gomock.Any(), gomock.Any()).DoAndReturn(func(_ any, inv *model.Invite) (*model.Invite, error) {
+					assert.Equal(t, pb.Role_Viewer, inv.Role)
+					return inv, nil
+				})
+			}
+
+			_, delErr := svc.DeleteInvite(ctx, &pb.DeleteInviteRequest{Email: email})
+			_, addErr := svc.AddMember(ctx, &pb.AddMemberRequest{Email: email, Role: pb.Role_Viewer})
+			if tc.err != "" {
+				assert.EqualError(t, delErr, tc.err)
+				assert.EqualError(t, addErr, tc.err)
+				events.requireNone(t)
+				return
+			}
+			require.NoError(t, delErr)
+			require.NoError(t, addErr)
+		})
+	}
 }
 
 // TestService_DeleteInvite_Logged checks that a withdrawal is logged once
@@ -819,15 +919,15 @@ func TestService_DeleteInvite_Logged(t *testing.T) {
 	projectScope := &query.DeleteInviteRequest{OrgID: 1, ProjectID: 201, Email: "invitee@example.com", Scope: pb.Scope_Project}
 	req := &pb.DeleteInviteRequest{Email: "invitee@example.com", ProjectID: "201"}
 
+	invite := &model.Invite{ID: xdb.NewID(21), OrgID: xdb.NewID(1), ProjectID: xdb.NewID(201), InviterID: xdb.NewID(43), Email: "invitee@example.com", Role: pb.Role_User}
+	db.EXPECT().GetInviteByOrgAndEmail(gomock.Any(), uint64(1), uint64(201), "invitee@example.com").Return(invite, nil).Times(2)
 	db.EXPECT().DeleteInvite(gomock.Any(), projectScope).Return(nil, nil)
 	_, err := svc.DeleteInvite(ctx, req)
 	require.NoError(t, err)
 	assert.Empty(t, out.String())
 	events.requireNone(t)
 
-	db.EXPECT().DeleteInvite(gomock.Any(), projectScope).Return(model.InviteSlice{
-		{ID: xdb.NewID(21), OrgID: xdb.NewID(1), ProjectID: xdb.NewID(201), InviterID: xdb.NewID(43), Email: "invitee@example.com", Role: pb.Role_User},
-	}, nil)
+	db.EXPECT().DeleteInvite(gomock.Any(), projectScope).Return(model.InviteSlice{invite}, nil)
 	_, err = svc.DeleteInvite(ctx, req)
 	require.NoError(t, err)
 	line := out.String()

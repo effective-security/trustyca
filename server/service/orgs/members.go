@@ -3,6 +3,7 @@ package orgs
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/effective-security/porto/xhttp/httperror"
 	pb "github.com/effective-security/trustyca/api/pb"
@@ -130,8 +131,33 @@ func (s *Service) checkGrantable(ctx context.Context, orgID, projectID xdb.ID, r
 	return grants, nil
 }
 
+// grantableInvite returns the invitation of the address at the scope, nil when
+// there is none, and verifies that the caller may take it away: that is to
+// revoke its role, which only a caller who may grant the role does
+// (checkGrantable). An invitation that has expired grants nothing, so any
+// caller of the methods that change it may.
+func (s *Service) grantableInvite(ctx context.Context, orgID, projectID xdb.ID, email string) (*model.Invite, error) {
+	invite, err := s.db.GetInviteByOrgAndEmail(ctx, orgID.UInt64(), projectID.UInt64(), email)
+	if err != nil {
+		if db.IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, shared.CallError(ctx, err, "request failed")
+	}
+	if !invite.ExpiresAt.IsZero() && !invite.ExpiresAt.UTC().After(time.Now()) {
+		return invite, nil
+	}
+	_, err = s.checkGrantable(ctx, orgID, projectID, invite.Role)
+	if err != nil {
+		return nil, err
+	}
+	return invite, nil
+}
+
 // AddMember grants a role org-wide (empty ProjectID) or in a project.
-// If the user does not exist yet, an invite is created at the same scope.
+// If the user does not exist yet, an invite is created at the same scope. It
+// replaces the pending invite of the address there, whose role the caller must
+// be allowed to grant too.
 func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.AddMemberResponse, error) {
 	orgID, err := tokenOrg(ctx)
 	if err != nil {
@@ -218,6 +244,11 @@ func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.
 			return nil, shared.CallError(ctx, err, "request failed")
 		}
 
+		// the new invitation takes the place of the pending one of the address
+		_, err = s.grantableInvite(ctx, orgID, projectID, emailAddr)
+		if err != nil {
+			return nil, err
+		}
 		invite, err := s.db.CreateInvite(ctx, &model.Invite{
 			OrgID:     orgID,
 			ProjectID: projectID,
@@ -447,6 +478,8 @@ func (s *Service) DeleteMember(ctx context.Context, req *pb.DeleteMemberRequest)
 
 // DeleteInvite deletes the invite at the requested scope and records its
 // withdrawal. It succeeds when there is no such invite, and records nothing.
+// The caller must be allowed to grant the role of the invite at that scope, as
+// for a member (DeleteMember).
 func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest) (*emptypb.Empty, error) {
 	orgID, err := tokenOrg(ctx)
 	if err != nil {
@@ -461,6 +494,13 @@ func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest)
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.InvalidArgument, "email is required")
 	}
 
+	invite, err := s.grantableInvite(ctx, orgID, projectID, email)
+	if err != nil {
+		return nil, err
+	}
+	if invite == nil {
+		return &emptypb.Empty{}, nil
+	}
 	deleted, err := s.db.DeleteInvite(ctx, &query.DeleteInviteRequest{
 		OrgID:     orgID.UInt64(),
 		ProjectID: projectID.UInt64(),

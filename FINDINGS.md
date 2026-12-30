@@ -112,7 +112,8 @@ ML-DSA. When a Go release lists ML-DSA in `signature_algorithms_cert`, issue
 ### F-087: The extensions of a registration are not limited to a list
 
 `RegisterIssuer` checks the extensions of a request against the CA profile, and
-has no list of its own of the extensions a registration may carry. Fix: define
+has no list of its own of the extensions a registration may carry, besides the
+basic constraints and the key identifiers, which it refuses. Fix: define
 that list and refuse the others before the key is made. Details are with the
 maintainers.
 
@@ -195,12 +196,9 @@ Security observations
 Nothing is deployed yet, so these are recorded here in the open. They have no
 ID until one is taken up. Most serious first:
 
-1. SignCertificate with a profile that lists no AllowedExtensions accepts an authority key identifier from the caller (confirmed with a real run). The stored issuer key ID is then not the issuer's, so a revoked certificate is missing from the CRL and OCSP answers unknown. Raw key usage and raw SAN pass the same way. Suggested fix: refuse subject and authority key identifiers from requests and store the issuer's own.
-2. The SAN field of a sign request bypasses the profile's name patterns, and the Subject field fills the subject even when the profile does not take it from the CSR.
-3. The login callback does not refuse an address the provider marks unverified. A reviewer's run got a token that way. Accounts and invitations are matched by address.
-4. porto's cache cleans .. segments in keys. This service is closed against it since #80; porto itself still needs the fix.
-5. orgs.DeleteInvite has no grant check.
-6. Lesser items:
+1. The login callback does not refuse an address the provider marks unverified. A reviewer's run got a token that way. Accounts and invitations are matched by address.
+2. porto's cache cleans .. segments in keys. This service is closed against it since #80; porto itself still needs the fix.
+3. Lesser items:
    - An empty auth.allowed_redirect_domains turns the redirect check off, and the scheme is not checked.
    - API-key verification timing differs for a refused key.
    - Addresses that differ only in look-alike letters are both accepted.
@@ -209,6 +207,12 @@ ID until one is taken up. Most serious first:
 
 ### Decisions that may want to reverse
 
+- What a caller of `SignCertificate` may give:
+  - The subject and authority key identifiers are refused in a request and in a profile, also in one that lists them.
+  - With a profile that lists no `AllowedExtensions`, an extension that the CA writes itself (key usage, extended key usage, subject alternative name, certificate policies, authority information access, CRL distribution point, OCSP no-check) is refused. Before, an empty list allowed all of them. Any other extension is taken as before.
+  - The names of `SAN` match the patterns of the profile. Before, only those of the CSR did.
+  - `Subject` still sets the subject of a profile that does not take it from the CSR (`AllowedFields`), as the API documents, and its common name matches `AllowedNames`.
+- An Admin no longer withdraws the invitation of an Owner, nor replaces it with one of another role. One that expired is free.
 - `UpdateIssuerRequest.LeaveKey`: an issuer is Destroyed without asking its key provider, under the policy of any destruction. The key can still sign outside the service while the provider has it; the event says that it is left. A refusal of a provider is answered with its code (409), and a failure of a PKCS#11 token stays 503, since `xpki` does not tell what the module answered. A server that is older than the field ignores it and asks the provider to remove the key; nothing is deployed, so there is none, as for F-146.
 - The update of x, xdb, xpki and porto:
   - A code exchange is sent once when the OAuth2 client names its `auth_style` (`header` or `params`); the dev clients of github and google have `params`. A client without one still gets a second request after a failure. With one, a provider that refuses the client itself is a failure of the server (500 `server_error`), not a refused login.

@@ -28,7 +28,9 @@ paths:
                 - Orgs
             description: |-
                 AddMember grants a role to a user at org scope (empty ProjectID) or in
-                 a project. If the user does not exist yet, an invite is created.
+                 a project. If the user does not exist yet, an invite is created. It
+                 replaces the pending invite of the address at that scope, whose role the
+                 caller must be allowed to grant too.
             operationId: Orgs_AddMember
             requestBody:
                 content:
@@ -128,7 +130,9 @@ paths:
         post:
             tags:
                 - Orgs
-            description: DeleteInvite removes the invite at the given scope
+            description: |-
+                DeleteInvite removes the invite at the given scope. The caller must be
+                 allowed to grant its role: only an Owner removes the invite of an Owner.
             operationId: Orgs_DeleteInvite
             requestBody:
                 content:

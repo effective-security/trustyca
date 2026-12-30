@@ -104,7 +104,9 @@ service Orgs {
         option (es.api.cli_cmd) = "member list";
     };
     // AddMember grants a role to a user at org scope (empty ProjectID) or in
-    // a project. If the user does not exist yet, an invite is created.
+    // a project. If the user does not exist yet, an invite is created. It
+    // replaces the pending invite of the address at that scope, whose role the
+    // caller must be allowed to grant too.
     rpc AddMember(AddMemberRequest) returns (AddMemberResponse) {
         option (es.api.allowed_roles) = "Admin";
         option (google.api.http)      = {
@@ -131,7 +133,8 @@ service Orgs {
         };
         option (es.api.cli_cmd) = "member delete";
     };
-    // DeleteInvite removes the invite at the given scope
+    // DeleteInvite removes the invite at the given scope. The caller must be
+    // allowed to grant its role: only an Owner removes the invite of an Owner.
     rpc DeleteInvite(DeleteInviteRequest) returns (google.protobuf.Empty) {
         option (es.api.allowed_roles) = "Admin";
         option (google.api.http)      = {

@@ -2636,7 +2636,11 @@ type CertProfile struct {
 	Backdate string `protobuf:"bytes,11,opt,name=Backdate,proto3" json:"Backdate,omitempty"`
 	// Extensions specifies extensions to always add to the certificate
 	Extensions []*X509Extension `protobuf:"bytes,12,rep,name=Extensions,proto3" json:"Extensions,omitempty"`
-	// AllowedExtensions specifies OIDs of extensions allowed from the request
+	// AllowedExtensions specifies OIDs of extensions allowed from the request.
+	// An empty list allows a request every extension that the CA does not
+	// write itself. A key usage, an extended key usage, a subject alternative
+	// name, certificate policies, authority information access, a CRL
+	// distribution point and OCSP no-check are allowed only when listed.
 	AllowedExtensions []string `protobuf:"bytes,13,rep,name=AllowedExtensions,proto3" json:"AllowedExtensions,omitempty"`
 	// AllowedNames specifies a RegExp to check for allowed names.
 	// If not provided, then all values are allowed

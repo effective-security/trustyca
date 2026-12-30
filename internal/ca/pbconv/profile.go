@@ -167,6 +167,8 @@ func ProfileToPb(label string, p *authority.CertProfile) *pb.CertProfile {
 // are refused, whatever their value: the authority would put them over the
 // CA constraint of the profile, and a certificate of a CA, or a longer path
 // length, would be signed by an operation that checks the constraint only.
+// So are the key identifiers: the one of the authority is how a certificate is
+// found for its issuer, in the CRL and by OCSP, and the authority writes both.
 func ExtensionsFromPb(list []*pb.X509Extension) ([]csr.X509Extension, error) {
 	if len(list) == 0 {
 		return nil, nil
@@ -182,6 +184,9 @@ func ExtensionsFromPb(list []*pb.X509Extension) ([]csr.X509Extension, error) {
 		}
 		if asn1.ObjectIdentifier(id).Equal(oid.ExtensionBasicConstraints) {
 			return nil, errors.Errorf("extension %s is not allowed: the CA constraint of the profile sets the basic constraints", id.String())
+		}
+		if asn1.ObjectIdentifier(id).Equal(oid.ExtensionSubjectKeyID) || asn1.ObjectIdentifier(id).Equal(oid.ExtensionAuthorityKeyID) {
+			return nil, errors.Errorf("extension %s is not allowed: the CA sets the key identifiers", id.String())
 		}
 		res = append(res, csr.X509Extension{
 			ID:       id,

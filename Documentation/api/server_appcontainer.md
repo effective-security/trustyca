@@ -367,7 +367,7 @@ type ProvideSchedulerFn func() (tasks.Scheduler, error)
 ```
 
 <a name="StandIn"></a>
-## type [StandIn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L1158-L1174>)
+## type [StandIn](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L1160-L1176>)
 
 StandIn is what a dry run of the app does in the place of building some types of the container, whose constructor connects or loads a crypto provider when it is called.
 
@@ -392,7 +392,7 @@ type StandIn struct {
 ```
 
 <a name="DryRun"></a>
-### func [DryRun](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L1219>)
+### func [DryRun](<https://github.com/effective-security/trustyca/blob/main/server/appcontainer/appcontainer.go#L1221>)
 
 ```go
 func DryRun(cfg *config.Configuration) []StandIn

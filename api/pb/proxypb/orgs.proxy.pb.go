@@ -298,7 +298,9 @@ func (s *postproxyOrgsClient) GetMembers(ctx context.Context, req *pb.GetMembers
 }
 
 // AddMember grants a role to a user at org scope (empty ProjectID) or in
-// a project. If the user does not exist yet, an invite is created.
+// a project. If the user does not exist yet, an invite is created. It
+// replaces the pending invite of the address at that scope, whose role the
+// caller must be allowed to grant too.
 func (s *proxyOrgsServer) AddMember(ctx context.Context, req *pb.AddMemberRequest, opts ...grpc.CallOption) (*pb.AddMemberResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -310,7 +312,9 @@ func (s *proxyOrgsServer) AddMember(ctx context.Context, req *pb.AddMemberReques
 }
 
 // AddMember grants a role to a user at org scope (empty ProjectID) or in
-// a project. If the user does not exist yet, an invite is created.
+// a project. If the user does not exist yet, an invite is created. It
+// replaces the pending invite of the address at that scope, whose role the
+// caller must be allowed to grant too.
 func (s *proxyOrgsClient) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.AddMemberResponse, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -322,7 +326,9 @@ func (s *proxyOrgsClient) AddMember(ctx context.Context, req *pb.AddMemberReques
 }
 
 // AddMember grants a role to a user at org scope (empty ProjectID) or in
-// a project. If the user does not exist yet, an invite is created.
+// a project. If the user does not exist yet, an invite is created. It
+// replaces the pending invite of the address at that scope, whose role the
+// caller must be allowed to grant too.
 func (s *postproxyOrgsClient) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.AddMemberResponse, error) {
 	var res pb.AddMemberResponse
 	path := pb.Orgs_AddMember_FullMethodName
@@ -399,7 +405,8 @@ func (s *postproxyOrgsClient) DeleteMember(ctx context.Context, req *pb.DeleteMe
 	return &res, nil
 }
 
-// DeleteInvite removes the invite at the given scope
+// DeleteInvite removes the invite at the given scope. The caller must be
+// allowed to grant its role: only an Owner removes the invite of an Owner.
 func (s *proxyOrgsServer) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -410,7 +417,8 @@ func (s *proxyOrgsServer) DeleteInvite(ctx context.Context, req *pb.DeleteInvite
 	return res, nil
 }
 
-// DeleteInvite removes the invite at the given scope
+// DeleteInvite removes the invite at the given scope. The caller must be
+// allowed to grant its role: only an Owner removes the invite of an Owner.
 func (s *proxyOrgsClient) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest) (*emptypb.Empty, error) {
 	// add correlation ID to outgoing RPC calls
 	ctx = correlation.WithMetaFromContext(ctx)
@@ -421,7 +429,8 @@ func (s *proxyOrgsClient) DeleteInvite(ctx context.Context, req *pb.DeleteInvite
 	return res, nil
 }
 
-// DeleteInvite removes the invite at the given scope
+// DeleteInvite removes the invite at the given scope. The caller must be
+// allowed to grant its role: only an Owner removes the invite of an Owner.
 func (s *postproxyOrgsClient) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest) (*emptypb.Empty, error) {
 	var res emptypb.Empty
 	path := pb.Orgs_DeleteInvite_FullMethodName

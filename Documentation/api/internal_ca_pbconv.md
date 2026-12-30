@@ -86,16 +86,16 @@ func ExpandIssuerURL(template, skid string) string
 ExpandIssuerURL returns the URL of an AIA, CRL or OCSP template of an issuer with its Subject Key Identifier in place of the placeholders, as the authority puts it in the certificates it issues
 
 <a name="ExtensionsFromPb"></a>
-## func [ExtensionsFromPb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/profile.go#L170>)
+## func [ExtensionsFromPb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/profile.go#L172>)
 
 ```go
 func ExtensionsFromPb(list []*pb.X509Extension) ([]csr.X509Extension, error)
 ```
 
-ExtensionsFromPb converts the extensions of a request or a profile; the value stays encoded, as csr.X509Extension expects it. Basic constraints are refused, whatever their value: the authority would put them over the CA constraint of the profile, and a certificate of a CA, or a longer path length, would be signed by an operation that checks the constraint only.
+ExtensionsFromPb converts the extensions of a request or a profile; the value stays encoded, as csr.X509Extension expects it. Basic constraints are refused, whatever their value: the authority would put them over the CA constraint of the profile, and a certificate of a CA, or a longer path length, would be signed by an operation that checks the constraint only. So are the key identifiers: the one of the authority is how a certificate is found for its issuer, in the CRL and by OCSP, and the authority writes both.
 
 <a name="ExtensionsToPb"></a>
-## func [ExtensionsToPb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/profile.go#L196>)
+## func [ExtensionsToPb](<https://github.com/effective-security/trustyca/blob/main/internal/ca/pbconv/profile.go#L201>)
 
 ```go
 func ExtensionsToPb(list []csr.X509Extension) []*pb.X509Extension

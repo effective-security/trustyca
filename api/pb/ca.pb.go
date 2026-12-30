@@ -2282,7 +2282,8 @@ type SignCertificateRequest struct {
 	RequestFormat EncodingFormat_Enum `protobuf:"varint,5,opt,name=RequestFormat,proto3,enum=pb.EncodingFormat_Enum" json:"RequestFormat,omitempty"`
 	// Request provides the PKCS#10 certificate request
 	Request []byte `protobuf:"bytes,6,opt,name=Request,proto3" json:"Request,omitempty"`
-	// SAN specifies Subject Alternative Names to add or override
+	// SAN specifies the Subject Alternative Names that take the place of those
+	// of the request; the name patterns of the profile hold for them too
 	SAN []string `protobuf:"bytes,7,rep,name=SAN,proto3" json:"SAN,omitempty"`
 	// Subject overrides the subject name from the request
 	Subject *X509Subject `protobuf:"bytes,8,opt,name=Subject,proto3" json:"Subject,omitempty"`
@@ -2293,7 +2294,8 @@ type SignCertificateRequest struct {
 	// it must not exceed the profile expiry
 	NotAfter string `protobuf:"bytes,10,opt,name=NotAfter,proto3" json:"NotAfter,omitempty"`
 	// Extensions specifies additional extensions to include, subject to the
-	// profile's AllowedExtensions
+	// profile's AllowedExtensions. Basic constraints and the key identifiers
+	// are refused: the CA sets them.
 	Extensions []*X509Extension `protobuf:"bytes,11,rep,name=Extensions,proto3" json:"Extensions,omitempty"`
 	// Label is provided by the client for search and display
 	Label string `protobuf:"bytes,12,opt,name=Label,proto3" json:"Label,omitempty"`

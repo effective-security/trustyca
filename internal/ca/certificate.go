@@ -3,7 +3,10 @@ package ca
 import (
 	"context"
 	"crypto/x509"
+	"encoding/asn1"
 	"maps"
+	"regexp"
+	"slices"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -12,6 +15,7 @@ import (
 	"github.com/effective-security/xpki/v2/authority"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/csr"
+	"github.com/effective-security/xpki/v2/oid"
 )
 
 const (
@@ -27,7 +31,72 @@ const (
 	// otherProfileMsg refuses a request that names another profile than the
 	// one of its resolution
 	otherProfileMsg = "request names a profile other than the resolved one"
+	noProfileMsg    = "profile of the resolution is required"
 )
+
+// ownedExtensions are the extensions the CA writes in a certificate itself,
+// from the profile, from the names of the request and from the settings of the
+// issuer. The authority takes the one of a request in their place.
+var ownedExtensions = []asn1.ObjectIdentifier{
+	oid.ExtensionKeyUsage,
+	oid.ExtensionExtendedKeyUsage,
+	oid.ExtensionSubjectAltName,
+	oid.ExtensionCertificatePolicies,
+	oid.ExtensionAuthorityInfoAccess,
+	oid.ExtensionCRLDistributionPoints,
+	oid.OCSPNoCheck,
+}
+
+// checkRequestExtensions refuses an extension of a request that the CA writes
+// itself (ownedExtensions) unless the profile lists it. The authority takes
+// every extension of a request with a profile that lists none, since its
+// caller is a trusted RA; the caller here is a member or an API key of the org,
+// and the profile is what limits it. Any other extension is left to the
+// authority. The basic constraints and the key identifiers are of no request
+// (pbconv.ExtensionsFromPb).
+func checkRequestExtensions(profile *authority.CertProfile, extensions []csr.X509Extension) error {
+	if len(profile.AllowedExtensions) > 0 {
+		// the authority checks the list
+		return nil
+	}
+	for _, ext := range extensions {
+		if slices.ContainsFunc(ownedExtensions, asn1.ObjectIdentifier(ext.ID).Equal) {
+			return invalidIssuerRequest("extension %s is not allowed: the profile has to list it in its allowed extensions", ext.ID.String())
+		}
+	}
+	return nil
+}
+
+// checkNamePatterns checks the names of a certificate that is not signed yet
+// against the patterns of its profile. The authority checks the ones of the
+// certificate request only, before it puts the names of the caller, or a raw
+// extension with names, in their place. It checks the common name itself, after
+// the subject of the caller is applied.
+func checkNamePatterns(profile *authority.CertProfile, crt *x509.Certificate) error {
+	uris := make([]string, 0, len(crt.URIs))
+	for _, uri := range crt.URIs {
+		uris = append(uris, uri.String())
+	}
+	for _, names := range []struct {
+		kind    string
+		pattern *regexp.Regexp
+		values  []string
+	}{
+		{kind: "DNS name", pattern: profile.AllowedDNSRegex, values: crt.DNSNames},
+		{kind: "email", pattern: profile.AllowedEmailRegex, values: crt.EmailAddresses},
+		{kind: "URI", pattern: profile.AllowedURIRegex, values: uris},
+	} {
+		if names.pattern == nil {
+			continue
+		}
+		for _, value := range names.values {
+			if !names.pattern.MatchString(value) {
+				return invalidIssuerRequest("%s does not match the allowed pattern of the profile: %s", names.kind, value)
+			}
+		}
+	}
+	return nil
+}
 
 // CertificateRecord is what the record of a certificate has that the
 // certificate does not: its scope, the label of its profile, and the label
@@ -144,6 +213,11 @@ func ownRecord(rec *CertificateRecord) CertificateRecord {
 // has every profile that was resolved for it, so the request would be
 // signed with a profile that the record does not name.
 //
+// The limits of the profile hold for what the caller gives as for the
+// certificate request: its names match the patterns (checkNamePatterns), and an
+// extension that the CA writes itself is taken only when the profile lists it
+// (checkRequestExtensions).
+//
 // The certificate that is checked is the one that is signed, with its serial
 // number and its validity: the request is parsed and its signature is
 // verified once, here.
@@ -157,14 +231,24 @@ func PreviewCertificate(res *Resolution, rec *CertificateRecord, req csr.SignReq
 	if req.Profile != res.ProfileName {
 		return nil, errors.New(otherProfileMsg)
 	}
+	if res.Profile == nil {
+		return nil, errors.New(noProfileMsg)
+	}
+	err := checkRequestExtensions(res.Profile, req.Extensions)
+	if err != nil {
+		return nil, err
+	}
 	checked := &CheckedCertificate{
 		issuer: res.Issuer,
 		rec:    ownRecord(rec),
 	}
-	var err error
 	checked.prepared, err = checked.issuer.Prepare(req)
 	if err != nil {
 		return nil, errors.WithStack(err)
+	}
+	err = checkNamePatterns(res.Profile, checked.prepared.Certificate())
+	if err != nil {
+		return nil, err
 	}
 	checked.Row, err = checked.rec.PreviewRow(checked.issuer, checked.prepared.Certificate())
 	if err != nil {

@@ -280,7 +280,7 @@ func UnreadPathError(settings []PathSetting, err error) error
 UnreadPathError returns the error of what read the files of the settings. When err is the one of the operating system for the file of a setting, it is replaced by the name of the setting and the cause, without the path: the path of a file that was not read is the value of the setting as it is, and a secret written where the name of its file belongs, such as a key, is one line that passes CheckPath. Any other error is returned as it is.
 
 <a name="AIA"></a>
-## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L347-L353>)
+## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L349-L355>)
 
 AIA specifies the Authority Information Access service configuration: the public, read\-only service over plain HTTP that serves the issuer certificates, CRLs and OCSP responses the issued certificates point at. It holds no keys: OCSP requests are forwarded to the backend service, in process when it runs in the same process, else with the \`aia\` service client \(\`clients\`, \`server\_url.backend\`\).
 
@@ -340,7 +340,7 @@ type Auth struct {
 ```
 
 <a name="CA"></a>
-## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L251-L303>)
+## type [CA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L253-L305>)
 
 CA specifies the Certification Authority configuration
 
@@ -503,7 +503,7 @@ type CryptoProv struct {
 ```
 
 <a name="IssuerURLs"></a>
-## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L313-L322>)
+## type [IssuerURLs](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L315-L324>)
 
 IssuerURLs specifies the public addresses the issuers of the deployment put in the certificates they sign, one section per URL template of the settings of an issuer \(pb.IssuerConfig\). They are what GetServerMetadata answers and what RegisterIssuer, ImportIssuer and UpdateIssuer enforce, so the signing pod reads them; nothing of them is derived from a request or from a listener. The instance of an offline tier names the addresses of the online one that publishes its certificates and CRLs. A template that is no http or https URL fails the start.
 
@@ -521,13 +521,15 @@ type IssuerURLs struct {
 ```
 
 <a name="KeyProvider"></a>
-## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L203-L227>)
+## type [KeyProvider](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L203-L229>)
 
 KeyProvider specifies a key provider of the authorities: a crypto provider that keeps issuer keys, under the name the API and the issuer rows use, with the authority types and the orgs it is for
 
 ```go
 type KeyProvider struct {
-    // Name of the provider: the KeyProvider of a request and of an issuer
+    // Name of the provider: the KeyProvider of a request and of an issuer.
+    // `inmem` is the name of the software keys: an entry with it fails the
+    // start, with or without CA.AllowSoftwareKeys.
     Name string `json:"name" yaml:"name"`
 
     // Description of the provider, shown to the admins of an org
@@ -554,7 +556,7 @@ type KeyProvider struct {
 ```
 
 <a name="OrgKeyProviders"></a>
-## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L231-L248>)
+## type [OrgKeyProviders](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L233-L250>)
 
 OrgKeyProviders specifies the key providers the orgs bring \(RegisterKeyProvider\)
 
@@ -594,7 +596,7 @@ type PathSetting struct {
 ```
 
 <a name="Retention"></a>
-## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L356-L361>)
+## type [Retention](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L358-L363>)
 
 Retention specifies the retention of expired certificates
 
@@ -681,7 +683,7 @@ type Task struct {
 ```
 
 <a name="URLTemplates"></a>
-## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L329-L339>)
+## type [URLTemplates](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L331-L341>)
 
 URLTemplates specifies the URL templates of one public address of the issuers. A template names the issuer with \`:ISSUER\_ID\`, which the CA replaces with the Subject Key Identifier of the issuer; write it so, since the configuration loader expands \`$\{ISSUER\_ID\}\` as an environment variable.
 

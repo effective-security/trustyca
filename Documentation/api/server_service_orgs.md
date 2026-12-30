@@ -85,16 +85,16 @@ type Service struct {
 ```
 
 <a name="Service.AddMember"></a>
-### func \(\*Service\) [AddMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L135>)
+### func \(\*Service\) [AddMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L161>)
 
 ```go
 func (s *Service) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*pb.AddMemberResponse, error)
 ```
 
-AddMember grants a role org\-wide \(empty ProjectID\) or in a project. If the user does not exist yet, an invite is created at the same scope.
+AddMember grants a role org\-wide \(empty ProjectID\) or in a project. If the user does not exist yet, an invite is created at the same scope. It replaces the pending invite of the address there, whose role the caller must be allowed to grant too.
 
 <a name="Service.ChangeMemberRole"></a>
-### func \(\*Service\) [ChangeMemberRole](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L331>)
+### func \(\*Service\) [ChangeMemberRole](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L362>)
 
 ```go
 func (s *Service) ChangeMemberRole(ctx context.Context, req *pb.ChangeMemberRoleRequest) (*pb.Membership, error)
@@ -130,16 +130,16 @@ func (s *Service) DeleteAPIKey(ctx context.Context, req *pb.APIKeyRequest) (*pb.
 DeleteAPIKey deletes an API key of the org selected in the token. When ProjectID is set it must match the project of the key.
 
 <a name="Service.DeleteInvite"></a>
-### func \(\*Service\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L450>)
+### func \(\*Service\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L483>)
 
 ```go
 func (s *Service) DeleteInvite(ctx context.Context, req *pb.DeleteInviteRequest) (*emptypb.Empty, error)
 ```
 
-DeleteInvite deletes the invite at the requested scope and records its withdrawal. It succeeds when there is no such invite, and records nothing.
+DeleteInvite deletes the invite at the requested scope and records its withdrawal. It succeeds when there is no such invite, and records nothing. The caller must be allowed to grant the role of the invite at that scope, as for a member \(DeleteMember\).
 
 <a name="Service.DeleteMember"></a>
-### func \(\*Service\) [DeleteMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L401>)
+### func \(\*Service\) [DeleteMember](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L432>)
 
 ```go
 func (s *Service) DeleteMember(ctx context.Context, req *pb.DeleteMemberRequest) (*emptypb.Empty, error)
@@ -166,7 +166,7 @@ func (s *Service) DeleteProject(ctx context.Context, req *pb.DeleteProjectReques
 DeleteProject deactivates a project. Its pending invitations are deleted with it \(db.DeactivateProject\); memberships and the records owned by the project are kept.
 
 <a name="Service.GetMembers"></a>
-### func \(\*Service\) [GetMembers](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L82>)
+### func \(\*Service\) [GetMembers](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L83>)
 
 ```go
 func (s *Service) GetMembers(ctx context.Context, req *pb.GetMembersRequest) (*pb.MembersResponse, error)
@@ -193,7 +193,7 @@ func (s *Service) GetProject(ctx context.Context, req *pb.GetProjectRequest) (*p
 GetProject returns a project by ID or alias
 
 <a name="Service.GetUserMemberships"></a>
-### func \(\*Service\) [GetUserMemberships](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L58>)
+### func \(\*Service\) [GetUserMemberships](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L59>)
 
 ```go
 func (s *Service) GetUserMemberships(ctx context.Context, _ *emptypb.Empty) (*pb.UserMemberships, error)
@@ -202,7 +202,7 @@ func (s *Service) GetUserMemberships(ctx context.Context, _ *emptypb.Empty) (*pb
 GetUserMemberships returns the caller's resolved access to the org selected in the token and the caller's explicit grants in that org
 
 <a name="Service.GetUserOrgs"></a>
-### func \(\*Service\) [GetUserOrgs](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L39>)
+### func \(\*Service\) [GetUserOrgs](<https://github.com/effective-security/trustyca/blob/main/server/service/orgs/members.go#L40>)
 
 ```go
 func (s *Service) GetUserOrgs(ctx context.Context, _ *emptypb.Empty) (*pb.UserOrgsResponse, error)
