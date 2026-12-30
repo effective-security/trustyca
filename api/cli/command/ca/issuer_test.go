@@ -292,4 +292,13 @@ func (s *testSuiteGrpc) Test_IssuerLifecycleCmds() {
 		ProjectID:         "7",
 		IssuerDestruction: &pb.UpdateIssuerRequest{ProjectID: "7", ID: "10", Status: pb.IssuerStatus_Destroyed},
 	})
+	destroy.LeaveKey = true
+	s.Require().NoError(destroy.Run(s.Ctl))
+	left := &pb.UpdateIssuerRequest{ProjectID: "7", ID: "10", Status: pb.IssuerStatus_Destroyed, LeaveKey: true}
+	s.sent(&pb.CreateCeremonyRequest{ProjectID: "7", IssuerDestruction: left})
+
+	s.MockCA.SetResponse(archived)
+	destroy.Ceremony = false
+	s.Require().NoError(destroy.Run(s.Ctl))
+	s.sent(left)
 }

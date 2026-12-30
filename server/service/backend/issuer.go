@@ -87,12 +87,14 @@ func (s *Service) ActivateIssuer(ctx context.Context, req *privpb.ActivateIssuer
 // UpdateIssuer replaces the runtime settings of an issuer of the org, or
 // moves it along its lifecycle: Active to Archived, Archived to Destroyed.
 // Destroying an issuer removes its key from the crypto provider before the
-// status is committed, and clears a wrapped software key: a provider that
-// does not remove the key fails the request as Unavailable and the issuer
-// stays Archived; a key that the provider has no more counts as removed, so
-// the request is repeated; where the provider removes no keys the issuer is
-// Destroyed and the event says that the key is left with it (removeKey). A request that
-// names a project changes an issuer of that project only. The destruction
+// status is committed, and clears a wrapped software key. A provider that
+// does not remove the key fails the request and the issuer stays Archived:
+// as a precondition with the reason when the provider refuses or the
+// deployment does not have it, else as Unavailable (keyRemovalError). A key
+// that the provider has no more counts as removed, so the request is
+// repeated. Where the provider removes no keys, or the request leaves the key
+// (LeaveKey: the provider is not asked), the issuer is Destroyed and the
+// event says that the key is left. A request that names a project changes an issuer of that project only. The destruction
 // is under the approval policy of the scope of the issuer: where it asks
 // for two or more approvals the call is refused, and the request is the
 // operation of a ceremony. The settings and the archival are not, but no

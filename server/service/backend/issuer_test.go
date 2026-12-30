@@ -702,7 +702,7 @@ func TestService_UpdateIssuer(t *testing.T) {
 	storeCertificate(tca)
 	_, err = svc.SignCertificate(ctx, &privpb.SignCertificateRequest{Profile: "upd-peer", Request: csrPEM})
 	require.NoError(t, err)
-	tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), &query.UpdateIssuerRequest{ID: issuer.ID.UInt64(), OrgID: 1, Status: pb.IssuerStatus_Archived}).DoAndReturn(
+	tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), &query.UpdateIssuerRequest{ID: issuer.ID.UInt64(), OrgID: 1, Status: pb.IssuerStatus_Archived, FromStatus: pb.IssuerStatus_Active}).DoAndReturn(
 		func(_ context.Context, _ *query.UpdateIssuerRequest) (*model.Issuer, error) {
 			return tca.rows.update(issuer.ID, func(m *model.Issuer) { m.Status = pb.IssuerStatus_Archived }), nil
 		})
@@ -717,7 +717,7 @@ func TestService_UpdateIssuer(t *testing.T) {
 	assert.EqualError(t, err, "conflict: issuer is not active", "the archived issuer left the registry at once")
 
 	// a destroyed issuer loses its key
-	tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), &query.UpdateIssuerRequest{ID: issuer.ID.UInt64(), OrgID: 1, Status: pb.IssuerStatus_Destroyed}).DoAndReturn(
+	tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), &query.UpdateIssuerRequest{ID: issuer.ID.UInt64(), OrgID: 1, Status: pb.IssuerStatus_Destroyed, FromStatus: pb.IssuerStatus_Archived}).DoAndReturn(
 		func(_ context.Context, _ *query.UpdateIssuerRequest) (*model.Issuer, error) {
 			return tca.rows.update(issuer.ID, func(m *model.Issuer) {
 				m.Status = pb.IssuerStatus_Destroyed
@@ -759,6 +759,11 @@ func TestService_UpdateIssuer(t *testing.T) {
 	// DB failures
 	tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), gomock.Any()).Return(nil, notFoundErr("issuer", tca.issuer.ID.UInt64()))
 	_, err = svc.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{ID: tca.issuer.ID.String(), Status: pb.IssuerStatus_Archived})
+	assert.EqualError(t, err, "conflict: the status of the issuer is no longer Active")
+	tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), gomock.Any()).Return(nil, notFoundErr("issuer", tca.issuer.ID.UInt64()))
+	_, err = svc.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{ID: tca.issuer.ID.String(), Config: &pb.IssuerConfig{
+		AllowedProfiles: []string{testOCSPProfile},
+	}})
 	assert.EqualError(t, err, "not_found: issuer not found")
 	tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), gomock.Any()).Return(nil, errors.New("db down"))
 	_, err = svc.UpdateIssuer(ctx, &privpb.UpdateIssuerRequest{ID: tca.issuer.ID.String(), Status: pb.IssuerStatus_Archived})
@@ -926,7 +931,7 @@ func TestService_IssuerProjectAccess(t *testing.T) {
 	assert.EqualError(t, err, "not_found: issuer not found")
 	_, err = svc.ActivateIssuer(projectAdmin, &privpb.ActivateIssuerRequest{ID: sibling.ID.String(), Certificate: sibling.Pem})
 	assert.EqualError(t, err, "not_found: issuer not found")
-	tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), &query.UpdateIssuerRequest{ID: projectIssuer.ID.UInt64(), OrgID: 1, Status: pb.IssuerStatus_Archived}).DoAndReturn(
+	tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), &query.UpdateIssuerRequest{ID: projectIssuer.ID.UInt64(), OrgID: 1, Status: pb.IssuerStatus_Archived, FromStatus: pb.IssuerStatus_Active}).DoAndReturn(
 		func(_ context.Context, _ *query.UpdateIssuerRequest) (*model.Issuer, error) {
 			return tca.rows.update(projectIssuer.ID, func(m *model.Issuer) { m.Status = pb.IssuerStatus_Archived }), nil
 		})
@@ -948,7 +953,7 @@ func TestService_IssuerProjectAccess(t *testing.T) {
 	assert.EqualError(t, err, "not_found: project not found")
 	_, err = svc.UpdateIssuer(projectAdmin, &privpb.UpdateIssuerRequest{ProjectID: "202", ID: sibling.ID.String(), Status: pb.IssuerStatus_Archived})
 	assert.EqualError(t, err, "not_found: issuer not found", "a project without a grant, which the interceptor refuses first")
-	tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), &query.UpdateIssuerRequest{ID: projectIssuer2.ID.UInt64(), OrgID: 1, Status: pb.IssuerStatus_Archived}).DoAndReturn(
+	tca.cadb.EXPECT().UpdateIssuer(gomock.Any(), &query.UpdateIssuerRequest{ID: projectIssuer2.ID.UInt64(), OrgID: 1, Status: pb.IssuerStatus_Archived, FromStatus: pb.IssuerStatus_Active}).DoAndReturn(
 		func(_ context.Context, _ *query.UpdateIssuerRequest) (*model.Issuer, error) {
 			return tca.rows.update(projectIssuer2.ID, func(m *model.Issuer) { m.Status = pb.IssuerStatus_Archived }), nil
 		})

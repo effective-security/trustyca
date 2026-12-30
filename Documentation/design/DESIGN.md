@@ -922,14 +922,28 @@ ceremony, which belong to the tier that holds the key.
   CRL number of the issuer stays, and the run counts the issuer as failed.
 - `Destroyed` clears `key_protected` and removes a provider key
   (`KeyManager.DestroyKey`) before the status is committed. A provider that
-  fails fails the request as unavailable and the status is rolled back: the
-  issuer stays `Archived` with its key, and the request is repeated. A key
+  fails fails the request and the status is rolled back: the issuer stays
+  `Archived` with its key. A refusal of the provider (no permission, a state
+  of the key), or a provider that the deployment does not have, is a
+  precondition with the code of the refusal, never its message; every other
+  failure, such as no answer, is unavailable, and the request is repeated.
+  The error of a PKCS#11 token is always unavailable, since `xpki` does not
+  tell what the module answered. A key
   that the provider has no more, or has scheduled for deletion, counts as
   removed, so a request that removed the key and did not commit completes
   when it is repeated; until then the issuer is `Archived` without a key
   and signs no CRL. Where the provider removes no keys the issuer is
   `Destroyed` and the event of the change says that the key is left with
-  the provider, for its operator to remove. A destruction that runs as a
+  the provider, for its operator to remove. With
+  `UpdateIssuerRequest.LeaveKey` the provider is not asked at all: the caller
+  states that the key was removed there, or that the provider is out of
+  reach or refuses for good. It is under the policy of any destruction, the
+  approvers see it in the request, and the event says that the key is left.
+  The key can still sign outside this service while the provider has it. The
+  status that a request was checked with is a condition of its update, so of
+  two requests at once one destroys the issuer, and its event tells what
+  became of the key. A
+  destruction that runs as a
   ceremony fails as any execution does: the ceremony is `Failed`, and the
   request is repeated with a new one.
 

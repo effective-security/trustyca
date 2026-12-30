@@ -845,26 +845,41 @@ func (k *Keys) Removal(ctx context.Context, m *model.Issuer) (KeyRemoval, error)
 	keyID, issuerID := puri.ID(), idString(m.ID)
 	return func(ctx context.Context) error {
 		err := km.DestroyKey(ctx, keyID)
-		if err != nil && !keyGone(ctx, km, keyID, err) {
-			return errors.WithMessagef(err, "unable to destroy key of issuer %s", issuerID)
+		if err == nil {
+			return nil
 		}
-		return nil
+		gone, stateErr := keyGone(ctx, km, keyID, err)
+		switch {
+		case gone:
+			return nil
+		case stateErr != nil:
+			return errors.WithMessagef(stateErr, "unable to destroy key of issuer %s: %s: unable to read its state", issuerID, err.Error())
+		}
+		return errors.WithMessagef(err, "unable to destroy key of issuer %s", issuerID)
 	}, nil
 }
 
 // keyGone reports whether a key that the provider did not destroy, for the
 // reason of err, is one it has no more: it does not know the key, or it says
 // that the key is destroyed or scheduled to be, which a cloud KMS refuses to
-// schedule again. A provider that cannot say is one that still has the key.
-func keyGone(ctx context.Context, km cryptoprov.KeyManager, keyID string, err error) bool {
+// schedule again. A provider that refuses to say is one that still has the
+// key. The error is a state that could not be read for a reason that may pass
+// (ProviderRefusal): err may then be the refusal of a key that is gone.
+func keyGone(ctx context.Context, km cryptoprov.KeyManager, keyID string, err error) (bool, error) {
 	if errors.Is(err, cryptoprov.ErrKeyNotFound) {
-		return true
+		return true, nil
 	}
 	ki, err := km.KeyInfo(ctx, keyID, cryptoprov.KeyFieldState)
 	if err != nil {
-		return errors.Is(err, cryptoprov.ErrKeyNotFound)
+		if errors.Is(err, cryptoprov.ErrKeyNotFound) {
+			return true, nil
+		}
+		if _, refused := ProviderRefusal(err); refused {
+			return false, nil
+		}
+		return false, err
 	}
-	return ki.State == cryptoprov.KeyStatePendingDeletion || ki.State == cryptoprov.KeyStateDestroyed
+	return ki.State == cryptoprov.KeyStatePendingDeletion || ki.State == cryptoprov.KeyStateDestroyed, nil
 }
 
 // ErrKeysNotManaged is, for errors.Is, the error of Destroy for a key
@@ -947,7 +962,8 @@ func discardKey(ctx context.Context, kp *KeyProvider, key crypto.PrivateKey, key
 }
 
 // cryptoProviderOf returns the crypto provider that has the key of an issuer
-// row, whose URI is puri
+// row, whose URI is puri. A provider that this deployment does not have is
+// ErrKeyProviderNotFound for errors.Is.
 func (k *Keys) cryptoProviderOf(ctx context.Context, m *model.Issuer, puri cryptoprov.PrivateKeyURI) (cryptoprov.Provider, error) {
 	kp, err := k.orgProviderOf(ctx, m)
 	if err != nil {
@@ -961,11 +977,12 @@ func (k *Keys) cryptoProviderOf(ctx context.Context, m *model.Issuer, puri crypt
 		return kp.Provider, nil
 	}
 	if k.crypto == nil {
-		return nil, errors.New("crypto providers are not configured")
+		return nil, &noProviderError{cause: errors.New("crypto providers are not configured")}
 	}
 	prov, err := k.crypto.ByManufacturer(puri.Manufacturer(), puri.Model())
 	if err != nil {
-		return nil, errors.WithMessagef(err, "key provider of issuer %s", idString(m.ID))
+		// its only failure: the provider is not registered
+		return nil, &noProviderError{cause: errors.WithMessagef(err, "key provider of issuer %s", idString(m.ID))}
 	}
 	return prov, nil
 }

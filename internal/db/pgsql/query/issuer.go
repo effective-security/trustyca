@@ -2,6 +2,7 @@ package query
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -54,6 +55,9 @@ func RegisterIssuer(args ...any) (string, string) {
 	})
 }
 
+// issuerFromStatusFlag marks an update of an issuer that must have a status
+const issuerFromStatusFlag int32 = 4
+
 // UpdateIssuerRequest defines request to update the lifecycle status or the
 // runtime settings of an issuer. The DB layer does not enforce the status
 // transitions (Pending -> Active -> Archived -> Destroyed): the service does.
@@ -65,6 +69,10 @@ type UpdateIssuerRequest struct {
 	// Status changes the lifecycle status when set; Destroyed also clears the
 	// protected key material, because a destroyed issuer holds no key
 	Status pb.IssuerStatus_Enum
+	// FromStatus, when set, is the status the issuer must have: one that got
+	// another status since the caller read it is not found, so that of the
+	// requests that change the status at once one succeeds
+	FromStatus pb.IssuerStatus_Enum
 	// Config replaces the runtime settings (pb.IssuerConfig) when set
 	Config json.RawMessage
 }
@@ -82,6 +90,10 @@ func (r *UpdateIssuerRequest) QueryParams() xdb.QueryParams {
 		b.Set(schema.Issuer.Config.Position, string(r.Config))
 	}
 	b.AddArgs(r.ID, r.OrgID)
+	if r.FromStatus != pb.IssuerStatus_Unknown {
+		addFlag(b, issuerFromStatusFlag)
+		b.AddArgs(r.FromStatus)
+	}
 	return b
 }
 
@@ -97,6 +109,9 @@ func UpdateIssuer(args ...any) (string, string) {
 			Where(schema.Issuer.ID.Name+" = ?", nil).
 			Returning(schema.IssuerTableInfo.AllColumns())
 		whereOrgIs(q)
+		if slices.Contains(p.GetFlags(), issuerFromStatusFlag) {
+			q.Where(schema.Issuer.Status.Name+" = ?", nil)
+		}
 		if p.IsSet(schema.Issuer.Status.Position) {
 			q.Set(schema.Issuer.Status.Name, nil)
 		}

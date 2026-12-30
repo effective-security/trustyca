@@ -450,6 +450,11 @@ func (s *testSuiteGrpc) Test_IssuerArchiveDestroyCmd() {
 	s.MockAdmin.SetResponse(destroyed)
 	destroy := &admin.IssuerDestroyCmd{Org: "5", ID: "10"}
 	s.runPrinted(func() error { return destroy.Run(s.Ctl) }, &s.MockAdmin.Err)
+	want := &privpb.UpdateIssuerRequest{OrgID: "5", ID: "10", Status: pb.IssuerStatus_Destroyed}
+	s.True(proto.Equal(want, s.LastRequest()), s.LastRequest())
+	destroy.LeaveKey, want.LeaveKey = true, true
+	s.Require().NoError(destroy.Run(s.Ctl))
+	s.True(proto.Equal(want, s.LastRequest()), s.LastRequest())
 }
 
 func (s *testSuiteGrpc) Test_UnfilteredProfileRequests() {
@@ -1163,6 +1168,9 @@ func (s *testSuiteGrpc) Test_IssuerCeremonyFlags() {
 		ID:     "10",
 		Status: pb.IssuerStatus_Destroyed,
 	}, req.IssuerDestruction), req.IssuerDestruction)
+	destroy.LeaveKey = true
+	s.Require().NoError(destroy.Run(s.Ctl))
+	s.True(created().IssuerDestruction.LeaveKey)
 
 	s.MockAdmin.Err = errors.New("something happened")
 	defer func() { s.MockAdmin.Err = nil }()

@@ -1594,7 +1594,14 @@ type UpdateIssuerRequest struct {
 	// ProjectID of the issuer's project. A caller whose role is granted
 	// in the project only must name it, since the request is authorized at
 	// that scope; the issuer must belong to it.
-	ProjectID     string `protobuf:"bytes,5,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	ProjectID string `protobuf:"bytes,5,opt,name=ProjectID,proto3" json:"ProjectID,omitempty"`
+	// LeaveKey destroys the issuer without asking its key provider, with
+	// the Status Destroyed only: the caller states that the key was removed
+	// at the provider, or that the provider cannot be reached or refuses for
+	// good. The key, if it still exists, is left for the operator of the
+	// provider to remove, and the event of the change says so. An issuer
+	// without a key in a provider (a software key) is refused.
+	LeaveKey      bool `protobuf:"varint,6,opt,name=LeaveKey,proto3" json:"LeaveKey,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1655,6 +1662,13 @@ func (x *UpdateIssuerRequest) GetProjectID() string {
 		return x.ProjectID
 	}
 	return ""
+}
+
+func (x *UpdateIssuerRequest) GetLeaveKey() bool {
+	if x != nil {
+		return x.LeaveKey
+	}
+	return false
 }
 
 // RegisterRootRequest registers an external trust anchor
@@ -5350,12 +5364,13 @@ const file_ca_proto_rawDesc = "" +
 	"\aIssuers\x18\x01 \x03(\v2\n" +
 	".pb.IssuerR\aIssuers\x12(\n" +
 	"\bNextPage\x18\x02 \x01(\v2\f.pb.NextPageR\bNextPage\x12$\n" +
-	"\rURLsUnchecked\x18\x03 \x01(\bR\rURLsUnchecked\"\xaf\x01\n" +
+	"\rURLsUnchecked\x18\x03 \x01(\bR\rURLsUnchecked\"\xcb\x01\n" +
 	"\x13UpdateIssuerRequest\x12\x14\n" +
 	"\x02ID\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x02ID\x12(\n" +
 	"\x06Config\x18\x03 \x01(\v2\x10.pb.IssuerConfigR\x06Config\x12-\n" +
 	"\x06Status\x18\x04 \x01(\x0e2\x15.pb.IssuerStatus.EnumR\x06Status\x12\x1c\n" +
-	"\tProjectID\x18\x05 \x01(\tR\tProjectIDJ\x04\b\x01\x10\x02R\x05OrgID\"`\n" +
+	"\tProjectID\x18\x05 \x01(\tR\tProjectID\x12\x1a\n" +
+	"\bLeaveKey\x18\x06 \x01(\bR\bLeaveKeyJ\x04\b\x01\x10\x02R\x05OrgID\"`\n" +
 	"\x13RegisterRootRequest\x12\x16\n" +
 	"\x03Pem\x18\x02 \x01(\tB\x04\xe8\xf3\x18\x01R\x03Pem\x12$\n" +
 	"\x05Trust\x18\x03 \x01(\x0e2\x0e.pb.Trust.EnumR\x05TrustJ\x04\b\x01\x10\x02R\x05OrgID\"[\n" +

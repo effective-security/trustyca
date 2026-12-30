@@ -131,6 +131,7 @@ CrlPublisher signs and stores the CRLs of the issuers that sign CRLs: an issuer 
 - [func ParseCrl\(crlPEM string\) \(\*x509.RevocationList, error\)](<#ParseCrl>)
 - [func PreviewRootIssuer\(req \*IssuerRequest, profileName string, profile \*authority.CertProfile\) \(\*x509.Certificate, error\)](<#PreviewRootIssuer>)
 - [func PreviewSignedIssuer\(ctx context.Context, req \*IssuerRequest, parent \*Resolution\) \(\*x509.Certificate, error\)](<#PreviewSignedIssuer>)
+- [func ProviderRefusal\(err error\) \(string, bool\)](<#ProviderRefusal>)
 - [func PublicKeysEqual\(a, b crypto.PublicKey\) bool](<#PublicKeysEqual>)
 - [func SubjectKeyID\(pub crypto.PublicKey\) \(string, error\)](<#SubjectKeyID>)
 - [func UpstreamCrl\(issuer \*model.Issuer, current \*model.Crl, crl \*x509.RevocationList, now time.Time\) \(\*model.Crl, error\)](<#UpstreamCrl>)
@@ -625,7 +626,7 @@ func IsKeyURI(key string) bool
 IsKeyURI returns true when the key is a reference to a key in a crypto provider rather than key material
 
 <a name="IsProviderError"></a>
-## func [IsProviderError](<https://github.com/effective-security/trustyca/blob/main/internal/ca/errors.go#L224>)
+## func [IsProviderError](<https://github.com/effective-security/trustyca/blob/main/internal/ca/errors.go#L245>)
 
 ```go
 func IsProviderError(err error) bool
@@ -698,8 +699,19 @@ func PreviewSignedIssuer(ctx context.Context, req *IssuerRequest, parent *Resolu
 
 PreviewSignedIssuer returns the certificate the parent would sign for the issuer NewSignedIssuer makes, after the checks of NewSignedIssuer, without a signature: the key of the parent is not used and no key is made in the provider of the request. A key of the previews \(previewKeys\), of the algorithm and size of the request, takes the place of the key of the issuer, so the public key and the subject key identifier are placeholders; the serial number and validity are those of the time of the call \(authority.Issuer.Preview\). The row NewSignedIssuer would return for the certificate is checked as the registry checks it before it stores it \(registrable\).
 
+<a name="ProviderRefusal"></a>
+## func [ProviderRefusal](<https://github.com/effective-security/trustyca/blob/main/internal/ca/refusal.go#L36>)
+
+```go
+func ProviderRefusal(err error) (string, bool)
+```
+
+ProviderRefusal tells the refusal of a key provider, which the same request gets again until somebody changes something at the provider or in the deployment, from a failure that may pass: no answer, a timeout, a limit of requests or a failure inside the provider. It returns why the provider refuses, for the caller: the code of the answer of the cloud, or the error of this package. The message of the provider is not returned: it can name what is of the deployment.
+
+What is not known to be a refusal is not one. So the error of a PKCS\#11 token never is: xpki does not tell what the module answered.
+
 <a name="PublicKeysEqual"></a>
-## func [PublicKeysEqual](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L974>)
+## func [PublicKeysEqual](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L991>)
 
 ```go
 func PublicKeysEqual(a, b crypto.PublicKey) bool
@@ -708,7 +720,7 @@ func PublicKeysEqual(a, b crypto.PublicKey) bool
 PublicKeysEqual reports whether the two public keys are the same key
 
 <a name="SubjectKeyID"></a>
-## func [SubjectKeyID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L1000>)
+## func [SubjectKeyID](<https://github.com/effective-security/trustyca/blob/main/internal/ca/keys.go#L1017>)
 
 ```go
 func SubjectKeyID(pub crypto.PublicKey) (string, error)

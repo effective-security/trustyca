@@ -267,7 +267,21 @@ func Test_Issuer(t *testing.T) {
 	soft.KeyProtected = "wrapped-key"
 	soft = registerIssuer(t, soft)
 	assert.Equal(t, xdb.NULLString("wrapped-key"), soft.KeyProtected)
-	destroyed, err := provider.UpdateIssuer(ctx, &query.UpdateIssuerRequest{ID: soft.ID.UInt64(), OrgID: org.ID.UInt64(), Status: pb.IssuerStatus_Destroyed})
+	// from the status the change was checked with only
+	destruction := &query.UpdateIssuerRequest{
+		ID:         soft.ID.UInt64(),
+		OrgID:      org.ID.UInt64(),
+		Status:     pb.IssuerStatus_Destroyed,
+		FromStatus: pb.IssuerStatus_Archived,
+	}
+	_, err = provider.UpdateIssuer(ctx, destruction)
+	require.True(t, db.IsNotFound(err), "%v", err)
+	unchanged, err := provider.GetIssuer(ctx, soft.ID.UInt64())
+	require.NoError(t, err)
+	assert.Equal(t, soft.Status, unchanged.Status)
+	assert.Equal(t, soft.KeyProtected, unchanged.KeyProtected)
+	destruction.FromStatus = soft.Status
+	destroyed, err := provider.UpdateIssuer(ctx, destruction)
 	require.NoError(t, err)
 	assert.Equal(t, pb.IssuerStatus_Destroyed, destroyed.Status)
 	assert.Empty(t, destroyed.KeyProtected)

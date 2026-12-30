@@ -84,7 +84,8 @@ func (m *MockBackendServer) ActivateIssuer(ctx context.Context, req *privpb.Acti
 
 // UpdateIssuer updates the runtime configuration or the status of an
 // issuer; Destroyed removes its key from the provider first, and fails
-// while the provider does not remove it (CA.UpdateIssuer)
+// while the provider does not remove it, unless the request leaves the
+// key (CA.UpdateIssuer)
 
 func (m *MockBackendServer) UpdateIssuer(ctx context.Context, req *privpb.UpdateIssuerRequest) (*pb.Issuer, error) {
 	if m.Err != nil {

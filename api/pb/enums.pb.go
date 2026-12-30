@@ -2681,8 +2681,9 @@ but still serves CRL and OCSP for the issued ones`,
 			FullName: "pb.IssuerStatus.Destroyed",
 			Display:  Display_IssuerStatus_Destroyed,
 			Documentation: `Destroyed indicates that the private key is destroyed, or left
-with a key provider that removes no keys, which the event of the
-change says; CRL and OCSP are no longer produced`,
+with its key provider, which removes no keys or was not asked to
+(UpdateIssuerRequest.LeaveKey), as the event of the change says;
+CRL and OCSP are no longer produced`,
 		},
 		{
 			Value:    5,

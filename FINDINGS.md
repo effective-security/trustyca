@@ -27,7 +27,6 @@ and a `Decision:` line: write the answer there in place of `_pending_`.
 | F-120 | server/appcontainer: provideDb; lib/pq: Connector.open                                                                            | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it   | correctness | LOW      | Open     |
 | F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open                                        | A file of the DB connection that is replaced after its check is not seen                            | correctness | LOW      | Open     |
 | F-146 | api/pb, privpb: RegisterKeyProviderRequest; server/service/backend: RegisterKeyProvider                                           | A JSON request with the former name `Types` registers a key provider for every authority type       | api         | LOW      | Accepted |
-| F-149 | server/service/backend: UpdateIssuer, removeKey; internal/db/pgsql: DeleteKeyProvider                                             | An issuer whose key provider refuses for good stays Archived, and its key provider with it          | correctness | LOW      | Open     |
 | F-150 | internal/config: CheckFile, CheckFolder; porto/pkg/tlsconfig; xdb/migrate: Migrate; golang-migrate: source/file| A TLS file or a migration that is replaced after its check is read as it is| correctness | LOW      | Open     |
 
 ## Details
@@ -160,39 +159,6 @@ Decision: nothing in the server (2026-12-29). Nothing is deployed, so a change
 of a name of the API breaks no client that is in use, and the console has the new
 name.
 
-### F-149: An issuer whose key provider refuses for good cannot be destroyed
-
-`UpdateIssuer(Status=Destroyed)` removes the key from its provider first and
-commits the status only then (`removeKey`). A provider that removes no keys
-does not stop it, and a key that the provider has no more counts as removed.
-Every other failure is `Unavailable` and leaves the issuer Archived for
-another attempt. A failure that does not pass has no end: credentials without
-the right to remove a key, an account of the provider that was closed, a
-provider that the deployment has no more. The operator can remove the key at
-the provider, and the next attempt completes, but not where the provider cannot
-be asked. `DeleteKeyProvider` refuses a provider while an issuer that is not
-Destroyed names it, so the provider of the org stays too, and the answer keeps
-telling the caller to try again.
-
-Question: how does an issuer leave Archived when its provider will not remove
-or describe its key?
-
-Options:
-
-1. A field of the request by which the caller states that the key is out of
-   reach or was removed at the provider: the status changes without the
-   provider, under the policy of any destruction, and the event says so.
-2. Tell the failures apart: a refusal of the provider is `FailedPrecondition`
-   with its reason, and only a provider that does not answer is `Unavailable`.
-   The issuer stays Archived in both.
-3. As today: the operator restores the access of the provider, or removes the
-   key there.
-
-Proposed: 1 with 2. Destroyed stays a statement about the key, made by the
-provider or by the person who destroys it.
-
-Decision: agree.
-
 ### F-150: A TLS file or a migration that is replaced after its check is read as it is
 
 A start and a dry run check two kinds of files that a library reads by their
@@ -215,9 +181,8 @@ the files of a TLS that the caller gives, as `configloader` has one; in xdb
 
 ## NOTES
 
-The 10 left
+The 9 left
 
-- Decided, not implemented (1): F-149 (options 1 with 2).
 - Accepted (4): F-011, F-032, F-039, F-146.
 - Need a change outside this repo (4):
   - F-040: a Go release.
@@ -244,6 +209,7 @@ ID until one is taken up. Most serious first:
 
 ### Decisions that may want to reverse
 
+- `UpdateIssuerRequest.LeaveKey`: an issuer is Destroyed without asking its key provider, under the policy of any destruction. The key can still sign outside the service while the provider has it; the event says that it is left. A refusal of a provider is answered with its code (409), and a failure of a PKCS#11 token stays 503, since `xpki` does not tell what the module answered. A server that is older than the field ignores it and asks the provider to remove the key; nothing is deployed, so there is none, as for F-146.
 - The update of x, xdb, xpki and porto:
   - A code exchange is sent once when the OAuth2 client names its `auth_style` (`header` or `params`); the dev clients of github and google have `params`. A client without one still gets a second request after a failure. With one, a provider that refuses the client itself is a failure of the server (500 `server_error`), not a refused login.
   - A one-time code is taken from the cache in one call (`GETDEL`, Redis 6.2 or later). When the answer of the cache is lost after it took the code, the login has to start again.

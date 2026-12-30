@@ -8,7 +8,8 @@
 #   SOFTHSM2_CONF=~/.trustyca/softhsm/softhsm2.conf bin/trustycasvc \
 #     --cfg-override trustyca-config.hsm.yaml
 #
-# The file is found next to the base file, by its name.
+# The file is found next to the base file, by its name. The server takes one
+# override, so this one uses the dev database as trustyca-config.dev.yaml does.
 # The provider is here and not in the base file: a provider that does not
 # load stops the start, and SoftHSM needs Docker, x86-64 Linux and glibc
 # 2.38, which the rest of the dev configuration does not.
@@ -40,3 +41,7 @@ ca:
       authority_types:
         - Root
         - Intermediate
+
+sql:
+  # specifies the connection string. It can be prefixed with file:// or env:// to load the source from a file or environment variable.
+  data_source: file://${TRUSTYCA_CONFIG_DIR}/sql-conn-trustycadb.dev.txt
