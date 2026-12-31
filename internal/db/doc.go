@@ -7,14 +7,14 @@
 // revocations, CRLs, the approval policies and the ceremonies). Provider
 // implements all of them:
 //
-//	p, err := db.New(cfg.SQL.DataSource, cfg.SQL.MigrationsDir, 0, 0, flake.DefaultIDGenerator)
+//	p, err := db.New(cfg.SQL.DataSource, os.DirFS(cfg.SQL.MigrationsDir), 0, 0, flake.DefaultIDGenerator)
 //	if err != nil {
 //		return err
 //	}
 //	defer p.Close()
 //	issuer, err := p.FindIssuer(ctx, orgID, projectID, "L2_CA")
 //
-// New runs the SQL migrations of the migrations directory. The DB layer is
+// New runs the SQL migrations in the root of the file system it is given. The DB layer is
 // plain CRUD: it never imports the authorization code, and the caller
 // verifies that a row returned by ID belongs to the caller's org and
 // project. The sentinel errors of the CA tables (ErrAlreadyRevoked,

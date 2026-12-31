@@ -15,6 +15,7 @@ import (
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xpki/v2/certutil"
 	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/awskmscrypto"
 	"github.com/effective-security/xpki/v2/cryptoprov/inmemcrypto"
 	"github.com/effective-security/xpki/v2/csr"
 	"github.com/stretchr/testify/assert"
@@ -437,4 +438,37 @@ func TestCrlPublisher_SignerFollowsReference(t *testing.T) {
 	assert.True(t, published)
 	assert.EqualValues(t, 2, crl.CrlNumber)
 	parseCRL(t, crl, row)
+}
+
+// confinedKeys is a provider that is confined to a part of an account, as the
+// one of AWS KMS with an AliasPrefix: it refuses a key outside of it
+type confinedKeys struct {
+	*namedKeys
+	outside string
+}
+
+func (p *confinedKeys) GetKey(ctx context.Context, keyID string) (crypto.PrivateKey, error) {
+	if keyID == p.outside {
+		return nil, errors.WithMessage(awskmscrypto.ErrKeyOutOfScope, keyID)
+	}
+	return p.namedKeys.GetKey(ctx, keyID)
+}
+
+// TestKeys_ImportIssuer_KeyOutsideOfProvider covers a key of the account that
+// its provider is not confined to: the answer is the one of a key that does not
+// exist, so the key does not show
+func TestKeys_ImportIssuer_KeyOutsideOfProvider(t *testing.T) {
+	t.Parallel()
+	prov := &confinedKeys{namedKeys: newNamedKeys(true)}
+	f := newFixtureOver(t, prov)
+	org := xdbID(1)
+	key, keyID := prov.newKey(t, ca.KeyLabel(org, xdb.ID(0), importedLabel))
+	prov.outside = keyID
+	cert := newSelfSignedCA(t, key, "Imported Root")
+
+	_, err := importByName(f, org, inmemURI(prov, keyID), cert)
+	require.ErrorIs(t, err, ca.ErrKeyNotInScope)
+	_, missing := importByName(f, org, inmemURI(prov, "none"), cert)
+	require.ErrorIs(t, missing, ca.ErrKeyNotInScope)
+	assert.Equal(t, missing.Error(), err.Error())
 }

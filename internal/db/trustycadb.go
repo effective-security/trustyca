@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"io/fs"
 
 	"github.com/effective-security/trustyca/api/pb"
 	"github.com/effective-security/trustyca/internal/db/model"
@@ -12,8 +13,6 @@ import (
 
 	// register Postgres driver
 	_ "github.com/lib/pq"
-	// register file driver for migration
-	_ "github.com/golang-migrate/migrate/v4/source/file"
 )
 
 //go:generate mockgen -source=trustycadb.go -destination=../../mocks/mocktrustycadb/trustycadb_mock.gen.go -package mocktrustycadb
@@ -599,14 +598,15 @@ type Provider interface {
 	CaDb
 }
 
-// New creates a Provider instance
-func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error) {
+// New creates a Provider instance. The SQL migrations in the root of
+// migrations run first; a nil one runs none.
+func New(dataSourceName string, migrations fs.FS, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error) {
 	var migrateCfg *xdb.MigrationConfig
-	if migrationsDir != "" {
+	if migrations != nil {
 		migrateCfg = &xdb.MigrationConfig{
 			ForceVersion:   forceVersion,
 			MigrateVersion: migrateVersion,
-			Source:         migrationsDir,
+			FS:             migrations,
 		}
 	}
 

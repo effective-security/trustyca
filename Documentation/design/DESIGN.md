@@ -934,8 +934,9 @@ ceremony, which belong to the tier that holds the key.
   of the key), or a provider that the deployment does not have, is a
   precondition with the code of the refusal, never its message; every other
   failure, such as no answer, is unavailable, and the request is repeated.
-  The error of a PKCS#11 token is always unavailable, since `xpki` does not
-  tell what the module answered. A key
+  Of a PKCS#11 token, the answers that last until somebody changes the key,
+  the token or its PIN are a refusal (such as `CKR_ACTION_PROHIBITED`,
+  `CKR_PIN_LOCKED` or `CKR_TOKEN_WRITE_PROTECTED`). A key
   that the provider has no more, or has scheduled for deletion, counts as
   removed, so a request that removed the key and did not commit completes
   when it is repeated; until then the issuer is `Archived` without a key

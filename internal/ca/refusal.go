@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/awskmscrypto"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -21,18 +22,19 @@ var refusals = []error{
 	ErrKeyProviderNotActive,
 	cryptoprov.ErrNotSupported,
 	cryptoprov.ErrProviderExcluded,
+	awskmscrypto.ErrKeyOutOfScope,
 }
 
 // ProviderRefusal tells the refusal of a key provider, which the same request
 // gets again until somebody changes something at the provider or in the
 // deployment, from a failure that may pass: no answer, a timeout, a limit of
 // requests or a failure inside the provider. It returns why the provider
-// refuses, for the caller: the code of the answer of the cloud, or the error
-// of this package. The message of the provider is not returned: it can name
-// what is of the deployment.
+// refuses, for the caller: the code of the answer of the cloud or of the
+// token, or the error of this package. The message of the provider is not
+// returned: it can name what is of the deployment.
 //
-// What is not known to be a refusal is not one. So the error of a PKCS#11
-// token never is: xpki does not tell what the module answered.
+// What is not known to be a refusal is not one: of the answers of a PKCS#11
+// token, only the ones of tokenRefusals are.
 func ProviderRefusal(err error) (string, bool) {
 	if err == nil || errors.IsAny(err, context.Canceled, context.DeadlineExceeded) {
 		return "", false
@@ -45,7 +47,25 @@ func ProviderRefusal(err error) (string, bool) {
 	if awsRefuses(err) || gcpRefuses(err) {
 		return cloudCode(err), true
 	}
+	var token cryptoprov.PKCS11Error
+	if errors.As(err, &token) && slices.Contains(tokenRefusals, token.PKCS11Name()) {
+		return token.PKCS11Name(), true
+	}
 	return "", false
+}
+
+// tokenRefusals are the answers of a PKCS#11 module that last until somebody
+// changes the key, the token or its PIN in the configuration. Any other can
+// pass: a token that is not there, a session that ended, a device that failed.
+var tokenRefusals = []string{
+	"CKR_ACTION_PROHIBITED",
+	"CKR_FUNCTION_NOT_SUPPORTED",
+	"CKR_PIN_EXPIRED",
+	"CKR_PIN_INCORRECT",
+	"CKR_PIN_INVALID",
+	"CKR_PIN_LEN_RANGE",
+	"CKR_PIN_LOCKED",
+	"CKR_TOKEN_WRITE_PROTECTED",
 }
 
 // awsSessionExpired are the codes of AWS for temporary credentials that have

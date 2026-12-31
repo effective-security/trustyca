@@ -587,7 +587,7 @@ func provideDb(cfg *config.Configuration, closer CloseRegistrator) (db.Provider,
 	}
 	d, err := db.New(
 		source.address,
-		cfg.SQL.MigrationsDir,
+		source.migrations,
 		cfg.SQL.ForceVersion,
 		cfg.SQL.MigrateVersion,
 		flake.DefaultIDGenerator)

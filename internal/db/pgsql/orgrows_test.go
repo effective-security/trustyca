@@ -155,7 +155,7 @@ func Test_OrgGuard(t *testing.T) {
 
 	cfg, err := testutils.LoadConfig("UNIT_TEST")
 	require.NoError(t, err)
-	guarded, err := db.New(cfg.SQL.DataSource, "", 0, 0, guard.Record(flake.DefaultIDGenerator))
+	guarded, err := db.New(cfg.SQL.DataSource, nil, 0, 0, guard.Record(flake.DefaultIDGenerator))
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, guarded.Close()) })
 
@@ -214,7 +214,7 @@ func Test_OrgGuard_User(t *testing.T) {
 	guard := &testutils.OrgGuard{Output: &report}
 	cfg, err := testutils.LoadConfig("UNIT_TEST")
 	require.NoError(t, err)
-	guarded, err := db.New(cfg.SQL.DataSource, "", 0, 0, guard.Record(flake.DefaultIDGenerator))
+	guarded, err := db.New(cfg.SQL.DataSource, nil, 0, 0, guard.Record(flake.DefaultIDGenerator))
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, guarded.Close()) })
 

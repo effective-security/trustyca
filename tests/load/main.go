@@ -25,6 +25,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/api/pb"
+	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/internal/db/model"
 	"github.com/effective-security/trustyca/internal/db/pgsql/query"
@@ -231,7 +232,11 @@ func runPhases(ctx context.Context, o *options, r *report) error {
 	if err != nil {
 		return err
 	}
-	provider, err := db.New(o.appDSN, o.migrations, 0, 0, flake.DefaultIDGenerator)
+	migrations := config.FolderFS(config.PathSetting{
+		Name: "migrations",
+		Path: o.migrations,
+	}, config.MaxFile)
+	provider, err := db.New(o.appDSN, migrations, 0, 0, flake.DefaultIDGenerator)
 	if err != nil {
 		return errors.WithMessage(err, "unable to open the load database")
 	}

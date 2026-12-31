@@ -29,7 +29,7 @@ to ask of it is in [ROADMAP.md](ROADMAP.md#requests-to-our-other-repositories).
 | F-120 | server/appcontainer: provideDb; lib/pq: Connector.open                                                                            | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open     | —                                                |
 | F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open                                        | A file of the DB connection that is replaced after its check is not seen                          | correctness | LOW      | Open     | —                                                |
 | F-146 | api/pb, privpb: RegisterKeyProviderRequest; server/service/backend: RegisterKeyProvider                                           | A JSON request with the former name `Types` registers a key provider for every authority type     | api         | LOW      | Accepted | —                                                |
-| F-150 | internal/config: CheckFile, CheckFolder; porto/pkg/tlsconfig; xdb/migrate: Migrate; golang-migrate: source/file                   | A TLS file or a migration that is replaced after its check is read as it is                       | correctness | LOW      | Open     | [porto](ROADMAP.md#porto), [xdb](ROADMAP.md#xdb) |
+| F-150 | internal/config: CheckFile; porto/pkg/tlsconfig                                                                                   | A TLS file that is replaced after its check is read as it is                                      | correctness | LOW      | Open     | [porto](ROADMAP.md#porto)                        |
 
 ## Details
 
@@ -162,26 +162,26 @@ Decision: nothing in the server (2026-12-29). Nothing is deployed, so a change
 of a name of the API breaks no client that is in use, and the console has the new
 name.
 
-### F-150: A TLS file or a migration that is replaced after its check is read as it is
+### F-150: A TLS file that is replaced after its check is read as it is
 
-A start and a dry run check two kinds of files that a library reads by their
-names before it reads them (`config.CheckFile`, `CheckFolder`): the files of the
-TLS of the listeners, of the service clients and of Redis (`tlsconfig` of porto)
-and the migrations of `sql.migrations_dir` (golang-migrate, to which xdb gives
-the folder as `file://`). The library opens the file again by its name, so a file
+A start and a dry run check the files of the TLS of the listeners, of the
+service clients and of Redis (`config.CheckFile`) before `tlsconfig` of porto
+reads them by their names. porto opens the file again by its name, so a file
 that is replaced between the check and that open is not checked: the read waits
 when the new file is a pipe, and takes a file of any length. A client reads its
 files at each dial, and the listener of a TLS reads them again when they change,
 long after the check. porto also reads the file `<cert>.ocsp` beside a
-certificate, which no setting names and the check does not look at. The process does not replace these files itself, and the
-operator names them, as for the files of the DB connection (F-135). The files
-that the service reads itself are not affected: they are opened once, and what
-was opened is checked (`config.ReadFile`): the configuration with its hostmap and
-overrides, the OAuth2 clients, the profiles of the catalog, the files of the
-`file://` values, and the ones of the crypto providers and of the token provider.
-Fix, outside this repo: in porto (v1.2.472 reads with `os.ReadFile`), a reader of
-the files of a TLS that the caller gives, as `configloader` has one; in xdb
-(v1.0.179), a source of golang-migrate that the caller gives.
+certificate, which no setting names and the check does not look at. The process
+does not replace these files itself, and the operator names them, as for the
+files of the DB connection (F-135). The files that the service reads itself are
+not affected: they are opened once, and what was opened is checked
+(`config.ReadFile`): the configuration with its hostmap and overrides, the
+OAuth2 clients, the profiles of the catalog, the files of the `file://` values,
+and the ones of the crypto providers and of the token provider. The migrations
+are not either: xdb reads them through `config.FolderFS`, which does the same.
+Fix, outside this repo: in porto (v1.2.472 reads with `os.ReadFile`, as its
+`main` does on 2026-12-31), a reader of the files of a TLS that the caller
+gives, as `configloader` has one.
 
 ## NOTES
 
@@ -190,7 +190,7 @@ The 9 left
 - Accepted (4): F-011, F-032, F-039, F-146.
 - Need a change outside this repo (4):
   - F-040: a Go release.
-  - F-150: porto (the files of a TLS) and xdb (the source of the migrations). The part of x is done. The requests to both are in ROADMAP.md.
+  - F-150: porto (the files of a TLS). The parts of x and xdb are done. The request is in ROADMAP.md.
   - F-120, F-135: lib/pq.
 - Needs a product decision (1): F-087 (MEDIUM), marked Open.
 
@@ -200,13 +200,11 @@ Nothing is deployed yet, so these are recorded here in the open. They have no
 ID until one is taken up. Most serious first:
 
 1. The login callback does not refuse an address the provider marks unverified. A reviewer's run got a token that way. Accounts and invitations are matched by address.
-2. xpki checks AllowedNames against the last common name of a subject only, and signs all of them. This service checks each one itself since #95; xpki still needs the fix (request in ROADMAP.md).
-3. Lesser items:
+2. Lesser items:
    - An empty auth.allowed_redirect_domains turns the redirect check off, and the scheme is not checked.
    - API-key verification timing differs for a refused key.
    - Addresses that differ only in look-alike letters are both accepted.
-   - xpki still logs a PIN file reference at WARNING in its own loader (request in ROADMAP.md).
-   - porto's cache cleans .. segments in a key. The key cannot leave the prefix of the cache, but a part that a request gives can name another entry. This service is closed against it since #80 (request in ROADMAP.md).
+   - porto's cache cleans .. segments in a key. The key cannot leave the prefix of the cache, but a part that a request gives can name another entry. This service is closed against it since #80; `cache.JoinKey` of porto, merged and not released yet, refuses such a part (ROADMAP.md).
    - lib/pq has several TLS-fallback behaviours worth a look.
 
 ### Decisions that may want to reverse
@@ -217,8 +215,10 @@ ID until one is taken up. Most serious first:
   - The names of `SAN` match the patterns of the profile. Before, only those of the CSR did.
   - `Subject` still sets the subject of a profile that does not take it from the CSR (`AllowedFields`), as the API documents, and its common name matches `AllowedNames`.
 - An Admin no longer withdraws the invitation of an Owner, nor replaces it with one of another role. One that expired is free.
-- `UpdateIssuerRequest.LeaveKey`: an issuer is Destroyed without asking its key provider, under the policy of any destruction. The key can still sign outside the service while the provider has it; the event says that it is left. A refusal of a provider is answered with its code (409), and a failure of a PKCS#11 token stays 503, since `xpki` tells what the module answered only in a type that needs cgo (request in ROADMAP.md). A server that is older than the field ignores it and asks the provider to remove the key; nothing is deployed, so there is none, as for F-146.
+- `UpdateIssuerRequest.LeaveKey`: an issuer is Destroyed without asking its key provider, under the policy of any destruction. The key can still sign outside the service while the provider has it; the event says that it is left. A refusal of a provider is answered with its code (409), also the one of a PKCS#11 token when it lasts until somebody changes the key, the token or its PIN; any other failure is 503. A server that is older than the field ignores it and asks the provider to remove the key; nothing is deployed, so there is none, as for F-146.
+- The start and the dry run read every migration of `sql.migrations_dir` before the DB is opened, also one that the DB has already: a folder or a migration that cannot be read is refused, with the name of the setting and not the path.
 - The update of x, xdb, xpki and porto:
+  - xpki refuses each common name of a request that does not match `AllowedNames` itself, before the check of this service, and its error has the name, in the answer and in the log, as for a request with one common name. Before, a name that is not the last one was told by its place only.
   - A code exchange is sent once when the OAuth2 client names its `auth_style` (`header` or `params`); the dev clients of github and google have `params`. A client without one still gets a second request after a failure. With one, a provider that refuses the client itself is a failure of the server (500 `server_error`), not a refused login.
   - A one-time code is taken from the cache in one call (`GETDEL`, Redis 6.2 or later). When the answer of the cache is lost after it took the code, the login has to start again.
   - A request with a token is answered with 503 while the cache does not say whether the token is revoked, a cookie session too. Before, it was refused as if the token were invalid.

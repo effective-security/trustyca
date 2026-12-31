@@ -46,7 +46,7 @@ func TestMain(m *testing.M) {
 
 	provider, err = db.New(
 		cfg.SQL.DataSource,
-		cfg.SQL.MigrationsDir,
+		os.DirFS(cfg.SQL.MigrationsDir),
 		0, 0,
 		flake.DefaultIDGenerator,
 	)

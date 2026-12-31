@@ -32,7 +32,7 @@ func openProvider(t *testing.T) db.Provider {
 	t.Helper()
 	cfg, err := testutils.LoadConfig("UNIT_TEST")
 	require.NoError(t, err)
-	p, err := db.New(cfg.SQL.DataSource, "", 0, 0, flake.DefaultIDGenerator)
+	p, err := db.New(cfg.SQL.DataSource, nil, 0, 0, flake.DefaultIDGenerator)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, p.Close(), "closed again") })
 	return p
@@ -60,7 +60,7 @@ func TestNew_MigrationConnection(t *testing.T) {
 			"SELECT count(*) FROM pg_stat_activity WHERE application_name = $1", name).Scan(&count))
 		return count
 	}
-	p, err := db.New(u.String(), cfg.SQL.MigrationsDir, 0, 0, flake.DefaultIDGenerator)
+	p, err := db.New(u.String(), os.DirFS(cfg.SQL.MigrationsDir), 0, 0, flake.DefaultIDGenerator)
 	require.NoError(t, err)
 	pool := p.DB().(*sql.DB)
 	require.NoError(t, pool.PingContext(ctx))

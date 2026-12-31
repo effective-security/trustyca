@@ -13,12 +13,12 @@ Package config loads listener, service client and application settings.
 - [Constants](<#constants>)
 - [func CheckFile\(file PathSetting, limit int64\) error](<#CheckFile>)
 - [func CheckFiles\(files \[\]PathSetting, limit int64\) error](<#CheckFiles>)
-- [func CheckFolder\(folder PathSetting, limit int64, reads func\(name string\) bool\) error](<#CheckFolder>)
 - [func CheckPath\(setting, value string\) error](<#CheckPath>)
 - [func CheckPaths\(settings \[\]PathSetting\) error](<#CheckPaths>)
 - [func CheckRedirectDomains\(domains \[\]string\) error](<#CheckRedirectDomains>)
 - [func CheckRoles\(m \*roles.IdentityMap\) error](<#CheckRoles>)
 - [func DefaultFactory\(\) \(\*configloader.Factory, error\)](<#DefaultFactory>)
+- [func FolderFS\(folder PathSetting, limit int\) fs.FS](<#FolderFS>)
 - [func LoadForHostName\(configFile, hostnameOverride string, config any\) error](<#LoadForHostName>)
 - [func LoadOAuth2Clients\(file string\) \(\*oauth2client.Config, error\)](<#LoadOAuth2Clients>)
 - [func LoadWithOverride\(configFile, configOverride string, config any, sc configloader.SecretProvider\) error](<#LoadWithOverride>)
@@ -106,7 +106,7 @@ const MaxPathLen = 4096
 ```
 
 <a name="CheckFile"></a>
-## func [CheckFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L45>)
+## func [CheckFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L48>)
 
 ```go
 func CheckFile(file PathSetting, limit int64) error
@@ -117,22 +117,13 @@ CheckFile returns why the file of a setting must not be read by its name, as a l
 A setting without a value, a file that is not there or cannot be looked at, and a folder pass: the reader has its own error for them. The file is found as the reader finds it, through a link. It is a check before the read, so a file that is replaced between the two is not checked; the operator names these files, and the process does not replace them. ReadFile is for a file that the caller reads itself.
 
 <a name="CheckFiles"></a>
-## func [CheckFiles](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L58>)
+## func [CheckFiles](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L61>)
 
 ```go
 func CheckFiles(files []PathSetting, limit int64) error
 ```
 
 CheckFiles runs CheckFile on the settings in their order, and returns the error of the first one that is refused
-
-<a name="CheckFolder"></a>
-## func [CheckFolder](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L74>)
-
-```go
-func CheckFolder(folder PathSetting, limit int64, reads func(name string) bool) error
-```
-
-CheckFolder runs CheckFile on the files of the folder of a setting that its reader reads: reads tells them by their names. The error names the setting of the folder and the file in it, without the path of the folder. The folders in it are not looked into. A setting without a value and what is not a folder that can be listed pass: the reader has its own error for them, and does not open what is not a folder.
 
 <a name="CheckPath"></a>
 ## func [CheckPath](<https://github.com/effective-security/trustyca/blob/main/internal/config/path.go#L49>)
@@ -188,6 +179,15 @@ func DefaultFactory() (*configloader.Factory, error)
 ```
 
 DefaultFactory returns default configuration factory
+
+<a name="FolderFS"></a>
+## func [FolderFS](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L78>)
+
+```go
+func FolderFS(folder PathSetting, limit int) fs.FS
+```
+
+FolderFS returns the files in the folder of a setting, for a library that reads them through an fs.FS, or nil for a setting without a value. A file is read when it is opened, as ReadFile does, so what is checked is what the library gets, also when the file was replaced since the last time. The error names the setting of the folder and the file in it, without the path of the folder. Only the folder itself can be listed \(fs.ReadDir with "."\): another folder in it is refused as a file.
 
 <a name="LoadForHostName"></a>
 ## func [LoadForHostName](<https://github.com/effective-security/trustyca/blob/main/internal/config/loader.go#L73>)
@@ -253,7 +253,7 @@ func ProviderIDs() []string
 ProviderIDs returns the provider IDs that a client of auth.oauth2\_clients can have, sorted: the names of the identity providers of the API \(pb.IDP\) in lower case, which is how a login names its provider and how the service finds the client of one.
 
 <a name="ReadFile"></a>
-## func [ReadFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L107>)
+## func [ReadFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L198>)
 
 ```go
 func ReadFile(file PathSetting, limit int) ([]byte, error)
@@ -262,7 +262,7 @@ func ReadFile(file PathSetting, limit int) ([]byte, error)
 ReadFile reads the file of a setting. It is opened once, without a wait for the writer of a pipe, and must be a regular file of limit bytes at most: no more than one byte after the limit is read, also of a file that grows. The error has the name of the setting and the cause, never the path and nothing of the file.
 
 <a name="ReadValueFile"></a>
-## func [ReadValueFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L156>)
+## func [ReadValueFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L253>)
 
 ```go
 func ReadValueFile(name string) ([]byte, error)

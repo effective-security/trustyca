@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/awskmscrypto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -157,6 +158,18 @@ func tokenFailure(t *testing.T) error {
 	return err
 }
 
+// tokenAnswer is the answer of a PKCS#11 module, as the provider returns it
+type tokenAnswer struct {
+	code uint
+	name string
+}
+
+var _ cryptoprov.PKCS11Error = tokenAnswer{}
+
+func (a tokenAnswer) Error() string      { return "secret" }
+func (a tokenAnswer) PKCS11Code() uint   { return a.code }
+func (a tokenAnswer) PKCS11Name() string { return a.name }
+
 // TestProviderRefusal covers the answers of Google Cloud KMS, the errors of
 // this package and of xpki, and what tells nothing of the provider
 func TestProviderRefusal(t *testing.T) {
@@ -182,6 +195,20 @@ func TestProviderRefusal(t *testing.T) {
 		{"not verified", errors.WithStack(ErrKeyProviderNotActive), ErrKeyProviderNotActive.Error()},
 		{"excluded from the build", errors.WithMessage(cryptoprov.ErrProviderExcluded, "secret"), cryptoprov.ErrProviderExcluded.Error()},
 		{"not supported", errors.WithMessage(cryptoprov.ErrNotSupported, "secret"), cryptoprov.ErrNotSupported.Error()},
+		{"outside of the provider", errors.WithMessage(awskmscrypto.ErrKeyOutOfScope, "secret"), awskmscrypto.ErrKeyOutOfScope.Error()},
+		{"token key kept", errors.WithMessage(tokenAnswer{0x1B, "CKR_ACTION_PROHIBITED"}, "secret"), "CKR_ACTION_PROHIBITED"},
+		{"token function", tokenAnswer{0x54, "CKR_FUNCTION_NOT_SUPPORTED"}, "CKR_FUNCTION_NOT_SUPPORTED"},
+		{"token PIN wrong", tokenAnswer{0xA0, "CKR_PIN_INCORRECT"}, "CKR_PIN_INCORRECT"},
+		{"token PIN invalid", tokenAnswer{0xA1, "CKR_PIN_INVALID"}, "CKR_PIN_INVALID"},
+		{"token PIN length", tokenAnswer{0xA2, "CKR_PIN_LEN_RANGE"}, "CKR_PIN_LEN_RANGE"},
+		{"token PIN expired", tokenAnswer{0xA3, "CKR_PIN_EXPIRED"}, "CKR_PIN_EXPIRED"},
+		{"token PIN locked", tokenAnswer{0xA4, "CKR_PIN_LOCKED"}, "CKR_PIN_LOCKED"},
+		{"token read only", tokenAnswer{0xE2, "CKR_TOKEN_WRITE_PROTECTED"}, "CKR_TOKEN_WRITE_PROTECTED"},
+		{"token device", tokenAnswer{0x30, "CKR_DEVICE_ERROR"}, ""},
+		{"token away", tokenAnswer{0xE0, "CKR_TOKEN_NOT_PRESENT"}, ""},
+		{"token session", tokenAnswer{0xB3, "CKR_SESSION_HANDLE_INVALID"}, ""},
+		{"token of a vendor", tokenAnswer{0x80000001, "0x80000001"}, ""},
+		{"token and context", errors.Mark(tokenAnswer{0xA4, "CKR_PIN_LOCKED"}, context.Canceled), ""},
 		{"closed", errors.WithStack(ErrOrgKeyProvidersClosed), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
