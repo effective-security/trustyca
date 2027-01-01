@@ -105,6 +105,14 @@ the deployment ([etc/dev/infra](etc/dev/infra/README.md)). They are ML-DSA
   bytes. For a password file with a mode that is not taken, the driver of
   PostgreSQL also writes a line with its path to stderr.
 
+`trustycasvc --dry-run` checks the configuration and what a start would refuse,
+and starts nothing. It loads no crypto provider and logs in to none, but it
+reads the files that the configuration names, such as the PIN file of a token.
+On an instance that can log in to them, `--dry-run --load-providers` also
+loads the providers of `crypto_provider` and `ca.key_providers`, such as a
+PKCS#11 module with its PIN, asks for the key of `auth.jwt_provider` that is in
+one, and closes them. It makes no other request to a KMS.
+
 One certificate can be issued again alone, without `--force` (which
 `make gen_test_certs` passes, and which makes every CA key and certificate
 of the infrastructure PKI again). For the certificate of Redis and

@@ -51,6 +51,9 @@ const (
 	// settingServerTLS is the `server_tls` of a listener, by its name, for
 	// the names of its settings in an error
 	settingServerTLS = "servers.%s.server_tls."
+
+	// loadWithoutDryRun refuses --load-providers for a start
+	loadWithoutDryRun = "--load-providers is for --dry-run: a start loads the crypto providers"
 )
 
 // appFlags specifies application flags
@@ -68,6 +71,7 @@ type appFlags struct {
 	HttpsKeyFile       string   `help:"HTTPS server key file"`
 	HttpsTrustedCAFile string   `help:"HTTPS server trusted CA file"`
 	OnlyServer         string   `help:"Only start the specified server"`
+	LoadProviders      bool     `help:"With --dry-run, load the crypto providers as a start does: it needs their credentials"`
 }
 
 // App provides application container
@@ -233,6 +237,10 @@ func (a *App) Run(startedCh chan<- bool) error {
 	_, err = a.Container()
 	if err != nil {
 		return err
+	}
+
+	if a.flags.LoadProviders && !a.flags.DryRun {
+		return errors.New(loadWithoutDryRun)
 	}
 
 	// a dry run starts nothing: it ends before the CPU profile, the metrics,

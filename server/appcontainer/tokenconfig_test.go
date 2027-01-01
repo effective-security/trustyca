@@ -45,7 +45,7 @@ func dryRunChecks(t *testing.T, cfg *config.Configuration) error {
 		assert.Empty(t, closer.closers)
 		assert.NoError(t, closer.Close())
 	}()
-	for _, standIn := range DryRun(cfg) {
+	for _, standIn := range DryRun(cfg, false) {
 		var err error
 		switch check := standIn.Check.(type) {
 		case func(*config.Configuration, CloseRegistrator) error:
@@ -922,8 +922,16 @@ func TestDryRun_TokenKey(t *testing.T) {
 			dry := dryRunChecks(t, cfg)
 			assert.Equal(t, loads, f.log.loads)
 			started := construct(t, cfg)
-			for _, err := range []error{dry, started} {
+			loading := loadingTokenCheck(t, cfg)
+			for _, err := range []error{dry, started, loading} {
 				assert.NotContains(t, fmt.Sprintf("%+v", err), "s3cret")
+			}
+			// a dry run that loads the providers asks them for the key, and
+			// finds what a start does
+			if started == nil {
+				assert.NoError(t, loading)
+			} else {
+				assert.EqualError(t, loading, started.Error())
 			}
 			switch {
 			case tc.err != "":
@@ -938,6 +946,22 @@ func TestDryRun_TokenKey(t *testing.T) {
 			}
 		})
 	}
+}
+
+// loadingTokenCheck runs the check of the token parser of a dry run that loads
+// the crypto providers, with the ones that the container gives it
+func loadingTokenCheck(t *testing.T, cfg *config.Configuration) error {
+	t.Helper()
+	crypto, err := provideCrypto(cfg, closing(t))
+	require.NoError(t, err)
+	for _, standIn := range DryRun(cfg, true) {
+		check, ok := standIn.Check.(func(*config.Configuration, dataprotection.Provider, cache.Provider, *cryptoprov.Crypto) error)
+		if ok {
+			return check(cfg, nil, nil, crypto)
+		}
+	}
+	require.Fail(t, "no check of the token parser")
+	return nil
 }
 
 // TestDescribedProvider compares the names of a described provider with those
@@ -977,7 +1001,7 @@ func TestDescribedProvider(t *testing.T) {
 		assert.Empty(t, newCryptoProviders(settingCrypto, []cryptoprov.Provider{described}, 0).closing)
 	}
 	// the key of the tokens is asked of the provider through this type
-	assert.True(t, slices.ContainsFunc(DryRun(new(config.Configuration)), func(s StandIn) bool {
+	assert.True(t, slices.ContainsFunc(DryRun(new(config.Configuration), false), func(s StandIn) bool {
 		return slices.Contains(s.Types, reflect.TypeFor[jwt.Parser]())
 	}))
 }

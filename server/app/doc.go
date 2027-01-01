@@ -9,7 +9,9 @@
 // and no address. It builds no crypto provider, no client of Redis and no
 // issuer registry: it checks their settings with the functions that their
 // constructors run, as far as these need no provider and no connection, and it
-// builds what their constructors take. The codemap lists what it checks and
+// builds what their constructors take. With --load-providers beside it the
+// container builds the crypto providers and the issuer registry too, which
+// needs the credentials of the instance. The codemap lists what it checks and
 // what it leaves to the start.
 //
 // Run returns when the listeners are closed and the task runs in flight have

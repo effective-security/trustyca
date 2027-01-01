@@ -603,7 +603,7 @@ func Test_ExchangeCode_Form(t *testing.T) {
 	assert.Equal(t, codes.PermissionDenied, status.Code(err))
 	keys := otc.calls()
 	require.Len(t, keys, 1)
-	assert.True(t, strings.HasSuffix(keys[0], "/"+code), keys[0])
+	assert.Equal(t, "auth/otc/"+code, keys[0])
 }
 
 // Test_ExchangeCode_RedisDown exchanges a code with a Redis that is not there:

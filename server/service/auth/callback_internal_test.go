@@ -2,9 +2,11 @@ package auth
 
 import (
 	"database/sql"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/cockroachdb/errors"
@@ -218,4 +220,29 @@ func TestCheckInvitation(t *testing.T) {
 	err := s.checkInvitation(ctx, email)
 	require.Error(t, err)
 	assert.Equal(t, http.StatusInternalServerError, httperror.NewFromPb(err).HTTPStatus)
+}
+
+// Test_otcKey covers the key of a one-time code: a code that would name another
+// entry of the cache has none, and the error does not have the code
+func Test_otcKey(t *testing.T) {
+	code := newOTC()
+	key, err := otcKey(code)
+	require.NoError(t, err)
+	assert.Equal(t, "auth/otc/"+code, key)
+	// what otcCacheError looks for in the error of a cache
+	assert.True(t, strings.HasPrefix(key, otcKeyPrefix), key)
+
+	for _, code := range []string{
+		"",
+		".",
+		"..",
+		"../s3cret",
+		"s3cret/..",
+		"/s3cret",
+	} {
+		key, err := otcKey(code)
+		require.Error(t, err, code)
+		assert.Empty(t, key)
+		assert.NotContains(t, fmt.Sprintf("%+v", err), "s3cret")
+	}
 }

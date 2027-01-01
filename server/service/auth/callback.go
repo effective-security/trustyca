@@ -51,9 +51,11 @@ const (
 	// otcUnread is the message of an exchange whose code the cache did not
 	// return
 	otcUnread = "unable to read otc"
-	// otcKeyPrefix is the prefix of the cache key of a one-time code, which
-	// ends with the code
-	otcKeyPrefix = "/auth/otc/"
+	// otcKeyAuth and otcKeyKind are the parts of the cache key of a one-time
+	// code before the code (otcKey), and otcKeyPrefix what the key starts with
+	otcKeyAuth   = "auth"
+	otcKeyKind   = "otc"
+	otcKeyPrefix = otcKeyAuth + "/" + otcKeyKind + "/"
 	// otcLength and otcAlphabet are the form of a one-time code: newOTC makes
 	// it and isOTC checks it. The alphabet is the one of
 	// certutil.RandomString, which does not export it.
@@ -490,7 +492,10 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request, code, idTo
 			writeOauthError(w, r, st, httperror.Unexpected("failed to protect Access Token").WithCause(err))
 			return
 		}
-		err = s.cache.Set(ctx, otcKeyPrefix+otc, data, DefaultOTCSeconds*time.Second)
+		key, err := otcKey(otc)
+		if err == nil {
+			err = s.cache.Set(ctx, key, data, DefaultOTCSeconds*time.Second)
+		}
 		if err != nil {
 			writeOauthError(w, r, st, httperror.Unexpected("failed to set otc").WithCause(otcCacheError(err)))
 			return
@@ -1002,6 +1007,13 @@ func (e *otcError) As(target any) bool {
 	return errors.As(e.err, target)
 }
 
+// otcKey returns the key of a one-time code in the cache. A code that is empty,
+// or that would name another entry with a "/" or as "..", has none: the error
+// does not have the code.
+func otcKey(code string) (string, error) {
+	return cache.JoinKey(otcKeyAuth, otcKeyKind, code)
+}
+
 // newOTC returns a new one-time code
 func newOTC() string {
 	return certutil.RandomString(otcLength)
@@ -1030,13 +1042,16 @@ func (s *Service) ExchangeCode(ctx context.Context, req *pb.ExchangeCodeRequest)
 	if req.Verifier == "" {
 		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, "invalid code or verifier")
 	}
+	key, err := otcKey(req.Code)
+	if err != nil {
+		return nil, httperror.NewGrpcFromCtx(ctx, codes.PermissionDenied, invalidOTC)
+	}
 
-	key := otcKeyPrefix + req.Code
 	// read as the string it was stored as: the memory cache of a
 	// deployment without Redis encodes a value by its type, and a string
 	// does not come back as bytes
 	var data string
-	err := s.cache.GetAndDelete(ctx, key, &data)
+	err = s.cache.GetAndDelete(ctx, key, &data)
 	// errors.Is of the standard library compares by identity: the one of
 	// cockroachdb also takes another error of the same type and text
 	missing := stderrors.Is(err, cache.ErrNotFound)

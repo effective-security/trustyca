@@ -1133,7 +1133,7 @@ func TestDryRun_Closes(t *testing.T) {
 		reflect.TypeFor[CloseRegistrator]():      reflect.ValueOf(&registrator).Elem(),
 	}
 	checked := 0
-	for _, standIn := range DryRun(cfg) {
+	for _, standIn := range DryRun(cfg, false) {
 		built := standIn.Types[0]
 		if built != reflect.TypeFor[*cryptoprov.Crypto]() && built != reflect.TypeFor[*ca.Registry]() {
 			continue
