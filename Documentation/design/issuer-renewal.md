@@ -241,7 +241,9 @@ URI, never by its label, and `ImportIssuer` checks the scope part only.
 - **Google Cloud KMS**: the key ID has a random suffix. No conflict.
 - **AWS KMS**: the key is made, but its alias is not, since the alias of the
   label exists. `xpki` logs a warning, and the alias keeps pointing at the old
-  key. An operator who works in the AWS console uses the key ID.
+  key. An operator who works in the AWS console uses the key ID. A provider
+  that is confined with `AliasPrefix` needs the alias and does not make the
+  key, so a renewal in it fails (RM-019 of ROADMAP.md).
 - **PKCS#11**: a label is not unique, and a key is found by its ID. Confirmed
   with SoftHSM.
 

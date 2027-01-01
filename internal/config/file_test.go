@@ -2,11 +2,13 @@ package config_test
 
 import (
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/effective-security/trustyca/internal/config"
@@ -325,67 +327,133 @@ func TestReadValueFile(t *testing.T) {
 	require.EqualError(t, err, "file://"+long+fmt.Sprintf(fileLong, config.MaxFile))
 }
 
-// TestCheckFolder covers the files of a folder that a library reads by their
-// names: each one that it reads is checked as CheckFile does, and is named
-// in the error with the setting of the folder. A file that the library does
-// not read, a folder in it, and a folder that is not there are left alone.
-func TestCheckFolder(t *testing.T) {
+// TestFolderFS covers the files of a folder that a library reads through an
+// fs.FS: each one is opened as ReadFile does, and is named in the error with
+// the setting of the folder, without its path
+func TestFolderFS(t *testing.T) {
 	t.Parallel()
 	const setting = "ca.profile_catalog"
-	yaml := func(name string) bool { return filepath.Ext(name) == ".yaml" }
-	folder := func(t *testing.T) string {
-		dir := t.TempDir()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "a.yaml"), []byte(content), 0o600))
-		require.NoError(t, os.Mkdir(filepath.Join(dir, "c.yaml"), 0o700))
-		// not a file that is read
-		require.NoError(t, syscall.Mkfifo(filepath.Join(dir, "readme.txt"), 0o600))
-		return dir
+	folder := func(path string, limit int) fs.FS {
+		return config.FolderFS(config.PathSetting{
+			Name: setting,
+			Path: path,
+		}, limit)
 	}
-	limit := int64(len(content))
 
 	t.Run("regular files", func(t *testing.T) {
 		t.Parallel()
-		dir := folder(t)
-		require.NoError(t, config.CheckFolder(config.PathSetting{
-			Name: setting,
-			Path: dir,
-		}, limit, yaml))
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "a.yaml"), []byte(content), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "b.yaml"), nil, 0o600))
+		require.NoError(t, fstest.TestFS(folder(dir, len(content)), "a.yaml", "b.yaml"))
 	})
 
-	t.Run("a pipe", func(t *testing.T) {
-		t.Parallel()
-		dir := folder(t)
-		require.NoError(t, syscall.Mkfifo(filepath.Join(dir, "b.yaml"), 0o600))
-		err := config.CheckFolder(config.PathSetting{
-			Name: setting,
-			Path: dir,
-		}, limit, yaml)
-		require.EqualError(t, err, setting+": b.yaml"+fileWaits)
-		assert.NotContains(t, fmt.Sprintf("%+v", err), dir)
-	})
-
-	t.Run("a long file", func(t *testing.T) {
-		t.Parallel()
-		dir := folder(t)
-		err := config.CheckFolder(config.PathSetting{
-			Name: setting,
-			Path: dir,
-		}, limit-1, yaml)
-		require.EqualError(t, err, setting+": a.yaml"+fmt.Sprintf(fileLong, limit-1))
-	})
-
-	t.Run("left to the reader", func(t *testing.T) {
+	t.Run("refused", func(t *testing.T) {
 		t.Parallel()
 		k := newFileKinds(t)
-		for _, path := range []string{"", k.missing, k.regular, k.pipe} {
+		require.NoError(t, os.Mkdir(filepath.Join(k.dir, "folder.yaml"), 0o700))
+		fsys := folder(k.dir, len(content)-1)
+		for path, reason := range map[string]string{
+			k.pipe:                              fileWaits,
+			k.link:                              fileWaits,
+			k.regular:                           fmt.Sprintf(fileLong, len(content)-1),
+			k.missing:                           fileMissing,
+			filepath.Join(k.dir, "folder.yaml"): fileFolder,
+		} {
+			name := filepath.Base(path)
 			err := returns(t, k.pipe, func() error {
-				return config.CheckFolder(config.PathSetting{
-					Name: setting,
-					Path: path,
-				}, limit, yaml)
+				_, err := fs.ReadFile(fsys, name)
+				return err
 			})
-			require.NoError(t, err, path)
+			require.EqualError(t, err, setting+": "+name+reason)
+			assert.NotContains(t, fmt.Sprintf("%+v", err), k.dir)
 		}
+	})
+
+	t.Run("replaced", func(t *testing.T) {
+		t.Parallel()
+		k := newFileKinds(t)
+		fsys := folder(k.dir, len(content))
+		got, err := fs.ReadFile(fsys, "regular.yaml")
+		require.NoError(t, err)
+		require.Equal(t, content, string(got))
+		require.NoError(t, os.Rename(k.pipe, k.regular))
+		err = returns(t, k.regular, func() error {
+			_, err := fs.ReadFile(fsys, "regular.yaml")
+			return err
+		})
+		require.EqualError(t, err, setting+": regular.yaml"+fileWaits)
+	})
+
+	t.Run("outside of the folder", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "a.yaml"), []byte(content), 0o600))
+		sub := filepath.Join(dir, "sub")
+		require.NoError(t, os.Mkdir(sub, 0o700))
+		// the last one is a name that the operating system cannot have
+		for _, name := range []string{"../a.yaml", "/a.yaml", "a\x00.yaml"} {
+			_, err := folder(sub, len(content)).Open(name)
+			require.ErrorIs(t, err, fs.ErrInvalid, name)
+		}
+	})
+
+	t.Run("no folder", func(t *testing.T) {
+		t.Parallel()
+		_, err := fs.ReadDir(folder(filepath.Join(t.TempDir(), "missing"), len(content)), ".")
+		require.EqualError(t, err, setting+fileMissing)
+		require.ErrorIs(t, err, fs.ErrNotExist)
+	})
+
+	t.Run("a link before ..", func(t *testing.T) {
+		t.Parallel()
+		// live is a link to release/etc, so live/../sql is release/sql
+		dir := t.TempDir()
+		for sub, text := range map[string]string{
+			"release/etc": "",
+			"release/sql": "of the release",
+			"sql":         "of another folder",
+		} {
+			require.NoError(t, os.MkdirAll(filepath.Join(dir, sub), 0o700))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, sub, "a.yaml"), []byte(text), 0o600))
+		}
+		require.NoError(t, os.Symlink(filepath.Join(dir, "release/etc"), filepath.Join(dir, "live")))
+		got, err := fs.ReadFile(folder(dir+"/live/../sql", 100), "a.yaml")
+		require.NoError(t, err)
+		assert.Equal(t, "of the release", string(got), "from the folder that is listed")
+	})
+
+	t.Run("removed after the listing", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		path := filepath.Join(dir, "a.yaml")
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		entries, err := fs.ReadDir(folder(dir, len(content)), ".")
+		require.NoError(t, err)
+		require.Len(t, entries, 1)
+		require.NoError(t, os.Remove(path))
+		// an error of Info would have the path
+		info, err := entries[0].Info()
+		require.NoError(t, err)
+		assert.Equal(t, "a.yaml", info.Name())
+	})
+
+	t.Run("not a folder", func(t *testing.T) {
+		t.Parallel()
+		k := newFileKinds(t)
+		for _, path := range []string{k.regular, k.pipe} {
+			err := returns(t, k.pipe, func() error {
+				_, err := fs.ReadDir(folder(path, len(content)), ".")
+				return err
+			})
+			require.EqualError(t, err, setting+": unable to read file: not a directory")
+			assert.NotContains(t, fmt.Sprintf("%+v", err), k.dir)
+		}
+	})
+
+	t.Run("no value", func(t *testing.T) {
+		t.Parallel()
+		assert.Nil(t, folder("", len(content)))
 	})
 }
 

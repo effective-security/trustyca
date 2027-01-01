@@ -3,6 +3,7 @@ package appcontainer
 import (
 	"crypto/tls"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/url"
 	"slices"
@@ -55,6 +56,8 @@ type dataSource struct {
 	address string
 	// url is the address, parsed
 	url *url.URL
+	// migrations are the ones of `sql.migrations_dir`, nil without the setting
+	migrations fs.FS
 	// files are the files of the connection that are named (dataSourceFiles)
 	files []config.PathSetting
 	// credentials are the address, its user and password, and the password:
@@ -82,25 +85,24 @@ func sourceValues() *configloader.Expander {
 
 // checkSQL checks what the `sql` section names before the DB is opened: the
 // form of the name of the folder of the migrations (config.CheckPath), that
-// its migrations, which a library reads by their names, are no pipe, no
-// device and no longer than config.MaxFile (config.CheckFolder), and
-// that the address of the DB is one that the driver accepts, with files that
-// have the form of a path and that the driver can use (checkConnectionFiles,
-// which logs the ones that the driver goes on without). A service that it names
-// is checked before the driver parses the address, since the driver reads the
-// file of the service then (checkService). The address has a password, and the
-// errors of its parsers repeat it, so they are answered by a fixed text; the
-// error of a source that cannot be read has the name of the source.
+// each of its migrations can be read (checkMigrations), and that the address of
+// the DB is one that the driver accepts, with files that have the form of a path
+// and that the driver can use (checkConnectionFiles, which logs the ones that
+// the driver goes on without). A service that it names is checked before the
+// driver parses the address, since the driver reads the file of the service then
+// (checkService). The address has a password, and the errors of its parsers
+// repeat it, so they are answered by a fixed text; the error of a source that
+// cannot be read has the name of the source.
 func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 	err := config.CheckPath(settingMigrationsDir, cfg.SQL.MigrationsDir)
 	if err != nil {
 		return nil, err
 	}
-	// the migrations are read by their names
-	err = config.CheckFolder(config.PathSetting{
+	migrations := config.FolderFS(config.PathSetting{
 		Name: settingMigrationsDir,
 		Path: cfg.SQL.MigrationsDir,
-	}, config.MaxFile, source.Regex.MatchString)
+	}, config.MaxFile)
+	err = checkMigrations(migrations)
 	if err != nil {
 		return nil, err
 	}
@@ -169,12 +171,38 @@ func checkSQL(cfg *config.Configuration) (*dataSource, error) {
 	}
 	return &dataSource{
 		address:     address,
+		migrations:  migrations,
 		url:         u,
 		files:       files,
 		credentials: slices.DeleteFunc(credentials, empty),
 		unknown:     slices.DeleteFunc(unknown, empty),
 		misplaced:   credentialsMisplaced(u),
 	}, nil
+}
+
+// checkMigrations opens each migration, by the names that golang-migrate reads,
+// so that a dry run and a start refuse one that is a pipe, a device or too long
+// (config.FolderFS), also one that the DB has already and that is not opened
+// again. The DB is opened with the same file system, which checks a file again.
+func checkMigrations(migrations fs.FS) error {
+	if migrations == nil {
+		return nil
+	}
+	entries, err := fs.ReadDir(migrations, ".")
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		// golang-migrate skips a folder
+		if entry.IsDir() || !source.Regex.MatchString(entry.Name()) {
+			continue
+		}
+		_, err = fs.ReadFile(migrations, entry.Name())
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // driverConfig returns the configuration that the driver makes of an address,

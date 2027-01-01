@@ -3,6 +3,7 @@ package orgs
 import (
 	"context"
 	"net/http"
+	"os"
 	"testing"
 
 	"github.com/cockroachdb/errors"
@@ -26,7 +27,7 @@ func openTestDb(t *testing.T) db.Provider {
 	t.Helper()
 	cfg, err := testutils.LoadConfig("UNIT_TEST")
 	require.NoError(t, err)
-	provider, err := db.New(cfg.SQL.DataSource, cfg.SQL.MigrationsDir, 0, 0, flake.DefaultIDGenerator)
+	provider, err := db.New(cfg.SQL.DataSource, os.DirFS(cfg.SQL.MigrationsDir), 0, 0, flake.DefaultIDGenerator)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, provider.Close()) })
 	return provider

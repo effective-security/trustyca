@@ -215,6 +215,8 @@ func TestPreviewCertificate_NamePatterns(t *testing.T) {
 		san   []string
 		ext   []csr.X509Extension
 		err   string
+		// authority is set when the refusal is the one of xpki
+		authority bool
 	}{
 		{
 			name: "names that match",
@@ -236,10 +238,12 @@ func TestPreviewCertificate_NamePatterns(t *testing.T) {
 			err:  "URI 1 does not match the allowed pattern of the profile",
 		},
 		{
-			// crypto/x509 reads the last one as the common name
-			name:  "another common name of the request",
-			names: []string{"peer.example.org"},
-			err:   "common name 1 does not match the allowed pattern of the profile",
+			// crypto/x509 reads the last one as the common name; the authority
+			// checks every one before this package does
+			name:      "another common name of the request",
+			names:     []string{"peer.example.org"},
+			err:       "CommonName does not match allowed list: peer.example.org",
+			authority: true,
 		},
 		{
 			name:  "common names that match",
@@ -299,7 +303,11 @@ func TestPreviewCertificate_NamePatterns(t *testing.T) {
 			})
 			if tc.err != "" {
 				require.EqualError(t, err, tc.err)
-				require.ErrorIs(t, err, ca.ErrInvalidIssuerRequest)
+				refusal := ca.ErrInvalidIssuerRequest
+				if tc.authority {
+					refusal = csr.ErrInvalidRequest
+				}
+				require.ErrorIs(t, err, refusal)
 				assert.Nil(t, checked)
 				return
 			}

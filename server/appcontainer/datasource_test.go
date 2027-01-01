@@ -1,6 +1,7 @@
 package appcontainer
 
 import (
+	"cmp"
 	"crypto/x509"
 	"encoding/binary"
 	"encoding/pem"
@@ -11,17 +12,21 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/internal/config"
+	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/tests/testutils"
 	"github.com/effective-security/x/configloader"
+	"github.com/effective-security/xdb/pkg/flake"
 	"github.com/effective-security/xlog"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database"
+	"github.com/golang-migrate/migrate/v4/source"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -354,8 +359,8 @@ func TestOpenError_Migration(t *testing.T) {
 	assert.NotContains(t, fmt.Sprintf("%+v", err), token)
 }
 
-// TestProvideDb_MigrationError covers the error of a migration of the
-// configured DB, which is not changed: the folder is not there
+// TestProvideDb_MigrationError covers a folder of the migrations that is not
+// there: the DB is not opened, and the error has the setting and not the path
 func TestProvideDb_MigrationError(t *testing.T) {
 	loaded, err := testutils.LoadConfig("UNIT_TEST")
 	require.NoError(t, err)
@@ -371,7 +376,54 @@ func TestProvideDb_MigrationError(t *testing.T) {
 		},
 	}, nil)
 	require.ErrorIs(t, err, os.ErrNotExist)
-	assert.ErrorContains(t, err, "unable to migrate DB: directory \""+missing+"\" inaccessible")
+	assert.EqualError(t, err, "sql.migrations_dir: unable to read file: "+syscall.ENOENT.Error())
+}
+
+// TestProvideDb_MigrationReplaced covers a migration that is replaced by a
+// pipe after its check: the open of the DB, which reads the file again, refuses
+// it and does not wait. The version of the configured DB does not change.
+func TestProvideDb_MigrationReplaced(t *testing.T) {
+	loaded, err := testutils.LoadConfig("UNIT_TEST")
+	require.NoError(t, err)
+	isolateDriver(t)
+	dir := t.TempDir()
+	require.NoError(t, os.CopyFS(dir, os.DirFS(loaded.SQL.MigrationsDir)))
+	names, err := filepath.Glob(filepath.Join(dir, "*.up.sql"))
+	require.NoError(t, err)
+	require.NotEmpty(t, names)
+
+	source, err := checkSQL(&config.Configuration{
+		SQL: config.SQL{
+			DataSource:    loaded.SQL.DataSource,
+			MigrationsDir: dir,
+		},
+	})
+	require.NoError(t, err)
+	// the file of the version that the DB has is opened too
+	last := slices.MaxFunc(names, func(a, b string) int {
+		return cmp.Compare(migrationVersion(t, a), migrationVersion(t, b))
+	})
+	require.NoError(t, os.Remove(last))
+	makePipe(t, dir, filepath.Base(last))
+
+	err = endsSoon(t, last, func() error {
+		p, err := db.New(source.address, source.migrations, 0, 0, flake.DefaultIDGenerator)
+		if err != nil {
+			return source.openError(err)
+		}
+		return p.Close()
+	})
+	require.ErrorContains(t, err, "unable to migrate DB: ")
+	assert.ErrorContains(t, err, "sql.migrations_dir: "+filepath.Base(last)+cfgFileWaits)
+	assert.NotContains(t, fmt.Sprintf("%+v", err), dir)
+}
+
+// migrationVersion returns the version in the name of a migration
+func migrationVersion(t *testing.T, path string) uint {
+	t.Helper()
+	m, err := source.Parse(filepath.Base(path))
+	require.NoError(t, err)
+	return m.Version
 }
 
 // TestProvideDb_UnreadFile covers a file of the address of the DB that cannot

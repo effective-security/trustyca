@@ -11,7 +11,7 @@ Package db defines the database interfaces of the service and constructs the Pos
 OrgsReadonlyDb and OrgsDb own the access layer \(users, logins, orgs, projects, memberships, invites, API keys, events\); CaReadonlyDb and CaDb own the CA data plane \(issuers, trust anchors, profiles, certificates, revocations, CRLs, the approval policies and the ceremonies\). Provider implements all of them:
 
 ```
-p, err := db.New(cfg.SQL.DataSource, cfg.SQL.MigrationsDir, 0, 0, flake.DefaultIDGenerator)
+p, err := db.New(cfg.SQL.DataSource, os.DirFS(cfg.SQL.MigrationsDir), 0, 0, flake.DefaultIDGenerator)
 if err != nil {
 	return err
 }
@@ -19,7 +19,7 @@ defer p.Close()
 issuer, err := p.FindIssuer(ctx, orgID, projectID, "L2_CA")
 ```
 
-New runs the SQL migrations of the migrations directory. The DB layer is plain CRUD: it never imports the authorization code, and the caller verifies that a row returned by ID belongs to the caller's org and project. The sentinel errors of the CA tables \(ErrAlreadyRevoked, ErrStaleCrlNumber, ErrRootConflict, ErrCeremonyState, ErrOrgScopeRequired, ErrOrgRequired, ErrUpstreamCertificate, ErrIssuerKeyConflict, ErrFormerUpstream, ErrIssuerInUse, ErrKeyProviderChanged, ErrKeyProviderInUse, ErrTooManyKeyProviders\) are compared with errors.Is, and so is ErrInviteRole of CreateInvite.
+New runs the SQL migrations in the root of the file system it is given. The DB layer is plain CRUD: it never imports the authorization code, and the caller verifies that a row returned by ID belongs to the caller's org and project. The sentinel errors of the CA tables \(ErrAlreadyRevoked, ErrStaleCrlNumber, ErrRootConflict, ErrCeremonyState, ErrOrgScopeRequired, ErrOrgRequired, ErrUpstreamCertificate, ErrIssuerKeyConflict, ErrFormerUpstream, ErrIssuerInUse, ErrKeyProviderChanged, ErrKeyProviderInUse, ErrTooManyKeyProviders\) are compared with errors.Is, and so is ErrInviteRole of CreateInvite.
 
 A ceremony changes only through moves that carry their condition in the statement: DecideCeremony counts the approvals of a pending ceremony in a transaction that locks its row, ClaimCeremony takes the lease of an execution and CompleteCeremony ends it by that lease. A move that finds the ceremony in another state fails with ErrCeremonyState, and a second decision of the same person with a violation of UniqueCeremonyApproval.
 
@@ -43,7 +43,7 @@ An issuer row with the status External is what an org has of an upstream CA: a C
 - [type OrgsDb](<#OrgsDb>)
 - [type OrgsReadonlyDb](<#OrgsReadonlyDb>)
 - [type Provider](<#Provider>)
-  - [func New\(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator\) \(Provider, error\)](<#New>)
+  - [func New\(dataSourceName string, migrations fs.FS, forceVersion, migrateVersion int, idGen flake.IDGenerator\) \(Provider, error\)](<#New>)
 - [type StaleCrlError](<#StaleCrlError>)
 
 
@@ -124,7 +124,7 @@ var ErrInviteRole = pgsql.ErrInviteRole
 ```
 
 <a name="InvalidValue"></a>
-## func [InvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L512>)
+## func [InvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L511>)
 
 ```go
 func InvalidValue(err error) error
@@ -133,7 +133,7 @@ func InvalidValue(err error) error
 InvalidValue marks the error of a write as a value of the caller that the DB does not store; nil stays nil. The DB marks what it refuses: only a fake of the DB calls it.
 
 <a name="IsCanceled"></a>
-## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L540>)
+## func [IsCanceled](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L539>)
 
 ```go
 func IsCanceled(ctx context.Context, err error) bool
@@ -142,7 +142,7 @@ func IsCanceled(ctx context.Context, err error) bool
 IsCanceled reports whether the call of the DB failed because its context ended, canceled or past its deadline; ctx is the one of the call. A failure of the DB after the context ended is not, nor is a statement that the DB canceled on its own.
 
 <a name="IsInvalidValue"></a>
-## func [IsInvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L518>)
+## func [IsInvalidValue](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L517>)
 
 ```go
 func IsInvalidValue(err error) bool
@@ -151,7 +151,7 @@ func IsInvalidValue(err error) bool
 IsInvalidValue reports whether the DB refused a value of the caller: the model does not take it, or it is a text the encoding of the DB does not have
 
 <a name="IsNotFound"></a>
-## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L532>)
+## func [IsNotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L531>)
 
 ```go
 func IsNotFound(err error) bool
@@ -160,7 +160,7 @@ func IsNotFound(err error) bool
 IsNotFound reports whether the DB has no such row, by the type of its error and never by its text, as xdb.IsNotFoundError does
 
 <a name="IsUniqueViolation"></a>
-## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L505>)
+## func [IsUniqueViolation](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L504>)
 
 ```go
 func IsUniqueViolation(err error, prefix string) bool
@@ -169,7 +169,7 @@ func IsUniqueViolation(err error, prefix string) bool
 IsUniqueViolation reports whether the error is a unique constraint violation of a constraint whose name starts with the prefix \(empty for any\), so that a caller maps a conflict without parsing the message
 
 <a name="NotFound"></a>
-## func [NotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L526>)
+## func [NotFound](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L525>)
 
 ```go
 func NotFound(err error, table string, id any) error
@@ -178,7 +178,7 @@ func NotFound(err error, table string, id any) error
 NotFound returns the error of a read of one row as the provider returns it: the not\-found error of the table and the ID for sql.ErrNoRows, and any other error as it is, whatever its text says; nil stays nil. A service that reads a list for one row makes the error of a row that is not there with it.
 
 <a name="AuthorityTx"></a>
-## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L309>)
+## type [AuthorityTx](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L308>)
 
 AuthorityTx exposes the writes that can commit with a ceremony result.
 
@@ -187,7 +187,7 @@ type AuthorityTx = pgsql.AuthorityTx
 ```
 
 <a name="CaDb"></a>
-## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L320-L484>)
+## type [CaDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L319-L483>)
 
 CaDb defines an interface for CRUD operations on the CA tables. Every mutation of an existing row names the org of the row, so a row of another org is not found or not deleted. State changes that must agree are one transaction: a certificate and its issue event, a root issuer and its trust anchor, a revocation and the certificate status, a CRL and the issuer's CRL number.
 
@@ -360,7 +360,7 @@ type CaDb interface {
 ```
 
 <a name="CaReadonlyDb"></a>
-## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L177-L306>)
+## type [CaReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L176-L305>)
 
 CaReadonlyDb defines an interface for Read operations on the CA tables: issuers, trust anchors, profiles, certificates, revocations and CRLs. Every row belongs to an org \(org\_id is NOT NULL\). A Get by ID returns the row of any scope and the caller verifies its org and project; a Find by label requires the org \(ErrOrgRequired\); a List names its org scope \(OrgID or AllOrgs\) or fails with ErrOrgScopeRequired.
 
@@ -498,7 +498,7 @@ type CaReadonlyDb interface {
 ```
 
 <a name="OrgsDb"></a>
-## type [OrgsDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L85-L169>)
+## type [OrgsDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L84-L168>)
 
 OrgsDb defines an interface for CRUD operations on Orgs
 
@@ -588,7 +588,7 @@ type OrgsDb interface {
 ```
 
 <a name="OrgsReadonlyDb"></a>
-## type [OrgsReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L22-L82>)
+## type [OrgsReadonlyDb](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L21-L81>)
 
 OrgsReadonlyDb defines an interface for Read operations on Orgs
 
@@ -657,7 +657,7 @@ type OrgsReadonlyDb interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L595-L600>)
+## type [Provider](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L594-L599>)
 
 Provider provides complete DB access
 
@@ -674,13 +674,13 @@ type Provider interface {
 ### func [New](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L603>)
 
 ```go
-func New(dataSourceName, migrationsDir string, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)
+func New(dataSourceName string, migrations fs.FS, forceVersion, migrateVersion int, idGen flake.IDGenerator) (Provider, error)
 ```
 
-New creates a Provider instance
+New creates a Provider instance. The SQL migrations in the root of migrations run first; a nil one runs none.
 
 <a name="StaleCrlError"></a>
-## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L313>)
+## type [StaleCrlError](<https://github.com/effective-security/trustyca/blob/main/internal/db/trustycadb.go#L312>)
 
 StaleCrlError is the ErrStaleCrlNumber of ImportCrl, with the number and the time of the last CRL that was imported for the upstream CA
 

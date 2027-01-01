@@ -946,7 +946,7 @@ func TestOpenError_ServiceFile(t *testing.T) {
 					writeMode(t, path, []byte(tc.content), 0o600)
 				}
 				// it does not come to a connection
-				_, failed = db.New(source.address, "", 0, 0, nil)
+				_, failed = db.New(source.address, nil, 0, 0, nil)
 				require.ErrorContains(t, failed, "pq: ")
 			}
 			err = source.openError(failed)

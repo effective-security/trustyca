@@ -92,11 +92,11 @@ func checkRequestExtensions(res *Resolution, extensions []csr.X509Extension) ([]
 }
 
 // checkNamePatterns checks the names of a certificate that is not signed yet
-// against the patterns of its profile. The authority checks the ones of the
-// certificate request only, before it puts the names of the caller, or a raw
-// extension with names, in their place, and of the common names of the subject
-// the last one only, which is the one crypto/x509 names. The refusal has the kind and the place
-// of the name and not its value, which may hold a secret and is logged.
+// against the patterns of its profile. The authority checks every common name
+// of the subject, and the other names of the certificate request only, before
+// it puts the names of the caller, or a raw extension with names, in their
+// place. The refusal has the kind and the place of the name and not its value,
+// which may hold a secret and is logged.
 func checkNamePatterns(profile *authority.CertProfile, crt *x509.Certificate) error {
 	var uris []string
 	if profile.AllowedURIRegex != nil {

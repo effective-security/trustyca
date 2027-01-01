@@ -22,6 +22,7 @@ import (
 	"github.com/effective-security/xdb"
 	"github.com/effective-security/xlog"
 	"github.com/effective-security/xpki/v2/cryptoprov"
+	"github.com/effective-security/xpki/v2/cryptoprov/awskmscrypto"
 	"github.com/effective-security/xpki/v2/csr"
 	"github.com/effective-security/xpki/v2/dataprotection"
 )
@@ -653,7 +654,7 @@ func (k *Keys) keyOfURI(ctx context.Context, kp *KeyProvider, keyURI string, sco
 // that the stored reference gives (reportedKey), not of a key that the URI
 // named when it was read. The providers are shared by the orgs, and a match
 // with the certificate says nothing of the owner. A key of another scope, a
-// key the provider does not have and a provider that does not admit the org
+// key the provider does not have or is not confined to, and a provider that does not admit the org
 // or the type are the same ErrKeyNotInScope, so that the keys and the
 // providers of others do not show. A provider that fails is
 // ErrKeyUnavailable. The same holds for the provider kp of the org, when the
@@ -675,7 +676,7 @@ func (k *Keys) scopedKey(ctx context.Context, kp *KeyProvider, puri cryptoprov.P
 	}
 	key, err := reportedKey(ctx, kp.Provider, puri, keyURI)
 	if err != nil {
-		if errors.Is(err, cryptoprov.ErrKeyNotFound) {
+		if errors.IsAny(err, cryptoprov.ErrKeyNotFound, awskmscrypto.ErrKeyOutOfScope) {
 			return nil, nil, notInScope()
 		}
 		return nil, nil, &keyError{cause: err}
