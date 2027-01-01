@@ -69,11 +69,12 @@ func CheckPaths(settings []PathSetting) error {
 }
 
 // UnreadPathError returns the error of what read the files of the settings.
-// When err is the one of the operating system for the file of a setting, it
-// is replaced by the name of the setting and the cause, without the path: the
-// path of a file that was not read is the value of the setting as it is, and
-// a secret written where the name of its file belongs, such as a key, is one
-// line that passes CheckPath. Any other error is returned as it is.
+// When err is the one of the operating system for the file of a setting, or the
+// one of ReadTLSFile, it is replaced by the name of the setting and the cause,
+// without the path: the path of a file that was not read is the value of the
+// setting as it is, and a secret written where the name of its file belongs,
+// such as a key, is one line that passes CheckPath. Any other error is returned
+// as it is.
 func UnreadPathError(settings []PathSetting, err error) error {
 	var perr *fs.PathError
 	if !errors.As(err, &perr) {
@@ -81,7 +82,7 @@ func UnreadPathError(settings []PathSetting, err error) error {
 	}
 	for _, s := range settings {
 		if s.Path != "" && s.Path == perr.Path {
-			return errors.WithMessagef(perr.Err, pathUnread, s.Name)
+			return unreadFile(s, perr)
 		}
 	}
 	return err

@@ -369,9 +369,12 @@ func (a *App) invoke(fn any) error {
 // DPoP proofs and the authorizer, and that invoke calls: the Invoke of the
 // container in a start. A dry run gives its own (checker.invoke), which has
 // the container build what these functions take and does not call them, so
-// it gets no options.
+// it gets only the option that takes nothing of the container: the reader of
+// the files of `server_tls`.
 func (a *App) serverOptions(name string, svcCfg *gserver.Config, invoke func(fn any) error) ([]gserver.Option, error) {
-	var opts []gserver.Option
+	opts := []gserver.Option{
+		gserver.WithTLSFileReader(config.ReadTLSFile),
+	}
 
 	if idm := svcCfg.IdentityMap; idm != nil && idm.DPoP.Enabled {
 		// a proof is accepted once by the instances that share the
@@ -671,14 +674,10 @@ func (a *App) loadConfig() error {
 			if err != nil {
 				return errors.WithMessagef(err, "invalid configuration of the %s server", name)
 			}
-			// before porto reads the files by their names as the listener
-			// starts, which a dry run does not do: a pipe would be waited for
+			// the files are read, and checked, as the listener starts and by
+			// the dry run (config.ReadTLSFile)
 			files := serverTLSFiles(name, httpCfg.ServerTLS)
 			err = config.CheckPaths(files)
-			if err != nil {
-				return err
-			}
-			err = config.CheckFiles(files, config.MaxFile)
 			if err != nil {
 				return err
 			}

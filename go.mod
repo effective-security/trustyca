@@ -10,7 +10,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.6
 	github.com/cockroachdb/errors v1.14.0
 	github.com/effective-security/metrics v0.10.167
-	github.com/effective-security/porto v1.2.472
+	github.com/effective-security/porto v1.2.474
 	github.com/effective-security/protoc-gen-go v0.25.137
 	github.com/effective-security/servefiles v0.0.0-20231231152618-8f0e3ad31aae
 	github.com/effective-security/x v1.1.119
@@ -24,7 +24,6 @@ require (
 	github.com/mitchellh/go-homedir v1.1.0
 	github.com/olekukonko/tablewriter v1.1.5
 	github.com/pelletier/go-toml/v2 v2.4.3
-	github.com/redis/go-redis/v9 v9.24.1
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/dig v1.19.0
 	go.uber.org/mock v0.6.0
@@ -111,6 +110,7 @@ require (
 	github.com/prometheus/client_model v0.6.3 // indirect
 	github.com/prometheus/common v0.75.0 // indirect
 	github.com/prometheus/procfs v0.23.0 // indirect
+	github.com/redis/go-redis/v9 v9.24.1 // indirect
 	github.com/rogpeppe/go-internal v1.16.0 // indirect
 	github.com/rs/cors v1.11.1 // indirect
 	github.com/shopspring/decimal v1.6.0 // indirect

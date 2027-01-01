@@ -11,6 +11,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -325,6 +326,56 @@ func TestReadValueFile(t *testing.T) {
 	require.NoError(t, f.Close())
 	_, err = config.ReadValueFile(long)
 	require.EqualError(t, err, "file://"+long+fmt.Sprintf(fileLong, config.MaxFile))
+}
+
+// TestReadTLSFile covers the reader of the TLS files for porto: the error is
+// one of the file system with the name that was asked for, by which
+// UnreadPathError finds the setting
+func TestReadTLSFile(t *testing.T) {
+	t.Parallel()
+	const setting = "server_tls.key"
+	k := newFileKinds(t)
+	long := filepath.Join(k.dir, "long.pem")
+	f, err := os.Create(long)
+	require.NoError(t, err)
+	require.NoError(t, f.Truncate(config.MaxFile+1))
+	require.NoError(t, f.Close())
+
+	got, err := config.ReadTLSFile(k.regular)
+	require.NoError(t, err)
+	assert.Equal(t, content, string(got))
+
+	// the system refuses to open it, each one with its own error
+	_, err = config.ReadTLSFile(k.socket)
+	require.Error(t, err)
+
+	for path, exp := range map[string]string{
+		k.missing: fileMissing,
+		k.dir:     fileFolder,
+		k.pipe:    fileWaits,
+		k.link:    fileWaits,
+		k.device:  fileWaits,
+		long:      fmt.Sprintf(fileLong, config.MaxFile),
+	} {
+		err := returns(t, k.pipe, func() error {
+			_, err := config.ReadTLSFile(path)
+			return err
+		})
+		var perr *fs.PathError
+		require.ErrorAs(t, err, &perr, path)
+		assert.Equal(t, path, perr.Path)
+		assert.Equal(t, path == k.missing, errors.Is(err, fs.ErrNotExist), path)
+
+		// as porto wraps it
+		err = config.UnreadPathError([]config.PathSetting{
+			{
+				Name: setting,
+				Path: path,
+			},
+		}, errors.Wrapf(err, "unable to read key file %s", path))
+		require.EqualError(t, err, setting+exp)
+		assert.NotContains(t, fmt.Sprintf("%+v", err), k.dir)
+	}
 }
 
 // TestFolderFS covers the files of a folder that a library reads through an
