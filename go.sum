@@ -145,8 +145,8 @@ github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
 github.com/effective-security/metrics v0.10.167 h1:GtGkivN8MXpJ1IAaZ3S+5pOmmO2cY+KjQS7hQL1tmyo=
 github.com/effective-security/metrics v0.10.167/go.mod h1:xJ/+22gpA3xWcdUJ5e1A6bui39fJ3F4xtF0M4xi/q0s=
-github.com/effective-security/porto v1.2.472 h1:oi+Gg+e+7ifdAnYfMICEnfjXz0mdhO9fNxjD5l/q5nc=
-github.com/effective-security/porto v1.2.472/go.mod h1:NeRZjysi+XNbtpnDgD2F46pcnKtKKphCKICZ95lMdp4=
+github.com/effective-security/porto v1.2.474 h1:wzJFi7G6+EnEPclgnCJk9jk3AD9XW7JjHcmYYTH65d4=
+github.com/effective-security/porto v1.2.474/go.mod h1:re8lY6saCclPJR55fouRfk736xUlydcvvrLYr6TaqBo=
 github.com/effective-security/protoc-gen-go v0.25.137 h1:Z3IkoXyy8CBC1u8wa4hyMH6rggRR7wNh9QeoJxBC7Ew=
 github.com/effective-security/protoc-gen-go v0.25.137/go.mod h1:g7gYTCS5NuXi0HHkpbOHzlB2NZYRi5kSXkRkQx5EIwE=
 github.com/effective-security/servefiles v0.0.0-20231231152618-8f0e3ad31aae h1:bNO5gHxW7B4tf5pQ2xnsQj+SwxA8jTboVkye4xQ/PKs=

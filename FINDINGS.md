@@ -29,7 +29,6 @@ to ask of it is in [ROADMAP.md](ROADMAP.md#requests-to-our-other-repositories).
 | F-120 | server/appcontainer: provideDb; lib/pq: Connector.open                                                                            | An open of the DB with `target_session_attrs=prefer-standby` does not end when no host accepts it | correctness | LOW      | Open     | —                                                |
 | F-135 | server/appcontainer: checkConnectionFiles, checkService; lib/pq: NewConfig, Connector.open                                        | A file of the DB connection that is replaced after its check is not seen                          | correctness | LOW      | Open     | —                                                |
 | F-146 | api/pb, privpb: RegisterKeyProviderRequest; server/service/backend: RegisterKeyProvider                                           | A JSON request with the former name `Types` registers a key provider for every authority type     | api         | LOW      | Accepted | —                                                |
-| F-150 | internal/config: CheckFile; porto/pkg/tlsconfig                                                                                   | A TLS file that is replaced after its check is read as it is                                      | correctness | LOW      | Open     | [porto](ROADMAP.md#porto)                        |
 
 ## Details
 
@@ -162,35 +161,13 @@ Decision: nothing in the server (2026-12-29). Nothing is deployed, so a change
 of a name of the API breaks no client that is in use, and the console has the new
 name.
 
-### F-150: A TLS file that is replaced after its check is read as it is
-
-A start and a dry run check the files of the TLS of the listeners, of the
-service clients and of Redis (`config.CheckFile`) before `tlsconfig` of porto
-reads them by their names. porto opens the file again by its name, so a file
-that is replaced between the check and that open is not checked: the read waits
-when the new file is a pipe, and takes a file of any length. A client reads its
-files at each dial, and the listener of a TLS reads them again when they change,
-long after the check. porto also reads the file `<cert>.ocsp` beside a
-certificate, which no setting names and the check does not look at. The process
-does not replace these files itself, and the operator names them, as for the
-files of the DB connection (F-135). The files that the service reads itself are
-not affected: they are opened once, and what was opened is checked
-(`config.ReadFile`): the configuration with its hostmap and overrides, the
-OAuth2 clients, the profiles of the catalog, the files of the `file://` values,
-and the ones of the crypto providers and of the token provider. The migrations
-are not either: xdb reads them through `config.FolderFS`, which does the same.
-Fix, outside this repo: in porto (v1.2.472 reads with `os.ReadFile`, as its
-`main` does on 2026-12-31), a reader of the files of a TLS that the caller
-gives, as `configloader` has one.
-
 ## NOTES
 
-The 9 left
+The 8 left
 
 - Accepted (4): F-011, F-032, F-039, F-146.
-- Need a change outside this repo (4):
+- Need a change outside this repo (3):
   - F-040: a Go release.
-  - F-150: porto (the files of a TLS). The parts of x and xdb are done. The request is in ROADMAP.md.
   - F-120, F-135: lib/pq.
 - Needs a product decision (1): F-087 (MEDIUM), marked Open.
 
@@ -204,7 +181,7 @@ ID until one is taken up. Most serious first:
    - An empty auth.allowed_redirect_domains turns the redirect check off, and the scheme is not checked.
    - API-key verification timing differs for a refused key.
    - Addresses that differ only in look-alike letters are both accepted.
-   - porto's cache cleans .. segments in a key. The key cannot leave the prefix of the cache, but a part that a request gives can name another entry. This service is closed against it since #80; `cache.JoinKey` of porto, merged and not released yet, refuses such a part (ROADMAP.md).
+   - porto's cache cleans .. segments in a key. The key cannot leave the prefix of the cache, but a part that a request gives can name another entry. This service is closed against it since #80; `cache.JoinKey` of porto v1.2.474, not used here yet, refuses such a part (ROADMAP.md).
    - lib/pq has several TLS-fallback behaviours worth a look.
 
 ### Decisions that may want to reverse
@@ -224,6 +201,10 @@ ID until one is taken up. Most serious first:
   - A request with a token is answered with 503 while the cache does not say whether the token is revoked, a cookie session too. Before, it was refused as if the token were invalid.
   - A certificate is signed within a minute of its check, with the serial number that was checked; the caller checks again after that.
   - Of the overrides that a hostmap names, only the one of the host is read and checked. Before, a pipe in the place of the override of another host refused the start too.
+- The TLS files are read with a reader of this service, and the dry run checks what porto refuses as a listener starts:
+  - The OCSP file `<cert>.ocsp` beside a certificate that is there and cannot be read fails the start, or the dial of a client. Before, it was left out without a word, and a pipe was waited for.
+  - A TLS file that porto does not read is not looked at: those of a `server_tls` without a certificate or without a key, which has no TLS, and the key of a `client_tls` of Redis without a certificate. Before, one that is a pipe, a device or over 16 MiB refused the start too (#91).
+  - The dry run reads the files of `server_tls`, so it needs the rights of the service on them.
 - #91:
   - The start and the dry run refuse a file of the configuration that is a pipe, a device or over 16 MiB: the configuration file, its hostmap and overrides, the OAuth2 clients file, a profile of the catalog, a migration, and a TLS file of a listener, of a service client or of Redis; a TLS file of the DB connection over 16 MiB too. Mounted secrets work as before.
   - A build of an issuer that fails is remembered for 10 seconds. After a key provider answers again with nothing changed here, its issuers keep the failure for up to that long; an invalidation of the issuer or of a profile of its org, and a change of a key provider of the org on this instance, end it at once.

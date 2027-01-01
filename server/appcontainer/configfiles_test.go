@@ -101,6 +101,8 @@ func TestCheckCache_Files(t *testing.T) {
 	dir := t.TempDir()
 	pipe := makePipe(t, dir, "pipe.pem")
 	long := longFile(t, dir, "long.pem", 0o600)
+	cert := filepath.Join(dir, "cert.pem")
+	require.NoError(t, os.WriteFile(cert, []byte("cert\n"), 0o600))
 	for _, tc := range []struct {
 		name string
 		tls  tlsconfig.ClientTLS
@@ -122,7 +124,7 @@ func TestCheckCache_Files(t *testing.T) {
 		{
 			name: "key",
 			tls: tlsconfig.ClientTLS{
-				CertFile: filepath.Join(dir, "missing.pem"),
+				CertFile: cert,
 				KeyFile:  pipe,
 			},
 			err: "cache.redis.client_tls.key" + cfgFileWaits,
@@ -143,7 +145,7 @@ func TestCheckCache_Files(t *testing.T) {
 					},
 				},
 			}
-			err := endsSoon(t, pipe, func() error { return checkCache(cfg) })
+			err := endsSoon(t, pipe, func() error { return checkRedis(cfg.Cache.Redis) })
 			require.EqualError(t, err, tc.err)
 			assert.NotContains(t, fmt.Sprintf("%+v", err), dir)
 
@@ -352,4 +354,63 @@ func TestProvideClientFactory_Files(t *testing.T) {
 			assert.NotContains(t, fmt.Sprintf("%+v", err), dir)
 		})
 	}
+}
+
+// TestProvideClientFactory_ReplacedFile covers a file of a service client that
+// becomes a pipe after the start checked it: the dial refuses it, and does not
+// wait for a writer
+func TestProvideClientFactory_ReplacedFile(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "root.pem")
+	require.NoError(t, os.WriteFile(root, []byte("root\n"), 0o600))
+	f, err := provideClientFactory(&config.Configuration{
+		Clients: []client.Config{
+			{
+				Name: client.ClientNameCA,
+				ServerURL: map[string]string{
+					"backend": "https://localhost:1",
+				},
+				ClientTLS: gserver.TLSInfo{TrustedCAFile: root},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, os.Remove(root))
+	makePipe(t, dir, "root.pem")
+	err = endsSoon(t, root, func() error {
+		_, _, err := f.BackendClient(client.ClientNameCA, "backend")
+		return err
+	})
+	require.EqualError(t, err, "unable to build TLS configuration: client_tls.trusted_ca: unable to read file: the file is a pipe or a device")
+	assert.NotContains(t, fmt.Sprintf("%+v", err), dir)
+}
+
+// TestProvideCache_Staple covers the OCSP file beside the certificate of a
+// Redis, which no setting names: a pipe is refused by the start and by the dry
+// run, and not waited for
+func TestProvideCache_Staple(t *testing.T) {
+	dir := t.TempDir()
+	cert := filepath.Join(dir, "client.pem")
+	require.NoError(t, os.WriteFile(cert, []byte("client\n"), 0o600))
+	staple := makePipe(t, dir, "client.ocsp")
+	cfg := &config.Configuration{
+		Cache: config.Cache{
+			Provider: cacheRedis,
+			Redis: &cache.RedisConfig{
+				Server: "redis://localhost:1",
+				ClientTLS: &tlsconfig.ClientTLS{
+					CertFile: cert,
+					KeyFile:  cert,
+				},
+			},
+		},
+	}
+	startErr := endsSoon(t, staple, func() error {
+		_, err := provideCache(cfg, closing(t))
+		return err
+	})
+	require.EqualError(t, startErr, "client_tls: unable to read OCSP file "+staple+": read "+staple+": the file is a pipe or a device")
+	dryErr := endsSoon(t, staple, func() error { return checkRedis(cfg.Cache.Redis) })
+	require.EqualError(t, dryErr, startErr.Error())
 }

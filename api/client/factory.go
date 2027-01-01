@@ -109,6 +109,8 @@ type options struct {
 	tlsCfg         *tls.Config
 	callerIdentity credentials.CallerIdentity
 	agent          string
+	// tlsFileReader reads the files of ClientTLS; nil is os.ReadFile
+	tlsFileReader tlsconfig.FileReader
 }
 
 func (fo *Option) apply(o *options) {
@@ -139,6 +141,16 @@ func WithCallerIdentity(callerIdentity credentials.CallerIdentity) Option {
 func WithAgent(agent string) Option {
 	return newFuncOption(func(o *options) {
 		o.agent = agent
+	})
+}
+
+// WithTLSFileReader reads the files of ClientTLS with reader in the place of
+// os.ReadFile, at each dial (tlsconfig.WithFileReader of porto). An error of it
+// that is a fs.PathError with the name of the file is returned with the setting
+// and without the path, as one of os.ReadFile is.
+func WithTLSFileReader(reader tlsconfig.FileReader) Option {
+	return newFuncOption(func(o *options) {
+		o.tlsFileReader = reader
 	})
 }
 
@@ -244,7 +256,8 @@ func (f *factory) NewClient(clientName, server string, ops ...Option) (*rpcclien
 		tlscfg, err = tlsconfig.NewClientTLSFromFiles(
 			files.CertFile,
 			files.KeyFile,
-			files.TrustedCAFile)
+			files.TrustedCAFile,
+			tlsconfig.WithFileReader(dops.tlsFileReader))
 		if err != nil {
 			return nil, errors.WithMessage(tlsFileError(files, err), "unable to build TLS configuration")
 		}

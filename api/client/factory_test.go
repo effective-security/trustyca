@@ -359,3 +359,76 @@ type callerIdentityMock struct {
 func (ci *callerIdentityMock) GetCallerIdentity(context.Context) (*credentials.Token, error) {
 	return &credentials.Token{}, nil
 }
+
+// TestFactory_TLSFileReader covers the reader of the files of client_tls: each
+// dial reads them with it, and its error has the setting and not the path
+func TestFactory_TLSFileReader(t *testing.T) {
+	const secret = "t0ken-s3cret"
+	refused := errors.New("not a regular file")
+	files := gserver.TLSInfo{
+		CertFile:      "cert-" + secret,
+		KeyFile:       "key-" + secret,
+		TrustedCAFile: "root-" + secret,
+	}
+	var read []string
+	f, err := NewFactory([]Config{
+		{
+			Name: ClientNameCA,
+			ServerURL: map[string]string{
+				"backend": "https://localhost:1",
+			},
+			ClientTLS: files,
+		},
+	}, WithTLSFileReader(func(name string) ([]byte, error) {
+		read = append(read, name)
+		return nil, &fs.PathError{Op: "read", Path: name, Err: refused}
+	}))
+	require.NoError(t, err)
+	assert.Empty(t, read, "the files are read by a dial")
+	for range 2 {
+		read = nil
+		_, _, err = f.BackendClient(ClientNameCA, "backend")
+		require.EqualError(t, err, "unable to build TLS configuration: client_tls.trusted_ca: unable to read file: not a regular file")
+		assert.ErrorIs(t, err, refused)
+		assert.NotContains(t, fmt.Sprintf("%+v", err), secret)
+		assert.Equal(t, []string{files.TrustedCAFile}, read)
+	}
+}
+
+// TestFactory_TLSFileReader_Files covers a dial that passes: every file is read
+// with the reader of the call, which takes the place of the one of the factory,
+// the OCSP file beside the certificate too
+func TestFactory_TLSFileReader_Files(t *testing.T) {
+	certs := filepath.Join(os.Getenv("HOME"), ".trustyca", "certs")
+	files := gserver.TLSInfo{
+		CertFile:      filepath.Join(certs, "trustyca_server.pem"),
+		KeyFile:       filepath.Join(certs, "trustyca_server.key"),
+		TrustedCAFile: filepath.Join(certs, "trusty_infra_root.pem"),
+	}
+	f, err := NewFactory([]Config{
+		{
+			Name: ClientNameCA,
+			ServerURL: map[string]string{
+				"backend": "https://localhost:1",
+			},
+			ClientTLS: files,
+		},
+	}, WithTLSFileReader(func(string) ([]byte, error) {
+		return nil, errors.New("the reader of the factory")
+	}))
+	require.NoError(t, err)
+
+	var read []string
+	_, closer, err := f.BackendClient(ClientNameCA, "backend", WithTLSFileReader(func(name string) ([]byte, error) {
+		read = append(read, name)
+		return os.ReadFile(name)
+	}))
+	require.NoError(t, err)
+	require.NoError(t, closer.Close())
+	assert.Equal(t, []string{
+		files.TrustedCAFile,
+		files.CertFile,
+		files.KeyFile,
+		filepath.Join(certs, "trustyca_server.ocsp"),
+	}, read)
+}

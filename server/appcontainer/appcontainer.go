@@ -34,7 +34,6 @@ import (
 	"github.com/effective-security/xpki/v2/jwt"
 	"github.com/effective-security/xpki/v2/jwt/accesstoken"
 	"github.com/effective-security/xpki/v2/jwt/oauth2client"
-	"github.com/redis/go-redis/v9"
 	"go.uber.org/dig"
 
 	// register providers
@@ -625,7 +624,8 @@ func clientTLSFiles(index int, cfg *client.Config) []config.PathSetting {
 
 // provideClientFactory returns the factory of the service clients of
 // `clients`. A client reads its files when a service dials with it, at the
-// first request that needs it, so the form of their names is checked here
+// first request that needs it, with config.ReadTLSFile. So that a start refuses
+// what a dial would, the form of their names is checked here
 // (config.CheckPath), and that a file that is there is no pipe, no device and
 // no longer than config.MaxFile (config.CheckFile): a file that is not there
 // is the error of the dial. It is checked for every client, also for one that
@@ -644,7 +644,9 @@ func provideClientFactory(cfg *config.Configuration) (client.Factory, error) {
 			return nil, err
 		}
 	}
-	var ops []client.Option
+	ops := []client.Option{
+		client.WithTLSFileReader(config.ReadTLSFile),
+	}
 	// if cfg.Client.EnableCNA {
 	// 	ci := awsprov.NewCallerIdentity(awsFactory, 5*time.Minute, nil)
 	// 	ops = append(ops, client.WithCallerIdentity(ci))
@@ -715,11 +717,9 @@ func redisTLSFiles(tls *tlsconfig.ClientTLS) []config.PathSetting {
 
 // checkCache checks the provider of the cache: its name, that a Redis has
 // its settings, and that the files of its `client_tls` are named by what
-// can be a path (config.CheckPath) and are no pipe, no device and no longer
-// than config.MaxFile (config.CheckFile), before porto reads them by their
-// names. provideCache
-// runs it before it builds, and a dry run in the place of building a Redis
-// (DryRun), so these refusals are the same in both.
+// can be a path (config.CheckPath). provideCache runs it before it builds, and
+// a dry run in the place of building a Redis (DryRun), so these refusals are
+// the same in both.
 func checkCache(cfg *config.Configuration) error {
 	switch cfg.Cache.Provider {
 	case cacheRedis:
@@ -733,10 +733,6 @@ func checkCache(cfg *config.Configuration) error {
 			if err != nil {
 				return err
 			}
-			err = config.CheckFiles(files, config.MaxFile)
-			if err != nil {
-				return err
-			}
 		}
 	case "memory", "default", "":
 	default:
@@ -745,133 +741,17 @@ func checkCache(cfg *config.Configuration) error {
 	return nil
 }
 
-// The errors of go-redis for an address, by how they begin. What follows
-// the first four is taken from the address.
-const (
-	redisErrScheme   = "redis: invalid URL scheme: "
-	redisErrOption   = "redis: unexpected option: "
-	redisErrDatabase = "redis: invalid database number: "
-	redisErrPath     = "redis: invalid URL path: "
-	redisErrUnix     = "redis: empty unix socket path"
-)
-
-var (
-	// redisSchemes are the schemes of the address of a Redis
-	redisSchemes = []string{"redis", "rediss", "unix"}
-
-	// redisOptionError matches the error of go-redis for the value of an
-	// option of the address: it has the name that go-redis gives the
-	// option, and then the value
-	redisOptionError = regexp.MustCompile(`^redis: invalid ([a-z_]+) (?:number|duration|boolean): `)
-
-	// redisOptions are the options of the address whose value go-redis
-	// checks as it parses the address (TestCheckCache tries each one): an
-	// error names an option only when it is one of these. skip_verify is
-	// an option of an address with TLS only (rediss).
-	redisOptions = []string{
-		"auth_empty_password",
-		"conn_max_idle_time",
-		"conn_max_lifetime",
-		"conn_max_lifetime_jitter",
-		"conn_max_lifetime_reap_interval",
-		"context_timeout_enabled",
-		"dial_timeout",
-		"dialer_retries",
-		"dialer_retry_timeout",
-		"disable_identity",
-		"idle_timeout",
-		"max_active_conns",
-		"max_concurrent_dials",
-		"max_conn_age",
-		"max_idle_conns",
-		"max_retries",
-		"max_retry_backoff",
-		"min_idle_conns",
-		"min_retry_backoff",
-		"pipeline_min_idle_conns",
-		"pipeline_pool_size",
-		"pipeline_read_buffer_size",
-		"pipeline_write_buffer_size",
-		"pool_fifo",
-		"pool_size",
-		"pool_timeout",
-		"protocol",
-		"read_buffer_size",
-		"read_timeout",
-		"skip_verify",
-		"write_buffer_size",
-		"write_timeout",
-	}
-)
-
-// checkRedisAddress checks the address of a Redis with the options of its
-// URL, as go-redis parses it for the client. The error says what part is
-// refused and has nothing of the address: an address can have a password,
-// and the errors of the parsers repeat the part they refuse, which is the
-// password when the address is not written as it should be. So the error
-// of the parser is not returned, and not wrapped.
-func checkRedisAddress(server string) error {
-	_, err := redis.ParseURL(server)
-	if err == nil {
-		return nil
-	}
-	return errors.Errorf("invalid redis address: %s", redisAddressProblem(server, err.Error()))
-}
-
-// redisAddressProblem returns what to say of an address that go-redis
-// refused with the text: one of the texts below, with the name of an option
-// of redisOptions or a scheme of redisSchemes at most. A text that is not
-// known is answered with the last one.
-func redisAddressProblem(server, text string) string {
-	switch {
-	case strings.HasPrefix(text, redisErrScheme):
-		return "the scheme is not redis, rediss or unix"
-	case strings.HasPrefix(text, redisErrOption):
-		return "an option of the address is not supported"
-	case strings.HasPrefix(text, redisErrDatabase), strings.HasPrefix(text, redisErrPath):
-		return "the database, which is the path or the option db, is not a number that is not negative"
-	case text == redisErrUnix:
-		return "the path of the unix socket is empty"
-	}
-	if match := redisOptionError.FindStringSubmatch(text); match != nil {
-		if i := slices.Index(redisOptions, match[1]); i >= 0 {
-			return "the value of the option " + redisOptions[i] + " is not valid"
-		}
-		return "the value of an option is not valid"
-	}
-	problem := "cache.redis.server cannot be parsed"
-	scheme, _, _ := strings.Cut(server, ":")
-	if i := slices.Index(redisSchemes, strings.ToLower(scheme)); i >= 0 {
-		problem += " as an address of the scheme " + redisSchemes[i]
-	}
-	return problem
-}
+// redisTLSReader reads the files of the `client_tls` of a Redis
+var redisTLSReader = cache.WithTLSFileReader(config.ReadTLSFile)
 
 // checkRedis checks the settings of a Redis without building its client,
 // which can dial as soon as it is built (`min_idle_conns`): the address with
-// the options of its URL (checkRedisAddress), and the files of `client_tls`.
-// It does not connect, so it does not tell whether the Redis is there.
-//
-// Only a dry run runs it (DryRun). A start leaves these checks to
-// cache.NewRedisProvider of porto, which makes them as it builds the client,
-// so the files are read once. They are repeated here in the order of porto,
-// since porto has no function that runs them without building the client,
-// and TestCheckCache compares the two: both refuse the same settings, the
-// error of `client_tls` is the one of porto or, for a file that cannot be
-// read, the one of redisTLSError, and the error of an address is the one of
-// checkRedisAddress; provideCache returns the same two.
+// the options of its URL, and the files of `client_tls`. It does not connect, so
+// it does not tell whether the Redis is there. Only a dry run runs it (DryRun):
+// the start has the same errors from cache.NewRedisProvider (provideCache).
 func checkRedis(rcfg *cache.RedisConfig) error {
-	err := checkRedisAddress(rcfg.Server)
-	if err != nil {
-		return err
-	}
-	if rcfg.ClientTLS != nil {
-		_, err = rcfg.ClientTLS.Config()
-		if err != nil {
-			return redisTLSError(rcfg.ClientTLS, errors.WithMessage(err, "client_tls"))
-		}
-	}
-	return nil
+	err := cache.CheckRedis(*rcfg, redisTLSReader)
+	return redisTLSError(rcfg.ClientTLS, err)
 }
 
 // redisTLSError returns the error of the `client_tls` of a Redis for the
@@ -891,10 +771,10 @@ func redisTLSError(tls *tlsconfig.ClientTLS, err error) error {
 // share, or the memory of a process that runs alone. A Redis must not evict
 // keys (maxmemory-policy noeviction): the accepted DPoP proofs are in it, and
 // one that is evicted can be replayed. The provider is checked first
-// (checkCache); porto checks the settings of a Redis as it builds the client.
-// When porto refuses the address, the error is the one of checkRedisAddress,
-// which has nothing of the address, and the error of a file of `client_tls`
-// that cannot be read is the one of redisTLSError.
+// (checkCache); porto checks the settings of a Redis as it builds the client:
+// its error for an address has nothing of the address, which can have a
+// password, and the error of a file of `client_tls` that cannot be read is the
+// one of redisTLSError.
 func provideCache(cfg *config.Configuration, closer CloseRegistrator) (cache.Provider, error) {
 	err := checkCache(cfg)
 	if err != nil {
@@ -902,12 +782,8 @@ func provideCache(cfg *config.Configuration, closer CloseRegistrator) (cache.Pro
 	}
 	var p cache.Provider
 	if cfg.Cache.Provider == cacheRedis {
-		p, err = cache.NewRedisProvider(*cfg.Cache.Redis, cacheRootKey)
+		p, err = cache.NewRedisProvider(*cfg.Cache.Redis, cacheRootKey, redisTLSReader)
 		if err != nil {
-			aerr := checkRedisAddress(cfg.Cache.Redis.Server)
-			if aerr != nil {
-				return nil, aerr
-			}
 			return nil, redisTLSError(cfg.Cache.Redis.ClientTLS, err)
 		}
 	} else {

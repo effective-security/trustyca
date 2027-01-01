@@ -6,10 +6,13 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver"
+	"github.com/effective-security/porto/gserver/roles"
+	"github.com/effective-security/porto/pkg/appinit"
 	"github.com/effective-security/trustyca/internal/config"
 	"github.com/effective-security/trustyca/internal/db"
 	"github.com/effective-security/trustyca/server/appcontainer"
 	"github.com/effective-security/trustyca/server/service"
+	"github.com/effective-security/xpki/v2/jwt"
 	"go.uber.org/dig"
 )
 
@@ -20,8 +23,9 @@ import (
 const serviceNotRegistered = "service factory is not registered: %q"
 
 // dryRun checks what a start does after the configuration, as far as that
-// starts nothing. In the order of the start it takes every enabled listener,
-// with the functions of its options (serverOptions) and of its services
+// starts nothing. In the order of the start it checks the metrics
+// (appinit.CheckMetrics), and takes every enabled listener, with the
+// functions of its options (serverOptions) and of its services
 // (checkServices), and then the tasks (scheduleTasks): a service or a task
 // without a factory is refused with the error of the start, and the container
 // builds what each of these functions takes, while none is called (checker).
@@ -50,16 +54,21 @@ const serviceNotRegistered = "service factory is not registered: %q"
 // the function that it runs too: the schedule of a task (scheduleTasks) and
 // the size of the cache of the aia service (service.Checks).
 //
-// After the services of a listener with a token method it asks for the token
-// parser, as gserver.Start does (checkParser).
+// After the services of a listener it checks what gserver.Start does then: the
+// addresses, the files of its TLS, the identity map and the authz rules
+// (checkListener), and asks for the token parser of a listener with a token
+// method (checkParser).
 //
 // It creates no service and no task, and opens no address, and it changes
 // nothing of the process: not its environment and not the loaders of xpki. It
 // does not check what the loader of a crypto provider refuses, and whether a
-// provider has the key that a setting names; what else gserver.Start does after
-// the services of a listener, which reads the files of its TLS; and the
-// metrics. What the container opened is closed by Close.
+// provider has the key that a setting names; whether an address is free; and
+// the file of `--cpu-profile`. What the container opened is closed by Close.
 func (a *App) dryRun() error {
+	err := appinit.CheckMetrics(&a.cfg.Metrics)
+	if err != nil {
+		return err
+	}
 	check, err := newChecker(a.container, appcontainer.DryRun(a.cfg))
 	if err != nil {
 		return err
@@ -69,11 +78,15 @@ func (a *App) dryRun() error {
 		if svcCfg.Disabled {
 			continue
 		}
-		_, err := a.serverOptions(name, svcCfg, check.invoke)
+		opts, err := a.serverOptions(name, svcCfg, check.invoke)
 		if err != nil {
 			return err
 		}
 		err = checkServices(a.cfg, name, svcCfg, check.invoke)
+		if err != nil {
+			return err
+		}
+		err = checkListener(name, svcCfg, opts)
 		if err != nil {
 			return err
 		}
@@ -121,6 +134,36 @@ func checkServices(cfg *config.Configuration, name string, svcCfg *gserver.Confi
 		}
 	}
 	return nil
+}
+
+// noParser stands for the token parser, which a dry run does not build:
+// gserver.Check only looks whether there is one
+type noParser struct {
+	jwt.Parser
+}
+
+// parserOf returns noParser for a listener with a token method, and nil for
+// another one, which gets no parser from gserver.Start either
+func parserOf(idm *roles.IdentityMap) jwt.Parser {
+	if !parsesTokens(idm) {
+		return nil
+	}
+	return noParser{}
+}
+
+// checkListener checks what gserver.Start refuses after the services of a
+// listener were made, with the options of the start that need nothing of the
+// container (serverOptions). The error is the one of the start, which Run
+// returns in the same way: a file that cannot be read has its setting and not
+// its path.
+//
+// The parser is another check (checkParser). gserver.Start asks for it between
+// the files of the TLS and the identity map, so of a listener with both an
+// invalid identity map and a parser that fails, the start names the parser and
+// the dry run the map.
+func checkListener(name string, svcCfg *gserver.Config, opts []gserver.Option) error {
+	err := gserver.Check(svcCfg, parserOf(svcCfg.IdentityMap), opts...)
+	return config.UnreadPathError(serverTLSFiles(name, svcCfg.ServerTLS), err)
 }
 
 // checker takes the place of the container in a dry run: it has the

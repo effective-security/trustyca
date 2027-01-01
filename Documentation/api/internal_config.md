@@ -27,6 +27,7 @@ Package config loads listener, service client and application settings.
 - [func NormalEmail\(email string\) string](<#NormalEmail>)
 - [func ProviderIDs\(\) \[\]string](<#ProviderIDs>)
 - [func ReadFile\(file PathSetting, limit int\) \(\[\]byte, error\)](<#ReadFile>)
+- [func ReadTLSFile\(name string\) \(\[\]byte, error\)](<#ReadTLSFile>)
 - [func ReadValueFile\(name string\) \(\[\]byte, error\)](<#ReadValueFile>)
 - [func UnreadPathError\(settings \[\]PathSetting, err error\) error](<#UnreadPathError>)
 - [type AIA](<#AIA>)
@@ -106,7 +107,7 @@ const MaxPathLen = 4096
 ```
 
 <a name="CheckFile"></a>
-## func [CheckFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L48>)
+## func [CheckFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L50>)
 
 ```go
 func CheckFile(file PathSetting, limit int64) error
@@ -114,10 +115,10 @@ func CheckFile(file PathSetting, limit int64) error
 
 CheckFile returns why the file of a setting must not be read by its name, as a library reads it: it is a pipe or a device, whose open or read can wait without end or never ends, another file that is not a regular one, or a file that is longer than limit bytes, which a reader that takes the file whole would hold in memory. The error has the name of the setting and never the path.
 
-A setting without a value, a file that is not there or cannot be looked at, and a folder pass: the reader has its own error for them. The file is found as the reader finds it, through a link. It is a check before the read, so a file that is replaced between the two is not checked; the operator names these files, and the process does not replace them. ReadFile is for a file that the caller reads itself.
+A setting without a value, a file that is not there or cannot be looked at, and a folder pass: the reader has its own error for them. The file is found as the reader finds it, through a link. It is a check before the read, so a file that is replaced between the two is not checked; the operator names these files, and the process does not replace them. ReadFile is for a file that the caller reads itself, and ReadTLSFile for a library that takes a reader.
 
 <a name="CheckFiles"></a>
-## func [CheckFiles](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L61>)
+## func [CheckFiles](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L67>)
 
 ```go
 func CheckFiles(files []PathSetting, limit int64) error
@@ -181,7 +182,7 @@ func DefaultFactory() (*configloader.Factory, error)
 DefaultFactory returns default configuration factory
 
 <a name="FolderFS"></a>
-## func [FolderFS](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L78>)
+## func [FolderFS](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L84>)
 
 ```go
 func FolderFS(folder PathSetting, limit int) fs.FS
@@ -253,7 +254,7 @@ func ProviderIDs() []string
 ProviderIDs returns the provider IDs that a client of auth.oauth2\_clients can have, sorted: the names of the identity providers of the API \(pb.IDP\) in lower case, which is how a login names its provider and how the service finds the client of one.
 
 <a name="ReadFile"></a>
-## func [ReadFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L198>)
+## func [ReadFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L204>)
 
 ```go
 func ReadFile(file PathSetting, limit int) ([]byte, error)
@@ -261,8 +262,19 @@ func ReadFile(file PathSetting, limit int) ([]byte, error)
 
 ReadFile reads the file of a setting. It is opened once, without a wait for the writer of a pipe, and must be a regular file of limit bytes at most: no more than one byte after the limit is read, also of a file that grows. The error has the name of the setting and the cause, never the path and nothing of the file.
 
+<a name="ReadTLSFile"></a>
+## func [ReadTLSFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L268>)
+
+```go
+func ReadTLSFile(name string) ([]byte, error)
+```
+
+ReadTLSFile reads a certificate, a key, a CA file or an OCSP staple for porto, as ReadFile does and MaxFile at most: the reader of its TLS files \(tlsconfig.WithFileReader\). A listener reads its certificate and key with it at each reload too, a service client its files at each dial, and the client of Redis once, as it is built. What is checked is so what is read, also when a file was replaced since the start.
+
+The error is a fs.PathError with the name as it was given, by which UnreadPathError finds the setting: return an error of porto for these files through it, since porto names the file too.
+
 <a name="ReadValueFile"></a>
-## func [ReadValueFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L253>)
+## func [ReadValueFile](<https://github.com/effective-security/trustyca/blob/main/internal/config/file.go#L285>)
 
 ```go
 func ReadValueFile(name string) ([]byte, error)
@@ -271,13 +283,13 @@ func ReadValueFile(name string) ([]byte, error)
 ReadValueFile reads the file that a value of the configuration names with file://, as ReadFile does and MaxFile at most. It is the reader of such values for configloader \(Factory.WithFileReader, Expander.ReadFile\), whose own reader waits for a pipe. The reader is not told the setting, so the error names the reference, with the path that the value has.
 
 <a name="UnreadPathError"></a>
-## func [UnreadPathError](<https://github.com/effective-security/trustyca/blob/main/internal/config/path.go#L77>)
+## func [UnreadPathError](<https://github.com/effective-security/trustyca/blob/main/internal/config/path.go#L78>)
 
 ```go
 func UnreadPathError(settings []PathSetting, err error) error
 ```
 
-UnreadPathError returns the error of what read the files of the settings. When err is the one of the operating system for the file of a setting, it is replaced by the name of the setting and the cause, without the path: the path of a file that was not read is the value of the setting as it is, and a secret written where the name of its file belongs, such as a key, is one line that passes CheckPath. Any other error is returned as it is.
+UnreadPathError returns the error of what read the files of the settings. When err is the one of the operating system for the file of a setting, or the one of ReadTLSFile, it is replaced by the name of the setting and the cause, without the path: the path of a file that was not read is the value of the setting as it is, and a secret written where the name of its file belongs, such as a key, is one line that passes CheckPath. Any other error is returned as it is.
 
 <a name="AIA"></a>
 ## type [AIA](<https://github.com/effective-security/trustyca/blob/main/internal/config/config.go#L349-L355>)

@@ -24,9 +24,10 @@ const MaxFile = 16 << 20
 // What is said of a file of the configuration that is not read, with the
 // name of its setting
 const (
-	fileWaits      = "%s: the file is a pipe or a device"
-	fileNotRegular = "%s: the file is not a regular file"
-	fileTooLong    = "%s: the file is longer than %d bytes"
+	fileRefused    = "%s: %s"
+	fileWaits      = "the file is a pipe or a device"
+	fileNotRegular = "the file is not a regular file"
+	fileTooLong    = "the file is longer than %d bytes"
 	// the name of a file of a folder: the setting of the folder and the
 	// name of the file in it
 	folderFile = "%s: %s"
@@ -44,7 +45,8 @@ const (
 // found as the reader finds it, through a link. It is a check before the
 // read, so a file that is replaced between the two is not checked; the
 // operator names these files, and the process does not replace them.
-// ReadFile is for a file that the caller reads itself.
+// ReadFile is for a file that the caller reads itself, and ReadTLSFile for a
+// library that takes a reader.
 func CheckFile(file PathSetting, limit int64) error {
 	if file.Path == "" {
 		return nil
@@ -53,7 +55,11 @@ func CheckFile(file PathSetting, limit int64) error {
 	if err != nil || info.IsDir() {
 		return nil
 	}
-	return fileError(file, info, limit)
+	err = refusedFile(info, limit)
+	if err != nil {
+		return errors.Errorf(fileRefused, file.Name, err)
+	}
+	return nil
 }
 
 // CheckFiles runs CheckFile on the settings in their order, and returns the
@@ -202,47 +208,73 @@ func ReadFile(file PathSetting, limit int) ([]byte, error) {
 
 // readFile is ReadFile, with what the file was when it was opened
 func readFile(file PathSetting, limit int) ([]byte, fs.FileInfo, error) {
-	f, err := openNoWait(file.Path)
+	content, info, err := readPath(file.Path, limit)
 	if err != nil {
 		return nil, nil, unreadFile(file, err)
-	}
-	content, info, err := readOpened(file, f, limit)
-	closeErr := f.Close()
-	switch {
-	case err != nil:
-		return nil, nil, err
-	case closeErr != nil:
-		return nil, nil, unreadFile(file, closeErr)
 	}
 	return content, info, nil
 }
 
-// readOpened reads a file that readFile opened, after it looked at what was
+// readPath reads the file of a path as ReadFile does. The error is the one of
+// the operating system, or a fileRefusal; it may have the path.
+func readPath(path string, limit int) ([]byte, fs.FileInfo, error) {
+	f, err := openNoWait(path)
+	if err != nil {
+		return nil, nil, errors.WithStack(err)
+	}
+	content, info, err := readOpened(f, limit)
+	closeErr := f.Close()
+	err = cmp.Or(err, closeErr)
+	if err != nil {
+		return nil, nil, errors.WithStack(err)
+	}
+	return content, info, nil
+}
+
+// readOpened reads a file that readPath opened, after it looked at what was
 // opened, which can be another file than the path named before
-func readOpened(file PathSetting, f *os.File, limit int) ([]byte, fs.FileInfo, error) {
+func readOpened(f *os.File, limit int) ([]byte, fs.FileInfo, error) {
 	info, err := f.Stat()
 	if err != nil {
-		return nil, nil, unreadFile(file, err)
+		return nil, nil, err
 	}
 	if info.IsDir() {
-		return nil, nil, unreadFile(file, &fs.PathError{
-			Op:   "read",
-			Path: file.Path,
-			Err:  syscall.EISDIR,
-		})
+		return nil, nil, syscall.EISDIR
 	}
-	err = fileError(file, info, int64(limit))
+	err = refusedFile(info, int64(limit))
 	if err != nil {
 		return nil, nil, err
 	}
 	content, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil {
-		return nil, nil, unreadFile(file, err)
+		return nil, nil, err
 	}
 	if len(content) > limit {
-		return nil, nil, errors.Errorf(fileTooLong, file.Name, limit)
+		return nil, nil, fileRefusal(fmt.Sprintf(fileTooLong, limit))
 	}
 	return content, info, nil
+}
+
+// ReadTLSFile reads a certificate, a key, a CA file or an OCSP staple for
+// porto, as ReadFile does and MaxFile at most: the reader of its TLS files
+// (tlsconfig.WithFileReader). A listener reads its certificate and key with it
+// at each reload too, a service client its files at each dial, and the client of
+// Redis once, as it is built. What is checked is so what is read, also when a
+// file was replaced since the start.
+//
+// The error is a fs.PathError with the name as it was given, by which
+// UnreadPathError finds the setting: return an error of porto for these files
+// through it, since porto names the file too.
+func ReadTLSFile(name string) ([]byte, error) {
+	content, _, err := readPath(name, MaxFile)
+	if err != nil {
+		return nil, errors.WithStack(&fs.PathError{
+			Op:   "read",
+			Path: name,
+			Err:  fileCause(err),
+		})
+	}
+	return content, nil
 }
 
 // ReadValueFile reads the file that a value of the configuration names with
@@ -257,27 +289,44 @@ func ReadValueFile(name string) ([]byte, error) {
 	}, MaxFile)
 }
 
-// fileError returns why a file that is there and is not a folder is not
-// read: for its kind or its length
-func fileError(file PathSetting, info fs.FileInfo, limit int64) error {
+// fileRefusal is why a file that is there and is not a folder is not read: for
+// its kind or its length. It has nothing of the path.
+type fileRefusal string
+
+// Error implements error
+func (r fileRefusal) Error() string { return string(r) }
+
+// refusedFile returns the fileRefusal of a file that is not a folder, or nil
+// when it can be read
+func refusedFile(info fs.FileInfo, limit int64) error {
 	mode := info.Mode()
 	switch {
 	case mode&(fs.ModeNamedPipe|fs.ModeDevice|fs.ModeCharDevice) != 0:
-		return errors.Errorf(fileWaits, file.Name)
+		return fileRefusal(fileWaits)
 	case !mode.IsRegular():
-		return errors.Errorf(fileNotRegular, file.Name)
+		return fileRefusal(fileNotRegular)
 	case info.Size() > limit:
-		return errors.Errorf(fileTooLong, file.Name, limit)
+		return fileRefusal(fmt.Sprintf(fileTooLong, limit))
 	}
 	return nil
 }
 
-// unreadFile returns the error of a file that cannot be read, with the name
-// of the setting and the cause, without the path (UnreadPathError)
-func unreadFile(file PathSetting, err error) error {
+// fileCause returns the cause of the error of a file without its path: what is
+// under a fs.PathError
+func fileCause(err error) error {
 	var perr *fs.PathError
 	if errors.As(err, &perr) {
-		return errors.WithMessagef(perr.Err, pathUnread, file.Name)
+		return perr.Err
 	}
-	return errors.WithMessagef(err, pathUnread, file.Name)
+	return err
+}
+
+// unreadFile returns the error of a file that is not read, with the name of the
+// setting and the cause, without the path (UnreadPathError)
+func unreadFile(file PathSetting, err error) error {
+	var refusal fileRefusal
+	if errors.As(err, &refusal) {
+		return errors.Errorf(fileRefused, file.Name, refusal)
+	}
+	return errors.WithMessagef(fileCause(err), pathUnread, file.Name)
 }

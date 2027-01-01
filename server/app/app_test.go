@@ -729,7 +729,7 @@ func Test_App_DryRun_Start(t *testing.T) {
 			name:     "redis_address_with_credentials",
 			override: "cache: {provider: redis, redis: {server: 'redis:/us3r:s3cret@localhost:6379'}}\n",
 			args:     wfe,
-			err:      "invalid redis address: the database, which is the path or the option db, is not a number that is not negative",
+			err:      "invalid redis address: the database, which is the path or the option db, is not a number from 0",
 		},
 		{
 			// the settings of a Redis are checked, and nothing dials it
@@ -1013,6 +1013,63 @@ func Test_App_DryRun_Start(t *testing.T) {
 			err:      "ca.key_providers: key providers issuing and root are the same crypto provider: AWSKMS/test",
 		},
 		{
+			name:     "metrics_provider_unknown",
+			override: "metrics: {disabled: false, provider: nosuch}\n",
+			args:     wfe,
+			err:      `metrics provider "nosuch" not supported`,
+		},
+		{
+			name:     "metrics_provider_without_section",
+			override: "metrics: {disabled: false, provider: 'inmem,cloudwatch'}\n",
+			args:     wfe,
+			err:      "metrics: provider cloudwatch requires the cloudwatch config section",
+		},
+		{
+			name:     "metrics_disabled",
+			override: "metrics: {disabled: true, provider: nosuch}\n",
+			args:     wfe,
+		},
+		{
+			// the metrics start before the listeners
+			name:     "metrics_before_the_listeners",
+			override: "metrics: {disabled: false, provider: nosuch}\nservers: {wfe: {services: [nosuch]}}\n",
+			args:     wfe,
+			err:      `metrics provider "nosuch" not supported`,
+		},
+		{
+			name:     "authz_path",
+			override: "servers: {wfe: {services: [status], authz: {allow_any: [no-slash]}}}\n",
+			args:     wfe,
+			err:      `not valid Authz allow_any path: "no-slash"`,
+		},
+		{
+			name:     "identity_map",
+			override: "servers: {wfe: {services: [status], identity_map: {cookies: {auth: a, csrf: ''}, jwt: {enabled: true}}}}\n",
+			args:     wfe,
+			err:      "unable to create roles AuthZ: cookies: csrf is required when auth is set",
+		},
+		{
+			name:     "listen_url_port",
+			override: "servers: {wfe: {services: [status]}}\n",
+			args: []string{
+				"--wfe-listen-url", "http://127.0.0.1:65536",
+				"--backend-listen-url", none,
+				"--aia-listen-url", none,
+			},
+			err: "listen_urls[0] has no valid port: the form is scheme://host:port",
+		},
+		{
+			// the services of a listener are built before its addresses
+			name:     "service_before_the_listen_url",
+			override: "servers: {wfe: {services: [nosuch]}}\n",
+			args: []string{
+				"--wfe-listen-url", "http://127.0.0.1:65536",
+				"--backend-listen-url", none,
+				"--aia-listen-url", none,
+			},
+			err: noService,
+		},
+		{
 			// a web pod has no key provider of the authorities
 			name:     "key_provider_missing_without_user",
 			override: "ca: {key_providers: [{name: issuing, config: '" + missing + "'}]}\n",
@@ -1076,10 +1133,9 @@ func Test_App_DryRun_Start(t *testing.T) {
 }
 
 // Test_App_ServerTLS_Unread covers a file of the TLS of a listener that cannot
-// be read, which porto finds as the listener starts: the error of the start has
-// the setting and the cause and not the value, which is one line here, the
-// content of a file, and so passes for a path. A dry run does not read these
-// files.
+// be read, which porto finds as the listener starts, and as the dry run checks
+// it: the error has the setting and the cause and not the value, which is one
+// line here, the content of a file, and so passes for a path.
 func Test_App_ServerTLS_Unread(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
@@ -1094,28 +1150,30 @@ func Test_App_ServerTLS_Unread(t *testing.T) {
 			require.NoError(t, os.WriteFile(override, []byte(noMigrations+
 				"tasks: []\n"+
 				"servers: {wfe: {services: [status], server_tls: {"+setting+": 'file://"+oneLine+"'}}}\n"), 0600))
-			app := NewApp([]string{
-				"--cfg", cfgFile,
-				"--cfg-override", override,
-				"--wfe-listen-url", testutils.CreateURL("https", "localhost"),
-				"--backend-listen-url", "none",
-				"--aia-listen-url", "none",
-			})
-			defer func() { assert.NoError(t, app.Close()) }()
-
-			err := app.Run(nil)
-			require.EqualError(t, err, "servers.wfe.server_tls."+setting+": unable to read file: "+syscall.ENOENT.Error())
-			assert.ErrorIs(t, err, os.ErrNotExist)
-			assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+			for _, dryRun := range []string{"--dry-run=false", "--dry-run=true"} {
+				app := NewApp([]string{
+					dryRun,
+					"--cfg", cfgFile,
+					"--cfg-override", override,
+					"--wfe-listen-url", testutils.CreateURL("https", "localhost"),
+					"--backend-listen-url", "none",
+					"--aia-listen-url", "none",
+				})
+				err := app.Run(nil)
+				assert.NoError(t, app.Close())
+				require.EqualError(t, err, "servers.wfe.server_tls."+setting+": unable to read file: "+syscall.ENOENT.Error(), dryRun)
+				assert.ErrorIs(t, err, os.ErrNotExist)
+				assert.NotContains(t, fmt.Sprintf("%+v", err), token)
+			}
 		})
 	}
 }
 
 // Test_App_ServerTLS_NoRegularFile covers a file of the TLS of a listener
-// that is a pipe: porto reads the file by its name as the listener starts, and
-// would wait for a writer without end, so the configuration is refused when
-// it is loaded, by a start and by a dry run, with the setting and not the
-// path
+// that is a pipe: porto reads it with config.ReadTLSFile, which does not wait
+// for a writer, so a start and a dry run refuse it, with the setting and not
+// the path. The OCSP file beside the certificate has no setting, and is refused
+// with its path.
 func Test_App_ServerTLS_NoRegularFile(t *testing.T) {
 	testutils.SetDataProtectionSeed(t)
 	cfgFile, err := configloader.GetAbsFilename("etc/dev/"+config.ConfigFileName, projFolder)
@@ -1123,14 +1181,27 @@ func Test_App_ServerTLS_NoRegularFile(t *testing.T) {
 	dir := t.TempDir()
 	pipe := filepath.Join(dir, "pipe.pem")
 	require.NoError(t, syscall.Mkfifo(pipe, 0o600))
+	certs, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), ".trustyca/certs/trustyca_server.pem"))
+	require.NoError(t, err)
+	stapled := filepath.Join(dir, "stapled.pem")
+	require.NoError(t, os.WriteFile(stapled, certs, 0o600))
+	staple := filepath.Join(dir, "stapled.ocsp")
+	require.NoError(t, syscall.Mkfifo(staple, 0o600))
 
-	for _, setting := range []string{"cert", "key", "trusted_ca", "client_ca"} {
+	const ocsp = "ocsp"
+	for _, setting := range []string{"cert", "key", "trusted_ca", "client_ca", ocsp} {
+		value := setting + ": '" + pipe + "'"
+		waited := pipe
+		if setting == ocsp {
+			value = "cert: '" + stapled + "'"
+			waited = staple
+		}
 		for _, dryRun := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s_dry_run_%t", setting, dryRun), func(t *testing.T) {
 				override := filepath.Join(t.TempDir(), "override.yaml")
 				require.NoError(t, os.WriteFile(override, []byte(noMigrations+
 					"tasks: []\n"+
-					"servers: {wfe: {services: [status], server_tls: {"+setting+": '"+pipe+"'}}}\n"), 0600))
+					"servers: {wfe: {services: [status], server_tls: {"+value+"}}}\n"), 0600))
 				args := []string{
 					"--cfg", cfgFile,
 					"--cfg-override", override,
@@ -1146,12 +1217,16 @@ func Test_App_ServerTLS_NoRegularFile(t *testing.T) {
 				go func() { done <- app.Run(nil) }()
 				select {
 				case err := <-done:
+					assert.NoError(t, app.Close())
+					if setting == ocsp {
+						require.EqualError(t, err, "unable to read OCSP file "+staple+": read "+staple+": the file is a pipe or a device")
+						return
+					}
 					require.EqualError(t, err, "servers.wfe.server_tls."+setting+": the file is a pipe or a device")
 					assert.NotContains(t, fmt.Sprintf("%+v", err), dir)
-					assert.NoError(t, app.Close())
 				case <-time.After(10 * time.Second):
 					// a writer ends the wait of the start
-					w, err := os.OpenFile(pipe, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+					w, err := os.OpenFile(waited, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 					if err == nil {
 						_ = w.Close()
 					}
@@ -1849,6 +1924,15 @@ func Test_App_DryRun_ServiceSettings(t *testing.T) {
 			assert.EqualError(t, startErr, `service factory failed, server="aia", service=aia: `+tc.err)
 		})
 	}
+}
+
+// Test_parserOf covers the parser that a dry run gives gserver.Check: there is
+// one where the start has one, for a listener with a token method only
+func Test_parserOf(t *testing.T) {
+	enabled := roles.JWTIdentityMap{Enabled: true}
+	assert.Nil(t, parserOf(nil))
+	assert.Nil(t, parserOf(&roles.IdentityMap{TLS: roles.GenericIdentityMap{Enabled: true}}))
+	assert.NotNil(t, parserOf(&roles.IdentityMap{JWT: enabled}))
 }
 
 // Test_checkParser covers the listeners that need the token parser: only one with

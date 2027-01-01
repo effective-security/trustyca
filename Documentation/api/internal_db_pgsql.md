@@ -421,7 +421,7 @@ func New(p xdb.Provider) (*Provider, error)
 New creates a Provider instance
 
 <a name="Provider.AcceptInvite"></a>
-### func \(\*Provider\) [AcceptInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L190>)
+### func \(\*Provider\) [AcceptInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L189>)
 
 ```go
 func (p *Provider) AcceptInvite(ctx context.Context, inviteID, userID uint64) (*model.Membership, error)
@@ -430,7 +430,7 @@ func (p *Provider) AcceptInvite(ctx context.Context, inviteID, userID uint64) (*
 AcceptInvite accepts an invite for a user, adds the user as a member at the invite's scope with the invited role, and removes the invite.
 
 <a name="Provider.AcceptInvites"></a>
-### func \(\*Provider\) [AcceptInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L264>)
+### func \(\*Provider\) [AcceptInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L263>)
 
 ```go
 func (p *Provider) AcceptInvites(ctx context.Context, user *model.User) (model.MembershipSlice, error)
@@ -580,7 +580,7 @@ func (p *Provider) CreateEvent(ctx context.Context, m *model.Event) (*model.Even
 CreateEvent records the event and returns it. An event the model refuses \(model.Event.Validate\) is not recorded; a title that is longer than maxEventTitle is cut on a character \(model.CutText\).
 
 <a name="Provider.CreateInvite"></a>
-### func \(\*Provider\) [CreateInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L41>)
+### func \(\*Provider\) [CreateInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L40>)
 
 ```go
 func (p *Provider) CreateInvite(ctx context.Context, invite *model.Invite, replaces []pb.Role_Enum) (*model.Invite, error)
@@ -663,7 +663,7 @@ func (p *Provider) DeleteExpiredCertificates(ctx context.Context, req *query.Del
 DeleteExpiredCertificates deletes a batch of certificates of any status whose validity ended before the time, with their revocations, lowest IDs first, and returns the number of deleted certificates. The caller repeats the call until a batch is smaller than the limit. Retention is the only deletion of certificates the service performs itself.
 
 <a name="Provider.DeleteInvite"></a>
-### func \(\*Provider\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L170>)
+### func \(\*Provider\) [DeleteInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L169>)
 
 ```go
 func (p *Provider) DeleteInvite(ctx context.Context, r *query.DeleteInviteRequest) (model.InviteSlice, error)
@@ -672,7 +672,7 @@ func (p *Provider) DeleteInvite(ctx context.Context, r *query.DeleteInviteReques
 DeleteInvite deletes invites at the requested scope and returns the deleted rows; the result is empty, without an error, when none matched. The statement has the roles of the request as a condition, so it leaves an invite that got another role after the caller read it.
 
 <a name="Provider.DeleteInviteByID"></a>
-### func \(\*Provider\) [DeleteInviteByID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L155>)
+### func \(\*Provider\) [DeleteInviteByID](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L154>)
 
 ```go
 func (p *Provider) DeleteInviteByID(ctx context.Context, id uint64) (int64, error)
@@ -915,7 +915,7 @@ func (p *Provider) GetEvent(ctx context.Context, id uint64) (*model.Event, error
 GetEvent returns Event
 
 <a name="Provider.GetInvite"></a>
-### func \(\*Provider\) [GetInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L97>)
+### func \(\*Provider\) [GetInvite](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L96>)
 
 ```go
 func (p *Provider) GetInvite(ctx context.Context, id uint64) (*model.Invite, error)
@@ -924,7 +924,7 @@ func (p *Provider) GetInvite(ctx context.Context, id uint64) (*model.Invite, err
 GetInvite returns an invite by ID
 
 <a name="Provider.GetInviteByOrgAndEmail"></a>
-### func \(\*Provider\) [GetInviteByOrgAndEmail](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L110>)
+### func \(\*Provider\) [GetInviteByOrgAndEmail](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L109>)
 
 ```go
 func (p *Provider) GetInviteByOrgAndEmail(ctx context.Context, orgID, projectID uint64, email string) (*model.Invite, error)
@@ -1005,7 +1005,7 @@ func (p *Provider) GetOrg(ctx context.Context, id uint64) (*model.Org, error)
 GetOrg returns Org by ID
 
 <a name="Provider.GetOrgInvites"></a>
-### func \(\*Provider\) [GetOrgInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L128>)
+### func \(\*Provider\) [GetOrgInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L127>)
 
 ```go
 func (p *Provider) GetOrgInvites(ctx context.Context, orgID uint64) (model.InviteSlice, error)
@@ -1104,7 +1104,7 @@ func (p *Provider) GetUserByEmail(ctx context.Context, email string) (*model.Use
 GetUserByEmail returns User
 
 <a name="Provider.GetUserInvites"></a>
-### func \(\*Provider\) [GetUserInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L141>)
+### func \(\*Provider\) [GetUserInvites](<https://github.com/effective-security/trustyca/blob/main/internal/db/pgsql/invite.go#L140>)
 
 ```go
 func (p *Provider) GetUserInvites(ctx context.Context, email string) (model.InviteSlice, error)

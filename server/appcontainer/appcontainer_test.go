@@ -1783,11 +1783,10 @@ func TestCheckCache(t *testing.T) {
 		address     = "redis://" + credentials + host + ":1"
 		tlsAddress  = "rediss://" + credentials + host + ":1"
 
-		notParsed     = "invalid redis address: cache.redis.server cannot be parsed"
-		notParsedTCP  = notParsed + " as an address of the scheme redis"
+		notParsed     = "invalid redis address: it is not a valid URL"
 		badScheme     = "invalid redis address: the scheme is not redis, rediss or unix"
-		badDatabase   = "invalid redis address: the database, which is the path or the option db, is not a number that is not negative"
-		badOption     = "invalid redis address: an option of the address is not supported"
+		badDatabase   = "invalid redis address: the database, which is the path or the option db, is not a number from 0"
+		badOption     = "invalid redis address: an option is not supported"
 		badMinIdle    = "invalid redis address: the value of the option min_idle_conns is not valid"
 		noRedisConfig = "invalid redis config"
 
@@ -1901,19 +1900,19 @@ func TestCheckCache(t *testing.T) {
 			name:  "redis_without_host",
 			cache: redisCache("redis://"+user+":"+password, nil),
 			redis: true,
-			err:   notParsedTCP,
+			err:   notParsed,
 		},
 		{
 			name:  "redis_escape",
 			cache: redisCache("rediss://"+user+":%zz"+password+"@"+host, nil),
 			redis: true,
-			err:   notParsed + " as an address of the scheme rediss",
+			err:   notParsed,
 		},
 		{
 			name:  "redis_port",
 			cache: redisCache(address+"x", nil),
 			redis: true,
-			err:   notParsedTCP,
+			err:   notParsed,
 		},
 		{
 			name:  "redis_no_scheme_at_all",
@@ -1950,6 +1949,13 @@ func TestCheckCache(t *testing.T) {
 			cache: redisCache(address+"?pool_size=-1", nil),
 			redis: true,
 			err:   "invalid redis address: the value of the option pool_size is not valid",
+		},
+		{
+			// the client would panic on it
+			name:  "redis_option_out_of_range",
+			cache: redisCache(address+"?pool_size=9223372036854775807", nil),
+			redis: true,
+			err:   "invalid redis address: the value of the option pool_size is out of range",
 		},
 		{
 			name:  "redis_unknown_option",
@@ -2066,22 +2072,6 @@ func TestCheckCache(t *testing.T) {
 			}
 		})
 	}
-
-	// an error names an option when go-redis checks its value, which it
-	// does for each of them in an address with TLS
-	for _, name := range redisOptions {
-		err := check(t, redisCache(tlsAddress+"?"+name+"="+value, nil), true)
-		assert.EqualError(t, err, "invalid redis address: the value of the option "+name+" is not valid")
-	}
-	// and no other text of go-redis is taken for the name of an option
-	assert.Equal(t, "the value of an option is not valid",
-		redisAddressProblem(address, "redis: invalid some_new_option number: "+value))
-	assert.Equal(t, "cache.redis.server cannot be parsed as an address of the scheme redis",
-		redisAddressProblem(address, "redis: invalid "+option+" number: "+value))
-	assert.Equal(t, "cache.redis.server cannot be parsed as an address of the scheme redis",
-		redisAddressProblem(address, "redis: "+password))
-	assert.Equal(t, "cache.redis.server cannot be parsed",
-		redisAddressProblem(user+"://"+host, "parse \""+password+"\""))
 
 	// the options of the address are checked, and nothing is built for them
 	valid := redisCache(address+"/2?min_idle_conns=2&dial_timeout=3s", nil)
