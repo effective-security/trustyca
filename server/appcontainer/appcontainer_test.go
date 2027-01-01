@@ -1541,11 +1541,26 @@ func TestDryRun(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		cfg  config.Configuration
+		load bool
 		exp  []reflect.Type
 	}{
 		{
 			name: "none",
 			exp:  always,
+		},
+		{
+			// the container builds the crypto providers and the registry
+			name: "load",
+			load: true,
+			exp:  []reflect.Type{parser, signer},
+		},
+		{
+			name: "load_redis",
+			cfg: config.Configuration{
+				Cache: redisCache,
+			},
+			load: true,
+			exp:  []reflect.Type{parser, signer, cached, authorizer},
 		},
 		{
 			// refused by the check of the crypto providers
@@ -1587,7 +1602,7 @@ func TestDryRun(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var types []reflect.Type
-			standIns := DryRun(&tc.cfg)
+			standIns := DryRun(&tc.cfg, tc.load)
 			for _, standIn := range standIns {
 				types = append(types, standIn.Types...)
 				check := reflect.TypeOf(standIn.Check)
@@ -1651,7 +1666,7 @@ func TestDryRun(t *testing.T) {
 func TestDryRun_Checks(t *testing.T) {
 	check := func(cfg *config.Configuration, typ reflect.Type) any {
 		t.Helper()
-		for _, standIn := range DryRun(cfg) {
+		for _, standIn := range DryRun(cfg, false) {
 			if slices.Contains(standIn.Types, typ) {
 				return standIn.Check
 			}

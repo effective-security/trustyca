@@ -181,7 +181,6 @@ ID until one is taken up. Most serious first:
    - An empty auth.allowed_redirect_domains turns the redirect check off, and the scheme is not checked.
    - API-key verification timing differs for a refused key.
    - Addresses that differ only in look-alike letters are both accepted.
-   - porto's cache cleans .. segments in a key. The key cannot leave the prefix of the cache, but a part that a request gives can name another entry. This service is closed against it since #80; `cache.JoinKey` of porto v1.2.474, not used here yet, refuses such a part (ROADMAP.md).
    - lib/pq has several TLS-fallback behaviours worth a look.
 
 ### Decisions that may want to reverse
@@ -205,6 +204,7 @@ ID until one is taken up. Most serious first:
   - The OCSP file `<cert>.ocsp` beside a certificate that is there and cannot be read fails the start, or the dial of a client. Before, it was left out without a word, and a pipe was waited for.
   - A TLS file that porto does not read is not looked at: those of a `server_tls` without a certificate or without a key, which has no TLS, and the key of a `client_tls` of Redis without a certificate. Before, one that is a pipe, a device or over 16 MiB refused the start too (#91).
   - The dry run reads the files of `server_tls`, so it needs the rights of the service on them.
+- The dry run refuses a file of `--cpu-profile` that the start could not create. It loads the crypto providers only with `--load-providers`, which needs the credentials of the instance and is refused without `--dry-run`.
 - #91:
   - The start and the dry run refuse a file of the configuration that is a pipe, a device or over 16 MiB: the configuration file, its hostmap and overrides, the OAuth2 clients file, a profile of the catalog, a migration, and a TLS file of a listener, of a service client or of Redis; a TLS file of the DB connection over 16 MiB too. Mounted secrets work as before.
   - A build of an issuer that fails is remembered for 10 seconds. After a key provider answers again with nothing changed here, its issuers keep the failure for up to that long; an invalidation of the issuer or of a profile of its org, and a change of a key provider of the org on this instance, end it at once.

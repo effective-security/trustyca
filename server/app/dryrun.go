@@ -2,7 +2,11 @@ package app
 
 import (
 	"cmp"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
+	"syscall"
 
 	"github.com/cockroachdb/errors"
 	"github.com/effective-security/porto/gserver"
@@ -14,6 +18,7 @@ import (
 	"github.com/effective-security/trustyca/server/service"
 	"github.com/effective-security/xpki/v2/jwt"
 	"go.uber.org/dig"
+	"golang.org/x/sys/unix"
 )
 
 // serviceNotRegistered is the error of gserver.Start (porto, newServer) for a
@@ -22,9 +27,16 @@ import (
 // with the text of Start: Test_App_DryRun_Start compares the two.
 const serviceNotRegistered = "service factory is not registered: %q"
 
+// cpuProfileFailed is the text of appinit.CPUProfiler (porto) for a file that
+// it cannot create: Test_App_DryRun_CPUProfile compares the two
+const cpuProfileFailed = "unable to create CPU profile"
+
+// maxLinks is how many links in a row are followed, as Linux does
+const maxLinks = 40
+
 // dryRun checks what a start does after the configuration, as far as that
-// starts nothing. In the order of the start it checks the metrics
-// (appinit.CheckMetrics), and takes every enabled listener, with the
+// starts nothing. In the order of the start it checks the file of the CPU
+// profile (checkCPUProfile) and the metrics (appinit.CheckMetrics), and takes every enabled listener, with the
 // functions of its options (serverOptions) and of its services
 // (checkServices), and then the tasks (scheduleTasks): a service or a task
 // without a factory is refused with the error of the start, and the container
@@ -50,6 +62,12 @@ const serviceNotRegistered = "service factory is not registered: %q"
 // key providers. Last the dry run opens the DB, when nothing needed it, which
 // runs the migrations.
 //
+// With `--load-providers` the container builds the crypto providers and the
+// registry where the start does, with the constructors of the start, and the
+// provider of the key of the tokens is asked for it. That changes the process
+// as a start does (the loaders of xpki, the environment for a KMS emulator),
+// needs the credentials of the instance, and can need the network.
+//
 // What the function of a factory refuses itself is checked beside it, with
 // the function that it runs too: the schedule of a task (scheduleTasks) and
 // the size of the cache of the aia service (service.Checks).
@@ -59,17 +77,22 @@ const serviceNotRegistered = "service factory is not registered: %q"
 // (checkListener), and asks for the token parser of a listener with a token
 // method (checkParser).
 //
-// It creates no service and no task, and opens no address, and it changes
-// nothing of the process: not its environment and not the loaders of xpki. It
-// does not check what the loader of a crypto provider refuses, and whether a
-// provider has the key that a setting names; whether an address is free; and
-// the file of `--cpu-profile`. What the container opened is closed by Close.
+// It creates no service and no task, and opens no address, and without
+// `--load-providers` it changes nothing of the process: not its environment and
+// not the loaders of xpki. It does not check whether an address is free, and
+// without that option not what the loader of a crypto provider refuses, nor
+// whether a provider has the key that a setting names. What the container
+// opened is closed by Close.
 func (a *App) dryRun() error {
-	err := appinit.CheckMetrics(&a.cfg.Metrics)
+	err := checkCPUProfile(a.flags.CPUProfile)
 	if err != nil {
 		return err
 	}
-	check, err := newChecker(a.container, appcontainer.DryRun(a.cfg))
+	err = appinit.CheckMetrics(&a.cfg.Metrics)
+	if err != nil {
+		return err
+	}
+	check, err := newChecker(a.container, appcontainer.DryRun(a.cfg, a.flags.LoadProviders))
 	if err != nil {
 		return err
 	}
@@ -102,6 +125,89 @@ func (a *App) dryRun() error {
 	return a.container.Invoke(func(_ db.Provider) {
 		// this will force schema migration check
 	})
+}
+
+// checkCPUProfile refuses a file of `--cpu-profile` that the start cannot create
+// (appinit.CPUProfiler), with the error of the start. It opens, creates and
+// changes no file, since the one that is there can be the one of a running
+// instance: access(2) tells whether the process may open it, or for a new one
+// whether its folder takes a file. It looks at the permissions only: what else
+// can refuse the start, such as a full disk, or Linux for the file of another
+// user in a folder like /tmp (fs.protected_regular), it does not find.
+func checkCPUProfile(file string) error {
+	if file == "" || file == os.DevNull {
+		return nil
+	}
+	err := checkCreate(file)
+	if err == nil {
+		return nil
+	}
+	// the cause, for the file of the argument: the call that failed is not the
+	// one of the start
+	var perr *fs.PathError
+	if errors.As(err, &perr) {
+		err = perr.Err
+	}
+	return errors.WithMessage(&fs.PathError{
+		Op:   "open",
+		Path: file,
+		Err:  err,
+	}, cpuProfileFailed)
+}
+
+// checkCreate returns the error that os.Create would have for the file, as far
+// as the system tells it without opening one
+func checkCreate(file string) error {
+	info, err := os.Stat(file)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		folder, err := folderOfNew(file)
+		if err != nil {
+			return err
+		}
+		return mayOpen(folder, unix.W_OK|unix.X_OK)
+	case err != nil:
+		return err
+	case info.IsDir():
+		return syscall.EISDIR
+	case info.Mode()&fs.ModeSocket != 0:
+		return syscall.ENXIO
+	}
+	// os.Create opens the file for reading too
+	return mayOpen(file, unix.R_OK|unix.W_OK)
+}
+
+// mayOpen returns the error of access(2) for the effective user of the process,
+// the one that opens a file
+func mayOpen(path string, mode uint32) error {
+	return unix.Faccessat(unix.AT_FDCWD, path, mode, unix.AT_EACCESS)
+}
+
+// folderOfNew returns the folder in which os.Create makes a file that is not
+// there. A link that names no file is followed, since the file is made where it
+// points to. No path is cleaned: the system takes the ".." after a linked folder
+// from the target of the link.
+func folderOfNew(file string) (string, error) {
+	// the last one is the file after the links
+	for range maxLinks + 1 {
+		folder, _ := filepath.Split(file)
+		info, err := os.Lstat(file)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+			return cmp.Or(folder, "."), nil
+		}
+		target, err := os.Readlink(file)
+		if err != nil {
+			return "", err
+		}
+		file = target
+		if !filepath.IsAbs(target) {
+			file = folder + target
+		}
+	}
+	return "", syscall.ELOOP
 }
 
 // noServer stands for the server of a listener that a dry run does not

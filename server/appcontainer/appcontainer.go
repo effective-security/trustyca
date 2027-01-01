@@ -1094,14 +1094,23 @@ type StandIn struct {
 // factory was given for them (With*Provider). A stand-in registers nothing
 // with the closer: a dry run builds no crypto provider and no registry, so
 // it has none to close.
-func DryRun(cfg *config.Configuration) []StandIn {
+//
+// With loadProviders the crypto providers of the service and the registry have
+// no stand-in: the container builds them with their constructors, as in a
+// start, and closes them, and the check of the token provider asks the crypto
+// providers for the key. That needs the credentials of the instance, and
+// changes the process as a start does. What a start does not ask a provider is
+// not asked here: the client of a KMS is built without a request, so a
+// credential that the KMS refuses is found only with a key of the tokens in it.
+func DryRun(cfg *config.Configuration, loadProviders bool) []StandIn {
 	// the crypto providers of the service, described: the check of the token
 	// provider runs after the one that sets them
 	var described *cryptoprov.Crypto
 	// the loaders that the start has when it runs the constructor of a check
 	loaders := newDryRunLoaders()
-	list := []StandIn{
-		{
+	var list []StandIn
+	if !loadProviders {
+		list = append(list, StandIn{
 			Types: []reflect.Type{reflect.TypeFor[*cryptoprov.Crypto]()},
 			Check: func(cfg *config.Configuration, _ CloseRegistrator) error {
 				describe, err := loaders.describe(cryptoPKCS11(cfg))
@@ -1111,22 +1120,26 @@ func DryRun(cfg *config.Configuration) []StandIn {
 				described, err = loadCrypto(cfg, describe)
 				return err
 			},
-		},
-		{
-			Types: []reflect.Type{
-				reflect.TypeFor[jwt.Parser](),
-				reflect.TypeFor[jwt.Signer](),
-			},
-			Check: func(cfg *config.Configuration, _ dataprotection.Provider, _ cache.Provider, _ *cryptoprov.Crypto) error {
-				_, err := loadTokenProvider(cfg, described)
-				if errors.Is(err, errNotAsked) {
-					// the key is in a provider that a start loads
-					return nil
-				}
-				return err
-			},
-		},
+		})
 	}
+	list = append(list, StandIn{
+		Types: []reflect.Type{
+			reflect.TypeFor[jwt.Parser](),
+			reflect.TypeFor[jwt.Signer](),
+		},
+		Check: func(cfg *config.Configuration, _ dataprotection.Provider, _ cache.Provider, crypto *cryptoprov.Crypto) error {
+			if !loadProviders {
+				// the container built none
+				crypto = described
+			}
+			_, err := loadTokenProvider(cfg, crypto)
+			if errors.Is(err, errNotAsked) {
+				// the key is in a provider that a start loads
+				return nil
+			}
+			return err
+		},
+	})
 	if cfg.Cache.Provider == cacheRedis {
 		list = append(list,
 			StandIn{
@@ -1144,6 +1157,9 @@ func DryRun(cfg *config.Configuration) []StandIn {
 				Check: func(db.OrgsDb, cache.Provider) {},
 			},
 		)
+	}
+	if loadProviders {
+		return list
 	}
 	return append(list, StandIn{
 		Types: []reflect.Type{reflect.TypeFor[*ca.Registry]()},
